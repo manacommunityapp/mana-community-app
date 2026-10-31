@@ -180,7 +180,7 @@ export function MatchDetailView({ matchId, onClose }: MatchDetailViewProps) {
     try {
       const res = await automationService.generateMatchRecap({
         matchId,
-        sport: "CRICKET",
+        sport: detail.sportName || "UNKNOWN",
         tournamentName: detail.roundName || "Mana Community Championship",
         teamA: detail.teamA?.name || "Team A",
         teamB: detail.teamB?.name || "Team B",
@@ -198,9 +198,11 @@ export function MatchDetailView({ matchId, onClose }: MatchDetailViewProps) {
         })),
       });
 
-      if (res?.data) {
+      if (res?.data && res.status !== 'error') {
         setAiRecap(res.data);
         toast.success("AI Match Recap & Badges generated!");
+      } else if (res?.status === 'error') {
+        toast.error("AI recap unavailable. Ensure the automation engine is running.");
       }
     } catch {
       toast.error("Failed to generate AI recap. Ensure automation engine is running.");

@@ -1231,6 +1231,7 @@ export const automationService = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(req),
+        signal: AbortSignal.timeout(10000),
       });
 
       if (!res.ok) {
@@ -1273,6 +1274,7 @@ export const automationService = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(req),
+        signal: AbortSignal.timeout(10000),
       });
 
       if (!res.ok) {
@@ -1308,6 +1310,7 @@ export const automationService = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(req),
+        signal: AbortSignal.timeout(10000),
       });
 
       if (!res.ok) {
@@ -1318,19 +1321,19 @@ export const automationService = {
     } catch (err) {
       console.warn('[automationService] AI Registration Screener offline, returning fallback:', err);
       return {
-        status: 'success',
+        status: 'error',
         registrationId: req.registrationId,
         auditedAt: new Date().toISOString(),
         audit: {
-          eligibilityStatus: 'APPROVED',
-          confidenceScore: 0.85,
-          auditNotes: 'Standard automated check passed',
+          eligibilityStatus: 'FLAGGED_FOR_REVIEW',
+          confidenceScore: 0,
+          auditNotes: 'Automated screening unavailable — manual admin review required before approval.',
           adminChecklist: [
-            { check: 'Age Verification', status: 'PASS' },
-            { check: 'Residency / KYC', status: 'PASS' },
-            { check: 'Category Alignment', status: 'PASS' },
+            { check: 'Age Verification', status: 'MANUAL_REVIEW' },
+            { check: 'Residency / KYC', status: 'MANUAL_REVIEW' },
+            { check: 'Category Alignment', status: 'MANUAL_REVIEW' },
           ],
-          residentNotificationMessage: `Hi ${req.playerName}, your registration for ${req.sport} (${req.category}) has been received!`,
+          residentNotificationMessage: `Hi ${req.playerName}, your registration for ${req.sport} (${req.category}) is pending manual review by the sports committee.`,
         },
       };
     }
@@ -1347,6 +1350,7 @@ export const automationService = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(req),
+        signal: AbortSignal.timeout(10000),
       });
 
       if (!res.ok) {
@@ -1394,6 +1398,7 @@ export const automationService = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(req),
+        signal: AbortSignal.timeout(10000),
       });
 
       if (!res.ok) {
@@ -1437,6 +1442,7 @@ export const automationService = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(req),
+        signal: AbortSignal.timeout(10000),
       });
 
       if (!res.ok) {
@@ -1476,6 +1482,7 @@ export const automationService = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(req),
+        signal: AbortSignal.timeout(10000),
       });
 
       if (!res.ok) {
