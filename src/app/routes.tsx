@@ -504,6 +504,11 @@ import StatutoryNoticeDashboard from "./components/noticeboard/StatutoryNoticeDa
 import ChildSecurityDashboard from "./components/childsecurity/ChildSecurityDashboard";
 import RuntimeProfilingDashboard from "./components/profiling/RuntimeProfilingDashboard";
 import GuardOpsDashboard from "./components/guardops/GuardOpsDashboard";
+import ErpAuditDashboard from "./components/erpaudit/ErpAuditDashboard";
+import AccessControlTestDashboard from "./components/accesscontrol/AccessControlTestDashboard";
+import SosEmergencyTestDashboard from "./components/sosemergency/SosEmergencyTestDashboard";
+import TestAutomationDashboard from "./components/testautomation/TestAutomationDashboard";
+import DataMigrationTestDashboard from "./components/datamigration/DataMigrationTestDashboard";
 import { BillsAndAutopayDashboard } from "./components/finance/bills/BillsAndAutopayDashboard";
 import { SafetyCommandCenter } from "./components/safety/SafetyCommandCenter";
 import { CommunityTrustAndSafetyDashboard } from "./components/safety/CommunityTrustAndSafetyDashboard";
@@ -1530,6 +1535,11 @@ export const router = createBrowserRouter([
       { path: "child/security", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><ChildSecurityDashboard /></PermissionGuard> },
       { path: "runtime/profiling", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><RuntimeProfilingDashboard /></PermissionGuard> },
       { path: "guard/ops", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><GuardOpsDashboard /></PermissionGuard> },
+      { path: "erp/audit", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><ErpAuditDashboard /></PermissionGuard> },
+      { path: "access-control/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><AccessControlTestDashboard /></PermissionGuard> },
+      { path: "sos/emergency", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><SosEmergencyTestDashboard /></PermissionGuard> },
+      { path: "test/automation", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><TestAutomationDashboard /></PermissionGuard> },
+      { path: "data-migration/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><DataMigrationTestDashboard /></PermissionGuard> },
       { path: "finance/bills", element: <PermissionGuard anyPermissions={[VIEW_MAINTENANCE_DUES, PAY_MAINTENANCE_DUES, VIEW_ADMIN]} requiredModule="FINANCE_MGMT"><BillsAndAutopayDashboard /></PermissionGuard> },
       { path: "bills", element: <PermissionGuard anyPermissions={[VIEW_MAINTENANCE_DUES, PAY_MAINTENANCE_DUES, VIEW_ADMIN]} requiredModule="FINANCE_MGMT"><BillsAndAutopayDashboard /></PermissionGuard> },
       { path: "pay", element: <PermissionGuard anyPermissions={[VIEW_MAINTENANCE_DUES, PAY_MAINTENANCE_DUES, VIEW_ADMIN]} anyModules={["FINANCE_MGMT", "PAYMENTS", "MANA_PAY"]}><ManaPayHub /></PermissionGuard> },
