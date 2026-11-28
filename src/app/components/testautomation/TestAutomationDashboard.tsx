@@ -3,7 +3,7 @@ import {
   Terminal, Smartphone, Cpu, CheckCircle, XCircle, AlertTriangle,
   GitBranch, FileCode, Wifi, Info, Percent, Clock, Layers, Zap
 } from 'lucide-react';
-import { testAutomationService, AutomationDashboard } from '../../../services/testautomation/testAutomationService';
+import { testAutomationService, type AutomationDashboard } from '../../../services/testautomation/testAutomationService';
 
 const DEMO: AutomationDashboard = {
   totalTests: 10, passed: 6, failed: 4, pending: 0, passRate: 60.0,

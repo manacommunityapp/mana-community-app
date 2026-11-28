@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { CheckCircle, XCircle, Clock, Accessibility, Smartphone, Monitor, ArrowUpCircle, Eye, Keyboard, ArrowRight, Cpu, Shield } from 'lucide-react';
-import { accessibilityTestService, AccessibilityDashboard, WcagComplianceTest, DeviceFragmentationTest, OsUpgradeTest } from '../../../services/accessibility/accessibilityTestService';
+import { accessibilityTestService, type AccessibilityDashboard, type WcagComplianceTest, type DeviceFragmentationTest, type OsUpgradeTest } from '../../../services/accessibility/accessibilityTestService';
 
 const DEMO_WCAG: WcagComplianceTest[] = [
   { id: 1, communityId: 'COMM-001', testCaseCode: 'WCG-001', testCaseName: 'Visitor log — screen reader announces form fields', scenario: 'VISITOR_LOG_SCREEN_READER', pageName: 'Visitor Pre-Approval', wcagLevel: 'AA', criterionId: '1.3.1', criterionName: 'Info and Relationships', screenReaderCompatible: true, keyboardNavigable: true, contrastRatio: 5.2, requiredContrast: 4.5, altTextPresent: true, ariaLabelsCorrect: true, focusIndicatorVisible: true, toolUsed: 'NVDA + Chrome', testResult: 'PASS', failureReason: '' },

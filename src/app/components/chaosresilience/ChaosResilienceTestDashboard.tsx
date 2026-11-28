@@ -3,7 +3,7 @@ import {
   Flame, ArrowDownUp, Timer, CheckCircle, XCircle, AlertTriangle,
   Info, Wifi, Smartphone, MemoryStick
 } from 'lucide-react';
-import { chaosResilienceTestService, ChaosDashboard } from '../../../services/chaosresilience/chaosResilienceTestService';
+import { chaosResilienceTestService, type ChaosDashboard } from '../../../services/chaosresilience/chaosResilienceTestService';
 
 const DEMO: ChaosDashboard = {
   totalTests: 8, passed: 5, failed: 3, pending: 0, passRate: 62.5,

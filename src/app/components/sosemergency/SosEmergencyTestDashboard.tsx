@@ -3,7 +3,7 @@ import {
   AlertTriangle, Phone, Radio, Users, CheckCircle, XCircle, Shield,
   Baby, Volume2, Wifi, WifiOff, Info, Percent, MapPin, Bell
 } from 'lucide-react';
-import { sosEmergencyTestService, SosDashboard } from '../../../services/sosemergency/sosEmergencyTestService';
+import { sosEmergencyTestService, type SosDashboard } from '../../../services/sosemergency/sosEmergencyTestService';
 
 const DEMO: SosDashboard = {
   totalTests: 10, passed: 7, failed: 3, pending: 0, passRate: 70.0,

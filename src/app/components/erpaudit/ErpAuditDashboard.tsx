@@ -3,7 +3,7 @@ import {
   FileText, CreditCard, CheckCircle, XCircle, Clock, AlertTriangle,
   ArrowRight, Shield, Users, DollarSign, Info, Percent, TrendingUp
 } from 'lucide-react';
-import { erpAuditService, AuditDashboard, InvoiceTestCase, PaymentWebhookTest, MakerCheckerTest } from '../../../services/erpaudit/erpAuditService';
+import { erpAuditService, type AuditDashboard, type InvoiceTestCase, type PaymentWebhookTest, type MakerCheckerTest } from '../../../services/erpaudit/erpAuditService';
 
 const DEMO: AuditDashboard = {
   totalTests: 14, passed: 10, failed: 3, pending: 1, passRate: 71.4,

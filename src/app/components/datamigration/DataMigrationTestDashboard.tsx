@@ -3,7 +3,7 @@ import {
   Database, Upload, Smartphone, Globe, CheckCircle, XCircle, AlertTriangle,
   Info, FileSpreadsheet, ArrowUpCircle, Languages, Clock
 } from 'lucide-react';
-import { dataMigrationTestService, MigrationDashboard } from '../../../services/datamigration/dataMigrationTestService';
+import { dataMigrationTestService, type MigrationDashboard } from '../../../services/datamigration/dataMigrationTestService';
 
 const DEMO: MigrationDashboard = {
   totalTests: 12, passed: 5, failed: 7, pending: 0, passRate: 41.7,

@@ -5,9 +5,9 @@ import {
   Terminal, AlertCircle, ChevronRight, Eye
 } from 'lucide-react';
 import {
-  runtimeProfilingService, JvmDashboard, EventLoopAnalysis,
-  BrowserMemoryAnalysis, ProfilingRecommendation, GcEvent,
-  ThreadPoolSnapshot, EventLoopSnapshot, BrowserMemorySnapshot
+  runtimeProfilingService, type JvmDashboard, type EventLoopAnalysis,
+  type BrowserMemoryAnalysis, type ProfilingRecommendation, type GcEvent,
+  type ThreadPoolSnapshot, type EventLoopSnapshot, type BrowserMemorySnapshot
 } from '../../../services/profiling/runtimeProfilingService';
 
 // ═══════════════════ DEMO DATA ═══════════════════

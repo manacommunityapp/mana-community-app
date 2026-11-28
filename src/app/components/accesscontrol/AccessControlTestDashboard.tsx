@@ -3,7 +3,7 @@ import {
   Lock, Fingerprint, Car, CheckCircle, XCircle, AlertTriangle,
   Wifi, WifiOff, Eye, Shield, Info, Percent, Clock, Smartphone
 } from 'lucide-react';
-import { accessControlTestService, AccessTestDashboard } from '../../../services/accesscontrol/accessControlTestService';
+import { accessControlTestService, type AccessTestDashboard } from '../../../services/accesscontrol/accessControlTestService';
 
 const DEMO: AccessTestDashboard = {
   totalTests: 12, passed: 8, failed: 3, pending: 1, passRate: 66.7,

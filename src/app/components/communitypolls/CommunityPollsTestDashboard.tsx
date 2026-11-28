@@ -3,7 +3,7 @@ import {
   Vote, Eye, MessageSquare, CheckCircle, XCircle, AlertTriangle,
   Info, Users, ShieldAlert, Image
 } from 'lucide-react';
-import { communityPollsTestService, PollsDashboard } from '../../../services/communitypolls/communityPollsTestService';
+import { communityPollsTestService, type PollsDashboard } from '../../../services/communitypolls/communityPollsTestService';
 
 const DEMO: PollsDashboard = {
   totalTests: 8, passed: 4, failed: 4, pending: 0, passRate: 50.0,

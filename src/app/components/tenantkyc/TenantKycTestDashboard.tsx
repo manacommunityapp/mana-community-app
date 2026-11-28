@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import {
   UserMinus, FileText, Building2, CheckCircle, XCircle, AlertTriangle,
-  Info, Shield, Key, Elevator
+  Info, Shield, Key, ArrowUpDown
 } from 'lucide-react';
-import { tenantKycTestService, TenantKycDashboard } from '../../../services/tenantkyc/tenantKycTestService';
+import { tenantKycTestService, type TenantKycDashboard } from '../../../services/tenantkyc/tenantKycTestService';
 
 const DEMO: TenantKycDashboard = {
   totalTests: 8, passed: 5, failed: 3, pending: 0, passRate: 62.5,
@@ -48,7 +48,7 @@ export default function TenantKycTestDashboard() {
   const tabs = [
     { key: 'moveout' as const, label: 'Move-Out & Revocation', icon: UserMinus },
     { key: 'kyc' as const, label: 'KYC & Documents', icon: FileText },
-    { key: 'slots' as const, label: 'Service Lift Slots', icon: Elevator },
+    { key: 'slots' as const, label: 'Service Lift Slots', icon: ArrowUpDown },
     { key: 'architecture' as const, label: 'Architecture', icon: Info },
   ];
 

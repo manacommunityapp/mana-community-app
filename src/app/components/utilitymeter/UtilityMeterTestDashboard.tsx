@@ -3,7 +3,7 @@ import {
   Gauge, Droplets, Shield, CheckCircle, XCircle, AlertTriangle,
   Info, Zap, MapPin, Truck
 } from 'lucide-react';
-import { utilityMeterTestService, UtilityDashboard } from '../../../services/utilitymeter/utilityMeterTestService';
+import { utilityMeterTestService, type UtilityDashboard } from '../../../services/utilitymeter/utilityMeterTestService';
 
 const DEMO: UtilityDashboard = {
   totalTests: 7, passed: 5, failed: 2, pending: 0, passRate: 71.4,

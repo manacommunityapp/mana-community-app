@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { CheckCircle, XCircle, Clock, Gauge, Zap, Activity, Shield, Server, ArrowRight, Globe, BarChart3, Timer } from 'lucide-react';
-import { perfBenchmarkTestService, PerfBenchmarkDashboard, LoadTestResult, SyntheticMonitorTest, FrontendPerfTest } from '../../../services/perfbenchmark/perfBenchmarkTestService';
+import { perfBenchmarkTestService, type PerfBenchmarkDashboard, type LoadTestResult, type SyntheticMonitorTest, type FrontendPerfTest } from '../../../services/perfbenchmark/perfBenchmarkTestService';
 
 const DEMO_LOAD: LoadTestResult[] = [
   { id: 1, communityId: 'COMM-001', testCaseCode: 'LDT-001', testCaseName: 'Dashboard — 100 concurrent users', scenario: 'DASHBOARD_100_CONCURRENT', endpointPath: '/api/dashboard', concurrentUsers: 100, requestsPerSecond: 200, p50LatencyMs: 45, p95LatencyMs: 180, p99LatencyMs: 320, targetP95Ms: 200, errorRate: 0.0, throughputRps: 195, toolUsed: 'k6', durationMinutes: 10, slaBreached: false, testResult: 'PASS', failureReason: '' },

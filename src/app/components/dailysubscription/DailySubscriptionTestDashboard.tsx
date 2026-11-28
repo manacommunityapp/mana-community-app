@@ -3,7 +3,7 @@ import {
   ShoppingBag, Clock, Wallet, Truck, CheckCircle, XCircle, AlertTriangle,
   Info, Calendar, CreditCard, Package
 } from 'lucide-react';
-import { dailySubscriptionTestService, SubscriptionDashboard } from '../../../services/dailysubscription/dailySubscriptionTestService';
+import { dailySubscriptionTestService, type SubscriptionDashboard } from '../../../services/dailysubscription/dailySubscriptionTestService';
 
 const DEMO: SubscriptionDashboard = {
   totalTests: 9, passed: 6, failed: 3, pending: 0, passRate: 66.7,
