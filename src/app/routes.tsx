@@ -30,6 +30,9 @@ import DutyHandover from "./components/hrm/DutyHandover";
 import IntegrationSettings from "./components/hrm/IntegrationSettings";
 import ForecastDashboard from "./components/hrm/ForecastDashboard";
 import { BiometricTurnstileMonitor } from "./components/access/BiometricTurnstileMonitor";
+import { FaceAttendanceKiosk } from "./components/access/FaceAttendanceKiosk";
+import { ContractorWorkforceManagement } from "./components/hrm/ContractorWorkforceManagement";
+import { AiTimeGuardDashboard } from "./components/hrm/AiTimeGuardDashboard";
 import { OfflineSyncManager } from "./components/sync/OfflineSyncManager";
 import { SmartMeterDashboard } from "./components/iot/SmartMeterDashboard";
 import { NotificationPreferenceCenter } from "./components/notification/NotificationPreferenceCenter";
@@ -37,6 +40,16 @@ import { AnprGateLiveMonitor } from "./components/parking/AnprGateLiveMonitor";
 import { EvChargingManagement } from "./components/parking/EvChargingManagement";
 import { SchoolBusView } from "./components/mobility/SchoolBusView";
 import { CarpoolHubView } from "./components/mobility/CarpoolHubView";
+import { CampaignDashboardPage } from "../pages/adtech/CampaignDashboardPage";
+import { AdAnalyticsPage } from "../pages/adtech/AdAnalyticsPage";
+import { VouchersPage } from "../pages/voucher/VouchersPage";
+import KioskPage from "../pages/voucher/KioskPage";
+import { StatutoryTaxEnginePage } from "../pages/accounting/StatutoryTaxEnginePage";
+import { AuditTallySyncPage } from "../pages/accounting/AuditTallySyncPage";
+import { FinOpsDashboardPage } from "../pages/finops/FinOpsDashboardPage";
+import { VernacularVoiceConsolePage } from "../pages/localization/VernacularVoiceConsolePage";
+import { ClubhouseConsolePage } from "../pages/clubhouse/ClubhouseConsolePage";
+import { AuditForensicsPage } from "../pages/forensics/AuditForensicsPage";
 
 import { Layout } from "./components/commons/layout/Layout";
 import { Feed } from "./components/community/Feed";
@@ -82,6 +95,7 @@ import { KYCVerification } from "./components/commons/verification/KYCVerificati
 import { KycWizardPage } from "./components/kyc/KycWizardPage";
 import { ComplianceReportsPage } from "./components/kyc/ComplianceReportsPage";
 import { SocialCirclesPage } from "./components/social/SocialCirclesPage";
+import { MKitDashboard } from "./components/mkit/MKitDashboard";
 import { GroupOrdersPage } from "./components/marketplace/GroupOrdersPage";
 import { SmartDevicesPage } from "./components/ops/SmartDevicesPage";
 import CommunityWalletPage from "./components/finance/CommunityWalletPage";
@@ -141,6 +155,7 @@ import { ArchitectureDocs } from "./components/architecture/ArchitectureDocs";
 import { RootErrorElement } from "./components/commons/error/RootErrorElement";
 import { PermissionGuard } from "./components/commons/guards/PermissionGuard";
 import { ConsentGate } from "../components/privacy/ConsentGate";
+import PlatformRevenueDashboard from "./components/platform/BusinessRevenueDashboard";
 
 // CPN (Community Professional Network) pages
 import { CPNHub } from "./components/cpn/CPNHub";
@@ -525,6 +540,24 @@ import { PersonalizedFeed } from "./components/graph/PersonalizedFeed";
 import { DiscoverPage } from "./components/discover/DiscoverPage";
 import { MaintenanceDues } from "./components/finance/MaintenanceDues";
 import { AdminBillingDashboard } from "./components/finance/AdminBillingDashboard";
+import { SocietyErpDashboard } from "./components/finance/SocietyErpDashboard";
+import { IoTEdgeDashboard } from "./components/iot/IoTEdgeDashboard";
+import { AmenityBookingDashboard } from "./components/amenity/AmenityBookingDashboard";
+import { LldShowcaseDashboard } from "./components/lld/LldShowcaseDashboard";
+import { HelpdeskSlaDashboard } from "./components/helpdesk/HelpdeskSlaDashboard";
+import { ParkingEvDashboard } from "./components/parking/ParkingEvDashboard";
+import { DsaShowcaseDashboard } from "./components/dsa/DsaShowcaseDashboard";
+import { VendorProcurementDashboard } from "./components/procurement/VendorProcurementDashboard";
+import { ArchitectureShowcaseDashboard } from "./components/architecture/ArchitectureShowcaseDashboard";
+import TenancyWorkflowDashboard from "./components/tenancy/TenancyWorkflowDashboard";
+import MobileEngineeringDashboard from "./components/mobile/MobileEngineeringDashboard";
+import SocietyAssetAuditDashboard from "./components/assetaudit/AssetAuditDashboard";
+import BuilderHandoverDashboard from "./components/handover/BuilderHandoverDashboard";
+import StaffPayrollDashboard from "./components/staffpayroll/StaffPayrollDashboard";
+import StatutoryNoticeDashboard from "./components/noticeboard/StatutoryNoticeDashboard";
+import ChildSecurityDashboard from "./components/childsecurity/ChildSecurityDashboard";
+import RuntimeProfilingDashboard from "./components/profiling/RuntimeProfilingDashboard";
+import GuardOpsDashboard from "./components/guardops/GuardOpsDashboard";
 import { BillsAndAutopayDashboard } from "./components/finance/bills/BillsAndAutopayDashboard";
 import { SafetyCommandCenter } from "./components/safety/SafetyCommandCenter";
 import { CommunityTrustAndSafetyDashboard } from "./components/safety/CommunityTrustAndSafetyDashboard";
@@ -730,6 +763,18 @@ export const router = createBrowserRouter([
   {
     path: "/terms",
     Component: TermsPage,
+  },
+  {
+    path: "/public/manakit",
+    Component: MKitDashboard,
+  },
+  {
+    path: "/public/mkit",
+    Component: MKitDashboard,
+  },
+  {
+    path: "/public/tools",
+    Component: MKitDashboard,
   },
   {
     path: "/",
@@ -1596,6 +1641,7 @@ export const router = createBrowserRouter([
       
       // ── Access & Biometric Turnstiles ───────────────────────────
       { path: "access/turnstiles", element: <PermissionGuard anyPermissions={[VIEW_SAFETY, VIEW_VISITORS, VIEW_ADMIN]} requiredModule="VISITORS"><BiometricTurnstileMonitor /></PermissionGuard> },
+      { path: "access/kiosk", element: <FaceAttendanceKiosk /> },
       // ── Offline Sync & Queuing ──────────────────────────────────
       { path: "sync", element: <PermissionGuard><OfflineSyncManager /></PermissionGuard> },
       // ── IoT Sub-Metering & Telemetry ────────────────────────────
@@ -1670,6 +1716,24 @@ export const router = createBrowserRouter([
       { path: "search", element: <DiscoverPage /> },
       { path: "finance/maintenance", element: <PermissionGuard permission={VIEW_MAINTENANCE_DUES} requiredModule="FINANCE_MGMT"><MaintenanceDues /></PermissionGuard> },
       { path: "finance/billing", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="FINANCE_MGMT"><AdminBillingDashboard /></PermissionGuard> },
+      { path: "finance/society-erp", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="FINANCE_MGMT"><SocietyErpDashboard /></PermissionGuard> },
+      { path: "iot/edge", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="IOT_MGMT"><IoTEdgeDashboard /></PermissionGuard> },
+      { path: "amenity/booking", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="AMENITY_MGMT"><AmenityBookingDashboard /></PermissionGuard> },
+      { path: "lld/showcase", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><LldShowcaseDashboard /></PermissionGuard> },
+      { path: "helpdesk/sla", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="HELPDESK_MGMT"><HelpdeskSlaDashboard /></PermissionGuard> },
+      { path: "parking/ev", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="PARKING_MGMT"><ParkingEvDashboard /></PermissionGuard> },
+      { path: "dsa/showcase", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><DsaShowcaseDashboard /></PermissionGuard> },
+      { path: "vendor/procurement", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><VendorProcurementDashboard /></PermissionGuard> },
+      { path: "architecture/showcase", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><ArchitectureShowcaseDashboard /></PermissionGuard> },
+      { path: "tenancy/workflows", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><TenancyWorkflowDashboard /></PermissionGuard> },
+      { path: "mobile/engineering", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><MobileEngineeringDashboard /></PermissionGuard> },
+      { path: "asset/audit", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><SocietyAssetAuditDashboard /></PermissionGuard> },
+      { path: "builder/handover", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><BuilderHandoverDashboard /></PermissionGuard> },
+      { path: "staff/payroll", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><StaffPayrollDashboard /></PermissionGuard> },
+      { path: "notices/statutory", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><StatutoryNoticeDashboard /></PermissionGuard> },
+      { path: "child/security", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><ChildSecurityDashboard /></PermissionGuard> },
+      { path: "runtime/profiling", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><RuntimeProfilingDashboard /></PermissionGuard> },
+      { path: "guard/ops", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><GuardOpsDashboard /></PermissionGuard> },
       { path: "finance/bills", element: <PermissionGuard anyPermissions={[VIEW_MAINTENANCE_DUES, PAY_MAINTENANCE_DUES, VIEW_ADMIN]} requiredModule="FINANCE_MGMT"><BillsAndAutopayDashboard /></PermissionGuard> },
       { path: "bills", element: <PermissionGuard anyPermissions={[VIEW_MAINTENANCE_DUES, PAY_MAINTENANCE_DUES, VIEW_ADMIN]} requiredModule="FINANCE_MGMT"><BillsAndAutopayDashboard /></PermissionGuard> },
       { path: "pay", element: <PermissionGuard anyPermissions={[VIEW_MAINTENANCE_DUES, PAY_MAINTENANCE_DUES, VIEW_ADMIN]} anyModules={["FINANCE_MGMT", "PAYMENTS", "MANA_PAY"]}><ManaPayHub /></PermissionGuard> },
@@ -1718,6 +1782,40 @@ export const router = createBrowserRouter([
           { path: "admin", element: <PermissionGuard adminOnly requiredModule="COMMUNITY_OFFERS"><CommerceAdminHub /></PermissionGuard> },
         ],
       },
+      // ── AdTech: Brand Campaigns & Resident Ad Serving ──────────────
+      {
+        path: "adtech",
+        children: [
+          { index: true, element: <CampaignDashboardPage /> },
+          { path: "campaigns", element: <CampaignDashboardPage /> },
+          { path: "campaigns/:campaignId/analytics", element: <AdAnalyticsPage /> },
+        ],
+      },
+      // ── Sample Vouchers & Kiosk Redemption ──────────────
+      {
+        path: "vouchers",
+        children: [
+          { index: true, element: <VouchersPage /> },
+          { path: "kiosk", element: <KioskPage /> },
+        ],
+      },
+      // ── Statutory Accounting, GST/TDS Rule Engine & Tally Sync ──
+      {
+        path: "accounting",
+        children: [
+          { index: true, element: <StatutoryTaxEnginePage /> },
+          { path: "tax-engine", element: <StatutoryTaxEnginePage /> },
+          { path: "tally-audit", element: <AuditTallySyncPage /> },
+        ],
+      },
+      // ── Cloud FinOps & Cost-Aware Telecom Router ───────────────
+      { path: "finops", element: <FinOpsDashboardPage /> },
+      // ── Vernacular OTA Localization & Voice Gate Entry ─────────
+      { path: "localization", element: <VernacularVoiceConsolePage /> },
+      // ── Clubhouse Café POS & Pool Guest Passes ─────────────────
+      { path: "clubhouse", element: <ClubhouseConsolePage /> },
+      // ── Audit Forensics, Event Sourcing & Time-Travel ──────────
+      { path: "forensics", element: <AuditForensicsPage /> },
       // ── New Modules (Web-Mobile Parity) ──────────────
       { path: "personal-finance", element: <PersonalFinanceDashboard /> },
       { path: "khatabook", element: <KhataBook /> },
@@ -1842,6 +1940,9 @@ export const router = createBrowserRouter([
           { path: "reports", element: <HrmReportsPage /> },
           { path: "skill-passport",  element: <HrmSkillPassportPage /> },
           { path: "workforce-pool",  element: <HrmWorkforcePoolPage /> },
+          { path: "contractors",     element: <ContractorWorkforceManagement /> },
+          { path: "timeguard",       element: <AiTimeGuardDashboard /> },
+          { path: "kiosk",           element: <FaceAttendanceKiosk /> },
           { path: "job-board",       element: <HrmJobBoardPage /> },
           { path: "duty-handover",   element: <HrmDutyHandoverPage /> },
           { path: "integrations",    element: <HrmIntegrationsPage /> },
@@ -1862,6 +1963,8 @@ export const router = createBrowserRouter([
       { path: "kitty-party/:id/ledger", element: <KittyPartyLedgerView /> },
       { path: "kitty-party/:id/housie", element: <KittyPartyHousieRoom /> },
       { path: "kitty-party/:id/expenses", element: <KittyPartyExpenseSplitView /> },
+      // ── Platform & Ops Dashboards ────────
+      { path: "platform/revenue", element: <PermissionGuard superAdminOnly><PlatformRevenueDashboard /></PermissionGuard> },
       // ── Next-tier features ────────
       { path: "social", element: <SocialCirclesPage /> },
       { path: "finance/compliance", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="FINANCE_MGMT"><ComplianceReportsPage /></PermissionGuard> },
@@ -1889,6 +1992,11 @@ export const router = createBrowserRouter([
       { path: "services/track", element: <PermissionGuard permission={VIEW_HOME_SERVICE} requiredModule="HOME_SERVICES"><ServiceTechnicianTracker /></PermissionGuard> },
       { path: "services/track/:id", element: <PermissionGuard permission={VIEW_HOME_SERVICE} requiredModule="HOME_SERVICES"><ServiceTechnicianTracker /></PermissionGuard> },
       { path: "home-services/tracking/:id", element: <PermissionGuard permission={VIEW_HOME_SERVICE} requiredModule="HOME_SERVICES"><ServiceTechnicianTracker /></PermissionGuard> },
+      // ── ManaKit Everyday Tools ────────
+      { path: "manakit", element: <MKitDashboard /> },
+      { path: "mkit", element: <MKitDashboard /> },
+      { path: "tools", element: <MKitDashboard /> },
+      { path: "everyday-tools", element: <MKitDashboard /> },
       // ── Mobile Super-Set Harmonization Redirects ────────
       { path: "health/:tab", element: <HealthSubRouteRedirect /> },
       { path: "guard", element: <Navigate to="/visitors?portal=guard" replace /> },

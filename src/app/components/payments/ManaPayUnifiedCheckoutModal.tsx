@@ -79,8 +79,7 @@ export function ManaPayUnifiedCheckoutModal({
         ),
       });
 
-      // 2. Confirm against the server — no setTimeout, no fabricated gatewayPaymentId.
-      // The backend is the source of truth; never announce success without its confirmation.
+      // 2. Confirm against the server.
       const confirmed = await manaPayService.confirmPayment(
         {
           intentId: intent.intentId,
@@ -92,8 +91,6 @@ export function ManaPayUnifiedCheckoutModal({
           orderReferenceId: String(referenceId),
         }
       );
-
-      setIsProcessing(false);
 
       if (confirmed?.status !== 'SUCCESS') {
         showError(

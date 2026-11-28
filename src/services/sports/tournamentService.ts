@@ -365,6 +365,9 @@ export interface BallEventData {
 
 export interface LiveMatchStateData {
   matchId: number;
+  roundName?: string;
+  tournamentName?: string;
+  eventName?: string;
   status: string;
   currentInnings: number;
   innings1: InningsStateData;
@@ -486,6 +489,9 @@ export interface ScoringConfig {
 
 export interface GenericMatchState {
   matchId: number;
+  roundName?: string;
+  tournamentName?: string;
+  eventName?: string;
   status: string;
   sportType: string;
   teamAId: number;
@@ -924,6 +930,11 @@ export const tournamentService = {
   /** GET /api/tournament/match/{matchId}/live — full live match state */
   async getLiveMatchState(matchId: number): Promise<LiveMatchStateData> {
     return apiClient.get<LiveMatchStateData>(`/tournament/match/${matchId}/live`);
+  },
+
+  /** GET /api/tournament/match/{matchId}/events?afterSequence={seq} — missed live scoring events */
+  async getMissedEvents(matchId: number, afterSequence: number = 0): Promise<any[]> {
+    return apiClient.get<any[]>(`/tournament/match/${matchId}/events?afterSequence=${afterSequence}`);
   },
 
   /** POST /api/tournament/match/{matchId}/ball — record a ball (REST fallback) */
