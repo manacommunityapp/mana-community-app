@@ -4,7 +4,7 @@ import {
   Baby, MapPin, Radio, Bell, Lock, Unlock, ChevronRight, Eye, PhoneCall,
   UserCheck, Zap, Info, ArrowRight
 } from 'lucide-react';
-import { childSecurityService, ExitSecurityDashboard, BusDashboard } from '../../../services/childsecurity/childSecurityService';
+import { childSecurityService, type ExitSecurityDashboard, type BusDashboard } from '../../../services/childsecurity/childSecurityService';
 
 const DEMO_EXIT_DASHBOARD: ExitSecurityDashboard = {
   totalChildren: 5, exitLockEnabled: 4, pendingExits: 1, approvedToday: 3,

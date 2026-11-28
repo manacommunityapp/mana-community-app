@@ -5,8 +5,8 @@ import {
   ClipboardList, UserCheck, Package, Wrench, Eye, ChevronRight, Zap, Radio
 } from 'lucide-react';
 import {
-  guardOpsService, HandoverDashboard, SyncDashboard, GamificationEvent,
-  ShiftHandover, HandoverChecklistItem, DeltaSyncCursor, GuardProfile, SyncProtocolSpec
+  guardOpsService, type HandoverDashboard, type SyncDashboard, type GamificationEvent,
+  type ShiftHandover, type HandoverChecklistItem, type DeltaSyncCursor, type GuardProfile, type SyncProtocolSpec
 } from '../../../services/guardops/guardOpsService';
 
 // ═══════════════════ DEMO DATA ═══════════════════

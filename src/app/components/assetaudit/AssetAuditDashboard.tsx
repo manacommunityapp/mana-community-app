@@ -4,7 +4,7 @@ import {
   Wrench, Users, MapPin, Thermometer, Zap, Gauge, Eye, Star,
   ClipboardCheck, ArrowUpCircle, Package, Building2, Activity
 } from 'lucide-react';
-import { assetAuditApi, AssetDashboardSummary, HousekeepingDashboard, SocietyAsset, AssetInspection, HousekeepingTask } from '../../../services/assetaudit/assetAuditService';
+import { assetAuditApi, type AssetDashboardSummary, type HousekeepingDashboard, type SocietyAsset, type AssetInspection, type HousekeepingTask } from '../../../services/assetaudit/assetAuditService';
 
 // ─── Demo Fallback Data ───
 
