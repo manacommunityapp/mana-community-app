@@ -509,6 +509,11 @@ import AccessControlTestDashboard from "./components/accesscontrol/AccessControl
 import SosEmergencyTestDashboard from "./components/sosemergency/SosEmergencyTestDashboard";
 import TestAutomationDashboard from "./components/testautomation/TestAutomationDashboard";
 import DataMigrationTestDashboard from "./components/datamigration/DataMigrationTestDashboard";
+import DailySubscriptionTestDashboard from "./components/dailysubscription/DailySubscriptionTestDashboard";
+import TenantKycTestDashboard from "./components/tenantkyc/TenantKycTestDashboard";
+import CommunityPollsTestDashboard from "./components/communitypolls/CommunityPollsTestDashboard";
+import UtilityMeterTestDashboard from "./components/utilitymeter/UtilityMeterTestDashboard";
+import ChaosResilienceTestDashboard from "./components/chaosresilience/ChaosResilienceTestDashboard";
 import { BillsAndAutopayDashboard } from "./components/finance/bills/BillsAndAutopayDashboard";
 import { SafetyCommandCenter } from "./components/safety/SafetyCommandCenter";
 import { CommunityTrustAndSafetyDashboard } from "./components/safety/CommunityTrustAndSafetyDashboard";
@@ -1540,6 +1545,11 @@ export const router = createBrowserRouter([
       { path: "sos/emergency", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><SosEmergencyTestDashboard /></PermissionGuard> },
       { path: "test/automation", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><TestAutomationDashboard /></PermissionGuard> },
       { path: "data-migration/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><DataMigrationTestDashboard /></PermissionGuard> },
+      { path: "daily-subscription/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><DailySubscriptionTestDashboard /></PermissionGuard> },
+      { path: "tenant-kyc/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><TenantKycTestDashboard /></PermissionGuard> },
+      { path: "community-polls/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><CommunityPollsTestDashboard /></PermissionGuard> },
+      { path: "utility-meter/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><UtilityMeterTestDashboard /></PermissionGuard> },
+      { path: "chaos-resilience/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><ChaosResilienceTestDashboard /></PermissionGuard> },
       { path: "finance/bills", element: <PermissionGuard anyPermissions={[VIEW_MAINTENANCE_DUES, PAY_MAINTENANCE_DUES, VIEW_ADMIN]} requiredModule="FINANCE_MGMT"><BillsAndAutopayDashboard /></PermissionGuard> },
       { path: "bills", element: <PermissionGuard anyPermissions={[VIEW_MAINTENANCE_DUES, PAY_MAINTENANCE_DUES, VIEW_ADMIN]} requiredModule="FINANCE_MGMT"><BillsAndAutopayDashboard /></PermissionGuard> },
       { path: "pay", element: <PermissionGuard anyPermissions={[VIEW_MAINTENANCE_DUES, PAY_MAINTENANCE_DUES, VIEW_ADMIN]} anyModules={["FINANCE_MGMT", "PAYMENTS", "MANA_PAY"]}><ManaPayHub /></PermissionGuard> },
