@@ -462,4 +462,25 @@ export const sportsEventService = {
   }): Promise<EventRegistration[]> {
     return apiClient.post<EventRegistration[]>("/sports/register-team", data);
   },
+
+  /** POST /api/sports/unregister-multi — batch withdraw registrations */
+  async batchWithdraw(registrationIds: number[], reason?: string): Promise<{
+    withdrawn: number[];
+    failed: Array<{ registrationId: number; reason: string }>;
+  }> {
+    return apiClient.post("/sports/unregister-multi", { registrationIds, reason });
+  },
+
+  /** POST /api/sports/register-multi — batch register players */
+  async batchRegister(registrations: RegistrationRequest[]): Promise<{
+    registered: Array<{ registrationId: number; playerName: string; status: string }>;
+    failed: Array<{ playerName: string; participantUserId?: number; familyMemberId?: number; reason: string }>;
+  }> {
+    return apiClient.post("/sports/register-multi", { registrations });
+  },
+
+  /** GET /api/sports/events/{eventId}/registration-status — get current user's registrations for an event */
+  async getMyRegistrationStatusForEvent(eventId: number): Promise<EventRegistration[]> {
+    return apiClient.get<EventRegistration[]>(`/sports/events/${eventId}/registration-status`);
+  },
 };

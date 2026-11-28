@@ -70,7 +70,7 @@ export function GroupOrdersPage() {
             o.id === ev.groupOrderId
               ? {
                   ...o,
-                  status: ev.status ?? o.status,
+                  status: (ev.status as GroupOrder["status"]) ?? o.status,
                   totalCommitted: ev.totalCommitted ?? o.totalCommitted,
                 }
               : o

@@ -3,6 +3,8 @@
 
 This directory contains the production-grade Spring Boot JPA Entities, Liquibase Database Migrations, and REST API architectural patterns for the Sports Vendor Portal and Court Booking Engine.
 
+For live scoring capacity boundaries, service ownership, gateway routing, and rollout guidance, see [High-Volume Module Isolation](./high-volume-isolation.md).
+
 ---
 
 ### 1. High-Level Architecture & Separation of Concerns

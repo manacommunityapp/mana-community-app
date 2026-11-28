@@ -36,6 +36,8 @@ import {
   UtensilsCrossed,
   Truck,
   CreditCard,
+  Pin,
+  Calculator,
 } from "lucide-react";
 import { useAuth } from "../../../contexts/AuthContext";
 import { useNavigate } from "react-router";
@@ -426,6 +428,8 @@ function OverviewTab({
 // ── All available feature modules ────────────────────────────────────────────
 const ALL_MODULES = [
   { key: "COMMUNITY_FEED", label: "Community Feed",   icon: Users,        color: "#60a5fa", bg: "rgba(96,165,250,0.12)" },
+  { key: "COMMUNITY_PINS", label: "Community Pins",   icon: Pin,          color: "#a78bfa", bg: "rgba(167,139,250,0.12)" },
+  { key: "MANAKIT_TOOLS", label: "ManaKit",            icon: Calculator,   color: "#34d399", bg: "rgba(52,211,153,0.12)" },
   { key: "SPORTS",          label: "Sports",           icon: Trophy,       color: "#34d399", bg: "rgba(52,211,153,0.12)" },
   { key: "MARKETPLACE",     label: "Marketplace",      icon: Package,      color: "#818cf8", bg: "rgba(129,140,248,0.12)" },
   { key: "VISITORS",        label: "Visitors",         icon: Users,        color: "#a78bfa", bg: "rgba(167,139,250,0.12)" },

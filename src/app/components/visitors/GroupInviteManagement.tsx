@@ -108,7 +108,8 @@ export function GroupInviteManagement() {
   };
 
   const handleWhatsAppShare = (invite: GroupInvite) => {
-    const text = `🎉 You are cordially invited to our community event: *${invite.title}*!\nDate: ${new Date(invite.eventDate).toLocaleDateString()}\nGate Pass Code: *${invite.passCode}*\nShow this code at the security gate for express entry.`;
+    const dateStr = invite.eventDate ? new Date(invite.eventDate).toLocaleDateString() : "Upcoming";
+    const text = `🎉 You are cordially invited to our community event: *${invite.title}*!\nDate: ${dateStr}\nGate Pass Code: *${invite.passCode}*\nShow this code at the security gate for express entry.`;
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
   };
 

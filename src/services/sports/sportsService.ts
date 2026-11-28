@@ -107,6 +107,9 @@ export const sportsService = {
   respondToPartnerInvitation: sportsEventService.respondToPartnerInvitation,
   getPartnerInvitations: sportsEventService.getPartnerInvitations,
   nominatePartner: sportsEventService.nominatePartner,
+  batchWithdraw: sportsEventService.batchWithdraw.bind(sportsEventService),
+  batchRegister: sportsEventService.batchRegister.bind(sportsEventService),
+  getMyRegistrationStatusForEvent: sportsEventService.getMyRegistrationStatusForEvent,
   async getScheduleStats(): Promise<{ totalGames: number; liveNow: number; upcoming: number; completed: number }> {
     return apiClient.get<{ totalGames: number; liveNow: number; upcoming: number; completed: number }>("/sports/schedule/stats");
   },

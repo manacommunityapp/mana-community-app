@@ -1,5 +1,5 @@
 import axios from "axios";
-import { safeStorage, STORAGE_KEYS } from "../utils/storage";
+import { installAxiosContextInterceptor } from "./common/apiClient";
 
 const axiosInstance = axios.create({
   baseURL: "/api",
@@ -10,12 +10,6 @@ const axiosInstance = axios.create({
   },
 });
 
-axiosInstance.interceptors.request.use((config) => {
-  const token = safeStorage.getItem(STORAGE_KEYS.TOKEN);
-  if (token && config.headers) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-});
+installAxiosContextInterceptor(axiosInstance);
 
 export default axiosInstance;

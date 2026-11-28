@@ -31,6 +31,8 @@ interface AuthContextValue {
   login: (data: LoginRequest) => Promise<void>;
   register: (data: RegisterRequest) => Promise<void>;
   logout: () => void;
+  /** Re-fetch latest user profile, community IDs and permissions from /users/me */
+  refreshUser: () => Promise<void>;
   /** Call this to hydrate communityId / role after receiving extra user info */
   updateUser: (patch: Partial<StoredUser>) => void;
   /** Check if user has a specific permission. SUPER_ADMIN bypasses. */
@@ -93,11 +95,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           email: me.email,
           phone: me.phone,
           communityId: me.communityId,
+          towerId: me.towerId,
+          flatId: me.flatId,
           roleId: me.roleId,
           gender: me.gender,
           dateOfBirth: me.dateOfBirth || (me as any).dob,
           flatNo: me.flatNo,
           block: me.block,
+          tower: me.tower,
           // Always coerce to arrays: `undefined` is reserved to mean
           // "not loaded yet" for the authorization gates.
           permissions: me.permissions ?? [],
@@ -137,6 +142,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       role: roles.join(",") || "MEMBER",
       roles,
       communityId: response.communityId ?? (payload?.communityId != null ? Number(payload.communityId) : undefined),
+      towerId: response.towerId ?? (payload?.towerId != null ? Number(payload.towerId) : undefined),
+      flatId: response.flatId ?? (payload?.flatId != null ? Number(payload.flatId) : undefined),
+      tower: response.tower,
+      block: response.block,
+      flatNo: response.flatNo,
       fullName: response.fullName ?? (payload?.fullName != null ? String(payload.fullName) : payload?.sub != null ? String(payload.sub) : undefined),
       email: response.email ?? (payload?.email != null ? String(payload.email) : undefined),
       gender: response.gender,
@@ -163,6 +173,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         email: me.email,
         phone: me.phone,
         communityId: me.communityId,
+        towerId: me.towerId ?? newUser.towerId,
+        flatId: me.flatId ?? newUser.flatId,
         roleId: me.roleId,
         gender: me.gender || newUser.gender,
         dateOfBirth: me.dateOfBirth || (me as any).dob || newUser.dateOfBirth,
@@ -205,6 +217,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       role: roles.join(",") || "MEMBER",
       roles,
       communityId: response.communityId ?? (payload?.communityId != null ? Number(payload.communityId) : undefined),
+      towerId: response.towerId ?? (payload?.towerId != null ? Number(payload.towerId) : undefined),
+      flatId: response.flatId ?? (payload?.flatId != null ? Number(payload.flatId) : undefined),
+      tower: response.tower,
+      block: response.block,
+      flatNo: response.flatNo,
       fullName: response.fullName ?? (payload?.fullName != null ? String(payload.fullName) : undefined),
       email: response.email ?? data.email,
       gender: response.gender,
@@ -229,6 +246,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         fullName: me.fullName,
         email: me.email,
         communityId: me.communityId,
+        towerId: me.towerId ?? newUser.towerId,
+        flatId: me.flatId ?? newUser.flatId,
         roleId: me.roleId,
         permissions: me.permissions ?? [],
         enabledModules: me.enabledModules ?? [],
@@ -254,6 +273,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
     window.location.href = "/login";
   }, []);
+
+  const refreshUser = useCallback(async (): Promise<void> => {
+    try {
+      const me = await userService.getMe();
+      const resolvedPic = me.profilePicUrl || (me as any).profilePic;
+      updateUser({
+        role: me.role,
+        roles: me.roles,
+        fullName: me.fullName,
+        email: me.email,
+        phone: me.phone,
+        communityId: me.communityId,
+        towerId: me.towerId,
+        flatId: me.flatId,
+        roleId: me.roleId,
+        gender: me.gender,
+        dateOfBirth: me.dateOfBirth || (me as any).dob,
+        flatNo: me.flatNo,
+        block: me.block,
+        tower: me.tower,
+        permissions: me.permissions ?? [],
+        enabledModules: me.enabledModules ?? [],
+        menuPermissions: me.menuPermissions ?? [],
+        ...(resolvedPic ? { profilePicUrl: resolvedPic } : {}),
+        occupancyStatus: me.occupancyStatus,
+        residentType: me.residentType,
+        userType: me.userType || me.occupancyStatus,
+      });
+      setAuthSyncStatus("ready");
+    } catch (err) {
+      console.warn("Failed to refresh user profile:", err);
+    }
+  }, [updateUser]);
 
   // Parse all assigned roles from roles array or comma-separated role string.
   // Must be above hasPermission/hasAnyPermission so they can reference it.
@@ -307,6 +359,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     login,
     register,
     logout,
+    refreshUser,
     updateUser,
     hasPermission,
     hasAnyPermission,

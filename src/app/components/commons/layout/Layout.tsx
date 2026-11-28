@@ -120,7 +120,7 @@ function UserProfileMenu({
             src={userAvatar}
             alt={user?.fullName ?? "Profile"}
             className="h-6.5 w-6.5 rounded-lg object-cover ring-1 ring-[#EBEFF2] transition-all shrink-0 group-hover:ring-2 group-hover:ring-[#00D09C]/30"
-            onExhausted={() => setImgError(true)}
+            onError={() => setImgError(true)}
           />
         ) : (
           <div className="h-6.5 w-6.5 rounded-lg flex items-center justify-center text-white text-[10px] font-black bg-[#00D09C] shadow-xs group-hover:ring-2 group-hover:ring-[#00D09C]/30 transition-all shrink-0">
@@ -368,6 +368,7 @@ export function Layout() {
 
   const labelToModule: Record<string, string | string[]> = {
     "Community Feed": "COMMUNITY_FEED",
+    "ManaKit": "MANAKIT_TOOLS",
     "Safety & Security": ["VISITORS", "SAFETY"],
     "Mana Pay": ["FINANCE_MGMT", "PAYMENTS", "MANA_PAY"],
     "Mana Deals": "COMMUNITY_OFFERS",
@@ -620,7 +621,6 @@ export function Layout() {
     if (label === "Daily Basket") return isModuleEnabled("FOOD_OS");
     if (label === "Wellness Nutrition") return isModuleEnabled(["FOOD_OS", "HEALTH"]);
     if (label === "Kitty & Social Circles") return isModuleEnabled("KITTY_PARTY");
-    if (label === "ManaKit" || label === "MKit Tools") return true;
     if (label === "Fixed Deposits") return true;
     if (label === "Digital Gold") return true;
     if (label === "Jewellery & Try-On") return true;

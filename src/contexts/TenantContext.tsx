@@ -21,6 +21,16 @@ export interface TenantContextValue {
   communityId: number | null;
   /** Display name for the active community. */
   communityName: string | null;
+  /** Server-resolved canonical tower ID for the active unit (nullable for non-resident roles). */
+  towerId: number | null;
+  /** Display name/block of the active tower. */
+  towerName: string | null;
+  /** Server-resolved flat ID for the active unit (nullable for non-resident roles). */
+  flatId: number | null;
+  /** Display flat number for the active unit. */
+  flatNumber: string | null;
+  /** Authenticated user ID. */
+  userId: string | null;
   /** True once authentication has resolved and communityId is known. */
   isResolved: boolean;
 }
@@ -33,8 +43,24 @@ export function TenantProvider({ children }: { children: ReactNode }) {
   const value = useMemo<TenantContextValue>(() => ({
     communityId: user?.communityId ?? null,
     communityName: user?.communityName ?? null,
+    towerId: user?.towerId ?? null,
+    towerName: user?.tower ?? user?.block ?? null,
+    flatId: user?.flatId ?? null,
+    flatNumber: user?.flatNumber ?? user?.flatNo ?? null,
+    userId: user?.userId ?? null,
     isResolved: isAuthenticated,
-  }), [user?.communityId, user?.communityName, isAuthenticated]);
+  }), [
+    user?.communityId,
+    user?.communityName,
+    user?.towerId,
+    user?.tower,
+    user?.block,
+    user?.flatId,
+    user?.flatNumber,
+    user?.flatNo,
+    user?.userId,
+    isAuthenticated,
+  ]);
 
   return (
     <TenantContext.Provider value={value}>

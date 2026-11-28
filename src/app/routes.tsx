@@ -157,8 +157,17 @@ import { AdminRetentionPolicies } from "./components/privacy/admin/AdminRetentio
 import { ArchitectureDocs } from "./components/architecture/ArchitectureDocs";
 import { RootErrorElement } from "./components/commons/error/RootErrorElement";
 import { PermissionGuard } from "./components/commons/guards/PermissionGuard";
+import { useAuth } from "../contexts/AuthContext";
 import { ConsentGate } from "../components/privacy/ConsentGate";
 import PlatformRevenueDashboard from "./components/platform/BusinessRevenueDashboard";
+
+function MKitDashboardRoute() {
+  const { user } = useAuth();
+  // Keep standalone tools public for visitors without a community, and enforce
+  // the community module setting for signed-in users.
+  if (!user) return <MKitDashboard />;
+  return <PermissionGuard requiredModule="MANAKIT_TOOLS"><MKitDashboard /></PermissionGuard>;
+}
 
 // CPN (Community Professional Network) pages
 import { CPNHub } from "./components/cpn/CPNHub";
@@ -789,15 +798,15 @@ export const router = createBrowserRouter([
   },
   {
     path: "/public/manakit",
-    Component: MKitDashboard,
+    Component: MKitDashboardRoute,
   },
   {
     path: "/public/mkit",
-    Component: MKitDashboard,
+    Component: MKitDashboardRoute,
   },
   {
     path: "/public/tools",
-    Component: MKitDashboard,
+    Component: MKitDashboardRoute,
   },
   {
     path: "/",
@@ -2042,10 +2051,10 @@ export const router = createBrowserRouter([
       { path: "services/track/:id", element: <PermissionGuard permission={VIEW_HOME_SERVICE} requiredModule="HOME_SERVICES"><ServiceTechnicianTracker /></PermissionGuard> },
       { path: "home-services/tracking/:id", element: <PermissionGuard permission={VIEW_HOME_SERVICE} requiredModule="HOME_SERVICES"><ServiceTechnicianTracker /></PermissionGuard> },
       // ── ManaKit Everyday Tools ────────
-      { path: "manakit", element: <MKitDashboard /> },
-      { path: "mkit", element: <MKitDashboard /> },
-      { path: "tools", element: <MKitDashboard /> },
-      { path: "everyday-tools", element: <MKitDashboard /> },
+      { path: "manakit", element: <PermissionGuard requiredModule="MANAKIT_TOOLS"><MKitDashboard /></PermissionGuard> },
+      { path: "mkit", element: <PermissionGuard requiredModule="MANAKIT_TOOLS"><MKitDashboard /></PermissionGuard> },
+      { path: "tools", element: <PermissionGuard requiredModule="MANAKIT_TOOLS"><MKitDashboard /></PermissionGuard> },
+      { path: "everyday-tools", element: <PermissionGuard requiredModule="MANAKIT_TOOLS"><MKitDashboard /></PermissionGuard> },
       // ── Mobile Super-Set Harmonization Redirects ────────
       { path: "health/:tab", element: <HealthSubRouteRedirect /> },
       { path: "guard", element: <Navigate to="/visitors?portal=guard" replace /> },

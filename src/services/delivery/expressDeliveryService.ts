@@ -141,7 +141,7 @@ export const expressDeliveryService = {
         "/api/v1/partners/delivery/batch/verify",
         { entryCode, gateId }
       );
-      return res.data;
+      return (res as any)?.data ?? res;
     } catch {
       const validBatch = this.isBatchManifestCode(entryCode);
       return {
@@ -168,7 +168,7 @@ export const expressDeliveryService = {
         "/api/v1/partners/delivery/batch/checkout",
         payload
       );
-      return res.data;
+      return (res as any)?.data ?? res;
     } catch {
       const pending = payload.undeliveredOrderIds?.length ?? 0;
       const delivered = payload.deliveredOrderIds?.length ?? 0;
@@ -194,7 +194,7 @@ export const expressDeliveryService = {
         entryCode,
         gateId,
       });
-      return res.data;
+      return (res as any)?.data ?? res;
     } catch {
       // Offline fallback verification logic for guard resilience
       const cleanCode = entryCode.trim().toUpperCase();
@@ -218,7 +218,7 @@ export const expressDeliveryService = {
         identifier,
         gateId,
       });
-      return res.data;
+      return (res as any)?.data ?? res;
     } catch {
       return {
         allowed: true,
@@ -235,7 +235,7 @@ export const expressDeliveryService = {
   async getActiveDeliveries(communityId = 1): Promise<ExpressEntryPassDto[]> {
     try {
       const res = await apiClient.get<ExpressEntryPassDto[]>(`/api/v1/partners/delivery/active/${communityId}`);
-      return res.data;
+      return (res as any)?.data ?? res;
     } catch {
       return [];
     }
@@ -249,7 +249,7 @@ export const expressDeliveryService = {
       const res = await apiClient.get<ResidentDeliveryPreference>(
         `/api/v1/partners/delivery/preferences/${communityId}/${encodeURIComponent(flatNumber)}`
       );
-      return res.data;
+      return (res as any)?.data ?? res;
     } catch {
       return {
         communityId,
@@ -272,7 +272,7 @@ export const expressDeliveryService = {
   async updatePreferences(pref: ResidentDeliveryPreference): Promise<ResidentDeliveryPreference> {
     try {
       const res = await apiClient.put<ResidentDeliveryPreference>("/api/v1/partners/delivery/preferences", pref);
-      return res.data;
+      return (res as any)?.data ?? res;
     } catch {
       return pref;
     }
@@ -284,7 +284,7 @@ export const expressDeliveryService = {
   async getSocietyRules(communityId = 1): Promise<SocietyGateRules> {
     try {
       const res = await apiClient.get<SocietyGateRules>(`/api/v1/partners/delivery/society-rules/${communityId}`);
-      return res.data;
+      return (res as any)?.data ?? res;
     } catch {
       return {
         communityId,

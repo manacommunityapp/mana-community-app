@@ -391,6 +391,9 @@ export interface LiveMatchStateData {
   ballsPerOver?: number;
   tossWinnerTeamId?: number;
   tossDecision?: string;
+  resultNote?: string;
+  tossWinner?: string;
+  currentBatsman1?: any;
 }
 
 export interface InningsStateData {
@@ -510,6 +513,13 @@ export interface GenericMatchState {
   tossWinnerTeamId?: number;
   tossDecision?: TossDecision;
   scoringConfig?: ScoringConfig;
+  scoreA?: number;
+  scoreB?: number;
+  setsWonA?: number;
+  setsWonB?: number;
+  sport?: string;
+  resultNote?: string;
+  matchFormat?: string;
 }
 
 export interface PlayerMatchStats {

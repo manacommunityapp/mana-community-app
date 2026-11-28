@@ -59,10 +59,10 @@ export type DeliveryPreferencesFormData = z.infer<typeof deliveryPreferencesSche
  */
 export const basketItemScheduleSchema = z.object({
   productId: z
-    .number({ invalid_type_error: "Product is required." })
+    .number()
     .positive("Invalid product ID."),
   quantity: z
-    .number({ invalid_type_error: "Quantity must be a number." })
+    .number()
     .int("Quantity must be a whole number.")
     .min(1, "Quantity must be at least 1.")
     .max(20, "Maximum 20 units per daily delivery."),
@@ -83,7 +83,7 @@ export const batchReleaseSchema = z.object({
     .min(3, "Batch number must be at least 3 characters.")
     .max(64, "Batch number cannot exceed 64 characters."),
   storageTemperatureCelsius: z
-    .number({ invalid_type_error: "Storage temperature is required." })
+    .number()
     .min(-5, "Temperature cannot be below -5°C.")
     .max(25, "Temperature cannot exceed 25°C.")
     .refine((temp) => temp >= 2 && temp <= 4, {

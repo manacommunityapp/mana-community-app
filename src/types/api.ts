@@ -60,7 +60,14 @@ export interface AuthResponse {
   email?: string;
   gender?: string;
   role?: string;
+  roles?: string[];
+  permissions?: string[];
   communityId?: number;
+  towerId?: number;
+  flatId?: number;
+  tower?: string;
+  block?: string;
+  flatNo?: string;
   dateOfBirth?: string;
   enabledModules?: string[];
   occupancyStatus?: string;
@@ -699,6 +706,8 @@ export interface UserResponse {
   flatNo?: string;
   block?: string;
   tower?: string;
+  flatId?: number;
+  towerId?: number;
   employeeId?: string;
   govtIdType?: string;
   govtIdNumber?: string;

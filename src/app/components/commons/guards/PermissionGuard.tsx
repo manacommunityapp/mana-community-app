@@ -187,6 +187,8 @@ function renderAccessDenied() {
 /** Friendly display labels for community module keys */
 const MODULE_LABELS: Record<string, string> = {
   COMMUNITY_FEED: "Community Feed",
+  COMMUNITY_PINS: "Community Pins",
+  MANAKIT_TOOLS: "ManaKit",
   SPORTS: "Sports",
   MARKETPLACE: "Marketplace",
   VISITORS: "Visitors",

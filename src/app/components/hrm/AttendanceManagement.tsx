@@ -163,7 +163,7 @@ export function AttendanceManagement() {
     } else if (formatType === "MUSTER_ROLL") {
       const headers = "Sl No,Employee Code,Employee Name,Designation,Shift,In Time,Out Time,Total Hours,Overtime Hours,Status,Statutory Compliance";
       const csvRows = rows.map((r, idx) =>
-        `"${idx + 1}","${r.employeeCode || r.employeeId}","${r.employeeName || 'Staff Member'}","${r.department || 'Operations'}","General (09:00-18:00)","${r.firstCheckIn || '-'}","${r.lastCheckOut || '-'}","${(r.totalWorkMinutes / 60).toFixed(2)}","${((r.overtimeMinutes || 0) / 60).toFixed(2)}","${r.attendanceStatus}","COMPLIANT"`
+        `"${idx + 1}","${r.employeeCode || r.employeeId}","${r.employeeName || 'Staff Member'}","${(r as any).department || 'Operations'}","General (09:00-18:00)","${r.firstCheckIn || '-'}","${r.lastCheckOut || '-'}","${(r.totalWorkMinutes / 60).toFixed(2)}","${((r.overtimeMinutes || 0) / 60).toFixed(2)}","${r.attendanceStatus}","COMPLIANT"`
       );
       downloadBlob([headers, ...csvRows].join("\n"), `indian_muster_roll_form_d_${date}.csv`);
       showSuccess("Exported Indian Statutory Muster Roll (Form D) CSV.");

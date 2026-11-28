@@ -36,8 +36,11 @@ const CATEGORIES: Array<{ key: PinCategory; label: string; icon: React.ReactNode
 ];
 
 export function CommunityPinsFeed() {
-  const { user } = useAuth();
+  const { user, isSuperAdmin, authSyncStatus } = useAuth();
   const communityId = user?.communityId || 1;
+  const canUseCommunityPins = isSuperAdmin || (
+    authSyncStatus === "ready" && user?.enabledModules?.includes("COMMUNITY_PINS") === true
+  );
 
   const [pins, setPins] = useState<CommunityPin[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<PinCategory>("ALL");
@@ -56,6 +59,7 @@ export function CommunityPinsFeed() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const loadPins = useCallback(async () => {
+    if (!canUseCommunityPins) return;
     try {
       setLoading(true);
       const data = await communityPinService.getPins(communityId, selectedCategory);
@@ -65,11 +69,13 @@ export function CommunityPinsFeed() {
     } finally {
       setLoading(false);
     }
-  }, [communityId, selectedCategory]);
+  }, [canUseCommunityPins, communityId, selectedCategory]);
 
   useEffect(() => {
     loadPins();
   }, [loadPins]);
+
+  if (!canUseCommunityPins) return null;
 
   const handleLike = async (pinId: number) => {
     if (!user) {
