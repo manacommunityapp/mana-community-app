@@ -30,6 +30,8 @@ export interface VisitorPassResponse {
   photoUrl?: string | null;
   photoCapturedAt?: string | null;
   encryptedToken?: string | null;
+  parcelRecordId?: number | null;
+  parcelCollectionOtp?: string | null;
 }
 
 export interface VisitorPassRequest {
@@ -174,6 +176,10 @@ export const visitorService = {
 
   async reject(id: number): Promise<VisitorPassResponse> {
     return apiClient.put<VisitorPassResponse>(`/visitors/${id}/reject`, {});
+  },
+
+  async deny(id: number): Promise<VisitorPassResponse> {
+    return apiClient.put<VisitorPassResponse>(`/visitors/${id}/deny`, {});
   },
 
   // ── Whitelist ────────────────────────────────────────────────

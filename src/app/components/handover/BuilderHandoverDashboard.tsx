@@ -6,8 +6,8 @@ import {
   Zap, Layers, Activity
 } from 'lucide-react';
 import {
-  builderHandoverApi, SnagDashboard, CutoverDashboard, SnagItem, FlatInspection,
-  CorpusFundTransaction, CutoverSnapshot
+  builderHandoverApi, type SnagDashboard, type CutoverDashboard, type SnagItem, type FlatInspection,
+  type CorpusFundTransaction, type CutoverSnapshot
 } from '../../../services/handover/builderHandoverService';
 
 // ─── Demo Data ───

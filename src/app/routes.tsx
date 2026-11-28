@@ -50,6 +50,9 @@ import { FinOpsDashboardPage } from "../pages/finops/FinOpsDashboardPage";
 import { VernacularVoiceConsolePage } from "../pages/localization/VernacularVoiceConsolePage";
 import { ClubhouseConsolePage } from "../pages/clubhouse/ClubhouseConsolePage";
 import { AuditForensicsPage } from "../pages/forensics/AuditForensicsPage";
+import { RecoveryConsolePage } from "../pages/recovery/RecoveryConsolePage";
+import { DailyHelpConsolePage } from "../pages/dailyhelp/DailyHelpConsolePage";
+import { IntercomMatrixPage } from "../pages/notification/IntercomMatrixPage";
 
 import { Layout } from "./components/commons/layout/Layout";
 import { Feed } from "./components/community/Feed";
@@ -558,6 +561,26 @@ import StatutoryNoticeDashboard from "./components/noticeboard/StatutoryNoticeDa
 import ChildSecurityDashboard from "./components/childsecurity/ChildSecurityDashboard";
 import RuntimeProfilingDashboard from "./components/profiling/RuntimeProfilingDashboard";
 import GuardOpsDashboard from "./components/guardops/GuardOpsDashboard";
+import ErpAuditDashboard from "./components/erpaudit/ErpAuditDashboard";
+import AccessControlTestDashboard from "./components/accesscontrol/AccessControlTestDashboard";
+import SosEmergencyTestDashboard from "./components/sosemergency/SosEmergencyTestDashboard";
+import TestAutomationDashboard from "./components/testautomation/TestAutomationDashboard";
+import DataMigrationTestDashboard from "./components/datamigration/DataMigrationTestDashboard";
+import DailySubscriptionTestDashboard from "./components/dailysubscription/DailySubscriptionTestDashboard";
+import TenantKycTestDashboard from "./components/tenantkyc/TenantKycTestDashboard";
+import CommunityPollsTestDashboard from "./components/communitypolls/CommunityPollsTestDashboard";
+import UtilityMeterTestDashboard from "./components/utilitymeter/UtilityMeterTestDashboard";
+import ChaosResilienceTestDashboard from "./components/chaosresilience/ChaosResilienceTestDashboard";
+import WhatsappBotTestDashboard from "./components/whatsappbot/WhatsappBotTestDashboard";
+import MegaTownshipTestDashboard from "./components/megatownship/MegaTownshipTestDashboard";
+import GuardPayrollTestDashboard from "./components/guardpayroll/GuardPayrollTestDashboard";
+import DataPrivacyTestDashboard from "./components/dataprivacy/DataPrivacyTestDashboard";
+import ObservabilityTestDashboard from "./components/observability/ObservabilityTestDashboard";
+import ClubhousePosTestDashboard from "./components/clubhousepos/ClubhousePosTestDashboard";
+import BuilderHandoverTestDashboard from "./components/builderhandover/BuilderHandoverTestDashboard";
+import NoticeboardTestDashboard from "./components/noticeboard/NoticeboardTestDashboard";
+import AccessibilityTestDashboard from "./components/accessibility/AccessibilityTestDashboard";
+import PerfBenchmarkTestDashboard from "./components/perfbenchmark/PerfBenchmarkTestDashboard";
 import { BillsAndAutopayDashboard } from "./components/finance/bills/BillsAndAutopayDashboard";
 import { SafetyCommandCenter } from "./components/safety/SafetyCommandCenter";
 import { CommunityTrustAndSafetyDashboard } from "./components/safety/CommunityTrustAndSafetyDashboard";
@@ -1734,6 +1757,26 @@ export const router = createBrowserRouter([
       { path: "child/security", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><ChildSecurityDashboard /></PermissionGuard> },
       { path: "runtime/profiling", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><RuntimeProfilingDashboard /></PermissionGuard> },
       { path: "guard/ops", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><GuardOpsDashboard /></PermissionGuard> },
+      { path: "erp/audit", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><ErpAuditDashboard /></PermissionGuard> },
+      { path: "access-control/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><AccessControlTestDashboard /></PermissionGuard> },
+      { path: "sos/emergency", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><SosEmergencyTestDashboard /></PermissionGuard> },
+      { path: "test/automation", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><TestAutomationDashboard /></PermissionGuard> },
+      { path: "data-migration/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><DataMigrationTestDashboard /></PermissionGuard> },
+      { path: "daily-subscription/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><DailySubscriptionTestDashboard /></PermissionGuard> },
+      { path: "tenant-kyc/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><TenantKycTestDashboard /></PermissionGuard> },
+      { path: "community-polls/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><CommunityPollsTestDashboard /></PermissionGuard> },
+      { path: "utility-meter/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><UtilityMeterTestDashboard /></PermissionGuard> },
+      { path: "chaos-resilience/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><ChaosResilienceTestDashboard /></PermissionGuard> },
+      { path: "whatsapp-bot/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><WhatsappBotTestDashboard /></PermissionGuard> },
+      { path: "mega-township/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><MegaTownshipTestDashboard /></PermissionGuard> },
+      { path: "guard-payroll/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><GuardPayrollTestDashboard /></PermissionGuard> },
+      { path: "data-privacy/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><DataPrivacyTestDashboard /></PermissionGuard> },
+      { path: "observability/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><ObservabilityTestDashboard /></PermissionGuard> },
+      { path: "clubhouse-pos/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><ClubhousePosTestDashboard /></PermissionGuard> },
+      { path: "builder-handover/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><BuilderHandoverTestDashboard /></PermissionGuard> },
+      { path: "noticeboard/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><NoticeboardTestDashboard /></PermissionGuard> },
+      { path: "accessibility/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><AccessibilityTestDashboard /></PermissionGuard> },
+      { path: "perf-benchmark/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><PerfBenchmarkTestDashboard /></PermissionGuard> },
       { path: "finance/bills", element: <PermissionGuard anyPermissions={[VIEW_MAINTENANCE_DUES, PAY_MAINTENANCE_DUES, VIEW_ADMIN]} requiredModule="FINANCE_MGMT"><BillsAndAutopayDashboard /></PermissionGuard> },
       { path: "bills", element: <PermissionGuard anyPermissions={[VIEW_MAINTENANCE_DUES, PAY_MAINTENANCE_DUES, VIEW_ADMIN]} requiredModule="FINANCE_MGMT"><BillsAndAutopayDashboard /></PermissionGuard> },
       { path: "pay", element: <PermissionGuard anyPermissions={[VIEW_MAINTENANCE_DUES, PAY_MAINTENANCE_DUES, VIEW_ADMIN]} anyModules={["FINANCE_MGMT", "PAYMENTS", "MANA_PAY"]}><ManaPayHub /></PermissionGuard> },
@@ -1816,6 +1859,12 @@ export const router = createBrowserRouter([
       { path: "clubhouse", element: <ClubhouseConsolePage /> },
       // ── Audit Forensics, Event Sourcing & Time-Travel ──────────
       { path: "forensics", element: <AuditForensicsPage /> },
+      // ── Data Corruption Recovery & Adaptive Backfills ──────────
+      { path: "recovery", element: <RecoveryConsolePage /> },
+      // ── Daily Help & Multi-Society Staff Attendance ────────────
+      { path: "daily-help", element: <DailyHelpConsolePage /> },
+      // ── Notifications & e-Intercom Matrix Testing ──────────────
+      { path: "intercom-matrix", element: <IntercomMatrixPage /> },
       // ── New Modules (Web-Mobile Parity) ──────────────
       { path: "personal-finance", element: <PersonalFinanceDashboard /> },
       { path: "khatabook", element: <KhataBook /> },

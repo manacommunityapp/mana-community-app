@@ -80,12 +80,41 @@ export function removeToken(): void {
   clearUserStorage();
 }
 
+export interface CommunityRoleContext {
+  communityId: number;
+  communityName?: string;
+  roles: string[];
+  flatNumbers?: string[];
+  isDefault?: boolean;
+}
+
+export interface SwitchCommunityAuthResponse {
+  userId: string;
+  message: string;
+  token: string;
+  refreshToken?: string;
+  fullName?: string;
+  email?: string;
+  role?: string;
+  roles?: string[];
+  permissions?: string[];
+  communityId: number;
+  towerId?: number;
+  flatId?: number;
+  tower?: string;
+  block?: string;
+  flatNo?: string;
+  enabledModules?: string[];
+}
+
 export interface StoredUser {
   userId: string;
   name?: string;
   vendorId?: number;
   communityId?: number;
   communityName?: string;
+  towerId?: number;
+  flatId?: number;
   roleId?: number;
   role?: string;
   /** All assigned roles as an array (backend may return multi-role users). */
@@ -110,6 +139,90 @@ export interface StoredUser {
   userType?: string;
   bio?: string;
   skills?: string[];
+}
+
+export interface RequestContextIds {
+  communityId: number | null;
+  towerId: number | null;
+  flatId: number | null;
+  userId: string | null;
+}
+
+/** Returns the active tenant/unit/user IDs from the stored authenticated user. */
+export function getActiveContextIds(): RequestContextIds {
+  const stored = getStoredUser();
+  return {
+    communityId: stored?.communityId ?? null,
+    towerId: stored?.towerId ?? null,
+    flatId: stored?.flatId ?? null,
+    userId: stored?.userId ?? null,
+  };
+}
+
+/** Builds standardized tenant, unit, user, and distributed tracing headers for API requests. */
+export function buildTenantAndTraceHeaders(method?: string, idempotencyKey?: string): Record<string, string> {
+  const correlationId = generateId();
+  const requestId = generateId();
+  const { traceparent, traceId } = generateW3CTrace();
+  setCorrelationId(correlationId);
+  setLastTraceId(traceId);
+  setTraceId(traceId);
+
+  const headers: Record<string, string> = {
+    "X-Correlation-Id": correlationId,
+    "X-Correlation-ID": correlationId,
+    "X-Request-Id": requestId,
+    "traceparent": traceparent,
+    [PLATFORM_HEADER]: PLATFORM_VALUE,
+  };
+
+  const token = getToken();
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+
+  const upperMethod = (method || "GET").toUpperCase();
+  if (upperMethod !== "GET" && upperMethod !== "HEAD") {
+    const csrf = typeof document !== "undefined" ? getCsrfToken() : null;
+    if (csrf) headers[CSRF_HEADER] = csrf;
+    headers["Idempotency-Key"] = idempotencyKey ?? generateId();
+  } else if (idempotencyKey) {
+    headers["Idempotency-Key"] = idempotencyKey;
+  }
+
+  const storedUser = getStoredUser();
+  if (storedUser?.communityId != null) {
+    headers["X-Community-ID"] = String(storedUser.communityId);
+  }
+  if (storedUser?.towerId != null) {
+    headers["X-Tower-Id"] = String(storedUser.towerId);
+  }
+  if (storedUser?.flatId != null) {
+    headers["X-Flat-Id"] = String(storedUser.flatId);
+  }
+  if (storedUser?.userId != null && storedUser.userId !== "") {
+    headers["X-User-Id"] = String(storedUser.userId);
+  }
+
+  return headers;
+}
+
+const INTERCEPTED_FLAG = "__manaContextInterceptorInstalled";
+
+/** Installs the shared tenant/user/trace header interceptor on any Axios instance or global axios. */
+export function installAxiosContextInterceptor(axiosLike: any): void {
+  if (!axiosLike?.interceptors?.request?.use || axiosLike[INTERCEPTED_FLAG]) {
+    return;
+  }
+  axiosLike[INTERCEPTED_FLAG] = true;
+  axiosLike.interceptors.request.use((config: any) => {
+    const contextHeaders = buildTenantAndTraceHeaders(config?.method);
+    config.headers = config.headers || {};
+    Object.entries(contextHeaders).forEach(([key, val]) => {
+      if (config.headers[key] == null) {
+        config.headers[key] = val;
+      }
+    });
+    return config;
+  });
 }
 
 export function getStoredUser(): StoredUser | null {
@@ -461,12 +574,9 @@ interface RequestInitLike {
  * per-request IDs, and configurable timeouts.
  */
 async function request<T>(path: string, init: RequestInitLike, isRetry = false): Promise<T> {
-  const correlationId = generateId();
-  const requestId = generateId();
-  setCorrelationId(correlationId);
-  const { traceparent, traceId } = generateW3CTrace();
-  setLastTraceId(traceId);
-  setTraceId(traceId);
+  const baseHeaders = buildTenantAndTraceHeaders(init.method, init.idempotencyKey);
+  const correlationId = baseHeaders["X-Correlation-Id"];
+  const traceId = getLastTraceId() || "";
 
   // Pre-flight permission and module access check before sending the request
   const access = canAccessEndpoint(path, init.method, getStoredUser());
@@ -483,32 +593,11 @@ async function request<T>(path: string, init: RequestInitLike, isRetry = false):
   }
 
   const headers: Record<string, string> = {
-    "X-Correlation-Id": correlationId,
-    "X-Correlation-ID": correlationId, // also send canonical casing the backend expects
-    "X-Request-Id": requestId,
-    "traceparent": traceparent,
-    [PLATFORM_HEADER]: PLATFORM_VALUE,
+    ...baseHeaders,
     ...(init.headers || {}),
   };
-  if (init.idempotencyKey) {
-    headers["Idempotency-Key"] = init.idempotencyKey;
-  }
-
-  const token = getToken();
-  if (token) headers["Authorization"] = `Bearer ${token}`;
-  if (!init.form) headers["Content-Type"] = "application/json";
-  if (init.method !== "GET") {
-    const csrf = getCsrfToken();
-    if (csrf) headers[CSRF_HEADER] = csrf;
-    // Idempotency key for safe mutation replay
-    headers["Idempotency-Key"] = init.idempotencyKey ?? generateId();
-  }
-  // Community context — communityId is populated from JWT claims on login
-  // (see AuthContext.login → decodeJwtPayload). Never sourced from arbitrary
-  // localStorage keys. TenantProvider is the React-layer authority.
-  const storedUser = getStoredUser();
-  if (storedUser?.communityId) {
-    headers["X-Community-ID"] = String(storedUser.communityId);
+  if (!init.form && !headers["Content-Type"]) {
+    headers["Content-Type"] = "application/json";
   }
 
   // Normalize path to prevent double /api prefix if path begins with /api
@@ -833,6 +922,43 @@ export const apiClient = {
       }
       throw err;
     }
+  },
+
+  async getMyCommunities(): Promise<{ userId: number; activeCommunityId: number; communities: CommunityRoleContext[] }> {
+    return request<{ userId: number; activeCommunityId: number; communities: CommunityRoleContext[] }>("/api/auth/communities", {
+      method: "GET",
+    });
+  },
+
+  async switchCommunity(communityId: number): Promise<SwitchCommunityAuthResponse> {
+    getCache.clear();
+    const res = await request<SwitchCommunityAuthResponse>("/api/auth/switch-community", {
+      method: "POST",
+      body: JSON.stringify({ communityId }),
+    });
+    if (res?.token) {
+      setToken(res.token);
+    }
+    if (res?.refreshToken) {
+      setRefreshToken(res.refreshToken);
+    }
+    const existingUser = getStoredUser();
+    if (existingUser) {
+      storeUser({
+        ...existingUser,
+        communityId: res.communityId ?? communityId,
+        towerId: res.towerId,
+        flatId: res.flatId,
+        tower: res.tower ?? existingUser.tower,
+        block: res.block ?? existingUser.block,
+        flatNo: res.flatNo ?? existingUser.flatNo,
+        role: res.role ?? existingUser.role,
+        roles: res.roles ?? existingUser.roles,
+        permissions: res.permissions ?? existingUser.permissions,
+        enabledModules: res.enabledModules ?? existingUser.enabledModules,
+      });
+    }
+    return res;
   },
 };
 
