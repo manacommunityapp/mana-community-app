@@ -514,6 +514,11 @@ import TenantKycTestDashboard from "./components/tenantkyc/TenantKycTestDashboar
 import CommunityPollsTestDashboard from "./components/communitypolls/CommunityPollsTestDashboard";
 import UtilityMeterTestDashboard from "./components/utilitymeter/UtilityMeterTestDashboard";
 import ChaosResilienceTestDashboard from "./components/chaosresilience/ChaosResilienceTestDashboard";
+import WhatsappBotTestDashboard from "./components/whatsappbot/WhatsappBotTestDashboard";
+import MegaTownshipTestDashboard from "./components/megatownship/MegaTownshipTestDashboard";
+import GuardPayrollTestDashboard from "./components/guardpayroll/GuardPayrollTestDashboard";
+import DataPrivacyTestDashboard from "./components/dataprivacy/DataPrivacyTestDashboard";
+import ObservabilityTestDashboard from "./components/observability/ObservabilityTestDashboard";
 import { BillsAndAutopayDashboard } from "./components/finance/bills/BillsAndAutopayDashboard";
 import { SafetyCommandCenter } from "./components/safety/SafetyCommandCenter";
 import { CommunityTrustAndSafetyDashboard } from "./components/safety/CommunityTrustAndSafetyDashboard";
@@ -1550,6 +1555,11 @@ export const router = createBrowserRouter([
       { path: "community-polls/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><CommunityPollsTestDashboard /></PermissionGuard> },
       { path: "utility-meter/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><UtilityMeterTestDashboard /></PermissionGuard> },
       { path: "chaos-resilience/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><ChaosResilienceTestDashboard /></PermissionGuard> },
+      { path: "whatsapp-bot/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><WhatsappBotTestDashboard /></PermissionGuard> },
+      { path: "mega-township/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><MegaTownshipTestDashboard /></PermissionGuard> },
+      { path: "guard-payroll/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><GuardPayrollTestDashboard /></PermissionGuard> },
+      { path: "data-privacy/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><DataPrivacyTestDashboard /></PermissionGuard> },
+      { path: "observability/test", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><ObservabilityTestDashboard /></PermissionGuard> },
       { path: "finance/bills", element: <PermissionGuard anyPermissions={[VIEW_MAINTENANCE_DUES, PAY_MAINTENANCE_DUES, VIEW_ADMIN]} requiredModule="FINANCE_MGMT"><BillsAndAutopayDashboard /></PermissionGuard> },
       { path: "bills", element: <PermissionGuard anyPermissions={[VIEW_MAINTENANCE_DUES, PAY_MAINTENANCE_DUES, VIEW_ADMIN]} requiredModule="FINANCE_MGMT"><BillsAndAutopayDashboard /></PermissionGuard> },
       { path: "pay", element: <PermissionGuard anyPermissions={[VIEW_MAINTENANCE_DUES, PAY_MAINTENANCE_DUES, VIEW_ADMIN]} anyModules={["FINANCE_MGMT", "PAYMENTS", "MANA_PAY"]}><ManaPayHub /></PermissionGuard> },
