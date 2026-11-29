@@ -6,7 +6,7 @@ import { useTenantContext } from "../../../contexts/TenantContext";
 import { automationService, type ResolutionLegalFormatResponse } from "../../../services/automation/automationService";
 
 export function ResolutionsBoard() {
-  const { communityId } = useTenantContext();
+  const { communityId, flatId } = useTenantContext();
   const [apiResolutions, setApiResolutions] = useState<ApiResolution[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
@@ -43,6 +43,30 @@ export function ResolutionsBoard() {
       toast.error("Failed to generate legal resolution format.");
     } finally {
       setIsFormatting(false);
+    }
+  };
+
+  const handleVoteResolution = async (resolutionId: number, choice: "FOR" | "AGAINST" | "ABSTAIN") => {
+    if (!flatId) {
+      toast.error("Verify your unit before voting on a resolution.");
+      return;
+    }
+    try {
+      const res = await governanceService.voteOnResolution(resolutionId, flatId, choice);
+      toast.success(`Resolution vote (${choice}) recorded. Receipt: ${res.receiptHash ?? "OK"}`);
+      governanceService.getResolutions(communityId!, statusFilter === "ALL" ? undefined : statusFilter).then(setApiResolutions);
+    } catch (err: any) {
+      toast.error(err?.message || "Could not record resolution vote.");
+    }
+  };
+
+  const handleFinalizeResolution = async (resolutionId: number) => {
+    try {
+      const res = await governanceService.finalizeResolution(resolutionId);
+      toast.success(`Resolution finalized as ${res.status} (${res.approvalPercentage}% approval).`);
+      governanceService.getResolutions(communityId!, statusFilter === "ALL" ? undefined : statusFilter).then(setApiResolutions);
+    } catch {
+      toast.error("Failed to finalize resolution tally.");
     }
   };
 
@@ -182,6 +206,36 @@ export function ResolutionsBoard() {
                       <div className="text-xs font-bold text-indigo-800 dark:text-indigo-200">#{selectedResolution.linkedPollId}</div>
                     </div>
                   )}
+                </div>
+
+                {/* Live Voting & Finalize Controls */}
+                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => handleVoteResolution(selectedResolution.id, "FOR")}
+                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black cursor-pointer"
+                    >
+                      Vote FOR
+                    </button>
+                    <button
+                      onClick={() => handleVoteResolution(selectedResolution.id, "AGAINST")}
+                      className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-black cursor-pointer"
+                    >
+                      Vote AGAINST
+                    </button>
+                    <button
+                      onClick={() => handleVoteResolution(selectedResolution.id, "ABSTAIN")}
+                      className="px-3 py-1.5 bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-xl text-xs font-black cursor-pointer"
+                    >
+                      Abstain
+                    </button>
+                  </div>
+                  <button
+                    onClick={() => handleFinalizeResolution(selectedResolution.id)}
+                    className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black cursor-pointer"
+                  >
+                    Finalize Tally
+                  </button>
                 </div>
               </div>
             ) : (

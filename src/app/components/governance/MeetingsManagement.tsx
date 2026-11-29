@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   Calendar, Clock, MapPin, Video, Users,
   CheckCircle2, Plus, ArrowRight, ShieldCheck,
@@ -11,6 +11,8 @@ import {
   type AgmQuorumAuditResponse,
   type GovernanceMomExtractResponse
 } from "../../../services/automation/automationService";
+import { governanceService } from "../../../services/governance/governanceService";
+import { useTenantContext } from "../../../contexts/TenantContext";
 
 interface AgendaItem {
   id: number;
@@ -23,10 +25,26 @@ interface AgendaItem {
 }
 
 export function MeetingsManagement() {
+  const { flatId } = useTenantContext();
   const [activeTab, setActiveTab] = useState<"AGM" | "EGM" | "PAST">("AGM");
   const [attendedMode, setAttendedMode] = useState<"PHYSICAL" | "ONLINE">("PHYSICAL");
-  const [hasConfirmedAttendance, setHasConfirmedAttendance] = useState(true);
+  const [hasConfirmedAttendance, setHasConfirmedAttendance] = useState(false);
   const [attendanceCount, setAttendanceCount] = useState(112);
+  const [activeMeetingId, setActiveMeetingId] = useState<number | null>(null);
+
+  useEffect(() => {
+    governanceService.getMeetings(activeTab).then((list) => {
+      if (list.length > 0) {
+        const m = list[0];
+        const mId = Number(m.id);
+        setActiveMeetingId(Number.isFinite(mId) ? mId : null);
+        if (typeof m.quorumConfirmed === "number") {
+          setAttendanceCount(m.quorumConfirmed);
+        }
+        setHasConfirmedAttendance(Boolean(m.hasUserConfirmed));
+      }
+    }).catch(() => {});
+  }, [activeTab]);
 
   // AI Quorum Sentinel state
   const [isAuditingQuorum, setIsAuditingQuorum] = useState(false);
@@ -71,10 +89,31 @@ export function MeetingsManagement() {
     }
   ]);
 
-  const handleConfirmAttendance = () => {
-    setHasConfirmedAttendance(true);
-    setAttendanceCount((prev) => prev + 1);
-    toast.success(`Attendance confirmed for AGM 2026 (${attendedMode} Mode)! Quorum record updated.`);
+  const handleConfirmAttendance = async () => {
+    try {
+      if (activeMeetingId && flatId) {
+        const res = await governanceService.checkInAgm(
+          activeMeetingId,
+          flatId,
+          "OWNER",
+          attendedMode === "PHYSICAL" ? "IN_PERSON_QR" : "ONLINE_WS"
+        );
+        if (typeof res?.quorumConfirmed === "number") {
+          setAttendanceCount(res.quorumConfirmed);
+        }
+      } else if (activeMeetingId) {
+        const res = await governanceService.rsvpMeeting(activeMeetingId, attendedMode);
+        if (typeof res?.quorumConfirmed === "number") {
+          setAttendanceCount(res.quorumConfirmed);
+        }
+      } else {
+        setAttendanceCount((prev) => prev + 1);
+      }
+      setHasConfirmedAttendance(true);
+      toast.success(`Attendance confirmed (${attendedMode} Mode)! Live quorum updated.`);
+    } catch {
+      toast.error("Unable to confirm meeting attendance.");
+    }
   };
 
   const handleRunQuorumAudit = async () => {

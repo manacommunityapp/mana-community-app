@@ -72,6 +72,82 @@ export interface NocRequest {
 
 export type NocRequestInput = Pick<NocRequest, "nocType" | "description"> & { communityId?: number };
 
+export interface CommunityBylawConfig {
+  id?: number;
+  communityId: number;
+  defaultQuorumPct: number;
+  agmNoticeDaysPrior: number;
+  defaulterCutoffDays: number;
+  maxProxiesPerHolder: number;
+  defaultVotingMode: "ONE_FLAT_ONE_VOTE" | "UDS_WEIGHTED" | "SHARE_UNIT_WEIGHTED";
+  ownersOnlyVoting: boolean;
+  simpleMajorityPct: number;
+  specialResolutionPct: number;
+  committeeApprovalRequiredAbove: number;
+  committeeMinApprovals: number;
+  secretBallotRequiredForElections: boolean;
+  nominationWindowDays: number;
+  votingWindowDays: number;
+  quietHoursStart: string;
+  quietHoursEnd: string;
+  petRules?: string;
+  renovationRules?: string;
+  parkingRules?: string;
+  customRulesJson?: string;
+  version?: number;
+}
+
+export interface CommitteeApprovalItem {
+  approval: {
+    id: number;
+    communityId: number;
+    requestType: string;
+    referenceId?: string;
+    title: string;
+    description?: string;
+    amount?: number;
+    requestedBy: number;
+    requiredApprovals: number;
+    approvalsCount: number;
+    rejectionsCount: number;
+    status: "PENDING" | "APPROVED" | "REJECTED";
+    decidedAt?: string;
+    createdAt: string;
+  };
+  signoffs: {
+    id: number;
+    approvalId: number;
+    memberUserId: number;
+    decision: "APPROVE" | "REJECT";
+    remarks?: string;
+    signedAt: string;
+  }[];
+}
+
+export interface GovernanceStats {
+  upcomingMeetings: number;
+  activeProposals: number;
+  openVotes: number;
+  passedResolutions: number;
+  actionItemsOpen: number;
+  myMeetingsAttended: number;
+  myVotesRecorded: number;
+}
+
+export interface VaultDocument {
+  id: string;
+  title: string;
+  category: string;
+  fileSize?: string;
+  fileFormat?: string;
+  lastUpdated?: string;
+  documentUrl: string;
+  isConfidential: boolean;
+  resolutionRef?: string;
+  digitalSealVerified: boolean;
+  sha256Hash?: string;
+}
+
 // ── Helpers ────────────────────────────────────────────────────────────────
 
 function unwrapList(res: any): any[] {
@@ -256,5 +332,140 @@ export const governanceService = {
 
   async openResolutionVoting(resolutionId: number, meetingId: number): Promise<any> {
     return apiClient.post<any>(`/governance/resolutions/${resolutionId}/open-voting`, { meetingId });
+  },
+
+  async createResolution(payload: { resolutionNumber: string; title: string; summary?: string; resolutionType?: string }): Promise<any> {
+    const res = await apiClient.post<any>("/governance/resolutions", payload);
+    return unwrapOne(res);
+  },
+
+  async voteOnResolution(resolutionId: number, flatId: number, choice: "FOR" | "AGAINST" | "ABSTAIN"): Promise<any> {
+    const res = await apiClient.post<any>(`/governance/resolutions/${resolutionId}/vote`, { flatId, choice });
+    return unwrapOne(res);
+  },
+
+  async finalizeResolution(resolutionId: number): Promise<any> {
+    const res = await apiClient.post<any>(`/governance/resolutions/${resolutionId}/finalize`, {});
+    return unwrapOne(res);
+  },
+
+  // Governance Stats & Meetings
+  async getStats(): Promise<GovernanceStats> {
+    const res = await apiClient.get<any>("/governance/stats");
+    return unwrapOne(res);
+  },
+
+  async getMeetings(type?: string): Promise<any[]> {
+    try {
+      const qs = type && type !== "PAST" ? `?type=${encodeURIComponent(type)}` : "";
+      const res = await apiClient.get<any>(`/governance/meetings${qs}`);
+      return unwrapList(res);
+    } catch {
+      return [];
+    }
+  },
+
+  async rsvpMeeting(meetingId: number | string, mode: string): Promise<any> {
+    const res = await apiClient.post<any>(`/governance/meetings/${meetingId}/rsvp`, { mode });
+    return unwrapOne(res);
+  },
+
+  // Committee Positions & Elections
+  async getPositions(): Promise<any[]> {
+    try {
+      const res = await apiClient.get<any>("/governance/positions");
+      return unwrapList(res);
+    } catch {
+      return [];
+    }
+  },
+
+  async getElections(status?: string): Promise<any[]> {
+    try {
+      const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+      const res = await apiClient.get<any>(`/governance/elections${qs}`);
+      return unwrapList(res);
+    } catch {
+      return [];
+    }
+  },
+
+  async getElectionDetail(electionId: number): Promise<any> {
+    const res = await apiClient.get<any>(`/governance/elections/${electionId}`);
+    return unwrapOne(res);
+  },
+
+  async castElectionVote(electionId: number, voterId: number, nominationId: number): Promise<any> {
+    const res = await apiClient.post<any>(`/governance/elections/${electionId}/vote`, { voterId, nominationId });
+    return unwrapOne(res);
+  },
+
+  // Digital Vault
+  async getVaultDocuments(category?: string): Promise<VaultDocument[]> {
+    try {
+      const qs = category && category !== "ALL" ? `?category=${encodeURIComponent(category)}` : "";
+      const res = await apiClient.get<any>(`/governance/vault${qs}`);
+      return unwrapList(res);
+    } catch {
+      return [];
+    }
+  },
+
+  async uploadVaultDocument(doc: {
+    title: string;
+    category: string;
+    documentUrl: string;
+    fileType?: string;
+    fileSizeKb?: number;
+    isConfidential?: boolean;
+    resolutionRef?: string;
+  }): Promise<VaultDocument> {
+    const res = await apiClient.post<any>("/governance/vault", doc);
+    return unwrapOne(res);
+  },
+
+  async verifyVaultDocument(id: string | number): Promise<{ id: number; title: string; sha256Hash: string; digitalSealVerified: boolean }> {
+    const res = await apiClient.get<any>(`/governance/vault/${id}/verify`);
+    return unwrapOne(res);
+  },
+
+  // Community Bylaws & Configurable Rules
+  async getBylaws(communityId?: number): Promise<CommunityBylawConfig> {
+    const qs = communityId ? `?communityId=${communityId}` : "";
+    const res = await apiClient.get<any>(`/governance/bylaws${qs}`);
+    return unwrapOne(res);
+  },
+
+  async updateBylaws(patch: Partial<CommunityBylawConfig>, communityId?: number): Promise<CommunityBylawConfig> {
+    const qs = communityId ? `?communityId=${communityId}` : "";
+    const res = await apiClient.put<any>(`/governance/bylaws${qs}`, patch);
+    return unwrapOne(res);
+  },
+
+  // Multi-Member Committee Approvals
+  async getApprovals(status?: string): Promise<CommitteeApprovalItem[]> {
+    try {
+      const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+      const res = await apiClient.get<any>(`/governance/approvals${qs}`);
+      return unwrapList(res);
+    } catch {
+      return [];
+    }
+  },
+
+  async createApproval(req: {
+    requestType: string;
+    title: string;
+    description?: string;
+    amount?: number;
+    requiredApprovals?: number;
+  }): Promise<any> {
+    const res = await apiClient.post<any>("/governance/approvals", req);
+    return unwrapOne(res);
+  },
+
+  async signoffApproval(id: number, decision: "APPROVE" | "REJECT", remarks?: string): Promise<any> {
+    const res = await apiClient.post<any>(`/governance/approvals/${id}/signoff`, { decision, remarks });
+    return unwrapOne(res);
   },
 };

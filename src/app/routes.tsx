@@ -697,6 +697,7 @@ import { ResolutionsBoard } from "./components/governance/ResolutionsBoard";
 import { DigitalVault } from "./components/governance/DigitalVault";
 import { CommitteeAndElections } from "./components/governance/CommitteeAndElections";
 import { NocRequests } from "./components/governance/NocRequests";
+import { BylawsRulesPanel } from "./components/governance/BylawsRulesPanel";
 
 // Permission constants
 import {
@@ -1970,6 +1971,7 @@ export const router = createBrowserRouter([
           { path: "vault", element: <DigitalVault /> },
           { path: "committee", element: <CommitteeAndElections /> },
           { path: "noc", element: <NocRequests /> },
+          { path: "bylaws", element: <BylawsRulesPanel /> },
         ],
       },
       // ── Mana HRM (Human Resource Management) ────────
