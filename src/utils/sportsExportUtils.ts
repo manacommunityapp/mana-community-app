@@ -2776,3 +2776,127 @@ export function exportTournamentPaymentsToPDF(
   }, 400);
 }
 
+// ─── Completed Match Scorecard Exports (CSV & Printable PDF) ────────────────
+
+export interface ExportableMatchScorecard {
+  matchId: number;
+  status: string;
+  teamAName: string;
+  teamBName: string;
+  resultNote?: string;
+  tossWinner?: string;
+  tossDecision?: string;
+  innings1?: {
+    battingTeamName: string;
+    totalRuns: number;
+    totalWickets: number;
+    totalOvers: string;
+    runRate: string;
+    batters: Array<{ playerName: string; runs: number; balls: number; fours: number; sixes: number; strikeRate: string; isOut?: boolean; dismissalText?: string }>;
+    bowlers: Array<{ playerName: string; overs: string; maidens: number; runs: number; wickets: number; economy: string; dots?: number }>;
+  };
+  innings2?: {
+    battingTeamName: string;
+    totalRuns: number;
+    totalWickets: number;
+    totalOvers: string;
+    runRate: string;
+    batters: Array<{ playerName: string; runs: number; balls: number; fours: number; sixes: number; strikeRate: string; isOut?: boolean; dismissalText?: string }>;
+    bowlers: Array<{ playerName: string; overs: string; maidens: number; runs: number; wickets: number; economy: string; dots?: number }>;
+  };
+}
+
+export function exportMatchScorecardToCSV(state: ExportableMatchScorecard) {
+  const rows: string[][] = [
+    ["Match ID", String(state.matchId)],
+    ["Fixture", `${state.teamAName} vs ${state.teamBName}`],
+    ["Status", state.status || ""],
+    ...(state.resultNote ? [["Result", state.resultNote]] : []),
+    ...(state.tossWinner ? [["Toss", `${state.tossWinner} elected to ${state.tossDecision || "bat"}`]] : []),
+    [],
+  ];
+
+  const appendInnings = (num: number, inn?: ExportableMatchScorecard["innings1"]) => {
+    if (!inn) return;
+    rows.push([`Innings ${num} - ${inn.battingTeamName}`, `${inn.totalRuns}/${inn.totalWickets} (${inn.totalOvers} ov)`, `RR ${inn.runRate}`]);
+    rows.push(["Batter", "R", "B", "4s", "6s", "SR", "Dismissal"]);
+    for (const b of inn.batters || []) {
+      rows.push([b.playerName, String(b.runs), String(b.balls), String(b.fours), String(b.sixes), String(b.strikeRate), b.isOut ? (b.dismissalText || "Out") : "Not Out"]);
+    }
+    rows.push(["Bowler", "O", "M", "R", "W", "Econ", "Dots"]);
+    for (const bw of inn.bowlers || []) {
+      rows.push([bw.playerName, String(bw.overs), String(bw.maidens), String(bw.runs), String(bw.wickets), String(bw.economy), String(bw.dots ?? 0)]);
+    }
+    rows.push([]);
+  };
+
+  appendInnings(1, state.innings1);
+  appendInnings(2, state.innings2);
+
+  const csvContent = rows.map(r => r.map(escapeCSV).join(",")).join("\n");
+  triggerDownload(csvContent, `match_${state.matchId}_scorecard.csv`, "text/csv;charset=utf-8;");
+}
+
+export function exportMatchScorecardToPDF(state: ExportableMatchScorecard, tournamentTitle = "Match Scorecard") {
+  const printWindow = window.open("", "_blank", "width=950,height=800");
+  if (!printWindow) {
+    alert("Please allow popups to print/export PDF");
+    return;
+  }
+
+  const renderInnings = (num: number, inn?: ExportableMatchScorecard["innings1"]) => {
+    if (!inn) return "";
+    const batRows = (inn.batters || []).map(b => `
+      <tr>
+        <td>${escapeHtml(b.playerName)}</td>
+        <td>${escapeHtml(b.isOut ? (b.dismissalText || "Out") : "Not Out")}</td>
+        <td style="text-align:right;font-weight:700;">${b.runs}</td>
+        <td style="text-align:right;">${b.balls}</td>
+        <td style="text-align:right;">${b.fours}</td>
+        <td style="text-align:right;">${b.sixes}</td>
+        <td style="text-align:right;">${escapeHtml(b.strikeRate)}</td>
+      </tr>`).join("");
+    const bowlRows = (inn.bowlers || []).map(bw => `
+      <tr>
+        <td>${escapeHtml(bw.playerName)}</td>
+        <td style="text-align:right;">${escapeHtml(bw.overs)}</td>
+        <td style="text-align:right;">${bw.maidens}</td>
+        <td style="text-align:right;">${bw.runs}</td>
+        <td style="text-align:right;font-weight:700;">${bw.wickets}</td>
+        <td style="text-align:right;">${escapeHtml(bw.economy)}</td>
+      </tr>`).join("");
+
+    return `
+      <h3>Innings ${num}: ${escapeHtml(inn.battingTeamName)} — ${inn.totalRuns}/${inn.totalWickets} (${escapeHtml(inn.totalOvers)} ov, RR ${escapeHtml(inn.runRate)})</h3>
+      <table>
+        <thead><tr><th>Batter</th><th>Dismissal</th><th style="text-align:right;">R</th><th style="text-align:right;">B</th><th style="text-align:right;">4s</th><th style="text-align:right;">6s</th><th style="text-align:right;">SR</th></tr></thead>
+        <tbody>${batRows || '<tr><td colspan="7">No batting entries</td></tr>'}</tbody>
+      </table>
+      <table style="margin-top:10px;">
+        <thead><tr><th>Bowler</th><th style="text-align:right;">O</th><th style="text-align:right;">M</th><th style="text-align:right;">R</th><th style="text-align:right;">W</th><th style="text-align:right;">Econ</th></tr></thead>
+        <tbody>${bowlRows || '<tr><td colspan="6">No bowling entries</td></tr>'}</tbody>
+      </table>`;
+  };
+
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8" /><title>${escapeHtml(tournamentTitle)}</title>
+  <style>
+    body{font-family:Arial,sans-serif;padding:24px;color:#0f172a}
+    h1{margin:0 0 6px;font-size:20px}
+    h3{margin:20px 0 8px;font-size:14px;color:#312e81}
+    table{width:100%;border-collapse:collapse;font-size:12px}
+    th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left}
+    th{background:#f1f5f9}
+    .meta{font-size:12px;color:#475569;margin-bottom:12px}
+  </style></head><body>
+    <h1>${escapeHtml(state.teamAName)} vs ${escapeHtml(state.teamBName)}</h1>
+    <div class="meta">${escapeHtml(tournamentTitle)} • Match #${state.matchId} • ${escapeHtml(state.status)}${state.resultNote ? ` • ${escapeHtml(state.resultNote)}` : ""}</div>
+    ${renderInnings(1, state.innings1)}
+    ${renderInnings(2, state.innings2)}
+  </body></html>`;
+
+  printWindow.document.write(html);
+  printWindow.document.close();
+  printWindow.focus();
+  setTimeout(() => { printWindow.print(); }, 350);
+}
+

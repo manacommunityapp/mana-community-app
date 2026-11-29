@@ -330,6 +330,8 @@ export interface BallEventRequestData {
   fielderId?: number;
   commentary?: string;
   commandId?: string;
+  expectedVersion?: number;
+  fencingToken?: number;
 }
 
 export interface BallEventData {
@@ -394,6 +396,8 @@ export interface LiveMatchStateData {
   resultNote?: string;
   tossWinner?: string;
   currentBatsman1?: any;
+  matchVersion?: number;
+  scorerFencingToken?: number;
 }
 
 export interface InningsStateData {
@@ -444,6 +448,8 @@ export interface GenericScoreRequest {
   description?: string;
   secondaryPlayerId?: number;
   commandId?: string;
+  expectedVersion?: number;
+  fencingToken?: number;
 }
 
 export interface GenericScoreEvent {
@@ -520,6 +526,8 @@ export interface GenericMatchState {
   sport?: string;
   resultNote?: string;
   matchFormat?: string;
+  matchVersion?: number;
+  scorerFencingToken?: number;
 }
 
 export interface PlayerMatchStats {
@@ -945,6 +953,34 @@ export const tournamentService = {
   /** GET /api/tournament/match/{matchId}/events?afterSequence={seq} — missed live scoring events */
   async getMissedEvents(matchId: number, afterSequence: number = 0): Promise<any[]> {
     return apiClient.get<any[]>(`/tournament/match/${matchId}/events?afterSequence=${afterSequence}`);
+  },
+
+  /** POST /api/tournament/match/{matchId}/scorer-lease/claim */
+  async claimScorerLease(matchId: number, takeover: boolean = false, ttlMinutes?: number): Promise<{
+    matchId: number; scorerUserId?: number; fencingToken: number; matchVersion: number; expiresAt: string;
+  }> {
+    const qs = new URLSearchParams({ takeover: String(takeover) });
+    if (ttlMinutes) qs.set("ttlMinutes", String(ttlMinutes));
+    return apiClient.post(`/tournament/match/${matchId}/scorer-lease/claim?${qs.toString()}`, {});
+  },
+
+  /** POST /api/tournament/match/{matchId}/scorer-lease/heartbeat */
+  async heartbeatScorerLease(matchId: number, fencingToken?: number): Promise<{
+    matchId: number; scorerUserId?: number; fencingToken: number; matchVersion: number; expiresAt: string;
+  }> {
+    const qs = fencingToken != null ? `?fencingToken=${fencingToken}` : "";
+    return apiClient.post(`/tournament/match/${matchId}/scorer-lease/heartbeat${qs}`, {});
+  },
+
+  /** POST /api/tournament/match/{matchId}/scorer-lease/release */
+  async releaseScorerLease(matchId: number, fencingToken?: number): Promise<void> {
+    const qs = fencingToken != null ? `?fencingToken=${fencingToken}` : "";
+    await apiClient.post(`/tournament/match/${matchId}/scorer-lease/release${qs}`, {});
+  },
+
+  /** GET /api/tournament/match/{matchId}/scorecard/export — download completed match CSV */
+  async exportMatchScorecardCsv(matchId: number): Promise<string> {
+    return apiClient.get<string>(`/tournament/match/${matchId}/scorecard/export`);
   },
 
   /** POST /api/tournament/match/{matchId}/ball — record a ball (REST fallback) */

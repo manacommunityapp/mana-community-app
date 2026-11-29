@@ -19,6 +19,7 @@ import {
   Radio,
   Settings,
   Share2,
+  Download,
 } from "lucide-react";
 import { StoryCardModal, type StoryCardData } from "../commons/StoryCardModal";
 import {
@@ -31,6 +32,7 @@ import {
 import { stompClient } from "../../../services/chat/stompClient";
 import { remainingBalls, requiredRunRate } from "./utils/cricketUtils";
 import { formatRoundStageLabel, getMatchStage, getStageMeta } from "../../../utils/sportsStageUtils";
+import { exportMatchScorecardToCSV, exportMatchScorecardToPDF } from "../../../utils/sportsExportUtils";
 
 interface LiveMatchViewProps {
   matchId: number;
@@ -99,8 +101,10 @@ export function LiveMatchView({ matchId, maxOvers, roundName, tournamentName, ev
           return; // Drop out-of-order or duplicate event
         }
         if (lastSequenceRef.current > 0 && body.sequence > lastSequenceRef.current + 1) {
-          // Packet gap detected — fetch fresh snapshot from cache/DB
-          fetchState(false);
+          // Packet gap detected — replay missed outbox events first, then refresh snapshot
+          void tournamentService.getMissedEvents(matchId, lastSequenceRef.current).catch(() => []).finally(() => {
+            if (isMounted) fetchState(false);
+          });
         }
         lastSequenceRef.current = body.sequence;
       }
@@ -123,7 +127,20 @@ export function LiveMatchView({ matchId, maxOvers, roundName, tournamentName, ev
     const unsubState = stompClient.subscribe(`/topic/match/${matchId}/state`, handleIncomingMessage);
 
     const unsubConnect = stompClient.onConnect(() => {
-      if (isMounted) fetchState(false);
+      if (!isMounted) return;
+      if (lastSequenceRef.current > 0) {
+        void tournamentService.getMissedEvents(matchId, lastSequenceRef.current)
+          .then((missed) => {
+            if (Array.isArray(missed) && missed.length > 0) {
+              const maxSeq = missed.reduce((acc, ev) => Math.max(acc, Number(ev?.sequenceNo || 0)), lastSequenceRef.current);
+              lastSequenceRef.current = maxSeq;
+            }
+          })
+          .catch(() => {})
+          .finally(() => { if (isMounted) fetchState(false); });
+      } else {
+        fetchState(false);
+      }
     });
 
     // Fallback polling only when WebSocket is disconnected and document is active
@@ -370,6 +387,24 @@ export function LiveMatchView({ matchId, maxOvers, roundName, tournamentName, ev
           </div>
 
           <div className="flex items-center gap-1 sm:gap-2">
+            <button
+              onClick={() => state && exportMatchScorecardToCSV(state)}
+              className="flex items-center gap-1 px-2 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-lg transition"
+              title="Export Scorecard CSV"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">CSV</span>
+            </button>
+
+            <button
+              onClick={() => state && exportMatchScorecardToPDF(state, tournamentName || state.tournamentName || "Match Scorecard")}
+              className="flex items-center gap-1 px-2 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-lg transition"
+              title="Print / Export Scorecard PDF"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">PDF</span>
+            </button>
+
             <button
               onClick={() => setStoryModalOpen(true)}
               className="flex items-center gap-1 px-2.5 py-1.5 bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-bold rounded-lg shadow-sm transition"

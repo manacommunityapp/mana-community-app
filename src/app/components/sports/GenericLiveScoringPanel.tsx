@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
   X,
   Loader2,
@@ -128,6 +128,7 @@ export function GenericLiveScoringPanel({
   const [isCourtSwapped, setIsCourtSwapped] = useState<boolean>(false);
   const [showConfetti, setShowConfetti] = useState<boolean>(false);
   const [completingMatch, setCompletingMatch] = useState<boolean>(false);
+  const fencingTokenRef = useRef<number | undefined>(undefined);
 
   const isCarrom = (sportType || "").toUpperCase().replace(/[\s-]/g, "_") === "CARROM";
   const [carromMode, setCarromMode] = useState<"BOARD" | "STROKE">("BOARD");
@@ -174,9 +175,33 @@ export function GenericLiveScoringPanel({
   useEffect(() => {
     fetchState().finally(() => setLoading(false));
 
+    let leased = false;
+    tournamentService.claimScorerLease(matchId, false)
+      .then((lease) => {
+        leased = true;
+        fencingTokenRef.current = lease.fencingToken;
+      })
+      .catch((err: any) => {
+        if (err?.status === 409) {
+          toast.warning("Another scorer currently holds an active lease on this match.");
+        }
+      });
+
+    const leaseHeartbeat = setInterval(() => {
+      if (leased) {
+        void tournamentService.heartbeatScorerLease(matchId, fencingTokenRef.current).catch(() => {});
+      }
+    }, 180000);
+
     const unsub = stompClient.subscribe(
       `/topic/match/${matchId}/generic-state`,
-      (body) => setState(body as GenericMatchState)
+      (body: any) => {
+        if (body && body.currentPeriod !== undefined) {
+          setState(body as GenericMatchState);
+        } else {
+          void fetchState();
+        }
+      }
     );
 
     const interval = setInterval(() => {
@@ -184,6 +209,10 @@ export function GenericLiveScoringPanel({
     }, 10000);
 
     return () => {
+      clearInterval(leaseHeartbeat);
+      if (leased) {
+        void tournamentService.releaseScorerLease(matchId, fencingTokenRef.current).catch(() => {});
+      }
       unsub();
       clearInterval(interval);
     };
@@ -297,6 +326,8 @@ export function GenericLiveScoringPanel({
         playerId,
         matchMinute: isTimedSport(sportType) ? matchMinute : undefined,
         commandId: crypto.randomUUID(),
+        expectedVersion: state?.matchVersion,
+        fencingToken: fencingTokenRef.current ?? state?.scorerFencingToken,
       };
 
       try {

@@ -59,6 +59,7 @@ export function LiveScoringPanel({ matchId, configId, teamAName, teamBName, roun
   const [showExtras, setShowExtras] = useState(false);
   const [extrasRuns, setExtrasRuns] = useState<number>(1);
   const [wsConnected, setWsConnected] = useState(() => stompClient.connected);
+  const fencingTokenRef = useRef<number | undefined>(undefined);
   const [showNewBatsman, setShowNewBatsman] = useState(false);
   const [showCloseConfirm, setShowCloseConfirm] = useState(false);
   const [showDisputeModal, setShowDisputeModal] = useState(false);
@@ -133,12 +134,34 @@ export function LiveScoringPanel({ matchId, configId, teamAName, teamBName, roun
   useEffect(() => {
     fetchState();
 
+    // Claim or resume scorer lease to obtain fencing token
+    let leased = false;
+    tournamentService.claimScorerLease(matchId, false)
+      .then((lease) => {
+        leased = true;
+        fencingTokenRef.current = lease.fencingToken;
+      })
+      .catch((err: any) => {
+        if (err?.status === 409) {
+          toast.warning("Another scorer currently holds an active lease on this match.");
+        }
+      });
+
+    const leaseHeartbeat = setInterval(() => {
+      if (leased) {
+        void tournamentService.heartbeatScorerLease(matchId, fencingTokenRef.current).catch(() => {});
+      }
+    }, 180000);
+
     setWsConnected(stompClient.connected);
     const unsubConnect = stompClient.onConnect(() => setWsConnected(true));
     const unsubDisconnect = stompClient.onDisconnect(() => setWsConnected(false));
-    const unsub = stompClient.subscribe(`/topic/match/${matchId}/state`, (body) => {
-      const s = body as LiveMatchStateData;
-      setState(s);
+    const unsub = stompClient.subscribe(`/topic/match/${matchId}/state`, (body: any) => {
+      if (body && body.innings1 !== undefined) {
+        setState(body as LiveMatchStateData);
+      } else {
+        void fetchState();
+      }
       setWsConnected(true);
     });
     // subscribe() may find a shared socket that was already connected before this panel mounted.
@@ -147,6 +170,10 @@ export function LiveScoringPanel({ matchId, configId, teamAName, teamBName, roun
     loadPlayers();
 
     return () => {
+      clearInterval(leaseHeartbeat);
+      if (leased) {
+        void tournamentService.releaseScorerLease(matchId, fencingTokenRef.current).catch(() => {});
+      }
       unsub();
       unsubConnect();
       unsubDisconnect();
@@ -342,6 +369,8 @@ export function LiveScoringPanel({ matchId, configId, teamAName, teamBName, roun
         dismissedPlayerId: opts?.dismissedPlayerId,
         fielderId: opts?.fielderId,
         commandId: crypto.randomUUID(),
+        expectedVersion: state?.matchVersion,
+        fencingToken: fencingTokenRef.current ?? state?.scorerFencingToken,
       };
 
       // Optimistic runs / wickets visual increment for scorer
