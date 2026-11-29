@@ -13,11 +13,16 @@ export const FreshAdminDashboard: React.FC = () => {
   const [seeding, setSeeding] = useState(false);
   const [seedSuccess, setSeedSuccess] = useState<string | null>(null);
   const [metrics, setMetrics] = useState<FreshPilotMetricsDto | null>(null);
+  const [pnl, setPnl] = useState<{ gmv: number; platformRevenue: number; takeRatePercent: number; totalCommissions: number } | null>(null);
 
   const fetchMetrics = async () => {
     try {
-      const data = await freshVendorService.getPilotMetrics();
+      const [data, pnlData] = await Promise.all([
+        freshVendorService.getPilotMetrics(),
+        freshVendorService.getPlatformPnlAnalytics().catch(() => null),
+      ]);
       setMetrics(data);
+      if (pnlData) setPnl(pnlData);
     } catch (err) {
       console.warn('Could not load dynamic pilot metrics, using baseline stats:', err);
     }
@@ -165,16 +170,15 @@ export const FreshAdminDashboard: React.FC = () => {
 
         <div className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm">
           <div className="flex items-center justify-between text-gray-400 mb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider">Approved Capabilities</span>
+            <span className="text-xs font-semibold uppercase tracking-wider">Platform GMV & Take Rate</span>
             <BadgeDollarSign className="w-4 h-4 text-emerald-500" />
           </div>
-          <p className="text-2xl font-bold text-emerald-700">{metrics?.approvedCapabilitiesCount ?? 6} Verified</p>
-          <button
-            onClick={() => navigate('/vendor-admin/fresh/capabilities')}
-            className="text-xs text-emerald-600 font-semibold hover:underline mt-0.5 inline-block"
-          >
-            Review licenses & status →
-          </button>
+          <p className="text-2xl font-bold text-emerald-700">
+            ₹{(pnl?.gmv ?? 0).toLocaleString('en-IN')} ({pnl?.takeRatePercent ?? 0}%)
+          </p>
+          <span className="text-xs text-gray-500">
+            Rev: ₹{(pnl?.platformRevenue ?? 0).toLocaleString('en-IN')} • {metrics?.approvedCapabilitiesCount ?? 6} capabilities
+          </span>
         </div>
       </div>
 

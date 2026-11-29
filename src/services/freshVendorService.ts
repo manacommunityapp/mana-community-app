@@ -156,4 +156,103 @@ export const freshVendorService = {
   getAllProductWastages: async (): Promise<import('../types/freshVendor').ProductWastageDto[]> => {
     return apiClient.get<import('../types/freshVendor').ProductWastageDto[]>('/v1/fresh/inventory/wastage');
   },
+
+  // ── Unified Storefront & OrderRouter Checkout ──────────────────────
+  getStorefrontCatalog: async (communityId?: number, category?: string, search?: string): Promise<any[]> => {
+    const params = new URLSearchParams();
+    if (communityId) params.append('communityId', String(communityId));
+    if (category && category !== 'ALL') params.append('category', category);
+    if (search) params.append('search', search);
+    const qs = params.toString();
+    return apiClient.get<any[]>(`/v1/fresh/storefront/catalog${qs ? `?${qs}` : ''}`);
+  },
+
+  checkoutStorefront: async (payload: {
+    communityId?: number;
+    items: { vendorProductId: number; skuId: string; quantity: number }[];
+    deliveryAddress: string;
+    deliverySlot: string;
+    paymentMethod?: string;
+  }): Promise<any> => {
+    return apiClient.post('/v1/fresh/storefront/checkout', payload);
+  },
+
+  // ── Catalog Onboarding (CSV / WhatsApp / Bank) ─────────────────────
+  importCatalogCsv: async (vendorId: number, csvContent: string, communityId?: number): Promise<any[]> => {
+    const qs = new URLSearchParams({ vendorId: String(vendorId) });
+    if (communityId) qs.append('communityId', String(communityId));
+    return apiClient.post<any[]>(`/v1/fresh/vendor/catalog/import-csv?${qs.toString()}`, { csvContent });
+  },
+
+  ingestWhatsAppListing: async (payload: { vendorId: number; communityId?: number; caption: string; photoUrl?: string }): Promise<any[]> => {
+    return apiClient.post<any[]>('/v1/fresh/vendor/catalog/whatsapp-listing', payload);
+  },
+
+  saveVendorBankDetails: async (payload: {
+    vendorId: number;
+    bankAccountNumber: string;
+    bankIfsc: string;
+    bankAccountHolder: string;
+    bankName: string;
+  }): Promise<any> => {
+    return apiClient.post('/v1/fresh/vendor/bank-details', payload);
+  },
+
+  // ── Pricing Approval Endpoints ─────────────────────────────────────
+  getPendingPricingApprovals: async (): Promise<any[]> => {
+    return apiClient.get<any[]>('/v1/fresh/catalog/admin/pricing/pending');
+  },
+
+  approvePricingRecord: async (pricingId: number): Promise<any> => {
+    return apiClient.post(`/v1/fresh/catalog/admin/pricing/${pricingId}/approve`, {});
+  },
+
+  // ── Daily Manifests (Picklists & Delivery Routes) ──────────────────
+  generateManifests: async (date?: string): Promise<any> => {
+    return apiClient.post(`/v1/fresh/manifests/generate${date ? `?date=${date}` : ''}`, {});
+  },
+
+  getVendorPicklists: async (date?: string): Promise<any[]> => {
+    return apiClient.get<any[]>(`/v1/fresh/manifests/picklists${date ? `?date=${date}` : ''}`);
+  },
+
+  getDeliveryRoutes: async (date?: string): Promise<any[]> => {
+    return apiClient.get<any[]>(`/v1/fresh/manifests/routes${date ? `?date=${date}` : ''}`);
+  },
+
+  // ── Failed / Partial Delivery Lifecycle & Substitutions ────────────
+  markDeliveryFailed: async (orderId: number, payload: {
+    fulfilmentGroupId?: number;
+    isPerishable: boolean;
+    callAttempts: number;
+    doorWaitMinutes: number;
+    reason: string;
+  }): Promise<any> => {
+    return apiClient.post(`/v1/fresh/delivery-lifecycle/orders/${orderId}/failed`, payload);
+  },
+
+  getMyPendingSubstitutions: async (): Promise<any[]> => {
+    return apiClient.get<any[]>('/v1/fresh/substitutions/my-pending');
+  },
+
+  respondToSubstitutionOffer: async (offerRef: string, decision: 'ACCEPT' | 'CANCEL_ITEM' | 'FULL_REFUND'): Promise<any> => {
+    return apiClient.post(`/v1/fresh/substitutions/${offerRef}/respond`, { decision });
+  },
+
+  // ── Settlements & Platform P&L Analytics ───────────────────────────
+  getFreshSettlements: async (vendorId?: number, status?: string): Promise<any[]> => {
+    const params = new URLSearchParams();
+    if (vendorId) params.append('vendorId', String(vendorId));
+    if (status) params.append('status', status);
+    const qs = params.toString();
+    return apiClient.get<any[]>(`/v1/fresh/dispatch/settlements${qs ? `?${qs}` : ''}`);
+  },
+
+  runWeeklySettlements: async (): Promise<any[]> => {
+    return apiClient.post<any[]>('/v1/fresh/admin/analytics/settlements/run-weekly', {});
+  },
+
+  getPlatformPnlAnalytics: async (): Promise<any> => {
+    return apiClient.get('/v1/fresh/admin/analytics/pnl');
+  },
 };

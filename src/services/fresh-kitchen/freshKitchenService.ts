@@ -1092,4 +1092,9 @@ export const freshKitchenService = {
       };
     }
   },
+
+  async skipNextDelivery(date?: string): Promise<DailyBasket> {
+    const qs = date ? `?date=${encodeURIComponent(date)}` : '';
+    return apiClient.post<DailyBasket>(`/api/v1/daily-basket/skip-next${qs}`, {});
+  },
 };

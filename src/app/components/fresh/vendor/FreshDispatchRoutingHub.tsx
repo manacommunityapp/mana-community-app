@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Truck, MapPin, CheckCircle, Clock, AlertTriangle, Snowflake,
-  Building, ChevronRight, UserCheck, ShieldCheck, CheckCheck, Camera
+  Building, ChevronRight, UserCheck, ShieldCheck, CheckCheck, Camera, RefreshCw
 } from 'lucide-react';
+import { freshVendorService } from '../../../../services/freshVendorService';
 
 interface DeliveryItem {
   id: number;
@@ -116,6 +117,66 @@ const INITIAL_BATCHES: DeliveryBatch[] = [
 export const FreshDispatchRoutingHub: React.FC = () => {
   const [batches, setBatches] = useState<DeliveryBatch[]>(INITIAL_BATCHES);
   const [selectedBatchId, setSelectedBatchId] = useState<number>(INITIAL_BATCHES[0].id);
+  const [syncing, setSyncing] = useState(false);
+
+  const loadRoutes = async () => {
+    setSyncing(true);
+    try {
+      const routes = await freshVendorService.getDeliveryRoutes();
+      if (Array.isArray(routes) && routes.length > 0) {
+        const mapped: DeliveryBatch[] = routes.map((r: any) => {
+          let stops: any[] = [];
+          try {
+            stops = typeof r.routeStopsJson === 'string' ? JSON.parse(r.routeStopsJson) : [];
+          } catch {
+            stops = [];
+          }
+          return {
+            id: Number(r.id),
+            batchCode: r.routeRef || `RTE-${r.id}`,
+            communityName: r.community?.name || 'Community Route',
+            deliveryDate: r.manifestDate || new Date().toISOString().split('T')[0],
+            assignedRunner: r.runnerName || 'Assigned Runner',
+            runnerContact: r.slotLabel || '06:00_08:00',
+            status: r.status === 'COMPLETED' ? 'COMPLETED' : 'IN_TRANSIT',
+            totalDrops: stops.length,
+            completedDrops: 0,
+            handlingClass: 'CHILLED_COLD_CHAIN',
+            items: stops.map((s: any, idx: number) => ({
+              id: Number(s.fulfilmentGroupId || idx + 1),
+              customerName: s.residentName || 'Resident',
+              tower: s.address?.split('-')[0]?.trim() || `Stop #${s.sequence || idx + 1}`,
+              flatNo: s.address || '',
+              orderNumber: s.orderNumber || `ORD-${idx + 1}`,
+              productSummary: `${s.specialInstructions || 'Ring doorbell'}${s.isCod ? ` • COD ₹${s.cashToCollect}` : ''}`,
+              handlingClass: 'CHILLED_COLD_CHAIN',
+              status: 'PENDING',
+            })),
+          };
+        });
+        setBatches(mapped);
+        setSelectedBatchId(mapped[0].id);
+      }
+    } catch {
+      // Fallback to initial demo batches when offline
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  useEffect(() => {
+    loadRoutes();
+  }, []);
+
+  const handleGenerateManifests = async () => {
+    setSyncing(true);
+    try {
+      await freshVendorService.generateManifests();
+      await loadRoutes();
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   const selectedBatch = batches.find(b => b.id === selectedBatchId) || batches[0];
 
@@ -155,10 +216,18 @@ export const FreshDispatchRoutingHub: React.FC = () => {
             </div>
             <div>
               <h1 className="text-xl font-bold text-gray-900">Mana Fresh Dispatch & Route Logistics</h1>
-              <p className="text-sm text-gray-500">Community gate dispatch, cold-chain handover & doorstep sort sequencing</p>
+              <p className="text-sm text-gray-500">Community gate dispatch, cold-chain handover & TSP doorstep sort sequencing</p>
             </div>
           </div>
         </div>
+        <button
+          onClick={handleGenerateManifests}
+          disabled={syncing}
+          className="flex items-center gap-2 px-4 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl text-xs font-semibold transition disabled:opacity-50"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
+          {syncing ? 'Generating TSP Routes...' : 'Generate Daily Manifests'}
+        </button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

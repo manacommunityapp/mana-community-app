@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { CheckCircle, XCircle, DollarSign, Package, Clock, AlertTriangle, TrendingUp } from 'lucide-react';
+import { freshVendorService } from '../../../../services/freshVendorService';
 
 interface PricingRecord {
   id: number;
@@ -18,39 +19,23 @@ interface PricingRecord {
   adminApprovedAt?: string;
 }
 
-// Mock data for demonstration
-const MOCK_PENDING: PricingRecord[] = [
-  {
-    id: 1, vendorProductId: 101, productName: 'Alphonso Mangoes (Grade A)',
-    vendorCostPrice: 150, manaCommissionPct: 10, deliveryFee: 10, packagingFee: 5,
-    gstRatePct: 5, residentSellingPrice: 184.80, effectiveFrom: '2026-11-01',
-    isActive: true, adminApproved: false
-  },
-  {
-    id: 2, vendorProductId: 102, productName: 'Idli Batter (1 litre)',
-    vendorCostPrice: 55, manaCommissionPct: 10, deliveryFee: 5, packagingFee: 3,
-    gstRatePct: 5, residentSellingPrice: 68.25, effectiveFrom: '2026-11-01',
-    isActive: true, adminApproved: false
-  },
-  {
-    id: 3, vendorProductId: 103, productName: 'Chicken Curry Cut (500g)',
-    vendorCostPrice: 180, manaCommissionPct: 12, deliveryFee: 15, packagingFee: 8,
-    gstRatePct: 5, residentSellingPrice: 229.74, effectiveFrom: '2026-11-02',
-    isActive: true, adminApproved: false
-  },
-];
-
 const FreshPricingApprovalHub: React.FC = () => {
-  const [pending, setPending] = useState<PricingRecord[]>(MOCK_PENDING);
+  const [pending, setPending] = useState<PricingRecord[]>([]);
   const [approved, setApproved] = useState<PricingRecord[]>([]);
   const [processing, setProcessing] = useState<number | null>(null);
+
+  useEffect(() => {
+    freshVendorService.getPendingPricingApprovals()
+      .then((rows) => setPending(Array.isArray(rows) ? rows : []))
+      .catch(() => setPending([]));
+  }, []);
 
   const handleApprove = async (record: PricingRecord) => {
     setProcessing(record.id);
     try {
-      await new Promise(r => setTimeout(r, 600)); // mock API call
+      const updated = await freshVendorService.approvePricingRecord(record.id);
       setPending(prev => prev.filter(p => p.id !== record.id));
-      setApproved(prev => [...prev, { ...record, adminApproved: true, adminApprovedAt: new Date().toISOString() }]);
+      setApproved(prev => [...prev, updated || { ...record, adminApproved: true, adminApprovedAt: new Date().toISOString() }]);
     } finally {
       setProcessing(null);
     }
@@ -59,7 +44,6 @@ const FreshPricingApprovalHub: React.FC = () => {
   const handleReject = async (id: number) => {
     setProcessing(id);
     try {
-      await new Promise(r => setTimeout(r, 600)); // mock API call
       setPending(prev => prev.filter(p => p.id !== id));
     } finally {
       setProcessing(null);

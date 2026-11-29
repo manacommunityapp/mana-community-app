@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   BadgeDollarSign, TrendingUp, ArrowDownRight, ArrowUpRight,
-  Download, CheckCircle, Clock, FileSpreadsheet, ShieldCheck
+  Download, CheckCircle, Clock, FileSpreadsheet, ShieldCheck, RefreshCw
 } from 'lucide-react';
+import { freshVendorService } from '../../../../services/freshVendorService';
 
 interface SettlementItem {
   id: number;
@@ -47,7 +48,59 @@ const SETTLEMENTS: SettlementItem[] = [
 ];
 
 export const FreshVendorSettlementLedger: React.FC = () => {
-  const [settlements] = useState<SettlementItem[]>(SETTLEMENTS);
+  const [settlements, setSettlements] = useState<SettlementItem[]>(SETTLEMENTS);
+  const [running, setRunning] = useState(false);
+
+  const loadSettlements = async () => {
+    try {
+      const data = await freshVendorService.getFreshSettlements();
+      if (Array.isArray(data) && data.length > 0) {
+        setSettlements(data.map((s: any) => ({
+          id: Number(s.id),
+          reference: s.settlementReference,
+          period: `${s.settlementPeriodStart} – ${s.settlementPeriodEnd}`,
+          grossAmount: Number(s.grossSalesAmount || 0),
+          manaCommission: Number(s.manaCommissionAmount || 0),
+          deliveryFees: Number(s.deliveryFeesCollected || 0),
+          gatewayFee: Number(s.gatewayFeesDeducted || 0),
+          netPayout: Number(s.netPayableAmount || 0),
+          status: s.status || 'PENDING',
+          utrNumber: s.payoutUtrReference,
+          processedDate: s.processedAt,
+        })));
+      }
+    } catch {
+      // keep demo fallback if unauthorized or offline
+    }
+  };
+
+  useEffect(() => {
+    loadSettlements();
+  }, []);
+
+  const handleRunWeekly = async () => {
+    setRunning(true);
+    try {
+      await freshVendorService.runWeeklySettlements();
+      await loadSettlements();
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const handleExportCsv = () => {
+    const header = 'Reference,Period,Gross,Commission,NetPayout,UTR,Status\n';
+    const body = settlements
+      .map(s => `${s.reference},"${s.period}",${s.grossAmount},${s.manaCommission},${s.netPayout},${s.utrNumber || ''},${s.status}`)
+      .join('\n');
+    const blob = new Blob([header + body], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'mana-fresh-settlements.csv';
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
   const totalGross = settlements.reduce((a, b) => a + b.grossAmount, 0);
   const totalNet = settlements.reduce((a, b) => a + b.netPayout, 0);
@@ -68,12 +121,21 @@ export const FreshVendorSettlementLedger: React.FC = () => {
             </div>
           </div>
         </div>
-        <button
-          onClick={() => alert('Exporting full settlement ledger CSV...')}
-          className="flex items-center gap-2 px-4 py-2 border border-gray-200 text-gray-700 hover:bg-gray-50 rounded-xl text-xs font-semibold transition"
-        >
-          <FileSpreadsheet className="w-4 h-4 text-emerald-600" /> Export Statement
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handleRunWeekly}
+            disabled={running}
+            className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold transition disabled:opacity-50"
+          >
+            <RefreshCw className={`w-4 h-4 ${running ? 'animate-spin' : ''}`} /> Run Weekly Cycle
+          </button>
+          <button
+            onClick={handleExportCsv}
+            className="flex items-center gap-2 px-4 py-2 border border-gray-200 text-gray-700 hover:bg-gray-50 rounded-xl text-xs font-semibold transition"
+          >
+            <FileSpreadsheet className="w-4 h-4 text-emerald-600" /> Export Statement
+          </button>
+        </div>
       </div>
 
       {/* Overview Cards */}
