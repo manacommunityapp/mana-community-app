@@ -211,6 +211,7 @@ export interface BowlingEntryData {
 
 export interface MatchDetailData {
   matchId: number;
+  sportName?: string;
   roundName: string;
   matchNumber: number;
   scheduledAt: string;
