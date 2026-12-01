@@ -745,6 +745,12 @@ export const tournamentService = {
     return apiClient.put<any>(`/tournament/match/${matchId}/reschedule`, data);
   },
 
+  /** PUT /api/tournament/match/{matchId}/participants - Update an unstarted QF/SF pairing. */
+  async updateKnockoutMatchParticipants(matchId: number, data: { teamAId: number; teamBId: number; scheduledAt: string }): Promise<any> {
+    invalidateMatchesCache();
+    return apiClient.put<any>(`/tournament/match/${matchId}/participants`, data);
+  },
+
   /** POST /api/tournament/{configId}/matches/batch-reschedule - Batch reschedule / time-shift remaining uncompleted matches */
   async batchRescheduleMatches(configId: number, data: BatchRescheduleRequest): Promise<BatchRescheduleResponse> {
     invalidateMatchesCache(configId);

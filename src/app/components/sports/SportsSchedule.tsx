@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import { safeStorage } from "../../../utils/storage";
 import { useParams, Link, useSearchParams } from "react-router";
-import { Loader2, MapPin, Clock, Filter, ChevronRight, ShieldAlert, CalendarIcon, Calendar, Plus, Trash2, X, Search, Trophy, Play, Check, Activity, ChevronDown, AlertCircle, Radio, Users, Sliders, Info, Zap, Layers, CheckCircle2 } from "lucide-react";
+import { Loader2, MapPin, Clock, Filter, ChevronRight, ShieldAlert, CalendarIcon, Calendar, Plus, Trash2, X, Search, Trophy, Play, Check, Activity, ChevronDown, AlertCircle, Radio, Users, Sliders, Info, Zap, Layers, CheckCircle2, Pencil } from "lucide-react";
 import { BasketballIcon, getSportIcon, getSportColor } from "./utils/sportsConstants";
 import { format, parseISO } from "date-fns";
 import { sportsService } from "../../../services/sports/sportsService";
@@ -226,6 +226,8 @@ function MyMatchCard({ item }: { item: ScheduleEntry }) {
 type BracketPlayer = { id?: number; initials: string; fullName: string; flatNumber?: string; isTBD?: boolean };
 type BracketMatch = {
   id: string; matchId?: number; label: string; date: string; time: string;
+  scheduledAt?: string;
+  teamAId?: number; teamBId?: number;
   p1: BracketPlayer | null; p2: BracketPlayer | null;
   venue: { initials: string; name: string };
   isBye?: boolean;
@@ -254,9 +256,13 @@ export function getPlayerInitials(fullName: string): string {
 function MatchCard({
   match,
   onOpenMatch,
+  canEditSchedule,
+  onEditSchedule,
 }: {
   match: BracketMatch;
   onOpenMatch?: (match: BracketMatch) => void;
+  canEditSchedule?: boolean;
+  onEditSchedule?: (match: BracketMatch) => void;
 }) {
   const isByeMatch = Boolean(match.isBye || (match.p1 && !match.p2) || (!match.p1 && match.p2));
   const players = [match.p1, match.p2].filter(Boolean) as BracketPlayer[];
@@ -294,6 +300,19 @@ function MatchCard({
               ? (match.date && match.date !== "—" ? match.date : "Date TBD")
               : `${match.date} | ${match.time}`}
           </span>
+          {canEditSchedule && (
+            <button
+              type="button"
+              className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-white px-2 py-1 text-[10px] font-semibold text-indigo-700 hover:bg-indigo-50"
+              aria-label={`Edit schedule for ${match.label}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                onEditSchedule?.(match);
+              }}
+            >
+              <Pencil className="h-3 w-3" /> Edit
+            </button>
+          )}
           {match.groupName && match.stageKey === "GROUP" && (
             <span className="text-[10px] font-semibold text-indigo-600 truncate">{match.groupName}</span>
           )}
@@ -372,6 +391,12 @@ function BracketView({
   const [selectedConfigId, setSelectedConfigId] = useState<number | null>(initialConfigId ?? null);
   const [bracketMatches, setBracketMatches] = useState<any[]>([]);
   const [selectedStageFilter, setSelectedStageFilter] = useState<TournamentStageKey>("ALL");
+  const [editingSchedule, setEditingSchedule] = useState<BracketMatch | null>(null);
+  const [scheduleDate, setScheduleDate] = useState("");
+  const [scheduleTime, setScheduleTime] = useState("");
+  const [scheduleTeamAId, setScheduleTeamAId] = useState("");
+  const [scheduleTeamBId, setScheduleTeamBId] = useState("");
+  const [savingSchedule, setSavingSchedule] = useState(false);
   const lastLoadedConfigIdRef = useRef<number | null>(null);
 
   const visibleConfigs = useMemo(() => {
@@ -456,6 +481,9 @@ function BracketView({
                   label: `${formatRoundStageLabel(name, m.groupName, group.stageKey)} #${m.matchNumber || idx + 1}`,
                   date: m.scheduledAt ? safeFormatDate(m.scheduledAt.split("T")[0], "MMM dd") : "—",
                   time: isBye || !hasExplicit ? "—" : safeFormatDate(m.scheduledAt, "hh:mm a"),
+                  scheduledAt: m.scheduledAt,
+                  teamAId,
+                  teamBId,
                   p1,
                   p2,
                   venue: { initials: m.venueName ? m.venueName.split(' ').map((w: string) => w[0]).join('').toUpperCase().slice(0, 3) : "TBD", name: m.venueName || "TBD" },
@@ -610,6 +638,88 @@ function BracketView({
     return rounds.filter(r => r.stageKey === selectedStageFilter);
   }, [rounds, selectedStageFilter]);
 
+  const availableParticipants = useMemo(() => {
+    const participants = new Map<number, { id: number; name: string; flat?: string }>();
+    bracketMatches.forEach(match => {
+      [
+        { id: match.teamAId ?? match.homeId ?? match.teamA?.id, name: match.teamAName || match.homeName || match.team1, flat: match.teamAFlat || match.homeFlat },
+        { id: match.teamBId ?? match.awayId ?? match.teamB?.id, name: match.teamBName || match.awayName || match.team2, flat: match.teamBFlat || match.awayFlat },
+      ].forEach(participant => {
+        const id = Number(participant.id);
+        const name = String(participant.name || "").trim();
+        if (Number.isFinite(id) && id > 0 && name && !isPlaceholderOrTbd(name) && name.toUpperCase() !== "BYE") {
+          participants.set(id, { id, name, flat: participant.flat });
+        }
+      });
+    });
+    return Array.from(participants.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [bracketMatches]);
+
+  const openScheduleEditor = (match: BracketMatch) => {
+    if (!match.matchId || !match.scheduledAt) return;
+    setEditingSchedule(match);
+    setScheduleDate(match.scheduledAt.slice(0, 10));
+    setScheduleTime(match.scheduledAt.slice(11, 16));
+    setScheduleTeamAId(match.teamAId == null ? "" : String(match.teamAId));
+    setScheduleTeamBId(match.teamBId == null ? "" : String(match.teamBId));
+  };
+
+  const saveScheduleChanges = async () => {
+    if (!editingSchedule?.matchId || !scheduleDate || !scheduleTime) return;
+    if (!scheduleTeamAId || !scheduleTeamBId || scheduleTeamAId === scheduleTeamBId) {
+      showError("Select two different participants for this match.");
+      return;
+    }
+    const selectedA = availableParticipants.find(participant => participant.id === Number(scheduleTeamAId));
+    const selectedB = availableParticipants.find(participant => participant.id === Number(scheduleTeamBId));
+    if (!selectedA || !selectedB) {
+      showError("Selected participants are no longer available in this tournament.");
+      return;
+    }
+    setSavingSchedule(true);
+    const scheduledAt = `${scheduleDate}T${scheduleTime}:00`;
+    try {
+      await tournamentService.updateKnockoutMatchParticipants(editingSchedule.matchId, {
+        teamAId: selectedA.id,
+        teamBId: selectedB.id,
+        scheduledAt,
+      });
+      setRounds(current => current.map(round => ({
+        ...round,
+        matches: round.matches.map(match => match.matchId === editingSchedule.matchId
+          ? {
+              ...match,
+              teamAId: selectedA.id,
+              teamBId: selectedB.id,
+              p1: { id: selectedA.id, fullName: selectedA.name, initials: getPlayerInitials(selectedA.name), flatNumber: selectedA.flat },
+              p2: { id: selectedB.id, fullName: selectedB.name, initials: getPlayerInitials(selectedB.name), flatNumber: selectedB.flat },
+              scheduledAt,
+              date: safeFormatDate(scheduleDate, "MMM dd"),
+              time: safeFormatDate(scheduledAt, "hh:mm a"),
+            }
+          : match),
+      })));
+      setBracketMatches(current => current.map(match => match.matchId === editingSchedule.matchId
+        ? {
+            ...match,
+            scheduledAt,
+            teamAId: selectedA.id,
+            teamAName: selectedA.name,
+            teamAFlat: selectedA.flat,
+            teamBId: selectedB.id,
+            teamBName: selectedB.name,
+            teamBFlat: selectedB.flat,
+          }
+        : match));
+      showSuccess(`${editingSchedule.label} participants and schedule updated.`);
+      setEditingSchedule(null);
+    } catch (error) {
+      showError(error instanceof Error ? error.message : "Could not update the match schedule.");
+    } finally {
+      setSavingSchedule(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       {/* Dual Tournament & Event Selector */}
@@ -720,6 +830,14 @@ function BracketView({
                     <MatchCard
                       key={match.id}
                       match={match}
+                      canEditSchedule={Boolean(
+                        isAdmin &&
+                        match.matchId &&
+                        match.scheduledAt &&
+                        ["QUARTER_FINAL", "SEMI_FINAL"].includes(match.stageKey || "") &&
+                        !["LIVE", "IN_PROGRESS", "COMPLETED", "CANCELLED"].includes(String(match.status || "").toUpperCase())
+                      )}
+                      onEditSchedule={openScheduleEditor}
                       onOpenMatch={(m) => {
                         onOpenMatch?.({
                           matchId: m.matchId,
@@ -777,6 +895,70 @@ function BracketView({
             </div>
           </div>
         </>
+      )}
+      {editingSchedule && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !savingSchedule) setEditingSchedule(null);
+          }}
+        >
+          <form
+            className="w-full max-w-md space-y-4 rounded-2xl bg-white p-5 shadow-2xl"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-knockout-schedule-title"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void saveScheduleChanges();
+            }}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 id="edit-knockout-schedule-title" className="text-base font-bold text-slate-900">Edit match participants and schedule</h2>
+                <p className="mt-1 text-sm text-slate-500">{editingSchedule.label}: {editingSchedule.p1?.fullName || "TBD"} vs {editingSchedule.p2?.fullName || "TBD"}</p>
+              </div>
+              <button type="button" onClick={() => setEditingSchedule(null)} disabled={savingSchedule} aria-label="Close" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-50">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="rounded-lg bg-indigo-50 px-3 py-2 text-xs text-indigo-800">Choose the two participants and update the date or time. Venue and any existing results stay unchanged.</p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="text-xs font-semibold text-slate-700">
+                Participant 1
+                <select required value={scheduleTeamAId} onChange={event => setScheduleTeamAId(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal">
+                  <option value="">Select participant</option>
+                  {availableParticipants.map(participant => <option key={participant.id} value={participant.id}>{participant.name}{participant.flat ? ` · ${participant.flat}` : ""}</option>)}
+                </select>
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                Participant 2
+                <select required value={scheduleTeamBId} onChange={event => setScheduleTeamBId(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal">
+                  <option value="">Select participant</option>
+                  {availableParticipants.map(participant => <option key={participant.id} value={participant.id}>{participant.name}{participant.flat ? ` · ${participant.flat}` : ""}</option>)}
+                </select>
+              </label>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="text-xs font-semibold text-slate-700">
+                Date
+                <input required type="date" value={scheduleDate} onChange={event => setScheduleDate(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">
+                Start time
+                <input required type="time" value={scheduleTime} onChange={event => setScheduleTime(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
+              </label>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+              <button type="button" onClick={() => setEditingSchedule(null)} disabled={savingSchedule} className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-50">Cancel</button>
+              <button type="submit" disabled={savingSchedule || !scheduleDate || !scheduleTime} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50">
+                {savingSchedule && <Loader2 className="h-4 w-4 animate-spin" />}
+                {savingSchedule ? "Saving…" : "Save changes"}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
     </div>
   );
