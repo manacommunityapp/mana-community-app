@@ -412,7 +412,7 @@ function OverviewTab({
           Quick Actions
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-2.5">
-          <QuickAction icon={UserPlus} label="Create User" desc="Add a new community member" color="#6366f1" bg="rgba(99,102,241,0.12)" onClick={() => onNavigate("users-roles")} />
+          <QuickAction icon={UserPlus} label="Create User" desc="Add a new community member" color="#6366f1" bg="rgba(99,102,241,0.12)" onClick={() => navigate("/admin/create-user")} />
           <QuickAction icon={FileSpreadsheet} label="Bulk Upload" desc="Import users via CSV/Excel" color="#8b5cf6" bg="rgba(139,92,246,0.12)" onClick={() => onNavigate("bulk")} />
           <QuickAction icon={Building2} label="Community" desc="Manage community settings" color="#10b981" bg="rgba(16,185,129,0.12)" onClick={() => onNavigate("community")} />
           <QuickAction icon={Crown} label="Roles & Permissions" desc="Configure access control" color="#f59e0b" bg="rgba(245,158,11,0.12)" onClick={() => onNavigate("users-roles")} />
@@ -643,10 +643,6 @@ export function AdminHub() {
   const [overviewLoading, setOverviewLoading] = useState(true);
   const [overviewError, setOverviewError] = useState<string | null>(null);
 
-  // Users data (shared between Overview + Users tab)
-  const [users, setUsers] = useState<UserResponse[]>([]);
-  const [usersLoading, setUsersLoading] = useState(true);
-
   const canManageCommunities = isSuperAdmin || hasPermission("Manage Communities");
 
   // ── Fetch all data ──────────────────────────────────────────────────────────
@@ -680,7 +676,6 @@ export function AdminHub() {
         } else if (typeof allUsers === "object" && Array.isArray((allUsers as any).content)) {
           usersList = (allUsers as any).content;
         }
-        setUsers(usersList);
         const roleBreakdown: Record<string, number> = {};
         usersList.forEach((u) => {
           if (u.role) {
@@ -712,20 +707,7 @@ export function AdminHub() {
       hydratedRef.current.add("overview");
       fetchOverview();
     }
-    if (activeTab === "users-roles" && !hydratedRef.current.has("users-roles")) {
-      hydratedRef.current.add("users-roles");
-      setUsersLoading(true);
-      userService.getAllUsers()
-        .then(allUsers => {
-          let list: UserResponse[] = [];
-          if (Array.isArray(allUsers)) list = allUsers;
-          else if (typeof allUsers === "object" && Array.isArray((allUsers as any).content)) list = (allUsers as any).content;
-          setUsers(list);
-        })
-        .catch(() => {})
-        .finally(() => setUsersLoading(false));
-    }
-  }, [activeTab, fetchOverview]);
+  }, [fetchOverview]);
 
   if (!isAnyAdmin) {
     return (

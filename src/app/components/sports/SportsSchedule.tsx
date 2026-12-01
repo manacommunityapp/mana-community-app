@@ -258,11 +258,15 @@ function MatchCard({
   onOpenMatch,
   canEditSchedule,
   onEditSchedule,
+  canFixBracket,
+  onFixBracket,
 }: {
   match: BracketMatch;
   onOpenMatch?: (match: BracketMatch) => void;
   canEditSchedule?: boolean;
   onEditSchedule?: (match: BracketMatch) => void;
+  canFixBracket?: boolean;
+  onFixBracket?: (match: BracketMatch) => void;
 }) {
   const isByeMatch = Boolean(match.isBye || (match.p1 && !match.p2) || (!match.p1 && match.p2));
   const players = [match.p1, match.p2].filter(Boolean) as BracketPlayer[];
@@ -311,6 +315,19 @@ function MatchCard({
               }}
             >
               <Pencil className="h-3 w-3" /> Edit
+            </button>
+          )}
+          {canFixBracket && (
+            <button
+              type="button"
+              className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-white px-2 py-1 text-[10px] font-semibold text-amber-700 hover:bg-amber-50"
+              aria-label={`Fix bracket for ${match.label}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                onFixBracket?.(match);
+              }}
+            >
+              <Sliders className="h-3 w-3" /> Fix
             </button>
           )}
           {match.groupName && match.stageKey === "GROUP" && (
@@ -397,6 +414,13 @@ function BracketView({
   const [scheduleTeamAId, setScheduleTeamAId] = useState("");
   const [scheduleTeamBId, setScheduleTeamBId] = useState("");
   const [savingSchedule, setSavingSchedule] = useState(false);
+  const [fixMatch, setFixMatch] = useState<BracketMatch | null>(null);
+  const [fixWinnerId, setFixWinnerId] = useState("");
+  const [fixReset, setFixReset] = useState(false);
+  const [fixNextId, setFixNextId] = useState("");
+  const [fixNextSlot, setFixNextSlot] = useState<"A" | "B">("A");
+  const [savingFix, setSavingFix] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
   const lastLoadedConfigIdRef = useRef<number | null>(null);
 
   const visibleConfigs = useMemo(() => {
@@ -413,8 +437,9 @@ function BracketView({
 
   useEffect(() => {
     if (selectedConfigId) {
-      if (lastLoadedConfigIdRef.current === selectedConfigId) return;
-      lastLoadedConfigIdRef.current = selectedConfigId;
+      const loadKey = selectedConfigId * 1000 + reloadTick;
+      if (lastLoadedConfigIdRef.current === loadKey) return;
+      lastLoadedConfigIdRef.current = loadKey;
       setSelectedStageFilter("ALL");
       setLoading(true);
       tournamentService.getMatchesByConfigId(selectedConfigId)
@@ -548,7 +573,7 @@ function BracketView({
     };
 
     fetchAndGenerateBracket();
-  }, [eventId, selectedConfigId]);
+  }, [eventId, selectedConfigId, reloadTick]);
 
   const distinctTournaments = useMemo(() => {
     const set = new Set<string>();
@@ -720,6 +745,48 @@ function BracketView({
     }
   };
 
+  const openFixBracket = (match: BracketMatch) => {
+    if (!match.matchId) return;
+    setFixMatch(match);
+    setFixWinnerId("");
+    setFixReset(false);
+    setFixNextId("");
+    setFixNextSlot("A");
+  };
+
+  const fixNextCandidates = useMemo(() => {
+    if (!fixMatch) return [] as BracketMatch[];
+    const currentIdx = STAGE_ORDER.indexOf((fixMatch.stageKey || "") as any);
+    return rounds
+      .filter(round => STAGE_ORDER.indexOf(round.stageKey as any) > currentIdx)
+      .flatMap(round => round.matches)
+      .filter(candidate => candidate.matchId && candidate.matchId !== fixMatch.matchId);
+  }, [rounds, fixMatch]);
+
+  const saveFixBracket = async () => {
+    if (!fixMatch?.matchId) return;
+    if (!fixReset && !fixWinnerId && !fixNextId) {
+      showError("Choose a winner, reset the result, or pick a next match.");
+      return;
+    }
+    setSavingFix(true);
+    try {
+      await tournamentService.adminFixKnockoutMatch(fixMatch.matchId, {
+        winnerTeamId: fixWinnerId ? Number(fixWinnerId) : null,
+        resetResult: fixReset,
+        nextMatchId: fixNextId ? Number(fixNextId) : null,
+        nextSlot: fixNextId ? fixNextSlot : null,
+      });
+      showSuccess(`${fixMatch.label} updated.`);
+      setFixMatch(null);
+      setReloadTick(tick => tick + 1);
+    } catch (error) {
+      showError(error instanceof Error ? error.message : "Could not update the bracket.");
+    } finally {
+      setSavingFix(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       {/* Dual Tournament & Event Selector */}
@@ -838,6 +905,13 @@ function BracketView({
                         !["LIVE", "IN_PROGRESS", "COMPLETED", "CANCELLED"].includes(String(match.status || "").toUpperCase())
                       )}
                       onEditSchedule={openScheduleEditor}
+                      canFixBracket={Boolean(
+                        isAdmin &&
+                        selectedConfigId &&
+                        match.matchId &&
+                        ["ROUND_OF_64", "ROUND_OF_32", "ROUND_OF_16", "QUARTER_FINAL", "SEMI_FINAL", "FINAL"].includes(match.stageKey || "")
+                      )}
+                      onFixBracket={openFixBracket}
                       onOpenMatch={(m) => {
                         onOpenMatch?.({
                           matchId: m.matchId,
@@ -895,6 +969,71 @@ function BracketView({
             </div>
           </div>
         </>
+      )}
+      {fixMatch && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="fix-bracket-title"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !savingFix) setFixMatch(null);
+          }}
+        >
+          <form
+            className="w-full max-w-md space-y-4 rounded-2xl bg-white p-5 shadow-xl"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void saveFixBracket();
+            }}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 id="fix-bracket-title" className="text-base font-bold text-slate-900">Fix bracket</h2>
+                <p className="mt-1 text-sm text-slate-500">{fixMatch.label}: {fixMatch.p1?.fullName || "TBD"} vs {fixMatch.p2?.fullName || "TBD"}</p>
+              </div>
+              <button type="button" onClick={() => setFixMatch(null)} disabled={savingFix} aria-label="Close" className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-50">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">Admin correction. Changes apply in this order: next-match link, reset, then winner. A result can't be changed once the next-round match has started.</p>
+            <label className="block text-xs font-semibold text-slate-700">
+              Winner
+              <select value={fixWinnerId} onChange={event => setFixWinnerId(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal">
+                <option value="">No change</option>
+                {fixMatch.teamAId != null && <option value={fixMatch.teamAId}>{fixMatch.p1?.fullName || "Participant 1"}</option>}
+                {fixMatch.teamBId != null && <option value={fixMatch.teamBId}>{fixMatch.p2?.fullName || "Participant 2"}</option>}
+              </select>
+            </label>
+            <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+              <input type="checkbox" checked={fixReset} onChange={event => setFixReset(event.target.checked)} />
+              Reset this match's result (removes the winner from the next round)
+            </label>
+            <div className="grid grid-cols-3 gap-3">
+              <label className="col-span-2 block text-xs font-semibold text-slate-700">
+                Winner advances to
+                <select value={fixNextId} onChange={event => setFixNextId(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal">
+                  <option value="">Keep current link</option>
+                  {fixNextCandidates.map(candidate => <option key={candidate.matchId} value={candidate.matchId}>{candidate.label}</option>)}
+                </select>
+              </label>
+              <label className="block text-xs font-semibold text-slate-700">
+                Slot
+                <select value={fixNextSlot} onChange={event => setFixNextSlot(event.target.value as "A" | "B")} disabled={!fixNextId} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal disabled:opacity-50">
+                  <option value="A">Side A</option>
+                  <option value="B">Side B</option>
+                </select>
+              </label>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+              <button type="button" onClick={() => setFixMatch(null)} disabled={savingFix} className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-50">Cancel</button>
+              <button type="submit" disabled={savingFix} className="inline-flex items-center gap-2 rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50">
+                {savingFix && <Loader2 className="h-4 w-4 animate-spin" />}
+                {savingFix ? "Saving…" : "Apply fix"}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
       {editingSchedule && (
         <div
