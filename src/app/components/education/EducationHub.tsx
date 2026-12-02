@@ -7,6 +7,7 @@ import { EducationAcademicsPanel } from './EducationAcademicsPanel';
 import { EducationFinancePanel } from './EducationFinancePanel';
 import { EducationCampusPanel } from './EducationCampusPanel';
 import { EducationCommunityPanel } from './EducationCommunityPanel';
+import { EducationExtendedPanel } from './EducationExtendedPanel';
 
 type Tab = 'overview' | 'students' | 'attendance' | 'academics' | 'fees' | 'campus' | 'family' | 'groups' | 'career' | 'ecosystem';
 const tabs: { id: Tab; label: string; icon: typeof School }[] = [
@@ -376,6 +377,7 @@ export function EducationHub() {
             )}
           </section>
           {id > 0 && <EducationStudentPanel institutionId={id} students={students.data ?? []} branches={branches.data ?? []} sections={sections.data ?? []} years={years.data ?? []} courses={courses.data ?? []} />}
+          {id > 0 && <EducationExtendedPanel institutionId={id} mode="students" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />}
         </>
       )}
 
@@ -398,6 +400,7 @@ export function EducationHub() {
             );
           })}
           {!students.data?.length && <Empty text="Add and admit students before taking attendance." />}
+          {id > 0 && <EducationExtendedPanel institutionId={id} mode="attendance" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />}
         </section>
       )}
 
@@ -456,6 +459,7 @@ export function EducationHub() {
             </section>
           </div>
           {id > 0 && <EducationAcademicsPanel institutionId={id} branches={branches.data ?? []} sections={sections.data ?? []} years={years.data ?? []} courses={courses.data ?? []} students={students.data ?? []} curricula={curricula.data ?? []} />}
+          {id > 0 && <EducationExtendedPanel institutionId={id} mode="academics" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />}
         </>
       )}
 
@@ -477,10 +481,16 @@ export function EducationHub() {
             </section>
           </div>
           {id > 0 && <EducationFinancePanel institutionId={id} years={years.data ?? []} students={students.data ?? []} />}
+          {id > 0 && <EducationExtendedPanel institutionId={id} mode="fees" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />}
         </>
       )}
 
-      {tab === 'campus' && id > 0 && <EducationCampusPanel institutionId={id} branches={branches.data ?? []} students={students.data ?? []} />}
+      {tab === 'campus' && id > 0 && (
+        <>
+          <EducationCampusPanel institutionId={id} branches={branches.data ?? []} students={students.data ?? []} />
+          <EducationExtendedPanel institutionId={id} mode="campus" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />
+        </>
+      )}
 
       {tab === 'family' && (
         <>
@@ -508,11 +518,15 @@ export function EducationHub() {
             </section>
           </div>
           <EducationCommunityPanel institutionId={id} mode="family" students={students.data ?? []} sections={sections.data ?? []} />
+          {id > 0 && <EducationExtendedPanel institutionId={id} mode="family" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />}
         </>
       )}
 
       {(tab === 'groups' || tab === 'career' || tab === 'ecosystem') && (
-        <EducationCommunityPanel institutionId={id} mode={tab} students={students.data ?? []} sections={sections.data ?? []} />
+        <>
+          <EducationCommunityPanel institutionId={id} mode={tab} students={students.data ?? []} sections={sections.data ?? []} />
+          {tab === 'ecosystem' && id > 0 && <EducationExtendedPanel institutionId={id} mode="ecosystem" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />}
+        </>
       )}
     </main>
   );
