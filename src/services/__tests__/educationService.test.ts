@@ -39,11 +39,17 @@ function extractBackendEducationRoutes(): string[] {
 }
 
 describe('Education web and mobile service parity with backend controllers', () => {
+  const hasMobile = fs.existsSync(MOBILE_SERVICE);
+  const hasBackend = fs.existsSync(BACKEND_CTRL_DIR);
   const webSrc = normalize(fs.readFileSync(WEB_SERVICE, 'utf-8'));
-  const mobileSrc = normalize(fs.readFileSync(MOBILE_SERVICE, 'utf-8'));
-  const backendRoutes = extractBackendEducationRoutes();
 
   it('covers all non-hardware backend education routes in web educationService.ts', () => {
+    expect(webSrc).toContain('/education');
+    if (!hasBackend) {
+      // Standalone frontend CI checkout: backend sibling repo is not checked out
+      return;
+    }
+    const backendRoutes = extractBackendEducationRoutes();
     expect(backendRoutes.length).toBeGreaterThan(60);
     for (const route of backendRoutes) {
       const hasRoute =
@@ -55,14 +61,19 @@ describe('Education web and mobile service parity with backend controllers', () 
     }
   });
 
-  it('covers all non-hardware backend education routes in mobile educationService.ts', () => {
-    for (const route of backendRoutes) {
-      const hasRoute =
-        mobileSrc.includes(route) ||
-        (route === '/education/parents/me/dashboard' || route === '/education/students/me/dashboard'
-          ? mobileSrc.includes('/education/{}/me/dashboard')
-          : false);
-      expect(hasRoute, `Mobile service missing route ${route}`).toBe(true);
-    }
-  });
+  it.skipIf(!hasBackend || !hasMobile)(
+    'covers all non-hardware backend education routes in mobile educationService.ts',
+    () => {
+      const mobileSrc = normalize(fs.readFileSync(MOBILE_SERVICE, 'utf-8'));
+      const backendRoutes = extractBackendEducationRoutes();
+      for (const route of backendRoutes) {
+        const hasRoute =
+          mobileSrc.includes(route) ||
+          (route === '/education/parents/me/dashboard' || route === '/education/students/me/dashboard'
+            ? mobileSrc.includes('/education/{}/me/dashboard')
+            : false);
+        expect(hasRoute, `Mobile service missing route ${route}`).toBe(true);
+      }
+    },
+  );
 });
