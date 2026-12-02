@@ -520,6 +520,7 @@ export function Layout() {
         { to: "/daily-basket", icon: ShoppingBag, label: "Daily Basket", badge: "Daily", menuKey: "daily-basket" },
         { to: "/wellness-basket", icon: HeartPulse, label: "Wellness Nutrition", badge: "Sub", menuKey: "wellness-basket" },
         { to: "/academy", icon: GraduationCap, label: "Mana Academy", menuKey: "academy" },
+        { to: "/education", icon: GraduationCap, label: "Mana Education", menuKey: "education" },
         { to: "/group-buying", icon: ShoppingBag, label: "Group Buying", menuKey: "group-buying" },
         { to: "/home-services", icon: HeartHandshake, label: "Home Services", menuKey: "home-services" },
         { to: "/jobs", icon: Briefcase, label: "Jobs & Referrals", menuKey: "jobs" },
@@ -600,6 +601,7 @@ export function Layout() {
     if (label === "Parking & Vehicles") return permissions.includes(VIEW_PARKING) || permissions.includes(VIEW_VISITORS) || isAnyAdmin;
     if (label === "Mana Deals") return true;
     if (label === "Mana Academy") return true;
+    if (label === "Mana Education") return true;
     if (label === "Mana Health" || label === "Health Hub") return true;
     if (label === "Health Buddy") return true;
     if (label === "Mana HealthGuard") return true;
