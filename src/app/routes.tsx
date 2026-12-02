@@ -674,6 +674,7 @@ import { MobileRechargeHub } from "./components/recharge/MobileRechargeHub";
 // Mana Academy
 import { EducationHub } from "./components/education/EducationHub";
 import { PublicAdmissionForm } from "./components/education/PublicAdmissionForm";
+import { PublicInstitutionMicrosite } from "./components/education/PublicInstitutionMicrosite";
 import { AcademyLayout } from "./components/academy/AcademyLayout";
 import { AcademyDashboard } from "./components/academy/AcademyDashboard";
 import { MyLearningView } from "./components/academy/MyLearningView";
@@ -795,6 +796,10 @@ export const router = createBrowserRouter([
   {
     path: "/education/apply/:code",
     Component: PublicAdmissionForm,
+  },
+  {
+    path: "/education/school/:code",
+    Component: PublicInstitutionMicrosite,
   },
   {
     path: "/privacy",

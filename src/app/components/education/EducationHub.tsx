@@ -10,7 +10,9 @@ import { EducationCommunityPanel } from './EducationCommunityPanel';
 import { EducationExtendedPanel } from './EducationExtendedPanel';
 import { EducationEnhancementsPanel } from './EducationEnhancementsPanel';
 import { EducationP1ParityPanel } from './EducationP1ParityPanel';
+import { EducationP2ConsolidationPanel } from './EducationP2ConsolidationPanel';
 import { EducationS3UploadField } from './EducationS3UploadField';
+import { EDUCATION_LOCALES, useEducationI18n, type EducationLocale } from '../../../services/education/educationI18n';
 
 type Tab = 'overview' | 'students' | 'attendance' | 'academics' | 'fees' | 'campus' | 'family' | 'groups' | 'career' | 'ecosystem';
 const tabs: { id: Tab; label: string; icon: typeof School }[] = [
@@ -37,6 +39,7 @@ const money = (raw: unknown) => {
 
 export function EducationHub() {
   const qc = useQueryClient();
+  const { locale, setLocale, t } = useEducationI18n();
   const [tab, setTab] = useState<Tab>('overview');
   const [selectedInstitutionId, setSelectedInstitutionId] = useState<number>(0);
   const [showSchoolForm, setShowSchoolForm] = useState(false);
@@ -195,10 +198,13 @@ export function EducationHub() {
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="text-xs font-bold tracking-[.18em] text-blue-700">MANA EDUCATION</div>
-          <h1 className="mt-1 text-3xl font-black tracking-tight text-slate-900">Campus workspace</h1>
-          <p className="mt-1 text-sm text-slate-500">Administration, academics, finance, campus ops, and family services for your institution.</p>
+          <h1 className="mt-1 text-3xl font-black tracking-tight text-slate-900">{t('title')}</h1>
+          <p className="mt-1 text-sm text-slate-500">{t('subtitle')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <select value={locale} onChange={(e) => setLocale(e.target.value as EducationLocale)} className="rounded-xl border bg-white px-2.5 py-2 text-xs font-semibold text-slate-700">
+            {EDUCATION_LOCALES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
+          </select>
           {(schools.data?.length ?? 0) > 1 && (
             <select value={id} onChange={(e) => setSelectedInstitutionId(Number(e.target.value))} className="rounded-xl border bg-white px-3 py-2 text-sm">
               {schools.data?.map((s) => <option key={s.id} value={s.id}>{text(s, 'name')}</option>)}
@@ -346,6 +352,7 @@ export function EducationHub() {
               </div>
             </div>
           )}
+          {id > 0 && <EducationP2ConsolidationPanel institutionId={id} communityId={Number(institution?.community_id ?? 0)} institutionCode={text(institution, 'code')} mode="overview" branches={branches.data ?? []} sections={sections.data ?? []} students={students.data ?? []} />}
         </>
       )}
 
@@ -548,6 +555,7 @@ export function EducationHub() {
           <EducationCommunityPanel institutionId={id} mode="family" students={students.data ?? []} sections={sections.data ?? []} />
           {id > 0 && <EducationExtendedPanel institutionId={id} mode="family" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />}
           {id > 0 && <EducationEnhancementsPanel institutionId={id} mode="family" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />}
+          {id > 0 && <EducationP2ConsolidationPanel institutionId={id} communityId={Number(institution?.community_id ?? 0)} institutionCode={text(institution, 'code')} mode="family" branches={branches.data ?? []} sections={sections.data ?? []} students={students.data ?? []} />}
         </>
       )}
 
@@ -556,6 +564,7 @@ export function EducationHub() {
           <EducationCommunityPanel institutionId={id} mode={tab} students={students.data ?? []} sections={sections.data ?? []} />
           {tab === 'ecosystem' && id > 0 && <EducationExtendedPanel institutionId={id} mode="ecosystem" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />}
           {tab === 'ecosystem' && id > 0 && <EducationEnhancementsPanel institutionId={id} mode="ecosystem" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />}
+          {tab === 'ecosystem' && id > 0 && <EducationP2ConsolidationPanel institutionId={id} communityId={Number(institution?.community_id ?? 0)} institutionCode={text(institution, 'code')} mode="ecosystem" branches={branches.data ?? []} sections={sections.data ?? []} students={students.data ?? []} />}
         </>
       )}
     </main>

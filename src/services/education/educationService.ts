@@ -358,4 +358,16 @@ export const educationService = {
     downloadPdf(`${root}/institutions/${id}/sections/${sectionId}/consolidated-marks/pdf${academicYearId ? `?academicYearId=${academicYearId}` : ''}`, `consolidated-marks-section-${sectionId}.pdf`),
 
   checkoutOptions: (id: number) => apiClient.get<EducationRecord>(`${root}/institutions/${id}/finance/checkout-options`),
+
+  // V631 P2 Ecosystem Consolidation: Public Microsite, SaaS Module Gating, Digital Diary, Horizontal Ticketing & Gallery
+  publicInstitutionMicrosite: (code: string) => apiClient.get<EducationRecord>(`${root}/public/institutions/${encodeURIComponent(code)}/microsite`),
+  institutionModules: (id: number) => apiClient.get<EducationRecord>(`${root}/institutions/${id}/modules`),
+  updateModuleOverrides: (id: number, overrides: Record<string, boolean>) => apiClient.put<EducationRecord>(`${root}/institutions/${id}/modules/overrides`, { overrides }),
+  createDiaryEntry: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/diary`, payload),
+  diaryEntries: (id: number, params?: { sectionId?: number; studentId?: number }) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/diary`, params ? { params } : undefined),
+  acknowledgeDiaryEntry: (id: number, entryId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/diary/${entryId}/acknowledge`, payload),
+  addEventTicketCategory: (id: number, eventId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/events/${eventId}/ticket-categories`, payload),
+  eventTicketCategories: (id: number, eventId: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/events/${eventId}/ticket-categories`),
+  addEventGalleryItem: (id: number, eventId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/events/${eventId}/gallery`, payload),
+  eventGallery: (id: number, eventId: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/events/${eventId}/gallery`),
 };
