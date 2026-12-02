@@ -11,6 +11,7 @@ import { EducationExtendedPanel } from './EducationExtendedPanel';
 import { EducationEnhancementsPanel } from './EducationEnhancementsPanel';
 import { EducationP1ParityPanel } from './EducationP1ParityPanel';
 import { EducationP2ConsolidationPanel } from './EducationP2ConsolidationPanel';
+import { EducationP3EnhancementsPanel } from './EducationP3EnhancementsPanel';
 import { EducationS3UploadField } from './EducationS3UploadField';
 import { EDUCATION_LOCALES, useEducationI18n, type EducationLocale } from '../../../services/education/educationI18n';
 
@@ -353,6 +354,7 @@ export function EducationHub() {
             </div>
           )}
           {id > 0 && <EducationP2ConsolidationPanel institutionId={id} communityId={Number(institution?.community_id ?? 0)} institutionCode={text(institution, 'code')} mode="overview" branches={branches.data ?? []} sections={sections.data ?? []} students={students.data ?? []} />}
+          {id > 0 && <EducationP3EnhancementsPanel institutionId={id} mode="overview" students={students.data ?? []} sections={sections.data ?? []} />}
         </>
       )}
 
@@ -489,10 +491,11 @@ export function EducationHub() {
               </div>
             </section>
           </div>
-          {id > 0 && <EducationAcademicsPanel institutionId={id} branches={branches.data ?? []} sections={sections.data ?? []} years={years.data ?? []} courses={courses.data ?? []} students={students.data ?? []} curricula={curricula.data ?? []} />}
+          {id > 0 && <EducationAcademicsPanel institutionId={id} communityId={Number(institution?.community_id ?? 0)} branches={branches.data ?? []} sections={sections.data ?? []} years={years.data ?? []} courses={courses.data ?? []} students={students.data ?? []} curricula={curricula.data ?? []} />}
           {id > 0 && <EducationExtendedPanel institutionId={id} mode="academics" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />}
           {id > 0 && <EducationEnhancementsPanel institutionId={id} mode="academics" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />}
           {id > 0 && <EducationP1ParityPanel institutionId={id} mode="academics" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />}
+          {id > 0 && <EducationP3EnhancementsPanel institutionId={id} mode="academics" students={students.data ?? []} sections={sections.data ?? []} />}
         </>
       )}
 
@@ -552,7 +555,7 @@ export function EducationHub() {
               {!inbox.isLoading && !inbox.data?.length && <Empty text="You're all caught up." />}
             </section>
           </div>
-          <EducationCommunityPanel institutionId={id} mode="family" students={students.data ?? []} sections={sections.data ?? []} />
+          <EducationCommunityPanel institutionId={id} communityId={Number(institution?.community_id ?? 0)} mode="family" students={students.data ?? []} sections={sections.data ?? []} />
           {id > 0 && <EducationExtendedPanel institutionId={id} mode="family" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />}
           {id > 0 && <EducationEnhancementsPanel institutionId={id} mode="family" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />}
           {id > 0 && <EducationP2ConsolidationPanel institutionId={id} communityId={Number(institution?.community_id ?? 0)} institutionCode={text(institution, 'code')} mode="family" branches={branches.data ?? []} sections={sections.data ?? []} students={students.data ?? []} />}
@@ -561,10 +564,11 @@ export function EducationHub() {
 
       {(tab === 'groups' || tab === 'career' || tab === 'ecosystem') && (
         <>
-          <EducationCommunityPanel institutionId={id} mode={tab} students={students.data ?? []} sections={sections.data ?? []} />
+          <EducationCommunityPanel institutionId={id} communityId={Number(institution?.community_id ?? 0)} mode={tab} students={students.data ?? []} sections={sections.data ?? []} />
           {tab === 'ecosystem' && id > 0 && <EducationExtendedPanel institutionId={id} mode="ecosystem" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />}
           {tab === 'ecosystem' && id > 0 && <EducationEnhancementsPanel institutionId={id} mode="ecosystem" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />}
           {tab === 'ecosystem' && id > 0 && <EducationP2ConsolidationPanel institutionId={id} communityId={Number(institution?.community_id ?? 0)} institutionCode={text(institution, 'code')} mode="ecosystem" branches={branches.data ?? []} sections={sections.data ?? []} students={students.data ?? []} />}
+          {tab === 'ecosystem' && id > 0 && <EducationP3EnhancementsPanel institutionId={id} mode="ecosystem" students={students.data ?? []} sections={sections.data ?? []} />}
         </>
       )}
     </main>

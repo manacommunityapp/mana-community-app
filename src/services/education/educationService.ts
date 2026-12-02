@@ -370,4 +370,17 @@ export const educationService = {
   eventTicketCategories: (id: number, eventId: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/events/${eventId}/ticket-categories`),
   addEventGalleryItem: (id: number, eventId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/events/${eventId}/gallery`, payload),
   eventGallery: (id: number, eventId: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/events/${eventId}/gallery`),
+
+  // V632 Post-P2 Enhancements: Exam Seating + PDF, OMR Batch Evaluation, AI Report Card Explainer, Time-Series Trends, Moderation & Horizontal Bridges
+  autoAssignSeating: (id: number, examId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/examinations/${examId}/seating/auto-assign`, payload),
+  seatingAllocations: (id: number, examId: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/examinations/${examId}/seating`),
+  downloadSeatingChartPdf: (id: number, examId: number) => downloadPdf(`${root}/institutions/${id}/examinations/${examId}/seating/pdf`, `exam-seating-${examId}.pdf`),
+  evaluateOmrBatch: (id: number, examId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/examinations/${examId}/omr-evaluate`, payload),
+  explainReportCard: (id: number, studentId: number, reportId: number, payload?: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/students/${studentId}/report-cards/${reportId}/explain`, payload ?? {}),
+  reportsTrends: (id: number, days = 30) => apiClient.get<EducationRecord>(`${root}/institutions/${id}/reports/trends`, { params: { days } }),
+  linkTransportToSchoolBus: (id: number, routeId: number, schoolbusRouteId: number) => apiClient.patch<EducationRecord>(`${root}/institutions/${id}/campus/transport/routes/${routeId}/schoolbus-link`, { schoolbusRouteId }),
+  linkListingToCommerce: (id: number, listingId: number, commerceProductId: number) => apiClient.patch<EducationRecord>(`${root}/institutions/${id}/marketplace/listings/${listingId}/commerce-link`, { commerceProductId }),
+  createModerationReport: (payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/moderation/reports`, payload),
+  moderationReports: (id: number, status?: string) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/moderation/reports`, status ? { params: { status } } : undefined),
+  reviewModerationReport: (id: number, reportId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/moderation/reports/${reportId}/review`, payload),
 };

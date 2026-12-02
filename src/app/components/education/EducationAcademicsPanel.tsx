@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { educationService, type EducationRecord } from '../../../services/education/educationService';
+import { EducationS3UploadField } from './EducationS3UploadField';
 
 interface Props {
   institutionId: number;
+  communityId?: number;
   branches: EducationRecord[];
   sections: EducationRecord[];
   years: EducationRecord[];
@@ -17,7 +19,7 @@ const val = (r: EducationRecord | undefined, ...keys: string[]) => {
   return '—';
 };
 
-export function EducationAcademicsPanel({ institutionId, branches, sections, years, courses, students, curricula }: Props) {
+export function EducationAcademicsPanel({ institutionId, communityId = 0, branches, sections, years, courses, students, curricula }: Props) {
   const qc = useQueryClient();
   const [sectionId, setSectionId] = useState<number>(0);
   const [courseId, setCourseId] = useState<number>(0);
@@ -45,7 +47,7 @@ export function EducationAcademicsPanel({ institutionId, branches, sections, yea
   const [qForm, setQForm] = useState({ questionType: 'MULTIPLE_CHOICE', prompt: '', answerKey: '', difficulty: 'MEDIUM', marks: '1' });
   const [lpForm, setLpForm] = useState({ branchId: '', academicYearId: '', courseId: '', lessonDate: '', title: '', objectives: '' });
   const [syllabusForm, setSyllabusForm] = useState({ sequenceNumber: '1', title: '', topics: '' });
-  const [matForm, setMatForm] = useState({ materialType: 'NOTE', title: '', summary: '', resourceUrl: '' });
+  const [matForm, setMatForm] = useState({ materialType: 'NOTE', title: '', summary: '', resourceUrl: '', mediaId: '' });
   const [quizForm, setQuizForm] = useState({ title: '', passingPercent: '50' });
   const [selectedQuizId, setSelectedQuizId] = useState<number>(0);
   const [quizQuestionId, setQuizQuestionId] = useState('');
@@ -128,7 +130,7 @@ export function EducationAcademicsPanel({ institutionId, branches, sections, yea
   const addSyllabus = act(() => educationService.addSyllabusUnit(institutionId, cur, { sequenceNumber: Number(syllabusForm.sequenceNumber), title: syllabusForm.title, topics: syllabusForm.topics }), 'Syllabus unit added.');
   const addMaterial = act(() => educationService.createLearningMaterial(institutionId, {
     branchId: Number(branches[0]?.id), sectionId: sec, academicYearId: Number(years[0]?.id), courseId: crs,
-    materialType: matForm.materialType, title: matForm.title, summary: matForm.summary, ...(matForm.resourceUrl ? { resourceUrl: matForm.resourceUrl } : {}),
+    materialType: matForm.materialType, title: matForm.title, summary: matForm.summary, ...(matForm.resourceUrl ? { resourceUrl: matForm.resourceUrl } : {}), ...(matForm.mediaId ? { mediaId: matForm.mediaId } : {}),
   }), 'Study material published.');
   const addQuiz = act(() => educationService.createQuiz(institutionId, {
     branchId: Number(branches[0]?.id), sectionId: sec, academicYearId: Number(years[0]?.id), courseId: crs,
@@ -251,6 +253,15 @@ export function EducationAcademicsPanel({ institutionId, branches, sections, yea
             <input placeholder="Material title" value={matForm.title} onChange={(e) => setMatForm((p) => ({ ...p, title: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm" />
             <input placeholder="HTTPS URL (optional)" value={matForm.resourceUrl} onChange={(e) => setMatForm((p) => ({ ...p, resourceUrl: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm" />
             <button disabled={!sec || !crs || !matForm.title} onClick={() => addMaterial.mutate()} className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white">Add material</button>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <EducationS3UploadField
+              communityId={communityId}
+              moduleId={String(institutionId)}
+              label="Attach file from S3"
+              onUploaded={(mediaId, fileName) => setMatForm((p) => ({ ...p, mediaId, title: p.title || fileName }))}
+            />
+            {matForm.mediaId && <span className="text-xs text-emerald-700">Media UUID: {matForm.mediaId}</span>}
           </div>
           <div className="grid gap-2 sm:grid-cols-4 border-t pt-2">
             <input placeholder="Quiz title" value={quizForm.title} onChange={(e) => setQuizForm((p) => ({ ...p, title: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm sm:col-span-2" />

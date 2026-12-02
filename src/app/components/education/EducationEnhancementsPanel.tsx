@@ -187,9 +187,9 @@ export function EducationEnhancementsPanel({ institutionId, mode, branches, stud
       {mode === 'fees' && (
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="rounded-xl border bg-white p-4 space-y-2">
-            <h4 className="font-bold">Automated Hostel / Mess / Transport Billing ({(plansQ.data ?? []).length} plans)</h4>
+            <h4 className="font-bold">Automated Hostel / Mess / Transport / Canteen Billing ({(plansQ.data ?? []).length} plans)</h4>
             <div className="grid gap-2 sm:grid-cols-4">
-              <select value={recPlan.chargeType} onChange={(e) => setRecPlan((p) => ({ ...p, chargeType: e.target.value }))} className="rounded-lg border px-2 py-1.5 text-xs"><option value="TRANSPORT">TRANSPORT</option><option value="HOSTEL">HOSTEL</option><option value="MESS">MESS</option></select>
+              <select value={recPlan.chargeType} onChange={(e) => setRecPlan((p) => ({ ...p, chargeType: e.target.value }))} className="rounded-lg border px-2 py-1.5 text-xs"><option value="TRANSPORT">TRANSPORT</option><option value="HOSTEL">HOSTEL</option><option value="MESS">MESS</option><option value="CANTEEN">CANTEEN</option></select>
               <input placeholder="Plan name" value={recPlan.name} onChange={(e) => setRecPlan((p) => ({ ...p, name: e.target.value }))} className="rounded-lg border px-2 py-1.5 text-xs" />
               <input placeholder="Amount" value={recPlan.amount} onChange={(e) => setRecPlan((p) => ({ ...p, amount: e.target.value }))} className="rounded-lg border px-2 py-1.5 text-xs" />
               <button onClick={() => addRecPlan.mutate()} className="rounded-lg border px-2 py-1.5 text-xs font-semibold">Add plan</button>

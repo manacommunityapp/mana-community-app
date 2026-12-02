@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { educationService, type EducationRecord } from '../../../services/education/educationService';
+import { EducationS3UploadField } from './EducationS3UploadField';
 
 interface Props {
   institutionId: number;
+  communityId?: number;
   mode: 'family' | 'groups' | 'career' | 'ecosystem';
   students: EducationRecord[];
   sections: EducationRecord[];
@@ -14,7 +16,7 @@ const val = (r: EducationRecord | undefined, ...keys: string[]) => {
   return '—';
 };
 
-export function EducationCommunityPanel({ institutionId, mode, students, sections }: Props) {
+export function EducationCommunityPanel({ institutionId, communityId = 0, mode, students, sections }: Props) {
   const qc = useQueryClient();
   const [msg, setMsg] = useState('');
   const [studentId, setStudentId] = useState<number>(0);
@@ -37,6 +39,7 @@ export function EducationCommunityPanel({ institutionId, mode, students, section
   const [employerForm, setEmployerForm] = useState({ name: '', contactEmail: '' });
   const [jobForm, setJobForm] = useState({ employerId: '', title: '', description: '', employmentType: 'FULL_TIME', applicationDeadline: '' });
   const [applyJobId, setApplyJobId] = useState('');
+  const [resumeMediaId, setResumeMediaId] = useState('');
   const [reviewAppId, setReviewAppId] = useState('');
   const [reviewAppStatus, setReviewAppStatus] = useState('SHORTLISTED');
 
@@ -93,7 +96,7 @@ export function EducationCommunityPanel({ institutionId, mode, students, section
   const connectAlum = act(() => educationService.connectAlumni(Number(connectProfileId), 'Let us connect!'), 'Connection request sent.');
   const addEmployer = act(() => educationService.createEmployer(institutionId, employerForm), 'Employer added.');
   const addJob = act(() => educationService.createJob(institutionId, { employerId: Number(jobForm.employerId), title: jobForm.title, description: jobForm.description, applicationDeadline: jobForm.applicationDeadline }), 'Job posted.');
-  const applyJob = act(() => educationService.applyJob(institutionId, Number(applyJobId), sid, {}), 'Placement application submitted.');
+  const applyJob = act(() => educationService.applyJob(institutionId, Number(applyJobId), sid, resumeMediaId ? { resumeMediaId } : {}), 'Placement application submitted.');
   const reviewPlacementApp = act(() => educationService.updatePlacementApplicationStatus(institutionId, Number(reviewAppId), reviewAppStatus), 'Application status updated.');
 
   const addLeague = act(() => educationService.createSportsLeague(leagueForm), 'Sports league created.');
@@ -216,6 +219,16 @@ export function EducationCommunityPanel({ institutionId, mode, students, section
             </div>
             <div className="max-h-24 overflow-y-auto space-y-1 text-xs">
               {(jobsQ.data ?? []).map((j) => <div key={j.id} className="flex justify-between rounded bg-slate-50 px-2 py-1"><span>#{j.id} {val(j, 'title')} · {val(j, 'employment_type')}</span><span>{val(j, 'employer_name')}</span></div>)}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <EducationS3UploadField
+                communityId={communityId}
+                moduleId={String(institutionId)}
+                label="Upload resume (PDF/Doc) to S3"
+                accept=".pdf,.doc,.docx"
+                onUploaded={(mediaId) => setResumeMediaId(mediaId)}
+              />
+              {resumeMediaId && <span className="text-xs text-emerald-700">Resume S3 ID: {resumeMediaId}</span>}
             </div>
             <div className="flex gap-2">
               <input placeholder="Job ID to apply / inspect" value={applyJobId} onChange={(e) => setApplyJobId(e.target.value)} className="flex-1 rounded-lg border px-3 py-2 text-sm" />
