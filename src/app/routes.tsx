@@ -672,6 +672,7 @@ import SettlementManagement from "./components/commerce/vendors/SettlementManage
 import { MobileRechargeHub } from "./components/recharge/MobileRechargeHub";
 
 // Mana Academy
+import { EducationHub } from "./components/education/EducationHub";
 import { AcademyLayout } from "./components/academy/AcademyLayout";
 import { AcademyDashboard } from "./components/academy/AcademyDashboard";
 import { MyLearningView } from "./components/academy/MyLearningView";
@@ -1811,6 +1812,8 @@ export const router = createBrowserRouter([
       { path: "movies", element: <PermissionGuard anyModules={["ENTERTAINMENT", "MOVIES"]} requiredModule="ENTERTAINMENT"><MoviePortal /></PermissionGuard> },
       { path: "fd", element: <FDPortal /> },
       { path: "loans", element: <LoanPortal /> },
+      // ── Mana Education (institution administration) ─────────────
+      { path: "education", element: <EducationHub /> },
       // ── Mana Academy (Community Learning & Skill-Sharing) ────────
       {
         path: "academy",
