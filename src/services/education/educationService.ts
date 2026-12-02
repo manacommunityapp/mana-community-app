@@ -323,4 +323,12 @@ export const educationService = {
   publicEndowments: () => apiClient.get<EducationRecord[]>(`${root}/endowments`),
   pledgeEndowment: (campaignId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/endowments/${campaignId}/pledge`, payload),
   endowmentPledges: (id: number, campaignId: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/endowments/${campaignId}/pledges`),
+
+  // V627 Bridge to existing Mana Sports & Mana Events platforms
+  linkOrCreateSportsTournament: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/sports/tournaments`, payload),
+  bridgedSportsTournaments: (id: number, division?: string) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/sports/tournaments`, division ? { params: { division } } : undefined),
+  unlinkSportsTournament: (id: number, linkId: number) => apiClient.delete<EducationRecord>(`${root}/institutions/${id}/sports/tournaments/${linkId}`),
+  linkOrCreateCommunityEvent: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/events`, payload),
+  bridgedCommunityEvents: (id: number, category?: string) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/events`, category ? { params: { category } } : undefined),
+  unlinkCommunityEvent: (id: number, linkId: number) => apiClient.delete<EducationRecord>(`${root}/institutions/${id}/events/${linkId}`),
 };
