@@ -49,6 +49,7 @@ export const educationService = {
   children: () => apiClient.get<EducationRecord[]>(`${root}/parents/me/children`),
   issueIdCard: (id: number, studentId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/students/${studentId}/id-cards`, payload),
   idCard: (id: number, studentId: number) => apiClient.get<EducationRecord>(`${root}/institutions/${id}/students/${studentId}/id-cards`),
+  downloadStudentIdCardPdf: (id: number, studentId: number) => downloadPdf(`${root}/institutions/${id}/students/${studentId}/id-cards/pdf`, `student-id-card-${studentId}.pdf`),
   revokeIdCard: (id: number, studentId: number) => apiClient.delete<EducationRecord>(`${root}/institutions/${id}/students/${studentId}/id-cards`),
   verifyIdCard: (token: string) => apiClient.get<EducationRecord>(`${root}/id-cards/verify/${encodeURIComponent(token)}`),
   attachDocument: (id: number, studentId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/students/${studentId}/documents`, payload),
@@ -72,6 +73,7 @@ export const educationService = {
   // Academic Operations, LMS & Mana Buddy
   createTimetable: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/timetable-entries`, payload),
   timetable: (id: number, sectionId: number, academicYearId?: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/sections/${sectionId}/timetable`, academicYearId ? { params: { academicYearId } } : undefined),
+  teacherTimetable: (id: number, teacherUserId: number, academicYearId?: number) => apiClient.get<EducationRecord>(`${root}/institutions/${id}/teachers/${teacherUserId}/timetable`, academicYearId ? { params: { academicYearId } } : undefined),
   deactivateTimetable: (id: number, entryId: number) => apiClient.delete<EducationRecord>(`${root}/institutions/${id}/timetable-entries/${entryId}`),
   recordClassAttendance: (id: number, entryId: number, payload: EducationRecord) => apiClient.post<EducationRecord[]>(`${root}/institutions/${id}/timetable-entries/${entryId}/attendance`, payload),
   classAttendance: (id: number, entryId: number, date: string) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/timetable-entries/${entryId}/attendance`, { params: { date } }),
@@ -133,6 +135,13 @@ export const educationService = {
   releaseBed: (id: number, allocationId: number) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/campus/hostel/allocations/${allocationId}/release`, {}),
   hostelRooms: (id: number, branchId: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/campus/hostel/branches/${branchId}/rooms`),
   hostelAllocations: (id: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/campus/hostel/allocations`),
+  createHostelLeave: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/campus/hostel/leaves`, payload),
+  hostelLeaves: (id: number, params?: { studentId?: number; status?: string }) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/campus/hostel/leaves`, params ? { params } : undefined),
+  hostelLeaveAction: (id: number, leaveId: number, action: 'review' | 'checkout' | 'checkin', payload?: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/campus/hostel/leaves/${leaveId}/${action}`, payload ?? {}),
+  createHostelLeave: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/campus/hostel/leaves`, payload),
+  hostelLeaves: (id: number, params?: { studentId?: number; status?: string }) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/campus/hostel/leaves`, params ? { params } : undefined),
+  hostelLeaveAction: (id: number, leaveId: number, action: 'review' | 'checkout' | 'checkin', payload?: EducationRecord) =>
+    apiClient.post<EducationRecord>(`${root}/institutions/${id}/campus/hostel/leaves/${leaveId}/${action}`, payload ?? {}),
   createRoute: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/campus/transport/routes`, payload),
   createVehicle: (id: number, routeId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/campus/transport/routes/${routeId}/vehicles`, payload),
   assignTransport: (id: number, routeId: number, studentId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/campus/transport/routes/${routeId}/students/${studentId}`, payload),
@@ -158,6 +167,8 @@ export const educationService = {
   payrollAction: (id: number, runId: number, action: 'APPROVE' | 'PAY', payload?: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/campus/payroll-runs/${runId}/${action}`, payload ?? {}),
   payrollRuns: (id: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/campus/payroll-runs`),
   payrollLines: (id: number, runId: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/campus/payroll-runs/${runId}/lines`),
+  downloadPayslipPdf: (id: number, runId: number, lineId: number) => downloadPdf(`${root}/institutions/${id}/campus/payroll-runs/${runId}/lines/${lineId}/pdf`, `payslip-${runId}-${lineId}.pdf`),
+  downloadPayslipPdf: (id: number, runId: number, lineId: number) => downloadPdf(`${root}/institutions/${id}/campus/payroll-runs/${runId}/lines/${lineId}/pdf`, `payslip-${runId}-${lineId}.pdf`),
 
   // Dashboards, Notifications & Parent Groups
   dashboard: (kind: 'parents' | 'students') => apiClient.get<EducationRecord>(`${root}/${kind}/me/dashboard`),

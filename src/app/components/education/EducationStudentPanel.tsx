@@ -158,6 +158,7 @@ export function EducationStudentPanel({ institutionId, communityId = 0, students
           <div className="flex flex-wrap gap-2">
             <input type="date" value={idExpiry} onChange={(e) => setIdExpiry(e.target.value)} className="rounded-lg border px-3 py-2 text-sm" />
             <button onClick={() => issueCard.mutate()} disabled={issueCard.isPending} className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white">Issue card</button>
+            <button onClick={() => educationService.downloadStudentIdCardPdf(institutionId, sid)} disabled={!sid || !idCardQ.data} className="rounded-lg border px-3 py-2 text-sm font-semibold text-blue-700 disabled:opacity-50">ID Card PDF</button>
             <button onClick={() => revokeCard.mutate()} disabled={revokeCard.isPending} className="rounded-lg border px-3 py-2 text-sm font-semibold text-rose-700">Revoke</button>
           </div>
           <div className="flex gap-2 pt-2 border-t">

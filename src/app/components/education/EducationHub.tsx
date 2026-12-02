@@ -13,11 +13,15 @@ import { EducationP1ParityPanel } from './EducationP1ParityPanel';
 import { EducationP2ConsolidationPanel } from './EducationP2ConsolidationPanel';
 import { EducationP3EnhancementsPanel } from './EducationP3EnhancementsPanel';
 import { EducationS3UploadField } from './EducationS3UploadField';
+import { EducationEcosystemPortalNav, type EducationHubPortal } from './EducationEcosystemPortalNav';
 import { EDUCATION_LOCALES, useEducationI18n, type EducationLocale } from '../../../services/education/educationI18n';
 
-type Tab = 'overview' | 'students' | 'attendance' | 'academics' | 'fees' | 'campus' | 'family' | 'groups' | 'career' | 'ecosystem';
+type Tab = EducationHubPortal;
 const tabs: { id: Tab; label: string; icon: typeof School }[] = [
   { id: 'overview', label: 'Overview', icon: School },
+  { id: 'student-portal', label: 'Student Portal', icon: GraduationCap },
+  { id: 'parent-portal', label: 'Parent Portal', icon: Users },
+  { id: 'teacher-portal', label: 'Teacher Portal', icon: Check },
   { id: 'students', label: 'Students', icon: Users },
   { id: 'attendance', label: 'Attendance', icon: Check },
   { id: 'academics', label: 'Academics & LMS', icon: CalendarDays },
@@ -54,6 +58,7 @@ export function EducationHub() {
   const [activateYearId, setActivateYearId] = useState('');
   const [setupValues, setSetupValues] = useState<Record<string, string>>({});
   const [teacherUserId, setTeacherUserId] = useState('');
+  const [teacherScheduleUserId, setTeacherScheduleUserId] = useState('');
   const [memberRole, setMemberRole] = useState('TEACHER');
   const [scheduleValues, setScheduleValues] = useState<Record<string, string>>({});
   const [calForm, setCalForm] = useState({ branchId: '', eventType: 'EVENT', title: '', startsAt: '', endsAt: '' });
@@ -81,9 +86,11 @@ export function EducationHub() {
   const calendar = useQuery({ queryKey: ['education', id, 'calendar'], queryFn: () => educationService.list(id, 'calendar'), enabled: id > 0 && tab === 'academics' });
   const finance = useQuery({ queryKey: ['education', id, 'finance'], queryFn: () => educationService.financeSummary(id), enabled: id > 0 && tab === 'fees', retry: false });
   const dues = useQuery({ queryKey: ['education', id, 'dues'], queryFn: () => educationService.dues(id), enabled: id > 0 && tab === 'fees', retry: false });
-  const parentDashboard = useQuery({ queryKey: ['education', 'parent-dashboard'], queryFn: () => educationService.dashboard('parents'), enabled: tab === 'family', retry: false });
-  const studentDashboard = useQuery({ queryKey: ['education', 'student-dashboard'], queryFn: () => educationService.dashboard('students'), enabled: tab === 'family', retry: false });
-  const inbox = useQuery({ queryKey: ['education', 'notifications'], queryFn: educationService.notifications, enabled: tab === 'family', retry: false });
+  const parentDashboard = useQuery({ queryKey: ['education', 'parent-dashboard'], queryFn: () => educationService.dashboard('parents'), enabled: tab === 'family' || tab === 'parent-portal', retry: false });
+  const studentDashboard = useQuery({ queryKey: ['education', 'student-dashboard'], queryFn: () => educationService.dashboard('students'), enabled: tab === 'family' || tab === 'student-portal', retry: false });
+  const inbox = useQuery({ queryKey: ['education', 'notifications'], queryFn: educationService.notifications, enabled: tab === 'family' || tab === 'parent-portal' || tab === 'student-portal', retry: false });
+  const teacherAllocations = useQuery({ queryKey: ['education', id, 'teacher-allocations'], queryFn: () => educationService.list(id, 'teacher-allocations'), enabled: id > 0 && tab === 'teacher-portal', retry: false });
+  const teacherSchedule = useQuery({ queryKey: ['education', id, 'teacher-timetable', teacherScheduleUserId], queryFn: () => educationService.teacherTimetable(id, Number(teacherScheduleUserId)), enabled: id > 0 && Number(teacherScheduleUserId) > 0 && tab === 'academics', retry: false });
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['education'] });
   const onboard = useMutation({
@@ -218,6 +225,8 @@ export function EducationHub() {
       </div>
 
       {statusNotice && <div className="mb-4 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-sm text-blue-900">{statusNotice}</div>}
+
+      <EducationEcosystemPortalNav activeTab={tab} onSelectTab={setTab} />
 
       {institution && !showSchoolForm ? (
         <div className="mb-6 flex flex-wrap items-center gap-4 rounded-2xl border border-blue-100 bg-gradient-to-r from-blue-50 to-white p-4">
@@ -476,6 +485,20 @@ export function EducationHub() {
                 {(sections.data ?? []).map((sec) => <TimetableSection key={sec.id} id={id} section={sec} onDeactivate={(entryId) => deactivateTimetable.mutate(entryId)} />)}
               </div>
               <div className="border-t pt-4">
+                <h2 className="mb-2 text-lg font-bold">Teacher schedule &amp; workload</h2>
+                <input placeholder="Teacher user ID" value={teacherScheduleUserId} onChange={(e) => setTeacherScheduleUserId(e.target.value)} className="mb-2 w-48 rounded-lg border px-3 py-1.5 text-sm" />
+                {teacherSchedule.data && (
+                  <div className="space-y-1 text-xs">
+                    <div className="rounded bg-blue-50 px-3 py-2 font-semibold text-blue-900">
+                      {text(teacherSchedule.data, 'totalPeriods')} periods · {text(teacherSchedule.data, 'weeklyHours')} hrs/week
+                    </div>
+                    {((teacherSchedule.data.entries as EducationRecord[] | undefined) ?? []).map((e) => (
+                      <div key={e.id} className="rounded border px-3 py-1.5">Day {text(e, 'day_of_week')} · {text(e, 'starts_at')}–{text(e, 'ends_at')} · {text(e, 'section_name')} · {text(e, 'course_name')}</div>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <div className="border-t pt-4">
                 <h2 className="mb-3 text-xl font-bold">School calendar</h2>
                 <div className="mb-3 grid gap-2 sm:grid-cols-2">
                   <input placeholder="Event title" value={calForm.title} onChange={(e) => setCalForm((p) => ({ ...p, title: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm" />
@@ -528,6 +551,96 @@ export function EducationHub() {
           <EducationExtendedPanel institutionId={id} mode="campus" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />
           <EducationP1ParityPanel institutionId={id} mode="campus" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />
         </>
+      )}
+
+      {tab === 'student-portal' && (
+        <div className="space-y-5">
+          <div className="grid gap-4 lg:grid-cols-2">
+            <section className="rounded-2xl border bg-white p-5">
+              <h2 className="mb-3 text-xl font-bold">Student Portal</h2>
+              <p className="mb-3 text-xs text-slate-500">Academic profiles, class enrollments, attendance &amp; Mana Buddy.</p>
+              {(studentDashboard.data?.students ?? []).map((c: EducationRecord) => (
+                <div key={c.student_id} className="mb-2 rounded-xl bg-slate-50 p-3">
+                  <div className="font-semibold">{text(c, 'given_name')} {text(c, 'family_name')}</div>
+                  <div className="text-xs text-slate-500">{text(c, 'institution_name')} · {text(c, 'section_name')} · Status {text(c, 'status')}</div>
+                </div>
+              ))}
+              {!studentDashboard.isLoading && !studentDashboard.data?.students?.length && (
+                <Empty text="No linked student profile found for your account yet. Link a student account in Alumni & Jobs or check with school admin." />
+              )}
+            </section>
+            <section className="rounded-2xl border bg-white p-5">
+              <h2 className="mb-3 text-xl font-bold">Student Inbox &amp; Alerts</h2>
+              {inbox.error ? <ErrorBox error={inbox.error} /> : (inbox.data ?? []).map((n) => (
+                <button key={n.id} onClick={() => !n.read_at && markRead.mutate(Number(n.id))} className="mb-2 flex w-full items-start gap-3 rounded-xl border p-3 text-left hover:bg-slate-50">
+                  <Bell className="mt-1 h-4 w-4 shrink-0 text-blue-700" />
+                  <span className="min-w-0 flex-1"><strong className="block text-sm">{text(n, 'title')}</strong><span className="text-xs text-slate-500">{text(n, 'body')}</span></span>
+                  {!n.read_at && <span className="mt-1 h-2 w-2 rounded-full bg-blue-700" />}
+                </button>
+              ))}
+              {!inbox.isLoading && !inbox.data?.length && <Empty text="No student alerts right now." />}
+            </section>
+          </div>
+          {id > 0 && <EducationStudentPanel institutionId={id} communityId={Number(institution?.community_id ?? 0)} students={students.data ?? []} branches={branches.data ?? []} sections={sections.data ?? []} years={years.data ?? []} courses={courses.data ?? []} />}
+          {id > 0 && <EducationCommunityPanel institutionId={id} communityId={Number(institution?.community_id ?? 0)} mode="family" students={students.data ?? []} sections={sections.data ?? []} />}
+        </div>
+      )}
+
+      {tab === 'parent-portal' && (
+        <div className="space-y-5">
+          <div className="grid gap-4 lg:grid-cols-2">
+            <section className="rounded-2xl border bg-white p-5">
+              <h2 className="mb-3 text-xl font-bold">Parent Portal — Children Overview</h2>
+              <p className="mb-3 text-xs text-slate-500">Multi-child attendance, open learning tasks, fee dues &amp; pickup safety controls.</p>
+              {(parentDashboard.data?.children ?? []).map((c: EducationRecord) => (
+                <div key={c.student_id} className="mb-2 rounded-xl bg-slate-50 p-3">
+                  <div className="font-semibold">{text(c, 'given_name')} {text(c, 'family_name')}</div>
+                  <div className="text-xs text-slate-500">{text(c, 'institution_name')} · {text(c, 'section_name')}</div>
+                  <div className="mt-1 text-xs text-slate-600">Open tasks: {text(c, 'open_learning_tasks')} · Fees due: {money(c.outstanding_fees)}</div>
+                </div>
+              ))}
+              {!parentDashboard.isLoading && !parentDashboard.data?.children?.length && (
+                <Empty text="No linked children returned for this guardian account." />
+              )}
+            </section>
+            <section className="rounded-2xl border bg-white p-5">
+              <h2 className="mb-3 text-xl font-bold">Parent Notifications ({parentDashboard.data?.unreadCount ?? 0} unread)</h2>
+              {inbox.error ? <ErrorBox error={inbox.error} /> : (inbox.data ?? []).map((n) => (
+                <button key={n.id} onClick={() => !n.read_at && markRead.mutate(Number(n.id))} className="mb-2 flex w-full items-start gap-3 rounded-xl border p-3 text-left hover:bg-slate-50">
+                  <Bell className="mt-1 h-4 w-4 shrink-0 text-blue-700" />
+                  <span className="min-w-0 flex-1"><strong className="block text-sm">{text(n, 'title')}</strong><span className="text-xs text-slate-500">{text(n, 'body')}</span></span>
+                  {!n.read_at && <span className="mt-1 h-2 w-2 rounded-full bg-blue-700" />}
+                </button>
+              ))}
+              {!inbox.isLoading && !inbox.data?.length && <Empty text="You're all caught up." />}
+            </section>
+          </div>
+          {id > 0 && <EducationEnhancementsPanel institutionId={id} mode="family" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />}
+          {id > 0 && <EducationP2ConsolidationPanel institutionId={id} communityId={Number(institution?.community_id ?? 0)} institutionCode={text(institution, 'code')} mode="family" branches={branches.data ?? []} sections={sections.data ?? []} students={students.data ?? []} />}
+        </div>
+      )}
+
+      {tab === 'teacher-portal' && (
+        <div className="space-y-5">
+          <section className="rounded-2xl border bg-white p-5">
+            <h2 className="text-xl font-bold">Teacher Portal — Allocated Classes &amp; Assessments</h2>
+            <p className="mt-1 mb-4 text-xs text-slate-500">Manage allocated classes, section timetables, homework, quizzes, grading &amp; lesson plans.</p>
+            {(teacherAllocations.data ?? []).length === 0 ? (
+              <Empty text="No teacher allocations configured for this institution yet." />
+            ) : (
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {(teacherAllocations.data ?? []).map((alloc, i) => (
+                  <div key={alloc.id ?? i} className="rounded-xl border bg-slate-50 p-3 text-xs">
+                    <div className="font-bold text-slate-800">Teacher #{text(alloc, 'teacher_user_id', 'teacherUserId')}</div>
+                    <div className="text-slate-500">Section #{text(alloc, 'section_id', 'sectionId')} · Course #{text(alloc, 'course_id', 'courseId')}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+          {id > 0 && <EducationAcademicsPanel institutionId={id} communityId={Number(institution?.community_id ?? 0)} branches={branches.data ?? []} sections={sections.data ?? []} years={years.data ?? []} courses={courses.data ?? []} students={students.data ?? []} curricula={curricula.data ?? []} />}
+          {id > 0 && <EducationP3EnhancementsPanel institutionId={id} mode="academics" students={students.data ?? []} sections={sections.data ?? []} />}
+        </div>
       )}
 
       {tab === 'family' && (

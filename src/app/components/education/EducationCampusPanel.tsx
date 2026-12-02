@@ -45,6 +45,7 @@ export function EducationCampusPanel({ institutionId, branches, students }: Prop
   const [payrollMonth, setPayrollMonth] = useState('');
   const [payrollRunId, setPayrollRunId] = useState('');
   const [payoutRef, setPayoutRef] = useState('');
+  const [hostelLeaveForm, setHostelLeaveForm] = useState({ leaveType: 'OUTING', reason: '', destination: '', startsAt: '', expectedReturnAt: '' });
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['education'] });
   const act = (fn: () => Promise<any>, ok: string) =>
@@ -58,6 +59,8 @@ export function EducationCampusPanel({ institutionId, branches, students }: Prop
   const canteenQ = useQuery({ queryKey: ['education', institutionId, 'canteen'], queryFn: () => educationService.canteenItems(institutionId), enabled: institutionId > 0, retry: false });
   const ordersQ = useQuery({ queryKey: ['education', institutionId, 'canteen-orders'], queryFn: () => educationService.canteenOrders(institutionId), enabled: institutionId > 0, retry: false });
   const payrollQ = useQuery({ queryKey: ['education', institutionId, 'payroll'], queryFn: () => educationService.payrollRuns(institutionId), enabled: institutionId > 0, retry: false });
+  const hostelLeavesQ = useQuery({ queryKey: ['education', institutionId, 'hostel-leaves'], queryFn: () => educationService.hostelLeaves(institutionId), enabled: institutionId > 0, retry: false });
+  const payrollLinesQ = useQuery({ queryKey: ['education', institutionId, 'payroll-lines', payrollRunId], queryFn: () => educationService.payrollLines(institutionId, Number(payrollRunId)), enabled: institutionId > 0 && Number(payrollRunId) > 0, retry: false });
 
   const addBook = act(() => educationService.addBook(institutionId, { ...bookForm, copies: Number(bookForm.copies) }), 'Library book added.');
   const issueBook = act(() => educationService.issueBook(institutionId, Number(loanForm.bookId), { studentId: sid, dueOn: loanForm.dueOn }), 'Book loaned.');
@@ -87,6 +90,18 @@ export function EducationCampusPanel({ institutionId, branches, students }: Prop
   const runPayroll = act(() => educationService.createPayrollRun(institutionId, payrollMonth), 'Payroll run created.');
   const approvePayroll = act(() => educationService.payrollAction(institutionId, Number(payrollRunId), 'APPROVE'), 'Payroll approved.');
   const payPayroll = act(() => educationService.payrollAction(institutionId, Number(payrollRunId), 'PAY', { paymentReference: payoutRef, paymentMethod: 'BANK_TRANSFER' }), 'Payroll marked paid.');
+  const reqHostelLeave = act(() => educationService.createHostelLeave(institutionId, {
+    studentId: sid,
+    leaveType: hostelLeaveForm.leaveType,
+    reason: hostelLeaveForm.reason,
+    destination: hostelLeaveForm.destination,
+    startsAt: hostelLeaveForm.startsAt,
+    expectedReturnAt: hostelLeaveForm.expectedReturnAt,
+  }), 'Hostel leave requested.');
+  const actHostelLeave = (leaveId: number, action: 'review' | 'checkout' | 'checkin', decision?: string) =>
+    educationService.hostelLeaveAction(institutionId, leaveId, action, decision ? { decision } : undefined)
+      .then(async () => { setMsg(`Hostel leave ${action} completed.`); await invalidate(); })
+      .catch((e: Error) => setMsg(e.message));
 
   return (
     <div className="mt-6 space-y-4">
@@ -130,6 +145,29 @@ export function EducationCampusPanel({ institutionId, branches, students }: Prop
           <div className="flex gap-2">
             <input placeholder="Allocation ID" value={releaseAllocId} onChange={(e) => setReleaseAllocId(e.target.value)} className="flex-1 rounded-lg border px-3 py-2 text-sm" />
             <button disabled={!releaseAllocId} onClick={() => releaseBed.mutate()} className="rounded-lg border px-3 py-2 text-sm font-semibold">Release</button>
+          </div>
+          <div className="border-t pt-2 space-y-2">
+            <div className="text-xs font-semibold text-slate-700">Hostel Out-Pass / Leave ({(hostelLeavesQ.data ?? []).length})</div>
+            <div className="grid gap-2 sm:grid-cols-3">
+              <select value={hostelLeaveForm.leaveType} onChange={(e) => setHostelLeaveForm((p) => ({ ...p, leaveType: e.target.value }))} className="rounded-lg border px-2 py-1.5 text-xs">
+                <option value="OUTING">OUTING</option><option value="HOME_VISIT">HOME_VISIT</option><option value="MEDICAL">MEDICAL</option><option value="EMERGENCY">EMERGENCY</option>
+              </select>
+              <input placeholder="Reason" value={hostelLeaveForm.reason} onChange={(e) => setHostelLeaveForm((p) => ({ ...p, reason: e.target.value }))} className="rounded-lg border px-2 py-1.5 text-xs" />
+              <input placeholder="Destination" value={hostelLeaveForm.destination} onChange={(e) => setHostelLeaveForm((p) => ({ ...p, destination: e.target.value }))} className="rounded-lg border px-2 py-1.5 text-xs" />
+              <input placeholder="Starts (ISO offset)" value={hostelLeaveForm.startsAt} onChange={(e) => setHostelLeaveForm((p) => ({ ...p, startsAt: e.target.value }))} className="rounded-lg border px-2 py-1.5 text-xs" />
+              <input placeholder="Return (ISO offset)" value={hostelLeaveForm.expectedReturnAt} onChange={(e) => setHostelLeaveForm((p) => ({ ...p, expectedReturnAt: e.target.value }))} className="rounded-lg border px-2 py-1.5 text-xs" />
+              <button disabled={!sid || !hostelLeaveForm.reason || !hostelLeaveForm.startsAt || !hostelLeaveForm.expectedReturnAt} onClick={() => reqHostelLeave.mutate()} className="rounded-lg border px-2 py-1.5 text-xs font-semibold">Request pass</button>
+            </div>
+            {(hostelLeavesQ.data ?? []).slice(0, 4).map((l) => (
+              <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-slate-50 px-2.5 py-1.5 text-xs">
+                <span>#{l.id} {val(l, 'given_name')} ({val(l, 'leave_type')}) · <strong>{val(l, 'status')}</strong></span>
+                <div className="flex gap-1">
+                  {val(l, 'status') === 'PENDING' && <button onClick={() => actHostelLeave(Number(l.id), 'review', 'APPROVED')} className="rounded border px-2 py-0.5 text-[11px] font-semibold text-emerald-700">Approve</button>}
+                  {val(l, 'status') === 'APPROVED' && <button onClick={() => actHostelLeave(Number(l.id), 'checkout')} className="rounded border px-2 py-0.5 text-[11px] font-semibold text-blue-700">Check out</button>}
+                  {val(l, 'status') === 'CHECKED_OUT' && <button onClick={() => actHostelLeave(Number(l.id), 'checkin')} className="rounded border px-2 py-0.5 text-[11px] font-semibold text-indigo-700">Return in</button>}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
 
@@ -227,6 +265,16 @@ export function EducationCampusPanel({ institutionId, branches, students }: Prop
             <input placeholder="Payout ref" value={payoutRef} onChange={(e) => setPayoutRef(e.target.value)} className="flex-1 rounded-lg border px-3 py-2 text-sm" />
             <button disabled={!payrollRunId || !payoutRef} onClick={() => payPayroll.mutate()} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white">Mark paid</button>
           </div>
+          {(payrollLinesQ.data ?? []).length > 0 && (
+            <div className="space-y-1 pt-2 border-t text-xs">
+              {(payrollLinesQ.data ?? []).slice(0, 5).map((ln) => (
+                <div key={ln.id} className="flex items-center justify-between rounded bg-slate-50 px-2.5 py-1.5">
+                  <span>{val(ln, 'full_name', 'email')} · Net ₹{val(ln, 'net_amount')} ({val(ln, 'status')})</span>
+                  <button onClick={() => educationService.downloadPayslipPdf(institutionId, Number(payrollRunId), Number(ln.id))} className="rounded border px-2 py-0.5 font-semibold text-blue-700">Payslip PDF</button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>
