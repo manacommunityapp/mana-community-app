@@ -55,12 +55,14 @@ export const educationService = {
   attachDocument: (id: number, studentId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/students/${studentId}/documents`, payload),
   documents: (id: number, studentId: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/students/${studentId}/documents`),
   reviewDocument: (id: number, documentId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/documents/${documentId}/review`, payload),
-  attendance: (id: number, studentId: number, enrollmentId?: number, status: 'PRESENT' | 'ABSENT' | 'LATE' | 'EXCUSED' = 'PRESENT') => {
+  attendance: (id: number, studentId: number, enrollmentId?: number, status: 'PRESENT' | 'ABSENT' | 'LATE' | 'EXCUSED' = 'PRESENT', correctionReason?: string) => {
     const payload: EducationRecord = { attendanceDate: new Date().toISOString().slice(0, 10), status, source: 'STAFF_APP' };
     if (enrollmentId !== undefined) payload.enrollmentId = enrollmentId;
+    if (correctionReason?.trim()) payload.correctionReason = correctionReason.trim();
     return apiClient.post<EducationRecord>(`${root}/institutions/${id}/students/${studentId}/attendance`, payload);
   },
   studentAttendanceHistory: (id: number, studentId: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/students/${studentId}/attendance`),
+  studentAttendanceAudit: (id: number, studentId: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/students/${studentId}/attendance/audit`),
   addAcademicRecord: (id: number, studentId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/students/${studentId}/academic-records`, payload),
   academicHistory: (id: number, studentId: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/students/${studentId}/academic-records`),
   sendParentMessage: (id: number, studentId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/students/${studentId}/parent-messages`, payload),
@@ -394,4 +396,13 @@ export const educationService = {
   createModerationReport: (payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/moderation/reports`, payload),
   moderationReports: (id: number, status?: string) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/moderation/reports`, status ? { params: { status } } : undefined),
   reviewModerationReport: (id: number, reportId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/moderation/reports/${reportId}/review`, payload),
+
+  // V636 EDU-015: External EduSys Integration Proof of Concept
+  edusysConnector: (id: number) => apiClient.get<EducationRecord>(`${root}/institutions/${id}/edusys/connector`),
+  saveEdusysConnector: (id: number, payload: EducationRecord) => apiClient.put<EducationRecord>(`${root}/institutions/${id}/edusys/connector`, payload),
+  testEdusysConnection: (id: number) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/edusys/test-connection`, {}),
+  runEdusysSync: (id: number, payload?: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/edusys/sync`, payload ?? {}),
+  edusysSyncRuns: (id: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/edusys/runs`),
+  simulateEdusysWebhook: (id: number, payload?: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/edusys/webhooks/simulate`, payload ?? {}),
+  edusysWebhookEndpoint: (id: number) => `${root}/edusys/webhooks/${id}`,
 };

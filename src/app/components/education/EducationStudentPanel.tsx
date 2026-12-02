@@ -45,6 +45,7 @@ export function EducationStudentPanel({ institutionId, communityId = 0, students
   const idCardQ = useQuery({ queryKey: ['education', institutionId, 'id-card', sid], queryFn: () => educationService.idCard(institutionId, sid), enabled: sid > 0, retry: false });
   const docsQ = useQuery({ queryKey: ['education', institutionId, 'docs', sid], queryFn: () => educationService.documents(institutionId, sid), enabled: sid > 0, retry: false });
   const attHistQ = useQuery({ queryKey: ['education', institutionId, 'att-hist', sid], queryFn: () => educationService.studentAttendanceHistory(institutionId, sid), enabled: sid > 0, retry: false });
+  const attAuditQ = useQuery({ queryKey: ['education', institutionId, 'att-audit', sid], queryFn: () => educationService.studentAttendanceAudit(institutionId, sid), enabled: sid > 0, retry: false });
   const acadHistQ = useQuery({ queryKey: ['education', institutionId, 'acad-hist', sid], queryFn: () => educationService.academicHistory(institutionId, sid), enabled: sid > 0, retry: false });
   const transferHistQ = useQuery({ queryKey: ['education', institutionId, 'transfer-hist', sid], queryFn: () => educationService.transferHistory(institutionId, sid), enabled: sid > 0, retry: false });
 
@@ -201,7 +202,14 @@ export function EducationStudentPanel({ institutionId, communityId = 0, students
             <input placeholder="Grade / Score" value={recordForm.grade} onChange={(e) => setRecordForm((p) => ({ ...p, grade: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm" />
             <button disabled={!recordForm.academicYearId || !recordForm.title || addRecord.isPending} onClick={() => addRecord.mutate()} className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white sm:col-span-2">Add academic record</button>
           </div>
-          <div className="text-xs text-slate-600">Records: {(acadHistQ.data ?? []).length} · Attendance entries: {(attHistQ.data ?? []).length}</div>
+          <div className="text-xs text-slate-600">Records: {(acadHistQ.data ?? []).length} · Attendance entries: {(attHistQ.data ?? []).length} · Correction audits: {(attAuditQ.data ?? []).length}</div>
+          {(attAuditQ.data ?? []).length > 0 && (
+            <div className="max-h-24 overflow-y-auto space-y-1 text-xs">
+              {(attAuditQ.data ?? []).slice(0, 5).map((a) => (
+                <div key={a.id} className="rounded bg-amber-50 px-2 py-1">{val(a, 'attendance_date')}: {val(a, 'previous_status')} → {val(a, 'new_status')} · {val(a, 'reason')}</div>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="rounded-xl border bg-white p-4 space-y-3">
