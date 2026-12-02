@@ -45,6 +45,12 @@ export function AcademyLayout() {
 
           {/* Navigation Pills */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
+            <NavLink
+              to="/education"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-black transition-all shrink-0 cursor-pointer bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 hover:bg-blue-100"
+            >
+              Education Hub
+            </NavLink>
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = item.end

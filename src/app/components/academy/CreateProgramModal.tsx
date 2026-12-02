@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "../../../contexts/AuthContext";
+import { EducationS3UploadField } from "../education/EducationS3UploadField";
 import type {
   AcademyCategory,
   LearningType,
@@ -56,6 +57,7 @@ export function CreateProgramModal({
   const [prerequisites, setPrerequisites] = useState("");
   const [targetAudience, setTargetAudience] = useState("");
   const [tags, setTags] = useState("");
+  const [coverImageUrl, setCoverImageUrl] = useState("");
   const [certificateEnabled, setCertificateEnabled] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -122,6 +124,7 @@ export function CreateProgramModal({
           prerequisites,
           targetAudience,
           tags,
+          coverImageUrl: coverImageUrl.trim() || undefined,
           certificateEnabled,
           sessions: sessions.map((s, idx) => ({
             sessionOrder: idx + 1,
@@ -352,6 +355,28 @@ export function CreateProgramModal({
               placeholder="Brief 1-liner summary of what learners will achieve..."
               className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold outline-none"
             />
+          </div>
+
+          <div>
+            <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1">
+              Cover Artwork (Optional URL or Shared S3 Upload)
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={coverImageUrl}
+                onChange={(e) => setCoverImageUrl(e.target.value)}
+                placeholder="https://... or upload cover to S3"
+                className="flex-1 min-w-[200px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold outline-none"
+              />
+              <EducationS3UploadField
+                communityId={Number(user?.communityId || 0)}
+                moduleId={`academy-${user?.userId || "workshop"}`}
+                label="Upload Cover"
+                accept=".png,.jpg,.jpeg,.webp"
+                onUploaded={(mediaId) => setCoverImageUrl(`/api/media/${mediaId}/download`)}
+              />
+            </div>
           </div>
 
           {/* Multi-Session Builder */}

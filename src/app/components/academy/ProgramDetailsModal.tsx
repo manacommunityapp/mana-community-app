@@ -39,6 +39,21 @@ export function ProgramDetailsModal({
   const [activeTab, setActiveTab] = useState<"SYLLABUS" | "ABOUT" | "REVIEWS">("SYLLABUS");
   const [reviews, setReviews] = useState<AcademyReview[]>([]);
   const [reviewsLoading, setReviewsLoading] = useState(false);
+  const [checkoutOptions, setCheckoutOptions] = useState<{
+    primaryGateway: string;
+    gatewayOptions: string[];
+    manualPaymentEnabled: boolean;
+  } | null>(null);
+  const [selectedGateway, setSelectedGateway] = useState("CASHFREE");
+  const [paymentRef, setPaymentRef] = useState("");
+  const [paymentOrder, setPaymentOrder] = useState<{
+    provider: string;
+    gatewayOrderId: string;
+    paymentSessionId?: string | null;
+  } | null>(null);
+  const [creatingOrder, setCreatingOrder] = useState(false);
+
+  const isPaid = program?.pricingType === "PAID" && (program?.price ?? 0) > 0;
 
   useEffect(() => {
     if (!program?.id) return;
@@ -48,11 +63,37 @@ export function ProgramDetailsModal({
       .then(setReviews)
       .catch(() => setReviews([]))
       .finally(() => setReviewsLoading(false));
-  }, [program?.id]);
+    if (isPaid) {
+      academyApi
+        .getCheckoutOptions()
+        .then((opts) => {
+          setCheckoutOptions(opts);
+          if (opts.primaryGateway) setSelectedGateway(opts.primaryGateway);
+        })
+        .catch(() => setCheckoutOptions(null));
+    }
+  }, [program?.id, isPaid]);
 
   if (!program) return null;
 
+  const handleCreateOrder = async () => {
+    setCreatingOrder(true);
+    try {
+      const order = await academyApi.createProgramPaymentOrder(program.id, selectedGateway);
+      setPaymentOrder(order);
+      toast.success(`Payment order ${order.gatewayOrderId} created via ${order.provider}`);
+    } catch (err: any) {
+      toast.error(err?.message || "Gateway order creation unavailable; use manual payment reference if permitted");
+    } finally {
+      setCreatingOrder(false);
+    }
+  };
+
   const handleEnroll = async () => {
+    if (isPaid && !paymentRef.trim() && !paymentOrder?.gatewayOrderId) {
+      toast.error("Please initiate gateway checkout or enter a verified payment reference.");
+      return;
+    }
     setEnrolling(true);
     try {
       await academyApi.enrollInProgram(program.id, {
@@ -60,6 +101,13 @@ export function ProgramDetailsModal({
         userName: user?.fullName || user?.email || "Resident",
         tower: user?.tower ?? undefined,
         flatNumber: user?.flatNumber ?? undefined,
+        ...(isPaid && paymentRef.trim() ? { paymentRef: paymentRef.trim() } : {}),
+        ...(isPaid && paymentOrder?.gatewayOrderId
+          ? {
+              gatewayProvider: paymentOrder.provider,
+              gatewayOrderId: paymentOrder.gatewayOrderId,
+            }
+          : {}),
       });
       toast.success(`You're enrolled in ${program.title}! Seat reserved.`);
       onEnrollSuccess?.();
@@ -291,7 +339,51 @@ export function ProgramDetailsModal({
         </div>
 
         {/* Footer Registration Bar */}
-        <div className="p-5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="p-5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 shrink-0 space-y-3">
+          {isPaid && (
+            <div className="rounded-2xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/70 dark:bg-indigo-950/30 p-3 text-xs space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold text-indigo-900 dark:text-indigo-200">
+                  Shared Mana Checkout ({checkoutOptions?.primaryGateway || selectedGateway})
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <select
+                    value={selectedGateway}
+                    onChange={(e) => setSelectedGateway(e.target.value)}
+                    className="rounded-lg border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 px-2 py-1 text-[11px] font-bold"
+                  >
+                    {(checkoutOptions?.gatewayOptions || ["CASHFREE", "RAZORPAY"]).map((gw) => (
+                      <option key={gw} value={gw}>{gw}</option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={creatingOrder}
+                    onClick={handleCreateOrder}
+                    className="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-bold hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+                  >
+                    {creatingOrder ? "Creating..." : "Create Order"}
+                  </button>
+                </div>
+              </div>
+              {paymentOrder && (
+                <div className="text-[11px] font-mono text-emerald-700 dark:text-emerald-300">
+                  Order: {paymentOrder.gatewayOrderId} ({paymentOrder.provider})
+                </div>
+              )}
+              {(checkoutOptions?.manualPaymentEnabled ?? true) && (
+                <input
+                  type="text"
+                  value={paymentRef}
+                  onChange={(e) => setPaymentRef(e.target.value)}
+                  placeholder="Or enter verified UPI / receipt transaction ID"
+                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-[11px] outline-none"
+                />
+              )}
+            </div>
+          )}
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <span className="text-lg font-black text-slate-900 dark:text-white">
@@ -333,6 +425,7 @@ export function ProgramDetailsModal({
                 </>
               )}
             </button>
+          </div>
           </div>
         </div>
       </div>

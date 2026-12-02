@@ -64,6 +64,17 @@ export function EducationP1ParityPanel({
   const [qrStudentId, setQrStudentId] = useState('');
   const [boardForm, setBoardForm] = useState({ vehicleId: '', qrPayload: '', studentId: '', eventType: 'BOARDED', stopName: '' });
 
+  // EDU-015: External EduSys API & Webhook Connector POC
+  const [edusysForm, setEdusysForm] = useState({
+    tenantCode: '',
+    baseUrl: 'sandbox://edusys.local',
+    apiKey: '',
+    syncMode: 'DRY_RUN' as 'DRY_RUN' | 'LIVE',
+    enabledScopes: 'STUDENTS,ATTENDANCE,FEES,MARKS',
+  });
+  const [edusysDirection, setEdusysDirection] = useState<'EXPORT_TO_EDUSYS' | 'IMPORT_FROM_EDUSYS'>('EXPORT_TO_EDUSYS');
+  const [edusysDryRun, setEdusysDryRun] = useState(true);
+
   const invalidate = () => qc.invalidateQueries({ queryKey: ['education'] });
   const act = <T = void,>(fn: (arg: T) => Promise<any>, ok: (res: any) => string) =>
     useMutation({
@@ -84,6 +95,18 @@ export function EducationP1ParityPanel({
   const enquiriesQ = useQuery({
     queryKey: ['education', institutionId, 'enquiries'],
     queryFn: () => educationService.enquiries(institutionId),
+    enabled: institutionId > 0 && mode === 'students',
+    retry: false,
+  });
+  const edusysConnQ = useQuery({
+    queryKey: ['education', institutionId, 'edusys-connector'],
+    queryFn: () => educationService.edusysConnector(institutionId),
+    enabled: institutionId > 0 && mode === 'students',
+    retry: false,
+  });
+  const edusysRunsQ = useQuery({
+    queryKey: ['education', institutionId, 'edusys-runs'],
+    queryFn: () => educationService.edusysSyncRuns(institutionId),
     enabled: institutionId > 0 && mode === 'students',
     retry: false,
   });
@@ -174,6 +197,35 @@ export function EducationP1ParityPanel({
         stopName: boardForm.stopName || undefined,
       }),
     (r) => `Bus ${val(r, 'event_type')} logged via ${val(r, 'scan_method')} (parents notified).`,
+  );
+
+  const saveEdusys = act(
+    () =>
+      educationService.saveEdusysConnector(institutionId, {
+        tenantCode: edusysForm.tenantCode || `INST-${institutionId}`,
+        baseUrl: edusysForm.baseUrl || 'sandbox://edusys.local',
+        ...(edusysForm.apiKey ? { apiKey: edusysForm.apiKey } : {}),
+        syncMode: edusysForm.syncMode,
+        enabledScopes: edusysForm.enabledScopes,
+      }),
+    (r) => `EduSys connector saved (${val(r, 'status')} · ${val(r, 'sync_mode', 'syncMode')}).`,
+  );
+  const testEdusys = act(
+    () => educationService.testEdusysConnection(institutionId),
+    (r) => `${r.connected ? 'Connected' : 'Error'}: ${val(r, 'detail')} (${val(r, 'latencyMs')} ms).`,
+  );
+  const syncEdusys = act(
+    () =>
+      educationService.runEdusysSync(institutionId, {
+        direction: edusysDirection,
+        dryRun: edusysDryRun,
+        entityScope: 'ALL',
+      }),
+    (r) => `EduSys sync ${val(r, 'status')}: ${val(r, 'records_succeeded')}/${val(r, 'records_processed')} records processed.`,
+  );
+  const simEdusysWebhook = act(
+    () => educationService.simulateEdusysWebhook(institutionId, { eventType: 'EDUSYS_ATTENDANCE_PULSE', recordsCount: 3 }),
+    (r) => `HMAC-SHA256 webhook verified & logged (run #${val(r, 'id')}, ${val(r, 'status')}).`,
   );
 
   const handleFilePick = (file: File | null) => {
@@ -312,6 +364,107 @@ export function EducationP1ParityPanel({
                       1-Click Convert to Student
                     </button>
                   )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-xl border bg-white p-4 space-y-3 lg:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="font-bold">External EduSys API &amp; Webhook Sync POC (EDU-015)</h4>
+                <p className="text-xs text-slate-500">
+                  Bidirectional connector for syncing Students, Attendance, Fee Dues, &amp; Marks with external EduSys instances or Sandbox Dry-Run.
+                </p>
+              </div>
+              <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700">
+                Status: {val(edusysConnQ.data, 'status')} · Key: {val(edusysConnQ.data, 'api_key_masked')}
+              </span>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              <input
+                placeholder={`Tenant Code (INST-${institutionId})`}
+                value={edusysForm.tenantCode}
+                onChange={(e) => setEdusysForm((p) => ({ ...p, tenantCode: e.target.value }))}
+                className="rounded-lg border px-2.5 py-2 text-xs"
+              />
+              <input
+                placeholder="Base URL (sandbox://edusys.local)"
+                value={edusysForm.baseUrl}
+                onChange={(e) => setEdusysForm((p) => ({ ...p, baseUrl: e.target.value }))}
+                className="rounded-lg border px-2.5 py-2 text-xs"
+              />
+              <input
+                type="password"
+                placeholder="API Key (optional in Sandbox)"
+                value={edusysForm.apiKey}
+                onChange={(e) => setEdusysForm((p) => ({ ...p, apiKey: e.target.value }))}
+                className="rounded-lg border px-2.5 py-2 text-xs"
+              />
+              <select
+                value={edusysForm.syncMode}
+                onChange={(e) => setEdusysForm((p) => ({ ...p, syncMode: e.target.value as 'DRY_RUN' | 'LIVE' }))}
+                className="rounded-lg border px-2.5 py-2 text-xs"
+              >
+                <option value="DRY_RUN">DRY_RUN (Sandbox Preview)</option>
+                <option value="LIVE">LIVE (HTTP Sync)</option>
+              </select>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                disabled={saveEdusys.isPending}
+                onClick={() => saveEdusys.mutate()}
+                className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white"
+              >
+                Save Connector
+              </button>
+              <button
+                disabled={testEdusys.isPending}
+                onClick={() => testEdusys.mutate()}
+                className="rounded-lg border px-3 py-1.5 text-xs font-semibold"
+              >
+                Test Connection
+              </button>
+              <select
+                value={edusysDirection}
+                onChange={(e) => setEdusysDirection(e.target.value as 'EXPORT_TO_EDUSYS' | 'IMPORT_FROM_EDUSYS')}
+                className="rounded-lg border px-2 py-1.5 text-xs"
+              >
+                <option value="EXPORT_TO_EDUSYS">Export Mana → EduSys</option>
+                <option value="IMPORT_FROM_EDUSYS">Import EduSys → Mana</option>
+              </select>
+              <label className="flex items-center gap-1.5 text-xs">
+                <input
+                  type="checkbox"
+                  checked={edusysDryRun}
+                  onChange={(e) => setEdusysDryRun(e.target.checked)}
+                />
+                Dry Run
+              </label>
+              <button
+                disabled={syncEdusys.isPending}
+                onClick={() => syncEdusys.mutate()}
+                className="rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-semibold text-white"
+              >
+                Run Sync POC
+              </button>
+              <button
+                disabled={simEdusysWebhook.isPending}
+                onClick={() => simEdusysWebhook.mutate()}
+                className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white"
+              >
+                Simulate Signed Webhook
+              </button>
+            </div>
+            <div className="max-h-32 overflow-auto divide-y text-xs">
+              {(edusysRunsQ.data ?? []).slice(0, 6).map((run) => (
+                <div key={run.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+                  <span>
+                    <strong>{val(run, 'direction')}</strong> ({val(run, 'entity_scope')}) · {run.dry_run ? 'DRY RUN' : 'COMMITTED'}
+                  </span>
+                  <span className="text-slate-600">
+                    {val(run, 'records_succeeded')}/{val(run, 'records_processed')} · <strong>{val(run, 'status')}</strong>
+                  </span>
                 </div>
               ))}
             </div>

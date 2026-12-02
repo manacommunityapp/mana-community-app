@@ -43,6 +43,8 @@ describe('Mana Academy & Sports Trainers API contract parity', () => {
         '/academy/programs',
         '/academy/programs/search',
         '/academy/programs/{}/enroll',
+        '/academy/checkout-options',
+        '/academy/programs/{}/payment-order',
         '/academy/my-enrollments',
         '/academy/programs/{}/roster',
         '/academy/certificates',

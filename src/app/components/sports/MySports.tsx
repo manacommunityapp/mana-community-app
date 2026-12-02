@@ -57,7 +57,7 @@ import { venueService } from "../../../services/bookings/venueService";
 import { familyService, type FamilyMember } from "../../../services/common/familyService";
 import { SportsPartnerSelector, type SelectedPartnerInfo } from "./SportsPartnerSelector";
 import type { SportMeta, AuctionTeam, CommunityResponse, Venue } from "../../../types/api";
-import { academyApi } from "../../../services/academy/academyApi";
+import { sportsTrainerApi } from "../../../services/sports/sportsTrainerService";
 import type { TrainerSlot, TrainerSlotBooking, AcademyInstructor } from "../../../types/academy";
 import { SportsFinanceHub } from "./SportsFinanceHub";
 import { SportsMatchmaking } from "./SportsMatchmaking";
@@ -330,11 +330,10 @@ export function MySports() {
     }
     if (activeTab === "my-training" && !hydratedRef.current.has("my-training")) {
       hydratedRef.current.add("my-training");
-      const uid = String(user.userId);
       Promise.all([
-        academyApi.getMySlotBookings(uid),
-        academyApi.getSportsTrainers(),
-        academyApi.getTrainerSlots(),
+        sportsTrainerApi.getMyBookings(),
+        sportsTrainerApi.listApproved(),
+        sportsTrainerApi.getSlots(),
       ]).then(([bookings, trainers, slots]) => {
         setMySlotBookings(bookings);
         const tMap: Record<string, AcademyInstructor> = {};

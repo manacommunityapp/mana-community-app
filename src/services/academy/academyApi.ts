@@ -94,7 +94,34 @@ export const academyApi = {
     return unwrapArray<AcademyRosterItem>(res);
   },
 
-  // ── ENROLLMENTS ──
+  // ── ENROLLMENTS & SHARED CHECKOUT ──
+  async getCheckoutOptions(): Promise<{
+    primaryGateway: string;
+    gatewayOptions: string[];
+    cashfreeConfigured: boolean;
+    razorpayConfigured: boolean;
+    manualPaymentEnabled: boolean;
+    manualPaymentModes: string[];
+    paymentInstructions?: string;
+  }> {
+    return apiClient.get("/academy/checkout-options");
+  },
+
+  async createProgramPaymentOrder(
+    programId: string,
+    gatewayProvider?: string
+  ): Promise<{
+    programId: string;
+    amount: number;
+    provider: string;
+    gatewayOrderId: string;
+    paymentSessionId?: string | null;
+    gatewayKeyId?: string | null;
+    environment?: string;
+  }> {
+    return apiClient.post(`/academy/programs/${programId}/payment-order`, gatewayProvider ? { gatewayProvider } : {});
+  },
+
   async getMyEnrollments(): Promise<AcademyEnrollment[]> {
     const res = await apiClient.get<AcademyEnrollment[]>("/academy/my-enrollments");
     return unwrapArray<AcademyEnrollment>(res);
@@ -102,7 +129,17 @@ export const academyApi = {
 
   async enrollInProgram(
     programId: string,
-    payload: { userId?: string; userName?: string; tower?: string; flatNumber?: string; paymentRef?: string } = {}
+    payload: {
+      userId?: string;
+      userName?: string;
+      tower?: string;
+      flatNumber?: string;
+      paymentRef?: string;
+      gatewayProvider?: string;
+      gatewayOrderId?: string;
+      gatewayPaymentId?: string;
+      gatewaySignature?: string;
+    } = {}
   ): Promise<AcademyEnrollment> {
     return apiClient.post<AcademyEnrollment>(`/academy/programs/${programId}/enroll`, payload);
   },
