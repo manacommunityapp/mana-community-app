@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { educationService, type EducationRecord } from '../../../services/education/educationService';
 
@@ -18,6 +19,7 @@ const val = (r: EducationRecord | undefined, ...keys: string[]) => {
 };
 
 export function EducationEnhancementsPanel({ institutionId, mode, branches, students, courses, years, sections }: Props) {
+  const navigate = useNavigate();
   const qc = useQueryClient();
   const [msg, setMsg] = useState('');
   const bid = Number(branches[0]?.id ?? 0);
@@ -39,6 +41,8 @@ export function EducationEnhancementsPanel({ institutionId, mode, branches, stud
   const [mentorForm, setMentorForm] = useState({ alumniProfileId: '', topic: '', scheduledAt: '2026-12-10T10:00:00Z' });
   const [endowForm, setEndowForm] = useState({ title: '', description: '', goalAmount: '500000' });
   const [pledgeForm, setPledgeForm] = useState({ campaignId: '', amount: '5000', message: '' });
+  const [sportBridgeForm, setSportBridgeForm] = useState({ name: '', sportsTournamentId: '', division: 'INTER_SCHOOL', eventDateStart: new Date().toISOString().slice(0, 10) });
+  const [eventBridgeForm, setEventBridgeForm] = useState({ title: '', eventId: '', eventCategory: 'ANNUAL_DAY', startDate: new Date().toISOString().slice(0, 10), venue: '' });
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['education'] });
   const act = (fn: () => Promise<any>, ok: string) =>
@@ -57,6 +61,8 @@ export function EducationEnhancementsPanel({ institutionId, mode, branches, stud
   const dunningQ = useQuery({ queryKey: ['education', institutionId, 'dunning-rules'], queryFn: () => educationService.dunningRules(institutionId), enabled: mode === 'fees' && institutionId > 0, retry: false });
   const mentorsQ = useQuery({ queryKey: ['education', institutionId, 'mentorships'], queryFn: () => educationService.mentorships(institutionId), enabled: mode === 'ecosystem' && institutionId > 0, retry: false });
   const endowQ = useQuery({ queryKey: ['education', 'public-endowments'], queryFn: () => educationService.publicEndowments(), enabled: mode === 'ecosystem', retry: false });
+  const bridgedSportsQ = useQuery({ queryKey: ['education', institutionId, 'bridged-sports'], queryFn: () => educationService.bridgedSportsTournaments(institutionId), enabled: mode === 'ecosystem' && institutionId > 0, retry: false });
+  const bridgedEventsQ = useQuery({ queryKey: ['education', institutionId, 'bridged-events'], queryFn: () => educationService.bridgedCommunityEvents(institutionId), enabled: mode === 'ecosystem' && institutionId > 0, retry: false });
 
   const saveSafety = act(() => educationService.upsertSafetyControls(institutionId, sid, safety), 'Minor safety & OTP consent settings updated.');
   const addDelegate = act(() => educationService.addPickupDelegate(institutionId, sid, delegateForm), 'Authorized pickup delegate added.');
@@ -83,6 +89,18 @@ export function EducationEnhancementsPanel({ institutionId, mode, branches, stud
   const bookMentor = act(() => educationService.requestMentorship(institutionId, Number(mentorForm.alumniProfileId), { topic: mentorForm.topic, scheduledAt: mentorForm.scheduledAt }), 'Mentorship session requested.');
   const addEndow = act(() => educationService.createEndowment(institutionId, { title: endowForm.title, description: endowForm.description, goalAmount: Number(endowForm.goalAmount || 0) }), 'Endowment campaign created.');
   const pledge = act(() => educationService.pledgeEndowment(Number(pledgeForm.campaignId), { amount: Number(pledgeForm.amount || 0), message: pledgeForm.message }), 'Endowment pledge recorded.');
+  const bridgeSport = act(() => educationService.linkOrCreateSportsTournament(institutionId, {
+    ...(sportBridgeForm.sportsTournamentId ? { sportsTournamentId: Number(sportBridgeForm.sportsTournamentId) } : { name: sportBridgeForm.name, eventDateStart: sportBridgeForm.eventDateStart }),
+    division: sportBridgeForm.division,
+    visibility: 'NETWORK',
+  }), 'Bridged with Mana Sports tournament.');
+  const unlinkSport = useMutation({ mutationFn: (linkId: number) => educationService.unlinkSportsTournament(institutionId, linkId), onSuccess: async () => { setMsg('Unlinked Mana Sports tournament.'); await invalidate(); } });
+  const bridgeEvent = act(() => educationService.linkOrCreateCommunityEvent(institutionId, {
+    ...(eventBridgeForm.eventId ? { eventId: Number(eventBridgeForm.eventId) } : { title: eventBridgeForm.title, startDate: eventBridgeForm.startDate, venue: eventBridgeForm.venue }),
+    eventCategory: eventBridgeForm.eventCategory,
+    visibility: 'INSTITUTION',
+  }), 'Bridged with Mana Events & Ticketing.');
+  const unlinkEvent = useMutation({ mutationFn: (linkId: number) => educationService.unlinkCommunityEvent(institutionId, linkId), onSuccess: async () => { setMsg('Unlinked Mana Event.'); await invalidate(); } });
 
   return (
     <div className="mt-4 space-y-4">
@@ -199,26 +217,74 @@ export function EducationEnhancementsPanel({ institutionId, mode, branches, stud
       )}
 
       {mode === 'ecosystem' && (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <div className="rounded-xl border bg-white p-4 space-y-2">
-            <h4 className="font-bold">Alumni Mentorship Scheduling ({(mentorsQ.data ?? []).length})</h4>
-            <div className="grid gap-2 sm:grid-cols-3">
-              <input placeholder="Alumni Profile ID" value={mentorForm.alumniProfileId} onChange={(e) => setMentorForm((p) => ({ ...p, alumniProfileId: e.target.value }))} className="rounded-lg border px-2 py-1.5 text-xs" />
-              <input placeholder="Session topic" value={mentorForm.topic} onChange={(e) => setMentorForm((p) => ({ ...p, topic: e.target.value }))} className="rounded-lg border px-2 py-1.5 text-xs" />
-              <button disabled={!institutionId || !mentorForm.alumniProfileId || !mentorForm.topic} onClick={() => bookMentor.mutate()} className="rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white">Book session</button>
+        <div className="space-y-4">
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="rounded-xl border bg-white p-4 space-y-2">
+              <div className="flex items-center justify-between">
+                <h4 className="font-bold">Mana Sports Bridge ({(bridgedSportsQ.data ?? []).length} tournaments)</h4>
+                <button onClick={() => navigate('/sports')} className="text-xs font-semibold text-blue-700 underline">Open Mana Sports →</button>
+              </div>
+              <p className="text-xs text-slate-500">Create or link an inter-school / inter-college tournament directly inside Mana Sports (fixtures, live scoring, leaderboards, venues, sponsors).</p>
+              <div className="grid gap-2 sm:grid-cols-4">
+                <input placeholder="New tournament name" value={sportBridgeForm.name} onChange={(e) => setSportBridgeForm((p) => ({ ...p, name: e.target.value }))} className="rounded-lg border px-2 py-1.5 text-xs" />
+                <input placeholder="Or existing ID" value={sportBridgeForm.sportsTournamentId} onChange={(e) => setSportBridgeForm((p) => ({ ...p, sportsTournamentId: e.target.value }))} className="rounded-lg border px-2 py-1.5 text-xs" />
+                <select value={sportBridgeForm.division} onChange={(e) => setSportBridgeForm((p) => ({ ...p, division: e.target.value }))} className="rounded-lg border px-2 py-1.5 text-xs"><option value="INTER_SCHOOL">INTER_SCHOOL</option><option value="INTER_COLLEGE">INTER_COLLEGE</option><option value="SCHOOL">SCHOOL</option><option value="COLLEGE">COLLEGE</option><option value="OPEN">OPEN</option></select>
+                <button disabled={!institutionId || (!sportBridgeForm.name && !sportBridgeForm.sportsTournamentId)} onClick={() => bridgeSport.mutate()} className="rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white">Create / Link</button>
+              </div>
+              {(bridgedSportsQ.data ?? []).slice(0, 4).map((t) => (
+                <div key={t.id} className="flex items-center justify-between rounded bg-slate-50 px-3 py-1.5 text-xs">
+                  <span><strong>{val(t, 'tournament_name')}</strong> · {val(t, 'division')} · {val(t, 'sports_events_count')} events</span>
+                  <div className="flex gap-2">
+                    <button onClick={() => navigate('/sports')} className="font-semibold text-blue-700">Manage</button>
+                    <button onClick={() => unlinkSport.mutate(Number(t.id))} className="font-semibold text-rose-700">Unlink</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="rounded-xl border bg-white p-4 space-y-2">
+              <div className="flex items-center justify-between">
+                <h4 className="font-bold">Mana Events & Ticketing Bridge ({(bridgedEventsQ.data ?? []).length})</h4>
+                <button onClick={() => navigate('/events')} className="text-xs font-semibold text-blue-700 underline">Open Mana Events →</button>
+              </div>
+              <p className="text-xs text-slate-500">Launch Annual Days, Cultural Fests, or Science Expos in Mana Events with built-in ticketing, sponsors, budgets, and gallery.</p>
+              <div className="grid gap-2 sm:grid-cols-4">
+                <input placeholder="Event title" value={eventBridgeForm.title} onChange={(e) => setEventBridgeForm((p) => ({ ...p, title: e.target.value }))} className="rounded-lg border px-2 py-1.5 text-xs" />
+                <input placeholder="Or existing Event ID" value={eventBridgeForm.eventId} onChange={(e) => setEventBridgeForm((p) => ({ ...p, eventId: e.target.value }))} className="rounded-lg border px-2 py-1.5 text-xs" />
+                <select value={eventBridgeForm.eventCategory} onChange={(e) => setEventBridgeForm((p) => ({ ...p, eventCategory: e.target.value }))} className="rounded-lg border px-2 py-1.5 text-xs"><option value="ANNUAL_DAY">ANNUAL_DAY</option><option value="CULTURAL_FEST">CULTURAL_FEST</option><option value="SPORTS_DAY">SPORTS_DAY</option><option value="CONVOCATION">CONVOCATION</option><option value="SCIENCE_EXPO">SCIENCE_EXPO</option><option value="ALUMNI_MEET">ALUMNI_MEET</option></select>
+                <button disabled={!institutionId || (!eventBridgeForm.title && !eventBridgeForm.eventId)} onClick={() => bridgeEvent.mutate()} className="rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-semibold text-white">Create / Link</button>
+              </div>
+              {(bridgedEventsQ.data ?? []).slice(0, 4).map((ev) => (
+                <div key={ev.id} className="flex items-center justify-between rounded bg-slate-50 px-3 py-1.5 text-xs">
+                  <span><strong>{val(ev, 'title')}</strong> · {val(ev, 'event_category')} · {val(ev, 'registrations_count')} reg · {val(ev, 'sponsors_count')} sponsors</span>
+                  <div className="flex gap-2">
+                    <button onClick={() => navigate(`/event-register/${ev.event_id}`)} className="font-semibold text-blue-700">Tickets</button>
+                    <button onClick={() => unlinkEvent.mutate(Number(ev.id))} className="font-semibold text-rose-700">Unlink</button>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
-          <div className="rounded-xl border bg-white p-4 space-y-2">
-            <h4 className="font-bold">Alumni Endowments & Pledges ({(endowQ.data ?? []).length} active)</h4>
-            <div className="grid gap-2 sm:grid-cols-3">
-              <input placeholder="Campaign title" value={endowForm.title} onChange={(e) => setEndowForm((p) => ({ ...p, title: e.target.value }))} className="rounded-lg border px-2 py-1.5 text-xs" />
-              <input placeholder="Description" value={endowForm.description} onChange={(e) => setEndowForm((p) => ({ ...p, description: e.target.value }))} className="rounded-lg border px-2 py-1.5 text-xs" />
-              <button disabled={!institutionId || !endowForm.title || !endowForm.description} onClick={() => addEndow.mutate()} className="rounded-lg border px-3 py-1.5 text-xs font-semibold">Launch fund</button>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="rounded-xl border bg-white p-4 space-y-2">
+              <h4 className="font-bold">Alumni Mentorship Scheduling ({(mentorsQ.data ?? []).length})</h4>
+              <div className="grid gap-2 sm:grid-cols-3">
+                <input placeholder="Alumni Profile ID" value={mentorForm.alumniProfileId} onChange={(e) => setMentorForm((p) => ({ ...p, alumniProfileId: e.target.value }))} className="rounded-lg border px-2 py-1.5 text-xs" />
+                <input placeholder="Session topic" value={mentorForm.topic} onChange={(e) => setMentorForm((p) => ({ ...p, topic: e.target.value }))} className="rounded-lg border px-2 py-1.5 text-xs" />
+                <button disabled={!institutionId || !mentorForm.alumniProfileId || !mentorForm.topic} onClick={() => bookMentor.mutate()} className="rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white">Book session</button>
+              </div>
             </div>
-            <div className="grid gap-2 sm:grid-cols-3">
-              <input placeholder="Campaign ID" value={pledgeForm.campaignId} onChange={(e) => setPledgeForm((p) => ({ ...p, campaignId: e.target.value }))} className="rounded-lg border px-2 py-1.5 text-xs" />
-              <input placeholder="Pledge amount" value={pledgeForm.amount} onChange={(e) => setPledgeForm((p) => ({ ...p, amount: e.target.value }))} className="rounded-lg border px-2 py-1.5 text-xs" />
-              <button disabled={!pledgeForm.campaignId} onClick={() => pledge.mutate()} className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white">Pledge donation</button>
+            <div className="rounded-xl border bg-white p-4 space-y-2">
+              <h4 className="font-bold">Alumni Endowments & Pledges ({(endowQ.data ?? []).length} active)</h4>
+              <div className="grid gap-2 sm:grid-cols-3">
+                <input placeholder="Campaign title" value={endowForm.title} onChange={(e) => setEndowForm((p) => ({ ...p, title: e.target.value }))} className="rounded-lg border px-2 py-1.5 text-xs" />
+                <input placeholder="Description" value={endowForm.description} onChange={(e) => setEndowForm((p) => ({ ...p, description: e.target.value }))} className="rounded-lg border px-2 py-1.5 text-xs" />
+                <button disabled={!institutionId || !endowForm.title || !endowForm.description} onClick={() => addEndow.mutate()} className="rounded-lg border px-3 py-1.5 text-xs font-semibold">Launch fund</button>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-3">
+                <input placeholder="Campaign ID" value={pledgeForm.campaignId} onChange={(e) => setPledgeForm((p) => ({ ...p, campaignId: e.target.value }))} className="rounded-lg border px-2 py-1.5 text-xs" />
+                <input placeholder="Pledge amount" value={pledgeForm.amount} onChange={(e) => setPledgeForm((p) => ({ ...p, amount: e.target.value }))} className="rounded-lg border px-2 py-1.5 text-xs" />
+                <button disabled={!pledgeForm.campaignId} onClick={() => pledge.mutate()} className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white">Pledge donation</button>
+              </div>
             </div>
           </div>
         </div>
