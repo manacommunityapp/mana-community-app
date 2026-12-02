@@ -1,7 +1,25 @@
-import { apiClient } from '../common/apiClient';
+import { apiClient, getToken } from '../common/apiClient';
 
 export type EducationRecord = Record<string, any>;
 const root = '/education';
+
+async function downloadPdf(path: string, filename: string): Promise<void> {
+  const token = getToken();
+  const res = await fetch(`/api${path}`, {
+    credentials: 'include',
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  });
+  if (!res.ok) throw new Error(`PDF download failed (${res.status})`);
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
 
 export const educationService = {
   // Institution & Academic Administration
@@ -268,4 +286,41 @@ export const educationService = {
   tutors: (subject?: string) => apiClient.get<EducationRecord[]>(`${root}/tutors`, subject ? { params: { subject } } : undefined),
   reviewMarketplaceListing: (listingId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/marketplace/listings/${listingId}/reviews`, payload),
   marketplaceListingReviews: (listingId: number) => apiClient.get<EducationRecord[]>(`${root}/marketplace/listings/${listingId}/reviews`),
+
+  // V626 Future Enhancements: PDF Exports, Offline Attendance Batch Sync, Minor Safety, Substitutions, AI/Template Drafting, Recurring Billing, Dunning, Mentorships & Endowments
+  downloadReportCardPdf: (id: number, studentId: number, reportId: number) => downloadPdf(`${root}/institutions/${id}/students/${studentId}/report-cards/${reportId}/pdf`, `report-card-${reportId}.pdf`),
+  downloadCertificatePdf: (id: number, studentId: number, certificateId: number) => downloadPdf(`${root}/institutions/${id}/students/${studentId}/certificates/${certificateId}/pdf`, `certificate-${certificateId}.pdf`),
+  downloadHallTicketPdf: (id: number, hallTicketId: number) => downloadPdf(`${root}/institutions/${id}/hall-tickets/${hallTicketId}/pdf`, `hall-ticket-${hallTicketId}.pdf`),
+  downloadInvoicePdf: (id: number, feeInvoiceId: number) => downloadPdf(`${root}/institutions/${id}/finance/invoices/${feeInvoiceId}/pdf`, `fee-receipt-${feeInvoiceId}.pdf`),
+
+  syncAttendanceBatch: (id: number, records: EducationRecord[]) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/attendance/sync-batch`, { records }),
+  upsertSafetyControls: (id: number, studentId: number, payload: EducationRecord) => apiClient.put<EducationRecord>(`${root}/institutions/${id}/students/${studentId}/safety-controls`, payload),
+  safetyControls: (id: number, studentId: number) => apiClient.get<EducationRecord>(`${root}/institutions/${id}/students/${studentId}/safety-controls`),
+  addPickupDelegate: (id: number, studentId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/students/${studentId}/pickup-delegates`, payload),
+  pickupDelegates: (id: number, studentId: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/students/${studentId}/pickup-delegates`),
+  revokePickupDelegate: (id: number, studentId: number, delegateId: number) => apiClient.delete<EducationRecord>(`${root}/institutions/${id}/students/${studentId}/pickup-delegates/${delegateId}`),
+
+  substitutionCandidates: (id: number, params: { dayOfWeek: number; startsAt: string; endsAt: string; substitutionDate: string; excludeTeacherUserId?: number }) =>
+    apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/substitutions/candidates`, { params }),
+  assignSubstitution: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/substitutions`, payload),
+  substitutions: (id: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/substitutions`),
+
+  draftMcqs: (id: number, courseId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/courses/${courseId}/draft-mcqs`, payload),
+  draftLessonPlan: (id: number, courseId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/courses/${courseId}/draft-lesson-plan`, payload),
+
+  createRecurringPlan: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/finance/recurring-plans`, payload),
+  recurringPlans: (id: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/finance/recurring-plans`),
+  generateRecurringBilling: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/finance/recurring-billing/generate`, payload),
+  createDunningRule: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/finance/dunning-rules`, payload),
+  dunningRules: (id: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/finance/dunning-rules`),
+  runDunning: (id: number) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/finance/dunning/run`, {}),
+
+  requestMentorship: (id: number, alumniProfileId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/alumni/${alumniProfileId}/mentorships`, payload),
+  mentorships: (id: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/mentorships`),
+  updateMentorshipStatus: (id: number, mentorshipId: number, payload: EducationRecord) => apiClient.patch<EducationRecord>(`${root}/institutions/${id}/mentorships/${mentorshipId}/status`, payload),
+  createEndowment: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/endowments`, payload),
+  endowments: (id: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/endowments`),
+  publicEndowments: () => apiClient.get<EducationRecord[]>(`${root}/endowments`),
+  pledgeEndowment: (campaignId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/endowments/${campaignId}/pledge`, payload),
+  endowmentPledges: (id: number, campaignId: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/endowments/${campaignId}/pledges`),
 };
