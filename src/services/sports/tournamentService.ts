@@ -211,6 +211,7 @@ export interface BowlingEntryData {
 
 export interface MatchDetailData {
   matchId: number;
+  sportName?: string;
   roundName: string;
   matchNumber: number;
   scheduledAt: string;
@@ -749,6 +750,12 @@ export const tournamentService = {
   async updateKnockoutMatchParticipants(matchId: number, data: { teamAId: number; teamBId: number; scheduledAt: string }): Promise<any> {
     invalidateMatchesCache();
     return apiClient.put<any>(`/tournament/match/${matchId}/participants`, data);
+  },
+
+  /** PUT /api/tournament/match/{matchId}/admin-fix - Admin: set winner, reset result, or re-link the next round. */
+  async adminFixKnockoutMatch(matchId: number, data: { winnerTeamId?: number | null; resetResult?: boolean; nextMatchId?: number | null; nextSlot?: "A" | "B" | null }): Promise<any> {
+    invalidateMatchesCache();
+    return apiClient.put<any>(`/tournament/match/${matchId}/admin-fix`, data);
   },
 
   /** POST /api/tournament/{configId}/matches/batch-reschedule - Batch reschedule / time-shift remaining uncompleted matches */

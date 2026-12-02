@@ -196,20 +196,25 @@ export const turnstileService = {
         "/v1/access/turnstiles/sync-offline-punches",
         { punches }
       );
-      synced = result.syncedCount ?? punches.length;
+      synced = result.syncedCount ?? 0;
+      failed = result.failedCount ?? Math.max(0, punches.length - synced);
     } catch {
-      // If batch endpoint is not yet deployed, fallback to individual verify / simulated mark
+      // The batch endpoint may be unavailable; replay each item and trust only a grant.
       for (const p of punches) {
         try {
-          await this.verifyFace({
+          const result = await this.verifyFace({
             turnstileIdentifier: p.turnstileIdentifier,
             faceEmbeddingHash: p.faceEmbeddingHash,
             confidenceScore: p.confidenceScore,
             snapshotUrl: p.snapshotUrl,
           });
-          p.synced = true;
-          p.syncedAt = new Date().toISOString();
-          synced++;
+          if (result.decision === "GRANTED_OPEN" && result.relayUnlock) {
+            p.synced = true;
+            p.syncedAt = new Date().toISOString();
+            synced++;
+          } else {
+            failed++;
+          }
         } catch {
           failed++;
         }

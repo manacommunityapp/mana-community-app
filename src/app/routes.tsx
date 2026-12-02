@@ -699,6 +699,7 @@ import { DigitalVault } from "./components/governance/DigitalVault";
 import { CommitteeAndElections } from "./components/governance/CommitteeAndElections";
 import { NocRequests } from "./components/governance/NocRequests";
 import { BylawsRulesPanel } from "./components/governance/BylawsRulesPanel";
+import { PartnerEcosystemDashboard } from "./components/admin/PartnerEcosystemDashboard";
 
 // Permission constants
 import {
@@ -1960,6 +1961,7 @@ export const router = createBrowserRouter([
       { path: "ops/assets", element: <AssetMaintenance /> },
       { path: "ops/watchlist", element: <WatchlistManager /> },
       { path: "ops/reports", element: <RwaReports /> },
+      { path: "ops/integrations", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN_HUB"><PartnerEcosystemDashboard /></PermissionGuard> },
       // ── Mana Governance (Community Decisions, Meetings & Voting) ────────
       {
         path: "governance",

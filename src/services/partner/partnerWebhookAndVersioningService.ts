@@ -8,9 +8,50 @@ export interface PartnerWebhookKey {
   keyId: string;
   secretHex: string;
   status: PartnerKeyStatus;
+  scopes?: string;
+  dailyQuota?: number;
+  rateLimitPerSec?: number;
+  environment?: "LIVE" | "SANDBOX";
+  allowedCommunityIds?: string | null;
   graceUntil?: string | null;
   revokedReason?: string | null;
   createdAt: string;
+}
+
+export interface PartnerQuotaStatus {
+  partnerId: string;
+  keyId?: string | null;
+  environment: string;
+  dailyUsed: number;
+  dailyLimit: number;
+  dailyRemaining: number;
+  rejectedToday: number;
+  scopes: string;
+}
+
+export interface IntegrationHealthReport {
+  overallStatus: "UP" | "DEGRADED";
+  checkedAt: string;
+  gateways: Record<string, boolean>;
+  circuitBreakers: Record<string, string>;
+  partnerKeys: Record<string, number>;
+  webhooksInbox: Record<string, number>;
+  hardwareDeprecation: Record<string, number>;
+  telephony?: Record<string, number>;
+}
+
+export interface GatewayWebhookInboxItem {
+  id: number;
+  gateway: string;
+  accountId: string;
+  eventId: string;
+  eventType: string;
+  payload: string;
+  status: string;
+  errorMessage?: string | null;
+  retryCount: number;
+  receivedAt: string;
+  processedAt?: string | null;
 }
 
 export interface DeprecatedApiTelemetry {
@@ -125,5 +166,55 @@ export const partnerWebhookAndVersioningService = {
   /** Enables or disables HTTP 410 Gone sunset enforcement for /api/v1/hardware/sync. */
   setV1SunsetEnabled(enabled: boolean): Promise<{ v1SunsetEnabled: boolean }> {
     return apiClient.put<{ v1SunsetEnabled: boolean }>("/v1/partners/deprecation/v1-sunset", { enabled });
+  },
+
+  /** Lists partner keys (optionally filtered by partnerId). */
+  listPartnerKeys(partnerId?: string): Promise<PartnerWebhookKey[]> {
+    const qs = partnerId ? `?partnerId=${encodeURIComponent(partnerId)}` : "";
+    return apiClient.get<PartnerWebhookKey[]>(`/v1/partners/keys${qs}`);
+  },
+
+  /** Issues or rotates a scoped partner key with quota and environment isolation. */
+  issueScopedPartnerKey(payload: {
+    partnerId: string;
+    graceHours?: number;
+    scopes?: string;
+    dailyQuota?: number;
+    rateLimitPerSec?: number;
+    environment?: "LIVE" | "SANDBOX";
+    allowedCommunityIds?: string;
+  }): Promise<PartnerWebhookKey> {
+    return apiClient.post<PartnerWebhookKey>("/v1/partners/keys/rotate", payload);
+  },
+
+  /** Fetches today's quota usage metrics for a partner. */
+  getPartnerQuota(partnerId: string): Promise<PartnerQuotaStatus> {
+    return apiClient.get<PartnerQuotaStatus>(`/v1/partners/keys/${encodeURIComponent(partnerId)}/quota`);
+  },
+
+  /** Generates signed sandbox headers & dry-run verification without mutating live records. */
+  simulateSandboxWebhook(payload: {
+    partnerId?: string;
+    keyId?: string;
+    method?: string;
+    path?: string;
+    payload?: string;
+  }): Promise<Record<string, any>> {
+    return apiClient.post<Record<string, any>>("/v1/partners/sandbox/simulate", payload);
+  },
+
+  /** Fetches aggregated health metrics across payment gateways, breakers, webhooks, and Exotel. */
+  getIntegrationHealth(): Promise<IntegrationHealthReport> {
+    return apiClient.get<IntegrationHealthReport>("/v1/integrations/health");
+  },
+
+  /** Lists inbound payment gateway webhooks in RECEIVED, FAILED, DEAD, or PROCESSED state. */
+  getWebhookInbox(status = "FAILED"): Promise<GatewayWebhookInboxItem[]> {
+    return apiClient.get<GatewayWebhookInboxItem[]>(`/v1/integrations/webhooks/inbox?status=${encodeURIComponent(status)}`);
+  },
+
+  /** Manually replays a single failed or dead-letter webhook row. */
+  replayWebhook(inboxId: number): Promise<{ id: number; replayed: boolean }> {
+    return apiClient.post<{ id: number; replayed: boolean }>(`/v1/integrations/webhooks/inbox/${inboxId}/replay`, {});
   },
 };
