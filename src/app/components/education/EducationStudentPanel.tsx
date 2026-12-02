@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { educationService, type EducationRecord } from '../../../services/education/educationService';
+import { EducationS3UploadField } from './EducationS3UploadField';
 
 interface Props {
   institutionId: number;
+  communityId?: number;
   students: EducationRecord[];
   branches: EducationRecord[];
   sections: EducationRecord[];
@@ -16,7 +18,7 @@ const val = (r: EducationRecord | undefined, ...keys: string[]) => {
   return '—';
 };
 
-export function EducationStudentPanel({ institutionId, students, branches, sections, years, courses }: Props) {
+export function EducationStudentPanel({ institutionId, communityId = 0, students, branches, sections, years, courses }: Props) {
   const qc = useQueryClient();
   const [selectedStudentId, setSelectedStudentId] = useState<number>(0);
   const [statusMsg, setStatusMsg] = useState<string>('');
@@ -167,6 +169,12 @@ export function EducationStudentPanel({ institutionId, students, branches, secti
 
         <div className="rounded-xl border bg-white p-4 space-y-3">
           <h4 className="font-bold">Student Documents</h4>
+          <EducationS3UploadField
+            communityId={communityId}
+            moduleId={`student-${sid}`}
+            label="Upload document to S3"
+            onUploaded={(mediaId, fileName) => setDocForm((p) => ({ ...p, mediaId, displayName: p.displayName || fileName }))}
+          />
           <div className="max-h-32 overflow-y-auto space-y-1 text-xs">
             {(docsQ.data ?? []).map((d) => <div key={d.id} className="flex justify-between rounded bg-slate-50 px-3 py-2"><span>#{d.id} {val(d, 'display_name')} ({val(d, 'document_type')})</span><span className="font-semibold">{val(d, 'status')}</span></div>)}
           </div>

@@ -25,7 +25,8 @@ export function EducationFinancePanel({ institutionId, years, students }: Props)
   const [reviewAwardId, setReviewAwardId] = useState('');
   const [invoiceStudentId, setInvoiceStudentId] = useState('');
   const [invoiceStructId, setInvoiceStructId] = useState('');
-  const [paymentForm, setPaymentForm] = useState({ feeInvoiceId: '', amount: '', method: 'UPI', reference: '' });
+  const [paymentForm, setPaymentForm] = useState({ feeInvoiceId: '', amount: '', method: 'UPI', reference: '', gatewayProvider: 'CASHFREE' });
+  const [lastGatewayOrder, setLastGatewayOrder] = useState<EducationRecord | null>(null);
   const [verifyPaymentId, setVerifyPaymentId] = useState('');
   const [gatewayPayId, setGatewayPayId] = useState('');
   const [gatewaySig, setGatewaySig] = useState('');
@@ -48,6 +49,7 @@ export function EducationFinancePanel({ institutionId, years, students }: Props)
   const netProgsQ = useQuery({ queryKey: ['education', 'scholarship-programs'], queryFn: educationService.networkScholarshipPrograms, enabled: institutionId > 0, retry: false });
   const progAppsQ = useQuery({ queryKey: ['education', institutionId, 'schol-apps', applyProgId], queryFn: () => educationService.scholarshipApplications(institutionId, Number(applyProgId)), enabled: !!applyProgId && institutionId > 0, retry: false });
   const invPayQ = useQuery({ queryKey: ['education', institutionId, 'inv-pays', paymentForm.feeInvoiceId], queryFn: () => educationService.invoicePayments(institutionId, Number(paymentForm.feeInvoiceId)), enabled: !!paymentForm.feeInvoiceId && institutionId > 0, retry: false });
+  const checkoutOptsQ = useQuery({ queryKey: ['education', institutionId, 'checkout-options'], queryFn: () => educationService.checkoutOptions(institutionId), enabled: institutionId > 0, retry: false });
 
   const createStruct = useMutation({
     mutationFn: () => educationService.createFeeStructure(institutionId, { academicYearId: Number(structureYearId || years[0]?.id), name: structureName }),
@@ -62,7 +64,24 @@ export function EducationFinancePanel({ institutionId, years, students }: Props)
   }), 'Scholarship/concession requested.');
   const approveAward = act(() => educationService.reviewFeeAward(institutionId, Number(reviewAwardId), { status: 'APPROVED' }), 'Award approved.');
   const issueInv = act(() => educationService.issueInvoice(institutionId, Number(invoiceStudentId || students[0]?.id), { structureId: Number(invoiceStructId || structureId) }), 'Fee invoice issued.');
-  const recPayment = act(() => educationService.recordFeePayment(institutionId, Number(paymentForm.feeInvoiceId), { amount: Number(paymentForm.amount), method: paymentForm.method, reference: paymentForm.reference }), 'Fee payment recorded.');
+  const recPayment = useMutation({
+    mutationFn: () => educationService.recordFeePayment(institutionId, Number(paymentForm.feeInvoiceId), {
+      amount: Number(paymentForm.amount),
+      method: paymentForm.method,
+      ...(paymentForm.method === 'GATEWAY'
+        ? { gatewayProvider: paymentForm.gatewayProvider || String(checkoutOptsQ.data?.primaryGateway ?? 'CASHFREE') }
+        : { reference: paymentForm.reference }),
+    }),
+    onSuccess: async (res) => {
+      if (paymentForm.method === 'GATEWAY') setLastGatewayOrder(res);
+      setVerifyPaymentId(String(res.id ?? ''));
+      setMsg(paymentForm.method === 'GATEWAY'
+        ? `Gateway order created via ${val(res, 'gatewayProvider', 'gateway_provider')} (Payment #${res.id}).`
+        : 'Fee payment recorded.');
+      await invalidate();
+    },
+    onError: (e: Error) => setMsg(e.message),
+  });
   const verifyPay = act(() => educationService.verifyFeePayment(institutionId, Number(verifyPaymentId), {
     decision: 'VERIFY',
     ...(gatewayPayId ? { gatewayPaymentId: gatewayPayId, gatewaySignature: gatewaySig } : {}),
@@ -131,18 +150,37 @@ export function EducationFinancePanel({ institutionId, years, students }: Props)
         </div>
 
         <div className="rounded-xl border bg-white p-4 space-y-3">
-          <h4 className="font-bold">Payments & Refunds</h4>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="font-bold">Payments &amp; Refunds</h4>
+            <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-800">
+              Primary PG: {val(checkoutOptsQ.data, 'primaryGateway')} ({((checkoutOptsQ.data?.gatewayOptions as string[]) ?? ['CASHFREE']).join(', ')})
+            </span>
+          </div>
           <div className="grid gap-2 sm:grid-cols-4">
             <input placeholder="Fee Inv ID" value={paymentForm.feeInvoiceId} onChange={(e) => setPaymentForm((p) => ({ ...p, feeInvoiceId: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm" />
             <input placeholder="Amount" value={paymentForm.amount} onChange={(e) => setPaymentForm((p) => ({ ...p, amount: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm" />
-            <select value={paymentForm.method} onChange={(e) => setPaymentForm((p) => ({ ...p, method: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm"><option value="UPI">UPI</option><option value="CASH">CASH</option><option value="BANK_TRANSFER">BANK_TRANSFER</option><option value="CHEQUE">CHEQUE</option><option value="GATEWAY">GATEWAY</option></select>
-            <input placeholder="Ref" value={paymentForm.reference} onChange={(e) => setPaymentForm((p) => ({ ...p, reference: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm" />
-            <button disabled={!paymentForm.feeInvoiceId || !paymentForm.amount} onClick={() => recPayment.mutate()} className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white sm:col-span-2">Record payment</button>
+            <select value={paymentForm.method} onChange={(e) => setPaymentForm((p) => ({ ...p, method: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm"><option value="UPI">UPI</option><option value="CASH">CASH</option><option value="BANK_TRANSFER">BANK_TRANSFER</option><option value="CHEQUE">CHEQUE</option><option value="GATEWAY">GATEWAY (Online)</option></select>
+            {paymentForm.method === 'GATEWAY' ? (
+              <select value={paymentForm.gatewayProvider} onChange={(e) => setPaymentForm((p) => ({ ...p, gatewayProvider: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm">
+                <option value="CASHFREE">CASHFREE (Primary)</option>
+                <option value="RAZORPAY">RAZORPAY</option>
+              </select>
+            ) : (
+              <input placeholder="Ref" value={paymentForm.reference} onChange={(e) => setPaymentForm((p) => ({ ...p, reference: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm" />
+            )}
+            <button disabled={!paymentForm.feeInvoiceId || !paymentForm.amount} onClick={() => recPayment.mutate()} className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white sm:col-span-2">{paymentForm.method === 'GATEWAY' ? `Initiate ${paymentForm.gatewayProvider}` : 'Record payment'}</button>
             <input placeholder="Payment ID" value={verifyPaymentId} onChange={(e) => setVerifyPaymentId(e.target.value)} className="rounded-lg border px-3 py-2 text-sm" />
             <button disabled={!verifyPaymentId} onClick={() => verifyPay.mutate()} className="rounded-lg border px-3 py-2 text-sm font-semibold">Verify</button>
-            <input placeholder="Gateway Pay ID (if GATEWAY)" value={gatewayPayId} onChange={(e) => setGatewayPayId(e.target.value)} className="rounded-lg border px-3 py-2 text-xs sm:col-span-2" />
-            <input placeholder="Gateway Signature" value={gatewaySig} onChange={(e) => setGatewaySig(e.target.value)} className="rounded-lg border px-3 py-2 text-xs sm:col-span-2" />
+            <input placeholder="Gateway Pay ID (Razorpay / optional CF)" value={gatewayPayId} onChange={(e) => setGatewayPayId(e.target.value)} className="rounded-lg border px-3 py-2 text-xs sm:col-span-2" />
+            <input placeholder="Gateway Signature (Razorpay only)" value={gatewaySig} onChange={(e) => setGatewaySig(e.target.value)} className="rounded-lg border px-3 py-2 text-xs sm:col-span-2" />
           </div>
+          {lastGatewayOrder && (
+            <div className="rounded-lg bg-indigo-50 p-2 text-xs text-indigo-900">
+              Order <strong>{val(lastGatewayOrder, 'reference')}</strong> ({val(lastGatewayOrder, 'gatewayProvider', 'gateway_provider')})
+              {lastGatewayOrder.paymentSessionId ? ` · Session: ${String(lastGatewayOrder.paymentSessionId)}` : ''}
+              {lastGatewayOrder.gatewayKeyId ? ` · Key: ${String(lastGatewayOrder.gatewayKeyId)}` : ''}
+            </div>
+          )}
           {(invPayQ.data?.length ?? 0) > 0 && (
             <div className="text-xs text-slate-600">
               Invoice payments: {(invPayQ.data ?? []).map((p) => `#${p.id} ${val(p, 'method')} ₹${val(p, 'amount')} (${val(p, 'status')})`).join(' · ')}

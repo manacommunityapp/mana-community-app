@@ -1,0 +1,448 @@
+import { useState } from 'react';
+import Papa from 'papaparse';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { educationService, type EducationRecord } from '../../../services/education/educationService';
+
+interface Props {
+  institutionId: number;
+  institutionCode?: string;
+  mode: 'students' | 'academics' | 'campus';
+  branches?: EducationRecord[];
+  students?: EducationRecord[];
+  courses?: EducationRecord[];
+  years?: EducationRecord[];
+  sections?: EducationRecord[];
+}
+
+const val = (r: EducationRecord | undefined, ...keys: string[]) => {
+  for (const k of keys) if (r?.[k] !== undefined && r?.[k] !== null && r?.[k] !== '') return String(r[k]);
+  return '—';
+};
+
+/**
+ * P1 High-Value EduSys Parity Panel (V630):
+ * - students: Bulk Academic-Year Promotion, Client-side CSV (papaparse) & Server Excel (.xlsx) Bulk Import, Public Admission Link + 1-click Enquiry -> Student conversion
+ * - academics: OBE CO-PO Attainment Calculator, Exam Invigilator Allocation, Question-Paper & Consolidated-Marks PDFs
+ * - campus: QR Bus Boarding / Drop-off Logger, Student Bus QR Payload, Boarding History Feed
+ */
+export function EducationP1ParityPanel({
+  institutionId,
+  institutionCode = '',
+  mode,
+  branches = [],
+  students = [],
+  courses = [],
+  years = [],
+  sections = [],
+}: Props) {
+  const qc = useQueryClient();
+  const [msg, setMsg] = useState('');
+
+  // Students: Promotions + CSV/Excel Import + 1-click Enquiry Conversion
+  const [promoForm, setPromoForm] = useState({
+    fromAcademicYearId: '',
+    fromSectionId: '',
+    toAcademicYearId: '',
+    toSectionId: '',
+    mode: 'PROMOTE' as 'PROMOTE' | 'GRADUATE',
+    reason: 'Annual promotion',
+  });
+  const [importBranchId, setImportBranchId] = useState('');
+  const [csvPreviewRows, setCsvPreviewRows] = useState<EducationRecord[]>([]);
+  const [convertSectionId, setConvertSectionId] = useState('');
+  const [convertYearId, setConvertYearId] = useState('');
+
+  // Academics: OBE Attainment + Invigilators + PDFs
+  const [obeCourseId, setObeCourseId] = useState('');
+  const [obeTarget, setObeTarget] = useState('60');
+  const [invigExamId, setInvigExamId] = useState('');
+  const [invigForm, setInvigForm] = useState({ teacherUserId: '', room: '', dutyRole: 'INVIGILATOR' });
+  const [marksSectionId, setMarksSectionId] = useState('');
+  const [marksYearId, setMarksYearId] = useState('');
+
+  // Campus: QR Bus Boarding
+  const [qrStudentId, setQrStudentId] = useState('');
+  const [boardForm, setBoardForm] = useState({ vehicleId: '', qrPayload: '', studentId: '', eventType: 'BOARDED', stopName: '' });
+
+  const invalidate = () => qc.invalidateQueries({ queryKey: ['education'] });
+  const act = <T = void,>(fn: (arg: T) => Promise<any>, ok: (res: any) => string) =>
+    useMutation({
+      mutationFn: fn,
+      onSuccess: async (res) => {
+        setMsg(ok(res));
+        await invalidate();
+      },
+      onError: (e: Error) => setMsg(e.message),
+    });
+
+  const promosQ = useQuery({
+    queryKey: ['education', institutionId, 'promotions'],
+    queryFn: () => educationService.promotions(institutionId),
+    enabled: institutionId > 0 && mode === 'students',
+    retry: false,
+  });
+  const enquiriesQ = useQuery({
+    queryKey: ['education', institutionId, 'enquiries'],
+    queryFn: () => educationService.enquiries(institutionId),
+    enabled: institutionId > 0 && mode === 'students',
+    retry: false,
+  });
+
+  const activeObeCourse = Number(obeCourseId || courses[0]?.id || 0);
+  const obeQ = useQuery({
+    queryKey: ['education', institutionId, 'obe-attainment', activeObeCourse, obeTarget],
+    queryFn: () => educationService.courseObeAttainment(institutionId, activeObeCourse, { targetPercent: Number(obeTarget || 60) }),
+    enabled: institutionId > 0 && mode === 'academics' && activeObeCourse > 0,
+    retry: false,
+  });
+  const invigQ = useQuery({
+    queryKey: ['education', institutionId, 'invigilators', invigExamId],
+    queryFn: () => educationService.invigilators(institutionId, Number(invigExamId)),
+    enabled: institutionId > 0 && mode === 'academics' && !!invigExamId,
+    retry: false,
+  });
+
+  const activeQrStu = Number(qrStudentId || students[0]?.id || 0);
+  const qrQ = useQuery({
+    queryKey: ['education', institutionId, 'transport-qr', activeQrStu],
+    queryFn: () => educationService.studentTransportQr(institutionId, activeQrStu),
+    enabled: institutionId > 0 && mode === 'campus' && activeQrStu > 0,
+    retry: false,
+  });
+  const boardingQ = useQuery({
+    queryKey: ['education', institutionId, 'boarding-logs'],
+    queryFn: () => educationService.boardingLogs(institutionId),
+    enabled: institutionId > 0 && mode === 'campus',
+    retry: false,
+  });
+
+  const runPromotion = act(
+    () =>
+      educationService.promoteStudents(institutionId, {
+        fromAcademicYearId: Number(promoForm.fromAcademicYearId),
+        fromSectionId: Number(promoForm.fromSectionId),
+        ...(promoForm.mode === 'PROMOTE'
+          ? { toAcademicYearId: Number(promoForm.toAcademicYearId), toSectionId: Number(promoForm.toSectionId) }
+          : {}),
+        mode: promoForm.mode,
+        reason: promoForm.reason,
+      }),
+    (r) => `Promotion complete: ${r.promotedCount ?? 0} promoted, ${r.graduatedCount ?? 0} graduated, ${r.skippedCount ?? 0} skipped.`,
+  );
+
+  const importCsvPreview = act(
+    () => educationService.bulkImportStudents(institutionId, csvPreviewRows),
+    (r) => {
+      setCsvPreviewRows([]);
+      return `Imported ${r.imported ?? 0} students from CSV.`;
+    },
+  );
+
+  const importExcelFile = act(
+    (file: File) => educationService.bulkImportStudentsFile(institutionId, Number(importBranchId || branches[0]?.id), file),
+    (r) => `Imported ${r.imported ?? 0} students from Excel/CSV file.`,
+  );
+
+  const convertEnquiry = act(
+    (enquiryId: number) =>
+      educationService.convertEnquiryToStudent(institutionId, enquiryId, {
+        ...(convertSectionId ? { sectionId: Number(convertSectionId) } : {}),
+        ...(convertYearId ? { academicYearId: Number(convertYearId) } : {}),
+      }),
+    (r) => `Enquiry converted to student ${val(r.student, 'student_code', 'given_name')}.`,
+  );
+
+  const addInvigilator = act(
+    () =>
+      educationService.assignInvigilator(institutionId, Number(invigExamId), {
+        teacherUserId: Number(invigForm.teacherUserId),
+        room: invigForm.room,
+        dutyRole: invigForm.dutyRole,
+      }),
+    () => 'Invigilator assigned.',
+  );
+  const delInvigilator = act(
+    (invId: number) => educationService.removeInvigilator(institutionId, Number(invigExamId), invId),
+    () => 'Invigilator removed.',
+  );
+
+  const logBoarding = act(
+    () =>
+      educationService.recordBoardingEvent(institutionId, Number(boardForm.vehicleId), {
+        ...(boardForm.qrPayload ? { qrPayload: boardForm.qrPayload } : { studentId: Number(boardForm.studentId || students[0]?.id) }),
+        eventType: boardForm.eventType,
+        stopName: boardForm.stopName || undefined,
+      }),
+    (r) => `Bus ${val(r, 'event_type')} logged via ${val(r, 'scan_method')} (parents notified).`,
+  );
+
+  const handleFilePick = (file: File | null) => {
+    if (!file) return;
+    const branchId = Number(importBranchId || branches[0]?.id || 0);
+    if (!branchId) {
+      setMsg('Select a target branch first.');
+      return;
+    }
+    if (file.name.toLowerCase().endsWith('.csv')) {
+      Papa.parse<Record<string, string>>(file, {
+        header: true,
+        skipEmptyLines: true,
+        complete: (parsed) => {
+          const mapped = parsed.data
+            .map((row) => ({
+              branchId,
+              admissionNumber: row.admissionNumber || row.admission_number || row.admNo || '',
+              givenName: row.givenName || row.given_name || row.firstName || row.name || '',
+              familyName: row.familyName || row.family_name || row.lastName || '',
+              email: row.email || '',
+              phone: row.phone || row.mobile || '',
+            }))
+            .filter((r) => r.admissionNumber && r.givenName);
+          setCsvPreviewRows(mapped);
+          setMsg(`Parsed ${mapped.length} CSV rows via PapaParse. Click Confirm CSV Import to save.`);
+        },
+        error: (err) => setMsg(`CSV parse error: ${err.message}`),
+      });
+    } else {
+      importExcelFile.mutate(file);
+    }
+  };
+
+  const publicUrl = institutionCode ? `${window.location.origin}/education/apply/${institutionCode}` : '';
+
+  return (
+    <div className="mt-6 space-y-4">
+      {msg && <div className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm text-indigo-900">{msg}</div>}
+
+      {mode === 'students' && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="rounded-xl border bg-white p-4 space-y-3">
+            <h4 className="font-bold">Bulk Academic-Year Student Promotion</h4>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <select value={promoForm.fromAcademicYearId} onChange={(e) => setPromoForm((p) => ({ ...p, fromAcademicYearId: e.target.value }))} className="rounded-lg border px-2 py-2 text-xs">
+                <option value="">From academic year</option>
+                {years.map((y) => <option key={y.id} value={y.id}>{val(y, 'name')}</option>)}
+              </select>
+              <select value={promoForm.fromSectionId} onChange={(e) => setPromoForm((p) => ({ ...p, fromSectionId: e.target.value }))} className="rounded-lg border px-2 py-2 text-xs">
+                <option value="">From section</option>
+                {sections.map((s) => <option key={s.id} value={s.id}>{val(s, 'name')} (#{s.id})</option>)}
+              </select>
+              <select value={promoForm.mode} onChange={(e) => setPromoForm((p) => ({ ...p, mode: e.target.value as 'PROMOTE' | 'GRADUATE' }))} className="rounded-lg border px-2 py-2 text-xs">
+                <option value="PROMOTE">PROMOTE to next section/year</option>
+                <option value="GRADUATE">GRADUATE section</option>
+              </select>
+              <input placeholder="Reason" value={promoForm.reason} onChange={(e) => setPromoForm((p) => ({ ...p, reason: e.target.value }))} className="rounded-lg border px-2 py-2 text-xs" />
+              {promoForm.mode === 'PROMOTE' && (
+                <>
+                  <select value={promoForm.toAcademicYearId} onChange={(e) => setPromoForm((p) => ({ ...p, toAcademicYearId: e.target.value }))} className="rounded-lg border px-2 py-2 text-xs">
+                    <option value="">To academic year</option>
+                    {years.map((y) => <option key={y.id} value={y.id}>{val(y, 'name')}</option>)}
+                  </select>
+                  <select value={promoForm.toSectionId} onChange={(e) => setPromoForm((p) => ({ ...p, toSectionId: e.target.value }))} className="rounded-lg border px-2 py-2 text-xs">
+                    <option value="">To section</option>
+                    {sections.map((s) => <option key={s.id} value={s.id}>{val(s, 'name')} (#{s.id})</option>)}
+                  </select>
+                </>
+              )}
+            </div>
+            <button
+              disabled={!promoForm.fromAcademicYearId || !promoForm.fromSectionId || (promoForm.mode === 'PROMOTE' && (!promoForm.toAcademicYearId || !promoForm.toSectionId)) || runPromotion.isPending}
+              onClick={() => runPromotion.mutate()}
+              className="rounded-lg bg-indigo-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
+            >
+              Run Bulk {promoForm.mode === 'PROMOTE' ? 'Promotion' : 'Graduation'}
+            </button>
+            <div className="text-xs text-slate-500">Recent promotion records: {(promosQ.data ?? []).length}</div>
+          </div>
+
+          <div className="rounded-xl border bg-white p-4 space-y-3">
+            <h4 className="font-bold">Excel (.xlsx) &amp; CSV Bulk Student Import</h4>
+            <p className="text-xs text-slate-500">Columns: <code>admissionNumber, givenName, familyName, email, phone</code>. CSV parses client-side via PapaParse; .xlsx uploads directly to Apache POI.</p>
+            <div className="flex flex-wrap gap-2 items-center">
+              <select value={importBranchId} onChange={(e) => setImportBranchId(e.target.value)} className="rounded-lg border px-2 py-2 text-xs">
+                <option value="">Branch ({val(branches[0], 'name')})</option>
+                {branches.map((b) => <option key={b.id} value={b.id}>{val(b, 'name')}</option>)}
+              </select>
+              <input
+                type="file"
+                accept=".csv,.xlsx,.xls"
+                onChange={(e) => handleFilePick(e.target.files?.[0] ?? null)}
+                className="text-xs"
+              />
+            </div>
+            {csvPreviewRows.length > 0 && (
+              <div className="rounded-lg bg-slate-50 p-2 text-xs space-y-1">
+                <div>Ready to import <strong>{csvPreviewRows.length}</strong> parsed CSV rows.</div>
+                <button disabled={importCsvPreview.isPending} onClick={() => importCsvPreview.mutate()} className="rounded-lg bg-emerald-700 px-3 py-1.5 font-semibold text-white">
+                  Confirm CSV Import
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-xl border bg-white p-4 space-y-3 lg:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="font-bold">Public Admission Portal &amp; 1-Click Enquiry → Student Conversion</h4>
+              {publicUrl && (
+                <a href={publicUrl} target="_blank" rel="noreferrer" className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800">
+                  Open Public Form ({publicUrl})
+                </a>
+              )}
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <select value={convertYearId} onChange={(e) => setConvertYearId(e.target.value)} className="rounded-lg border px-2 py-2 text-xs">
+                <option value="">Auto-admit academic year (optional)</option>
+                {years.map((y) => <option key={y.id} value={y.id}>{val(y, 'name')}</option>)}
+              </select>
+              <select value={convertSectionId} onChange={(e) => setConvertSectionId(e.target.value)} className="rounded-lg border px-2 py-2 text-xs">
+                <option value="">Auto-admit section (optional)</option>
+                {sections.map((s) => <option key={s.id} value={s.id}>{val(s, 'name')} (#{s.id})</option>)}
+              </select>
+            </div>
+            <div className="max-h-48 overflow-auto divide-y text-xs">
+              {(enquiriesQ.data ?? []).map((enq) => (
+                <div key={enq.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <div>
+                    <strong>{val(enq, 'applicant_name')}</strong> · {val(enq, 'enquiry_code')} · {val(enq, 'target_class_name')} · <span className="text-slate-500">{val(enq, 'status')}</span>
+                  </div>
+                  {enq.converted_student_id ? (
+                    <span className="rounded bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-800">Student #{String(enq.converted_student_id)}</span>
+                  ) : (
+                    <button onClick={() => convertEnquiry.mutate(Number(enq.id))} disabled={convertEnquiry.isPending} className="rounded-lg bg-blue-700 px-2.5 py-1 font-semibold text-white">
+                      1-Click Convert to Student
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {mode === 'academics' && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="rounded-xl border bg-white p-4 space-y-3">
+            <h4 className="font-bold">OBE CO-PO Attainment Calculator (NBA / NAAC)</h4>
+            <div className="flex flex-wrap gap-2">
+              <select value={obeCourseId} onChange={(e) => setObeCourseId(e.target.value)} className="flex-1 rounded-lg border px-2 py-2 text-xs">
+                {courses.map((c) => <option key={c.id} value={c.id}>{val(c, 'code')} · {val(c, 'name')}</option>)}
+              </select>
+              <input value={obeTarget} onChange={(e) => setObeTarget(e.target.value)} placeholder="Target %" className="w-24 rounded-lg border px-2 py-2 text-xs" />
+            </div>
+            {obeQ.data && (
+              <div className="space-y-2 text-xs">
+                <div className="rounded-lg bg-slate-50 p-3 flex flex-wrap gap-4">
+                  <span>Evaluated: <strong>{val(obeQ.data, 'evaluatedMarks')}</strong></span>
+                  <span>Direct Attainment: <strong>{val(obeQ.data, 'directAttainmentPercent')}%</strong></span>
+                  <span>Level: <strong className="text-indigo-700">L{val(obeQ.data, 'directAttainmentLevel')}</strong></span>
+                  <span>Avg Score: <strong>{val(obeQ.data, 'averageScorePercent')}%</strong></span>
+                </div>
+                <div className="space-y-1">
+                  {((obeQ.data.poAttainments as EducationRecord[]) ?? []).map((po) => (
+                    <div key={String(po.poCode)} className="flex items-center justify-between rounded border px-2.5 py-1.5">
+                      <span><strong>{String(po.poCode)}</strong> ({String(po.mappedCoCount)} COs)</span>
+                      <span className="font-semibold text-emerald-700">Level {String(po.attainedLevel)} ({String(po.attainedPercent)}%)</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-xl border bg-white p-4 space-y-3">
+            <h4 className="font-bold">Invigilator Allocation &amp; Exam PDFs</h4>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <input placeholder="Exam ID" value={invigExamId} onChange={(e) => setInvigExamId(e.target.value)} className="rounded-lg border px-2 py-2 text-xs" />
+              <input placeholder="Teacher User ID" value={invigForm.teacherUserId} onChange={(e) => setInvigForm((p) => ({ ...p, teacherUserId: e.target.value }))} className="rounded-lg border px-2 py-2 text-xs" />
+              <input placeholder="Room / Hall" value={invigForm.room} onChange={(e) => setInvigForm((p) => ({ ...p, room: e.target.value }))} className="rounded-lg border px-2 py-2 text-xs" />
+              <select value={invigForm.dutyRole} onChange={(e) => setInvigForm((p) => ({ ...p, dutyRole: e.target.value }))} className="rounded-lg border px-2 py-2 text-xs">
+                <option value="INVIGILATOR">INVIGILATOR</option>
+                <option value="CHIEF">CHIEF</option>
+                <option value="RELIEVER">RELIEVER</option>
+              </select>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button disabled={!invigExamId || !invigForm.teacherUserId} onClick={() => addInvigilator.mutate()} className="rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white">
+                Assign Invigilator
+              </button>
+              <button disabled={!invigExamId} onClick={() => educationService.downloadQuestionPaperPdf(institutionId, Number(invigExamId)).catch((e) => setMsg(e.message))} className="rounded-lg border px-3 py-1.5 text-xs font-semibold">
+                Download Question Paper PDF
+              </button>
+            </div>
+            <div className="space-y-1 text-xs">
+              {(invigQ.data ?? []).map((iv) => (
+                <div key={iv.id} className="flex items-center justify-between rounded bg-slate-50 px-2.5 py-1">
+                  <span>{val(iv, 'teacher_name', 'teacher_email')} · {val(iv, 'duty_role')} · Room {val(iv, 'room')}</span>
+                  <button onClick={() => delInvigilator.mutate(Number(iv.id))} className="text-rose-600 font-semibold">Remove</button>
+                </div>
+              ))}
+            </div>
+            <div className="border-t pt-2 flex flex-wrap gap-2 items-center">
+              <select value={marksSectionId} onChange={(e) => setMarksSectionId(e.target.value)} className="rounded-lg border px-2 py-1.5 text-xs">
+                <option value="">Section for marks sheet</option>
+                {sections.map((s) => <option key={s.id} value={s.id}>{val(s, 'name')} (#{s.id})</option>)}
+              </select>
+              <select value={marksYearId} onChange={(e) => setMarksYearId(e.target.value)} className="rounded-lg border px-2 py-1.5 text-xs">
+                <option value="">Year (optional)</option>
+                {years.map((y) => <option key={y.id} value={y.id}>{val(y, 'name')}</option>)}
+              </select>
+              <button
+                disabled={!marksSectionId}
+                onClick={() => educationService.downloadConsolidatedMarksPdf(institutionId, Number(marksSectionId), marksYearId ? Number(marksYearId) : undefined).catch((e) => setMsg(e.message))}
+                className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+              >
+                Consolidated Marks PDF
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {mode === 'campus' && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="rounded-xl border bg-white p-4 space-y-3">
+            <h4 className="font-bold">QR Bus Boarding &amp; Drop-off Logger</h4>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <input placeholder="Vehicle ID" value={boardForm.vehicleId} onChange={(e) => setBoardForm((p) => ({ ...p, vehicleId: e.target.value }))} className="rounded-lg border px-2 py-2 text-xs" />
+              <select value={boardForm.eventType} onChange={(e) => setBoardForm((p) => ({ ...p, eventType: e.target.value }))} className="rounded-lg border px-2 py-2 text-xs">
+                <option value="BOARDED">BOARDED</option>
+                <option value="DROPPED">DROPPED</option>
+              </select>
+              <input placeholder="Scanned QR payload (MANA-BUS:...)" value={boardForm.qrPayload} onChange={(e) => setBoardForm((p) => ({ ...p, qrPayload: e.target.value }))} className="rounded-lg border px-2 py-2 text-xs sm:col-span-2 font-mono" />
+              <select value={boardForm.studentId} onChange={(e) => setBoardForm((p) => ({ ...p, studentId: e.target.value }))} className="rounded-lg border px-2 py-2 text-xs">
+                <option value="">Or select student (manual)</option>
+                {students.map((s) => <option key={s.id} value={s.id}>{val(s, 'given_name')} ({val(s, 'admission_number')})</option>)}
+              </select>
+              <input placeholder="Stop name" value={boardForm.stopName} onChange={(e) => setBoardForm((p) => ({ ...p, stopName: e.target.value }))} className="rounded-lg border px-2 py-2 text-xs" />
+            </div>
+            <button disabled={!boardForm.vehicleId || logBoarding.isPending} onClick={() => logBoarding.mutate()} className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-semibold text-white">
+              Log {boardForm.eventType} &amp; Notify Parents
+            </button>
+          </div>
+
+          <div className="rounded-xl border bg-white p-4 space-y-3">
+            <h4 className="font-bold">Student Bus QR Token &amp; Boarding Feed ({(boardingQ.data ?? []).length})</h4>
+            <div className="flex gap-2 items-center">
+              <select value={qrStudentId} onChange={(e) => setQrStudentId(e.target.value)} className="rounded-lg border px-2 py-1.5 text-xs">
+                {students.map((s) => <option key={s.id} value={s.id}>{val(s, 'given_name')} {val(s, 'family_name')}</option>)}
+              </select>
+              {qrQ.data?.qrPayload && (
+                <button onClick={() => setBoardForm((p) => ({ ...p, qrPayload: String(qrQ.data?.qrPayload ?? '') }))} className="rounded border px-2 py-1 text-xs font-mono text-indigo-700">
+                  Use QR: {String(qrQ.data.qrPayload)}
+                </button>
+              )}
+            </div>
+            <div className="max-h-40 overflow-auto divide-y text-xs">
+              {(boardingQ.data ?? []).slice(0, 15).map((l) => (
+                <div key={l.id} className="py-1.5 flex justify-between">
+                  <span><strong>{val(l, 'given_name')} {val(l, 'family_name')}</strong> · {val(l, 'event_type')} ({val(l, 'scan_method')})</span>
+                  <span className="text-slate-500">{val(l, 'registration_number')} · {val(l, 'stop_name')}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

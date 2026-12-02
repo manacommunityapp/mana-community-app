@@ -324,11 +324,38 @@ export const educationService = {
   pledgeEndowment: (campaignId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/endowments/${campaignId}/pledge`, payload),
   endowmentPledges: (id: number, campaignId: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/endowments/${campaignId}/pledges`),
 
-  // V627 Bridge to existing Mana Sports & Mana Events platforms
+  // V628 Bridge to existing Mana Sports & Mana Events platforms
   linkOrCreateSportsTournament: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/sports/tournaments`, payload),
   bridgedSportsTournaments: (id: number, division?: string) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/sports/tournaments`, division ? { params: { division } } : undefined),
   unlinkSportsTournament: (id: number, linkId: number) => apiClient.delete<EducationRecord>(`${root}/institutions/${id}/sports/tournaments/${linkId}`),
   linkOrCreateCommunityEvent: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/events`, payload),
   bridgedCommunityEvents: (id: number, category?: string) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/events`, category ? { params: { category } } : undefined),
   unlinkCommunityEvent: (id: number, linkId: number) => apiClient.delete<EducationRecord>(`${root}/institutions/${id}/events/${linkId}`),
+
+  // V630 P1 High-Value EduSys Parity: Promotions, Excel/CSV Import, Public Admissions, QR Bus Boarding, OBE Attainment, Invigilators, Question Paper & Marks PDFs, Payment Checkout Options
+  promoteStudents: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/promotions`, payload),
+  promotions: (id: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/promotions`),
+  bulkImportStudentsFile: (id: number, branchId: number, file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return apiClient.postForm<EducationRecord>(`${root}/institutions/${id}/students/bulk-import-file?branchId=${branchId}`, formData);
+  },
+  publicInstitution: (code: string) => apiClient.get<EducationRecord>(`${root}/public/institutions/${encodeURIComponent(code)}`),
+  submitPublicEnquiry: (code: string, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/public/institutions/${encodeURIComponent(code)}/enquiries`, payload),
+  convertEnquiryToStudent: (id: number, enquiryId: number, payload?: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/enquiries/${enquiryId}/convert`, payload ?? {}),
+
+  studentTransportQr: (id: number, studentId: number) => apiClient.get<EducationRecord>(`${root}/institutions/${id}/campus/students/${studentId}/transport-qr`),
+  recordBoardingEvent: (id: number, vehicleId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/campus/transport/vehicles/${vehicleId}/boarding`, payload),
+  boardingLogs: (id: number, params?: { vehicleId?: number; studentId?: number }) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/campus/transport/boarding-logs`, params ? { params } : undefined),
+
+  courseObeAttainment: (id: number, courseId: number, params?: { academicYearId?: number; targetPercent?: number }) =>
+    apiClient.get<EducationRecord>(`${root}/institutions/${id}/courses/${courseId}/obe-attainment`, params ? { params } : undefined),
+  assignInvigilator: (id: number, examId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/examinations/${examId}/invigilators`, payload),
+  invigilators: (id: number, examId: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/examinations/${examId}/invigilators`),
+  removeInvigilator: (id: number, examId: number, invigilatorId: number) => apiClient.delete<EducationRecord>(`${root}/institutions/${id}/examinations/${examId}/invigilators/${invigilatorId}`),
+  downloadQuestionPaperPdf: (id: number, examId: number, limit = 20) => downloadPdf(`${root}/institutions/${id}/examinations/${examId}/question-paper/pdf?limit=${limit}`, `question-paper-${examId}.pdf`),
+  downloadConsolidatedMarksPdf: (id: number, sectionId: number, academicYearId?: number) =>
+    downloadPdf(`${root}/institutions/${id}/sections/${sectionId}/consolidated-marks/pdf${academicYearId ? `?academicYearId=${academicYearId}` : ''}`, `consolidated-marks-section-${sectionId}.pdf`),
+
+  checkoutOptions: (id: number) => apiClient.get<EducationRecord>(`${root}/institutions/${id}/finance/checkout-options`),
 };

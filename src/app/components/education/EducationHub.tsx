@@ -9,6 +9,8 @@ import { EducationCampusPanel } from './EducationCampusPanel';
 import { EducationCommunityPanel } from './EducationCommunityPanel';
 import { EducationExtendedPanel } from './EducationExtendedPanel';
 import { EducationEnhancementsPanel } from './EducationEnhancementsPanel';
+import { EducationP1ParityPanel } from './EducationP1ParityPanel';
+import { EducationS3UploadField } from './EducationS3UploadField';
 
 type Tab = 'overview' | 'students' | 'attendance' | 'academics' | 'fees' | 'campus' | 'family' | 'groups' | 'career' | 'ecosystem';
 const tabs: { id: Tab; label: string; icon: typeof School }[] = [
@@ -303,6 +305,13 @@ export function EducationHub() {
               </div>
               <div className="rounded-2xl border bg-white p-5 space-y-3">
                 <h3 className="font-bold">Institution Verification ({(verifications.data ?? []).length})</h3>
+                <EducationS3UploadField
+                  communityId={Number(institution?.community_id ?? 0)}
+                  moduleId={String(id)}
+                  label="Upload evidence to S3"
+                  multiple
+                  onUploaded={(mediaId) => setVerificationMediaIds((prev) => (prev ? `${prev}, ${mediaId}` : mediaId))}
+                />
                 <div className="flex gap-2">
                   <input placeholder="Evidence media UUIDs (comma-separated)" value={verificationMediaIds} onChange={(e) => setVerificationMediaIds(e.target.value)} className="flex-1 rounded-lg border px-3 py-2 text-sm" />
                   <button disabled={!verificationMediaIds.trim() || submitVerification.isPending} onClick={() => submitVerification.mutate()} className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white">Submit</button>
@@ -378,9 +387,10 @@ export function EducationHub() {
               </div>
             )}
           </section>
-          {id > 0 && <EducationStudentPanel institutionId={id} students={students.data ?? []} branches={branches.data ?? []} sections={sections.data ?? []} years={years.data ?? []} courses={courses.data ?? []} />}
+          {id > 0 && <EducationStudentPanel institutionId={id} communityId={Number(institution?.community_id ?? 0)} students={students.data ?? []} branches={branches.data ?? []} sections={sections.data ?? []} years={years.data ?? []} courses={courses.data ?? []} />}
           {id > 0 && <EducationExtendedPanel institutionId={id} mode="students" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />}
           {id > 0 && <EducationEnhancementsPanel institutionId={id} mode="students" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />}
+          {id > 0 && <EducationP1ParityPanel institutionId={id} institutionCode={text(institution, 'code')} mode="students" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />}
         </>
       )}
 
@@ -475,6 +485,7 @@ export function EducationHub() {
           {id > 0 && <EducationAcademicsPanel institutionId={id} branches={branches.data ?? []} sections={sections.data ?? []} years={years.data ?? []} courses={courses.data ?? []} students={students.data ?? []} curricula={curricula.data ?? []} />}
           {id > 0 && <EducationExtendedPanel institutionId={id} mode="academics" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />}
           {id > 0 && <EducationEnhancementsPanel institutionId={id} mode="academics" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />}
+          {id > 0 && <EducationP1ParityPanel institutionId={id} mode="academics" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />}
         </>
       )}
 
@@ -505,6 +516,7 @@ export function EducationHub() {
         <>
           <EducationCampusPanel institutionId={id} branches={branches.data ?? []} students={students.data ?? []} />
           <EducationExtendedPanel institutionId={id} mode="campus" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />
+          <EducationP1ParityPanel institutionId={id} mode="campus" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />
         </>
       )}
 

@@ -12,7 +12,8 @@ export type MediaModule =
   | "COMPLAINT"
   | "ANNOUNCEMENT"
   | "DOCUMENT"
-  | "INTERIORS";
+  | "INTERIORS"
+  | "EDUCATION";
 
 export type MediaType = "IMAGE" | "VIDEO" | "DOCUMENT" | "AUDIO" | "CERTIFICATE" | "QR_CODE";
 
