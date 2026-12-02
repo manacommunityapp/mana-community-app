@@ -13,6 +13,7 @@ import {
   Layers,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useAuth } from "../../../contexts/AuthContext";
 import type {
   AcademyCategory,
   LearningType,
@@ -36,6 +37,7 @@ export function CreateProgramModal({
   onClose,
   onSuccess,
 }: CreateProgramModalProps) {
+  const { user, isAnyAdmin } = useAuth();
   const [title, setTitle] = useState("");
   const [categoryId, setCategoryId] = useState(categories[0]?.id || "cat-tech");
   const [learningType, setLearningType] = useState<LearningType>("WORKSHOP");
@@ -98,39 +100,45 @@ export function CreateProgramModal({
     setSubmitting(true);
     try {
       const cat = categories.find((c) => c.id === categoryId);
-      const created = await academyApi.createProgram({
-        title: title.trim(),
-        categoryId,
-        categoryName: cat?.name || "General",
-        instructorId: "instr-sandeep",
-        instructorName: "Sandeep Patil",
-        learningType,
-        level,
-        mode,
-        summary,
-        description,
-        location: mode === "ONLINE" ? undefined : location,
-        onlineMeetingUrl: mode !== "IN_PERSON" ? onlineMeetingUrl : undefined,
-        startDate,
-        startTime,
-        durationMinutes,
-        capacity,
-        pricingType,
-        price: pricingType === "FREE" ? 0 : price,
-        prerequisites,
-        targetAudience,
-        tags,
-        certificateEnabled,
-        sessions: sessions.map((s, idx) => ({
-          sessionOrder: idx + 1,
-          title: s.title,
-          sessionDate: s.sessionDate,
-          startTime: s.startTime,
-          description: s.description,
-        })),
-      });
+      const created = await academyApi.createProgram(
+        {
+          title: title.trim(),
+          categoryId,
+          categoryName: cat?.name || "General",
+          instructorName: user?.fullName || user?.email || "Resident Instructor",
+          learningType,
+          level,
+          mode,
+          summary,
+          description,
+          location: mode === "ONLINE" ? undefined : location,
+          onlineMeetingUrl: mode !== "IN_PERSON" ? onlineMeetingUrl : undefined,
+          startDate,
+          startTime,
+          durationMinutes,
+          capacity,
+          pricingType,
+          price: pricingType === "FREE" ? 0 : price,
+          prerequisites,
+          targetAudience,
+          tags,
+          certificateEnabled,
+          sessions: sessions.map((s, idx) => ({
+            sessionOrder: idx + 1,
+            title: s.title,
+            sessionDate: s.sessionDate,
+            startTime: s.startTime,
+            description: s.description,
+          })),
+        },
+        isAnyAdmin
+      );
 
-      toast.success("🎉 Learning program published to Mana Academy!");
+      toast.success(
+        created.status === "PENDING_APPROVAL"
+          ? "Workshop submitted for admin approval!"
+          : "Learning program published to Mana Academy!"
+      );
       onSuccess?.(created);
       onClose();
     } catch (err: any) {

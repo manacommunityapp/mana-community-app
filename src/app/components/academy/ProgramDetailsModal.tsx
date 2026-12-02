@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   X,
   Calendar,
@@ -19,7 +19,8 @@ import {
   Share2,
 } from "lucide-react";
 import { toast } from "sonner";
-import type { AcademyProgram } from "../../../types/academy";
+import { useAuth } from "../../../contexts/AuthContext";
+import type { AcademyProgram, AcademyReview } from "../../../types/academy";
 import { academyApi } from "../../../services/academy/academyApi";
 
 interface ProgramDetailsModalProps {
@@ -33,8 +34,21 @@ export function ProgramDetailsModal({
   onClose,
   onEnrollSuccess,
 }: ProgramDetailsModalProps) {
+  const { user } = useAuth();
   const [enrolling, setEnrolling] = useState(false);
   const [activeTab, setActiveTab] = useState<"SYLLABUS" | "ABOUT" | "REVIEWS">("SYLLABUS");
+  const [reviews, setReviews] = useState<AcademyReview[]>([]);
+  const [reviewsLoading, setReviewsLoading] = useState(false);
+
+  useEffect(() => {
+    if (!program?.id) return;
+    setReviewsLoading(true);
+    academyApi
+      .getProgramReviews(program.id)
+      .then(setReviews)
+      .catch(() => setReviews([]))
+      .finally(() => setReviewsLoading(false));
+  }, [program?.id]);
 
   if (!program) return null;
 
@@ -42,12 +56,12 @@ export function ProgramDetailsModal({
     setEnrolling(true);
     try {
       await academyApi.enrollInProgram(program.id, {
-        userId: "user-current",
-        userName: "Sandesh Patil",
-        tower: "Tower A",
-        flatNumber: "A-204",
+        userId: user?.userId ? String(user.userId) : undefined,
+        userName: user?.fullName || user?.email || "Resident",
+        tower: user?.tower ?? undefined,
+        flatNumber: user?.flatNumber ?? undefined,
       });
-      toast.success(`🎉 You're enrolled in ${program.title}! Seat reserved.`);
+      toast.success(`You're enrolled in ${program.title}! Seat reserved.`);
       onEnrollSuccess?.();
       onClose();
     } catch (err: any) {
@@ -213,7 +227,7 @@ export function ProgramDetailsModal({
                         Verified Resident
                       </span>
                     </div>
-                    <p className="text-xs text-slate-500">Instructor • Tower A Resident</p>
+                    <p className="text-xs text-slate-500">Community Academy Instructor</p>
                   </div>
                   <div className="text-right">
                     <div className="flex items-center gap-1 text-xs font-black text-amber-500">
@@ -245,27 +259,33 @@ export function ProgramDetailsModal({
                 </div>
               </div>
 
-              {/* Sample Reviews */}
-              <div className="space-y-2.5">
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 text-xs space-y-1">
-                  <div className="flex items-center justify-between font-bold">
-                    <span>Rahul Sharma (Tower B)</span>
-                    <span className="text-amber-500">★★★★★ 5.0</span>
-                  </div>
-                  <p className="text-slate-600 dark:text-slate-400">
-                    "Exceptional workshop! The hands-on coding demos and live architecture explanations made complex concepts very easy to digest."
-                  </p>
+              {/* Live Reviews */}
+              {reviewsLoading ? (
+                <div className="flex items-center justify-center py-6 text-slate-400 text-xs">
+                  <Loader2 className="w-4 h-4 animate-spin mr-2" /> Loading reviews...
                 </div>
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 text-xs space-y-1">
-                  <div className="flex items-center justify-between font-bold">
-                    <span>Ananya Deshmukh (Tower C)</span>
-                    <span className="text-amber-500">★★★★★ 5.0</span>
-                  </div>
-                  <p className="text-slate-600 dark:text-slate-400">
-                    "Super engaging and interactive. Loved learning directly from neighbors!"
-                  </p>
+              ) : reviews.length === 0 ? (
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-dashed border-slate-200 dark:border-slate-700 text-center text-xs text-slate-500">
+                  No participant reviews submitted yet. Be the first after enrolling!
                 </div>
-              </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {reviews.map((rev) => (
+                    <div
+                      key={rev.id}
+                      className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800 text-xs space-y-1"
+                    >
+                      <div className="flex items-center justify-between font-bold">
+                        <span>{rev.userName}</span>
+                        <span className="text-amber-500">★ {rev.overallRating.toFixed(1)}</span>
+                      </div>
+                      {rev.reviewComment && (
+                        <p className="text-slate-600 dark:text-slate-400">{rev.reviewComment}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>
