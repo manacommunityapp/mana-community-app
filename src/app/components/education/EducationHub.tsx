@@ -48,6 +48,7 @@ export function EducationHub() {
   const [activateYearId, setActivateYearId] = useState('');
   const [setupValues, setSetupValues] = useState<Record<string, string>>({});
   const [teacherUserId, setTeacherUserId] = useState('');
+  const [memberRole, setMemberRole] = useState('TEACHER');
   const [scheduleValues, setScheduleValues] = useState<Record<string, string>>({});
   const [calForm, setCalForm] = useState({ branchId: '', eventType: 'EVENT', title: '', startsAt: '', endsAt: '' });
   const [subBillingCycle, setSubBillingCycle] = useState<'MONTHLY' | 'ANNUAL'>('MONTHLY');
@@ -110,8 +111,8 @@ export function EducationHub() {
     onError: (e: Error) => setStatusNotice(e.message),
   });
   const addTeacher = useMutation({
-    mutationFn: () => educationService.addMember(id, { userId: Number(teacherUserId), role: 'TEACHER' }),
-    onSuccess: async () => { setTeacherUserId(''); setStatusNotice('Teacher added.'); await invalidate(); },
+    mutationFn: () => educationService.addMember(id, { userId: Number(teacherUserId), role: memberRole }),
+    onSuccess: async () => { setTeacherUserId(''); setStatusNotice(`Member (${memberRole}) added.`); await invalidate(); },
     onError: (e: Error) => setStatusNotice(e.message),
   });
   const saveTimetable = useMutation({
@@ -229,7 +230,7 @@ export function EducationHub() {
           ) : (
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <select value={school.institutionType} onChange={(e) => setSchool((p) => ({ ...p, institutionType: e.target.value }))} className="rounded-xl border px-3 py-2.5 text-sm">
-                <option value="SCHOOL">SCHOOL</option><option value="COLLEGE">COLLEGE</option><option value="PRESCHOOL">PRESCHOOL</option><option value="COACHING">COACHING</option><option value="OTHER">OTHER</option>
+                <option value="SCHOOL">SCHOOL</option><option value="COLLEGE">COLLEGE</option><option value="UNIVERSITY">UNIVERSITY</option><option value="PRESCHOOL">PRESCHOOL</option><option value="COACHING">COACHING</option><option value="OTHER">OTHER</option>
               </select>
               {(['name', 'code', 'contactName', 'contactEmail', 'contactPhone', 'primaryBranchName'] as const).map((k) => (
                 <input key={k} value={school[k]} onChange={(e) => setSchool((p) => ({ ...p, [k]: e.target.value }))} placeholder={{ name: 'Institution name', code: 'Institution code', contactName: 'Contact person', contactEmail: 'Contact email', contactPhone: 'Phone', primaryBranchName: 'Primary branch name' }[k]} className="rounded-xl border px-3 py-2.5 text-sm outline-none focus:border-blue-500" />
@@ -238,7 +239,7 @@ export function EducationHub() {
                 <button disabled={onboard.isPending || !school.name || !school.code || !school.contactName || !school.contactEmail} onClick={() => onboard.mutate()} className="rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{onboard.isPending ? 'Creating…' : 'Create institution'}</button>
                 <button onClick={() => setShowSchoolForm(false)} className="rounded-xl border px-4 py-2.5 text-sm">Cancel</button>
               </div>
-              <p className="text-xs text-slate-500 sm:col-span-2">Institution onboarding is currently enabled for SCHOOL and COLLEGE community accounts.</p>
+              <p className="text-xs text-slate-500 sm:col-span-2">Institution onboarding is enabled for SCHOOL, COLLEGE, UNIVERSITY, COACHING, and PRESCHOOL community accounts.</p>
             </div>
           )}
         </section>
@@ -423,11 +424,21 @@ export function EducationHub() {
               </div>
               <SetupComposer branches={branches.data ?? []} years={years.data ?? []} classes={classes.data ?? []} courses={courses.data ?? []} values={setupValues} setValues={setSetupValues} busy={saveSetup.isPending} onSave={(resource, payload) => saveSetup.mutate({ resource, payload })} />
               <div className="mt-4 border-t pt-4">
-                <h3 className="font-bold">Teacher membership</h3>
-                <p className="mb-2 text-xs text-slate-500">Enter a user ID from this Mana community.</p>
-                <div className="flex gap-2">
-                  <input value={teacherUserId} onChange={(e) => setTeacherUserId(e.target.value)} inputMode="numeric" placeholder="Teacher user ID" className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm" />
-                  <button disabled={!teacherUserId || addTeacher.isPending} onClick={() => addTeacher.mutate()} className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">Add teacher</button>
+                <h3 className="font-bold">Institution staff &amp; teacher membership</h3>
+                <p className="mb-2 text-xs text-slate-500">Enter a user ID from this Mana community and assign an operational role.</p>
+                <div className="flex flex-wrap gap-2">
+                  <input value={teacherUserId} onChange={(e) => setTeacherUserId(e.target.value)} inputMode="numeric" placeholder="User ID" className="min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm" />
+                  <select value={memberRole} onChange={(e) => setMemberRole(e.target.value)} className="rounded-lg border px-3 py-2 text-sm">
+                    <option value="TEACHER">TEACHER</option>
+                    <option value="PRINCIPAL">PRINCIPAL</option>
+                    <option value="ADMIN">ADMIN</option>
+                    <option value="FINANCE_OFFICER">FINANCE_OFFICER</option>
+                    <option value="TRANSPORT_MANAGER">TRANSPORT_MANAGER</option>
+                    <option value="LIBRARIAN">LIBRARIAN</option>
+                    <option value="WARDEN">WARDEN</option>
+                    <option value="STAFF">STAFF</option>
+                  </select>
+                  <button disabled={!teacherUserId || addTeacher.isPending} onClick={() => addTeacher.mutate()} className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">Add member</button>
                 </div>
               </div>
               <div className="mt-4 border-t pt-4">
