@@ -12,20 +12,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  quality-gate:
+    name: Quality Gate (Tests & Build)
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Source
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
 
       - name: Install Dependencies
         run: npm install --legacy-peer-deps
+
+      - name: Run Unit & Contract Tests
+        run: npx vitest run
 
       - name: Build React App
         run: npm run build
@@ -37,6 +42,25 @@ jobs:
           echo "Current Commit:"
           git rev-parse HEAD
           git log -1 --oneline
+
+      - name: Upload Verified Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist-dev
+          path: dist
+          retention-days: 1
+
+  deploy:
+    name: Deploy to Develop Nginx
+    needs: quality-gate
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download Verified Build Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist-dev
+          path: dist
 
       # Same Lightsail host as production, but a separate staging dir so the
       # two pipelines never overwrite each other's uploads.

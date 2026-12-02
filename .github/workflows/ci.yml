@@ -33,7 +33,7 @@ jobs:
       - name: Install Dependencies
         run: npm install --legacy-peer-deps
 
-      - name: Run Unit Tests
+      - name: Run Unit & Contract Tests
         run: npx vitest run
 
       - name: Run Production Build
