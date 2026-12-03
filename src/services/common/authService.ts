@@ -68,19 +68,24 @@ export const authService = {
     }
 
     if (data.password) {
+      let encrypted: string | null = null;
       try {
         const pubKey = await this.getPublicKey();
-        const encrypted = await encryptPasswordPayload(data.password, pubKey);
-        // Dispatch with encryptedPassword ONLY so plaintext password is never visible in network payload
-        return await apiClient.post<AuthResponse>("/auth/login", {
-          identifier: data.identifier,
-          encryptedPassword: encrypted,
-        });
+        encrypted = await encryptPasswordPayload(data.password, pubKey);
       } catch (err: any) {
         this.clearCachedPublicKey();
         console.warn("Client-side encryption fell back to standard transport:", err?.message);
-        return apiClient.post<AuthResponse>("/auth/login", data);
       }
+
+      if (encrypted) {
+        // Dispatch with encryptedPassword ONLY; never catch HTTP errors from /auth/login
+        // here or a failed/rate-limited login will double-submit plaintext credentials.
+        return apiClient.post<AuthResponse>("/auth/login", {
+          identifier: data.identifier,
+          encryptedPassword: encrypted,
+        });
+      }
+      return apiClient.post<AuthResponse>("/auth/login", data);
     }
 
     return apiClient.post<AuthResponse>("/auth/login", data);
