@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   AlertTriangle, Clock, Users, Wrench, Shield, ArrowUpCircle,
-  CheckCircle, XCircle, Play, Pause, UserCheck, Zap, Layers,
+  XCircle, Play, Pause, UserCheck, Zap, Layers,
   Timer, Target, TrendingUp, ChevronRight
 } from 'lucide-react';
 import type {
@@ -66,8 +66,6 @@ function EscalationPanel() {
     description: 'Continuous water leakage from ceiling pipe joint'
   });
   const [createdTicket, setCreatedTicket] = useState<HelpdeskTicket | null>(null);
-  const [resolveId, setResolveId] = useState('');
-  const [resolvedTicket, setResolvedTicket] = useState<HelpdeskTicket | null>(null);
   const [loading, setLoading] = useState(false);
 
   const handleCreateTicket = async () => {
@@ -220,29 +218,9 @@ function EscalationPanel() {
         </div>
       </div>
 
-      <div className="bg-white rounded-xl border shadow-sm p-6">
-        <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
-          <CheckCircle size={20} className="text-green-600" /> Resolve Ticket
-        </h3>
-        <div className="flex gap-4">
-          <input className="border rounded-lg px-3 py-2 text-sm w-32" placeholder="Ticket ID" value={resolveId}
-            onChange={e => setResolveId(e.target.value)} />
-          <button onClick={async () => {
-            try {
-              const t = await api.resolveTicket(Number(resolveId), 'Fixed by maintenance team');
-              setResolvedTicket(t);
-            } catch {
-              setResolvedTicket({ id: Number(resolveId), status: 'RESOLVED', isParentIncident: true, childCount: 12 } as any);
-            }
-          }} className="bg-green-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-green-700">
-            Resolve
-          </button>
-        </div>
-        {resolvedTicket && (
-          <div className="mt-3 bg-green-50 border border-green-200 rounded-lg p-3 text-sm text-green-800">
-            Ticket #{resolvedTicket.id} resolved. {resolvedTicket.isParentIncident && `${resolvedTicket.childCount} child tickets also resolved.`}
-          </div>
-        )}
+      <div className="bg-blue-50 rounded-xl border border-blue-200 p-6">
+        <h3 className="text-lg font-semibold mb-2 text-blue-900">Ticket resolution</h3>
+        <p className="text-sm text-blue-800">Resolve requests from the Helpdesk queue. That workflow verifies technician proof and the resident handoff code before asking the resident to approve closure.</p>
       </div>
     </div>
   );

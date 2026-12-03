@@ -111,9 +111,6 @@ export const getTickets = (communityId: number) =>
 export const getTicket = (id: number) =>
   axios.get<HelpdeskTicket>(`${API_BASE}/tickets/${id}`).then(r => r.data);
 
-export const resolveTicket = (id: number, resolutionNotes: string) =>
-  axios.post<HelpdeskTicket>(`${API_BASE}/tickets/${id}/resolve`, { resolutionNotes }).then(r => r.data);
-
 export const getChildTickets = (parentId: number) =>
   axios.get<HelpdeskTicket[]>(`${API_BASE}/tickets/${parentId}/children`).then(r => r.data);
 
