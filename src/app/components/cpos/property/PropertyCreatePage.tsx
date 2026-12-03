@@ -7,7 +7,7 @@ const PropertyCreatePage: React.FC = () => {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     alert('Property Digital Twin created successfully!');
-    navigate('/app/properties');
+    navigate('/cpos/properties');
   };
 
   return (
@@ -89,7 +89,7 @@ const PropertyCreatePage: React.FC = () => {
         </Grid>
 
         <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 2, mt: 4 }}>
-          <Button variant="outlined" onClick={() => navigate('/app/properties')}>Cancel</Button>
+          <Button variant="outlined" onClick={() => navigate('/cpos/properties')}>Cancel</Button>
           <Button type="submit" variant="contained" size="large" sx={{ px: 4 }}>Register Digital Twin</Button>
         </Box>
       </Paper>

@@ -3,6 +3,7 @@ import {
   removeToken,
   getStoredUser,
   storeUser,
+  apiClient,
   type StoredUser,
 } from "../services/common/apiClient";
 import { authService } from "../services/common/authService";
@@ -33,6 +34,8 @@ interface AuthContextValue {
   refreshUser: () => Promise<void>;
   /** Call this to hydrate communityId / role after receiving extra user info */
   updateUser: (patch: Partial<StoredUser>) => void;
+  /** Switch the active community scope via POST /api/auth/switch-community */
+  switchCommunity: (communityId: number) => Promise<void>;
   /** Check if user has a specific permission. SUPER_ADMIN bypasses. */
   hasPermission: (permission: string) => boolean;
   /** Check if user has ANY of the specified permissions. SUPER_ADMIN bypasses. */
@@ -293,6 +296,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [updateUser]);
 
+  const switchCommunity = useCallback(async (communityId: number) => {
+    const res = await apiClient.switchCommunity(communityId);
+    updateUser({
+      communityId: res.communityId ?? communityId,
+      towerId: res.towerId,
+      flatId: res.flatId,
+      tower: res.tower,
+      block: res.block,
+      flatNo: res.flatNo,
+      role: res.role,
+      roles: res.roles,
+      permissions: res.permissions,
+      enabledModules: res.enabledModules,
+    });
+    await refreshUser();
+  }, [updateUser, refreshUser]);
+
   // Parse all assigned roles from roles array or comma-separated role string.
   // Must be above hasPermission/hasAnyPermission so they can reference it.
   const userRoleSet = new Set<string>(
@@ -347,6 +367,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     logout,
     refreshUser,
     updateUser,
+    switchCommunity,
     hasPermission,
     hasAnyPermission,
     hasMenuPermission,

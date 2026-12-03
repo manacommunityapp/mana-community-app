@@ -1,4 +1,5 @@
 // manaBillsAutopayService.ts - Recurring Bills, CRED/PhonePe-inspired Reminders, e-Mandates & Community Autopay Engine
+import { apiClient } from "../common/apiClient";
 import { safeStorage } from "../../utils/storage";
 
 export type BillCategory =
@@ -623,6 +624,121 @@ export const manaBillsAutopayService = {
       nextAutopayDate: nextAutopayBill ? nextAutopayBill.autoDebitScheduledDate : null,
       savedTimeHrs: activeMandatesCount * 1.5,
     };
+  },
+
+  async syncFromServer(): Promise<{ syncedMandates: boolean; syncedBills: boolean }> {
+    const store = loadStore();
+    let syncedMandates = false;
+    let syncedBills = false;
+
+    try {
+      const serverMandates = await apiClient.get<any[]>("/payments/mandates/my");
+      if (Array.isArray(serverMandates)) {
+        store.mandates = serverMandates.map((m) => ({
+          id: String(m.id),
+          mandateRef: `MANDATE-${m.id}`,
+          provider: (m.provider || "UPI_AUTOPAY") as MandateProvider,
+          accountRef: m.provider || "Linked Account",
+          bankName: m.provider || "Registered Bank",
+          maxAmountCap: Number(m.maxAmount ?? 0),
+          frequency: (m.frequency || "MONTHLY") as "MONTHLY" | "QUARTERLY" | "AS_PRESENTED",
+          status: m.cancelledAt ? "REVOKED" : m.active === false ? "PAUSED" : "ACTIVE",
+          authorizedAt: m.approvedAt || new Date().toISOString(),
+          expiresAt: m.expiresAt || new Date(Date.now() + 365 * 86400000).toISOString(),
+          billCategory: (m.mandateType || "MAINTENANCE") as BillCategory,
+          linkedBillTitle: `${m.mandateType || "Maintenance"} Autopay`,
+          preDebitNotificationHours: 48,
+          nextDebitScheduled: addDays(4),
+          authMethod: "UPI_PIN",
+        }));
+        syncedMandates = true;
+      }
+    } catch {
+      // Keep local fallback when backend unavailable
+    }
+
+    try {
+      const rawInvoices = await apiClient.get<any>("/billing/invoices/my");
+      const invoiceList: any[] = Array.isArray(rawInvoices) ? rawInvoices : (rawInvoices?.content ?? []);
+      if (Array.isArray(invoiceList) && invoiceList.length > 0) {
+        store.bills = invoiceList.map((inv) => {
+          const st = String(inv.status ?? "UNPAID").toUpperCase();
+          return {
+            id: String(inv.id),
+            category: "MAINTENANCE" as BillCategory,
+            title: inv.eventTitle || `Maintenance Invoice ${inv.invoiceNumber || inv.id}`,
+            subtitle: `Flat ${inv.flatNo || "Unit"}`,
+            providerName: "Society Billing",
+            amount: Number(inv.totalAmount ?? 0),
+            dueDate: inv.dueDate ? new Date(inv.dueDate).toISOString() : new Date().toISOString(),
+            status: st === "PAID" ? "PAID" : st === "OVERDUE" ? "OVERDUE" : "DUE",
+            frequency: "MONTHLY" as const,
+            referenceNumber: String(inv.invoiceNumber || inv.id),
+            gracePeriodDays: 5,
+            gracePeriodEndsAt: inv.dueDate ? new Date(inv.dueDate).toISOString() : addDays(5),
+            hasActiveMandate: store.mandates.some((m) => m.status === "ACTIVE" && m.billCategory === "MAINTENANCE"),
+            preDebitNotified: false,
+            lineItems: [
+              { label: "Taxable Amount", amount: Number(inv.taxableAmount ?? inv.totalAmount ?? 0) },
+              { label: "GST (CGST + SGST)", amount: Number(inv.cgst ?? 0) + Number(inv.sgst ?? 0) },
+            ],
+          } as ManaRecurringBill;
+        });
+        syncedBills = true;
+      }
+    } catch {
+      // Keep local fallback when backend unavailable
+    }
+
+    saveStore(store);
+    return { syncedMandates, syncedBills };
+  },
+
+  async authorizeServerMandate(req: {
+    billId?: string;
+    billCategory: BillCategory;
+    linkedBillTitle: string;
+    provider: MandateProvider;
+    accountRef: string;
+    bankName: string;
+    maxAmountCap: number;
+    frequency: "MONTHLY" | "QUARTERLY" | "AS_PRESENTED";
+    authMethod: "NET_BANKING_OTP" | "DEBIT_CARD_PIN" | "UPI_PIN";
+  }): Promise<PaymentMandate> {
+    const created = await apiClient.post<any>("/payments/mandates", {
+      mandateType: req.billCategory,
+      provider: req.provider,
+      maxAmount: req.maxAmountCap,
+      frequency: req.frequency,
+    });
+    const store = loadStore();
+    const mapped: PaymentMandate = {
+      id: String(created?.id ?? `mandate-${Date.now()}`),
+      mandateRef: `MANDATE-${created?.id ?? Date.now()}`,
+      provider: (created?.provider || req.provider) as MandateProvider,
+      accountRef: req.accountRef,
+      bankName: req.bankName,
+      maxAmountCap: Number(created?.maxAmount ?? req.maxAmountCap),
+      frequency: (created?.frequency || req.frequency) as "MONTHLY" | "QUARTERLY" | "AS_PRESENTED",
+      status: "ACTIVE",
+      authorizedAt: created?.approvedAt || new Date().toISOString(),
+      expiresAt: created?.expiresAt || new Date(Date.now() + 365 * 86400000).toISOString(),
+      billCategory: req.billCategory,
+      linkedBillTitle: req.linkedBillTitle,
+      preDebitNotificationHours: 48,
+      nextDebitScheduled: addDays(4),
+      authMethod: req.authMethod,
+    };
+    store.mandates.unshift(mapped);
+    saveStore(store);
+    return mapped;
+  },
+
+  async cancelServerMandate(mandateId: string, reason = "Cancelled by resident"): Promise<PaymentMandate | null> {
+    if (/^\d+$/.test(mandateId)) {
+      await apiClient.put(`/payments/mandates/${mandateId}/cancel?reason=${encodeURIComponent(reason)}`);
+    }
+    return this.updateMandateStatus(mandateId, "REVOKED");
   },
 };
 

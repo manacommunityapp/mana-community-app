@@ -29,8 +29,9 @@ export function MeetingsManagement() {
   const [activeTab, setActiveTab] = useState<"AGM" | "EGM" | "PAST">("AGM");
   const [attendedMode, setAttendedMode] = useState<"PHYSICAL" | "ONLINE">("PHYSICAL");
   const [hasConfirmedAttendance, setHasConfirmedAttendance] = useState(false);
-  const [attendanceCount, setAttendanceCount] = useState(112);
+  const [attendanceCount, setAttendanceCount] = useState(0);
   const [activeMeetingId, setActiveMeetingId] = useState<number | null>(null);
+  const [agendaItems, setAgendaItems] = useState<AgendaItem[]>([]);
 
   useEffect(() => {
     governanceService.getMeetings(activeTab).then((list) => {
@@ -42,8 +43,24 @@ export function MeetingsManagement() {
           setAttendanceCount(m.quorumConfirmed);
         }
         setHasConfirmedAttendance(Boolean(m.hasUserConfirmed));
+        const rawAgenda = Array.isArray(m.agendaItems) ? m.agendaItems : (Array.isArray(m.agenda) ? m.agenda : []);
+        setAgendaItems(rawAgenda.map((item: any, idx: number) => ({
+          id: Number(item.id ?? idx + 1),
+          order: Number(item.order ?? idx + 1),
+          title: String(item.title ?? `Agenda Item ${idx + 1}`),
+          presenter: String(item.presenter ?? "Committee"),
+          duration: String(item.duration ?? "30 min"),
+          description: String(item.description ?? ""),
+          status: (item.status === "APPROVED" || item.status === "VOTING_OPEN" ? item.status : "UPCOMING") as AgendaItem["status"],
+        })));
+      } else {
+        setActiveMeetingId(null);
+        setAttendanceCount(0);
+        setAgendaItems([]);
       }
-    }).catch(() => {});
+    }).catch(() => {
+      setAgendaItems([]);
+    });
   }, [activeTab]);
 
   // AI Quorum Sentinel state
@@ -58,36 +75,6 @@ export function MeetingsManagement() {
   const [rawNotesInput, setRawNotesInput] = useState(
     "1. Discussed and confirmed statutory notice compliance (21 days prior).\\n2. Audited society accounts for FY25-26 presented by Treasurer. Sinking fund surplus of 42 Lakhs.\\n3. Resolution passed to install 12 new EV charging points in basement 2 with majority vote.\\n4. Debate on swimming pool filtration pump overhaul - 1.2 Lakhs approved.\\n5. Security agency contract renewal deferred pending service review."
   );
-
-  const [agendaItems] = useState<AgendaItem[]>([
-    {
-      id: 1,
-      order: 1,
-      title: "Adoption of Audited Financial Statements & Balance Sheet FY25-26",
-      presenter: "Treasurer",
-      duration: "45 min",
-      description: "Review of statutory auditor report, income & expenditure balance, and reserve funds status.",
-      status: "APPROVED"
-    },
-    {
-      id: 2,
-      order: 2,
-      title: "Basement 2 EV Charging Station Infrastructure Augmentation",
-      presenter: "Infra Committee",
-      duration: "30 min",
-      description: "Sanction of 12 dedicated Level-2 AC chargers with smart sub-metering and load balance.",
-      status: "VOTING_OPEN"
-    },
-    {
-      id: 3,
-      order: 3,
-      title: "Election of Management Committee Office Bearers (2026-2028)",
-      presenter: "Election Commissioner",
-      duration: "60 min",
-      description: "Secret digital ballot to elect President, Secretary, Treasurer, and 6 Executive Members.",
-      status: "VOTING_OPEN"
-    }
-  ]);
 
   const handleConfirmAttendance = async () => {
     try {

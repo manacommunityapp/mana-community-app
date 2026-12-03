@@ -212,19 +212,19 @@ export function unblindSignatureHex(
 // ── Service ────────────────────────────────────────────────────────────────
 
 export const governanceService = {
-  // Polls
-  async getActivePolls(communityId: number): Promise<Poll[]> {
+  // Polls (backed by /api/polls PollController)
+  async getActivePolls(_communityId: number): Promise<Poll[]> {
     try {
-      const res = await apiClient.get<any>(`/governance/polls?communityId=${communityId}&status=ACTIVE`);
+      const res = await apiClient.get<any>(`/polls`);
       return unwrapList(res);
     } catch {
       return [];
     }
   },
 
-  async getAllPolls(communityId: number): Promise<Poll[]> {
+  async getAllPolls(_communityId: number): Promise<Poll[]> {
     try {
-      const res = await apiClient.get<any>(`/governance/polls?communityId=${communityId}`);
+      const res = await apiClient.get<any>(`/polls/all`);
       return unwrapList(res);
     } catch {
       return [];
@@ -232,11 +232,11 @@ export const governanceService = {
   },
 
   async castVote(pollId: number, optionId: string): Promise<void> {
-    await apiClient.post<void>(`/governance/polls/${pollId}/vote`, { optionId });
+    await apiClient.post<void>(`/polls/${pollId}/vote`, { optionIds: [Number(optionId)] });
   },
 
   async getPollResult(pollId: number): Promise<PollResult> {
-    const res = await apiClient.get<any>(`/governance/polls/${pollId}/results`);
+    const res = await apiClient.get<any>(`/polls/${pollId}`);
     return unwrapOne(res);
   },
 
@@ -252,15 +252,15 @@ export const governanceService = {
     }
   },
 
-  // NOC Requests
+  // NOC Requests (backed by /api/governance/noc NocController)
   async submitNocRequest(data: NocRequestInput): Promise<NocRequest> {
-    const res = await apiClient.post<any>("/governance/noc-requests", data);
+    const res = await apiClient.post<any>("/governance/noc", data);
     return unwrapOne(res);
   },
 
   async getMyNocRequests(): Promise<NocRequest[]> {
     try {
-      const res = await apiClient.get<any>("/governance/noc-requests/my");
+      const res = await apiClient.get<any>("/governance/noc/my");
       return unwrapList(res);
     } catch {
       return [];

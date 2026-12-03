@@ -60,7 +60,7 @@ const PropertyListPage: React.FC = () => {
           <Typography variant="h5" sx={{ color: '#fff', fontWeight: 800 }}>Property Digital Twin Master</Typography>
           <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.5)' }}>Manage and explore permanent digital identities for every property in your community</Typography>
         </Box>
-        <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate('/app/properties/new')}>Register Property</Button>
+        <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate('/cpos/properties/new')}>Register Property</Button>
       </Box>
 
       {/* Filters & Search */}
@@ -118,7 +118,7 @@ const PropertyListPage: React.FC = () => {
                       <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.4)', display: 'block' }}>Market Value</Typography>
                       <Typography variant="subtitle1" sx={{ color: '#10B981', fontWeight: 800 }}>{p.value}</Typography>
                     </Box>
-                    <Button size="small" variant="outlined" sx={{ borderRadius: '10px' }} onClick={() => navigate(`/app/properties/${p.code}`)}>
+                    <Button size="small" variant="outlined" sx={{ borderRadius: '10px' }} onClick={() => navigate(`/cpos/properties/${p.code}`)}>
                       Digital Twin
                     </Button>
                   </Box>
