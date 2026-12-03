@@ -2246,24 +2246,47 @@ const STORAGE_KEYS = {
   SECURITY_AUDIT_LOGS: "mana_health_security_audit_logs"
 };
 
-function loadStored<T>(key: string, fallback: T): T {
+function getScopedHealthStorageKey(key: string): string {
   try {
-    const raw = localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : fallback;
+    const rawUser = localStorage.getItem("mana_user");
+    if (!rawUser) return `${key}:anon`;
+    const parsed = JSON.parse(rawUser) as { id?: number | string; userId?: string; communityId?: number | string };
+    const comm = parsed.communityId != null ? `c_${parsed.communityId}` : "c_0";
+    const user = parsed.id != null ? `u_${parsed.id}` : parsed.userId ? `u_${parsed.userId}` : "u_anon";
+    return `${key}:${comm}_${user}`;
+  } catch {
+    return `${key}:anon`;
+  }
+}
+
+function cloneFallback<T>(fallback: T): T {
+  try {
+    return JSON.parse(JSON.stringify(fallback)) as T;
   } catch {
     return fallback;
   }
 }
 
+function loadStored<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(getScopedHealthStorageKey(key));
+    return raw ? JSON.parse(raw) : cloneFallback(fallback);
+  } catch {
+    return cloneFallback(fallback);
+  }
+}
+
 function saveStored<T>(key: string, data: T): void {
   try {
-    localStorage.setItem(key, JSON.stringify(data));
+    localStorage.setItem(getScopedHealthStorageKey(key), JSON.stringify(data));
   } catch {
     // Ignore storage quota errors
   }
 }
 
 export const healthService = {
+  isLocalPreview: true,
+  getScopedStorageKey: getScopedHealthStorageKey,
   async getDoctors(): Promise<DoctorDto[]> { return SEED_DOCTORS; },
   async getLabPackages(): Promise<LabPackageDto[]> { return SEED_LAB_PACKAGES; },
   async getEmergencyContacts(): Promise<HealthEmergencyContactDto[]> { return SEED_EMERGENCY_CONTACTS; },
