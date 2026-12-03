@@ -32,10 +32,11 @@ import type {
   TallySyncConflict,
   TallySyncSummary,
 } from '../../types/accounting';
-
-const SOCIETY_ID = 1;
+import { useTenantContext } from '../../contexts/TenantContext';
 
 export function AuditTallySyncPage(): React.ReactElement {
+  const { communityId } = useTenantContext();
+  const activeSocietyId = communityId ?? 0;
   const [verification, setVerification] = useState<AuditChainVerification | null>(null);
   const [entries, setEntries] = useState<AuditLedgerEntry[]>([]);
   const [summary, setSummary] = useState<TallySyncSummary | null>(null);
@@ -44,13 +45,14 @@ export function AuditTallySyncPage(): React.ReactElement {
   const [xmlPreview, setXmlPreview] = useState<TallyOutboxItem | null>(null);
 
   const loadAll = useCallback(async (): Promise<void> => {
+    if (!activeSocietyId) return;
     try {
       const [ver, ents, sum, ob, conf] = await Promise.all([
-        verifyAuditChain(SOCIETY_ID),
-        listAuditEntries(SOCIETY_ID),
-        getTallySummary(SOCIETY_ID),
-        getTallyOutbox(SOCIETY_ID),
-        listTallyConflicts(SOCIETY_ID),
+        verifyAuditChain(activeSocietyId),
+        listAuditEntries(activeSocietyId),
+        getTallySummary(activeSocietyId),
+        getTallyOutbox(activeSocietyId),
+        listTallyConflicts(activeSocietyId),
       ]);
       setVerification(ver);
       setEntries(ents);
@@ -60,15 +62,16 @@ export function AuditTallySyncPage(): React.ReactElement {
     } catch {
       // Backend optional in offline preview
     }
-  }, []);
+  }, [activeSocietyId]);
 
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
 
   const handleResolve = async (conflictId: string, action: 'REVERT_TALLY' | 'ACCEPT_REVERSAL'): Promise<void> => {
+    if (!activeSocietyId) return;
     try {
-      await resolveTallyConflict(conflictId, SOCIETY_ID, action);
+      await resolveTallyConflict(conflictId, activeSocietyId, action);
       toast.success(`Conflict resolved via ${action}`);
       await loadAll();
     } catch (err) {

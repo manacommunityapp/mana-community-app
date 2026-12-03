@@ -3,6 +3,7 @@ import {
   AlertTriangle, Wrench, Shield, CalendarDays, Users, BookOpen, ChevronDown, Sparkles
 } from "lucide-react";
 import { useState, useEffect, useCallback } from "react";
+import { toast } from "sonner";
 import { useSearchParams } from "react-router";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
@@ -372,7 +373,7 @@ export function NoticeBoard() {
               <button
                 onClick={() => {
                   navigator.clipboard.writeText(`${statutoryResult.revisedEnglishNotice}\n\n${statutoryResult.hindiTranslation}\n\n${statutoryResult.regionalTranslation}`);
-                  alert("Copied trilingual notice to clipboard!");
+                  toast.success("Copied trilingual notice to clipboard!");
                   setShowStatutoryModal(false);
                 }}
                 className="px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold hover:bg-indigo-700"
@@ -434,9 +435,20 @@ export function NoticeBoard() {
                 Dismiss
               </button>
               <button
-                onClick={() => {
-                  alert("Emergency broadcast pushed to resident apps and WhatsApp flash group!");
-                  setShowEmergencyModal(false);
+                onClick={async () => {
+                  try {
+                    await noticeService.create({
+                      title: emergencyResult.emergencyHeadline,
+                      body: emergencyResult.sanitizedBroadcastMessage,
+                      category: "SAFETY",
+                      priority: emergencyResult.severityLevel || "HIGH",
+                      pinned: true,
+                    });
+                    toast.success("Emergency notice published to resident Notice Board.");
+                    setShowEmergencyModal(false);
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : "Failed to publish emergency broadcast");
+                  }
                 }}
                 className="px-4 py-2 bg-rose-600 text-white rounded-xl text-xs font-bold hover:bg-rose-700"
               >

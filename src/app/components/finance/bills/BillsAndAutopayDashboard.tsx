@@ -249,6 +249,8 @@ export function BillsAndAutopayDashboard() {
     isActive: true,
   });
 
+  const [isServerSynced, setIsServerSynced] = useState(false);
+
   const loadData = () => {
     setBills(manaBillsAutopayService.getBills());
     setMandates(manaBillsAutopayService.getMandates());
@@ -258,6 +260,14 @@ export function BillsAndAutopayDashboard() {
 
   useEffect(() => {
     loadData();
+    manaBillsAutopayService.syncFromServer()
+      .then((res) => {
+        if (res.syncedMandates || res.syncedBills) {
+          setIsServerSynced(true);
+          loadData();
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const metrics = useMemo(() => {
@@ -286,34 +296,33 @@ export function BillsAndAutopayDashboard() {
     setShowSetupMandateModal(true);
   };
 
-  const handleAuthorizeMandate = () => {
+  const handleAuthorizeMandate = async () => {
     if (!mandateAgreementChecked) {
       showError("Please acknowledge that explicit authorization is required for autopay mandates.");
       return;
     }
     setIsAuthorizingMandate(true);
-    setTimeout(() => {
-      try {
-        manaBillsAutopayService.authorizeNewMandate({
-          billId: targetBillForMandate?.id,
-          billCategory: targetBillForMandate ? targetBillForMandate.category : "MAINTENANCE",
-          linkedBillTitle: targetBillForMandate ? targetBillForMandate.title : "Community Maintenance Mandate",
-          provider: mandateProvider,
-          accountRef: mandateAccountRef,
-          bankName: mandateBankName,
-          maxAmountCap: mandateMaxCap,
-          frequency: "MONTHLY",
-          authMethod: mandateAuthMethod,
-        });
-        showSuccess("Payment Mandate authorized & registered with NPCI e-Mandate registry!");
-        setIsAuthorizingMandate(false);
-        setShowSetupMandateModal(false);
-        loadData();
-      } catch (err: any) {
-        showError(err.message || "Failed to authorize mandate");
-        setIsAuthorizingMandate(false);
-      }
-    }, 1200);
+    try {
+      await manaBillsAutopayService.authorizeServerMandate({
+        billId: targetBillForMandate?.id,
+        billCategory: targetBillForMandate ? targetBillForMandate.category : "MAINTENANCE",
+        linkedBillTitle: targetBillForMandate ? targetBillForMandate.title : "Community Maintenance Mandate",
+        provider: mandateProvider,
+        accountRef: mandateAccountRef,
+        bankName: mandateBankName,
+        maxAmountCap: mandateMaxCap,
+        frequency: "MONTHLY",
+        authMethod: mandateAuthMethod,
+      });
+      setIsServerSynced(true);
+      showSuccess("Payment Mandate authorized & registered with NPCI e-Mandate registry!");
+      setIsAuthorizingMandate(false);
+      setShowSetupMandateModal(false);
+      loadData();
+    } catch (err: any) {
+      showError(err?.message || "Failed to authorize mandate on server");
+      setIsAuthorizingMandate(false);
+    }
   };
 
   const handleToggleMandate = (mandateId: string, currentStatus: MandateStatus) => {
@@ -323,10 +332,14 @@ export function BillsAndAutopayDashboard() {
     loadData();
   };
 
-  const handleRevokeMandate = (mandateId: string) => {
-    manaBillsAutopayService.updateMandateStatus(mandateId, "REVOKED");
-    showSuccess("Mandate successfully cancelled and revoked with your bank!");
-    loadData();
+  const handleRevokeMandate = async (mandateId: string) => {
+    try {
+      await manaBillsAutopayService.cancelServerMandate(mandateId);
+      showSuccess("Mandate successfully cancelled and revoked with your bank!");
+      loadData();
+    } catch (err: any) {
+      showError(err?.message || "Failed to cancel mandate on server");
+    }
   };
 
   const handleOpenPay = (bill: ManaRecurringBill) => {
@@ -440,7 +453,7 @@ export function BillsAndAutopayDashboard() {
         </div>
 
         {/* ── Browser-Local Simulation Notice ── */}
-        {manaBillsAutopayService.isLocalSimulation && (
+        {manaBillsAutopayService.isLocalSimulation && !isServerSynced && (
           <div className="mt-5 p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex items-start sm:items-center justify-between gap-3 text-xs text-amber-900">
             <div className="flex items-center gap-2.5">
               <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0" />

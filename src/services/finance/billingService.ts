@@ -70,7 +70,8 @@ export const billingService = {
   },
 
   async getMyInvoices(): Promise<BillingInvoice[]> {
-    return apiClient.get<BillingInvoice[]>("/billing/invoices/my");
+    const res = await apiClient.get<BillingInvoice[] | { content?: BillingInvoice[] }>("/billing/invoices/my");
+    return Array.isArray(res) ? res : (res?.content ?? []);
   },
 
   async payInvoice(id: number): Promise<BillingInvoice> {
@@ -81,15 +82,16 @@ export const billingService = {
     return apiClient.get(`/billing/gst-preview?amount=${amount}`);
   },
 
-  // ── Demand Notes ──
+  // ── Demand Notes (mapped to canonical finance invoices & CFBOS billing run) ──
   async getDemandNotes(): Promise<DemandNote[]> {
-    return apiClient.get<DemandNote[]>("/finance/demand-notes");
+    const res = await apiClient.get<DemandNote[] | { content?: DemandNote[] }>("/finance/invoices");
+    return Array.isArray(res) ? res : (res?.content ?? []);
   },
   async createDemandNote(data: CreateDemandNoteRequest): Promise<DemandNote> {
-    return apiClient.post<DemandNote>("/finance/demand-notes", data);
+    return apiClient.post<DemandNote>("/finance/invoices", data);
   },
   async generateInvoicesFromDemandNote(id: number): Promise<BillingInvoice[]> {
-    return apiClient.post<BillingInvoice[]>(`/finance/demand-notes/${id}/generate-invoices`, {});
+    return apiClient.post<BillingInvoice[]>(`/cfbos/billing/runs/generate`, { demandNoteId: id });
   },
 };
 

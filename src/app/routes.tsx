@@ -1628,6 +1628,14 @@ export const router = createBrowserRouter([
         Component: ProfileDashboard
       },
       {
+        path: "household",
+        element: <Navigate to="/profile" replace />
+      },
+      {
+        path: "announcements",
+        element: <Navigate to="/notices" replace />
+      },
+      {
         path: "privacy-settings",
         Component: PrivacyHub
       },

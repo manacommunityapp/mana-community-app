@@ -1,50 +1,14 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   FileText, Send, Eye, Bell, AlertTriangle, Shield, Users, Filter,
   CheckCircle2, XCircle, Clock, ChevronRight, Mail, Smartphone,
   MessageSquare, Globe, Megaphone, Hash, Layers, Target
 } from 'lucide-react';
-import type {
-  StatutoryNotice, DeliveryChannelData, ReadReceipt, AudienceGroup,
-  AudienceRule, AudienceMember
+import {
+  statutoryNoticeService,
+  type StatutoryNotice, type DeliveryChannelData, type ReadReceipt, type AudienceGroup,
+  type AudienceRule
 } from '../../../services/noticeboard/statutoryNoticeService';
-
-const demoNotices: StatutoryNotice[] = [
-  { id: 1, communityId: 'COMM-001', title: 'AGM Notice — Annual General Meeting FY 2026-27', body: 'All flat owners are hereby informed that the Annual General Meeting will be held on 15th December 2026 at 10:00 AM in the community hall.', category: 'AGM_SUMMONS', priority: 'CRITICAL', status: 'PUBLISHED', statutory: true, readReceiptRequired: true, publishedBy: 'Rajesh Kapoor', publishedByRole: 'RWA Secretary', publishedAt: '2026-11-20T09:00:00', effectiveDate: '2026-12-15', expiryDate: '2026-12-16', attachmentUrl: '/docs/agm-notice-2026.pdf', attachmentName: 'AGM_Notice_2026.pdf', audienceGroupId: 1, totalRecipients: 4000, deliveredCount: 3800, openedCount: 3200, pinned: true, displayOrder: 1 },
-  { id: 2, communityId: 'COMM-001', title: 'Water Tank Cleaning — Supply Interruption 28 Nov', body: 'Water supply will be interrupted on 28th November 2026 from 9:00 AM to 3:00 PM for annual tank cleaning.', category: 'WATER_SUPPLY', priority: 'HIGH', status: 'PUBLISHED', statutory: false, readReceiptRequired: true, publishedBy: 'Facility Manager', publishedByRole: 'Operations', publishedAt: '2026-11-25T14:00:00', effectiveDate: '2026-11-28', audienceGroupId: 1, totalRecipients: 4000, deliveredCount: 4000, openedCount: 2800, pinned: true, displayOrder: 2 },
-  { id: 3, communityId: 'COMM-001', title: 'Revised Parking Rules — Effective 1st Dec 2026', body: 'Parking rules revised: visitor parking limited to 4 hours, no commercial vehicles overnight, EV charging slots designated in Basement 2.', category: 'PARKING_RULES', priority: 'NORMAL', status: 'PUBLISHED', statutory: true, readReceiptRequired: true, publishedBy: 'Rajesh Kapoor', publishedByRole: 'RWA Secretary', publishedAt: '2026-11-22T11:00:00', effectiveDate: '2026-12-01', audienceGroupId: 2, totalRecipients: 480, deliveredCount: 420, openedCount: 310, pinned: false, displayOrder: 3 },
-  { id: 4, communityId: 'COMM-001', title: 'Fire Safety Drill — Mandatory Participation', body: 'Annual fire safety drill on 5th December 2026. Assembly points by tower.', category: 'FIRE_SAFETY', priority: 'HIGH', status: 'PUBLISHED', statutory: false, readReceiptRequired: false, publishedBy: 'Safety Officer', publishedByRole: 'Fire & Safety', publishedAt: '2026-11-26T08:00:00', effectiveDate: '2026-12-05', audienceGroupId: 1, totalRecipients: 4000, deliveredCount: 3500, openedCount: 2000, pinned: false, displayOrder: 4 },
-  { id: 5, communityId: 'COMM-001', title: 'MC Election — Nomination Filing Open', body: 'Nominations open from 1st Dec to 10th Dec 2026. Only owners with no pending dues eligible.', category: 'SOCIETY_ELECTION', priority: 'CRITICAL', status: 'DRAFT', statutory: true, readReceiptRequired: true, publishedBy: 'Election Officer', publishedByRole: 'Appointed Officer', publishedAt: '', effectiveDate: '2026-12-01', expiryDate: '2026-12-10', audienceGroupId: 3, totalRecipients: 0, deliveredCount: 0, openedCount: 0, pinned: false, displayOrder: 5 },
-];
-
-const demoChannels: DeliveryChannelData[] = [
-  { id: 1, noticeId: 1, channelType: 'APP_PUSH', channelStatus: 'COMPLETED', totalSent: 4000, totalDelivered: 3800, totalOpened: 3000, totalFailed: 200, totalBounced: 0, dispatchStartedAt: '2026-11-20T09:01:00', dispatchCompletedAt: '2026-11-20T09:03:00', deliveryRatePercent: 95.0, openRatePercent: 78.9 },
-  { id: 2, noticeId: 1, channelType: 'EMAIL', channelStatus: 'COMPLETED', totalSent: 4000, totalDelivered: 3700, totalOpened: 2500, totalFailed: 100, totalBounced: 200, dispatchStartedAt: '2026-11-20T09:01:00', dispatchCompletedAt: '2026-11-20T09:05:00', deliveryRatePercent: 92.5, openRatePercent: 67.6 },
-  { id: 3, noticeId: 1, channelType: 'WHATSAPP', channelStatus: 'COMPLETED', totalSent: 4000, totalDelivered: 3900, totalOpened: 3500, totalFailed: 100, totalBounced: 0, dispatchStartedAt: '2026-11-20T09:02:00', dispatchCompletedAt: '2026-11-20T09:04:00', deliveryRatePercent: 97.5, openRatePercent: 89.7 },
-];
-
-const demoReceipts: ReadReceipt[] = [
-  { id: 1, noticeId: 1, flatNumber: 'A-101', towerName: 'Tower A', recipientName: 'Sharma Family', recipientEmail: 'a101@residents.mana.app', beaconStatus: 'OPENED', sentAt: '2026-11-20T09:01:00', deliveredAt: '2026-11-20T09:02:00', openedAt: '2026-11-20T09:15:00', deliveredVia: 'WHATSAPP', legallyValid: true, signatureHash: 'SHA256:a1b2c3d4e5f6' },
-  { id: 2, noticeId: 1, flatNumber: 'A-102', towerName: 'Tower A', recipientName: 'Gupta Family', recipientEmail: 'a102@residents.mana.app', beaconStatus: 'OPENED', sentAt: '2026-11-20T09:01:00', deliveredAt: '2026-11-20T09:02:00', openedAt: '2026-11-20T09:20:00', deliveredVia: 'EMAIL', legallyValid: true, signatureHash: 'SHA256:f6e5d4c3b2a1' },
-  { id: 3, noticeId: 1, flatNumber: 'B-201', towerName: 'Tower B', recipientName: 'Patel Family', recipientEmail: 'b201@residents.mana.app', beaconStatus: 'DELIVERED', sentAt: '2026-11-20T09:01:00', deliveredAt: '2026-11-20T09:03:00', deliveredVia: 'APP_PUSH', legallyValid: true },
-  { id: 4, noticeId: 1, flatNumber: 'C-301', towerName: 'Tower C', recipientName: 'Singh Family', recipientEmail: 'c301@residents.mana.app', beaconStatus: 'OPENED', sentAt: '2026-11-20T09:01:00', deliveredAt: '2026-11-20T09:02:00', openedAt: '2026-11-20T09:30:00', deliveredVia: 'WHATSAPP', legallyValid: true, signatureHash: 'SHA256:1a2b3c4d5e6f' },
-  { id: 5, noticeId: 1, flatNumber: 'D-401', towerName: 'Tower D', recipientName: 'Reddy Family', recipientEmail: 'd401@residents.mana.app', beaconStatus: 'BOUNCED', sentAt: '2026-11-20T09:01:00', deliveredVia: 'EMAIL', legallyValid: false },
-  { id: 6, noticeId: 1, flatNumber: 'E-501', towerName: 'Tower E', recipientName: 'Kumar Family', recipientEmail: 'e501@residents.mana.app', beaconStatus: 'FAILED', sentAt: '2026-11-20T09:01:00', deliveredVia: 'APP_PUSH', legallyValid: false },
-];
-
-const demoGroups: AudienceGroup[] = [
-  { id: 1, communityId: 'COMM-001', name: 'All Residents', description: 'Every flat owner and tenant', dynamic: false, systemDefined: true, cachedMemberCount: 4000, lastEvaluatedAt: '2026-11-28T00:00:00', groupStatus: 'ACTIVE' },
-  { id: 2, communityId: 'COMM-001', name: 'Tower C/D — 4-Wheeler Owners, No Dues >₹5K', description: 'Owners of Tower C & D who own 4-wheelers and have no pending dues above ₹5,000', dynamic: true, systemDefined: false, cachedMemberCount: 480, lastEvaluatedAt: '2026-11-27T18:00:00', groupStatus: 'ACTIVE' },
-  { id: 3, communityId: 'COMM-001', name: 'All Flat Owners', description: 'Only flat owners, no tenants', dynamic: true, systemDefined: false, cachedMemberCount: 3200, lastEvaluatedAt: '2026-11-27T18:00:00', groupStatus: 'ACTIVE' },
-  { id: 4, communityId: 'COMM-001', name: 'Managing Committee', description: 'MC President, Secretary, Treasurer & members', dynamic: false, systemDefined: true, cachedMemberCount: 9, lastEvaluatedAt: '2026-11-28T00:00:00', groupStatus: 'ACTIVE' },
-];
-
-const demoRules: AudienceRule[] = [
-  { id: 1, audienceGroupId: 2, field: 'TOWER', operator: 'IN', value: 'Tower C, Tower D', conjunction: 'AND', ruleOrder: 1 },
-  { id: 2, audienceGroupId: 2, field: 'VEHICLE_TYPE', operator: 'EQUALS', value: '4-Wheeler', conjunction: 'AND', ruleOrder: 2 },
-  { id: 3, audienceGroupId: 2, field: 'PENDING_DUES_AMOUNT', operator: 'LESS_EQUAL', value: '5000', ruleOrder: 3 },
-  { id: 4, audienceGroupId: 3, field: 'OWNERSHIP_TYPE', operator: 'EQUALS', value: 'OWNER', ruleOrder: 1 },
-];
 
 const priorityColor = (p: string) => ({ CRITICAL: 'bg-red-100 text-red-800', HIGH: 'bg-orange-100 text-orange-800', NORMAL: 'bg-blue-100 text-blue-800', LOW: 'bg-gray-100 text-gray-800' }[p] || 'bg-gray-100 text-gray-800');
 const statusColor = (s: string) => ({ PUBLISHED: 'bg-green-100 text-green-800', DRAFT: 'bg-gray-100 text-gray-800', SCHEDULED: 'bg-blue-100 text-blue-800', EXPIRED: 'bg-yellow-100 text-yellow-800', RECALLED: 'bg-red-100 text-red-800', OPENED: 'bg-green-100 text-green-800', DELIVERED: 'bg-blue-100 text-blue-800', SENT: 'bg-yellow-100 text-yellow-800', ACKNOWLEDGED: 'bg-purple-100 text-purple-800', BOUNCED: 'bg-orange-100 text-orange-800', FAILED: 'bg-red-100 text-red-800', QUEUED: 'bg-gray-100 text-gray-800', COMPLETED: 'bg-green-100 text-green-800', PARTIAL_FAILURE: 'bg-orange-100 text-orange-800', ACTIVE: 'bg-green-100 text-green-800' }[s] || 'bg-gray-100 text-gray-800');
@@ -55,16 +19,67 @@ export default function StatutoryNoticeDashboard() {
   const [activeTab, setActiveTab] = useState<'notices' | 'audience'>('notices');
   const [selectedNotice, setSelectedNotice] = useState<number | null>(null);
   const [selectedGroup, setSelectedGroup] = useState<number | null>(null);
+  const [notices, setNotices] = useState<StatutoryNotice[]>([]);
+  const [noticeChannels, setNoticeChannels] = useState<DeliveryChannelData[]>([]);
+  const [noticeReceipts, setNoticeReceipts] = useState<ReadReceipt[]>([]);
+  const [groups, setGroups] = useState<AudienceGroup[]>([]);
+  const [allRulesCount, setAllRulesCount] = useState(0);
+  const [groupRules, setGroupRules] = useState<AudienceRule[]>([]);
+
+  useEffect(() => {
+    statutoryNoticeService.getAllNotices()
+      .then((res) => setNotices(Array.isArray(res) ? res : []))
+      .catch(() => setNotices([]));
+    statutoryNoticeService.getAudienceDashboard()
+      .then((dash) => {
+        setGroups(Array.isArray(dash?.groups) ? dash.groups : []);
+        setAllRulesCount(Array.isArray(dash?.rules) ? dash.rules.length : 0);
+      })
+      .catch(() => {
+        statutoryNoticeService.getAudienceGroups()
+          .then((g) => setGroups(Array.isArray(g) ? g : []))
+          .catch(() => setGroups([]));
+      });
+  }, []);
+
+  useEffect(() => {
+    if (!selectedNotice) {
+      setNoticeChannels([]);
+      setNoticeReceipts([]);
+      return;
+    }
+    statutoryNoticeService.getDeliveryDashboard(selectedNotice)
+      .then((dash) => {
+        setNoticeChannels(Array.isArray(dash?.channels) ? dash.channels : []);
+        setNoticeReceipts(Array.isArray(dash?.receipts) ? dash.receipts : []);
+      })
+      .catch(() => {
+        setNoticeChannels([]);
+        statutoryNoticeService.getReceipts(selectedNotice)
+          .then((r) => setNoticeReceipts(Array.isArray(r) ? r : []))
+          .catch(() => setNoticeReceipts([]));
+      });
+  }, [selectedNotice]);
+
+  useEffect(() => {
+    if (!selectedGroup) {
+      setGroupRules([]);
+      return;
+    }
+    statutoryNoticeService.getGroupRules(selectedGroup)
+      .then((r) => setGroupRules(Array.isArray(r) ? r : []))
+      .catch(() => setGroupRules([]));
+  }, [selectedGroup]);
 
   const tabs = [
     { key: 'notices' as const, label: 'Notices & Read Receipts', icon: FileText },
     { key: 'audience' as const, label: 'Audience Segmentation', icon: Target },
   ];
 
-  const selectedNoticeData = selectedNotice ? demoNotices.find(n => n.id === selectedNotice) : null;
-  const noticeChannels = selectedNotice ? demoChannels.filter(c => c.noticeId === selectedNotice) : [];
-  const noticeReceipts = selectedNotice ? demoReceipts.filter(r => r.noticeId === selectedNotice) : [];
-  const groupRules = selectedGroup ? demoRules.filter(r => r.audienceGroupId === selectedGroup) : [];
+  const selectedNoticeData = selectedNotice ? notices.find(n => n.id === selectedNotice) : null;
+  const totalRecipientsCount = notices.reduce((acc, n) => acc + (n.totalRecipients || 0), 0);
+  const totalOpenedCount = notices.reduce((acc, n) => acc + (n.openedCount || 0), 0);
+  const avgOpenRate = totalRecipientsCount > 0 ? `${((totalOpenedCount / totalRecipientsCount) * 100).toFixed(1)}%` : '0%';
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -95,10 +110,10 @@ export default function StatutoryNoticeDashboard() {
             {/* Summary Cards */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
               {[
-                { label: 'Published Notices', value: demoNotices.filter(n => n.status === 'PUBLISHED').length, icon: FileText, color: 'bg-purple-500' },
-                { label: 'Total Sent', value: '12,000', icon: Send, color: 'bg-blue-500' },
-                { label: 'Avg Open Rate', value: '76.5%', icon: Eye, color: 'bg-green-500' },
-                { label: 'Statutory Pending', value: demoNotices.filter(n => n.statutory && n.status === 'DRAFT').length, icon: Shield, color: 'bg-orange-500' },
+                { label: 'Published Notices', value: notices.filter(n => n.status === 'PUBLISHED').length, icon: FileText, color: 'bg-purple-500' },
+                { label: 'Total Sent', value: totalRecipientsCount.toLocaleString(), icon: Send, color: 'bg-blue-500' },
+                { label: 'Avg Open Rate', value: avgOpenRate, icon: Eye, color: 'bg-green-500' },
+                { label: 'Statutory Pending', value: notices.filter(n => n.statutory && n.status === 'DRAFT').length, icon: Shield, color: 'bg-orange-500' },
               ].map((c, i) => (
                 <div key={i} className="bg-white rounded-xl border p-4 flex items-start gap-3">
                   <div className={`p-2 ${c.color} rounded-lg`}><c.icon className="w-5 h-5 text-white" /></div>
@@ -111,7 +126,9 @@ export default function StatutoryNoticeDashboard() {
             <div className="bg-white rounded-xl border mb-6">
               <div className="px-4 py-3 border-b"><h3 className="font-semibold text-gray-900">All Notices & Circulars</h3></div>
               <div className="divide-y">
-                {demoNotices.map(n => {
+                {notices.length === 0 ? (
+                  <div className="p-6 text-center text-sm text-gray-500">No statutory notices found for this community.</div>
+                ) : notices.map(n => {
                   const CatIcon = categoryIcon(n.category);
                   const openRate = n.totalRecipients > 0 ? Math.round((n.openedCount / n.totalRecipients) * 100) : 0;
                   return (
@@ -247,10 +264,10 @@ export default function StatutoryNoticeDashboard() {
             {/* Audience Summary Cards */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
               {[
-                { label: 'Total Groups', value: demoGroups.length, icon: Layers, color: 'bg-purple-500' },
-                { label: 'Dynamic Groups', value: demoGroups.filter(g => g.dynamic).length, icon: Filter, color: 'bg-blue-500' },
-                { label: 'Static Groups', value: demoGroups.filter(g => !g.dynamic).length, icon: Users, color: 'bg-green-500' },
-                { label: 'Total Rules', value: demoRules.length, icon: Target, color: 'bg-orange-500' },
+                { label: 'Total Groups', value: groups.length, icon: Layers, color: 'bg-purple-500' },
+                { label: 'Dynamic Groups', value: groups.filter(g => g.dynamic).length, icon: Filter, color: 'bg-blue-500' },
+                { label: 'Static Groups', value: groups.filter(g => !g.dynamic).length, icon: Users, color: 'bg-green-500' },
+                { label: 'Total Rules', value: allRulesCount, icon: Target, color: 'bg-orange-500' },
               ].map((c, i) => (
                 <div key={i} className="bg-white rounded-xl border p-4 flex items-start gap-3">
                   <div className={`p-2 ${c.color} rounded-lg`}><c.icon className="w-5 h-5 text-white" /></div>
@@ -263,7 +280,9 @@ export default function StatutoryNoticeDashboard() {
             <div className="bg-white rounded-xl border mb-6">
               <div className="px-4 py-3 border-b"><h3 className="font-semibold text-gray-900">Audience Groups</h3></div>
               <div className="divide-y">
-                {demoGroups.map(g => (
+                {groups.length === 0 ? (
+                  <div className="p-6 text-center text-sm text-gray-500">No audience segmentation groups configured yet.</div>
+                ) : groups.map(g => (
                   <div key={g.id} className={`p-4 hover:bg-gray-50 cursor-pointer ${selectedGroup === g.id ? 'bg-purple-50' : ''}`}
                     onClick={() => setSelectedGroup(selectedGroup === g.id ? null : g.id)}>
                     <div className="flex items-center justify-between">
@@ -295,7 +314,7 @@ export default function StatutoryNoticeDashboard() {
               <div className="bg-white rounded-xl border mb-6">
                 <div className="px-4 py-3 border-b flex items-center justify-between">
                   <h3 className="font-semibold text-gray-900">
-                    Segmentation Rules — {demoGroups.find(g => g.id === selectedGroup)?.name}
+                    Segmentation Rules — {groups.find(g => g.id === selectedGroup)?.name}
                   </h3>
                   <button onClick={() => setSelectedGroup(null)} className="text-xs text-purple-600 hover:underline">Close</button>
                 </div>

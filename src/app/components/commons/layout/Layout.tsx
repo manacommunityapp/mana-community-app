@@ -28,6 +28,8 @@ import { profileService } from "../../../../services/common/profileService";
 import { resolveUserAvatar, resolveImageUrl } from "../../../../utils/imageUrlUtils";
 import { PrivacyPolicyModal } from "../privacy/PrivacyPolicyModal";
 import { safeStorage, STORAGE_KEYS } from "../../../../utils/storage";
+import { apiClient, type CommunityRoleContext } from "../../../../services/common/apiClient";
+import { toast } from "sonner";
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -309,8 +311,35 @@ export function Layout() {
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isCommunityOpen, setIsCommunityOpen] = useState(() => location.pathname.startsWith("/community"));
   const [isFinanceOpen, setIsFinanceOpen] = useState(() => location.pathname.startsWith("/finance"));
-  const { user, isAdmin, isSuperAdmin, isAnyAdmin, logout, hasMenuPermission, updateUser } = useAuth();
+  const { user, isAdmin, isSuperAdmin, isAnyAdmin, logout, hasMenuPermission, updateUser, switchCommunity } = useAuth();
+  const [communities, setCommunities] = useState<CommunityRoleContext[]>([]);
+  const [switchingCommunity, setSwitchingCommunity] = useState(false);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!user?.userId) {
+      setCommunities([]);
+      return;
+    }
+    apiClient.getMyCommunities()
+      .then((res) => setCommunities(Array.isArray(res?.communities) ? res.communities : []))
+      .catch(() => {});
+  }, [user?.userId, user?.communityId]);
+
+  const handleSwitchCommunity = async (nextCommunityId: number) => {
+    if (!nextCommunityId || nextCommunityId === user?.communityId || switchingCommunity) return;
+    setSwitchingCommunity(true);
+    try {
+      await switchCommunity(nextCommunityId);
+      const target = communities.find((c) => c.communityId === nextCommunityId);
+      toast.success(`Switched to ${target?.communityName || `Community #${nextCommunityId}`}`);
+      navigate(0);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to switch community");
+    } finally {
+      setSwitchingCommunity(false);
+    }
+  };
 
   // Fetch full profile if profilePicUrl isn't yet in cache
   useEffect(() => {
@@ -1219,7 +1248,7 @@ export function Layout() {
             <div className={cn("mt-auto px-3 py-3 border-t border-white/10 shrink-0", isSidebarCollapsed && "lg:hidden")}>
               <div className="flex flex-col gap-1">
                 <Link
-                  to="/account/privacy-settings"
+                  to="/privacy-settings"
                   onClick={handleNavClick}
                   className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-[10px] text-slate-400 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
                 >
@@ -1288,6 +1317,29 @@ export function Layout() {
             </div>
 
             <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2.5 lg:gap-3">
+            {communities.length > 1 ? (
+              <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#F9FAFC] border border-[#EBEFF2] text-xs font-semibold text-[#44475B]">
+                <Building2 className="w-3.5 h-3.5 text-[#00A87E] shrink-0" />
+                <select
+                  aria-label="Switch active community"
+                  value={user?.communityId ?? communities[0]?.communityId ?? ""}
+                  disabled={switchingCommunity}
+                  onChange={(e) => void handleSwitchCommunity(Number(e.target.value))}
+                  className="bg-transparent text-xs font-semibold text-[#44475B] outline-none cursor-pointer pr-1 max-w-[160px] truncate"
+                >
+                  {communities.map((c) => (
+                    <option key={c.communityId} value={c.communityId}>
+                      {c.communityName || `Community #${c.communityId}`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : communities.length === 1 ? (
+              <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#F9FAFC] border border-[#EBEFF2] text-xs font-semibold text-[#44475B] max-w-[160px]">
+                <Building2 className="w-3.5 h-3.5 text-[#00A87E] shrink-0" />
+                <span className="truncate">{communities[0]?.communityName || user?.communityName || `Community #${communities[0]?.communityId}`}</span>
+              </div>
+            ) : null}
             <MobileHeaderActions onToggleSidebar={toggleSidebar} />
             <NotificationBell />
 

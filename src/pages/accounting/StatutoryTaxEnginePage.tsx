@@ -33,8 +33,8 @@ import type {
   TaxRuleVersion,
   VendorTdsResult,
 } from '../../types/accounting';
+import { useTenantContext } from '../../contexts/TenantContext';
 
-const SOCIETY_ID = 1;
 const FY_CODE = '2026-27';
 
 function formatInrFromPaise(paise: number): string {
@@ -46,6 +46,8 @@ function formatInrFromPaise(paise: number): string {
 }
 
 export function StatutoryTaxEnginePage(): React.ReactElement {
+  const { communityId } = useTenantContext();
+  const activeSocietyId = communityId ?? 0;
   const [tab, setTab] = useState(0);
 
   // GST calculator state
@@ -85,7 +87,7 @@ export function StatutoryTaxEnginePage(): React.ReactElement {
       const maintPaise = Math.round(Number(maintAmountRupees || '0') * 100);
       const elecPaise = Math.round(Number(pureAgentRupees || '0') * 100);
       const res = await calculateMaintenanceGst({
-        societyId: SOCIETY_ID,
+        societyId: activeSocietyId,
         fyCode: FY_CODE,
         supplyDate: '2026-11-01',
         flatNumber: 'A-402',
@@ -110,7 +112,7 @@ export function StatutoryTaxEnginePage(): React.ReactElement {
     try {
       const grossPaise = Math.round(Number(billRupees || '0') * 100);
       const res = await calculateVendorTds({
-        societyId: SOCIETY_ID,
+        societyId: activeSocietyId,
         fyCode: FY_CODE,
         creditOrPaymentDate: '2026-11-15',
         voucherNumber: `PUR/${FY_CODE}/PREVIEW`,
@@ -150,7 +152,7 @@ export function StatutoryTaxEnginePage(): React.ReactElement {
   const handleRecalculate = async (ruleVersionId: string): Promise<void> => {
     try {
       const batch = await recalculateMidFy({
-        societyId: SOCIETY_ID,
+        societyId: activeSocietyId,
         fyCode: FY_CODE,
         ruleFamily: 'GST_MAINTENANCE',
         targetRuleVersionId: ruleVersionId,

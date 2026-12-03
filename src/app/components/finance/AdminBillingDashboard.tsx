@@ -168,11 +168,15 @@ export function AdminBillingDashboard() {
 
             <div className="bg-white dark:bg-[#1E1E36] p-5 rounded-2xl border border-slate-200 dark:border-slate-800">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-500 dark:text-slate-400">Advance Wallet Pool</span>
+                <span className="text-xs font-bold text-slate-500 dark:text-slate-400">Payments Collected</span>
                 <div className="p-2 rounded-xl bg-purple-50 text-purple-600 dark:bg-purple-950/40"><Layers className="w-4 h-4" /></div>
               </div>
-              <div className="text-2xl font-black text-purple-600 dark:text-purple-400 mt-2">₹1,10,000</div>
-              <div className="text-[11px] text-purple-500 mt-1">Prepaid Float for Auto-Deduction</div>
+              <div className="text-2xl font-black text-purple-600 dark:text-purple-400 mt-2">
+                ₹{((summary as any)?.totalPaymentsAmount ?? summary?.totalCollected ?? 0).toLocaleString("en-IN")}
+              </div>
+              <div className="text-[11px] text-purple-500 mt-1">
+                {(summary as any)?.totalPayments ?? summary?.paidFlats ?? 0} Recorded Settlements
+              </div>
             </div>
           </div>
 
@@ -365,8 +369,12 @@ export function AdminBillingDashboard() {
                   ))}
                   <tr className="bg-slate-100 dark:bg-slate-900 font-black text-slate-900 dark:text-white">
                     <td colSpan={3} className="p-3">Total Balance</td>
-                    <td className="p-3 text-right font-mono text-indigo-600">₹9,50,000</td>
-                    <td className="p-3 text-right font-mono text-indigo-600">₹9,50,000</td>
+                    <td className="p-3 text-right font-mono text-indigo-600">
+                      ₹{trialBalance.reduce((sum, a) => sum + (a.debitAmount || 0), 0).toLocaleString("en-IN")}
+                    </td>
+                    <td className="p-3 text-right font-mono text-indigo-600">
+                      ₹{trialBalance.reduce((sum, a) => sum + (a.creditAmount || 0), 0).toLocaleString("en-IN")}
+                    </td>
                   </tr>
                 </tbody>
               </table>

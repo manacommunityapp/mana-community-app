@@ -235,26 +235,43 @@ export const privacyService = {
   },
 
   async grantConsent(req: ConsentGrantRequest): Promise<ConsentRecord> {
-    return apiClient.post<ConsentRecord>('/privacy/consents/grant', req);
+    return apiClient.post<ConsentRecord>('/privacy/consents', { purpose: req.purpose, granted: true });
   },
 
   async revokeConsent(purpose: ConsentPurpose): Promise<ConsentRecord> {
-    return apiClient.post<ConsentRecord>('/privacy/consents/revoke', { purpose });
+    return apiClient.delete<ConsentRecord>(`/privacy/consents/${encodeURIComponent(purpose)}`);
   },
 
-  // ── Health data access log ───────────────────────────────────────────────────
+  // ── Health / Privacy data access log ──────────────────────────────────────────
 
   async getHealthAccessLog(page = 0, size = 20): Promise<{ items: HealthAccessEntry[]; totalElements: number }> {
-    return apiClient.get(`/privacy/health-access-log?page=${page}&size=${size}`);
+    const res = await apiClient.get<any>(`/privacy/audit-log?page=${page}&size=${size}`);
+    const rawItems: any[] = Array.isArray(res) ? res : (res?.items ?? res?.content ?? []);
+    const items: HealthAccessEntry[] = rawItems.map((entry: any) => ({
+      id: entry.id,
+      accessedBy: entry.accessedBy ?? entry.actor ?? 'System',
+      accessorRole: entry.accessorRole ?? 'USER',
+      dataCategory: entry.dataCategory ?? entry.purpose ?? 'PRIVACY_CONSENT',
+      accessType: entry.accessType ?? (String(entry.action ?? '').includes('GRANT') ? 'VIEW' : 'EXPORT'),
+      accessedAt: entry.accessedAt ?? entry.timestamp ?? new Date().toISOString(),
+      justification: entry.justification ?? entry.action ?? entry.collectionPoint,
+    }));
+    const start = page * size;
+    const pagedItems = Array.isArray(res) ? items.slice(start, start + size) : items;
+    return {
+      items: pagedItems,
+      totalElements: res?.totalElements ?? res?.totalCount ?? items.length,
+    };
   },
 
   // ── DPDP Rights Requests ────────────────────────────────────────────────────
 
   async submitRightsRequest(type: RightsRequestType, details?: string): Promise<RightsRequest> {
-    return apiClient.post<RightsRequest>('/privacy/rights-requests', { type, details });
+    return apiClient.post<RightsRequest>('/privacy/data-rights', { rightType: type, description: details });
   },
 
   async getRightsRequests(): Promise<RightsRequest[]> {
-    return apiClient.get<RightsRequest[]>('/privacy/rights-requests');
+    const res = await apiClient.get<RightsRequest[] | { content?: RightsRequest[] }>('/privacy/data-rights');
+    return Array.isArray(res) ? res : (res?.content ?? []);
   },
 };

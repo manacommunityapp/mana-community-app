@@ -38,11 +38,14 @@ import type {
   TimeTravelReconstruction,
   WormAuditEvent,
 } from '../../types/forensics';
+import { useTenantContext } from '../../contexts/TenantContext';
 
-const SOCIETY_ID = 1;
 const DEFAULT_FLAT_ID = 902;
 
 export function AuditForensicsPage(): React.ReactElement {
+  const { communityId, flatId: tenantFlatId } = useTenantContext();
+  const activeSocietyId = communityId ?? 0;
+  const activeFlatId = tenantFlatId ?? DEFAULT_FLAT_ID;
   const [tab, setTab] = useState(0);
 
   // Tab 0: Bitemporal Time-Travel Ledger
@@ -62,12 +65,13 @@ export function AuditForensicsPage(): React.ReactElement {
   const [verification, setVerification] = useState<ForensicVerificationReport | null>(null);
 
   const loadForensics = useCallback(async (): Promise<void> => {
+    if (!activeSocietyId) return;
     try {
       const [evts, audits, ancs, ver] = await Promise.all([
-        listFlatLedgerEvents(SOCIETY_ID, DEFAULT_FLAT_ID),
-        listWormAuditEvents(SOCIETY_ID),
-        listExternalAnchors(SOCIETY_ID),
-        verifyWormIntegrity(SOCIETY_ID),
+        listFlatLedgerEvents(activeSocietyId, activeFlatId),
+        listWormAuditEvents(activeSocietyId),
+        listExternalAnchors(activeSocietyId),
+        verifyWormIntegrity(activeSocietyId),
       ]);
       setEvents(evts);
       setAuditLogs(audits);
@@ -76,15 +80,16 @@ export function AuditForensicsPage(): React.ReactElement {
     } catch {
       // Backend optional in offline preview
     }
-  }, []);
+  }, [activeSocietyId, activeFlatId]);
 
   useEffect(() => {
     void loadForensics();
   }, [loadForensics]);
 
   const handleSeedB902 = async (): Promise<void> => {
+    if (!activeSocietyId) return;
     try {
-      const res = await seedFlatB902Scenario(SOCIETY_ID);
+      const res = await seedFlatB902Scenario(activeSocietyId);
       setRecon(res);
       toast.success('Seeded Flat B-902 bitemporal ledger (March 31 + April backdated events)');
       await loadForensics();
@@ -94,11 +99,12 @@ export function AuditForensicsPage(): React.ReactElement {
   };
 
   const handleRunTimeTravel = async (): Promise<void> => {
+    if (!activeSocietyId) return;
     try {
       const isoRecorded = new Date(recordedCutoff).toISOString();
       const res = await reconstructAtPointInTime({
-        societyId: SOCIETY_ID,
-        flatId: DEFAULT_FLAT_ID,
+        societyId: activeSocietyId,
+        flatId: activeFlatId,
         asOfEffectiveDate: effectiveDate,
         asOfRecordedAt: isoRecorded,
       });
@@ -110,9 +116,10 @@ export function AuditForensicsPage(): React.ReactElement {
   };
 
   const handleRecordAudit = async (): Promise<void> => {
+    if (!activeSocietyId) return;
     try {
       await recordSensitiveAudit({
-        societyId: SOCIETY_ID,
+        societyId: activeSocietyId,
         actionType,
         resourceType: actionType === 'VISITOR_SOFT_DELETED' ? 'VISITOR_LOG' : 'ADMIN_ACTION',
         resourceId,
@@ -137,8 +144,9 @@ export function AuditForensicsPage(): React.ReactElement {
   };
 
   const handleAnchorBatch = async (): Promise<void> => {
+    if (!activeSocietyId) return;
     try {
-      const a = await anchorMerkleBatch(SOCIETY_ID);
+      const a = await anchorMerkleBatch(activeSocietyId);
       toast.success(`Anchored seq ${a.seqFrom}..${a.seqTo} to ${a.wormBucketUri}`);
       await loadForensics();
     } catch (err) {
@@ -147,9 +155,10 @@ export function AuditForensicsPage(): React.ReactElement {
   };
 
   const handleSimulateTamper = async (mode: 'MODIFY_ROW' | 'TRUNCATE_TAIL'): Promise<void> => {
+    if (!activeSocietyId) return;
     try {
       const report = await simulateRogueDbaTamper({
-        societyId: SOCIETY_ID,
+        societyId: activeSocietyId,
         mode,
         targetSeqNo: 1,
       });
