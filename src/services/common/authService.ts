@@ -1,4 +1,4 @@
-import { apiClient } from "./apiClient";
+import { apiClient, ApiClientError } from "./apiClient";
 import { encryptPasswordPayload } from "../../utils/cryptoUtils";
 import type {
   AuthResponse,
@@ -80,10 +80,19 @@ export const authService = {
       if (encrypted) {
         // Dispatch with encryptedPassword ONLY; never catch HTTP errors from /auth/login
         // here or a failed/rate-limited login will double-submit plaintext credentials.
-        return apiClient.post<AuthResponse>("/auth/login", {
-          identifier: data.identifier,
-          encryptedPassword: encrypted,
-        });
+        try {
+          return await apiClient.post<AuthResponse>("/auth/login", {
+            identifier: data.identifier,
+            encryptedPassword: encrypted,
+          });
+        } catch (err: unknown) {
+          // Backend restarted → new RSA key pair; clear cache so next attempt fetches fresh key
+          if (err instanceof ApiClientError && err.error === "DECRYPTION_FAILED") {
+            this.clearCachedPublicKey();
+            throw new Error("Encryption key expired. Please try logging in again.");
+          }
+          throw err;
+        }
       }
       return apiClient.post<AuthResponse>("/auth/login", data);
     }
