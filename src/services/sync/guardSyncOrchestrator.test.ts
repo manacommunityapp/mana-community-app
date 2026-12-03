@@ -18,11 +18,13 @@ beforeAll(() => {
   }
 });
 
+const testScope = { userId: 1, communityId: 1, deviceId: "guard-tablet-1" };
+
 describe("Guard Tablet Real-Time State Sync & Exponential Backoff", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     memStorage.clear();
-    offlineSyncService.clearQueue();
+    offlineSyncService.clearQueue(testScope);
     localStorage.clear();
   });
 
@@ -44,7 +46,7 @@ describe("Guard Tablet Real-Time State Sync & Exponential Backoff", () => {
       entityType: "EXPRESS_DELIVERY",
       operation: "UPDATE",
       payloadJson: JSON.stringify({ passCode: "EXP-4521", status: "CHECKED_IN" }),
-    });
+    }, testScope);
 
     const pushSpy = vi.spyOn(offlineSyncService, "pushBatch").mockResolvedValueOnce({
       deviceId: "guard-tablet-1",
@@ -73,7 +75,7 @@ describe("Guard Tablet Real-Time State Sync & Exponential Backoff", () => {
 
     // Clear queue when pushBatch succeeds cleanly (simulated)
     pushSpy.mockImplementationOnce(async () => {
-      offlineSyncService.clearQueue();
+      offlineSyncService.clearQueue(testScope);
       return {
         deviceId: "guard-tablet-1",
         totalProcessed: 1,
@@ -87,7 +89,7 @@ describe("Guard Tablet Real-Time State Sync & Exponential Backoff", () => {
     // Re-mock cleanly with direct spy calls in order
     pushSpy.mockReset();
     pushSpy.mockImplementation(async () => {
-      offlineSyncService.clearQueue();
+      offlineSyncService.clearQueue(testScope);
       return {
         deviceId: "guard-tablet-1",
         totalProcessed: 1,
@@ -119,7 +121,7 @@ describe("Guard Tablet Real-Time State Sync & Exponential Backoff", () => {
       entityType: "VISITOR_PASS",
       operation: "CREATE",
       payloadJson: JSON.stringify({ visitorName: "Walk-In Guest" }),
-    });
+    }, testScope);
 
     vi.spyOn(offlineSyncService, "pushBatch").mockRejectedValueOnce(new Error("Cellular handoff timeout"));
 
