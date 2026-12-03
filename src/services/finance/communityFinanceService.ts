@@ -162,8 +162,14 @@ export const communityFinanceService = {
       const params = new URLSearchParams({ communityId: String(communityId) });
       if (flatNumber) params.append("flatNumber", flatNumber);
       return unwrap<MaintenanceBill | null>(await apiClient.get(`/billing/my-bill?${params}`));
-    } catch {
-      return null;
+    } catch (err: unknown) {
+      const status =
+        (err as { response?: { status?: number }; status?: number })?.response?.status ??
+        (err as { status?: number })?.status;
+      if (status === 404) {
+        return null;
+      }
+      throw err;
     }
   },
 
