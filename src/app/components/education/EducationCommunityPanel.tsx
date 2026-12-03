@@ -13,7 +13,7 @@ interface Props {
 
 const val = (r: EducationRecord | undefined, ...keys: string[]) => {
   for (const k of keys) if (r?.[k] !== undefined && r?.[k] !== null && r?.[k] !== '') return String(r[k]);
-  return '—';
+  return 'â€”';
 };
 
 export function EducationCommunityPanel({ institutionId, communityId = 0, mode, students, sections }: Props) {
@@ -58,7 +58,7 @@ export function EducationCommunityPanel({ institutionId, communityId = 0, mode, 
   const [netCommentBody, setNetCommentBody] = useState('');
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['education'] });
-  const act = (fn: () => Promise<any>, ok: string) =>
+  const useEducationMutation = (fn: () => Promise<any>, ok: string) =>
     useMutation({ mutationFn: fn, onSuccess: async () => { setMsg(ok); await invalidate(); }, onError: (e: Error) => setMsg(e.message) });
 
   const parentInboxQ = useQuery({ queryKey: ['education', 'parent-inbox'], queryFn: educationService.parentInbox, enabled: mode === 'family', retry: false });
@@ -80,38 +80,38 @@ export function EducationCommunityPanel({ institutionId, communityId = 0, mode, 
   const npid = selectedNetPostId || Number(netPostsQ.data?.[0]?.id ?? 0);
   const netCommentsQ = useQuery({ queryKey: ['education', 'network-comments', npid], queryFn: () => educationService.networkComments(npid), enabled: mode === 'ecosystem' && npid > 0, retry: false });
 
-  const sendMsg = act(() => educationService.sendParentMessage(institutionId, sid, staffMsg), 'Message sent to guardians.');
-  const replyParent = act(() => educationService.sendParentReply({ studentId: sid, staffUserId: Number(parentReply.staffUserId), subject: parentReply.subject, body: parentReply.body }), 'Reply sent to school.');
+  const sendMsg = useEducationMutation(() => educationService.sendParentMessage(institutionId, sid, staffMsg), 'Message sent to guardians.');
+  const replyParent = useEducationMutation(() => educationService.sendParentReply({ studentId: sid, staffUserId: Number(parentReply.staffUserId), subject: parentReply.subject, body: parentReply.body }), 'Reply sent to school.');
   const askBuddy = useMutation({
     mutationFn: () => educationService.askBuddy(institutionId, sid, buddyQ),
     onSuccess: (res) => { setBuddyAnswer(String(res.answer ?? '')); setMsg('Mana Buddy answered.'); },
     onError: (e: Error) => setMsg(e.message),
   });
 
-  const createGroup = act(() => educationService.createParentGroup(institutionId, { name: groupForm.name, description: groupForm.description, ...(groupForm.sectionId ? { sectionId: Number(groupForm.sectionId) } : {}) }), 'Parent group created.');
-  const joinGroup = act(() => educationService.joinParentGroup(gid), 'Joined group.');
-  const postGroup = act(() => educationService.postParentGroup(gid, postBody), 'Post published.');
+  const createGroup = useEducationMutation(() => educationService.createParentGroup(institutionId, { name: groupForm.name, description: groupForm.description, ...(groupForm.sectionId ? { sectionId: Number(groupForm.sectionId) } : {}) }), 'Parent group created.');
+  const joinGroup = useEducationMutation(() => educationService.joinParentGroup(gid), 'Joined group.');
+  const postGroup = useEducationMutation(() => educationService.postParentGroup(gid, postBody), 'Post published.');
 
-  const addAlum = act(() => educationService.addAlumnus(institutionId, sid, { ...alumForm, graduationYear: Number(alumForm.graduationYear) }), 'Alumnus added.');
-  const connectAlum = act(() => educationService.connectAlumni(Number(connectProfileId), 'Let us connect!'), 'Connection request sent.');
-  const addEmployer = act(() => educationService.createEmployer(institutionId, employerForm), 'Employer added.');
-  const addJob = act(() => educationService.createJob(institutionId, { employerId: Number(jobForm.employerId), title: jobForm.title, description: jobForm.description, applicationDeadline: jobForm.applicationDeadline }), 'Job posted.');
-  const applyJob = act(() => educationService.applyJob(institutionId, Number(applyJobId), sid, resumeMediaId ? { resumeMediaId } : {}), 'Placement application submitted.');
-  const reviewPlacementApp = act(() => educationService.updatePlacementApplicationStatus(institutionId, Number(reviewAppId), reviewAppStatus), 'Application status updated.');
+  const addAlum = useEducationMutation(() => educationService.addAlumnus(institutionId, sid, { ...alumForm, graduationYear: Number(alumForm.graduationYear) }), 'Alumnus added.');
+  const connectAlum = useEducationMutation(() => educationService.connectAlumni(Number(connectProfileId), 'Let us connect!'), 'Connection request sent.');
+  const addEmployer = useEducationMutation(() => educationService.createEmployer(institutionId, employerForm), 'Employer added.');
+  const addJob = useEducationMutation(() => educationService.createJob(institutionId, { employerId: Number(jobForm.employerId), title: jobForm.title, description: jobForm.description, applicationDeadline: jobForm.applicationDeadline }), 'Job posted.');
+  const applyJob = useEducationMutation(() => educationService.applyJob(institutionId, Number(applyJobId), sid, resumeMediaId ? { resumeMediaId } : {}), 'Placement application submitted.');
+  const reviewPlacementApp = useEducationMutation(() => educationService.updatePlacementApplicationStatus(institutionId, Number(reviewAppId), reviewAppStatus), 'Application status updated.');
 
-  const addLeague = act(() => educationService.createSportsLeague(leagueForm), 'Sports league created.');
-  const joinLeague = act(() => educationService.inviteSportsInstitution(activeLid, institutionId, { teamName }), 'Institution registered in league.');
-  const acceptLeague = act((() => {
+  const addLeague = useEducationMutation(() => educationService.createSportsLeague(leagueForm), 'Sports league created.');
+  const joinLeague = useEducationMutation(() => educationService.inviteSportsInstitution(activeLid, institutionId, { teamName }), 'Institution registered in league.');
+  const acceptLeague = useEducationMutation((() => {
     const mine = (leaguesQ.data ?? []).find((l) => Number(l.id) === activeLid);
     return educationService.respondSportsLeague(Number(mine?.participant_id), 'ACCEPTED');
   }), 'League participation accepted.');
-  const addMatch = act(() => educationService.createSportsMatch(activeLid, { homeParticipantId: Number(matchForm.homeParticipantId), awayParticipantId: Number(matchForm.awayParticipantId), venue: matchForm.venue }), 'Match scheduled.');
-  const scoreMatch = act(() => educationService.scoreSportsMatch(Number(scoreForm.matchId), { homeScore: Number(scoreForm.homeScore), awayScore: Number(scoreForm.awayScore) }), 'Match score recorded.');
-  const addListing = act(() => educationService.createMarketplaceListing(institutionId, { ...listingForm, price: Number(listingForm.price) }), 'Marketplace listing published.');
+  const addMatch = useEducationMutation(() => educationService.createSportsMatch(activeLid, { homeParticipantId: Number(matchForm.homeParticipantId), awayParticipantId: Number(matchForm.awayParticipantId), venue: matchForm.venue }), 'Match scheduled.');
+  const scoreMatch = useEducationMutation(() => educationService.scoreSportsMatch(Number(scoreForm.matchId), { homeScore: Number(scoreForm.homeScore), awayScore: Number(scoreForm.awayScore) }), 'Match score recorded.');
+  const addListing = useEducationMutation(() => educationService.createMarketplaceListing(institutionId, { ...listingForm, price: Number(listingForm.price) }), 'Marketplace listing published.');
   const buyListing = useMutation({ mutationFn: (listingId: number) => educationService.orderMarketplaceListing(listingId, 1), onSuccess: async (res) => { setOrderId(String(res.id ?? '')); setMsg(`Order #${res.id} placed.`); await invalidate(); }, onError: (e: Error) => setMsg(e.message) });
-  const completeOrder = act(() => educationService.updateMarketplaceOrder(Number(orderId), 'COMPLETED', orderPayRef), 'Order completed.');
-  const addNetPost = act(() => educationService.createNetworkPost(institutionId, netPostForm), 'Network post published.');
-  const addNetComment = act(() => educationService.addNetworkComment(npid, netCommentBody), 'Comment posted.');
+  const completeOrder = useEducationMutation(() => educationService.updateMarketplaceOrder(Number(orderId), 'COMPLETED', orderPayRef), 'Order completed.');
+  const addNetPost = useEducationMutation(() => educationService.createNetworkPost(institutionId, netPostForm), 'Network post published.');
+  const addNetComment = useEducationMutation(() => educationService.addNetworkComment(npid, netCommentBody), 'Comment posted.');
 
   return (
     <div className="mt-6 space-y-4">
@@ -129,9 +129,9 @@ export function EducationCommunityPanel({ institutionId, communityId = 0, mode, 
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="rounded-xl border bg-white p-4 space-y-3">
             <h4 className="font-bold">Parent-Staff Messaging</h4>
-            <div className="text-xs text-slate-600">Parent inbox: {(parentInboxQ.data ?? []).length} · Staff inbox: {(staffInboxQ.data ?? []).length}</div>
+            <div className="text-xs text-slate-600">Parent inbox: {(parentInboxQ.data ?? []).length} Â· Staff inbox: {(staffInboxQ.data ?? []).length}</div>
             <div className="grid gap-2">
-              <input placeholder="Subject (staff → guardians)" value={staffMsg.subject} onChange={(e) => setStaffMsg((p) => ({ ...p, subject: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm" />
+              <input placeholder="Subject (staff â†’ guardians)" value={staffMsg.subject} onChange={(e) => setStaffMsg((p) => ({ ...p, subject: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm" />
               <input placeholder="Message body" value={staffMsg.body} onChange={(e) => setStaffMsg((p) => ({ ...p, body: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm" />
               <button disabled={!institutionId || !sid || !staffMsg.subject || !staffMsg.body} onClick={() => sendMsg.mutate()} className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white">Send to guardians</button>
             </div>
@@ -145,7 +145,7 @@ export function EducationCommunityPanel({ institutionId, communityId = 0, mode, 
 
           <div className="rounded-xl border bg-white p-4 space-y-3">
             <h4 className="font-bold">Mana Buddy AI Study Assistant</h4>
-            <p className="text-xs text-slate-500">Grounded in the student’s published tasks and scheduled exams (requires configured AI `ChatClient`).</p>
+            <p className="text-xs text-slate-500">Grounded in the studentâ€™s published tasks and scheduled exams (requires configured AI `ChatClient`).</p>
             <textarea rows={3} placeholder="Ask Mana Buddy about homework, exams, or study topics..." value={buddyQ} onChange={(e) => setBuddyQ(e.target.value)} className="w-full rounded-lg border p-3 text-sm" />
             <button disabled={!institutionId || !sid || !buddyQ.trim() || askBuddy.isPending} onClick={() => askBuddy.mutate()} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white">Ask Mana Buddy</button>
             {buddyAnswer && <div className="rounded-xl bg-slate-50 p-3 text-sm text-slate-800 whitespace-pre-wrap">{buddyAnswer}</div>}
@@ -198,7 +198,7 @@ export function EducationCommunityPanel({ institutionId, communityId = 0, mode, 
               <button disabled={!connectProfileId} onClick={() => connectAlum.mutate()} className="rounded-lg border px-3 py-2 text-sm font-semibold">Connect</button>
             </div>
             <div className="max-h-32 overflow-y-auto space-y-1 text-xs">
-              {(networkQ.data ?? []).map((a) => <div key={a.id} className="rounded bg-slate-50 px-2 py-1">#{a.id} {val(a, 'given_name')} {val(a, 'family_name')} · {val(a, 'institution_name')} ({val(a, 'graduation_year')})</div>)}
+              {(networkQ.data ?? []).map((a) => <div key={a.id} className="rounded bg-slate-50 px-2 py-1">#{a.id} {val(a, 'given_name')} {val(a, 'family_name')} Â· {val(a, 'institution_name')} ({val(a, 'graduation_year')})</div>)}
             </div>
           </div>
 
@@ -218,7 +218,7 @@ export function EducationCommunityPanel({ institutionId, communityId = 0, mode, 
               <button disabled={!jobForm.employerId || !jobForm.title || !jobForm.applicationDeadline} onClick={() => addJob.mutate()} className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white sm:col-span-2">Create role / internship</button>
             </div>
             <div className="max-h-24 overflow-y-auto space-y-1 text-xs">
-              {(jobsQ.data ?? []).map((j) => <div key={j.id} className="flex justify-between rounded bg-slate-50 px-2 py-1"><span>#{j.id} {val(j, 'title')} · {val(j, 'employment_type')}</span><span>{val(j, 'employer_name')}</span></div>)}
+              {(jobsQ.data ?? []).map((j) => <div key={j.id} className="flex justify-between rounded bg-slate-50 px-2 py-1"><span>#{j.id} {val(j, 'title')} Â· {val(j, 'employment_type')}</span><span>{val(j, 'employer_name')}</span></div>)}
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <EducationS3UploadField
@@ -239,7 +239,7 @@ export function EducationCommunityPanel({ institutionId, communityId = 0, mode, 
               <select value={reviewAppStatus} onChange={(e) => setReviewAppStatus(e.target.value)} className="rounded-lg border px-3 py-2 text-sm"><option value="SHORTLISTED">SHORTLISTED</option><option value="INTERVIEW">INTERVIEW</option><option value="OFFERED">OFFERED</option><option value="ACCEPTED">ACCEPTED</option><option value="REJECTED">REJECTED</option></select>
               <button disabled={!reviewAppId} onClick={() => reviewPlacementApp.mutate()} className="rounded-lg border px-3 py-2 text-xs font-semibold">Update applicant</button>
             </div>
-            {(jobAppsQ.data?.length ?? 0) > 0 && <div className="text-xs text-slate-600">Applicants: {(jobAppsQ.data ?? []).map((a) => `#${a.id} ${val(a, 'given_name')} (${val(a, 'status')})`).join(' · ')}</div>}
+            {(jobAppsQ.data?.length ?? 0) > 0 && <div className="text-xs text-slate-600">Applicants: {(jobAppsQ.data ?? []).map((a) => `#${a.id} ${val(a, 'given_name')} (${val(a, 'status')})`).join(' Â· ')}</div>}
           </div>
         </div>
       )}
@@ -260,7 +260,7 @@ export function EducationCommunityPanel({ institutionId, communityId = 0, mode, 
             <div className="flex flex-wrap gap-1 text-xs">
               {(leaguesQ.data ?? []).map((l) => (
                 <button key={l.id} onClick={() => setLeagueId(String(l.id))} className={`rounded border px-2 py-1 ${activeLid === Number(l.id) ? 'border-blue-700 bg-blue-50 font-semibold' : 'bg-slate-50'}`}>
-                  #{l.id} {val(l, 'name')} · {val(l, 'division')}
+                  #{l.id} {val(l, 'name')} Â· {val(l, 'division')}
                 </button>
               ))}
             </div>
@@ -280,10 +280,10 @@ export function EducationCommunityPanel({ institutionId, communityId = 0, mode, 
               <input placeholder="Away" value={scoreForm.awayScore} onChange={(e) => setScoreForm((p) => ({ ...p, awayScore: e.target.value }))} className="rounded-lg border px-3 py-1.5 text-xs" />
               <button disabled={!scoreForm.matchId || scoreForm.homeScore === ''} onClick={() => scoreMatch.mutate()} className="rounded-lg border px-3 py-1.5 text-xs font-semibold">Score</button>
             </div>
-            {(participantsQ.data?.length ?? 0) > 0 && <div className="text-xs text-slate-600">Teams ({(participantsQ.data ?? []).length}) · Matches ({(matchesQ.data ?? []).length})</div>}
+            {(participantsQ.data?.length ?? 0) > 0 && <div className="text-xs text-slate-600">Teams ({(participantsQ.data ?? []).length}) Â· Matches ({(matchesQ.data ?? []).length})</div>}
             {(standingsQ.data?.length ?? 0) > 0 && (
               <div className="space-y-1 text-xs">
-                {(standingsQ.data ?? []).map((st) => <div key={st.participant_id} className="flex justify-between rounded bg-slate-50 px-2 py-1"><span>#{st.participant_id} {val(st, 'team_name', 'institution_name')}</span><span>{val(st, 'won')}W/{val(st, 'played')}P · {val(st, 'points')} pts</span></div>)}
+                {(standingsQ.data ?? []).map((st) => <div key={st.participant_id} className="flex justify-between rounded bg-slate-50 px-2 py-1"><span>#{st.participant_id} {val(st, 'team_name', 'institution_name')}</span><span>{val(st, 'won')}W/{val(st, 'played')}P Â· {val(st, 'points')} pts</span></div>)}
               </div>
             )}
           </div>
@@ -297,7 +297,7 @@ export function EducationCommunityPanel({ institutionId, communityId = 0, mode, 
               <button disabled={!institutionId || !listingForm.title || !listingForm.price} onClick={() => addListing.mutate()} className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white">Publish</button>
             </div>
             <div className="max-h-32 overflow-y-auto space-y-1 text-xs">
-              {(listingsQ.data ?? []).map((l) => <div key={l.id} className="flex items-center justify-between rounded bg-slate-50 px-2 py-1"><span>{val(l, 'title')} · ₹{val(l, 'price')} ({val(l, 'institution_name')})</span><button onClick={() => buyListing.mutate(Number(l.id))} className="font-semibold text-blue-700">Order</button></div>)}
+              {(listingsQ.data ?? []).map((l) => <div key={l.id} className="flex items-center justify-between rounded bg-slate-50 px-2 py-1"><span>{val(l, 'title')} Â· â‚¹{val(l, 'price')} ({val(l, 'institution_name')})</span><button onClick={() => buyListing.mutate(Number(l.id))} className="font-semibold text-blue-700">Order</button></div>)}
             </div>
             <div className="flex gap-2 border-t pt-2">
               <input placeholder="Order ID" value={orderId} onChange={(e) => setOrderId(e.target.value)} className="w-24 rounded-lg border px-3 py-2 text-sm" />
@@ -318,7 +318,7 @@ export function EducationCommunityPanel({ institutionId, communityId = 0, mode, 
               <div className="max-h-40 overflow-y-auto space-y-1 text-xs">
                 {(netPostsQ.data ?? []).map((p) => (
                   <button key={p.id} onClick={() => setSelectedNetPostId(Number(p.id))} className={`flex w-full justify-between rounded px-3 py-2 text-left ${npid === Number(p.id) ? 'bg-blue-50 font-semibold' : 'bg-slate-50'}`}>
-                    <span>[{val(p, 'post_type')}] {val(p, 'title')} · {val(p, 'institution_name')}</span>
+                    <span>[{val(p, 'post_type')}] {val(p, 'title')} Â· {val(p, 'institution_name')}</span>
                     <span>{val(p, 'comment_count')} replies</span>
                   </button>
                 ))}

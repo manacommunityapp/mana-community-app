@@ -15,7 +15,7 @@ interface Props {
 
 const val = (r: EducationRecord | undefined, ...keys: string[]) => {
   for (const k of keys) if (r?.[k] !== undefined && r?.[k] !== null && r?.[k] !== '') return String(r[k]);
-  return '—';
+  return 'â€”';
 };
 
 export function EducationEnhancementsPanel({ institutionId, mode, branches, students, courses, years, sections }: Props) {
@@ -45,7 +45,7 @@ export function EducationEnhancementsPanel({ institutionId, mode, branches, stud
   const [eventBridgeForm, setEventBridgeForm] = useState({ title: '', eventId: '', eventCategory: 'ANNUAL_DAY', startDate: new Date().toISOString().slice(0, 10), venue: '' });
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['education'] });
-  const act = (fn: () => Promise<any>, ok: string) =>
+  const useEducationMutation = (fn: () => Promise<any>, ok: string) =>
     useMutation({ mutationFn: fn, onSuccess: async () => { setMsg(ok); await invalidate(); }, onError: (e: Error) => setMsg(e.message) });
 
   const safetyQ = useQuery({ queryKey: ['education', institutionId, 'safety', sid], queryFn: () => educationService.safetyControls(institutionId, sid), enabled: (mode === 'students' || mode === 'family') && sid > 0, retry: false });
@@ -64,10 +64,10 @@ export function EducationEnhancementsPanel({ institutionId, mode, branches, stud
   const bridgedSportsQ = useQuery({ queryKey: ['education', institutionId, 'bridged-sports'], queryFn: () => educationService.bridgedSportsTournaments(institutionId), enabled: mode === 'ecosystem' && institutionId > 0, retry: false });
   const bridgedEventsQ = useQuery({ queryKey: ['education', institutionId, 'bridged-events'], queryFn: () => educationService.bridgedCommunityEvents(institutionId), enabled: mode === 'ecosystem' && institutionId > 0, retry: false });
 
-  const saveSafety = act(() => educationService.upsertSafetyControls(institutionId, sid, safety), 'Minor safety & OTP consent settings updated.');
-  const addDelegate = act(() => educationService.addPickupDelegate(institutionId, sid, delegateForm), 'Authorized pickup delegate added.');
+  const saveSafety = useEducationMutation(() => educationService.upsertSafetyControls(institutionId, sid, safety), 'Minor safety & OTP consent settings updated.');
+  const addDelegate = useEducationMutation(() => educationService.addPickupDelegate(institutionId, sid, delegateForm), 'Authorized pickup delegate added.');
   const removeDelegate = useMutation({ mutationFn: (did: number) => educationService.revokePickupDelegate(institutionId, sid, did), onSuccess: async () => { setMsg('Delegate revoked.'); await invalidate(); } });
-  const assignSub = act(() => educationService.assignSubstitution(institutionId, { timetableEntryId: Number(subAssign.timetableEntryId), substituteTeacherUserId: Number(subAssign.substituteTeacherUserId), substitutionDate: subQuery.substitutionDate, notes: subAssign.notes }), 'Substitute teacher assigned.');
+  const assignSub = useEducationMutation(() => educationService.assignSubstitution(institutionId, { timetableEntryId: Number(subAssign.timetableEntryId), substituteTeacherUserId: Number(subAssign.substituteTeacherUserId), substitutionDate: subQuery.substitutionDate, notes: subAssign.notes }), 'Substitute teacher assigned.');
   const runDraftMcq = useMutation({
     mutationFn: () => educationService.draftMcqs(institutionId, crs, { topic: draftTopic, count: 3, difficulty: 'MEDIUM', autoSave: true }),
     onSuccess: async (r) => { setDraftResult(JSON.stringify(r, null, 2)); setMsg(`MCQs drafted (${r.generationMode}) and saved.`); await invalidate(); },
@@ -78,24 +78,24 @@ export function EducationEnhancementsPanel({ institutionId, mode, branches, stud
     onSuccess: async (r) => { setDraftResult(JSON.stringify(r, null, 2)); setMsg(`Lesson plan drafted (${r.generationMode}) and saved.`); await invalidate(); },
     onError: (e: Error) => setMsg(e.message),
   });
-  const dlReport = act(() => educationService.downloadReportCardPdf(institutionId, sid, Number(pdfIds.reportId)), 'Report card PDF downloaded.');
-  const dlCert = act(() => educationService.downloadCertificatePdf(institutionId, sid, Number(pdfIds.certId)), 'Certificate PDF downloaded.');
-  const dlHt = act(() => educationService.downloadHallTicketPdf(institutionId, Number(pdfIds.hallTicketId)), 'Hall ticket PDF downloaded.');
-  const dlInv = act(() => educationService.downloadInvoicePdf(institutionId, Number(pdfIds.invoiceId)), 'Fee receipt PDF downloaded.');
-  const addRecPlan = act(() => educationService.createRecurringPlan(institutionId, { ...recPlan, amount: Number(recPlan.amount || 0), ...(bid ? { branchId: bid } : {}) }), 'Recurring hostel/mess/transport plan created.');
-  const runRecBilling = act(() => educationService.generateRecurringBilling(institutionId, { billingPeriod }), 'Recurring hostel/mess/transport invoices generated.');
-  const addDunning = act(() => educationService.createDunningRule(institutionId, { name: dunning.name, graceDays: Number(dunning.graceDays || 7), lateFeeFlat: Number(dunning.lateFeeFlat || 0), lateFeePercent: Number(dunning.lateFeePercent || 0) }), 'Overdue dunning rule saved.');
-  const execDunning = act(() => educationService.runDunning(institutionId), 'Overdue dunning executed and parent notices queued.');
-  const bookMentor = act(() => educationService.requestMentorship(institutionId, Number(mentorForm.alumniProfileId), { topic: mentorForm.topic, scheduledAt: mentorForm.scheduledAt }), 'Mentorship session requested.');
-  const addEndow = act(() => educationService.createEndowment(institutionId, { title: endowForm.title, description: endowForm.description, goalAmount: Number(endowForm.goalAmount || 0) }), 'Endowment campaign created.');
-  const pledge = act(() => educationService.pledgeEndowment(Number(pledgeForm.campaignId), { amount: Number(pledgeForm.amount || 0), message: pledgeForm.message }), 'Endowment pledge recorded.');
-  const bridgeSport = act(() => educationService.linkOrCreateSportsTournament(institutionId, {
+  const dlReport = useEducationMutation(() => educationService.downloadReportCardPdf(institutionId, sid, Number(pdfIds.reportId)), 'Report card PDF downloaded.');
+  const dlCert = useEducationMutation(() => educationService.downloadCertificatePdf(institutionId, sid, Number(pdfIds.certId)), 'Certificate PDF downloaded.');
+  const dlHt = useEducationMutation(() => educationService.downloadHallTicketPdf(institutionId, Number(pdfIds.hallTicketId)), 'Hall ticket PDF downloaded.');
+  const dlInv = useEducationMutation(() => educationService.downloadInvoicePdf(institutionId, Number(pdfIds.invoiceId)), 'Fee receipt PDF downloaded.');
+  const addRecPlan = useEducationMutation(() => educationService.createRecurringPlan(institutionId, { ...recPlan, amount: Number(recPlan.amount || 0), ...(bid ? { branchId: bid } : {}) }), 'Recurring hostel/mess/transport plan created.');
+  const runRecBilling = useEducationMutation(() => educationService.generateRecurringBilling(institutionId, { billingPeriod }), 'Recurring hostel/mess/transport invoices generated.');
+  const addDunning = useEducationMutation(() => educationService.createDunningRule(institutionId, { name: dunning.name, graceDays: Number(dunning.graceDays || 7), lateFeeFlat: Number(dunning.lateFeeFlat || 0), lateFeePercent: Number(dunning.lateFeePercent || 0) }), 'Overdue dunning rule saved.');
+  const execDunning = useEducationMutation(() => educationService.runDunning(institutionId), 'Overdue dunning executed and parent notices queued.');
+  const bookMentor = useEducationMutation(() => educationService.requestMentorship(institutionId, Number(mentorForm.alumniProfileId), { topic: mentorForm.topic, scheduledAt: mentorForm.scheduledAt }), 'Mentorship session requested.');
+  const addEndow = useEducationMutation(() => educationService.createEndowment(institutionId, { title: endowForm.title, description: endowForm.description, goalAmount: Number(endowForm.goalAmount || 0) }), 'Endowment campaign created.');
+  const pledge = useEducationMutation(() => educationService.pledgeEndowment(Number(pledgeForm.campaignId), { amount: Number(pledgeForm.amount || 0), message: pledgeForm.message }), 'Endowment pledge recorded.');
+  const bridgeSport = useEducationMutation(() => educationService.linkOrCreateSportsTournament(institutionId, {
     ...(sportBridgeForm.sportsTournamentId ? { sportsTournamentId: Number(sportBridgeForm.sportsTournamentId) } : { name: sportBridgeForm.name, eventDateStart: sportBridgeForm.eventDateStart }),
     division: sportBridgeForm.division,
     visibility: 'NETWORK',
   }), 'Bridged with Mana Sports tournament.');
   const unlinkSport = useMutation({ mutationFn: (linkId: number) => educationService.unlinkSportsTournament(institutionId, linkId), onSuccess: async () => { setMsg('Unlinked Mana Sports tournament.'); await invalidate(); } });
-  const bridgeEvent = act(() => educationService.linkOrCreateCommunityEvent(institutionId, {
+  const bridgeEvent = useEducationMutation(() => educationService.linkOrCreateCommunityEvent(institutionId, {
     ...(eventBridgeForm.eventId ? { eventId: Number(eventBridgeForm.eventId) } : { title: eventBridgeForm.title, startDate: eventBridgeForm.startDate, venue: eventBridgeForm.venue }),
     eventCategory: eventBridgeForm.eventCategory,
     visibility: 'INSTITUTION',
@@ -110,7 +110,7 @@ export function EducationEnhancementsPanel({ institutionId, mode, branches, stud
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="rounded-xl border bg-white p-4 space-y-2">
             <h4 className="font-bold">Minor-Safety & Privacy Consent Controls</h4>
-            <p className="text-xs text-slate-500">Current: Pickup OTP {String(safetyQ.data?.require_pickup_otp ?? true)} · Directory {String(safetyQ.data?.directory_visible ?? false)} · Photo release {String(safetyQ.data?.photo_release_consent ?? false)}</p>
+            <p className="text-xs text-slate-500">Current: Pickup OTP {String(safetyQ.data?.require_pickup_otp ?? true)} Â· Directory {String(safetyQ.data?.directory_visible ?? false)} Â· Photo release {String(safetyQ.data?.photo_release_consent ?? false)}</p>
             <div className="grid grid-cols-2 gap-2 text-xs">
               {([['directoryVisible', 'Directory visible'], ['photoReleaseConsent', 'Photo release'], ['liveTransportTrackingShared', 'Live bus tracking'], ['requirePickupOtp', 'Require pickup OTP'], ['emergencyMedicalShare', 'Emergency medical share']] as const).map(([k, label]) => (
                 <label key={k} className="flex items-center gap-2 rounded bg-slate-50 px-2 py-1.5">
@@ -130,7 +130,7 @@ export function EducationEnhancementsPanel({ institutionId, mode, branches, stud
             </div>
             {(delegatesQ.data ?? []).slice(0, 3).map((d) => (
               <div key={d.id} className="flex items-center justify-between rounded bg-slate-50 px-3 py-1 text-xs">
-                <span>{val(d, 'delegate_name')} · {val(d, 'relationship')} · {val(d, 'phone')}</span>
+                <span>{val(d, 'delegate_name')} Â· {val(d, 'relationship')} Â· {val(d, 'phone')}</span>
                 <button onClick={() => removeDelegate.mutate(Number(d.id))} className="text-rose-700 font-semibold">Revoke</button>
               </div>
             ))}
@@ -140,7 +140,7 @@ export function EducationEnhancementsPanel({ institutionId, mode, branches, stud
 
       {mode === 'attendance' && (
         <div className="rounded-xl border bg-white p-4 space-y-3">
-          <h4 className="font-bold">Substitute-Teacher Swap Finder ({(candQ.data ?? []).length} free · {(subsQ.data ?? []).length} assigned)</h4>
+          <h4 className="font-bold">Substitute-Teacher Swap Finder ({(candQ.data ?? []).length} free Â· {(subsQ.data ?? []).length} assigned)</h4>
           <div className="grid gap-2 sm:grid-cols-4">
             <input placeholder="Day (1-7)" value={subQuery.dayOfWeek} onChange={(e) => setSubQuery((p) => ({ ...p, dayOfWeek: e.target.value }))} className="rounded-lg border px-2 py-1.5 text-xs" />
             <input placeholder="Starts (HH:mm:ss)" value={subQuery.startsAt} onChange={(e) => setSubQuery((p) => ({ ...p, startsAt: e.target.value }))} className="rounded-lg border px-2 py-1.5 text-xs" />
@@ -222,7 +222,7 @@ export function EducationEnhancementsPanel({ institutionId, mode, branches, stud
             <div className="rounded-xl border bg-white p-4 space-y-2">
               <div className="flex items-center justify-between">
                 <h4 className="font-bold">Mana Sports Bridge ({(bridgedSportsQ.data ?? []).length} tournaments)</h4>
-                <button onClick={() => navigate('/sports')} className="text-xs font-semibold text-blue-700 underline">Open Mana Sports →</button>
+                <button onClick={() => navigate('/sports')} className="text-xs font-semibold text-blue-700 underline">Open Mana Sports â†’</button>
               </div>
               <p className="text-xs text-slate-500">Create or link an inter-school / inter-college tournament directly inside Mana Sports (fixtures, live scoring, leaderboards, venues, sponsors).</p>
               <div className="grid gap-2 sm:grid-cols-4">
@@ -233,7 +233,7 @@ export function EducationEnhancementsPanel({ institutionId, mode, branches, stud
               </div>
               {(bridgedSportsQ.data ?? []).slice(0, 4).map((t) => (
                 <div key={t.id} className="flex items-center justify-between rounded bg-slate-50 px-3 py-1.5 text-xs">
-                  <span><strong>{val(t, 'tournament_name')}</strong> · {val(t, 'division')} · {val(t, 'sports_events_count')} events</span>
+                  <span><strong>{val(t, 'tournament_name')}</strong> Â· {val(t, 'division')} Â· {val(t, 'sports_events_count')} events</span>
                   <div className="flex gap-2">
                     <button onClick={() => navigate('/sports')} className="font-semibold text-blue-700">Manage</button>
                     <button onClick={() => unlinkSport.mutate(Number(t.id))} className="font-semibold text-rose-700">Unlink</button>
@@ -244,7 +244,7 @@ export function EducationEnhancementsPanel({ institutionId, mode, branches, stud
             <div className="rounded-xl border bg-white p-4 space-y-2">
               <div className="flex items-center justify-between">
                 <h4 className="font-bold">Mana Events & Ticketing Bridge ({(bridgedEventsQ.data ?? []).length})</h4>
-                <button onClick={() => navigate('/events')} className="text-xs font-semibold text-blue-700 underline">Open Mana Events →</button>
+                <button onClick={() => navigate('/events')} className="text-xs font-semibold text-blue-700 underline">Open Mana Events â†’</button>
               </div>
               <p className="text-xs text-slate-500">Launch Annual Days, Cultural Fests, or Science Expos in Mana Events with built-in ticketing, sponsors, budgets, and gallery.</p>
               <div className="grid gap-2 sm:grid-cols-4">
@@ -255,7 +255,7 @@ export function EducationEnhancementsPanel({ institutionId, mode, branches, stud
               </div>
               {(bridgedEventsQ.data ?? []).slice(0, 4).map((ev) => (
                 <div key={ev.id} className="flex items-center justify-between rounded bg-slate-50 px-3 py-1.5 text-xs">
-                  <span><strong>{val(ev, 'title')}</strong> · {val(ev, 'event_category')} · {val(ev, 'registrations_count')} reg · {val(ev, 'sponsors_count')} sponsors</span>
+                  <span><strong>{val(ev, 'title')}</strong> Â· {val(ev, 'event_category')} Â· {val(ev, 'registrations_count')} reg Â· {val(ev, 'sponsors_count')} sponsors</span>
                   <div className="flex gap-2">
                     <button onClick={() => navigate(`/event-register/${ev.event_id}`)} className="font-semibold text-blue-700">Tickets</button>
                     <button onClick={() => unlinkEvent.mutate(Number(ev.id))} className="font-semibold text-rose-700">Unlink</button>

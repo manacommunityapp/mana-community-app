@@ -132,6 +132,41 @@ export function GenericLiveMatchView({
     };
   }, [matchId, fetchState]);
 
+  const sportType = state?.sportType || "BADMINTON";
+  const periodLabels = PERIOD_LABELS[sportType] || [];
+  const currentPeriodLabel = state
+    ? periodLabels[state.currentPeriod - 1] || `Period ${state.currentPeriod}`
+    : "Period 1";
+
+  const storyCardData: StoryCardData | null = useMemo(() => {
+    if (!state) return null;
+    const isFinished = state.status === "COMPLETED";
+    const team1Name = state.teamAName || "Team A";
+    const team2Name = state.teamBName || "Team B";
+    const scoreA = `${state.scoreA ?? 0}${state.setsWonA !== undefined ? ` (${state.setsWonA} sets)` : ""}`;
+    const scoreB = `${state.scoreB ?? 0}${state.setsWonB !== undefined ? ` (${state.setsWonB} sets)` : ""}`;
+
+    return {
+      type: "MATCH",
+      communityName: tournamentName || state.tournamentName || "Mana Sports",
+      category: `${(state.sport || sportType || "SPORTS").toUpperCase()} MATCH`,
+      title: `${team1Name} vs ${team2Name}`,
+      subtitle: [eventName || state.eventName, roundName || state.roundName].filter(Boolean).join(" • "),
+      statusBadge: isFinished ? (state.resultNote || "MATCH CONCLUDED") : (state.status === "IN_PROGRESS" ? "LIVE SCORE" : "UPCOMING"),
+      badgeColor: isFinished ? "#059669" : "#6366F1",
+      stats: [
+        { label: team1Name, value: scoreA },
+        { label: team2Name, value: scoreB },
+      ],
+      highlights: [
+        state.resultNote ? `Result: ${state.resultNote}` : `Current Period: ${currentPeriodLabel}`,
+        state.matchFormat ? `Format: ${state.matchFormat}` : "",
+      ].filter(Boolean),
+      footerNote: "Mana Sports • Live Scorecard & Highlights",
+      accentColor: "#6366F1",
+    };
+  }, [state, tournamentName, eventName, roundName, sportType, currentPeriodLabel]);
+
   // Only show full loading overlay if we don't have any state yet
   if (loading && !state) {
     return (
@@ -177,40 +212,7 @@ export function GenericLiveMatchView({
     );
   }
 
-  const sportType = state.sportType || "BADMINTON";
-  const periodLabels = PERIOD_LABELS[sportType] || [];
-  const currentPeriodLabel =
-    periodLabels[state.currentPeriod - 1] || `Period ${state.currentPeriod}`;
   const isCompleted = state.status === "COMPLETED";
-
-  const storyCardData: StoryCardData | null = useMemo(() => {
-    if (!state) return null;
-    const isFinished = state.status === "COMPLETED";
-    const team1Name = state.teamAName || "Team A";
-    const team2Name = state.teamBName || "Team B";
-    const scoreA = `${state.scoreA ?? 0}${state.setsWonA !== undefined ? ` (${state.setsWonA} sets)` : ""}`;
-    const scoreB = `${state.scoreB ?? 0}${state.setsWonB !== undefined ? ` (${state.setsWonB} sets)` : ""}`;
-
-    return {
-      type: "MATCH",
-      communityName: tournamentName || state.tournamentName || "Mana Sports",
-      category: `${(state.sport || sportType || "SPORTS").toUpperCase()} MATCH`,
-      title: `${team1Name} vs ${team2Name}`,
-      subtitle: [eventName || state.eventName, roundName || state.roundName].filter(Boolean).join(" • "),
-      statusBadge: isFinished ? (state.resultNote || "MATCH CONCLUDED") : (state.status === "IN_PROGRESS" ? "LIVE SCORE" : "UPCOMING"),
-      badgeColor: isFinished ? "#059669" : "#6366F1",
-      stats: [
-        { label: team1Name, value: scoreA },
-        { label: team2Name, value: scoreB },
-      ],
-      highlights: [
-        state.resultNote ? `Result: ${state.resultNote}` : `Current Period: ${currentPeriodLabel}`,
-        state.matchFormat ? `Format: ${state.matchFormat}` : "",
-      ].filter(Boolean),
-      footerNote: "Mana Sports • Live Scorecard & Highlights",
-      accentColor: "#6366F1",
-    };
-  }, [state, tournamentName, eventName, roundName, sportType, currentPeriodLabel]);
 
   // Check whether individual periods/sets are completed according to sport rules
   const checkSetWon = (

@@ -10,7 +10,7 @@ interface Props {
 
 const val = (r: EducationRecord | undefined, ...keys: string[]) => {
   for (const k of keys) if (r?.[k] !== undefined && r?.[k] !== null && r?.[k] !== '') return String(r[k]);
-  return '—';
+  return 'â€”';
 };
 
 export function EducationFinancePanel({ institutionId, years, students }: Props) {
@@ -39,7 +39,7 @@ export function EducationFinancePanel({ institutionId, years, students }: Props)
   const [reviewAppForm, setReviewAppForm] = useState({ applicationId: '', status: 'AWARDED' });
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['education'] });
-  const act = (fn: () => Promise<any>, ok: string) =>
+  const useEducationMutation = (fn: () => Promise<any>, ok: string) =>
     useMutation({ mutationFn: fn, onSuccess: async () => { setMsg(ok); await invalidate(); }, onError: (e: Error) => setMsg(e.message) });
 
   const ledgerQ = useQuery({ queryKey: ['education', institutionId, 'ledger'], queryFn: () => educationService.ledgerEntries(institutionId), enabled: institutionId > 0, retry: false });
@@ -56,14 +56,14 @@ export function EducationFinancePanel({ institutionId, years, students }: Props)
     onSuccess: async (res) => { setStructureId(String(res.id ?? '')); setMsg(`Fee structure #${res.id} created.`); await invalidate(); },
     onError: (e: Error) => setMsg(e.message),
   });
-  const addLine = act(() => educationService.addFeeLine(institutionId, Number(structureId), { ...lineForm, amount: Number(lineForm.amount) }), 'Fee line added.');
-  const setInst = act(() => educationService.setInstallments(institutionId, Number(structureId), [{ name: instForm.name, dueDate: instForm.dueDate, percentage: Number(instForm.percentage) }]), 'Installment plan saved.');
-  const activateStruct = act(() => educationService.activateFeeStructure(institutionId, Number(structureId)), 'Fee structure activated.');
-  const requestAward = act(() => educationService.requestFeeAward(institutionId, Number(awardForm.studentId || students[0]?.id), {
+  const addLine = useEducationMutation(() => educationService.addFeeLine(institutionId, Number(structureId), { ...lineForm, amount: Number(lineForm.amount) }), 'Fee line added.');
+  const setInst = useEducationMutation(() => educationService.setInstallments(institutionId, Number(structureId), [{ name: instForm.name, dueDate: instForm.dueDate, percentage: Number(instForm.percentage) }]), 'Installment plan saved.');
+  const activateStruct = useEducationMutation(() => educationService.activateFeeStructure(institutionId, Number(structureId)), 'Fee structure activated.');
+  const requestAward = useEducationMutation(() => educationService.requestFeeAward(institutionId, Number(awardForm.studentId || students[0]?.id), {
     academicYearId: Number(awardForm.academicYearId || years[0]?.id), awardType: awardForm.awardType, description: awardForm.description, amount: Number(awardForm.amount),
   }), 'Scholarship/concession requested.');
-  const approveAward = act(() => educationService.reviewFeeAward(institutionId, Number(reviewAwardId), { status: 'APPROVED' }), 'Award approved.');
-  const issueInv = act(() => educationService.issueInvoice(institutionId, Number(invoiceStudentId || students[0]?.id), { structureId: Number(invoiceStructId || structureId) }), 'Fee invoice issued.');
+  const approveAward = useEducationMutation(() => educationService.reviewFeeAward(institutionId, Number(reviewAwardId), { status: 'APPROVED' }), 'Award approved.');
+  const issueInv = useEducationMutation(() => educationService.issueInvoice(institutionId, Number(invoiceStudentId || students[0]?.id), { structureId: Number(invoiceStructId || structureId) }), 'Fee invoice issued.');
   const recPayment = useMutation({
     mutationFn: () => educationService.recordFeePayment(institutionId, Number(paymentForm.feeInvoiceId), {
       amount: Number(paymentForm.amount),
@@ -82,20 +82,20 @@ export function EducationFinancePanel({ institutionId, years, students }: Props)
     },
     onError: (e: Error) => setMsg(e.message),
   });
-  const verifyPay = act(() => educationService.verifyFeePayment(institutionId, Number(verifyPaymentId), {
+  const verifyPay = useEducationMutation(() => educationService.verifyFeePayment(institutionId, Number(verifyPaymentId), {
     decision: 'VERIFY',
     ...(gatewayPayId ? { gatewayPaymentId: gatewayPayId, gatewaySignature: gatewaySig } : {}),
   }), 'Payment verified & posted to ledger.');
-  const createProg = act(() => educationService.createScholarshipProgram(institutionId, {
+  const createProg = useEducationMutation(() => educationService.createScholarshipProgram(institutionId, {
     academicYearId: Number(years[0]?.id), name: progForm.name, providerName: progForm.providerName, scope: progForm.scope,
     awardType: progForm.awardType, amount: Number(progForm.amount), applicationDeadline: progForm.applicationDeadline,
   }), 'Scholarship program published.');
-  const applyProg = act(() => educationService.applyScholarship(Number(applyProgId), Number(students[0]?.id), progStmt), 'Scholarship application submitted.');
-  const revApp = act(() => educationService.reviewScholarshipApplication(institutionId, Number(reviewAppForm.applicationId), { status: reviewAppForm.status }), 'Scholarship application updated.');
-  const reqRefund = act(() => educationService.requestRefund(institutionId, Number(refundForm.feeInvoiceId), { amount: Number(refundForm.amount), reason: refundForm.reason }), 'Refund requested.');
-  const revRefund = act(() => educationService.reviewRefund(institutionId, Number(reviewRefundForm.refundId), { decision: reviewRefundForm.decision, ...(reviewRefundForm.paymentReference ? { paymentReference: reviewRefundForm.paymentReference } : {}) }), 'Refund updated.');
-  const refreshRefund = act(() => educationService.refreshGatewayRefund(institutionId, Number(reviewRefundForm.refundId)), 'Gateway refund status refreshed.');
-  const recExpense = act(() => educationService.recordExpense(institutionId, { ...expenseForm, amount: Number(expenseForm.amount) }), 'Expense recorded.');
+  const applyProg = useEducationMutation(() => educationService.applyScholarship(Number(applyProgId), Number(students[0]?.id), progStmt), 'Scholarship application submitted.');
+  const revApp = useEducationMutation(() => educationService.reviewScholarshipApplication(institutionId, Number(reviewAppForm.applicationId), { status: reviewAppForm.status }), 'Scholarship application updated.');
+  const reqRefund = useEducationMutation(() => educationService.requestRefund(institutionId, Number(refundForm.feeInvoiceId), { amount: Number(refundForm.amount), reason: refundForm.reason }), 'Refund requested.');
+  const revRefund = useEducationMutation(() => educationService.reviewRefund(institutionId, Number(reviewRefundForm.refundId), { decision: reviewRefundForm.decision, ...(reviewRefundForm.paymentReference ? { paymentReference: reviewRefundForm.paymentReference } : {}) }), 'Refund updated.');
+  const refreshRefund = useEducationMutation(() => educationService.refreshGatewayRefund(institutionId, Number(reviewRefundForm.refundId)), 'Gateway refund status refreshed.');
+  const recExpense = useEducationMutation(() => educationService.recordExpense(institutionId, { ...expenseForm, amount: Number(expenseForm.amount) }), 'Expense recorded.');
 
   return (
     <div className="mt-6 space-y-4">
@@ -177,13 +177,13 @@ export function EducationFinancePanel({ institutionId, years, students }: Props)
           {lastGatewayOrder && (
             <div className="rounded-lg bg-indigo-50 p-2 text-xs text-indigo-900">
               Order <strong>{val(lastGatewayOrder, 'reference')}</strong> ({val(lastGatewayOrder, 'gatewayProvider', 'gateway_provider')})
-              {lastGatewayOrder.paymentSessionId ? ` · Session: ${String(lastGatewayOrder.paymentSessionId)}` : ''}
-              {lastGatewayOrder.gatewayKeyId ? ` · Key: ${String(lastGatewayOrder.gatewayKeyId)}` : ''}
+              {lastGatewayOrder.paymentSessionId ? ` Â· Session: ${String(lastGatewayOrder.paymentSessionId)}` : ''}
+              {lastGatewayOrder.gatewayKeyId ? ` Â· Key: ${String(lastGatewayOrder.gatewayKeyId)}` : ''}
             </div>
           )}
           {(invPayQ.data?.length ?? 0) > 0 && (
             <div className="text-xs text-slate-600">
-              Invoice payments: {(invPayQ.data ?? []).map((p) => `#${p.id} ${val(p, 'method')} ₹${val(p, 'amount')} (${val(p, 'status')})`).join(' · ')}
+              Invoice payments: {(invPayQ.data ?? []).map((p) => `#${p.id} ${val(p, 'method')} â‚¹${val(p, 'amount')} (${val(p, 'status')})`).join(' Â· ')}
             </div>
           )}
           <div className="flex flex-wrap gap-1 text-xs">
@@ -216,14 +216,14 @@ export function EducationFinancePanel({ institutionId, years, students }: Props)
             <input placeholder="Reference" value={expenseForm.reference} onChange={(e) => setExpenseForm((p) => ({ ...p, reference: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm" />
             <button disabled={!expenseForm.description || !expenseForm.amount || !expenseForm.reference} onClick={() => recExpense.mutate()} className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white sm:col-span-2">Record expense</button>
           </div>
-          <div className="text-xs text-slate-600">Expenses: {(expensesQ.data ?? []).length} · Ledger postings: {(ledgerQ.data ?? []).length}</div>
+          <div className="text-xs text-slate-600">Expenses: {(expensesQ.data ?? []).length} Â· Ledger postings: {(ledgerQ.data ?? []).length}</div>
           <div className="max-h-28 overflow-y-auto space-y-1 text-xs">
             {(ledgerQ.data ?? []).slice(0, 10).map((l) => <div key={l.id} className="flex justify-between rounded bg-slate-50 px-2 py-1"><span>{val(l, 'account_code')} {val(l, 'description')}</span><span>DR {val(l, 'debit')} / CR {val(l, 'credit')}</span></div>)}
           </div>
         </div>
 
         <div className="rounded-xl border bg-white p-4 space-y-3 lg:col-span-2">
-          <h4 className="font-bold">Public & Institution Scholarship Programs ({(netProgsQ.data ?? []).length}) · Fee Awards ({(awardsQ.data ?? []).length})</h4>
+          <h4 className="font-bold">Public & Institution Scholarship Programs ({(netProgsQ.data ?? []).length}) Â· Fee Awards ({(awardsQ.data ?? []).length})</h4>
           <div className="grid gap-2 sm:grid-cols-3">
             <input placeholder="Program name" value={progForm.name} onChange={(e) => setProgForm((p) => ({ ...p, name: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm" />
             <input placeholder="Provider / Sponsor" value={progForm.providerName} onChange={(e) => setProgForm((p) => ({ ...p, providerName: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm" />
@@ -233,7 +233,7 @@ export function EducationFinancePanel({ institutionId, years, students }: Props)
             <button disabled={!progForm.name || !progForm.providerName || !progForm.amount || !progForm.applicationDeadline} onClick={() => createProg.mutate()} className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white">Publish program</button>
           </div>
           <div className="grid gap-2 sm:grid-cols-3 border-t pt-2">
-            <select value={applyProgId} onChange={(e) => setApplyProgId(e.target.value)} className="rounded-lg border px-3 py-2 text-sm"><option value="">Select scholarship program</option>{(netProgsQ.data ?? []).map((p) => <option key={p.id} value={p.id}>{val(p, 'name')} (₹{val(p, 'amount')})</option>)}</select>
+            <select value={applyProgId} onChange={(e) => setApplyProgId(e.target.value)} className="rounded-lg border px-3 py-2 text-sm"><option value="">Select scholarship program</option>{(netProgsQ.data ?? []).map((p) => <option key={p.id} value={p.id}>{val(p, 'name')} (â‚¹{val(p, 'amount')})</option>)}</select>
             <input placeholder="Student statement" value={progStmt} onChange={(e) => setProgStmt(e.target.value)} className="rounded-lg border px-3 py-2 text-sm" />
             <button disabled={!applyProgId || !students[0]?.id} onClick={() => applyProg.mutate()} className="rounded-lg border px-3 py-2 text-sm font-semibold">Apply for student</button>
           </div>
@@ -243,7 +243,7 @@ export function EducationFinancePanel({ institutionId, years, students }: Props)
             <button disabled={!reviewAppForm.applicationId} onClick={() => revApp.mutate()} className="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white">Review application</button>
           </div>
           {(progAppsQ.data?.length ?? 0) > 0 && (
-            <div className="text-xs text-slate-600">Program applications: {(progAppsQ.data ?? []).map((a) => `#${a.id} ${val(a, 'given_name')} (${val(a, 'status')})`).join(' · ')}</div>
+            <div className="text-xs text-slate-600">Program applications: {(progAppsQ.data ?? []).map((a) => `#${a.id} ${val(a, 'given_name')} (${val(a, 'status')})`).join(' Â· ')}</div>
           )}
         </div>
       </div>

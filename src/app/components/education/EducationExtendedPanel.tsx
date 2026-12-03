@@ -13,7 +13,7 @@ interface Props {
 
 const val = (r: EducationRecord | undefined, ...keys: string[]) => {
   for (const k of keys) if (r?.[k] !== undefined && r?.[k] !== null && r?.[k] !== '') return String(r[k]);
-  return '—';
+  return 'â€”';
 };
 
 export function EducationExtendedPanel({ institutionId, mode, branches, students, courses, years }: Props) {
@@ -49,7 +49,7 @@ export function EducationExtendedPanel({ institutionId, mode, branches, students
   const [reviewForm, setReviewForm] = useState({ listingId: '', rating: '5', reviewText: '' });
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['education'] });
-  const act = (fn: () => Promise<any>, ok: string) =>
+  const useEducationMutation = (fn: () => Promise<any>, ok: string) =>
     useMutation({ mutationFn: fn, onSuccess: async () => { setMsg(ok); await invalidate(); }, onError: (e: Error) => setMsg(e.message) });
 
   const enqQ = useQuery({ queryKey: ['education', institutionId, 'enquiries'], queryFn: () => educationService.enquiries(institutionId), enabled: mode === 'students' && institutionId > 0, retry: false });
@@ -65,9 +65,9 @@ export function EducationExtendedPanel({ institutionId, mode, branches, students
   const ticketsQ = useQuery({ queryKey: ['education', institutionId, 'tickets'], queryFn: () => educationService.tickets(institutionId), enabled: mode === 'family' && institutionId > 0, retry: false });
   const tutorsQ = useQuery({ queryKey: ['education', 'tutors'], queryFn: () => educationService.tutors(), enabled: mode === 'ecosystem', retry: false });
 
-  const createEnq = act(() => educationService.createEnquiry(institutionId, { branchId: bid, ...(yr ? { academicYearId: yr } : {}), ...enq }), 'Admission enquiry logged.');
-  const createMerit = act(() => educationService.createMeritList(institutionId, { branchId: bid, academicYearId: yr, title: meritTitle, cutoffScore: 60, published: true }), 'Merit list created.');
-  const runBulk = act(() => {
+  const createEnq = useEducationMutation(() => educationService.createEnquiry(institutionId, { branchId: bid, ...(yr ? { academicYearId: yr } : {}), ...enq }), 'Admission enquiry logged.');
+  const createMerit = useEducationMutation(() => educationService.createMeritList(institutionId, { branchId: bid, academicYearId: yr, title: meritTitle, cutoffScore: 60, published: true }), 'Merit list created.');
+  const runBulk = useEducationMutation(() => {
     const lines = bulkCsv.split('\n').map((l) => l.trim()).filter(Boolean);
     const rows = lines.map((l) => {
       const [admissionNumber, givenName, familyName = ''] = l.split(',').map((s) => s.trim());
@@ -75,33 +75,33 @@ export function EducationExtendedPanel({ institutionId, mode, branches, students
     });
     return educationService.bulkImportStudents(institutionId, rows);
   }, 'Students bulk-imported.');
-  const saveMed = act(() => educationService.upsertMedical(institutionId, sid, medForm), 'Medical record saved.');
-  const addPre = act(() => educationService.logPreschool(institutionId, sid, { ...preForm, napMinutes: Number(preForm.napMinutes || 0) }), 'Pre-school daily log saved.');
+  const saveMed = useEducationMutation(() => educationService.upsertMedical(institutionId, sid, medForm), 'Medical record saved.');
+  const addPre = useEducationMutation(() => educationService.logPreschool(institutionId, sid, { ...preForm, napMinutes: Number(preForm.napMinutes || 0) }), 'Pre-school daily log saved.');
   const genOtp = useMutation({
     mutationFn: () => educationService.issuePickupOtp(institutionId, sid),
     onSuccess: (r) => { setIssuedOtp(String(r.otp ?? '')); setMsg('Pickup OTP issued (30 min).'); },
     onError: (e: Error) => setMsg(e.message),
   });
-  const checkOtp = act(() => educationService.verifyPickupOtp(institutionId, sid, pickupOtpIn), 'Guardian pickup verified.');
+  const checkOtp = useEducationMutation(() => educationService.verifyPickupOtp(institutionId, sid, pickupOtpIn), 'Guardian pickup verified.');
 
-  const submitLeave = act(() => educationService.createLeave(institutionId, leaveForm), 'Leave request submitted.');
-  const markStaffAtt = act(() => educationService.recordStaffAttendance(institutionId, { userId: Number(staffAttForm.userId), status: staffAttForm.status }), 'Staff attendance recorded.');
+  const submitLeave = useEducationMutation(() => educationService.createLeave(institutionId, leaveForm), 'Leave request submitted.');
+  const markStaffAtt = useEducationMutation(() => educationService.recordStaffAttendance(institutionId, { userId: Number(staffAttForm.userId), status: staffAttForm.status }), 'Staff attendance recorded.');
 
-  const addCo = act(() => educationService.createCourseOutcome(institutionId, crs, { code: coCode, description: coDesc }), 'Course Outcome added.');
-  const addPo = act(() => educationService.createProgramOutcome(institutionId, { code: poCode, description: poDesc }), 'Program Outcome added.');
-  const addHall = act(() => educationService.issueHallTicket(institutionId, Number(examId), { studentId: sid, ...hallForm }), 'Hall ticket issued.');
-  const reqRev = act(() => educationService.requestReevaluation(institutionId, Number(examId), { studentId: sid, requestType: 'REVALUATION', reason: revForm.reason }), 'Re-evaluation requested.');
-  const compRev = act(() => educationService.reviewReevaluation(institutionId, Number(revId), { status: 'COMPLETED', ...(revForm.updatedScore ? { updatedScore: Number(revForm.updatedScore) } : {}) }), 'Re-evaluation completed & marks updated.');
+  const addCo = useEducationMutation(() => educationService.createCourseOutcome(institutionId, crs, { code: coCode, description: coDesc }), 'Course Outcome added.');
+  const addPo = useEducationMutation(() => educationService.createProgramOutcome(institutionId, { code: poCode, description: poDesc }), 'Program Outcome added.');
+  const addHall = useEducationMutation(() => educationService.issueHallTicket(institutionId, Number(examId), { studentId: sid, ...hallForm }), 'Hall ticket issued.');
+  const reqRev = useEducationMutation(() => educationService.requestReevaluation(institutionId, Number(examId), { studentId: sid, requestType: 'REVALUATION', reason: revForm.reason }), 'Re-evaluation requested.');
+  const compRev = useEducationMutation(() => educationService.reviewReevaluation(institutionId, Number(revId), { status: 'COMPLETED', ...(revForm.updatedScore ? { updatedScore: Number(revForm.updatedScore) } : {}) }), 'Re-evaluation completed & marks updated.');
 
   const exportRc = useMutation({ mutationFn: () => educationService.exportReportCard(institutionId, sid, Number(exportIds.reportId)), onSuccess: (r) => setExportOut(JSON.stringify(r, null, 2)), onError: (e: Error) => setMsg(e.message) });
   const exportCert = useMutation({ mutationFn: () => educationService.exportCertificate(institutionId, Number(exportIds.certId)), onSuccess: (r) => setExportOut(JSON.stringify(r, null, 2)), onError: (e: Error) => setMsg(e.message) });
   const exportReceipt = useMutation({ mutationFn: () => educationService.invoiceReceipt(institutionId, Number(exportIds.invoiceId)), onSuccess: (r) => setExportOut(JSON.stringify(r, null, 2)), onError: (e: Error) => setMsg(e.message) });
-  const genCampusDues = act(() => educationService.generateCampusDues(institutionId, 10), 'Overdue library fine invoices generated.');
+  const genCampusDues = useEducationMutation(() => educationService.generateCampusDues(institutionId, 10), 'Overdue library fine invoices generated.');
 
-  const addStop = act(() => educationService.addTransportStop(institutionId, Number(stopForm.routeId), { stopOrder: Number(stopForm.stopOrder), stopName: stopForm.stopName, monthlyFee: Number(stopForm.monthlyFee) }), 'Route stop added.');
-  const addTicket = act(() => educationService.createTicket(institutionId, ticketForm), 'Support ticket logged.');
-  const addTutor = act(() => educationService.createTutor(institutionId, { ...tutorForm, hourlyRate: Number(tutorForm.hourlyRate) }), 'Tutor profile published.');
-  const addReview = act(() => educationService.reviewMarketplaceListing(Number(reviewForm.listingId), { rating: Number(reviewForm.rating), reviewText: reviewForm.reviewText }), 'Listing review saved.');
+  const addStop = useEducationMutation(() => educationService.addTransportStop(institutionId, Number(stopForm.routeId), { stopOrder: Number(stopForm.stopOrder), stopName: stopForm.stopName, monthlyFee: Number(stopForm.monthlyFee) }), 'Route stop added.');
+  const addTicket = useEducationMutation(() => educationService.createTicket(institutionId, ticketForm), 'Support ticket logged.');
+  const addTutor = useEducationMutation(() => educationService.createTutor(institutionId, { ...tutorForm, hourlyRate: Number(tutorForm.hourlyRate) }), 'Tutor profile published.');
+  const addReview = useEducationMutation(() => educationService.reviewMarketplaceListing(Number(reviewForm.listingId), { rating: Number(reviewForm.rating), reviewText: reviewForm.reviewText }), 'Listing review saved.');
 
   return (
     <div className="mt-6 space-y-4">
@@ -250,7 +250,7 @@ export function EducationExtendedPanel({ institutionId, mode, branches, students
               <input placeholder="Subjects (Math, Physics)" value={tutorForm.subjects} onChange={(e) => setTutorForm((p) => ({ ...p, subjects: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm" />
               <button disabled={!institutionId || !tutorForm.displayName || !tutorForm.subjects} onClick={() => addTutor.mutate()} className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white">List tutor</button>
             </div>
-            {(tutorsQ.data ?? []).slice(0, 4).map((t) => <div key={t.id} className="rounded bg-slate-50 px-3 py-1.5 text-xs">{val(t, 'display_name')} · {val(t, 'subjects')} · ₹{val(t, 'hourly_rate')}/hr</div>)}
+            {(tutorsQ.data ?? []).slice(0, 4).map((t) => <div key={t.id} className="rounded bg-slate-50 px-3 py-1.5 text-xs">{val(t, 'display_name')} Â· {val(t, 'subjects')} Â· â‚¹{val(t, 'hourly_rate')}/hr</div>)}
           </div>
           <div className="rounded-xl border bg-white p-4 space-y-2">
             <h4 className="font-bold">Marketplace Vendor & Listing Reviews</h4>

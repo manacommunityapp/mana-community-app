@@ -1,4 +1,4 @@
-import { apiClient, getToken } from "./common/apiClient";
+import { apiClient, authenticatedFetch } from "./common/apiClient";
 import type {
   KittyPartyCircleSummary,
   KittyPartyMember,
@@ -182,12 +182,8 @@ export const kittyPartyService = {
 
   downloadStatementCsv: async (cycleId: number, periodNumber?: number): Promise<void> => {
     const q = periodNumber ? `&periodNumber=${periodNumber}` : "";
-    const token = getToken();
     const url = `/api/v1/kitty-ledger/cycles/${cycleId}/statement?format=csv${q}`;
-    const res = await fetch(url, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      credentials: "include",
-    });
+    const res = await authenticatedFetch(url);
     if (!res.ok) throw new Error("Failed to download statement CSV");
     const blob = await res.blob();
     const blobUrl = window.URL.createObjectURL(blob);

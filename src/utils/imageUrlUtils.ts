@@ -2,7 +2,7 @@
  * Centralized utility to resolve, sanitize, and normalize image & S3 URLs across the entire application.
  */
 
-import { getToken } from "../services/common/apiClient";
+import { buildCookieAuthHeaders } from "../services/common/apiClient";
 
 const DEFAULT_EVENT_FALLBACK = "https://images.unsplash.com/photo-1544717305-2782549b5136?w=1200&auto=format&fit=crop&q=80";
 const DEFAULT_USER_FALLBACK = "";
@@ -16,13 +16,8 @@ const REFRESH_CACHE_TTL = 55 * 60 * 1000;
  * anonymous and enumerable by sequential id, which exposed KYC documents and
  * payment screenshots across tenants), so every read of them needs the token.
  */
-function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
-  const token = getToken();
-  return {
-    "X-Platform": "web",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...extra,
-  };
+function authHeaders(method = "GET", extra: Record<string, string> = {}): Record<string, string> {
+  return buildCookieAuthHeaders(method, extra);
 }
 
 /**
@@ -74,7 +69,7 @@ export async function fetchAuthenticatedObjectUrl(url: string): Promise<string |
   try {
     const res = await fetch(url, {
       method: "GET",
-      headers: authHeaders(),
+      headers: authHeaders("GET"),
       credentials: "include",
     });
     if (!res.ok) return null;
@@ -99,7 +94,7 @@ export async function refreshPresignedUrl(expiredUrl: string): Promise<string | 
   try {
     const res = await fetch("/api/files/refresh-url", {
       method: "POST",
-      headers: authHeaders({ "Content-Type": "application/json" }),
+      headers: authHeaders("POST", { "Content-Type": "application/json" }),
       credentials: "include",
       body: JSON.stringify({ url: expiredUrl }),
     });

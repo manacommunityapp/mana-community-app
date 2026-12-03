@@ -1,5 +1,15 @@
 # Master Backlog: Remaining API & UI Synchronization Items
 
+> **Reconciliation Notice (Audited 2026-12-03 against `main`)**:
+> This document was generated from a **Nov 22, 2026** snapshot (`2b4244a9`) via static regex extraction and **must not be treated as a live endpoint inventory**:
+> - **Methodology errors in the Nov 22 scan**: Template prefixes such as `${BASE}` and query strings (`?search=...`) were flattened into `/api/{var}/v1/...` and `/api/v1/mw/jobs${search`, producing phantom mismatches in Categories A, B, and C.
+> - **Fixes already landed after Nov 22**:
+>   - **Category A (`82` listed)**: `18` exact `(VERB, PATH)` routes now exist on backend controllers (including `HelpdeskController` `/api/helpdesk/*` and `MwWorkforcePoolController` short aliases). `64` rows remain unmatched in exact `(VERB, PATH)` checks (notably `MwJobsController`, `MwHandoverController`, and `MwOperationalController` missing short `/{orgId}/...` aliases alongside `/orgs/{orgId}/...`, plus template artifacts).
+>   - **Category B (`95` listed as `useMock: true`)**: **Zero** of the 11 sampled Category B services (`billerService`, `fdService`, `goldService`, `loanService`, `mutualFundService`, `rechargeService`, `experiencesService`, `movieService`, `freshKitchenService`, `wellnessBasketService`, `offersApi`) currently contain `useMock` or `localStorage`, and **`64` of `95`** exact `(VERB, PATH)` routes already exist in backend controllers after stripping the `/api/{var}/` regex artifact (`BbpsController`, `MutualFundController`, `ExperiencesController`, `WellnessBasket`, `GoldController`, `FDController`, `LoanController`, `RechargeController`).
+>   - **Category C (`314` claimed in summary; `151` rows enumerated)**: **`40` of `151`** routes already have backend controllers (e.g., `AcademyController` `/api/academy/*`, `FoodDining`, `PlatformOps`, `SmartDevices`); **`111`** remain unmatched or unbuilt (e.g., `foodCommunityKitchen`, `foodCorporate`, `foodDelivery`).
+> - **Current source-code counts (`2026-12-03`)**: `mana-community-service` contains **644** controller files (**6,023** `@*Mapping` annotations / **6,201** unique verb+path pairs across **4,929** paths); `mana-community-app/src/services` contains **2,978** unique verb+path calls across **2,593** paths. Neither set represents live runtime availability without integration/contract execution.
+> - **Reconciled sibling gap doc**: See [docs/REMAINING_GAPS.md](file:///d:/Application/applications/mana%20community/mana-community-app/docs/REMAINING_GAPS.md).
+
 > Detailed, minute-level breakdown of all remaining synchronization items between **Frontend** (`mana-community-app` & `mana-community-mobile`) and **Backend** (`mana-community-service`).
 
 ---

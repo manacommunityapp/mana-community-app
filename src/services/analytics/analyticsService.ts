@@ -1,4 +1,4 @@
-import { apiClient, getToken } from "../common/apiClient";
+import { apiClient, hasAuthenticatedSession } from "../common/apiClient";
 import { privacyService } from "../privacy/privacyService";
 
 /**
@@ -134,7 +134,7 @@ function analyticsAllowed(): Promise<boolean> {
 }
 
 async function flush(): Promise<void> {
-  if (queue.length === 0 || !getToken()) return;
+  if (queue.length === 0 || !hasAuthenticatedSession()) return;
   if (!(await analyticsAllowed())) {
     queue = [];
     return;

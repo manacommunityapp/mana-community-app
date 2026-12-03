@@ -1146,6 +1146,7 @@ export function EventUserDashboardPreview() {
 
   // Passes are now populated inside fetchLiveDataFromBackend via the consolidated dashboard API
   const loadUserPasses = async () => {
+    // eslint-disable-next-line no-constant-condition
     if (false) {
       const [liveRegs, allEvents] = await Promise.all([
         eventService.getMyRegistrations().catch(() => []),

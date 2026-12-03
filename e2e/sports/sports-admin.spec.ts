@@ -269,7 +269,7 @@ test.describe("Sports Admin — Results Tab Interactions", () => {
       await page.waitForTimeout(500);
       // Look for any input, button, or form in the results area
       const input = page.locator('input, button[name], [data-action="add-result"]').first();
-      const hasInteractivity = await input.isVisible({ timeout: 1000 }).catch(() => false);
+      await input.isVisible({ timeout: 1000 }).catch(() => false);
       await expect(page.locator("body")).not.toContainText("Unhandled");
     }
   });
@@ -346,7 +346,6 @@ test.describe("Sports Admin — Notification Analytics Tab", () => {
     if (await notifBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
       await notifBtn.click();
       await page.waitForTimeout(500);
-      const sendBtn = page.getByRole("button", { name: /Send|Notify|Announce/i });
       // Whether visible or not, no crash
       await expect(page.locator("body")).not.toContainText("Unhandled");
     }

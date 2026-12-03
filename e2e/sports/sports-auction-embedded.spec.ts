@@ -4,8 +4,6 @@ import {
   mockAuthRoutes,
   mockSportsDashboardRoutes,
   mockAuctionEmbeddedRoutes,
-  MOCK_AUCTION_CONFIGS_ALL,
-  MOCK_TEAMS_HUB,
 } from "../fixtures/auth";
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -35,7 +35,7 @@ export function derivePlayerSkills(
     ? 8
     : 0;
 
-  let base: PlayerSkillMetrics = {
+  const base: PlayerSkillMetrics = {
     batting: 55 + tierBoost,
     bowling: 50 + tierBoost,
     fielding: 65 + tierBoost,

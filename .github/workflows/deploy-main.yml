@@ -29,11 +29,22 @@ jobs:
       - name: Install Dependencies
         run: npm install --legacy-peer-deps
 
+      - name: Run TypeScript Type-Check
+        run: npm run type-check
+
+      - name: Run ESLint Check
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: npm run lint -- --quiet
+
       - name: Run Unit & Contract Tests
         run: npx vitest run
 
       - name: Build React App
         run: npm run build
+
+      - name: Enforce Bundle Performance Budget
+        run: npm run perf:budget
 
       - name: Verify Build Output
         run: |

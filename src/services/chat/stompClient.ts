@@ -1,5 +1,4 @@
 import { Client, type IMessage, type StompSubscription } from "@stomp/stompjs";
-import { getToken } from "../common/apiClient";
 import { createLogger } from "../../utils/logger";
 
 const log = createLogger("STOMP");
@@ -243,12 +242,12 @@ class StompClientWrapper {
   private ensureClient(): Client {
     if (this.client) return this.client;
 
-    const token = getToken();
     this.setState("CONNECTING");
 
     this.client = new Client({
       brokerURL: brokerUrl(),
-      connectHeaders: token ? { Authorization: `Bearer ${token}` } : {},
+      // Web WebSocket handshake automatically sends the HttpOnly access_token cookie.
+      connectHeaders: {},
       // Disable built-in reconnect — we manage it ourselves with backoff
       reconnectDelay: 0,
       heartbeatIncoming: 10000,

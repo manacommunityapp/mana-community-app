@@ -184,14 +184,14 @@ export const authService = {
     return apiClient.post<string>("/auth/verify-kyc", data);
   },
 
-  /** POST /api/auth/refresh — exchange a refresh token for a fresh token pair. */
-  async refresh(refreshToken: string): Promise<AuthResponse> {
-    return apiClient.post<AuthResponse>("/auth/refresh", { refreshToken });
+  /** POST /api/auth/refresh — exchange HttpOnly refresh cookie (or optional explicit token) for a fresh token pair. */
+  async refresh(refreshToken?: string): Promise<AuthResponse> {
+    return apiClient.post<AuthResponse>("/auth/refresh", refreshToken ? { refreshToken } : {});
   },
 
   /**
-   * POST /api/auth/logout — best-effort server-side audit log. Tokens are
-   * stateless, so the actual session end is the client clearing its tokens.
+   * POST /api/auth/logout — blacklists server tokens, clears HttpOnly auth cookies,
+   * and clears local user state.
    */
   async logout(): Promise<void> {
     try {

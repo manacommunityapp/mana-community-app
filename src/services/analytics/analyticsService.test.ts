@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 
 vi.mock("../common/apiClient", () => ({
   apiClient: { post: vi.fn().mockResolvedValue({}) },
-  getToken: () => "t",
+  hasAuthenticatedSession: () => true,
 }));
 
 import { analyticsService, sanitizeProps } from "./analyticsService";

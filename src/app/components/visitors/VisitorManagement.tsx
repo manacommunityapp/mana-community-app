@@ -21,6 +21,7 @@ import { ManaPayQrCode } from "../payments/unified/ManaPayQrCode";
 import { visitorService, type VisitorPassResponse, type VisitorPassRequest, type VisitorAuditLog, type VisitorAnalytics } from "../../../services/visitors/visitorService";
 import { visitorBlacklistService, visitorVehiclePassService, tempAccessTokenService, guestPassService, type VisitorBlacklistEntry, type VisitorVehiclePass, type TemporaryAccessToken, type GuestPass, type CreateGuestPassRequest, type GuestPassScanLog } from "../../../services/security/securityService";
 import { userService } from "../../../services/common/userService";
+import { apiClient } from "../../../services/common/apiClient";
 import type { UserResponse } from "../../../types/api";
 import { formatIndianTime, formatIndianDate } from "../../../utils/indianDateTimeUtils";
 
@@ -1341,9 +1342,7 @@ function AdminPortalView({ allPasses, analytics, auditLogs, loading }: AdminPort
   const sendOverstayAlert = async (id: number) => {
     setAlertingSend(id);
     try {
-      await import("../../../services/common/apiClient").then(m =>
-        m.apiClient.post(`/visitors/${id}/overstay-alert`, {})
-      );
+      await apiClient.post(`/visitors/${id}/overstay-alert`, {});
     } catch {
       // alert sent best-effort
     } finally {

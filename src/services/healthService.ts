@@ -2391,7 +2391,7 @@ export const healthService = {
     const vaultRecordId = `rec-camp-${Date.now()}`;
     reg.vaultRecordId = vaultRecordId;
 
-    let summaryParts: string[] = [];
+    const summaryParts: string[] = [];
     if (vitals.bloodPressureSystolic && vitals.bloodPressureDiastolic) {
       summaryParts.push(`BP: ${vitals.bloodPressureSystolic}/${vitals.bloodPressureDiastolic} mmHg`);
     }

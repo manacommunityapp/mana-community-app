@@ -357,7 +357,7 @@ const StartupPanel: React.FC = () => {
       setAnalysis(r);
     } catch {
       // Demo analysis
-      let base = ram <= 2048 ? 2200 : ram <= 3072 ? 1600 : ram <= 4096 ? 1200 : ram <= 6144 ? 900 : 700;
+      const base = ram <= 2048 ? 2200 : ram <= 3072 ? 1600 : ram <= 4096 ? 1200 : ram <= 6144 ? 900 : 700;
       let current = base;
       const steps: OptimizationStep[] = [];
       if (baseline) { const saving = base * 0.30; current -= saving; steps.push({ name: 'Baseline Profile', savingMs: saving, resultMs: current, enabled: true, description: 'AOT compile hot methods at install time', implementation: ['profileinstaller', 'Macrobenchmark', 'baseline-prof.txt'] }); }

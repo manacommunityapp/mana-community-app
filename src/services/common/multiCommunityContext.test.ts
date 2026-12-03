@@ -102,18 +102,21 @@ describe('Multi-Community Context Switching (Web apiClient)', () => {
     expect(updatedUser?.flatId).toBe(3003);
     expect(updatedUser?.roles).toEqual(['VENDOR', 'SERVICE_PROVIDER']);
 
-    // Next request uses new X-Community-ID, X-Tower-Id, X-Flat-Id, X-User-Id and switched Bearer token
+    // Next request uses new X-Community-ID, X-Tower-Id, X-Flat-Id, X-User-Id and relies on HttpOnly cookies (no Bearer in localStorage)
     await apiClient.get('/api/service-platform/orders');
     const thirdCallInit = fetchSpy.mock.calls[2][1] as RequestInit;
     const headers = thirdCallInit.headers as Record<string, string>;
+    expect(thirdCallInit.credentials).toBe('include');
     expect(headers['X-Community-ID']).toBe('303');
     expect(headers['X-Tower-Id']).toBe('33');
     expect(headers['X-Flat-Id']).toBe('3003');
     expect(headers['X-User-Id']).toBe('42');
-    expect(headers['Authorization']).toBe('Bearer jwt-community-c-vendor');
+    expect(headers['Authorization']).toBeUndefined();
+    expect(storageMap.has('mana_token')).toBe(false);
+    expect(storageMap.has('mana_refresh_token')).toBe(false);
   });
 
-  it('installAxiosContextInterceptor propagates communityId, towerId, flatId, and userId on axios clients', () => {
+  it('installAxiosContextInterceptor propagates communityId, towerId, flatId, userId, CSRF, and withCredentials on axios clients', () => {
     setToken('jwt-axios-test');
     storeUser({
       userId: '88',
@@ -124,6 +127,7 @@ describe('Multi-Community Context Switching (Web apiClient)', () => {
 
     let registeredFn: ((cfg: any) => any) | undefined;
     const mockAxios: any = {
+      defaults: {},
       interceptors: {
         request: {
           use: (fn: (cfg: any) => any) => {
@@ -135,13 +139,18 @@ describe('Multi-Community Context Switching (Web apiClient)', () => {
 
     installAxiosContextInterceptor(mockAxios);
     expect(registeredFn).toBeTypeOf('function');
+    expect(mockAxios.defaults.withCredentials).toBe(true);
 
     const enriched = registeredFn!({ method: 'POST', headers: {} });
-    expect(enriched.headers['Authorization']).toBe('Bearer jwt-axios-test');
+    expect(enriched.withCredentials).toBe(true);
+    expect(enriched.headers['Authorization']).toBeUndefined();
+    expect(enriched.headers['X-Platform']).toBe('web');
+    expect(enriched.headers['X-XSRF-TOKEN']).toBe('csrf-123');
     expect(enriched.headers['X-Community-ID']).toBe('202');
     expect(enriched.headers['X-Tower-Id']).toBe('22');
     expect(enriched.headers['X-Flat-Id']).toBe('2002');
     expect(enriched.headers['X-User-Id']).toBe('88');
     expect(enriched.headers['Idempotency-Key']).toBeTruthy();
+    expect(storageMap.has('mana_token')).toBe(false);
   });
 });

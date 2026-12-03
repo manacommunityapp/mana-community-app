@@ -11,7 +11,7 @@ interface Props {
 
 const val = (r: EducationRecord | undefined, ...keys: string[]) => {
   for (const k of keys) if (r?.[k] !== undefined && r?.[k] !== null && r?.[k] !== '') return String(r[k]);
-  return '—';
+  return 'â€”';
 };
 
 /**
@@ -76,7 +76,7 @@ export function EducationP3EnhancementsPanel({ institutionId, mode, students = [
   });
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['education'] });
-  const act = <T = void,>(fn: (arg: T) => Promise<any>, ok: string) =>
+  const useEducationMutation = <T = void,>(fn: (arg: T) => Promise<any>, ok: string) =>
     useMutation({ mutationFn: fn, onSuccess: async () => { setMsg(ok); await invalidate(); }, onError: (e: Error) => setMsg(e.message) });
 
   const parsePairs = (csv: string) => {
@@ -88,12 +88,12 @@ export function EducationP3EnhancementsPanel({ institutionId, mode, students = [
     return out;
   };
 
-  const assignSeating = act(() => educationService.autoAssignSeating(institutionId, activeSeatExamId, {
+  const assignSeating = useEducationMutation(() => educationService.autoAssignSeating(institutionId, activeSeatExamId, {
     roomsCsv,
     seatsPerRoom: Number(seatsPerRoom) || 30,
   }), 'Exam seating auto-assigned.');
 
-  const evaluateOmr = act(() => educationService.evaluateOmrBatch(institutionId, Number(omrExamId || activeSeatExamId), {
+  const evaluateOmr = useEducationMutation(() => educationService.evaluateOmrBatch(institutionId, Number(omrExamId || activeSeatExamId), {
     answerKey: parsePairs(omrAnswerKey),
     sheets: [{ studentId: Number(omrStudentId || stu), responses: parsePairs(omrResponses) }],
   }), 'OMR batch evaluated into exam marks.');
@@ -104,19 +104,19 @@ export function EducationP3EnhancementsPanel({ institutionId, mode, students = [
     onError: (e: Error) => setMsg(e.message),
   });
 
-  const fileModReport = act(() => educationService.createModerationReport({
+  const fileModReport = useEducationMutation(() => educationService.createModerationReport({
     targetType: modTargetType,
     targetId: Number(modTargetId),
     reason: modReason,
   }), 'Moderation report filed.');
 
-  const resolveMod = act<{ id: number; status: string; hide?: boolean }>(
+  const resolveMod = useEducationMutation<{ id: number; status: string; hide?: boolean }>(
     ({ id, status, hide }) => educationService.reviewModerationReport(institutionId, id, { status, hideTarget: !!hide }),
     'Moderation report updated.',
   );
 
-  const linkCommerce = act(() => educationService.linkListingToCommerce(institutionId, Number(commerceListingId), Number(commerceProductId)), 'Listing linked to Mana Commerce.');
-  const linkSchoolBus = act(() => educationService.linkTransportToSchoolBus(institutionId, Number(busRouteId), Number(schoolbusRouteId)), 'Route linked to Mana SchoolBus.');
+  const linkCommerce = useEducationMutation(() => educationService.linkListingToCommerce(institutionId, Number(commerceListingId), Number(commerceProductId)), 'Listing linked to Mana Commerce.');
+  const linkSchoolBus = useEducationMutation(() => educationService.linkTransportToSchoolBus(institutionId, Number(busRouteId), Number(schoolbusRouteId)), 'Route linked to Mana SchoolBus.');
 
   if (mode === 'overview') {
     const attDaily = (trendsQ.data?.attendanceDaily as EducationRecord[] | undefined) ?? [];
@@ -149,7 +149,7 @@ export function EducationP3EnhancementsPanel({ institutionId, mode, students = [
               const pct = inv > 0 ? Math.min(100, Math.round((col * 100) / inv)) : 0;
               return (
                 <div key={String(m.month)} className="text-xs">
-                  <div className="flex justify-between"><span>{val(m, 'month')}</span><strong>₹{col} / ₹{inv}</strong></div>
+                  <div className="flex justify-between"><span>{val(m, 'month')}</span><strong>â‚¹{col} / â‚¹{inv}</strong></div>
                   <div className="mt-1 h-1.5 rounded bg-slate-100"><div className="h-1.5 rounded bg-blue-700" style={{ width: `${pct}%` }} /></div>
                 </div>
               );
@@ -162,7 +162,7 @@ export function EducationP3EnhancementsPanel({ institutionId, mode, students = [
               const pct = Math.min(100, Math.round(Number(c.avg_percent || 0)));
               return (
                 <div key={String(c.section_id)} className="text-xs">
-                  <div className="flex justify-between"><span>{val(c, 'class_name')} · {val(c, 'section_name')}</span><strong>{pct}%</strong></div>
+                  <div className="flex justify-between"><span>{val(c, 'class_name')} Â· {val(c, 'section_name')}</span><strong>{pct}%</strong></div>
                   <div className="mt-1 h-1.5 rounded bg-slate-100"><div className="h-1.5 rounded bg-indigo-600" style={{ width: `${pct}%` }} /></div>
                 </div>
               );
@@ -195,7 +195,7 @@ export function EducationP3EnhancementsPanel({ institutionId, mode, students = [
           </div>
           {(seatingQ.data ?? []).slice(0, 6).map((a) => (
             <div key={String(a.id)} className="flex justify-between border-t py-2 text-xs">
-              <span><strong>{val(a, 'room_number')} · {val(a, 'seat_number')}</strong> — {val(a, 'given_name')} {val(a, 'family_name')}</span>
+              <span><strong>{val(a, 'room_number')} Â· {val(a, 'seat_number')}</strong> â€” {val(a, 'given_name')} {val(a, 'family_name')}</span>
               <span className="text-slate-500">{val(a, 'roll_label')}</span>
             </div>
           ))}
@@ -218,7 +218,7 @@ export function EducationP3EnhancementsPanel({ institutionId, mode, students = [
           </div>
           {explainOut && (
             <div className="rounded-xl bg-slate-50 p-3 text-xs text-slate-800">
-              <div className="font-semibold">{val(explainOut, 'generationMode')} · Attendance {val(explainOut, 'attendancePercent')}% · Avg {val(explainOut, 'averageExamPercent')}%</div>
+              <div className="font-semibold">{val(explainOut, 'generationMode')} Â· Attendance {val(explainOut, 'attendancePercent')}% Â· Avg {val(explainOut, 'averageExamPercent')}%</div>
               <p className="mt-1">{val(explainOut, 'narrative')}</p>
             </div>
           )}
@@ -245,7 +245,7 @@ export function EducationP3EnhancementsPanel({ institutionId, mode, students = [
         </div>
         {(modQ.data ?? []).slice(0, 5).map((r) => (
           <div key={String(r.id)} className="flex flex-wrap items-center justify-between gap-2 border-t py-2 text-xs">
-            <span><strong>[{val(r, 'target_type')} #{val(r, 'target_id')}]</strong> {val(r, 'reason')} · <em>{val(r, 'status')}</em></span>
+            <span><strong>[{val(r, 'target_type')} #{val(r, 'target_id')}]</strong> {val(r, 'reason')} Â· <em>{val(r, 'status')}</em></span>
             {val(r, 'status') === 'OPEN' && (
               <div className="flex gap-2">
                 <button onClick={() => resolveMod.mutate({ id: Number(r.id), status: 'RESOLVED', hide: true })} className="rounded border px-2 py-1 font-semibold text-rose-700">Resolve & hide</button>

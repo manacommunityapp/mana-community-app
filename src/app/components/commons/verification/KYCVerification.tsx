@@ -3,7 +3,7 @@ import { useForm } from "react-hook-form";
 import { ShieldCheck, Upload, FileText, CheckCircle, AlertCircle, Camera, User, Loader2 } from "lucide-react";
 import { toast, Toaster } from "sonner";
 import { authService } from "../../../../services/common/authService";
-import { getToken, getStoredUser } from "../../../../services/common/apiClient";
+import { getStoredUser } from "../../../../services/common/apiClient";
 import type { GovtIdType } from "../../../../types/api";
 import { DatePicker } from "../../ui/date-picker";
 
@@ -48,7 +48,7 @@ export function KYCVerification() {
       return;
     }
     if (!kycFormData) return;
-    if (!getToken()) {
+    if (!getStoredUser()?.userId) {
       toast.error("Session expired. Please log in again.");
       window.location.href = "/login";
       return;

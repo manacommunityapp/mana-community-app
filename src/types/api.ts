@@ -157,7 +157,7 @@ export interface CommunityResponse {
   blockConfigs?: BlockConfigResponse[];
 }
 
-export interface Community extends CommunityResponse { }
+export type Community = CommunityResponse;
 
 export interface AppUser {
   id: number;

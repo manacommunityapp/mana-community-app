@@ -278,6 +278,21 @@ export function SportsMessaging() {
     return list;
   }, [convos, filterTab, searchQ]);
 
+  // Group messages by date for dividers
+  const groupedMessages = useMemo(() => {
+    const groups: { date: string; msgs: SportsMessage[] }[] = [];
+    for (const msg of messages) {
+      const dateStr = new Date(msg.createdAt).toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
+      const last = groups[groups.length - 1];
+      if (last && last.date === dateStr) {
+        last.msgs.push(msg);
+      } else {
+        groups.push({ date: dateStr, msgs: [msg] });
+      }
+    }
+    return groups;
+  }, [messages]);
+
   // ─── conversation list ─────────────────────────────────────────────────────
   if (!activeConvo) {
     return (
@@ -445,21 +460,6 @@ export function SportsMessaging() {
   const other = activeConvo.participants.find(p => p.playerId !== "me");
   const threadName = isGroup ? (activeConvo.groupName ?? "Group") : (other?.playerName ?? "");
   const isOnline = !isGroup && other?.isOnline;
-
-  // Group messages by date for dividers
-  const groupedMessages = useMemo(() => {
-    const groups: { date: string; msgs: SportsMessage[] }[] = [];
-    for (const msg of messages) {
-      const dateStr = new Date(msg.createdAt).toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
-      const last = groups[groups.length - 1];
-      if (last && last.date === dateStr) {
-        last.msgs.push(msg);
-      } else {
-        groups.push({ date: dateStr, msgs: [msg] });
-      }
-    }
-    return groups;
-  }, [messages]);
 
   return (
     <div className="flex flex-col h-[560px] max-w-2xl mx-auto">

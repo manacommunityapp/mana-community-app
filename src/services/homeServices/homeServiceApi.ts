@@ -1116,7 +1116,7 @@ export const homeServiceApi = {
   async getTodayJobsForResident(residentUserId = "user-current"): Promise<ServiceAttendance[]> {
     const all = getStorage(STORAGE_KEY_ATTENDANCE, DEFAULT_ATTENDANCE);
     const today = new Date().toISOString().split("T")[0];
-    let todayJobs = all.filter((a) => a.residentUserId === residentUserId && a.serviceDate === today);
+    const todayJobs = all.filter((a) => a.residentUserId === residentUserId && a.serviceDate === today);
 
     // If no jobs generated for today yet, auto-populate today's active tickets with 4-digit PINs
     if (todayJobs.length === 0) {

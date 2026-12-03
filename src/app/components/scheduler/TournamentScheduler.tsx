@@ -947,7 +947,7 @@ export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps
           ? Math.min(...bracketRoundsForDisplay.map(m => m.roundIndex))
           : 0;
         const firstRoundMatchesCount = bracketRoundsForDisplay.filter(m => m.roundIndex === earliestPlayoffRound).length;
-        let totalDrawCountCalc = firstRoundMatchesCount * 2;
+        const totalDrawCountCalc = firstRoundMatchesCount * 2;
         let drawPower = 1;
         while (drawPower < totalDrawCountCalc) drawPower <<= 1;
         const totalDrawCount = drawPower >= 2 ? drawPower : (viewingConfig.totalTeams || undefined);

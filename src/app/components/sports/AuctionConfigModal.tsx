@@ -328,8 +328,8 @@ export const AuctionConfigModal: React.FC<AuctionConfigModalProps> = ({
       setSeasonName((prev) => (prev.startsWith("Season ") || prev === "" || options?.force ? syncMetrics.seasonName! : prev));
     }
 
-    let appliedTeams = syncMetrics.totalTeams;
-    let appliedPlayers = syncMetrics.totalPlayers;
+    const appliedTeams = syncMetrics.totalTeams;
+    const appliedPlayers = syncMetrics.totalPlayers;
 
     if (appliedTeams) {
       setTotalTeams(appliedTeams);

@@ -15,7 +15,7 @@ interface Props {
 
 const val = (r: EducationRecord | undefined, ...keys: string[]) => {
   for (const k of keys) if (r?.[k] !== undefined && r?.[k] !== null && r?.[k] !== '') return String(r[k]);
-  return '—';
+  return 'â€”';
 };
 
 /**
@@ -54,7 +54,7 @@ export function EducationP2ConsolidationPanel({
   const [galleryForm, setGalleryForm] = useState({ mediaId: '', url: '', albumName: 'Annual Day', caption: '', featured: true });
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['education'] });
-  const act = <T = void,>(fn: (arg: T) => Promise<any>, ok: string) =>
+  const useEducationMutation = <T = void,>(fn: (arg: T) => Promise<any>, ok: string) =>
     useMutation({
       mutationFn: fn,
       onSuccess: async () => {
@@ -99,7 +99,7 @@ export function EducationP2ConsolidationPanel({
     retry: false,
   });
 
-  const toggleModuleOverride = act(
+  const toggleModuleOverride = useEducationMutation(
     (mod: { code: string; enabled: boolean }) => {
       const existing = (modulesQ.data?.moduleOverrides ?? {}) as Record<string, boolean>;
       return educationService.updateModuleOverrides(institutionId, { ...existing, [mod.code]: !mod.enabled });
@@ -107,7 +107,7 @@ export function EducationP2ConsolidationPanel({
     'SaaS module entitlement updated.',
   );
 
-  const postDiary = act(
+  const postDiary = useEducationMutation(
     () =>
       educationService.createDiaryEntry(institutionId, {
         branchId: Number(diaryForm.branchId || branches[0]?.id),
@@ -121,7 +121,7 @@ export function EducationP2ConsolidationPanel({
     'Digital diary entry published.',
   );
 
-  const ackDiary = act(
+  const ackDiary = useEducationMutation(
     (entryId: number) =>
       educationService.acknowledgeDiaryEntry(institutionId, entryId, {
         studentId: Number(ackStudentId || students[0]?.id),
@@ -130,7 +130,7 @@ export function EducationP2ConsolidationPanel({
     'Diary entry acknowledged.',
   );
 
-  const addTicket = act(
+  const addTicket = useEducationMutation(
     () =>
       educationService.addEventTicketCategory(institutionId, activeEventId, {
         name: ticketForm.name,
@@ -141,7 +141,7 @@ export function EducationP2ConsolidationPanel({
     'Ticket tier added directly to Mana Ticketing (event_ticket_categories).',
   );
 
-  const addGallery = act(
+  const addGallery = useEducationMutation(
     () =>
       educationService.addEventGalleryItem(institutionId, activeEventId, {
         ...(galleryForm.mediaId ? { mediaId: galleryForm.mediaId } : {}),
@@ -187,7 +187,7 @@ export function EducationP2ConsolidationPanel({
                     on ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-slate-100 text-slate-500'
                   }`}
                 >
-                  {on ? '✓' : '🔒'} {mod}
+                  {on ? 'âœ“' : 'ðŸ”’'} {mod}
                 </button>
               );
             })}
@@ -241,13 +241,13 @@ export function EducationP2ConsolidationPanel({
                 <div key={d.id} className="py-2 space-y-1">
                   <div className="flex items-center justify-between gap-2">
                     <strong className="text-slate-900">{val(d, 'title')}</strong>
-                    <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold">{val(d, 'entry_type')} · {val(d, 'diary_date')}</span>
+                    <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold">{val(d, 'entry_type')} Â· {val(d, 'diary_date')}</span>
                   </div>
                   <p className="text-slate-600">{val(d, 'notes')}</p>
                   <div className="flex items-center justify-between text-[11px] text-slate-500">
-                    <span>Section {val(d, 'section_name')} · Acks: {val(d, 'ack_count')}</span>
+                    <span>Section {val(d, 'section_name')} Â· Acks: {val(d, 'ack_count')}</span>
                     <button onClick={() => ackDiary.mutate(Number(d.id))} className="rounded border border-emerald-300 bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-800">
-                      {d.acknowledged_by_me ? '✓ Signed' : 'Parent Acknowledge'}
+                      {d.acknowledged_by_me ? 'âœ“ Signed' : 'Parent Acknowledge'}
                     </button>
                   </div>
                 </div>
@@ -288,7 +288,7 @@ export function EducationP2ConsolidationPanel({
                   {(ticketsQ.data ?? []).map((tk) => (
                     <div key={tk.id} className="flex justify-between rounded bg-slate-50 px-2.5 py-1">
                       <span>{val(tk, 'name')} ({val(tk, 'ticket_code')})</span>
-                      <strong>₹{val(tk, 'price')} · Cap {val(tk, 'capacity')}</strong>
+                      <strong>â‚¹{val(tk, 'price')} Â· Cap {val(tk, 'capacity')}</strong>
                     </div>
                   ))}
                 </div>

@@ -24,6 +24,7 @@ import {
   MOCK_DISPUTES, MOCK_AUDIT_LOGS, MOCK_FESTIVAL_ITEMS, MOCK_COUPONS, paginate
 } from "./mockData";
 import { showSuccess, showError } from "../../../utils/ToastUtils";
+import { unifiedPaymentService } from "../../../services/payments/unifiedPaymentService";
 import { automationService, type MarketplaceListingScreenResponse } from "../../../services/automation/automationService";
 
 function cn(...inputs: ClassValue[]) {
@@ -1913,7 +1914,6 @@ function CartView() {
     if (order) {
       if (paymentMode !== "CASH_ON_HANDOVER" && user?.communityId) {
         try {
-          const { unifiedPaymentService } = await import("../../../services/payments/unifiedPaymentService");
           await unifiedPaymentService.createOrder({
             referenceType: "MARKETPLACE_ORDER",
             referenceId: order.id,

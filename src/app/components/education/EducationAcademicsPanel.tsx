@@ -16,7 +16,7 @@ interface Props {
 
 const val = (r: EducationRecord | undefined, ...keys: string[]) => {
   for (const k of keys) if (r?.[k] !== undefined && r?.[k] !== null && r?.[k] !== '') return String(r[k]);
-  return '—';
+  return 'â€”';
 };
 
 export function EducationAcademicsPanel({ institutionId, communityId = 0, branches, sections, years, courses, students, curricula }: Props) {
@@ -54,7 +54,7 @@ export function EducationAcademicsPanel({ institutionId, communityId = 0, branch
   const [quizAnswers, setQuizAnswers] = useState<Record<string, string>>({});
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['education'] });
-  const act = (fn: () => Promise<any>, ok: string) =>
+  const useEducationMutation = (fn: () => Promise<any>, ok: string) =>
     useMutation({ mutationFn: fn, onSuccess: async () => { setMsg(ok); await invalidate(); }, onError: (e: Error) => setMsg(e.message) });
 
   const hwQ = useQuery({ queryKey: ['education', institutionId, 'hw', sec], queryFn: () => educationService.homework(institutionId, sec), enabled: sec > 0, retry: false });
@@ -72,7 +72,7 @@ export function EducationAcademicsPanel({ institutionId, communityId = 0, branch
   const quizQuestionsQ = useQuery({ queryKey: ['education', institutionId, 'quiz-q', qid], queryFn: () => educationService.quizQuestions(institutionId, qid), enabled: qid > 0, retry: false });
   const quizAttemptsQ = useQuery({ queryKey: ['education', institutionId, 'quiz-att', qid], queryFn: () => educationService.quizAttempts(institutionId, qid), enabled: qid > 0, retry: false });
 
-  const createTask = act(() => {
+  const createTask = useEducationMutation(() => {
     const payload = {
       branchId: Number(taskForm.branchId || branches[0]?.id),
       academicYearId: Number(taskForm.academicYearId || years[0]?.id),
@@ -84,9 +84,9 @@ export function EducationAcademicsPanel({ institutionId, communityId = 0, branch
     };
     return taskForm.kind === 'HOMEWORK' ? educationService.createHomework(institutionId, sec, payload) : educationService.createAssignment(institutionId, sec, payload);
   }, 'Learning task published.');
-  const submitWork = act(() => educationService.submitLearningTask(institutionId, Number(submissionForm.taskId), stu, { answerText: submissionForm.answerText }), 'Submission recorded.');
-  const gradeSub = act(() => educationService.gradeSubmission(institutionId, Number(gradeForm.submissionId), { score: Number(gradeForm.score), feedback: gradeForm.feedback }), 'Submission graded.');
-  const createExam = act(() => educationService.createExamination(institutionId, {
+  const submitWork = useEducationMutation(() => educationService.submitLearningTask(institutionId, Number(submissionForm.taskId), stu, { answerText: submissionForm.answerText }), 'Submission recorded.');
+  const gradeSub = useEducationMutation(() => educationService.gradeSubmission(institutionId, Number(gradeForm.submissionId), { score: Number(gradeForm.score), feedback: gradeForm.feedback }), 'Submission graded.');
+  const createExam = useEducationMutation(() => educationService.createExamination(institutionId, {
     branchId: Number(examForm.branchId || branches[0]?.id),
     sectionId: sec,
     academicYearId: Number(examForm.academicYearId || years[0]?.id),
@@ -96,14 +96,14 @@ export function EducationAcademicsPanel({ institutionId, communityId = 0, branch
     maximumScore: Number(examForm.maximumScore),
     passingScore: Number(examForm.passingScore),
   }), 'Examination scheduled.');
-  const completeExam = act(() => educationService.examinationStatus(institutionId, Number(markForm.examId), 'COMPLETED'), 'Exam marked COMPLETED.');
-  const saveMark = act(() => educationService.recordExamMark(institutionId, Number(markForm.examId), stu, { score: Number(markForm.score), remarks: markForm.remarks }), 'Exam mark saved.');
-  const addScale = act(() => educationService.createGradingScale(institutionId, { name: scaleForm.name, grade: scaleForm.grade, minimumPercent: Number(scaleForm.minimumPercent), maximumPercent: Number(scaleForm.maximumPercent) }), 'Grading scale saved.');
-  const genReport = act(() => educationService.generateReportCard(institutionId, stu, { academicYearId: Number(reportYearId || years[0]?.id), term: reportTerm }), 'Report card generated.');
+  const completeExam = useEducationMutation(() => educationService.examinationStatus(institutionId, Number(markForm.examId), 'COMPLETED'), 'Exam marked COMPLETED.');
+  const saveMark = useEducationMutation(() => educationService.recordExamMark(institutionId, Number(markForm.examId), stu, { score: Number(markForm.score), remarks: markForm.remarks }), 'Exam mark saved.');
+  const addScale = useEducationMutation(() => educationService.createGradingScale(institutionId, { name: scaleForm.name, grade: scaleForm.grade, minimumPercent: Number(scaleForm.minimumPercent), maximumPercent: Number(scaleForm.maximumPercent) }), 'Grading scale saved.');
+  const genReport = useEducationMutation(() => educationService.generateReportCard(institutionId, stu, { academicYearId: Number(reportYearId || years[0]?.id), term: reportTerm }), 'Report card generated.');
   const pubReport = useMutation({ mutationFn: (reportId: number) => educationService.publishReportCard(institutionId, reportId), onSuccess: async () => { setMsg('Report card published.'); await invalidate(); }, onError: (e: Error) => setMsg(e.message) });
-  const issueCert = act(() => educationService.issueCertificate(institutionId, stu, certForm), 'Certificate issued.');
+  const issueCert = useEducationMutation(() => educationService.issueCertificate(institutionId, stu, certForm), 'Certificate issued.');
   const verifyCert = useMutation({ mutationFn: () => educationService.verifyCertificate(certVerifyToken), onSuccess: (r) => { setVerifiedCert(r); setMsg('Certificate verified.'); }, onError: (e: Error) => { setVerifiedCert(null); setMsg(e.message); } });
-  const createVc = act(() => educationService.createVirtualClass(institutionId, {
+  const createVc = useEducationMutation(() => educationService.createVirtualClass(institutionId, {
     branchId: Number(vcForm.branchId || branches[0]?.id),
     sectionId: sec,
     academicYearId: Number(vcForm.academicYearId || years[0]?.id),
@@ -115,10 +115,10 @@ export function EducationAcademicsPanel({ institutionId, communityId = 0, branch
     startsAt: vcForm.startsAt,
     endsAt: vcForm.endsAt,
   }), 'Virtual classroom scheduled.');
-  const addQuestion = act(() => educationService.createQuestion(institutionId, {
+  const addQuestion = useEducationMutation(() => educationService.createQuestion(institutionId, {
     courseId: crs, questionType: qForm.questionType, prompt: qForm.prompt, answerKey: qForm.answerKey, difficulty: qForm.difficulty, marks: Number(qForm.marks),
   }), 'Question added to bank.');
-  const addLesson = act(() => educationService.createLessonPlan(institutionId, {
+  const addLesson = useEducationMutation(() => educationService.createLessonPlan(institutionId, {
     branchId: Number(lpForm.branchId || branches[0]?.id),
     sectionId: sec,
     academicYearId: Number(lpForm.academicYearId || years[0]?.id),
@@ -127,17 +127,17 @@ export function EducationAcademicsPanel({ institutionId, communityId = 0, branch
     title: lpForm.title,
     objectives: lpForm.objectives,
   }), 'Lesson plan created.');
-  const addSyllabus = act(() => educationService.addSyllabusUnit(institutionId, cur, { sequenceNumber: Number(syllabusForm.sequenceNumber), title: syllabusForm.title, topics: syllabusForm.topics }), 'Syllabus unit added.');
-  const addMaterial = act(() => educationService.createLearningMaterial(institutionId, {
+  const addSyllabus = useEducationMutation(() => educationService.addSyllabusUnit(institutionId, cur, { sequenceNumber: Number(syllabusForm.sequenceNumber), title: syllabusForm.title, topics: syllabusForm.topics }), 'Syllabus unit added.');
+  const addMaterial = useEducationMutation(() => educationService.createLearningMaterial(institutionId, {
     branchId: Number(branches[0]?.id), sectionId: sec, academicYearId: Number(years[0]?.id), courseId: crs,
     materialType: matForm.materialType, title: matForm.title, summary: matForm.summary, ...(matForm.resourceUrl ? { resourceUrl: matForm.resourceUrl } : {}), ...(matForm.mediaId ? { mediaId: matForm.mediaId } : {}),
   }), 'Study material published.');
-  const addQuiz = act(() => educationService.createQuiz(institutionId, {
+  const addQuiz = useEducationMutation(() => educationService.createQuiz(institutionId, {
     branchId: Number(branches[0]?.id), sectionId: sec, academicYearId: Number(years[0]?.id), courseId: crs,
     title: quizForm.title, passingPercent: Number(quizForm.passingPercent || 50),
   }), 'Interactive quiz created.');
-  const attachQuizQ = act(() => educationService.addQuizQuestion(institutionId, qid, { questionId: Number(quizQuestionId), sequenceNumber: (quizQuestionsQ.data?.length ?? 0) + 1, marks: 1 }), 'Question linked to quiz.');
-  const submitQuiz = act(() => educationService.submitQuizAttempt(institutionId, qid, stu, quizAnswers), 'Quiz submitted & graded.');
+  const attachQuizQ = useEducationMutation(() => educationService.addQuizQuestion(institutionId, qid, { questionId: Number(quizQuestionId), sequenceNumber: (quizQuestionsQ.data?.length ?? 0) + 1, marks: 1 }), 'Question linked to quiz.');
+  const submitQuiz = useEducationMutation(() => educationService.submitQuizAttempt(institutionId, qid, stu, quizAnswers), 'Quiz submitted & graded.');
 
   return (
     <div className="mt-6 space-y-4">
@@ -152,7 +152,7 @@ export function EducationAcademicsPanel({ institutionId, communityId = 0, branch
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="rounded-xl border bg-white p-4 space-y-3">
           <h4 className="font-bold">Homework, Assignments & Submissions</h4>
-          <div className="text-xs text-slate-600">Homework: {(hwQ.data ?? []).length} · Assignments: {(asgQ.data ?? []).length}</div>
+          <div className="text-xs text-slate-600">Homework: {(hwQ.data ?? []).length} Â· Assignments: {(asgQ.data ?? []).length}</div>
           <div className="grid gap-2 sm:grid-cols-2">
             <select value={taskForm.kind} onChange={(e) => setTaskForm((p) => ({ ...p, kind: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm"><option value="HOMEWORK">HOMEWORK</option><option value="ASSIGNMENT">ASSIGNMENT</option></select>
             <input type="date" value={taskForm.dueAt} onChange={(e) => setTaskForm((p) => ({ ...p, dueAt: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm" />
@@ -204,7 +204,7 @@ export function EducationAcademicsPanel({ institutionId, communityId = 0, branch
             <button disabled={!stu || genReport.isPending} onClick={() => genReport.mutate()} className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white">Generate report</button>
           </div>
           <div className="space-y-1 text-xs">
-            {(rcQ.data ?? []).map((r) => <div key={r.id} className="flex items-center justify-between rounded bg-slate-50 px-2 py-1"><span>{val(r, 'term')} · {val(r, 'status')}</span>{val(r, 'status') === 'DRAFT' && <button onClick={() => pubReport.mutate(Number(r.id))} className="text-blue-700 font-semibold">Publish</button>}</div>)}
+            {(rcQ.data ?? []).map((r) => <div key={r.id} className="flex items-center justify-between rounded bg-slate-50 px-2 py-1"><span>{val(r, 'term')} Â· {val(r, 'status')}</span>{val(r, 'status') === 'DRAFT' && <button onClick={() => pubReport.mutate(Number(r.id))} className="text-blue-700 font-semibold">Publish</button>}</div>)}
           </div>
           <div className="flex flex-wrap gap-2 border-t pt-2">
             <input placeholder="Type (BONAFIDE)" value={certForm.certificateType} onChange={(e) => setCertForm((p) => ({ ...p, certificateType: e.target.value }))} className="w-36 rounded-lg border px-3 py-2 text-sm" />
@@ -215,13 +215,13 @@ export function EducationAcademicsPanel({ institutionId, communityId = 0, branch
             <input placeholder="Verify certificate token" value={certVerifyToken} onChange={(e) => setCertVerifyToken(e.target.value)} className="flex-1 rounded-lg border px-3 py-2 text-sm" />
             <button disabled={!certVerifyToken} onClick={() => verifyCert.mutate()} className="rounded-lg border px-3 py-2 text-sm font-semibold">Verify</button>
           </div>
-          {verifiedCert && <div className="rounded bg-emerald-50 p-2 text-xs">{val(verifiedCert, 'title')} · {val(verifiedCert, 'given_name')} ({val(verifiedCert, 'institution_name')})</div>}
+          {verifiedCert && <div className="rounded bg-emerald-50 p-2 text-xs">{val(verifiedCert, 'title')} Â· {val(verifiedCert, 'given_name')} ({val(verifiedCert, 'institution_name')})</div>}
           <div className="text-xs text-slate-500">Issued certificates: {(certQ.data ?? []).length}</div>
         </div>
 
         <div className="rounded-xl border bg-white p-4 space-y-3">
           <h4 className="font-bold">Virtual Classrooms, Question Bank, Lesson Plans & Syllabus</h4>
-          <div className="text-xs text-slate-600">Live rooms: {(vcQ.data ?? []).length} · Questions: {(qbQ.data ?? []).length} · Lesson plans: {(lpQ.data ?? []).length} · Syllabus units: {(sylQ.data ?? []).length}</div>
+          <div className="text-xs text-slate-600">Live rooms: {(vcQ.data ?? []).length} Â· Questions: {(qbQ.data ?? []).length} Â· Lesson plans: {(lpQ.data ?? []).length} Â· Syllabus units: {(sylQ.data ?? []).length}</div>
           <div className="grid gap-2 sm:grid-cols-2">
             <input placeholder="Class title" value={vcForm.title} onChange={(e) => setVcForm((p) => ({ ...p, title: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm" />
             <input placeholder="Teacher user ID" value={vcForm.teacherUserId} onChange={(e) => setVcForm((p) => ({ ...p, teacherUserId: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm" />
@@ -291,7 +291,7 @@ export function EducationAcademicsPanel({ institutionId, communityId = 0, branch
                 <button disabled={!stu || submitQuiz.isPending} onClick={() => submitQuiz.mutate()} className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white">Submit & auto-grade attempt</button>
               )}
               <div className="text-xs text-slate-600">
-                Attempts ({(quizAttemptsQ.data ?? []).length}): {(quizAttemptsQ.data ?? []).slice(0, 4).map((a) => `${val(a, 'given_name')} ${val(a, 'score')}/${val(a, 'max_score')} (${a.passed ? 'PASS' : 'FAIL'})`).join(' · ')}
+                Attempts ({(quizAttemptsQ.data ?? []).length}): {(quizAttemptsQ.data ?? []).slice(0, 4).map((a) => `${val(a, 'given_name')} ${val(a, 'score')}/${val(a, 'max_score')} (${a.passed ? 'PASS' : 'FAIL'})`).join(' Â· ')}
               </div>
             </div>
           )}

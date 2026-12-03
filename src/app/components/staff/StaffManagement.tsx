@@ -4,6 +4,7 @@ import {
   staffAccessRuleService, staffLeaveService,
   type StaffAccessRule, type StaffLeave,
 } from "../../../services/security/securityService";
+import { apiClient } from "../../../services/common/apiClient";
 
 type TabKey = "access-rules" | "leaves" | "attendance";
 
@@ -352,7 +353,6 @@ function StaffAttendanceTab() {
     setLoading(true);
     setError(null);
     try {
-      const { apiClient } = await import("../../../services/common/apiClient");
       const data = await apiClient.get<AttendanceRecord[]>(`/staff/attendance?date=${date}`);
       setRecords(data);
     } catch {

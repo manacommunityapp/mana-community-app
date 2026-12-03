@@ -4,12 +4,14 @@ const log = createLogger('Security');
 
 const REQUIRED_ENV_VARS = ['VITE_API_BASE_URL', 'VITE_WS_BASE_URL'] as const;
 
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
 /** Redirect to HTTPS in production if the page is loaded over HTTP. */
 export function enforceHttps(): void {
   if (
     import.meta.env.PROD &&
     window.location.protocol === 'http:' &&
-    window.location.hostname !== 'localhost'
+    !LOOPBACK_HOSTS.has(window.location.hostname)
   ) {
     log.warn('Insecure HTTP detected in production — redirecting to HTTPS');
     window.location.replace(

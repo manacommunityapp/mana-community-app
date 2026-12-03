@@ -94,7 +94,7 @@ const SAMPLE_TODAY_HANDOVERS: ShiftHandover[] = [
   },
 ];
 
-let sessionHandovers: ShiftHandover[] = [...SAMPLE_TODAY_HANDOVERS];
+const sessionHandovers: ShiftHandover[] = [...SAMPLE_TODAY_HANDOVERS];
 
 export const shiftHandoverService = {
   async getTodayHandovers(): Promise<ShiftHandover[]> {

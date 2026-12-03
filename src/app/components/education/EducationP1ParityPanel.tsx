@@ -16,7 +16,7 @@ interface Props {
 
 const val = (r: EducationRecord | undefined, ...keys: string[]) => {
   for (const k of keys) if (r?.[k] !== undefined && r?.[k] !== null && r?.[k] !== '') return String(r[k]);
-  return '—';
+  return 'â€”';
 };
 
 /**
@@ -76,7 +76,7 @@ export function EducationP1ParityPanel({
   const [edusysDryRun, setEdusysDryRun] = useState(true);
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['education'] });
-  const act = <T = void,>(fn: (arg: T) => Promise<any>, ok: (res: any) => string) =>
+  const useEducationMutation = <T = void,>(fn: (arg: T) => Promise<any>, ok: (res: any) => string) =>
     useMutation({
       mutationFn: fn,
       onSuccess: async (res) => {
@@ -139,7 +139,7 @@ export function EducationP1ParityPanel({
     retry: false,
   });
 
-  const runPromotion = act(
+  const runPromotion = useEducationMutation(
     () =>
       educationService.promoteStudents(institutionId, {
         fromAcademicYearId: Number(promoForm.fromAcademicYearId),
@@ -153,7 +153,7 @@ export function EducationP1ParityPanel({
     (r) => `Promotion complete: ${r.promotedCount ?? 0} promoted, ${r.graduatedCount ?? 0} graduated, ${r.skippedCount ?? 0} skipped.`,
   );
 
-  const importCsvPreview = act(
+  const importCsvPreview = useEducationMutation(
     () => educationService.bulkImportStudents(institutionId, csvPreviewRows),
     (r) => {
       setCsvPreviewRows([]);
@@ -161,12 +161,12 @@ export function EducationP1ParityPanel({
     },
   );
 
-  const importExcelFile = act(
+  const importExcelFile = useEducationMutation(
     (file: File) => educationService.bulkImportStudentsFile(institutionId, Number(importBranchId || branches[0]?.id), file),
     (r) => `Imported ${r.imported ?? 0} students from Excel/CSV file.`,
   );
 
-  const convertEnquiry = act(
+  const convertEnquiry = useEducationMutation(
     (enquiryId: number) =>
       educationService.convertEnquiryToStudent(institutionId, enquiryId, {
         ...(convertSectionId ? { sectionId: Number(convertSectionId) } : {}),
@@ -175,7 +175,7 @@ export function EducationP1ParityPanel({
     (r) => `Enquiry converted to student ${val(r.student, 'student_code', 'given_name')}.`,
   );
 
-  const addInvigilator = act(
+  const addInvigilator = useEducationMutation(
     () =>
       educationService.assignInvigilator(institutionId, Number(invigExamId), {
         teacherUserId: Number(invigForm.teacherUserId),
@@ -184,12 +184,12 @@ export function EducationP1ParityPanel({
       }),
     () => 'Invigilator assigned.',
   );
-  const delInvigilator = act(
+  const delInvigilator = useEducationMutation(
     (invId: number) => educationService.removeInvigilator(institutionId, Number(invigExamId), invId),
     () => 'Invigilator removed.',
   );
 
-  const logBoarding = act(
+  const logBoarding = useEducationMutation(
     () =>
       educationService.recordBoardingEvent(institutionId, Number(boardForm.vehicleId), {
         ...(boardForm.qrPayload ? { qrPayload: boardForm.qrPayload } : { studentId: Number(boardForm.studentId || students[0]?.id) }),
@@ -199,7 +199,7 @@ export function EducationP1ParityPanel({
     (r) => `Bus ${val(r, 'event_type')} logged via ${val(r, 'scan_method')} (parents notified).`,
   );
 
-  const saveEdusys = act(
+  const saveEdusys = useEducationMutation(
     () =>
       educationService.saveEdusysConnector(institutionId, {
         tenantCode: edusysForm.tenantCode || `INST-${institutionId}`,
@@ -208,13 +208,13 @@ export function EducationP1ParityPanel({
         syncMode: edusysForm.syncMode,
         enabledScopes: edusysForm.enabledScopes,
       }),
-    (r) => `EduSys connector saved (${val(r, 'status')} · ${val(r, 'sync_mode', 'syncMode')}).`,
+    (r) => `EduSys connector saved (${val(r, 'status')} Â· ${val(r, 'sync_mode', 'syncMode')}).`,
   );
-  const testEdusys = act(
+  const testEdusys = useEducationMutation(
     () => educationService.testEdusysConnection(institutionId),
     (r) => `${r.connected ? 'Connected' : 'Error'}: ${val(r, 'detail')} (${val(r, 'latencyMs')} ms).`,
   );
-  const syncEdusys = act(
+  const syncEdusys = useEducationMutation(
     () =>
       educationService.runEdusysSync(institutionId, {
         direction: edusysDirection,
@@ -223,7 +223,7 @@ export function EducationP1ParityPanel({
       }),
     (r) => `EduSys sync ${val(r, 'status')}: ${val(r, 'records_succeeded')}/${val(r, 'records_processed')} records processed.`,
   );
-  const simEdusysWebhook = act(
+  const simEdusysWebhook = useEducationMutation(
     () => educationService.simulateEdusysWebhook(institutionId, { eventType: 'EDUSYS_ATTENDANCE_PULSE', recordsCount: 3 }),
     (r) => `HMAC-SHA256 webhook verified & logged (run #${val(r, 'id')}, ${val(r, 'status')}).`,
   );
@@ -334,7 +334,7 @@ export function EducationP1ParityPanel({
 
           <div className="rounded-xl border bg-white p-4 space-y-3 lg:col-span-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="font-bold">Public Admission Portal &amp; 1-Click Enquiry → Student Conversion</h4>
+              <h4 className="font-bold">Public Admission Portal &amp; 1-Click Enquiry â†’ Student Conversion</h4>
               {publicUrl && (
                 <a href={publicUrl} target="_blank" rel="noreferrer" className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800">
                   Open Public Form ({publicUrl})
@@ -355,7 +355,7 @@ export function EducationP1ParityPanel({
               {(enquiriesQ.data ?? []).map((enq) => (
                 <div key={enq.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                   <div>
-                    <strong>{val(enq, 'applicant_name')}</strong> · {val(enq, 'enquiry_code')} · {val(enq, 'target_class_name')} · <span className="text-slate-500">{val(enq, 'status')}</span>
+                    <strong>{val(enq, 'applicant_name')}</strong> Â· {val(enq, 'enquiry_code')} Â· {val(enq, 'target_class_name')} Â· <span className="text-slate-500">{val(enq, 'status')}</span>
                   </div>
                   {enq.converted_student_id ? (
                     <span className="rounded bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-800">Student #{String(enq.converted_student_id)}</span>
@@ -378,7 +378,7 @@ export function EducationP1ParityPanel({
                 </p>
               </div>
               <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700">
-                Status: {val(edusysConnQ.data, 'status')} · Key: {val(edusysConnQ.data, 'api_key_masked')}
+                Status: {val(edusysConnQ.data, 'status')} Â· Key: {val(edusysConnQ.data, 'api_key_masked')}
               </span>
             </div>
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -430,8 +430,8 @@ export function EducationP1ParityPanel({
                 onChange={(e) => setEdusysDirection(e.target.value as 'EXPORT_TO_EDUSYS' | 'IMPORT_FROM_EDUSYS')}
                 className="rounded-lg border px-2 py-1.5 text-xs"
               >
-                <option value="EXPORT_TO_EDUSYS">Export Mana → EduSys</option>
-                <option value="IMPORT_FROM_EDUSYS">Import EduSys → Mana</option>
+                <option value="EXPORT_TO_EDUSYS">Export Mana â†’ EduSys</option>
+                <option value="IMPORT_FROM_EDUSYS">Import EduSys â†’ Mana</option>
               </select>
               <label className="flex items-center gap-1.5 text-xs">
                 <input
@@ -460,10 +460,10 @@ export function EducationP1ParityPanel({
               {(edusysRunsQ.data ?? []).slice(0, 6).map((run) => (
                 <div key={run.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
                   <span>
-                    <strong>{val(run, 'direction')}</strong> ({val(run, 'entity_scope')}) · {run.dry_run ? 'DRY RUN' : 'COMMITTED'}
+                    <strong>{val(run, 'direction')}</strong> ({val(run, 'entity_scope')}) Â· {run.dry_run ? 'DRY RUN' : 'COMMITTED'}
                   </span>
                   <span className="text-slate-600">
-                    {val(run, 'records_succeeded')}/{val(run, 'records_processed')} · <strong>{val(run, 'status')}</strong>
+                    {val(run, 'records_succeeded')}/{val(run, 'records_processed')} Â· <strong>{val(run, 'status')}</strong>
                   </span>
                 </div>
               ))}
@@ -478,7 +478,7 @@ export function EducationP1ParityPanel({
             <h4 className="font-bold">OBE CO-PO Attainment Calculator (NBA / NAAC)</h4>
             <div className="flex flex-wrap gap-2">
               <select value={obeCourseId} onChange={(e) => setObeCourseId(e.target.value)} className="flex-1 rounded-lg border px-2 py-2 text-xs">
-                {courses.map((c) => <option key={c.id} value={c.id}>{val(c, 'code')} · {val(c, 'name')}</option>)}
+                {courses.map((c) => <option key={c.id} value={c.id}>{val(c, 'code')} Â· {val(c, 'name')}</option>)}
               </select>
               <input value={obeTarget} onChange={(e) => setObeTarget(e.target.value)} placeholder="Target %" className="w-24 rounded-lg border px-2 py-2 text-xs" />
             </div>
@@ -525,7 +525,7 @@ export function EducationP1ParityPanel({
             <div className="space-y-1 text-xs">
               {(invigQ.data ?? []).map((iv) => (
                 <div key={iv.id} className="flex items-center justify-between rounded bg-slate-50 px-2.5 py-1">
-                  <span>{val(iv, 'teacher_name', 'teacher_email')} · {val(iv, 'duty_role')} · Room {val(iv, 'room')}</span>
+                  <span>{val(iv, 'teacher_name', 'teacher_email')} Â· {val(iv, 'duty_role')} Â· Room {val(iv, 'room')}</span>
                   <button onClick={() => delInvigilator.mutate(Number(iv.id))} className="text-rose-600 font-semibold">Remove</button>
                 </div>
               ))}
@@ -588,8 +588,8 @@ export function EducationP1ParityPanel({
             <div className="max-h-40 overflow-auto divide-y text-xs">
               {(boardingQ.data ?? []).slice(0, 15).map((l) => (
                 <div key={l.id} className="py-1.5 flex justify-between">
-                  <span><strong>{val(l, 'given_name')} {val(l, 'family_name')}</strong> · {val(l, 'event_type')} ({val(l, 'scan_method')})</span>
-                  <span className="text-slate-500">{val(l, 'registration_number')} · {val(l, 'stop_name')}</span>
+                  <span><strong>{val(l, 'given_name')} {val(l, 'family_name')}</strong> Â· {val(l, 'event_type')} ({val(l, 'scan_method')})</span>
+                  <span className="text-slate-500">{val(l, 'registration_number')} Â· {val(l, 'stop_name')}</span>
                 </div>
               ))}
             </div>

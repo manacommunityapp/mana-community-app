@@ -1,14 +1,10 @@
-import { apiClient, getToken } from '../common/apiClient';
+import { apiClient, authenticatedFetch } from '../common/apiClient';
 
 export type EducationRecord = Record<string, any>;
 const root = '/education';
 
 async function downloadPdf(path: string, filename: string): Promise<void> {
-  const token = getToken();
-  const res = await fetch(`/api${path}`, {
-    credentials: 'include',
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-  });
+  const res = await authenticatedFetch(`/api${path}`);
   if (!res.ok) throw new Error(`PDF download failed (${res.status})`);
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);

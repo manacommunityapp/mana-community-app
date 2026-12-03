@@ -99,19 +99,15 @@ export function LiveScoringPanel({ matchId, configId, teamAName, teamBName, roun
       localStorage.setItem(`mc-match-${matchId}-house-rules`, JSON.stringify(newRules));
     } catch {}
 
-    try {
-      await tournamentService.updateMatchConfigOverride(matchId, JSON.stringify({
-        oversPerInnings: newRules.oversLimit,
-        maxOversPerBowler: newRules.maxOversPerBowler || Math.ceil((newRules.oversLimit || 20) / 5),
-        ballsPerOver: newRules.ballsPerOver || 6,
-        noExtraRuns: newRules.enabled !== false && newRules.noExtraRuns,
-        noFreeHits: newRules.enabled !== false && newRules.noFreeHits,
-      }));
-      const updated = await tournamentService.getLiveMatchState(matchId);
-      setState(updated);
-    } catch (e: any) {
-      throw e;
-    }
+    await tournamentService.updateMatchConfigOverride(matchId, JSON.stringify({
+      oversPerInnings: newRules.oversLimit,
+      maxOversPerBowler: newRules.maxOversPerBowler || Math.ceil((newRules.oversLimit || 20) / 5),
+      ballsPerOver: newRules.ballsPerOver || 6,
+      noExtraRuns: newRules.enabled !== false && newRules.noExtraRuns,
+      noFreeHits: newRules.enabled !== false && newRules.noFreeHits,
+    }));
+    const updated = await tournamentService.getLiveMatchState(matchId);
+    setState(updated);
   };
 
   const fetchState = useCallback(async () => {

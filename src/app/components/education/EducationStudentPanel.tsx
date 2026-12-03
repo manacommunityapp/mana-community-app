@@ -15,7 +15,7 @@ interface Props {
 
 const val = (r: EducationRecord | undefined, ...keys: string[]) => {
   for (const k of keys) if (r?.[k] !== undefined && r?.[k] !== null && r?.[k] !== '') return String(r[k]);
-  return '—';
+  return 'â€”';
 };
 
 export function EducationStudentPanel({ institutionId, communityId = 0, students, branches, sections, years, courses }: Props) {
@@ -49,30 +49,30 @@ export function EducationStudentPanel({ institutionId, communityId = 0, students
   const acadHistQ = useQuery({ queryKey: ['education', institutionId, 'acad-hist', sid], queryFn: () => educationService.academicHistory(institutionId, sid), enabled: sid > 0, retry: false });
   const transferHistQ = useQuery({ queryKey: ['education', institutionId, 'transfer-hist', sid], queryFn: () => educationService.transferHistory(institutionId, sid), enabled: sid > 0, retry: false });
 
-  const run = (fn: () => Promise<any>, ok: string) =>
+  const useStudentMutation = (fn: () => Promise<any>, ok: string) =>
     useMutation({
       mutationFn: fn,
       onSuccess: async () => { setStatusMsg(ok); await invalidate(); },
       onError: (e: Error) => setStatusMsg(e.message),
     });
 
-  const updateProfile = run(() => educationService.updateStudentProfile(institutionId, sid, Object.fromEntries(Object.entries(profilePatch).filter(([, v]) => v !== ''))), 'Student profile updated.');
-  const addGuardian = run(() => educationService.addGuardian(institutionId, sid, { guardianUserId: Number(guardianForm.guardianUserId), relationship: guardianForm.relationship, primaryContact: guardianForm.primaryContact, pickupAuthorized: guardianForm.pickupAuthorized }), 'Guardian linked (pending consent).');
-  const submitConsent = run(() => educationService.guardianConsent(institutionId, sid, Number(consentGuardianId), consentDecision), `Guardian consent ${consentDecision.toLowerCase()}ed.`);
+  const updateProfile = useStudentMutation(() => educationService.updateStudentProfile(institutionId, sid, Object.fromEntries(Object.entries(profilePatch).filter(([, v]) => v !== ''))), 'Student profile updated.');
+  const addGuardian = useStudentMutation(() => educationService.addGuardian(institutionId, sid, { guardianUserId: Number(guardianForm.guardianUserId), relationship: guardianForm.relationship, primaryContact: guardianForm.primaryContact, pickupAuthorized: guardianForm.pickupAuthorized }), 'Guardian linked (pending consent).');
+  const submitConsent = useStudentMutation(() => educationService.guardianConsent(institutionId, sid, Number(consentGuardianId), consentDecision), `Guardian consent ${consentDecision.toLowerCase()}ed.`);
   const issueCard = useMutation({
     mutationFn: () => educationService.issueIdCard(institutionId, sid, idExpiry ? { expiresOn: idExpiry } : {}),
     onSuccess: async (res) => { setIssuedToken(String(res.verificationToken ?? '')); setStatusMsg('Digital ID card issued.'); await invalidate(); },
     onError: (e: Error) => setStatusMsg(e.message),
   });
-  const revokeCard = run(() => educationService.revokeIdCard(institutionId, sid), 'Active ID card revoked.');
+  const revokeCard = useStudentMutation(() => educationService.revokeIdCard(institutionId, sid), 'Active ID card revoked.');
   const checkCard = useMutation({
     mutationFn: () => educationService.verifyIdCard(verifyToken),
     onSuccess: (res) => { setVerifiedCard(res); setStatusMsg('ID card verified.'); },
     onError: (e: Error) => { setVerifiedCard(null); setStatusMsg(e.message); },
   });
-  const attachDoc = run(() => educationService.attachDocument(institutionId, sid, docForm), 'Document attached.');
-  const reviewDoc = run(() => educationService.reviewDocument(institutionId, Number(reviewDocId), { status: reviewDocStatus }), `Document marked ${reviewDocStatus}.`);
-  const addRecord = run(() => educationService.addAcademicRecord(institutionId, sid, {
+  const attachDoc = useStudentMutation(() => educationService.attachDocument(institutionId, sid, docForm), 'Document attached.');
+  const reviewDoc = useStudentMutation(() => educationService.reviewDocument(institutionId, Number(reviewDocId), { status: reviewDocStatus }), `Document marked ${reviewDocStatus}.`);
+  const addRecord = useStudentMutation(() => educationService.addAcademicRecord(institutionId, sid, {
     academicYearId: Number(recordForm.academicYearId),
     ...(recordForm.courseId ? { courseId: Number(recordForm.courseId) } : {}),
     recordType: recordForm.recordType,
@@ -82,13 +82,13 @@ export function EducationStudentPanel({ institutionId, communityId = 0, students
     ...(recordForm.maximumScore ? { maximumScore: Number(recordForm.maximumScore) } : {}),
     comments: recordForm.comments || undefined,
   }), 'Academic record saved.');
-  const transferStudent = run(() => educationService.transfer(institutionId, sid, {
+  const transferStudent = useStudentMutation(() => educationService.transfer(institutionId, sid, {
     branchId: Number(transferForm.branchId),
     sectionId: Number(transferForm.sectionId),
     academicYearId: Number(transferForm.academicYearId),
     reason: transferForm.reason || undefined,
   }), 'Student transferred.');
-  const linkAccount = run(() => educationService.linkStudentAccount(institutionId, sid, Number(accountUserId)), 'Student login account linked.');
+  const linkAccount = useStudentMutation(() => educationService.linkStudentAccount(institutionId, sid, Number(accountUserId)), 'Student login account linked.');
 
   if (!students.length) return <div className="mt-4 rounded-xl border border-dashed p-4 text-sm text-slate-500">Add a student above to manage profiles, guardians, ID cards, documents, and transfers.</div>;
 
@@ -110,8 +110,8 @@ export function EducationStudentPanel({ institutionId, communityId = 0, students
         <div className="rounded-xl border bg-white p-4 space-y-3">
           <h4 className="font-bold">Profile & Student Account</h4>
           {profileQ.data && <div className="rounded-lg bg-slate-50 p-3 text-xs space-y-1">
-            <div><strong>Code:</strong> {val(profileQ.data, 'student_code')} · <strong>Status:</strong> {val(profileQ.data, 'status')}</div>
-            <div><strong>Email / Phone:</strong> {val(profileQ.data, 'email')} · {val(profileQ.data, 'phone')}</div>
+            <div><strong>Code:</strong> {val(profileQ.data, 'student_code')} Â· <strong>Status:</strong> {val(profileQ.data, 'status')}</div>
+            <div><strong>Email / Phone:</strong> {val(profileQ.data, 'email')} Â· {val(profileQ.data, 'phone')}</div>
             <div><strong>Emergency:</strong> {val(profileQ.data, 'emergency_contact_name')} ({val(profileQ.data, 'emergency_contact_phone')})</div>
           </div>}
           <div className="grid gap-2 sm:grid-cols-2">
@@ -133,7 +133,7 @@ export function EducationStudentPanel({ institutionId, communityId = 0, students
           <div className="space-y-1 text-xs">
             {(guardiansQ.data ?? []).map((g) => (
               <div key={g.id} className="flex justify-between rounded bg-slate-50 px-3 py-2">
-                <span>User #{val(g, 'guardian_user_id')} · {val(g, 'relationship')} ({val(g, 'guardian_name')})</span>
+                <span>User #{val(g, 'guardian_user_id')} Â· {val(g, 'relationship')} ({val(g, 'guardian_name')})</span>
                 <span className="font-semibold">{val(g, 'status')}</span>
               </div>
             ))}
@@ -154,7 +154,7 @@ export function EducationStudentPanel({ institutionId, communityId = 0, students
 
         <div className="rounded-xl border bg-white p-4 space-y-3">
           <h4 className="font-bold">Digital ID Card & Verification</h4>
-          {idCardQ.data ? <div className="rounded-lg bg-emerald-50 p-3 text-xs">Card <strong>{val(idCardQ.data, 'card_number')}</strong> · {val(idCardQ.data, 'status')} · Expires {val(idCardQ.data, 'expires_at')}</div> : <div className="text-xs text-slate-500">No active ID card.</div>}
+          {idCardQ.data ? <div className="rounded-lg bg-emerald-50 p-3 text-xs">Card <strong>{val(idCardQ.data, 'card_number')}</strong> Â· {val(idCardQ.data, 'status')} Â· Expires {val(idCardQ.data, 'expires_at')}</div> : <div className="text-xs text-slate-500">No active ID card.</div>}
           {issuedToken && <div className="rounded-lg bg-amber-50 p-2 text-xs break-all"><strong>One-time verification token:</strong> {issuedToken}</div>}
           <div className="flex flex-wrap gap-2">
             <input type="date" value={idExpiry} onChange={(e) => setIdExpiry(e.target.value)} className="rounded-lg border px-3 py-2 text-sm" />
@@ -166,7 +166,7 @@ export function EducationStudentPanel({ institutionId, communityId = 0, students
             <input placeholder="Verify token" value={verifyToken} onChange={(e) => setVerifyToken(e.target.value)} className="flex-1 rounded-lg border px-3 py-2 text-sm" />
             <button disabled={!verifyToken || checkCard.isPending} onClick={() => checkCard.mutate()} className="rounded-lg border px-3 py-2 text-sm font-semibold">Verify</button>
           </div>
-          {verifiedCard && <div className="rounded bg-slate-50 p-2 text-xs">{val(verifiedCard, 'given_name')} {val(verifiedCard, 'family_name')} · {val(verifiedCard, 'institution_name')} ({val(verifiedCard, 'student_status')})</div>}
+          {verifiedCard && <div className="rounded bg-slate-50 p-2 text-xs">{val(verifiedCard, 'given_name')} {val(verifiedCard, 'family_name')} Â· {val(verifiedCard, 'institution_name')} ({val(verifiedCard, 'student_status')})</div>}
         </div>
 
         <div className="rounded-xl border bg-white p-4 space-y-3">
@@ -202,11 +202,11 @@ export function EducationStudentPanel({ institutionId, communityId = 0, students
             <input placeholder="Grade / Score" value={recordForm.grade} onChange={(e) => setRecordForm((p) => ({ ...p, grade: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm" />
             <button disabled={!recordForm.academicYearId || !recordForm.title || addRecord.isPending} onClick={() => addRecord.mutate()} className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white sm:col-span-2">Add academic record</button>
           </div>
-          <div className="text-xs text-slate-600">Records: {(acadHistQ.data ?? []).length} · Attendance entries: {(attHistQ.data ?? []).length} · Correction audits: {(attAuditQ.data ?? []).length}</div>
+          <div className="text-xs text-slate-600">Records: {(acadHistQ.data ?? []).length} Â· Attendance entries: {(attHistQ.data ?? []).length} Â· Correction audits: {(attAuditQ.data ?? []).length}</div>
           {(attAuditQ.data ?? []).length > 0 && (
             <div className="max-h-24 overflow-y-auto space-y-1 text-xs">
               {(attAuditQ.data ?? []).slice(0, 5).map((a) => (
-                <div key={a.id} className="rounded bg-amber-50 px-2 py-1">{val(a, 'attendance_date')}: {val(a, 'previous_status')} → {val(a, 'new_status')} · {val(a, 'reason')}</div>
+                <div key={a.id} className="rounded bg-amber-50 px-2 py-1">{val(a, 'attendance_date')}: {val(a, 'previous_status')} â†’ {val(a, 'new_status')} Â· {val(a, 'reason')}</div>
               ))}
             </div>
           )}
@@ -222,7 +222,7 @@ export function EducationStudentPanel({ institutionId, communityId = 0, students
             <button disabled={!transferForm.branchId || !transferForm.sectionId || !transferForm.academicYearId || transferStudent.isPending} onClick={() => transferStudent.mutate()} className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white sm:col-span-2">Transfer student</button>
           </div>
           <div className="max-h-24 overflow-y-auto space-y-1 text-xs">
-            {(transferHistQ.data ?? []).map((t) => <div key={t.id} className="rounded bg-slate-50 px-2 py-1">{val(t, 'from_section')} → {val(t, 'to_section')} ({val(t, 'transferred_on')})</div>)}
+            {(transferHistQ.data ?? []).map((t) => <div key={t.id} className="rounded bg-slate-50 px-2 py-1">{val(t, 'from_section')} â†’ {val(t, 'to_section')} ({val(t, 'transferred_on')})</div>)}
           </div>
         </div>
       </div>

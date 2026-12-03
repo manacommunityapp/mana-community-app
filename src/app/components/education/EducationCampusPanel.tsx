@@ -10,7 +10,7 @@ interface Props {
 
 const val = (r: EducationRecord | undefined, ...keys: string[]) => {
   for (const k of keys) if (r?.[k] !== undefined && r?.[k] !== null && r?.[k] !== '') return String(r[k]);
-  return '—';
+  return 'â€”';
 };
 
 export function EducationCampusPanel({ institutionId, branches, students }: Props) {
@@ -48,7 +48,7 @@ export function EducationCampusPanel({ institutionId, branches, students }: Prop
   const [hostelLeaveForm, setHostelLeaveForm] = useState({ leaveType: 'OUTING', reason: '', destination: '', startsAt: '', expectedReturnAt: '' });
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['education'] });
-  const act = (fn: () => Promise<any>, ok: string) =>
+  const useEducationMutation = (fn: () => Promise<any>, ok: string) =>
     useMutation({ mutationFn: fn, onSuccess: async () => { setMsg(ok); await invalidate(); }, onError: (e: Error) => setMsg(e.message) });
 
   const booksQ = useQuery({ queryKey: ['education', institutionId, 'books'], queryFn: () => educationService.books(institutionId), enabled: institutionId > 0, retry: false });
@@ -62,35 +62,35 @@ export function EducationCampusPanel({ institutionId, branches, students }: Prop
   const hostelLeavesQ = useQuery({ queryKey: ['education', institutionId, 'hostel-leaves'], queryFn: () => educationService.hostelLeaves(institutionId), enabled: institutionId > 0, retry: false });
   const payrollLinesQ = useQuery({ queryKey: ['education', institutionId, 'payroll-lines', payrollRunId], queryFn: () => educationService.payrollLines(institutionId, Number(payrollRunId)), enabled: institutionId > 0 && Number(payrollRunId) > 0, retry: false });
 
-  const addBook = act(() => educationService.addBook(institutionId, { ...bookForm, copies: Number(bookForm.copies) }), 'Library book added.');
-  const issueBook = act(() => educationService.issueBook(institutionId, Number(loanForm.bookId), { studentId: sid, dueOn: loanForm.dueOn }), 'Book loaned.');
-  const returnBook = act(() => educationService.returnBook(institutionId, Number(returnLoanId)), 'Book returned.');
-  const addRoom = act(() => educationService.createRoom(institutionId, { branchId: bid, building: roomForm.building, roomNumber: roomForm.roomNumber, capacity: Number(roomForm.capacity) }), 'Hostel room created.');
-  const allocBed = act(() => educationService.allocateBed(institutionId, Number(allocRoomId), sid), 'Bed allocated.');
-  const releaseBed = act(() => educationService.releaseBed(institutionId, Number(releaseAllocId)), 'Bed released.');
-  const addRoute = act(() => educationService.createRoute(institutionId, { branchId: bid, code: routeForm.code, name: routeForm.name }), 'Transport route created.');
-  const addVehicle = act(() => educationService.createVehicle(institutionId, Number(vehicleForm.routeId), { registrationNumber: vehicleForm.registrationNumber, capacity: Number(vehicleForm.capacity), driverName: vehicleForm.driverName }), 'Vehicle created.');
-  const assignBus = act(() => educationService.assignTransport(institutionId, Number(assignRouteId), sid, {}), 'Student assigned to route.');
-  const pushGps = act(() => educationService.updateVehicleLocation(institutionId, Number(gpsForm.vehicleId), { latitude: Number(gpsForm.latitude), longitude: Number(gpsForm.longitude), recordedAt: new Date().toISOString() }), 'GPS ping recorded.');
-  const addVisitor = act(() => educationService.issueVisitor(institutionId, visitorForm), 'Visitor pass created.');
-  const checkIn = act(() => educationService.checkInVisitor(institutionId, Number(visitorId)), 'Visitor checked in.');
-  const checkOut = act(() => educationService.checkOutVisitor(institutionId, Number(visitorId)), 'Visitor checked out.');
-  const addInv = act(() => educationService.createInventoryItem(institutionId, { branchId: bid, sku: invForm.sku, name: invForm.name, reorderLevel: Number(invForm.reorderLevel) }), 'Inventory item created.');
-  const moveInv = act(() => educationService.recordInventoryMovement(institutionId, Number(movForm.itemId), { movementType: movForm.movementType, quantity: Number(movForm.quantity) }), 'Inventory movement recorded.');
-  const addCanteen = act(() => educationService.createCanteenItem(institutionId, { name: canteenForm.name, price: Number(canteenForm.price) }), 'Canteen item added.');
-  const orderCanteen = act(() => educationService.placeCanteenOrder(institutionId, sid, [{ itemId: Number(orderItemId), quantity: 1 }]), 'Canteen order placed.');
-  const fulfillCanteen = act(() => educationService.updateCanteenOrderStatus(institutionId, Number(canteenOrderId), 'FULFILLED'), 'Canteen order updated.');
+  const addBook = useEducationMutation(() => educationService.addBook(institutionId, { ...bookForm, copies: Number(bookForm.copies) }), 'Library book added.');
+  const issueBook = useEducationMutation(() => educationService.issueBook(institutionId, Number(loanForm.bookId), { studentId: sid, dueOn: loanForm.dueOn }), 'Book loaned.');
+  const returnBook = useEducationMutation(() => educationService.returnBook(institutionId, Number(returnLoanId)), 'Book returned.');
+  const addRoom = useEducationMutation(() => educationService.createRoom(institutionId, { branchId: bid, building: roomForm.building, roomNumber: roomForm.roomNumber, capacity: Number(roomForm.capacity) }), 'Hostel room created.');
+  const allocBed = useEducationMutation(() => educationService.allocateBed(institutionId, Number(allocRoomId), sid), 'Bed allocated.');
+  const releaseBed = useEducationMutation(() => educationService.releaseBed(institutionId, Number(releaseAllocId)), 'Bed released.');
+  const addRoute = useEducationMutation(() => educationService.createRoute(institutionId, { branchId: bid, code: routeForm.code, name: routeForm.name }), 'Transport route created.');
+  const addVehicle = useEducationMutation(() => educationService.createVehicle(institutionId, Number(vehicleForm.routeId), { registrationNumber: vehicleForm.registrationNumber, capacity: Number(vehicleForm.capacity), driverName: vehicleForm.driverName }), 'Vehicle created.');
+  const assignBus = useEducationMutation(() => educationService.assignTransport(institutionId, Number(assignRouteId), sid, {}), 'Student assigned to route.');
+  const pushGps = useEducationMutation(() => educationService.updateVehicleLocation(institutionId, Number(gpsForm.vehicleId), { latitude: Number(gpsForm.latitude), longitude: Number(gpsForm.longitude), recordedAt: new Date().toISOString() }), 'GPS ping recorded.');
+  const addVisitor = useEducationMutation(() => educationService.issueVisitor(institutionId, visitorForm), 'Visitor pass created.');
+  const checkIn = useEducationMutation(() => educationService.checkInVisitor(institutionId, Number(visitorId)), 'Visitor checked in.');
+  const checkOut = useEducationMutation(() => educationService.checkOutVisitor(institutionId, Number(visitorId)), 'Visitor checked out.');
+  const addInv = useEducationMutation(() => educationService.createInventoryItem(institutionId, { branchId: bid, sku: invForm.sku, name: invForm.name, reorderLevel: Number(invForm.reorderLevel) }), 'Inventory item created.');
+  const moveInv = useEducationMutation(() => educationService.recordInventoryMovement(institutionId, Number(movForm.itemId), { movementType: movForm.movementType, quantity: Number(movForm.quantity) }), 'Inventory movement recorded.');
+  const addCanteen = useEducationMutation(() => educationService.createCanteenItem(institutionId, { name: canteenForm.name, price: Number(canteenForm.price) }), 'Canteen item added.');
+  const orderCanteen = useEducationMutation(() => educationService.placeCanteenOrder(institutionId, sid, [{ itemId: Number(orderItemId), quantity: 1 }]), 'Canteen order placed.');
+  const fulfillCanteen = useEducationMutation(() => educationService.updateCanteenOrderStatus(institutionId, Number(canteenOrderId), 'FULFILLED'), 'Canteen order updated.');
   const regDevice = useMutation({
     mutationFn: () => educationService.registerDevice(institutionId, { branchId: bid, deviceCode: deviceForm.deviceCode, integrationType: deviceForm.integrationType }),
     onSuccess: async (res) => { setDeviceSecretOut(String(res.deviceSecret ?? '')); setMsg('Device registered.'); await invalidate(); },
     onError: (e: Error) => setMsg(e.message),
   });
-  const regCred = act(() => educationService.registerDeviceCredential(institutionId, sid, credForm), 'Student credential registered.');
-  const setComp = act(() => educationService.setStaffCompensation(institutionId, Number(compForm.userId), { monthlySalary: Number(compForm.monthlySalary), effectiveFrom: compForm.effectiveFrom }), 'Staff compensation saved.');
-  const runPayroll = act(() => educationService.createPayrollRun(institutionId, payrollMonth), 'Payroll run created.');
-  const approvePayroll = act(() => educationService.payrollAction(institutionId, Number(payrollRunId), 'APPROVE'), 'Payroll approved.');
-  const payPayroll = act(() => educationService.payrollAction(institutionId, Number(payrollRunId), 'PAY', { paymentReference: payoutRef, paymentMethod: 'BANK_TRANSFER' }), 'Payroll marked paid.');
-  const reqHostelLeave = act(() => educationService.createHostelLeave(institutionId, {
+  const regCred = useEducationMutation(() => educationService.registerDeviceCredential(institutionId, sid, credForm), 'Student credential registered.');
+  const setComp = useEducationMutation(() => educationService.setStaffCompensation(institutionId, Number(compForm.userId), { monthlySalary: Number(compForm.monthlySalary), effectiveFrom: compForm.effectiveFrom }), 'Staff compensation saved.');
+  const runPayroll = useEducationMutation(() => educationService.createPayrollRun(institutionId, payrollMonth), 'Payroll run created.');
+  const approvePayroll = useEducationMutation(() => educationService.payrollAction(institutionId, Number(payrollRunId), 'APPROVE'), 'Payroll approved.');
+  const payPayroll = useEducationMutation(() => educationService.payrollAction(institutionId, Number(payrollRunId), 'PAY', { paymentReference: payoutRef, paymentMethod: 'BANK_TRANSFER' }), 'Payroll marked paid.');
+  const reqHostelLeave = useEducationMutation(() => educationService.createHostelLeave(institutionId, {
     studentId: sid,
     leaveType: hostelLeaveForm.leaveType,
     reason: hostelLeaveForm.reason,
@@ -131,7 +131,7 @@ export function EducationCampusPanel({ institutionId, branches, students }: Prop
         </div>
 
         <div className="rounded-xl border bg-white p-4 space-y-2">
-          <h4 className="font-bold">Hostel ({(roomsQ.data ?? []).length} rooms · {(allocsQ.data ?? []).length} allocations)</h4>
+          <h4 className="font-bold">Hostel ({(roomsQ.data ?? []).length} rooms Â· {(allocsQ.data ?? []).length} allocations)</h4>
           <div className="grid gap-2 sm:grid-cols-4">
             <input placeholder="Building" value={roomForm.building} onChange={(e) => setRoomForm((p) => ({ ...p, building: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm" />
             <input placeholder="Room #" value={roomForm.roomNumber} onChange={(e) => setRoomForm((p) => ({ ...p, roomNumber: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm" />
@@ -160,7 +160,7 @@ export function EducationCampusPanel({ institutionId, branches, students }: Prop
             </div>
             {(hostelLeavesQ.data ?? []).slice(0, 4).map((l) => (
               <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 rounded bg-slate-50 px-2.5 py-1.5 text-xs">
-                <span>#{l.id} {val(l, 'given_name')} ({val(l, 'leave_type')}) · <strong>{val(l, 'status')}</strong></span>
+                <span>#{l.id} {val(l, 'given_name')} ({val(l, 'leave_type')}) Â· <strong>{val(l, 'status')}</strong></span>
                 <div className="flex gap-1">
                   {val(l, 'status') === 'PENDING' && <button onClick={() => actHostelLeave(Number(l.id), 'review', 'APPROVED')} className="rounded border px-2 py-0.5 text-[11px] font-semibold text-emerald-700">Approve</button>}
                   {val(l, 'status') === 'APPROVED' && <button onClick={() => actHostelLeave(Number(l.id), 'checkout')} className="rounded border px-2 py-0.5 text-[11px] font-semibold text-blue-700">Check out</button>}
@@ -221,7 +221,7 @@ export function EducationCampusPanel({ institutionId, branches, students }: Prop
         </div>
 
         <div className="rounded-xl border bg-white p-4 space-y-2">
-          <h4 className="font-bold">Canteen ({(canteenQ.data ?? []).length} items · {(ordersQ.data ?? []).length} orders)</h4>
+          <h4 className="font-bold">Canteen ({(canteenQ.data ?? []).length} items Â· {(ordersQ.data ?? []).length} orders)</h4>
           <div className="grid gap-2 sm:grid-cols-3">
             <input placeholder="Menu item" value={canteenForm.name} onChange={(e) => setCanteenForm((p) => ({ ...p, name: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm" />
             <input placeholder="Price" value={canteenForm.price} onChange={(e) => setCanteenForm((p) => ({ ...p, price: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm" />
@@ -269,7 +269,7 @@ export function EducationCampusPanel({ institutionId, branches, students }: Prop
             <div className="space-y-1 pt-2 border-t text-xs">
               {(payrollLinesQ.data ?? []).slice(0, 5).map((ln) => (
                 <div key={ln.id} className="flex items-center justify-between rounded bg-slate-50 px-2.5 py-1.5">
-                  <span>{val(ln, 'full_name', 'email')} · Net ₹{val(ln, 'net_amount')} ({val(ln, 'status')})</span>
+                  <span>{val(ln, 'full_name', 'email')} Â· Net â‚¹{val(ln, 'net_amount')} ({val(ln, 'status')})</span>
                   <button onClick={() => educationService.downloadPayslipPdf(institutionId, Number(payrollRunId), Number(ln.id))} className="rounded border px-2 py-0.5 font-semibold text-blue-700">Payslip PDF</button>
                 </div>
               ))}

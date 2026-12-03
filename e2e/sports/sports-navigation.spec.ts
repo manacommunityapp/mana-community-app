@@ -191,8 +191,6 @@ test.describe("Sports Module — Navigation", () => {
     await page.goto("/sports");
     // SportsNotificationBell is always rendered in the header
     await expect(page.locator("body")).not.toContainText("Unhandled");
-    // Bell icon or button should be in the header area
-    const bell = page.locator('[aria-label*="notification" i], button[title*="notification" i]').first();
     // Presence is optional per permission — just verify no crash
     await expect(page.locator("body")).not.toContainText("Cannot read");
   });

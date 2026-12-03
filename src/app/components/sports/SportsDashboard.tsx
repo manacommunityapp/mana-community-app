@@ -2705,7 +2705,7 @@ export function SportsDashboard() {
                   let partnerDisplayRelation = isViewingAsPlayer2 ? p1Relation : p2Relation;
                   let partnerDisplayFlat = isViewingAsPlayer2 ? p1Flat : p2Flat;
                   let partnerDisplayIsSelf = isViewingAsPlayer2 ? p1IsSelf : p2IsSelf;
-                  let rawStatus = isViewingAsPlayer2 ? "CONFIRMED" : String(r.partnerConfirmationStatus || r.partnerStatus || "").toUpperCase().trim();
+                  const rawStatus = isViewingAsPlayer2 ? "CONFIRMED" : String(r.partnerConfirmationStatus || r.partnerStatus || "").toUpperCase().trim();
 
                   // ─── Anti-Self-Partner Guard ───
                   // Under no circumstances should the Doubles Partner be the same as the selected dropdown member!
@@ -3683,7 +3683,7 @@ export function SportsDashboard() {
         />
       )}
 
-      {/* Quick Actions Grid - Hidden temporarily */}
+      {/* Quick Actions Grid - Hidden temporarily
       {false && (
         <div className="grid grid-cols-4 sm:grid-cols-4 gap-2 sm:gap-2.5">
           {[
@@ -3707,6 +3707,7 @@ export function SportsDashboard() {
           ))}
         </div>
       )}
+      */}
 
       {/* Community Challenges - Only shown to Super Admin as of now */}
       {isSuperAdmin && (

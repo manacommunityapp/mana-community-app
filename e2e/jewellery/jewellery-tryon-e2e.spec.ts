@@ -1,9 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { injectAuth, mockAuthRoutes } from "../fixtures/auth";
-import {
-  mockAllJewelleryRoutes,
-  MOCK_JEWELLERY_PRODUCTS,
-} from "../fixtures/jewellery-fixtures";
+import { mockAllJewelleryRoutes } from "../fixtures/jewellery-fixtures";
 
 test.describe("Virtual Try-On Studio — End-to-End User Journey", () => {
   test.beforeEach(async ({ page }) => {
@@ -39,20 +36,6 @@ test.describe("Virtual Try-On Studio — End-to-End User Journey", () => {
   });
 
   test("2. Full Upload & Composition Pipeline: S3 Presigned URL, Session, Job Polling", async ({ page }) => {
-    let s3UploadRequested = false;
-    let tryOnSessionStarted = false;
-    let photoJobSubmitted = false;
-
-    // Track network pipeline calls
-    page.on("request", (req) => {
-      const url = req.url();
-      if (url.includes("/api/jewellery/try-on/uploads")) s3UploadRequested = true;
-      if (url.includes("/api/jewellery/try-on/sessions") && req.method() === "POST") {
-        if (!url.includes("photo-jobs")) tryOnSessionStarted = true;
-        else photoJobSubmitted = true;
-      }
-    });
-
     await page.goto("/jewellery/try-on?productId=201");
 
     // Trigger Upload photo flow
@@ -88,14 +71,6 @@ test.describe("Virtual Try-On Studio — End-to-End User Journey", () => {
   });
 
   test("4. Studio CTAs: Save Look to Wishlist and Add to Cart", async ({ page }) => {
-    let wishlistedProduct = false;
-
-    page.on("request", (req) => {
-      if (req.url().includes("/api/jewellery/wishlist") && req.method() === "POST") {
-        wishlistedProduct = true;
-      }
-    });
-
     await page.goto("/jewellery/try-on?productId=201");
 
     const saveLookBtn = page.getByRole("button", { name: /Save Look/i });

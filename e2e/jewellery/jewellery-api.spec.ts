@@ -1,10 +1,4 @@
 import { test, expect } from "@playwright/test";
-import {
-  MOCK_JEWELLERY_PRODUCTS,
-  MOCK_JEWELLERY_VENDORS,
-  MOCK_TIME_SLOTS,
-  MOCK_RECOMMENDATIONS,
-} from "../fixtures/jewellery-fixtures";
 
 test.describe("Jewellery Module — End-to-End API Integration Contract", () => {
   // ── 1. Catalogue & Product Discovery Endpoints ──────────────────────────────

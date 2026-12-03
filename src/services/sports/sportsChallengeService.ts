@@ -106,7 +106,7 @@ const DEFAULT_CHALLENGES: SportsChallengeDto[] = [
   },
 ];
 
-let sessionChallenges: SportsChallengeDto[] = [...DEFAULT_CHALLENGES];
+const sessionChallenges: SportsChallengeDto[] = [...DEFAULT_CHALLENGES];
 
 export const sportsChallengeService = {
   async getChallenges(sport?: SportType): Promise<SportsChallengeDto[]> {

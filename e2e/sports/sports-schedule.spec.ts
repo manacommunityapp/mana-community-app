@@ -75,8 +75,6 @@ test.describe("Sports Schedule", () => {
   // ── Venue filter ────────────────────────────────────────────────────────────
 
   test("renders a sport or venue filter if available", async ({ page }) => {
-    // Filter controls use select, input, or button-group patterns
-    const filterEl = page.locator("select, [role='combobox'], [placeholder*='filter' i], [placeholder*='search' i]").first();
     // Filter may or may not be present depending on active tab — just ensure no crash
     await expect(page.locator("body")).not.toContainText("Unhandled");
   });

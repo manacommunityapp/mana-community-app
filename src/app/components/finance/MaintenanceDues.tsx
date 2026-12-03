@@ -13,6 +13,7 @@ import { personalFinanceService } from "../../../services/finance/personalFinanc
 import { ManaPayCheckoutModal } from "../payments/unified/ManaPayCheckoutModal";
 import { manaPayService } from "../../../services/payments/manaPayService";
 import { unifiedPaymentService } from "../../../services/payments/unifiedPaymentService";
+import { showError } from "../../../utils/ToastUtils";
 import type { CreateManaPaymentIntentRequest, ManaPaymentRecord } from "../../../types/manaPay";
 
 import { useAuth } from "../../../contexts/AuthContext";
@@ -259,9 +260,7 @@ export function MaintenanceDues() {
                       setManaPayOrderId(order.id);
                       setShowPayModal(true);
                     } catch (err: any) {
-                      import('../../../utils/ToastUtils').then(({ showError }) =>
-                        showError(err?.message || 'Could not initiate payment. Please try again.')
-                      );
+                      showError(err?.message || 'Could not initiate payment. Please try again.');
                     }
                   }}
                   className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl transition-all shadow-sm flex items-center gap-2"

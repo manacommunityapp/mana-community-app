@@ -54,26 +54,83 @@ const TOKEN_KEY = STORAGE_KEYS.TOKEN;
 const REFRESH_TOKEN_KEY = STORAGE_KEYS.REFRESH_TOKEN;
 const USER_KEY = STORAGE_KEYS.USER;
 
+function purgeLegacyStorageTokens(): void {
+  safeStorage.removeItem(TOKEN_KEY);
+  safeStorage.removeItem(REFRESH_TOKEN_KEY);
+}
+
+// Scrub any leftover browser-stored JWTs from earlier versions immediately on module load.
+purgeLegacyStorageTokens();
+
+/**
+ * Web authentication uses Secure, HttpOnly cookies managed by the browser; access tokens
+ * are intentionally inaccessible to JavaScript and never stored in localStorage.
+ */
 export function getToken(): string | null {
-  return safeStorage.getItem(TOKEN_KEY);
+  purgeLegacyStorageTokens();
+  return null;
 }
 
-export function setToken(token: string): void {
-  safeStorage.setItem(TOKEN_KEY, token);
+/** @deprecated Web auth uses HttpOnly cookies; tokens are never persisted in web storage. */
+export function setToken(_token: string): void {
+  purgeLegacyStorageTokens();
 }
 
+/** @deprecated Web auth uses HttpOnly cookies; refresh tokens are never readable from JS. */
 export function getRefreshToken(): string | null {
-  return safeStorage.getItem(REFRESH_TOKEN_KEY);
+  purgeLegacyStorageTokens();
+  return null;
 }
 
-export function setRefreshToken(token: string): void {
-  safeStorage.setItem(REFRESH_TOKEN_KEY, token);
+/** @deprecated Web auth uses HttpOnly cookies; refresh tokens are never persisted in web storage. */
+export function setRefreshToken(_token: string): void {
+  purgeLegacyStorageTokens();
 }
 
-/** Store both the access and (optional) refresh token in one call. */
-export function setTokens(token: string, refreshToken?: string | null): void {
-  setToken(token);
-  if (refreshToken) setRefreshToken(refreshToken);
+/** @deprecated Web auth uses HttpOnly cookies; no-op that ensures legacy token keys stay cleared. */
+export function setTokens(_token: string, _refreshToken?: string | null): void {
+  purgeLegacyStorageTokens();
+}
+
+/** Returns true when a user session profile hint is active on this browser. */
+export function hasAuthenticatedSession(): boolean {
+  return Boolean(getStoredUser()?.userId);
+}
+
+/** Builds standardized X-Platform and double-submit X-XSRF-TOKEN headers for cookie-authed fetch calls. */
+export function buildCookieAuthHeaders(
+  method = "GET",
+  extraHeaders: Record<string, string> = {},
+): Record<string, string> {
+  const headers: Record<string, string> = {
+    [PLATFORM_HEADER]: PLATFORM_VALUE,
+    ...extraHeaders,
+  };
+  const upperMethod = method.toUpperCase();
+  if (!["GET", "HEAD", "OPTIONS", "TRACE"].includes(upperMethod)) {
+    const csrf = typeof document !== "undefined" ? getCsrfToken() : null;
+    if (csrf && !headers[CSRF_HEADER]) {
+      headers[CSRF_HEADER] = csrf;
+    }
+  }
+  return headers;
+}
+
+/** Wrapper around fetch() that attaches HttpOnly credentials, X-Platform, and CSRF headers on mutations. */
+export function authenticatedFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const method = (init.method || "GET").toUpperCase();
+  const existingHeaders =
+    init.headers instanceof Headers
+      ? Object.fromEntries(init.headers.entries())
+      : Array.isArray(init.headers)
+      ? Object.fromEntries(init.headers)
+      : ((init.headers as Record<string, string> | undefined) ?? {});
+
+  return fetch(input, {
+    ...init,
+    credentials: "include",
+    headers: buildCookieAuthHeaders(method, existingHeaders),
+  });
 }
 
 export function removeToken(): void {
@@ -176,9 +233,6 @@ export function buildTenantAndTraceHeaders(method?: string, idempotencyKey?: str
     [PLATFORM_HEADER]: PLATFORM_VALUE,
   };
 
-  const token = getToken();
-  if (token) headers["Authorization"] = `Bearer ${token}`;
-
   const upperMethod = (method || "GET").toUpperCase();
   if (upperMethod !== "GET" && upperMethod !== "HEAD") {
     const csrf = typeof document !== "undefined" ? getCsrfToken() : null;
@@ -207,13 +261,17 @@ export function buildTenantAndTraceHeaders(method?: string, idempotencyKey?: str
 
 const INTERCEPTED_FLAG = "__manaContextInterceptorInstalled";
 
-/** Installs the shared tenant/user/trace header interceptor on any Axios instance or global axios. */
+/** Installs the shared HttpOnly cookie, CSRF, tenant, user, and trace interceptors on Axios clients. */
 export function installAxiosContextInterceptor(axiosLike: any): void {
   if (!axiosLike?.interceptors?.request?.use || axiosLike[INTERCEPTED_FLAG]) {
     return;
   }
   axiosLike[INTERCEPTED_FLAG] = true;
+  if (axiosLike.defaults) {
+    axiosLike.defaults.withCredentials = true;
+  }
   axiosLike.interceptors.request.use((config: any) => {
+    config.withCredentials = true;
     const contextHeaders = buildTenantAndTraceHeaders(config?.method);
     config.headers = config.headers || {};
     Object.entries(contextHeaders).forEach(([key, val]) => {
@@ -223,6 +281,25 @@ export function installAxiosContextInterceptor(axiosLike: any): void {
     });
     return config;
   });
+  if (typeof axiosLike.interceptors?.response?.use === "function") {
+    axiosLike.interceptors.response.use(
+      (response: any) => response,
+      async (error: any) => {
+        const originalConfig = error?.config;
+        const url = String(originalConfig?.url || "");
+        const isAuthRoute = url.includes("/auth/");
+        if (error?.response?.status === 401 && originalConfig && !originalConfig._manaRetried && !isAuthRoute) {
+          originalConfig._manaRetried = true;
+          const refreshed = await ensureRefreshed();
+          if (refreshed && typeof axiosLike === "function") {
+            return axiosLike(originalConfig);
+          }
+          forceLogout();
+        }
+        return Promise.reject(error);
+      },
+    );
+  }
 }
 
 export function getStoredUser(): StoredUser | null {
@@ -240,20 +317,15 @@ export function storeUser(user: StoredUser): void {
 }
 
 function buildHeaders(contentType = "application/json"): HeadersInit {
-  const headers: Record<string, string> = {
+  return buildCookieAuthHeaders("POST", {
     "Content-Type": contentType,
-  };
-  const token = getToken();
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
-  }
-  return headers;
+  });
 }
 
 // ─── Stateless refresh-token handling ─────────────────────────────────────────
 // A single shared refresh is in flight at a time, so a burst of concurrent 401s
 // triggers exactly one /auth/refresh call. Subsequent callers await the same
-// promise and then retry their original request with the new access token.
+// promise and then retry their original request using the rotated HttpOnly cookies.
 
 let refreshPromise: Promise<boolean> | null = null;
 
@@ -267,26 +339,29 @@ function ensureRefreshed(): Promise<boolean> {
 }
 
 async function doRefresh(): Promise<boolean> {
-  const rt = getRefreshToken();
   try {
+    let csrf = typeof document !== "undefined" ? getCsrfToken() : null;
+    if (!csrf) {
+      await fetch(`${BASE_URL}/auth/csrf`, {
+        method: "GET",
+        headers: { [PLATFORM_HEADER]: PLATFORM_VALUE },
+        credentials: "include",
+      }).catch(() => {});
+      csrf = typeof document !== "undefined" ? getCsrfToken() : null;
+    }
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
       [PLATFORM_HEADER]: PLATFORM_VALUE,
     };
-    const csrf = getCsrfToken();
     if (csrf) headers[CSRF_HEADER] = csrf;
     const res = await fetch(`${BASE_URL}/auth/refresh`, {
       method: "POST",
       headers,
       credentials: "include",
-      body: rt ? JSON.stringify({ refreshToken: rt }) : "{}",
+      body: "{}",
     });
-    if (!res.ok) return false;
-    const data = (await res.json()) as { token?: string; refreshToken?: string };
-    if (data?.token) {
-      setTokens(data.token, data.refreshToken);
-    }
-    return true;
+    purgeLegacyStorageTokens();
+    return res.ok;
   } catch {
     return false;
   }
@@ -879,12 +954,11 @@ export const apiClient = {
         err instanceof Error &&
         err.message.toLowerCase().includes("unable to connect");
       if (isNetworkError) {
-        const token = getToken();
         await requestQueue.enqueue({
           url: path,
           method: "POST",
           body,
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: {},
           maxRetries: 3,
           tags,
         });
@@ -909,12 +983,11 @@ export const apiClient = {
         err instanceof Error &&
         err.message.toLowerCase().includes("unable to connect");
       if (isNetworkError) {
-        const token = getToken();
         await requestQueue.enqueue({
           url: path,
           method: "PUT",
           body,
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          headers: {},
           maxRetries: 3,
           tags,
         });
@@ -936,12 +1009,7 @@ export const apiClient = {
       method: "POST",
       body: JSON.stringify({ communityId }),
     });
-    if (res?.token) {
-      setToken(res.token);
-    }
-    if (res?.refreshToken) {
-      setRefreshToken(res.refreshToken);
-    }
+    purgeLegacyStorageTokens();
     const existingUser = getStoredUser();
     if (existingUser) {
       storeUser({
