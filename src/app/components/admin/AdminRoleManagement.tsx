@@ -2268,7 +2268,7 @@ export function AdminRoleManagement() {
                           <label
                             key={perm}
                             className={`flex items-start gap-2.5 p-2 rounded-lg border text-xs cursor-pointer select-none transition-all ${
-                              !!rolePerms[perm]
+                              rolePerms[perm]
                                 ? "bg-indigo-50/40 border-indigo-100 text-indigo-950 font-medium"
                                 : "bg-white border-slate-100 text-slate-600 hover:bg-slate-50"
                             }`}
