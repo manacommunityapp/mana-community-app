@@ -139,9 +139,6 @@ export const educationService = {
   hostelAllocations: (id: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/campus/hostel/allocations`),
   createHostelLeave: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/campus/hostel/leaves`, payload),
   hostelLeaves: (id: number, params?: { studentId?: number; status?: string }) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/campus/hostel/leaves`, params ? { params } : undefined),
-  hostelLeaveAction: (id: number, leaveId: number, action: 'review' | 'checkout' | 'checkin', payload?: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/campus/hostel/leaves/${leaveId}/${action}`, payload ?? {}),
-  createHostelLeave: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/campus/hostel/leaves`, payload),
-  hostelLeaves: (id: number, params?: { studentId?: number; status?: string }) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/campus/hostel/leaves`, params ? { params } : undefined),
   hostelLeaveAction: (id: number, leaveId: number, action: 'review' | 'checkout' | 'checkin', payload?: EducationRecord) =>
     apiClient.post<EducationRecord>(`${root}/institutions/${id}/campus/hostel/leaves/${leaveId}/${action}`, payload ?? {}),
   createRoute: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/campus/transport/routes`, payload),
@@ -169,7 +166,6 @@ export const educationService = {
   payrollAction: (id: number, runId: number, action: 'APPROVE' | 'PAY', payload?: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/campus/payroll-runs/${runId}/${action}`, payload ?? {}),
   payrollRuns: (id: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/campus/payroll-runs`),
   payrollLines: (id: number, runId: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/campus/payroll-runs/${runId}/lines`),
-  downloadPayslipPdf: (id: number, runId: number, lineId: number) => downloadPdf(`${root}/institutions/${id}/campus/payroll-runs/${runId}/lines/${lineId}/pdf`, `payslip-${runId}-${lineId}.pdf`),
   downloadPayslipPdf: (id: number, runId: number, lineId: number) => downloadPdf(`${root}/institutions/${id}/campus/payroll-runs/${runId}/lines/${lineId}/pdf`, `payslip-${runId}-${lineId}.pdf`),
 
   // Dashboards, Notifications & Parent Groups
@@ -391,6 +387,7 @@ export const educationService = {
   evaluateOmrBatch: (id: number, examId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/examinations/${examId}/omr-evaluate`, payload),
   explainReportCard: (id: number, studentId: number, reportId: number, payload?: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/students/${studentId}/report-cards/${reportId}/explain`, payload ?? {}),
   reportsTrends: (id: number, days = 30) => apiClient.get<EducationRecord>(`${root}/institutions/${id}/reports/trends`, { params: { days } }),
+  exportInstitutionBundle: (id: number) => apiClient.get<EducationRecord>(`${root}/institutions/${id}/export-bundle`),
   linkTransportToSchoolBus: (id: number, routeId: number, schoolbusRouteId: number) => apiClient.patch<EducationRecord>(`${root}/institutions/${id}/campus/transport/routes/${routeId}/schoolbus-link`, { schoolbusRouteId }),
   linkListingToCommerce: (id: number, listingId: number, commerceProductId: number) => apiClient.patch<EducationRecord>(`${root}/institutions/${id}/marketplace/listings/${listingId}/commerce-link`, { commerceProductId }),
   createModerationReport: (payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/moderation/reports`, payload),
@@ -403,6 +400,15 @@ export const educationService = {
   testEdusysConnection: (id: number) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/edusys/test-connection`, {}),
   runEdusysSync: (id: number, payload?: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/edusys/sync`, payload ?? {}),
   edusysSyncRuns: (id: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/edusys/runs`),
+  edusysDeadLetters: (id: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/edusys/dead-letters`),
+  resolveEdusysDeadLetter: (id: number, deadLetterId: number, payload?: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/edusys/dead-letters/${deadLetterId}/resolve`, payload ?? {}),
+  retryEdusysSyncRun: (id: number, runId: number, payload?: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/edusys/runs/${runId}/retry`, payload ?? {}),
+  pauseEdusysConnector: (id: number) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/edusys/pause`, {}),
+  resumeEdusysConnector: (id: number) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/edusys/resume`, {}),
+  documentVersions: (id: number, studentId: number, documentId: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/students/${studentId}/documents/${documentId}/versions`),
+  documentAudit: (id: number, studentId: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/students/${studentId}/documents/audit`),
+  recordDocumentDownload: (id: number, documentId: number) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/documents/${documentId}/download`, {}),
+  studentLifecycle: (id: number, studentId: number) => apiClient.get<EducationRecord>(`${root}/institutions/${id}/students/${studentId}/lifecycle`),
   simulateEdusysWebhook: (id: number, payload?: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/edusys/webhooks/simulate`, payload ?? {}),
   edusysWebhookEndpoint: (id: number) => `${root}/edusys/webhooks/${id}`,
 };

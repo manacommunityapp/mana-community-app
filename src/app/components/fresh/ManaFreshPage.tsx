@@ -71,7 +71,12 @@ export function ManaFreshPage() {
       ]);
       setItems(Array.isArray(catalogRes) ? catalogRes : []);
       setTemplates(Array.isArray(tplRes) ? tplRes : []);
-      if (svcRes) setServiceability(svcRes);
+      if (svcRes) {
+        setServiceability({
+          ...svcRes,
+          isServiceable: svcRes.serviceable,
+        });
+      }
     } catch {
       setItems([]);
     } finally {

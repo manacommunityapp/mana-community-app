@@ -733,7 +733,9 @@ export function Signup() {
         const commIdStr = String(defaultComm.id);
         setSelectedCommunityId(commIdStr);
         const code = defaultComm.inviteCode || defaultComm.code || "";
-        setValue("communityCode", code, { shouldValidate: true });
+        if (code) {
+          setValue("communityCode", code, { shouldValidate: true });
+        }
         if (defaultComm.blockConfigs && defaultComm.blockConfigs.length > 0) {
           setBlockConfigs(defaultComm.blockConfigs);
         } else {
@@ -839,9 +841,9 @@ export function Signup() {
 
     // Step 2: Community, Residence, and Terms
     if (s === 2) {
-      const commValid = await trigger(["communityType", "communityCode", "terms"]);
-      if (!communityCode?.trim()) {
-        setError("communityCode", { type: "manual", message: "Please select a community to obtain invite code" });
+      const commValid = await trigger(["communityType", "terms"]);
+      if (!selectedCommunityId && !communityCode?.trim()) {
+        setError("communityCode", { type: "manual", message: "Please select your community" });
         return false;
       }
       if (!commValid) return false;
@@ -913,7 +915,8 @@ export function Signup() {
         fullName: data.fullName,
         email: data.email,
         phone: data.phone,
-        inviteCode: data.communityCode,
+        communityId: selectedCommunityId ? Number(selectedCommunityId) : undefined,
+        inviteCode: data.communityCode?.trim() || undefined,
         password: data.password,
         gender: data.gender,
         block: data.block,
@@ -1374,7 +1377,7 @@ export function Signup() {
                         options={communities.map((c) => ({
                           value: String(c.id),
                           label: c.name,
-                          sublabel: `${c.city || ""}${c.state ? `, ${c.state}` : ""} · Code: ${c.inviteCode || c.code}`,
+                          sublabel: `${c.city || ""}${c.state ? `, ${c.state}` : ""}${c.area ? ` · ${c.area}` : ""}`,
                           badge: c.city || undefined,
                         }))}
                         onChange={handleCommunityChange}

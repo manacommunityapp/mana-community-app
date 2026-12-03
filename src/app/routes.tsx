@@ -1892,7 +1892,7 @@ export const router = createBrowserRouter([
       // ── New Modules (Web-Mobile Parity) ──────────────
       { path: "personal-finance", element: <PersonalFinanceDashboard /> },
       { path: "khatabook", element: <KhataBook /> },
-      { path: "health", element: <ConsentGate purpose="HEALTH_RECORDS"><HealthDashboard /></ConsentGate> },
+      { path: "health-dashboard", element: <ConsentGate purpose="HEALTH_RECORDS"><HealthDashboard /></ConsentGate> },
       {
         path: "wellness",
         children: [
@@ -1935,10 +1935,9 @@ export const router = createBrowserRouter([
       { path: "commute", element: <CommuteDashboard /> },
       { path: "commute/rides", element: <CommuteDashboard /> },
       { path: "mobility", element: <MobilityDashboard /> },
-      { path: "school-bus", element: <SchoolBusLiveTracker /> },
+      { path: "school-bus-live", element: <SchoolBusLiveTracker /> },
       { path: "bbps", element: <BbpsUtilityPaymentHub /> },
       { path: "finance/bbps", element: <BbpsUtilityPaymentHub /> },
-      { path: "personal-finance", element: <PersonalFinanceDashboard /> },
       { path: "finance/pfm", element: <PersonalFinanceDashboard /> },
       { path: "forum", element: <CommunityForumHub /> },
       { path: "community/forum", element: <CommunityForumHub /> },
@@ -1951,7 +1950,7 @@ export const router = createBrowserRouter([
       { path: "commerce-hub", element: <ManaCommerceHub /> },
       { path: "commerce/handover", element: <ManaCommerceHub /> },
       // ── Food & Grocery Operations ────────────────────────────────────────
-      { path: "food", element: <FoodOpsHub /> },
+      { path: "food-ops", element: <FoodOpsHub /> },
       // ── Healthcare Operations ─────────────────────────────────────────────
       { path: "healthcare", element: <ConsentGate purpose="HEALTH_RECORDS"><HealthcareHub /></ConsentGate> },
       { path: "healthcare/video-room", element: <ConsentGate purpose="HEALTH_RECORDS"><TelehealthVideoRoom /></ConsentGate> },
@@ -1960,7 +1959,7 @@ export const router = createBrowserRouter([
       { path: "healthcare-ops", element: <HealthcareOpsHub /> },
       { path: "sports-ops", element: <SportsOpsHub /> },
       { path: "payments-ops", element: <PaymentsHub /> },
-      { path: "home-services", element: <HomeServicesHub /> },
+      { path: "home-services-hub", element: <HomeServicesHub /> },
       // ── Community Operations ─────────────────────────────────────────────
       { path: "ops/control-room", element: <OpsControlRoom /> },
       { path: "ops/dashboard", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN_HUB"><OpsDashboardLive /></PermissionGuard> },

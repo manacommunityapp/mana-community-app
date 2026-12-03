@@ -54,26 +54,14 @@ const CART_STORAGE_KEY = STORAGE_KEYS.MARKETPLACE_CART;
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>(() => {
-    return safeStorage.getJSON<CartItem[]>(CART_STORAGE_KEY, [
-      {
-        id: 101,
-        title: "Homemade Hyderabadi Dum Biryani",
-        price: 280,
-        priceUnit: "portion",
-        category: "Homemade Food",
-        sellerId: 101,
-        sellerName: "Ayesha's Kitchen",
-        quantity: 2,
-        type: "FOOD",
-      },
-    ]);
+    return safeStorage.getJSON<CartItem[]>(CART_STORAGE_KEY, []);
   });
 
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>("FLAT_PICKUP");
   const [paymentMode, setPaymentMode] = useState<PaymentMode>("UPI_QR");
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [deliveryNotes, setDeliveryNotes] = useState("");
-  const [deliveryAddress, setDeliveryAddress] = useState("Tower B - Apt 402");
+  const [deliveryAddress, setDeliveryAddress] = useState("");
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [appliedCoupon, setAppliedCoupon] = useState<CouponItem | null>(null);
 

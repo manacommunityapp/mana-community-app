@@ -23,7 +23,7 @@ export interface WalletTransaction {
 
 export const walletService = {
   async getMyWallet(communityId: number): Promise<ResidentWallet> {
-    return apiClient.get<ResidentWallet>(`/api/wallet?communityId=${communityId}`);
+    return apiClient.get<ResidentWallet>(`/api/wallet/my?communityId=${communityId}`);
   },
 
   async getTransactions(
@@ -31,7 +31,7 @@ export const walletService = {
     page = 0
   ): Promise<{ content: WalletTransaction[]; hasNext: boolean }> {
     return apiClient.get<{ content: WalletTransaction[]; hasNext: boolean }>(
-      `/api/wallet/transactions?communityId=${communityId}&page=${page}&size=20`
+      `/api/wallet/my/transactions?communityId=${communityId}&page=${page}&size=20`
     );
   },
 
@@ -46,7 +46,7 @@ export const walletService = {
   },
 
   async payInvoice(invoiceId: number, amount: number): Promise<WalletTransaction> {
-    return apiClient.post<WalletTransaction>("/api/wallet/pay-invoice", { invoiceId, amount });
+    return apiClient.post<WalletTransaction>("/api/wallet/pay/invoice", { invoiceId, amount });
   },
 
   async getCommunityLedger(
@@ -55,6 +55,7 @@ export const walletService = {
   ): Promise<WalletTransaction[]> {
     const params = new URLSearchParams({ communityId: String(communityId) });
     if (type) params.set("type", type);
-    return apiClient.get<WalletTransaction[]>(`/api/wallet/community-ledger?${params}`);
+    const res = await apiClient.get<any>(`/api/wallet/ledger?${params}`);
+    return Array.isArray(res) ? res : (res?.content ?? []);
   },
 };

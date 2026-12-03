@@ -1,16 +1,5 @@
-import axios from 'axios';
+import api from './axiosInstance';
 import type { Job, JobApplication, CreateJobPayload, PageResponse } from '../types/jobs';
-
-const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL ?? '/api',
-  headers: { 'Content-Type': 'application/json' },
-});
-
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('accessToken');
-  if (token) config.headers.Authorization = `Bearer ${token}`;
-  return config;
-});
 
 export const jobService = {
   async getJobs(params?: {
