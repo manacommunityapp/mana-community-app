@@ -1,4 +1,4 @@
-name: Frontend Deployment (Production)
+name: Frontend Deployment to Production server.
 
 on:
   push:
