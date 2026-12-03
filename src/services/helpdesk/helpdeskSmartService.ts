@@ -1,4 +1,4 @@
-import { apiClient } from "../common/apiClient";
+import { ticketService, type TicketResponse } from "./ticketService";
 
 export type TicketPriority = "EMERGENCY" | "HIGH" | "MEDIUM" | "LOW";
 export type TicketStatus = "OPEN" | "ASSIGNED" | "IN_PROGRESS" | "RESOLVED" | "CLOSED" | "REOPENED";
@@ -35,6 +35,11 @@ export interface SmartTicket {
   timeline: TicketTimelineEntry[];
   residentRating?: number;
   residentComment?: string;
+  closureOtp?: string;
+  scheduledAt?: string;
+  resolutionProofUrl?: string;
+  raisedById?: number;
+  residentSignoff?: boolean;
 }
 
 export interface ClassificationResult {
@@ -167,55 +172,92 @@ export const helpdeskSmartService = {
     return true;
   },
 
-  // ──── BACKEND HELPDESK MICROSERVICE API METHODS ────
+  // ──── BACKEND HELPDESK API METHODS ────
 
-  /** Fetch tickets from backend Helpdesk service */
-  async fetchTicketsApi(): Promise<SmartTicket[]> {
-    try {
-      const response = await apiClient.get<any>("/helpdesk/tickets");
-      const list = Array.isArray(response) ? response : (response?.content || []);
-      return list;
-    } catch (e) {
-      console.warn("Backend tickets API unreachable, using local storage:", e);
-      return loadTickets();
-    }
+  /** Read backend tickets and normalize them to this dashboard's view model. */
+  async fetchTicketsApi(canManage = false): Promise<SmartTicket[]> {
+    const records = canManage ? await ticketService.getTickets() : await ticketService.getMyTickets();
+    return records.map(toSmartTicket);
   },
 
-  /** Create ticket on backend */
+  /** Create only through the persistent Helpdesk API. */
   async createTicketApi(payload: any): Promise<SmartTicket> {
-    try {
-      const result = await apiClient.post<any>("/helpdesk/tickets", payload);
-      if (result && (result.id || result.ticketNumber)) {
-        return result;
-      }
-    } catch (e) {
-      console.warn("Backend create ticket failed, saving locally:", e);
-    }
-    return this.createTicket(payload);
+    const categoryMap: Record<string, string> = {
+      PLUMBING: "PLUMBING", ELECTRICAL: "ELECTRICAL", CARPENTRY: "CARPENTRY",
+      SECURITY: "SECURITY", PARKING: "PARKING", LIFT: "ELEVATOR", ELEVATOR: "ELEVATOR",
+      CLEANLINESS: "CLEANLINESS", HOUSEKEEPING: "CLEANLINESS", GENERAL: "GENERAL", SAFETY: "SECURITY",
+    };
+    const category = String(payload.category || "GENERAL").toUpperCase();
+    const priority = String(payload.priority || "MEDIUM").toUpperCase();
+    const created = await ticketService.create({
+      subject: String(payload.title || payload.subject || "").trim(),
+      description: String(payload.description || "").trim(),
+      category: categoryMap[category] || "GENERAL",
+      priority: priority === "EMERGENCY" ? "CRITICAL" : priority,
+      locationArea: payload.location || [payload.tower, payload.flatNumber].filter(Boolean).join(", ") || undefined,
+      subCategory: payload.subCategory,
+      preferredTimeSlot: payload.preferredTimeSlot,
+      attachments: payload.attachments,
+    });
+    return toSmartTicket(created, payload);
   },
 
-  /** Fetch SLA policies configured in backend */
-  async getSlaPoliciesApi(): Promise<any[]> {
-    try {
-      const result = await apiClient.get<any[]>("/helpdesk/sla-policies");
-      if (result && Array.isArray(result)) return result;
-    } catch (e) {
-      console.warn("Backend SLA policies API unreachable:", e);
-    }
-    return [];
+  async updateTicketStatusApi(id: string, status: "IN_PROGRESS"): Promise<SmartTicket> {
+    return toSmartTicket(await ticketService.updateStatus(Number(id), status));
   },
 
-  /** Submit feedback / rating to backend */
-  async submitRatingApi(ticketId: string, rating: number, comment: string): Promise<boolean> {
-    try {
-      await apiClient.post<any>(`/helpdesk/tickets/${ticketId}/feedback`, {
-        rating,
-        comments: comment,
-      });
-      return true;
-    } catch (e) {
-      console.warn("Backend submit rating failed, saving locally:", e);
-    }
-    return this.submitRating(ticketId, rating, comment);
+  async resolveTicketApi(id: string, notes: string, proofAttachmentUrl: string, resolutionCode: string): Promise<SmartTicket> {
+    return toSmartTicket(await ticketService.resolveTicket(Number(id), { notes, proofAttachmentUrl, resolutionCode }));
+  },
+
+  async scheduleTicketApi(id: string, scheduledAt: string): Promise<SmartTicket> {
+    return toSmartTicket(await ticketService.schedule(Number(id), scheduledAt));
+  },
+
+  async submitRatingApi(ticketId: string, rating: number, comment: string, _closureOtp: string, signOffConfirmed = true): Promise<SmartTicket> {
+    const result = await ticketService.submitFeedback(Number(ticketId), {
+      satisfactionRating: rating,
+      feedbackRemarks: comment,
+      signOffConfirmed,
+    });
+    return toSmartTicket(result);
   },
 };
+
+function parsePhotos(value?: string | null): string[] {
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value);
+    if (Array.isArray(parsed)) return parsed.filter((url): url is string => typeof url === "string");
+  } catch { /* accept legacy comma-separated attachment lists */ }
+  return value.split(",").map(url => url.trim()).filter(Boolean);
+}
+
+function toSmartTicket(ticket: TicketResponse, fallback: any = {}): SmartTicket {
+  const category = String(ticket.category || "GENERAL").toUpperCase();
+  const status = ticket.status === "REJECTED" ? "OPEN" : ticket.status;
+  const timeline = (ticket.comments || []).map(comment => ({
+    id: String(comment.id), action: "Comment", note: comment.message,
+    author: comment.authorName || "Resident", timestamp: comment.createdAt,
+  }));
+  return {
+    id: String(ticket.id), ticketNumber: ticket.ticketNumber,
+    title: ticket.subject, description: ticket.description,
+    category: category === "ELEVATOR" ? "Lift" : category.charAt(0) + category.slice(1).toLowerCase(),
+    subCategory: ticket.subCategory || "General Inquiry",
+    location: ticket.locationArea || fallback.location || [fallback.tower, fallback.flatNumber].filter(Boolean).join(", "),
+    tower: fallback.tower || "", flatNumber: fallback.flatNumber || "",
+    priority: (ticket.priority === "CRITICAL" ? "EMERGENCY" : ticket.priority) as TicketPriority,
+    status: status as TicketStatus,
+    slaHours: 0, slaDeadline: ticket.slaDueAt || "",
+    createdAt: ticket.createdAt, updatedAt: ticket.updatedAt,
+    assignedTo: ticket.assignedToName || undefined, assignedPhone: ticket.assignedToPhone || undefined,
+    workCompleted: ticket.resolvedAt || undefined,
+    photos: parsePhotos(ticket.attachments), timeline,
+    residentRating: ticket.satisfactionRating ?? undefined,
+    residentComment: ticket.feedbackRemarks || undefined,
+    closureOtp: ticket.closureOtp || undefined, scheduledAt: ticket.scheduledAt || undefined,
+    resolutionProofUrl: ticket.resolutionProofUrl || undefined,
+    raisedById: ticket.raisedById, residentSignoff: ticket.residentSignoff,
+  };
+}

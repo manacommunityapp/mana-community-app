@@ -372,12 +372,39 @@ const INITIAL_SCHEDULES: AdminRecurringInvoiceSchedule[] = [
   },
 ];
 
-const STORAGE_KEYS = {
+const STORAGE_KEY_PREFIXES = {
   BILLS: "mana_bills_v2",
   MANDATES: "mana_mandates_v2",
   SCHEDULES: "mana_recurring_schedules_v2",
   NOTIFICATIONS: "mana_pre_debit_notifications_v2",
 };
+
+function getActiveStorageScope(): string {
+  try {
+    const rawUser = safeStorage.getItem("mana_user");
+    if (!rawUser) return "anon";
+    const parsed = JSON.parse(rawUser) as {
+      id?: number | string;
+      userId?: string;
+      communityId?: number | string;
+    };
+    const communityPart = parsed.communityId != null ? `c_${parsed.communityId}` : "c_0";
+    const userPart = parsed.id != null ? `u_${parsed.id}` : parsed.userId ? `u_${parsed.userId}` : "u_anon";
+    return `${communityPart}_${userPart}`;
+  } catch {
+    return "anon";
+  }
+}
+
+function getScopedStorageKeys() {
+  const scope = getActiveStorageScope();
+  return {
+    BILLS: `${STORAGE_KEY_PREFIXES.BILLS}:${scope}`,
+    MANDATES: `${STORAGE_KEY_PREFIXES.MANDATES}:${scope}`,
+    SCHEDULES: `${STORAGE_KEY_PREFIXES.SCHEDULES}:${scope}`,
+    NOTIFICATIONS: `${STORAGE_KEY_PREFIXES.NOTIFICATIONS}:${scope}`,
+  };
+}
 
 interface LocalBillsStore {
   bills: ManaRecurringBill[];
@@ -386,39 +413,49 @@ interface LocalBillsStore {
   notifications: PreDebitNotificationLog[];
 }
 
+function cloneInitial<T>(items: T[]): T[] {
+  return items.map((item) => ({ ...item }));
+}
+
 function loadStore(): LocalBillsStore {
+  const keys = getScopedStorageKeys();
   try {
-    const rawBills = safeStorage.getItem(STORAGE_KEYS.BILLS);
-    const rawMandates = safeStorage.getItem(STORAGE_KEYS.MANDATES);
-    const rawSchedules = safeStorage.getItem(STORAGE_KEYS.SCHEDULES);
-    const rawNotifs = safeStorage.getItem(STORAGE_KEYS.NOTIFICATIONS);
+    const rawBills = safeStorage.getItem(keys.BILLS);
+    const rawMandates = safeStorage.getItem(keys.MANDATES);
+    const rawSchedules = safeStorage.getItem(keys.SCHEDULES);
+    const rawNotifs = safeStorage.getItem(keys.NOTIFICATIONS);
 
     return {
-      bills: rawBills ? JSON.parse(rawBills) : INITIAL_BILLS,
-      mandates: rawMandates ? JSON.parse(rawMandates) : INITIAL_MANDATES,
-      schedules: rawSchedules ? JSON.parse(rawSchedules) : INITIAL_SCHEDULES,
+      bills: rawBills ? JSON.parse(rawBills) : cloneInitial(INITIAL_BILLS),
+      mandates: rawMandates ? JSON.parse(rawMandates) : cloneInitial(INITIAL_MANDATES),
+      schedules: rawSchedules ? JSON.parse(rawSchedules) : cloneInitial(INITIAL_SCHEDULES),
       notifications: rawNotifs ? JSON.parse(rawNotifs) : [],
     };
   } catch {
     return {
-      bills: INITIAL_BILLS,
-      mandates: INITIAL_MANDATES,
-      schedules: INITIAL_SCHEDULES,
+      bills: cloneInitial(INITIAL_BILLS),
+      mandates: cloneInitial(INITIAL_MANDATES),
+      schedules: cloneInitial(INITIAL_SCHEDULES),
       notifications: [],
     };
   }
 }
 
 function saveStore(store: LocalBillsStore) {
+  const keys = getScopedStorageKeys();
   try {
-    safeStorage.setItem(STORAGE_KEYS.BILLS, JSON.stringify(store.bills));
-    safeStorage.setItem(STORAGE_KEYS.MANDATES, JSON.stringify(store.mandates));
-    safeStorage.setItem(STORAGE_KEYS.SCHEDULES, JSON.stringify(store.schedules));
-    safeStorage.setItem(STORAGE_KEYS.NOTIFICATIONS, JSON.stringify(store.notifications));
+    safeStorage.setItem(keys.BILLS, JSON.stringify(store.bills));
+    safeStorage.setItem(keys.MANDATES, JSON.stringify(store.mandates));
+    safeStorage.setItem(keys.SCHEDULES, JSON.stringify(store.schedules));
+    safeStorage.setItem(keys.NOTIFICATIONS, JSON.stringify(store.notifications));
   } catch {}
 }
 
 export const manaBillsAutopayService = {
+  isLocalSimulation: true,
+
+  getScopedStorageKeys,
+
   getBills(category?: BillCategory): ManaRecurringBill[] {
     const store = loadStore();
     if (!category) return store.bills;
