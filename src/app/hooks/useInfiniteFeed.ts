@@ -49,7 +49,11 @@ export function useInfiniteFeed(options: UseInfiniteFeedOptions = {}) {
 
       if (!controller.signal.aborted) {
         const newItems = res.items || [];
-        setItems((prev) => (isInitial ? newItems : [...prev, ...newItems]));
+        setItems((prev) => {
+          if (isInitial) return newItems;
+          const seen = new Set(prev.map((item) => item.id));
+          return [...prev, ...newItems.filter((item) => !seen.has(item.id))];
+        });
 
         cursorRef.current = res.nextCursor;
         const moreAvailable = Boolean(res.nextCursor);

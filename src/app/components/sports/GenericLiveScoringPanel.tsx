@@ -129,6 +129,16 @@ export function GenericLiveScoringPanel({
   const [showConfetti, setShowConfetti] = useState<boolean>(false);
   const [completingMatch, setCompletingMatch] = useState<boolean>(false);
   const fencingTokenRef = useRef<number | undefined>(undefined);
+  const pendingAckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingSnapshotRef = useRef<GenericMatchState | null>(null);
+
+  const clearPendingAck = useCallback(() => {
+    if (pendingAckTimerRef.current) {
+      clearTimeout(pendingAckTimerRef.current);
+      pendingAckTimerRef.current = null;
+    }
+    pendingSnapshotRef.current = null;
+  }, []);
 
   const isCarrom = (sportType || "").toUpperCase().replace(/[\s-]/g, "_") === "CARROM";
   const [carromMode, setCarromMode] = useState<"BOARD" | "STROKE">("BOARD");
@@ -196,6 +206,7 @@ export function GenericLiveScoringPanel({
     const unsub = stompClient.subscribe(
       `/topic/match/${matchId}/generic-state`,
       (body: any) => {
+        clearPendingAck();
         if (body && body.currentPeriod !== undefined) {
           setState(body as GenericMatchState);
         } else {
@@ -209,6 +220,7 @@ export function GenericLiveScoringPanel({
     }, 10000);
 
     return () => {
+      clearPendingAck();
       clearInterval(leaseHeartbeat);
       if (leased) {
         void tournamentService.releaseScorerLease(matchId, fencingTokenRef.current).catch(() => {});
@@ -216,7 +228,7 @@ export function GenericLiveScoringPanel({
       unsub();
       clearInterval(interval);
     };
-  }, [fetchState, matchId]);
+  }, [fetchState, matchId, clearPendingAck]);
 
   const isIndividual = isIndividualSport(sportType);
   const defaultSideAName = isIndividual ? "Player 1" : "Team A";
@@ -332,8 +344,32 @@ export function GenericLiveScoringPanel({
 
       try {
         if (stompClient.connected) {
-          // Fast WebSocket publish (1-way frame, ~5-15ms)
+          // Publish via WebSocket and await broadcast confirmation; reconcile or rollback on timeout.
+          clearPendingAck();
+          pendingSnapshotRef.current = prevState;
           stompClient.publish(`/app/generic-match/${matchId}/score`, req);
+          const expectedPrevVersion = prevState.matchVersion;
+          pendingAckTimerRef.current = setTimeout(() => {
+            pendingAckTimerRef.current = null;
+            void (async () => {
+              try {
+                const latest = await tournamentService.getGenericMatchState(matchId);
+                if (expectedPrevVersion != null && latest.matchVersion === expectedPrevVersion) {
+                  setState(latest);
+                  toast.error("Live score update was not confirmed by server; reverted to server state.");
+                } else {
+                  setState(latest);
+                }
+              } catch {
+                if (pendingSnapshotRef.current) {
+                  setState(pendingSnapshotRef.current);
+                }
+                toast.error("Lost connection while confirming score update; reverted.");
+              } finally {
+                pendingSnapshotRef.current = null;
+              }
+            })();
+          }, 3000);
         } else {
           setSaving(true);
           await tournamentService.recordGenericScore(req);
@@ -341,32 +377,54 @@ export function GenericLiveScoringPanel({
         }
       } catch (err: any) {
         // Rollback optimistic state if send failed
+        clearPendingAck();
         setState(prevState);
         toast.error(err?.message || "Failed to record score");
       } finally {
         setSaving(false);
       }
     },
-    [state, saving, matchId, sportType, matchMinute, fetchState, isUnassigned, teamA, teamB]
+    [state, saving, matchId, sportType, matchMinute, fetchState, isUnassigned, teamA, teamB, clearPendingAck]
   );
 
   const handleUndo = useCallback(async () => {
     if (!state || saving) return;
     setSaving(true);
+    const prevState = state;
     try {
       if (stompClient.connected) {
+        clearPendingAck();
+        pendingSnapshotRef.current = prevState;
         stompClient.publish(`/app/generic-match/${matchId}/undo`, {});
+        const expectedPrevVersion = prevState.matchVersion;
+        pendingAckTimerRef.current = setTimeout(() => {
+          pendingAckTimerRef.current = null;
+          void (async () => {
+            try {
+              const latest = await tournamentService.getGenericMatchState(matchId);
+              setState(latest);
+              if (expectedPrevVersion != null && latest.matchVersion === expectedPrevVersion) {
+                toast.warning("Undo was not confirmed by server; synced latest match state.");
+              }
+            } catch {
+              // ignore timeout sync failure
+            } finally {
+              pendingSnapshotRef.current = null;
+            }
+          })();
+        }, 3000);
       } else {
         await tournamentService.undoGenericEvent(matchId);
         await fetchState();
       }
-      toast.success("Last event undone");
+      toast.success("Last event undo requested");
     } catch (err: any) {
+      clearPendingAck();
       toast.error(err?.message || "Failed to undo");
     } finally {
       setSaving(false);
     }
-  }, [state, saving, matchId, fetchState]);
+  }, [state, saving, matchId, fetchState, clearPendingAck]);
 
   const declareMatchCompleted = async () => {
     if (!state || saving || completingMatch) return;

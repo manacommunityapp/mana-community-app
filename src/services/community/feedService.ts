@@ -168,32 +168,36 @@ export const feedService = {
     return apiClient.get<FeedSummaryCountsResponse>("/posts/summary-counts");
   },
 
-  /** Keyset/cursor-based infinite feed */
+  /** Page-cursor feed backed directly by /posts/stream */
   async getCursorFeed(cursor?: string | null, limit = 20): Promise<CursorFeedResponse> {
-    let url = `/feed?limit=${limit}`;
-    if (cursor) url += `&cursor=${encodeURIComponent(cursor)}`;
-    try {
-      return await apiClient.get<CursorFeedResponse>(url);
-    } catch {
-      // Graceful fallback adapter to existing posts stream
-      const res = await apiClient.get<PaginatedResponse<PostResponse>>(`/posts/stream?page=0&size=${limit}`);
-      return {
-        items: (res.content || []).map((p: any) => ({
-          id: p.id,
-          title: p.title || (p.content ? p.content.slice(0, 60) : "Community Post"),
-          summary: p.content || "",
-          image: p.imageUrl || p.mediaAttachments?.[0]?.mediaUrl || null,
-          createdAt: p.createdAt || new Date().toISOString(),
-          authorName: p.authorName || p.author?.fullName || "Resident",
-          authorAvatar: p.authorAvatar || p.author?.profilePicUrl,
-          authorRole: p.authorRole,
-          likesCount: p.likesCount || p.likeCount || 0,
-          commentsCount: p.commentsCount || p.commentCount || 0,
-          postType: p.postType || p.type || "GENERAL",
-        })),
-        nextCursor: res.last ? null : btoa(String(Date.now())),
-      };
+    let page = 0;
+    if (cursor && cursor.startsWith("page:")) {
+      const parsed = Number.parseInt(cursor.slice(5), 10);
+      if (Number.isFinite(parsed) && parsed >= 0) {
+        page = parsed;
+      }
     }
+    const res = await apiClient.get<PaginatedResponse<PostResponse>>(
+      `/posts/stream?page=${page}&size=${limit}`
+    );
+    const items = (res.content || []).map((p: any) => ({
+      id: p.id,
+      title: p.title || (p.content ? p.content.slice(0, 60) : "Community Post"),
+      summary: p.content || "",
+      image: p.imageUrl || p.mediaAttachments?.[0]?.mediaUrl || null,
+      createdAt: p.createdAt || new Date().toISOString(),
+      authorName: p.authorName || p.author?.fullName || "Resident",
+      authorAvatar: p.authorAvatar || p.author?.profilePicUrl,
+      authorRole: p.authorRole,
+      likesCount: p.likesCount || p.likeCount || 0,
+      commentsCount: p.commentsCount || p.commentCount || 0,
+      postType: p.postType || p.type || "GENERAL",
+    }));
+    const hasMorePages = typeof res.last === "boolean" ? !res.last : items.length >= limit;
+    return {
+      items,
+      nextCursor: hasMorePages ? `page:${page + 1}` : null,
+    };
   },
 
   /** Dashboard fast aggregate stats */
@@ -201,13 +205,12 @@ export const feedService = {
     try {
       return await apiClient.get<DashboardStatsResponse>("/dashboard");
     } catch {
-      // Graceful fallback adapter to summary counts
-      const counts = await apiClient.get<FeedSummaryCountsResponse>("/posts/summary-counts").catch(() => null);
+      const counts = await apiClient.get<FeedSummaryCountsResponse>("/posts/summary-counts");
       return {
         stats: [
-          { label: "Total Events", value: String(counts?.upcomingEventsCount ?? 12) },
-          { label: "Registered", value: String(counts?.myPassCount ?? 4) },
-          { label: "Community", value: String(counts?.directoryCount ?? 432) },
+          { label: "Total Events", value: String(counts?.upcomingEventsCount ?? 0) },
+          { label: "Registered", value: String(counts?.myPassCount ?? 0) },
+          { label: "Community", value: String(counts?.directoryCount ?? 0) },
         ],
       };
     }
