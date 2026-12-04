@@ -14,15 +14,20 @@ import {
   CircularProgress,
   IconButton,
   Tooltip,
+  Stack,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import PauseIcon from '@mui/icons-material/Pause';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import { toast } from 'sonner';
-import { listCampaigns, pauseCampaign, resumeCampaign } from '../../services/adtech/adCampaignService';
+import { useNavigate } from 'react-router';
+import InsightsIcon from '@mui/icons-material/Insights';
+import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
+import { CreateCampaignDialog } from './CreateCampaignDialog';
+import { activateCampaign, listAdvertisers, listCampaigns, listPlacements, pauseCampaign, resumeCampaign, returnCampaignForChanges, submitCampaign } from '../../services/adtech/adCampaignService';
 import { BudgetPaceBar } from '../../components/adtech/BudgetPaceBar';
 import { FreqCapIndicator } from '../../components/adtech/FreqCapIndicator';
-import type { AdCampaign, CampaignStatus } from '../../types/adtech';
+import type { AdCampaign, AdPlacement, Advertiser, CampaignStatus } from '../../types/adtech';
 
 function StatusChip({ status }: { status: CampaignStatus }) {
   const map: Record<CampaignStatus, { label: string; color: 'success' | 'warning' | 'error' | 'default' | 'info' }> = {
@@ -31,6 +36,8 @@ function StatusChip({ status }: { status: CampaignStatus }) {
     EXHAUSTED: { label: 'Exhausted',  color: 'error'   },
     COMPLETED: { label: 'Completed',  color: 'info'    },
     DRAFT:     { label: 'Draft',      color: 'default' },
+    IN_REVIEW: { label: 'In review', color: 'warning' },
+    SCHEDULED: { label: 'Scheduled', color: 'info' },
   };
   const { label, color } = map[status] ?? { label: status, color: 'default' };
   return <Chip label={label} color={color} size="small" sx={{ fontWeight: 600 }} />;
@@ -38,13 +45,19 @@ function StatusChip({ status }: { status: CampaignStatus }) {
 
 export function CampaignDashboardPage() {
   const [campaigns, setCampaigns] = useState<AdCampaign[]>([]);
+  const [placements, setPlacements] = useState<AdPlacement[]>([]);
+  const [advertisers, setAdvertisers] = useState<Advertiser[]>([]);
+  const [createOpen, setCreateOpen] = useState(false);
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await listCampaigns();
+      const [data, inventory, accounts] = await Promise.all([listCampaigns(), listPlacements(), listAdvertisers()]);
       setCampaigns(data);
+      setPlacements(inventory);
+      setAdvertisers(accounts);
     } catch {
       toast.error('Failed to load campaigns');
     } finally {
@@ -64,6 +77,25 @@ export function CampaignDashboardPage() {
     }
   };
 
+  const handleActivate = async (campaignId: string) => {
+    try {
+      await activateCampaign(campaignId);
+      toast.success('Campaign activated');
+      load();
+    } catch {
+      toast.error('Could not activate campaign');
+    }
+  };
+  const handleSubmit = async (campaignId: string) => {
+    try { await submitCampaign(campaignId); toast.success('Campaign submitted for review'); load(); }
+    catch (cause) { toast.error(cause instanceof Error ? cause.message : 'Could not submit campaign'); }
+  };
+  const handleReturn = async (campaignId: string) => {
+    const reason = window.prompt('Tell the campaign owner what needs to change:');
+    if (!reason?.trim()) return;
+    try { await returnCampaignForChanges(campaignId, reason.trim()); toast.success('Campaign returned for changes'); load(); }
+    catch { toast.error('Could not return campaign'); }
+  };
   const handleResume = async (campaignId: string) => {
     try {
       await resumeCampaign(campaignId);
@@ -75,6 +107,7 @@ export function CampaignDashboardPage() {
   };
 
   return (
+    <>
     <Box sx={{ p: { xs: 2, md: 3 } }}>
       {/* Header */}
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 3 }}>
@@ -89,11 +122,15 @@ export function CampaignDashboardPage() {
         <Button
           variant="contained"
           startIcon={<AddIcon />}
-          onClick={() => toast.info('New Campaign wizard coming soon!')}
+          onClick={() => setCreateOpen(true)}
         >
           New Campaign
         </Button>
       </Box>
+      <Stack direction="row" spacing={1} mb={2}>
+        <Button variant="outlined" onClick={() => navigate('/adtech/advertisers')}>Advertiser pipeline</Button>
+        <Button variant="outlined" onClick={() => navigate('/adtech/inventory')}>Community inventory</Button>
+      </Stack>
 
       {loading ? (
         <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
@@ -155,7 +192,19 @@ export function CampaignDashboardPage() {
                     </Typography>
                   </TableCell>
                   <TableCell align="right">
-                    {c.status === 'ACTIVE' ? (
+                    <Tooltip title="Campaign report">
+                      <IconButton size="small" onClick={() => navigate(`/adtech/campaigns/${c.campaignId}/analytics`)}><InsightsIcon fontSize="small" /></IconButton>
+                    </Tooltip>
+                    {c.status === 'DRAFT' ? (
+                      <Tooltip title="Submit for review">
+                        <IconButton size="small" color="primary" onClick={() => handleSubmit(c.campaignId)}><CheckCircleOutlineIcon fontSize="small" /></IconButton>
+                      </Tooltip>
+                    ) : c.status === 'IN_REVIEW' ? (
+                      <>
+                        <Tooltip title="Approve and schedule"><IconButton size="small" color="success" onClick={() => handleActivate(c.campaignId)}><CheckCircleOutlineIcon fontSize="small" /></IconButton></Tooltip>
+                        <Tooltip title="Return for changes"><IconButton size="small" color="warning" onClick={() => handleReturn(c.campaignId)}><PauseIcon fontSize="small" /></IconButton></Tooltip>
+                      </>
+                    ) : c.status === 'ACTIVE' ? (
                       <Tooltip title="Pause">
                         <IconButton size="small" onClick={() => handlePause(c.campaignId)}>
                           <PauseIcon fontSize="small" />
@@ -176,5 +225,7 @@ export function CampaignDashboardPage() {
         </TableContainer>
       )}
     </Box>
+      <CreateCampaignDialog open={createOpen} placements={placements} advertisers={advertisers} onClose={() => setCreateOpen(false)} onCreated={(campaign) => setCampaigns((current) => [campaign, ...current])} />
+    </>
   );
 }

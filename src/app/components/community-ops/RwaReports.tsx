@@ -21,15 +21,49 @@ export function RwaReports() {
 
   const monthName = (m: number) => new Date(2000, m - 1).toLocaleString('default', { month: 'long' });
 
+  const exportCsv = () => {
+    if (!report) return;
+    const rows = [
+      ['section', 'metric', 'value'],
+      ['Attendance', 'Total staff', report.attendance.totalStaff],
+      ['Attendance', 'Average daily present', report.attendance.avgPresent],
+      ['Attendance', 'Leave days', report.attendance.leaveDays],
+      ['Parcels', 'Received', report.parcels.received],
+      ['Parcels', 'Picked up', report.parcels.pickedUp],
+      ['Parcels', 'Returned', report.parcels.returned],
+      ['Parcels', 'Lost', report.parcels.lost],
+      ['Move requests', 'Move-ins', report.moveRequests.moveIn],
+      ['Move requests', 'Move-outs', report.moveRequests.moveOut],
+      ['Move requests', 'Completed', report.moveRequests.completed],
+      ['Move requests', 'Pending', report.moveRequests.pending],
+      ['Asset maintenance', 'Tasks completed', report.assetMaintenance.tasksCompleted],
+      ['Asset maintenance', 'Overdue tasks', report.assetMaintenance.overdueTasks],
+      ['Asset maintenance', 'Total cost', report.assetMaintenance.totalCost],
+    ];
+    const csv = rows.map(row => row.map(value => `"${String(value).replaceAll('"', '""')}"`).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `mana-rwa-report-${report.year}-${String(report.month).padStart(2, '0')}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div style={{ padding: '24px 32px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
         <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, color: '#111827' }}>RWA Monthly Reports</h1>
         {report && (
-          <button onClick={() => window.print()}
-            style={{ padding: '9px 18px', background: '#374151', color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 14, fontWeight: 600 }}>
-            🖨 Print / Export PDF
-          </button>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button onClick={exportCsv}
+              style={{ padding: '9px 18px', background: '#047857', color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 14, fontWeight: 600 }}>
+              Export CSV
+            </button>
+            <button onClick={() => window.print()}
+              style={{ padding: '9px 18px', background: '#374151', color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 14, fontWeight: 600 }}>
+              🖨 Print / Export PDF
+            </button>
+          </div>
         )}
       </div>
 

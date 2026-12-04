@@ -38,6 +38,7 @@ import {
   CreditCard,
   Pin,
   Calculator,
+  Workflow,
 } from "lucide-react";
 import { useAuth } from "../../../contexts/AuthContext";
 import { useNavigate } from "react-router";
@@ -69,6 +70,7 @@ import { SuperAdminPaymentSettings } from "./SuperAdminPaymentSettings";
 import { CommunityPaymentSettings } from "./CommunityPaymentSettings";
 import { PaymentAnalyticsDashboard } from "../payments/PaymentAnalyticsDashboard";
 import { PilotKpiDashboard } from "./pilot/PilotKpiDashboard";
+import { CommunityMigrationWorkspace } from "./CommunityMigrationWorkspace";
 import { communityService } from "../../../services/community/communityService";
 import type { UserResponse, CommunityResponse } from "../../../types/api";
 import type { Venue } from "../../../types/api";
@@ -107,6 +109,7 @@ const TAB_ITEMS = [
   { id: "community-payments", label: "Payment Settings", icon: CreditCard },
   { id: "payment-analytics", label: "Payment Analytics", icon: TrendingUp },
   { id: "pilot-kpis", label: "Pilot KPIs", icon: TrendingUp },
+  { id: "migrations", label: "Client Migration", icon: Workflow },
 ] as const;
 
 type TabId = (typeof TAB_ITEMS)[number]["id"];
@@ -732,6 +735,7 @@ export function AdminHub() {
     if (t.id === "community-payments") return isAdmin || isSuperAdmin;
     if (t.id === "payment-analytics") return isAdmin || isSuperAdmin;
     if (t.id === "pilot-kpis") return isAdmin || isSuperAdmin;
+    if (t.id === "migrations") return isAnyAdmin || hasPermission("Manage Communities");
     return true;
   });
 
@@ -833,6 +837,7 @@ export function AdminHub() {
           <PaymentAnalyticsDashboard communityId={user?.communityId as number} />
         )}
         {activeTab === "pilot-kpis" && <PilotKpiDashboard communityId={user?.communityId} />}
+        {activeTab === "migrations" && <CommunityMigrationWorkspace />}
       </div>
     </div>
   );

@@ -1,58 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Users, Briefcase, IndianRupee, Calendar, Clock, AlertTriangle,
+  Users, Briefcase, IndianRupee, AlertTriangle,
   CreditCard, FileText, TrendingUp, TrendingDown, ChevronRight,
-  CheckCircle2, XCircle, Banknote, Receipt, ArrowUpDown
+  Banknote, Receipt, RefreshCw
 } from 'lucide-react';
 import type {
-  StaffPayrollDashboard as DashboardType, PayrollLedger, SalaryAdvance,
-  AdvanceInstallment, StaffSummary, EmployerContract, AdvanceDashboard
+  StaffPayrollDashboard as DashboardType, AdvanceInstallment
 } from '../../../services/staffpayroll/staffPayrollService';
-
-// Demo data for when backend is unavailable
-const demoDashboard: DashboardType = {
-  totalStaff: 3, activeContracts: 8,
-  totalMonthlyWages: 58500, totalPaid: 6000, totalPending: 19383,
-  totalAdvancesOutstanding: 5000,
-  staffByRole: { MAID: 1, COOK: 1, NANNY: 1 },
-  contractsByCycle: { FIRST_TO_FIRST: 3, TENTH_TO_TENTH: 3, FIFTEENTH_TO_FIFTEENTH: 2 },
-  staffSummaries: [
-    { staffId: 1, name: 'Sunita Devi', staffCode: 'STF-001', role: 'MAID', employers: 3, totalMonthlySalary: 15500, advanceOutstanding: 5000 },
-    { staffId: 2, name: 'Raju Kumar', staffCode: 'STF-002', role: 'COOK', employers: 2, totalMonthlySalary: 15500, advanceOutstanding: 0 },
-    { staffId: 3, name: 'Meena Kumari', staffCode: 'STF-003', role: 'NANNY', employers: 3, totalMonthlySalary: 27500, advanceOutstanding: 0 },
-  ],
-  payrolls: [
-    { id: 1, staffId: 1, staffName: 'Sunita Devi', contractId: 1, employerFlatNumber: 'A-101', employerName: 'Sharma Family', payrollMonth: '2026-11', cycleStartDate: '2026-11-01', cycleEndDate: '2026-11-30', totalDaysInCycle: 30, daysPresent: 20, daysAbsent: 1, halfDays: 2, paidLeaves: 2, weeklyOffs: 4, unpaidLeaves: 1, grossSalary: 5000, attendanceDeduction: 334, advanceDeduction: 2500, bonusAmount: 0, netPayable: 2166, status: 'CALCULATED' },
-    { id: 2, staffId: 1, staffName: 'Sunita Devi', contractId: 2, employerFlatNumber: 'B-204', employerName: 'Gupta Family', payrollMonth: '2026-11', cycleStartDate: '2026-10-10', cycleEndDate: '2026-11-09', totalDaysInCycle: 31, daysPresent: 22, daysAbsent: 0, halfDays: 1, paidLeaves: 3, weeklyOffs: 4, unpaidLeaves: 0, grossSalary: 6000, attendanceDeduction: 0, advanceDeduction: 0, bonusAmount: 0, netPayable: 6000, status: 'PAID' },
-    { id: 3, staffId: 1, staffName: 'Sunita Devi', contractId: 3, employerFlatNumber: 'C-302', employerName: 'Patel Family', payrollMonth: '2026-11', cycleStartDate: '2026-10-15', cycleEndDate: '2026-11-14', totalDaysInCycle: 31, daysPresent: 23, daysAbsent: 2, halfDays: 1, paidLeaves: 2, weeklyOffs: 0, unpaidLeaves: 2, grossSalary: 4500, attendanceDeduction: 450, advanceDeduction: 0, bonusAmount: 0, netPayable: 4050, status: 'CALCULATED' },
-    { id: 4, staffId: 2, staffName: 'Raju Kumar', contractId: 4, employerFlatNumber: 'A-502', employerName: 'Mehta Family', payrollMonth: '2026-11', cycleStartDate: '2026-11-01', cycleEndDate: '2026-11-30', totalDaysInCycle: 30, daysPresent: 24, daysAbsent: 0, halfDays: 0, paidLeaves: 1, weeklyOffs: 4, unpaidLeaves: 0, grossSalary: 8000, attendanceDeduction: 0, advanceDeduction: 5000, bonusAmount: 0, netPayable: 3000, status: 'CALCULATED' },
-    { id: 5, staffId: 3, staffName: 'Meena Kumari', contractId: 6, employerFlatNumber: 'A-101', employerName: 'Sharma Family', payrollMonth: '2026-11', cycleStartDate: '2026-11-01', cycleEndDate: '2026-11-30', totalDaysInCycle: 30, daysPresent: 21, daysAbsent: 1, halfDays: 2, paidLeaves: 2, weeklyOffs: 4, unpaidLeaves: 0, grossSalary: 10000, attendanceDeduction: 333, advanceDeduction: 0, bonusAmount: 500, netPayable: 10167, status: 'APPROVED' },
-  ],
-  advances: [
-    { id: 1, staffId: 1, staffName: 'Sunita Devi', contractId: 1, employerFlatNumber: 'A-101', employerName: 'Sharma Family', principalAmount: 10000, totalInstallments: 4, emiAmount: 2500, installmentsPaid: 2, amountRepaid: 5000, outstandingBalance: 5000, status: 'ACTIVE', paymentMethod: 'UPI', upiTransactionId: 'UPI-2026-SEP-001', disbursedAt: '2026-09-01T10:00:00', firstEmiDate: '2026-10-01', lastEmiDate: '2027-01-01', terminatedEarly: false, purpose: 'Children school fees', receiptUrlEn: '/receipts/en/adv-001.pdf', receiptUrlHi: '/receipts/hi/adv-001.pdf' },
-    { id: 2, staffId: 2, staffName: 'Raju Kumar', contractId: 4, employerFlatNumber: 'A-502', employerName: 'Mehta Family', principalAmount: 15000, totalInstallments: 3, emiAmount: 5000, installmentsPaid: 1, amountRepaid: 5000, outstandingBalance: 10000, status: 'TERMINATED_PENDING', paymentMethod: 'CASH', disbursedAt: '2026-10-01T10:00:00', firstEmiDate: '2026-11-01', lastEmiDate: '2027-01-01', terminatedEarly: true, terminationDate: '2026-11-15', settlementAmount: 10000, purpose: 'Medical emergency', receiptUrlEn: '/receipts/en/adv-002.pdf', receiptUrlHi: '/receipts/hi/adv-002.pdf' },
-  ],
-  contracts: [
-    { id: 1, communityId: 'COMM-001', staffId: 1, employerFlatNumber: 'A-101', employerTowerName: 'Tower A', employerName: 'Sharma Family', monthlySalary: 5000, dailyRate: 167, salaryCycle: 'FIRST_TO_FIRST', halfDayRule: 'HALF_SALARY', paidLeavesPerMonth: 2, weeklyOffSunday: true, status: 'ACTIVE', startDate: '2023-04-01' },
-    { id: 2, communityId: 'COMM-001', staffId: 1, employerFlatNumber: 'B-204', employerTowerName: 'Tower B', employerName: 'Gupta Family', monthlySalary: 6000, dailyRate: 200, salaryCycle: 'TENTH_TO_TENTH', halfDayRule: 'NO_DEDUCTION', paidLeavesPerMonth: 3, weeklyOffSunday: true, status: 'ACTIVE', startDate: '2023-05-10' },
-    { id: 3, communityId: 'COMM-001', staffId: 1, employerFlatNumber: 'C-302', employerTowerName: 'Tower C', employerName: 'Patel Family', monthlySalary: 4500, dailyRate: 150, salaryCycle: 'FIFTEENTH_TO_FIFTEENTH', halfDayRule: 'FULL_DEDUCTION', paidLeavesPerMonth: 2, weeklyOffSunday: false, status: 'ACTIVE', startDate: '2023-07-15' },
-    { id: 4, communityId: 'COMM-001', staffId: 2, employerFlatNumber: 'A-502', employerTowerName: 'Tower A', employerName: 'Mehta Family', monthlySalary: 8000, dailyRate: 267, salaryCycle: 'FIRST_TO_FIRST', halfDayRule: 'HALF_SALARY', paidLeavesPerMonth: 4, weeklyOffSunday: true, status: 'ACTIVE', startDate: '2023-07-01' },
-    { id: 5, communityId: 'COMM-001', staffId: 2, employerFlatNumber: 'D-101', employerTowerName: 'Tower D', employerName: 'Singh Family', monthlySalary: 7500, dailyRate: 250, salaryCycle: 'TENTH_TO_TENTH', halfDayRule: 'NO_DEDUCTION', paidLeavesPerMonth: 3, weeklyOffSunday: true, status: 'ACTIVE', startDate: '2023-08-10' },
-    { id: 6, communityId: 'COMM-001', staffId: 3, employerFlatNumber: 'A-101', employerTowerName: 'Tower A', employerName: 'Sharma Family', monthlySalary: 10000, dailyRate: 333, salaryCycle: 'FIRST_TO_FIRST', halfDayRule: 'HALF_SALARY', paidLeavesPerMonth: 4, weeklyOffSunday: true, status: 'ACTIVE', startDate: '2024-02-01' },
-    { id: 7, communityId: 'COMM-001', staffId: 3, employerFlatNumber: 'B-204', employerTowerName: 'Tower B', employerName: 'Gupta Family', monthlySalary: 9000, dailyRate: 300, salaryCycle: 'FIFTEENTH_TO_FIFTEENTH', halfDayRule: 'NO_DEDUCTION', paidLeavesPerMonth: 3, weeklyOffSunday: true, status: 'ACTIVE', startDate: '2024-02-15' },
-    { id: 8, communityId: 'COMM-001', staffId: 3, employerFlatNumber: 'E-401', employerTowerName: 'Tower E', employerName: 'Reddy Family', monthlySalary: 8500, dailyRate: 283, salaryCycle: 'TENTH_TO_TENTH', halfDayRule: 'FULL_DEDUCTION', paidLeavesPerMonth: 2, weeklyOffSunday: false, status: 'ACTIVE', startDate: '2024-03-10' },
-  ],
-};
-
-const demoInstallments: AdvanceInstallment[] = [
-  { id: 1, advanceId: 1, staffId: 1, contractId: 1, installmentNumber: 1, amount: 2500, dueDate: '2026-10-01', payrollMonth: '2026-10', status: 'DEDUCTED', deductedAt: '2026-10-01T12:00:00', balanceAfterDeduction: 7500 },
-  { id: 2, advanceId: 1, staffId: 1, contractId: 1, installmentNumber: 2, amount: 2500, dueDate: '2026-11-01', payrollMonth: '2026-11', status: 'DEDUCTED', deductedAt: '2026-11-01T12:00:00', balanceAfterDeduction: 5000 },
-  { id: 3, advanceId: 1, staffId: 1, contractId: 1, installmentNumber: 3, amount: 2500, dueDate: '2026-12-01', payrollMonth: '2026-12', status: 'SCHEDULED', balanceAfterDeduction: 2500 },
-  { id: 4, advanceId: 1, staffId: 1, contractId: 1, installmentNumber: 4, amount: 2500, dueDate: '2027-01-01', payrollMonth: '2027-01', status: 'SCHEDULED', balanceAfterDeduction: 0 },
-  { id: 5, advanceId: 2, staffId: 2, contractId: 4, installmentNumber: 1, amount: 5000, dueDate: '2026-11-01', payrollMonth: '2026-11', status: 'DEDUCTED', deductedAt: '2026-11-01T12:00:00', balanceAfterDeduction: 10000 },
-  { id: 6, advanceId: 2, staffId: 2, contractId: 4, installmentNumber: 2, amount: 5000, dueDate: '2026-12-01', payrollMonth: '2026-12', status: 'SKIPPED', balanceAfterDeduction: 5000, remarks: 'Contract terminated — settlement pending' },
-  { id: 7, advanceId: 2, staffId: 2, contractId: 4, installmentNumber: 3, amount: 5000, dueDate: '2027-01-01', payrollMonth: '2027-01', status: 'SKIPPED', balanceAfterDeduction: 0, remarks: 'Contract terminated — settlement pending' },
-];
+import { staffPayrollService } from '../../../services/staffpayroll/staffPayrollService';
 
 const formatCurrency = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 const statusColor = (s: string) => {
@@ -80,10 +35,35 @@ const cycleLabel = (c: string) => {
 
 export default function StaffPayrollDashboard() {
   const [activeTab, setActiveTab] = useState<'payroll' | 'advances'>('payroll');
-  const [dashboard, setDashboard] = useState<DashboardType>(demoDashboard);
-  const [installments] = useState<AdvanceInstallment[]>(demoInstallments);
+  const [dashboard, setDashboard] = useState<DashboardType>({ totalStaff: 0, activeContracts: 0, totalMonthlyWages: 0, totalPaid: 0, totalPending: 0, totalAdvancesOutstanding: 0, staffByRole: {}, contractsByCycle: {}, staffSummaries: [], payrolls: [], advances: [], contracts: [] });
+  const [installments, setInstallments] = useState<AdvanceInstallment[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedStaff, setSelectedStaff] = useState<number | null>(null);
   const [selectedAdvance, setSelectedAdvance] = useState<number | null>(null);
+
+  const loadDashboard = async (showLoading = true) => {
+    if (showLoading) {
+      setLoading(true);
+      setLoadError(null);
+    }
+    try {
+      const [payroll, advances] = await Promise.all([
+        staffPayrollService.getDashboard(),
+        staffPayrollService.getAdvanceDashboard(),
+      ]);
+      setDashboard({ ...payroll, advances: advances.advances });
+      setInstallments(advances.installments);
+    } catch {
+      setDashboard({ totalStaff: 0, activeContracts: 0, totalMonthlyWages: 0, totalPaid: 0, totalPending: 0, totalAdvancesOutstanding: 0, staffByRole: {}, contractsByCycle: {}, staffSummaries: [], payrolls: [], advances: [], contracts: [] });
+      setInstallments([]);
+      setLoadError('Payroll data could not be loaded from the server. Check the connection and retry.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { void loadDashboard(false); }, []);
 
   const tabs = [
     { key: 'payroll' as const, label: 'Multi-Employer Payroll', icon: Briefcase },
@@ -105,12 +85,17 @@ export default function StaffPayrollDashboard() {
   return (
     <div className="min-h-screen bg-gray-50">
       <div className="bg-white border-b px-6 py-4">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
           <div className="p-2 bg-indigo-100 rounded-lg"><Users className="w-6 h-6 text-indigo-600" /></div>
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Domestic Staff Payroll</h1>
             <p className="text-sm text-gray-500">Multi-employer wages, advances & split-household accounting</p>
           </div>
+          </div>
+          <button onClick={() => void loadDashboard()} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium text-gray-700 disabled:opacity-50">
+            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
+          </button>
         </div>
       </div>
 
@@ -127,6 +112,8 @@ export default function StaffPayrollDashboard() {
       </div>
 
       <div className="p-6 max-w-7xl mx-auto">
+        {loading && <p role="status" className="mb-4 rounded-lg border bg-white p-4 text-sm text-gray-600">Loading live payroll records…</p>}
+        {loadError && <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800"><span>{loadError}</span><button onClick={() => void loadDashboard()} className="font-semibold underline">Retry</button></div>}
         {activeTab === 'payroll' ? (
           <>
             {/* Summary Cards */}
@@ -193,7 +180,7 @@ export default function StaffPayrollDashboard() {
             <div className="bg-white rounded-xl border mb-6">
               <div className="px-4 py-3 border-b flex items-center justify-between">
                 <h3 className="font-semibold text-gray-900">
-                  {selectedStaff ? `Payroll — ${dashboard.staffSummaries.find(s => s.staffId === selectedStaff)?.name}` : 'All Payroll Ledgers (Nov 2026)'}
+                  {selectedStaff ? `Payroll — ${dashboard.staffSummaries.find(s => s.staffId === selectedStaff)?.name}` : 'All Payroll Ledgers'}
                 </h3>
                 {selectedStaff && <button onClick={() => setSelectedStaff(null)} className="text-xs text-indigo-600 hover:underline">Show all</button>}
               </div>
@@ -271,10 +258,10 @@ export default function StaffPayrollDashboard() {
             {/* Advance Summary Cards */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
               {[
-                { label: 'Total Disbursed', value: formatCurrency(25000), icon: Banknote, color: 'bg-blue-500' },
-                { label: 'Total Repaid', value: formatCurrency(10000), icon: TrendingUp, color: 'bg-green-500' },
-                { label: 'Outstanding', value: formatCurrency(5000), icon: TrendingDown, color: 'bg-orange-500' },
-                { label: 'Settlement Pending', value: formatCurrency(10000), icon: AlertTriangle, color: 'bg-red-500' },
+                { label: 'Total Disbursed', value: formatCurrency(dashboard.advances.reduce((sum, advance) => sum + advance.principalAmount, 0)), icon: Banknote, color: 'bg-blue-500' },
+                { label: 'Total Repaid', value: formatCurrency(dashboard.advances.reduce((sum, advance) => sum + advance.amountRepaid, 0)), icon: TrendingUp, color: 'bg-green-500' },
+                { label: 'Outstanding', value: formatCurrency(dashboard.advances.reduce((sum, advance) => sum + advance.outstandingBalance, 0)), icon: TrendingDown, color: 'bg-orange-500' },
+                { label: 'Settlement Pending', value: formatCurrency(dashboard.advances.filter(advance => advance.status === 'TERMINATED_PENDING').reduce((sum, advance) => sum + (advance.settlementAmount ?? 0), 0)), icon: AlertTriangle, color: 'bg-red-500' },
               ].map((c, i) => (
                 <div key={i} className="bg-white rounded-xl border p-4 flex items-start gap-3">
                   <div className={`p-2 ${c.color} rounded-lg`}><c.icon className="w-5 h-5 text-white" /></div>

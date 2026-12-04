@@ -511,6 +511,7 @@ export function Layout() {
         { to: "/parking", icon: Car, label: "Parking & Vehicles", menuKey: "parking" },
         { to: "/helpdesk-smart", icon: Headphones, label: "Smart Helpdesk", menuKey: "helpdesk" },
         { to: "/finance/maintenance", icon: CreditCard, label: "Maintenance Dues", menuKey: "maintenance-dues" },
+        { to: "/vendor/procurement/quotations", icon: Truck, label: "Supplier Quotations", menuKey: "supplier-quotations" },
         { to: "/finance/bills", icon: CalendarClock, label: "Bills & Autopay", badge: "CRED", menuKey: "bills-autopay" },
         { to: "/my-money", icon: Wallet, label: "My Money", menuKey: "my-money" },
         { to: "/cpos", icon: Home, label: "Property OS (CPOS)", badge: "CPOS", menuKey: "cpos" },
@@ -594,6 +595,10 @@ export function Layout() {
 
     // SuperAdmin bypass
     if (isSuperAdmin) return true;
+
+    if (label === "Supplier Quotations") {
+      return user?.role === "VENDOR" || user?.roles?.includes("VENDOR") === true;
+    }
 
     // Community module gate: If the community has this module disabled, nobody (except SuperAdmin) should see it
     const moduleConfig = labelToModule[label];
