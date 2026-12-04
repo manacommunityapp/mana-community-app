@@ -255,7 +255,7 @@ export function AdBanner({ placementId }: AdBannerProps) {
           <DialogContent>
             <Typography color="text.secondary" sx={{ mb: 2 }}>Mana will share your request with its campaign operations team so they can follow up using your resident account.</Typography>
             {!viewable && <Typography color="warning.main" variant="body2" sx={{ mb: 1 }}>Keep the ad in view for a moment before submitting.</Typography>}
-            <TextField label="Optional note" value={leadNote} onChange={e => setLeadNote(e.target.value)} fullWidth multiline minRows={2} inputProps={{ maxLength: 1000 }} />
+            <TextField label="Optional note" value={leadNote} onChange={e => setLeadNote(e.target.value)} fullWidth multiline minRows={2} slotProps={{ htmlInput: { maxLength: 1000 } }} />
             <FormControlLabel control={<Checkbox checked={consent} onChange={e => setConsent(e.target.checked)} />} label="I agree that Mana Community may contact me about this offer." />
           </DialogContent>
           <DialogActions><Button onClick={() => setLeadOpen(false)}>Cancel</Button><Button type="submit" variant="contained" disabled={!consent || !viewable || leadSaving}>{leadSaving ? 'Sending…' : 'Send request'}</Button></DialogActions>

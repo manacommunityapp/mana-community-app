@@ -22,7 +22,7 @@ import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router';
 import InsightsIcon from '@mui/icons-material/Insights';
-import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
+import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlined';
 import { CreateCampaignDialog } from './CreateCampaignDialog';
 import { activateCampaign, listAdvertisers, listCampaigns, listPlacements, pauseCampaign, resumeCampaign, returnCampaignForChanges, submitCampaign } from '../../services/adtech/adCampaignService';
 import { BudgetPaceBar } from '../../components/adtech/BudgetPaceBar';
@@ -127,7 +127,7 @@ export function CampaignDashboardPage() {
           New Campaign
         </Button>
       </Box>
-      <Stack direction="row" spacing={1} mb={2}>
+      <Stack direction="row" spacing={1} sx={{ mb: 2 }}>
         <Button variant="outlined" onClick={() => navigate('/adtech/advertisers')}>Advertiser pipeline</Button>
         <Button variant="outlined" onClick={() => navigate('/adtech/inventory')}>Community inventory</Button>
       </Stack>
