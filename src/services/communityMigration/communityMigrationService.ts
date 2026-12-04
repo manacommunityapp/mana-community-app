@@ -65,6 +65,46 @@ export interface MigrationProject {
   milestones: MigrationMilestone[];
   reconciliations: MigrationReconciliation[];
   cutoverReadiness: { ready: boolean; blockers: string[] };
+  engagements: MigrationEngagement[];
+  handoverIssues: MigrationHandoverIssue[];
+}
+
+export interface MigrationEngagement {
+  id: number;
+  engagementType: "WEEKLY_REVIEW" | "TRAINING";
+  title: string;
+  sessionAt: string;
+  audience: string;
+  invitedCount: number;
+  attendedCount: number;
+  status: "PLANNED" | "COMPLETED" | "CANCELLED";
+  notes?: string | null;
+  evidenceReference: string;
+  createdBy: number;
+  createdAt: string;
+}
+
+export type MigrationHandoverStatus = "REPORTED" | "SUBMITTED_TO_BUILDER" | "ACKNOWLEDGED" | "IN_PROGRESS" | "RESOLVED" | "REJECTED" | "CLOSED";
+
+export interface MigrationHandoverIssue {
+  id: number;
+  flatId?: number | null;
+  flatLabel?: string | null;
+  builderName: string;
+  issueCategory: string;
+  title: string;
+  description?: string | null;
+  reportedAt: string;
+  warrantyExpiresAt?: string | null;
+  builderReference?: string | null;
+  status: MigrationHandoverStatus;
+  ownerName?: string | null;
+  dueAt?: string | null;
+  resolutionNotes?: string | null;
+  evidenceReference: string;
+  createdBy: number;
+  updatedBy: number;
+  updatedAt: string;
 }
 
 export interface MigrationImportBatch {
@@ -79,9 +119,12 @@ export interface MigrationImportBatch {
   debitTotal?: number | null;
   creditTotal?: number | null;
   validationErrors: string[];
-  status: "VALIDATED" | "EXCEPTION";
+  status: "VALIDATED" | "EXCEPTION" | "APPLIED";
   createdBy: number;
   createdAt: string;
+  appliedRows: number;
+  appliedBy?: number | null;
+  appliedAt?: string | null;
 }
 
 export interface CreateMigrationProject {
@@ -114,6 +157,21 @@ export const communityMigrationService = {
   async startCutover(projectId: number): Promise<MigrationProject> {
     return apiClient.post<MigrationProject>(`/admin/migration-projects/${projectId}/cutover`, {});
   },
+  async addEngagement(projectId: number, request: Omit<MigrationEngagement, "id" | "createdBy" | "createdAt">): Promise<MigrationProject> {
+    return apiClient.post<MigrationProject>(`/admin/migration-projects/${projectId}/engagements`, request);
+  },
+  async createHandoverIssue(projectId: number, request: {
+    flatId?: number | null; builderName: string; issueCategory: string; title: string; description?: string;
+    reportedAt?: string; warrantyExpiresAt?: string; builderReference?: string; ownerName?: string; dueAt?: string; evidenceReference: string;
+  }): Promise<MigrationProject> {
+    return apiClient.post<MigrationProject>(`/admin/migration-projects/${projectId}/handover-issues`, request);
+  },
+  async updateHandoverIssue(projectId: number, issueId: number, request: {
+    status: MigrationHandoverStatus; ownerName?: string; dueAt?: string; builderReference?: string;
+    resolutionNotes?: string; evidenceReference: string;
+  }): Promise<MigrationProject> {
+    return apiClient.patch<MigrationProject>(`/admin/migration-projects/${projectId}/handover-issues/${issueId}`, request);
+  },
   async listImports(projectId: number): Promise<MigrationImportBatch[]> {
     return apiClient.get<MigrationImportBatch[]>(`/admin/migration-projects/${projectId}/imports`, { bypassCache: true });
   },
@@ -122,5 +180,11 @@ export const communityMigrationService = {
     data.append("moduleKey", moduleKey);
     data.append("file", file);
     return apiClient.postForm<MigrationImportBatch>(`/admin/migration-projects/${projectId}/imports`, data);
+  },
+  async applyUnitInventory(projectId: number, batchId: number): Promise<MigrationImportBatch> {
+    return apiClient.post<MigrationImportBatch>(`/admin/migration-projects/${projectId}/imports/${batchId}/apply-units`, {});
+  },
+  async applyFinanceDues(projectId: number, batchId: number): Promise<MigrationImportBatch> {
+    return apiClient.post<MigrationImportBatch>(`/admin/migration-projects/${projectId}/imports/${batchId}/apply-dues`, {});
   },
 };

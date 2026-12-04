@@ -1,11 +1,19 @@
 import apiClient from '../apiClient';
 import type {
   SampleVoucher,
+  CreateVoucherPayload,
   KioskScanResult,
   RedemptionSyncPayload,
   RedemptionSyncResult,
   LocalRedemptionRecord,
+  KioskDeviceCredential,
 } from '../../types/voucher';
+
+// --- Admin campaign setup ---
+
+export async function createCampaignVoucher(payload: CreateVoucherPayload): Promise<SampleVoucher> {
+  return apiClient.post<SampleVoucher>('/vouchers/admin', payload);
+}
 
 // --- Resident-facing ---
 
@@ -36,16 +44,24 @@ export async function getMyClaimedVouchers(): Promise<SampleVoucher[]> {
  * Online verification: kiosk sends scanned QR string to backend for authoritative check.
  * Use when online; falls back to offline local verify when offline.
  */
-export async function verifyQrOnline(qrString: string, kioskId: string): Promise<KioskScanResult> {
-  return apiClient.post<KioskScanResult>('/vouchers/kiosk/verify', { qrString, kioskId });
+export async function provisionKioskDevice(payload: { kioskId: string; communityId: number; label?: string }): Promise<KioskDeviceCredential> {
+  return apiClient.post<KioskDeviceCredential>('/vouchers/admin/kiosks', payload);
+}
+
+export async function verifyQrOnline(qrString: string, kioskId: string, kioskSecret: string): Promise<KioskScanResult> {
+  return apiClient.post<KioskScanResult>('/vouchers/kiosk/verify', { qrString }, {
+    headers: { 'X-Kiosk-Id': kioskId, 'X-Kiosk-Secret': kioskSecret },
+  });
 }
 
 /**
  * Sync offline redemptions to backend.
  * Backend returns conflicts (same voucher redeemed at another kiosk earlier).
  */
-export async function syncRedemptions(payload: RedemptionSyncPayload): Promise<RedemptionSyncResult> {
-  return apiClient.post<RedemptionSyncResult>('/vouchers/kiosk/sync', payload);
+export async function syncRedemptions(payload: RedemptionSyncPayload, kioskSecret: string): Promise<RedemptionSyncResult> {
+  return apiClient.post<RedemptionSyncResult>('/vouchers/kiosk/sync', payload, {
+    headers: { 'X-Kiosk-Id': payload.kioskId, 'X-Kiosk-Secret': kioskSecret },
+  });
 }
 
 // --- Local offline redemption store (localStorage-backed for web kiosk) ---

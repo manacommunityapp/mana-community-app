@@ -7,6 +7,8 @@ import {
   MIGRATION_MODULES,
   type MigrationModule,
   type MigrationImportBatch,
+  type MigrationHandoverIssue,
+  type MigrationHandoverStatus,
   type MigrationProject,
 } from "../../../services/communityMigration/communityMigrationService";
 
@@ -167,6 +169,8 @@ function ProjectDetails({ project, refresh }: { project: MigrationProject; refre
       <div className="space-y-2">{project.milestones.map((milestone) => <MilestoneRow key={milestone.code} projectId={project.id} milestone={milestone} busy={busy} run={act} />)}</div>
     </section>
 
+    <HandoverIssuePanel project={project} busy={busy} run={act} />
+    <EngagementPanel project={project} busy={busy} run={act} />
     <ImportPanel project={project} busy={busy} run={act} />
     <ReconciliationPanel project={project} busy={busy} run={act} />
 
@@ -179,6 +183,139 @@ function ProjectDetails({ project, refresh }: { project: MigrationProject; refre
     {failure && <p role="alert" className="text-sm text-destructive">{failure}</p>}
     <p className="text-xs text-muted-foreground">Cutover readiness uses administrator-entered counts and a second administrator’s approval. It does not automatically move production traffic or import legacy records.</p>
   </div>;
+}
+
+const HANDOVER_STATUSES: MigrationHandoverStatus[] = ["REPORTED", "SUBMITTED_TO_BUILDER", "ACKNOWLEDGED", "IN_PROGRESS", "RESOLVED", "REJECTED", "CLOSED"];
+
+function HandoverIssuePanel({ project, busy, run }: { project: MigrationProject; busy: boolean; run: (operation: () => Promise<unknown>, success: string) => Promise<void> }) {
+  const [builderName, setBuilderName] = useState("");
+  const [flatId, setFlatId] = useState("");
+  const [issueCategory, setIssueCategory] = useState("STRUCTURAL");
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [reportedAt, setReportedAt] = useState(new Date().toISOString().slice(0, 10));
+  const [warrantyExpiresAt, setWarrantyExpiresAt] = useState("");
+  const [builderReference, setBuilderReference] = useState("");
+  const [ownerName, setOwnerName] = useState("");
+  const [dueAt, setDueAt] = useState("");
+  const [evidenceReference, setEvidenceReference] = useState("");
+  const [formError, setFormError] = useState("");
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault(); setFormError("");
+    if (!builderName.trim() || !issueCategory.trim() || !title.trim() || !evidenceReference.trim()) {
+      setFormError("Builder, category, title, and evidence reference are required."); return;
+    }
+    run(() => communityMigrationService.createHandoverIssue(project.id, {
+      flatId: flatId ? Number(flatId) : null,
+      builderName: builderName.trim(), issueCategory: issueCategory.trim(), title: title.trim(),
+      description: description.trim(), reportedAt, warrantyExpiresAt: warrantyExpiresAt || undefined,
+      builderReference: builderReference.trim(), ownerName: ownerName.trim(), dueAt: dueAt || undefined,
+      evidenceReference: evidenceReference.trim(),
+    }), "Builder handover issue recorded.");
+    setTitle(""); setDescription(""); setBuilderReference(""); setEvidenceReference("");
+  };
+
+  return <section className="rounded-2xl border border-border bg-card p-5">
+    <div className="mb-4"><h3 className="font-semibold text-foreground">Builder handover and warranty issues</h3><p className="mt-1 text-sm text-muted-foreground">Track open defects, builder references, warranty dates, owners, evidence, and resolution history during society transition.</p></div>
+    <form onSubmit={submit} className="grid gap-3 md:grid-cols-4">
+      <label className="text-xs text-muted-foreground">Builder<input required maxLength={160} value={builderName} onChange={(e) => setBuilderName(e.target.value)} className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground" placeholder="Builder / developer" /></label>
+      <label className="text-xs text-muted-foreground">Unit ID (optional)<input type="number" min={1} value={flatId} onChange={(e) => setFlatId(e.target.value)} className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground" placeholder="Mana unit record ID" /></label>
+      <label className="text-xs text-muted-foreground">Category<input required maxLength={80} value={issueCategory} onChange={(e) => setIssueCategory(e.target.value)} className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground" placeholder="Structural, plumbing, common area…" /></label>
+      <label className="text-xs text-muted-foreground">Issue title<input required maxLength={180} value={title} onChange={(e) => setTitle(e.target.value)} className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground" placeholder="Water ingress in basement" /></label>
+      <label className="text-xs text-muted-foreground">Reported<input type="date" value={reportedAt} onChange={(e) => setReportedAt(e.target.value)} className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground" /></label>
+      <label className="text-xs text-muted-foreground">Warranty expires<input type="date" value={warrantyExpiresAt} onChange={(e) => setWarrantyExpiresAt(e.target.value)} className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground" /></label>
+      <label className="text-xs text-muted-foreground">Builder ticket<input maxLength={120} value={builderReference} onChange={(e) => setBuilderReference(e.target.value)} className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground" /></label>
+      <label className="text-xs text-muted-foreground">Owner<input maxLength={120} value={ownerName} onChange={(e) => setOwnerName(e.target.value)} className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground" placeholder="Committee / builder contact" /></label>
+      <label className="text-xs text-muted-foreground">Follow-up due<input type="date" value={dueAt} onChange={(e) => setDueAt(e.target.value)} className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground" /></label>
+      <label className="text-xs text-muted-foreground md:col-span-3">Evidence reference<input required maxLength={500} value={evidenceReference} onChange={(e) => setEvidenceReference(e.target.value)} placeholder="Inspection report, photo folder, or meeting record" className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground" /></label>
+      <label className="text-xs text-muted-foreground md:col-span-4">Description<textarea maxLength={3000} value={description} onChange={(e) => setDescription(e.target.value)} rows={2} className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground" /></label>
+      {formError && <p role="alert" className="text-sm text-destructive md:col-span-4">{formError}</p>}
+      <div className="md:col-span-4"><button disabled={busy || project.status === "COMPLETED" || project.status === "CANCELLED"} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">Record builder issue</button></div>
+    </form>
+    <div className="mt-4 space-y-3">
+      {project.handoverIssues.map((issue) => <HandoverIssueRow key={issue.id} projectId={project.id} issue={issue} busy={busy} run={run} />)}
+      {project.handoverIssues.length === 0 && <p className="text-sm text-muted-foreground">No builder handover issues recorded.</p>}
+    </div>
+  </section>;
+}
+
+function HandoverIssueRow({ projectId, issue, busy, run }: { projectId: number; issue: MigrationHandoverIssue; busy: boolean; run: (operation: () => Promise<unknown>, success: string) => Promise<void> }) {
+  const [status, setStatus] = useState(issue.status);
+  const [ownerName, setOwnerName] = useState(issue.ownerName || "");
+  const [dueAt, setDueAt] = useState(issue.dueAt || "");
+  const [builderReference, setBuilderReference] = useState(issue.builderReference || "");
+  const [resolutionNotes, setResolutionNotes] = useState(issue.resolutionNotes || "");
+  const [evidenceReference, setEvidenceReference] = useState(issue.evidenceReference);
+  const [formError, setFormError] = useState("");
+  useEffect(() => { setStatus(issue.status); setOwnerName(issue.ownerName || ""); setDueAt(issue.dueAt || ""); setBuilderReference(issue.builderReference || ""); setResolutionNotes(issue.resolutionNotes || ""); setEvidenceReference(issue.evidenceReference); }, [issue]);
+  const submit = (event: FormEvent) => {
+    event.preventDefault(); setFormError("");
+    if (["RESOLVED", "CLOSED"].includes(status) && !resolutionNotes.trim()) { setFormError("Add resolution notes before resolving or closing this issue."); return; }
+    if (!evidenceReference.trim()) { setFormError("An evidence reference is required for each issue update."); return; }
+    run(() => communityMigrationService.updateHandoverIssue(projectId, issue.id, {
+      status, ownerName: ownerName.trim(), dueAt: dueAt || undefined, builderReference: builderReference.trim(),
+      resolutionNotes: resolutionNotes.trim(), evidenceReference: evidenceReference.trim(),
+    }), `Updated builder issue #${issue.id}.`);
+  };
+  return <form onSubmit={submit} className="rounded-xl border border-border/70 p-3">
+    <div className="flex flex-wrap items-start justify-between gap-2"><div><div className="font-medium text-foreground">{issue.title} <span className="text-xs font-normal text-muted-foreground">· {issue.flatLabel || (issue.flatId ? `Unit #${issue.flatId}` : "Common area")}</span></div><p className="mt-1 text-xs text-muted-foreground">{issue.builderName} · {issue.issueCategory} · reported {issue.reportedAt}{issue.warrantyExpiresAt ? ` · warranty through ${issue.warrantyExpiresAt}` : ""}</p>{issue.description && <p className="mt-1 text-sm text-muted-foreground">{issue.description}</p>}</div><StatusBadge value={issue.status} /></div>
+    <div className="mt-3 grid gap-2 sm:grid-cols-3">
+      <label className="text-xs text-muted-foreground">Status<select value={status} onChange={(e) => setStatus(e.target.value as MigrationHandoverStatus)} className="mt-1 block w-full rounded-lg border border-border bg-background px-2 py-2 text-sm text-foreground">{HANDOVER_STATUSES.map((value) => <option key={value} value={value}>{value.replaceAll("_", " ")}</option>)}</select></label>
+      <label className="text-xs text-muted-foreground">Owner<input value={ownerName} onChange={(e) => setOwnerName(e.target.value)} maxLength={120} className="mt-1 block w-full rounded-lg border border-border bg-background px-2 py-2 text-sm text-foreground" /></label>
+      <label className="text-xs text-muted-foreground">Follow-up due<input type="date" value={dueAt} onChange={(e) => setDueAt(e.target.value)} className="mt-1 block w-full rounded-lg border border-border bg-background px-2 py-2 text-sm text-foreground" /></label>
+      <label className="text-xs text-muted-foreground">Builder ticket<input value={builderReference} onChange={(e) => setBuilderReference(e.target.value)} maxLength={120} className="mt-1 block w-full rounded-lg border border-border bg-background px-2 py-2 text-sm text-foreground" /></label>
+      <label className="text-xs text-muted-foreground sm:col-span-2">Evidence reference<input required value={evidenceReference} onChange={(e) => setEvidenceReference(e.target.value)} maxLength={500} className="mt-1 block w-full rounded-lg border border-border bg-background px-2 py-2 text-sm text-foreground" /></label>
+      <label className="text-xs text-muted-foreground sm:col-span-2">Resolution notes<input value={resolutionNotes} onChange={(e) => setResolutionNotes(e.target.value)} maxLength={2000} className="mt-1 block w-full rounded-lg border border-border bg-background px-2 py-2 text-sm text-foreground" placeholder="Required when resolved or closed" /></label>
+      {formError && <p role="alert" className="text-sm text-destructive sm:col-span-3">{formError}</p>}
+      <div className="flex items-end"><button disabled={busy} className="rounded-lg border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-muted disabled:opacity-50">Save issue update</button></div>
+    </div>
+    <p className="mt-2 text-[11px] text-muted-foreground">Last updated {new Date(issue.updatedAt).toLocaleString()} · evidence: {issue.evidenceReference}</p>
+  </form>;
+}
+
+function EngagementPanel({ project, busy, run }: { project: MigrationProject; busy: boolean; run: (operation: () => Promise<unknown>, success: string) => Promise<void> }) {
+  const [engagementType, setEngagementType] = useState<"WEEKLY_REVIEW" | "TRAINING">("WEEKLY_REVIEW");
+  const [title, setTitle] = useState("");
+  const [sessionAt, setSessionAt] = useState("");
+  const [audience, setAudience] = useState("Committee");
+  const [invitedCount, setInvitedCount] = useState("0");
+  const [attendedCount, setAttendedCount] = useState("0");
+  const [status, setStatus] = useState<"PLANNED" | "COMPLETED" | "CANCELLED">("PLANNED");
+  const [evidenceReference, setEvidenceReference] = useState("");
+  const [notes, setNotes] = useState("");
+  const [formError, setFormError] = useState("");
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault(); setFormError("");
+    if (!title.trim() || !sessionAt || !audience.trim() || !evidenceReference.trim()) { setFormError("Add a title, time, audience, and evidence reference."); return; }
+    if (Number(attendedCount) > Number(invitedCount)) { setFormError("Attended count cannot exceed invited count."); return; }
+    run(() => communityMigrationService.addEngagement(project.id, {
+      engagementType, title: title.trim(), sessionAt: new Date(sessionAt).toISOString(), audience: audience.trim(),
+      invitedCount: Number(invitedCount), attendedCount: Number(attendedCount), status,
+      evidenceReference: evidenceReference.trim(), notes: notes.trim(),
+    }), `Recorded ${engagementType === "TRAINING" ? "training" : "weekly review"}.`);
+    setTitle(""); setEvidenceReference(""); setNotes("");
+  };
+
+  return <section className="rounded-2xl border border-border bg-card p-5">
+    <div className="mb-4"><h3 className="font-semibold text-foreground">Client reviews and training</h3><p className="mt-1 text-sm text-muted-foreground">Log the weekly committee review and resident, staff, or committee training. Completed sessions with attendance and evidence are required for cutover readiness.</p></div>
+    <form onSubmit={submit} className="grid gap-3 md:grid-cols-4">
+      <label className="text-xs text-muted-foreground">Session type<select value={engagementType} onChange={(e) => setEngagementType(e.target.value as typeof engagementType)} className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"><option value="WEEKLY_REVIEW">Weekly committee review</option><option value="TRAINING">Training</option></select></label>
+      <label className="text-xs text-muted-foreground">Title<input required maxLength={150} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Data reconciliation review" className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground" /></label>
+      <label className="text-xs text-muted-foreground">Date and time<input required type="datetime-local" value={sessionAt} onChange={(e) => setSessionAt(e.target.value)} className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground" /></label>
+      <label className="text-xs text-muted-foreground">Audience<input required maxLength={120} value={audience} onChange={(e) => setAudience(e.target.value)} placeholder="Residents, staff, committee" className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground" /></label>
+      <NumberField label="Invited" value={invitedCount} onChange={setInvitedCount} />
+      <NumberField label="Attended" value={attendedCount} onChange={setAttendedCount} />
+      <label className="text-xs text-muted-foreground">Status<select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"><option value="PLANNED">Planned</option><option value="COMPLETED">Completed</option><option value="CANCELLED">Cancelled</option></select></label>
+      <label className="text-xs text-muted-foreground md:col-span-2">Evidence reference<input required maxLength={500} value={evidenceReference} onChange={(e) => setEvidenceReference(e.target.value)} placeholder="Meeting minutes or attendance sheet" className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground" /></label>
+      <label className="text-xs text-muted-foreground md:col-span-2">Notes<input maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Decisions, questions, follow-up owners" className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground" /></label>
+      {formError && <p role="alert" className="text-sm text-destructive md:col-span-4">{formError}</p>}
+      <div className="md:col-span-4"><button disabled={busy || project.status !== "PLANNING"} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">Save session</button></div>
+    </form>
+    <div className="mt-4 space-y-2">{project.engagements.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 p-3 text-sm"><div><span className="font-medium text-foreground">{item.title}</span><span className="ml-2 text-xs text-muted-foreground">{item.engagementType.replaceAll("_", " ")} · {new Date(item.sessionAt).toLocaleString()} · {item.audience}</span><div className="mt-1 text-xs text-muted-foreground">Attendance {item.attendedCount}/{item.invitedCount} · evidence {item.evidenceReference}</div></div><StatusBadge value={item.status} /></div>)}
+      {project.engagements.length === 0 && <p className="text-sm text-muted-foreground">No reviews or training sessions recorded yet.</p>}</div>
+  </section>;
 }
 
 function ImportPanel({ project, busy, run }: { project: MigrationProject; busy: boolean; run: (operation: () => Promise<unknown>, success: string) => Promise<void> }) {
@@ -203,7 +340,7 @@ function ImportPanel({ project, busy, run }: { project: MigrationProject; busy: 
   };
 
   return <section className="rounded-2xl border border-border bg-card p-5">
-    <div className="mb-4"><h3 className="font-semibold text-foreground">Secure source file staging</h3><p className="mt-1 text-sm text-muted-foreground">Upload a CSV export for validation and reconciliation. Files are encrypted at rest; an external ID column is required, with debit and credit columns for finance.</p></div>
+    <div className="mb-4"><h3 className="font-semibold text-foreground">Secure source file staging</h3><p className="mt-1 text-sm text-muted-foreground">Files are encrypted at rest. Unit CSVs need <code>tower_block,flat_number</code> plus optional <code>floor_number,uds_sqft,share_units</code>. Finance due CSVs need <code>external_id,tower_block,flat_number,amount,due_date,category</code>; <code>period,status,paid_date,receipt_number</code> are optional. A second administrator approves both loads.</p></div>
     <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
       <label className="text-xs text-muted-foreground">Module<select value={moduleKey} onChange={(e) => setModuleKey(e.target.value as MigrationModule)} className="mt-1 block rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground">{project.modules.map((key) => <option key={key} value={key}>{MIGRATION_MODULES.find((m) => m.key === key)?.label ?? key}</option>)}</select></label>
       <label className="min-w-56 flex-1 text-xs text-muted-foreground">CSV file<input type="file" accept=".csv,text/csv" disabled={project.status !== "PLANNING"} onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="mt-1 block w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-2 file:py-1" /></label>
@@ -215,12 +352,14 @@ function ImportPanel({ project, busy, run }: { project: MigrationProject; busy: 
       {batches.map((batch) => <div key={batch.id} className="rounded-xl border border-border/70 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2"><div className="min-w-0"><span className="font-medium text-foreground">{batch.fileName}</span><span className="ml-2 text-xs text-muted-foreground">{batch.moduleKey} · {new Date(batch.createdAt).toLocaleString()}</span></div><StatusBadge value={batch.status} /></div>
         <div className="mt-1 break-all text-[11px] text-muted-foreground">SHA-256 {batch.sha256}</div>
-        <div className="mt-2 text-xs text-muted-foreground">{batch.validRows.toLocaleString()} valid · {batch.errorRows.toLocaleString()} errors · {batch.duplicateRows.toLocaleString()} duplicate IDs{batch.moduleKey === "FINANCE" ? ` · debit ${batch.debitTotal ?? 0} / credit ${batch.creditTotal ?? 0}` : ""}</div>
+        <div className="mt-2 text-xs text-muted-foreground">{batch.validRows.toLocaleString()} valid · {batch.errorRows.toLocaleString()} errors · {batch.duplicateRows.toLocaleString()} duplicate IDs{batch.moduleKey === "FINANCE" ? ` · dues ${batch.debitTotal ?? 0} / paid ${batch.creditTotal ?? 0}` : ""}{batch.appliedRows > 0 ? ` · ${batch.appliedRows.toLocaleString()} ${batch.moduleKey === "RESIDENTS" ? "units" : "dues"} loaded` : ""}</div>
         {batch.validationErrors.length > 0 && <details className="mt-2 text-xs text-destructive"><summary className="cursor-pointer">Validation details ({batch.validationErrors.length})</summary><ul className="mt-1 list-disc space-y-1 pl-4">{batch.validationErrors.map((item, i) => <li key={`${i}-${item}`}>{item}</li>)}</ul></details>}
+        {batch.status === "VALIDATED" && batch.moduleKey === "RESIDENTS" && <button type="button" disabled={busy || project.status !== "PLANNING"} onClick={() => run(async () => { await communityMigrationService.applyUnitInventory(project.id, batch.id); await refreshBatches(); }, `Loaded ${batch.rowCount.toLocaleString()} units. Imported units remain pending verification.`)} className="mt-3 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50">Approve and load unit inventory</button>}
+        {batch.status === "VALIDATED" && batch.moduleKey === "FINANCE" && <button type="button" disabled={busy || project.status !== "PLANNING"} onClick={() => run(async () => { await communityMigrationService.applyFinanceDues(project.id, batch.id); await refreshBatches(); }, `Loaded ${batch.rowCount.toLocaleString()} legacy dues with independent approval.`)} className="mt-3 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground disabled:opacity-50">Approve and load dues history</button>}
       </div>)}
       {batches.length === 0 && <p className="text-sm text-muted-foreground">No source files staged.</p>}
     </div>
-    <p className="mt-3 text-xs text-muted-foreground">Staging validates source structure and stores an encrypted audit copy. It does not write imported rows into live Mana modules; module mapping and approved loading still need to happen before cutover.</p>
+    <p className="mt-3 text-xs text-muted-foreground">Unit loads create records in a pending-verification state; they do not create resident accounts or memberships. Finance loads create legacy society-due records with their source and receipt references; they do not post general-ledger journal entries. Vendor and helpdesk batches are still staged and are not live imports.</p>
   </section>;
 }
 
@@ -288,7 +427,7 @@ function NumberField({ label, value, onChange, decimal = false }: { label: strin
 }
 
 function StatusBadge({ value }: { value: string }) {
-  const tone = value === "COMPLETED" || value === "RECONCILED" ? "bg-success/10 text-success border-success/20"
+  const tone = value === "COMPLETED" || value === "RECONCILED" || value === "APPLIED" ? "bg-success/10 text-success border-success/20"
     : value === "EXCEPTION" || value === "BLOCKED" || value === "CANCELLED" ? "bg-destructive/10 text-destructive border-destructive/20"
     : value === "MATCHED_PENDING_APPROVAL" ? "bg-warning/10 text-warning-foreground border-warning/20"
     : "bg-muted text-muted-foreground border-border";

@@ -2,6 +2,7 @@ import React from "react";
 import { useDashboard } from "../../../hooks/useDashboard";
 import { useInfiniteFeed } from "../../../hooks/useInfiniteFeed";
 import { FeedCard } from "./FeedCard";
+import { AdBanner } from "../../../../components/adtech/AdBanner";
 import { SkeletonCard } from "./SkeletonCard";
 import { LiveMatchesStrip } from "./LiveMatchesStrip";
 import { CommunityPinsFeed } from "../pins/CommunityPinsFeed";
@@ -123,15 +124,18 @@ export function FeedPage() {
             </div>
           ) : (
             <>
-              {items.map((item) => (
-                <FeedCard
-                  key={item.id}
-                  item={item}
-                  onLike={async (id) => {
-                    try { await feedService.toggleLike(Number(id)); } catch { /* non-critical */ }
-                  }}
-                />
+              {items.map((item, index) => (
+                <React.Fragment key={item.id}>
+                  {index === 3 && <AdBanner placementId="community_feed" />}
+                  <FeedCard
+                    item={item}
+                    onLike={async (id) => {
+                      try { await feedService.toggleLike(Number(id)); } catch { /* non-critical */ }
+                    }}
+                  />
+                </React.Fragment>
               ))}
+              {items.length > 0 && items.length <= 3 && <AdBanner placementId="community_feed" />}
 
               {/* Incremental Page Loading Skeleton */}
               {loadingMore && (

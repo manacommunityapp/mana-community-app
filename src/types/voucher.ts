@@ -50,6 +50,7 @@ export type KioskVerificationStatus =
   | 'REJECTED_OTP_MISMATCH'
   | 'REJECTED_ALREADY_REDEEMED'
   | 'REJECTED_CAMPAIGN_ENDED'
+  | 'REJECTED_OFFLINE_UNAVAILABLE'
   | 'CONFLICT_MULTI_KIOSK';
 
 export interface KioskScanResult {
@@ -87,4 +88,25 @@ export interface RedemptionSyncResult {
   accepted: string[];             // vids accepted by backend
   conflicts: Array<{ vid: string; firstKioskId: string; firstRedeemedAt: string }>;
   errors: string[];
+}
+
+export interface KioskDeviceCredential {
+  kioskId: string;
+  communityId: string;
+  label?: string;
+  secret: string;
+}
+
+export interface CreateVoucherPayload {
+  campaignId: string;
+  productName: string;
+  productImageUrl?: string;
+  description?: string;
+  societyId: string;
+  validFrom: string;
+  validUntil: string;
+  maxClaims?: number;
+  kioskLocation?: string;
+  kioskOpenFrom?: string;
+  kioskOpenUntil?: string;
 }

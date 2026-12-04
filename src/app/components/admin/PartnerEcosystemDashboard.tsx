@@ -3,6 +3,7 @@ import {
   KeyRound, ShieldAlert, RefreshCw, Activity, Play, RotateCcw, Terminal
 } from "lucide-react";
 import { toast } from "react-toastify";
+import { CommunityIntegrationRegistry } from "./CommunityIntegrationRegistry";
 import {
   partnerWebhookAndVersioningService,
   type PartnerWebhookKey,
@@ -115,6 +116,8 @@ export function PartnerEcosystemDashboard() {
           <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} /> Refresh
         </button>
       </div>
+
+      <CommunityIntegrationRegistry />
 
       {/* Integration Health Summary */}
       {health && (
