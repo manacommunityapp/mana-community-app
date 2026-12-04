@@ -86,10 +86,19 @@ export const authService = {
             encryptedPassword: encrypted,
           });
         } catch (err: unknown) {
-          // Backend restarted → new RSA key pair; clear cache so next attempt fetches fresh key
+          // Backend restarted → new RSA key pair; clear cache and auto-retry once with fresh key
           if (err instanceof ApiClientError && err.error === "DECRYPTION_FAILED") {
             this.clearCachedPublicKey();
-            throw new Error("Encryption key expired. Please try logging in again.");
+            try {
+              const freshKey = await this.getPublicKey();
+              const freshEncrypted = await encryptPasswordPayload(data.password, freshKey);
+              return await apiClient.post<AuthResponse>("/auth/login", {
+                identifier: data.identifier,
+                encryptedPassword: freshEncrypted,
+              });
+            } catch {
+              throw new Error("Encryption key expired. Please try logging in again.");
+            }
           }
           throw err;
         }
