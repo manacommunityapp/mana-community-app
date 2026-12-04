@@ -1,19 +1,15 @@
 import { test, expect } from "@playwright/test";
 import {
-  injectAuth,
   injectAuthWithProfile,
   mockAuthRoutes,
   mockSportsDashboardRoutes,
   mockSportsScheduleRoutes,
   mockSportsRegistrationRoutes,
-  MOCK_USER,
   MOCK_USER_WITH_PROFILE,
   MOCK_REGISTRATION_EVENT,
   MOCK_DOUBLES_EVENT,
   MOCK_TEAM_EVENT,
-  MOCK_BADMINTON_EVENT,
   MOCK_CATEGORIES,
-  MOCK_FAMILY_MEMBERS,
 } from "../fixtures/auth";
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -178,12 +174,10 @@ test.describe("Sports Registration — Form Submission", () => {
   });
 
   test("submitting registration sends POST to /api/sports/register", async ({ page }) => {
-    let registrationPosted = false;
     let postedPayload: any = null;
 
     await page.route("**/api/sports/register", async (route) => {
       if (route.request().method() === "POST") {
-        registrationPosted = true;
         postedPayload = route.request().postDataJSON();
         await route.fulfill({
           status: 200,
@@ -481,12 +475,6 @@ test.describe("Sports Registration — Family Member Flow", () => {
   test("family member registration option is visible", async ({ page }) => {
     await page.goto(`/sports/register/${MOCK_REGISTRATION_EVENT.uuid}`);
     await page.waitForTimeout(600);
-    const body = await page.locator("body").innerText();
-    // Family option may appear as a tab, radio, or select
-    const hasFamilyOption =
-      body.includes("Family") ||
-      body.includes("family") ||
-      page.getByRole("button", { name: /family/i });
     // Just verify no crash if family section not present
     await expect(page.locator("body")).not.toContainText("Unhandled");
   });

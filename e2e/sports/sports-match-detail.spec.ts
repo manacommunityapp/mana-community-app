@@ -5,7 +5,6 @@ import {
   mockSportsDashboardRoutes,
   mockMatchDetailRoutes,
   MOCK_MATCH_DETAIL_CRICKET,
-  MOCK_GENERIC_MATCH_DETAIL,
 } from "../fixtures/auth";
 
 // ─────────────────────────────────────────────────────────────────────────────

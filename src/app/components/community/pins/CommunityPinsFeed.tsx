@@ -75,6 +75,11 @@ export function CommunityPinsFeed() {
     loadPins();
   }, [loadPins]);
 
+  const filteredPins = useMemo(() => {
+    if (selectedCategory === "ALL") return pins;
+    return pins.filter((p) => p.category.toUpperCase() === selectedCategory);
+  }, [pins, selectedCategory]);
+
   if (!canUseCommunityPins) return null;
 
   const handleLike = async (pinId: number) => {
@@ -156,11 +161,6 @@ export function CommunityPinsFeed() {
       setIsSubmitting(false);
     }
   };
-
-  const filteredPins = useMemo(() => {
-    if (selectedCategory === "ALL") return pins;
-    return pins.filter((p) => p.category.toUpperCase() === selectedCategory);
-  }, [pins, selectedCategory]);
 
   return (
     <div className="w-full bg-slate-900/90 border border-slate-800/90 rounded-2xl p-5 shadow-xl mb-6">

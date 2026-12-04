@@ -1,6 +1,6 @@
-import axios from 'axios';
+import { apiClient } from '../common/apiClient';
 
-const API_BASE = '/api/tenancy';
+const API_BASE = '/tenancy';
 
 // === Tenant Record Types ===
 export type TenantStatus = 'KYC_PENDING' | 'KYC_IN_REVIEW' | 'ACTIVE' | 'MOVE_OUT_INITIATED' | 'MOVE_OUT_IN_PROGRESS' | 'MOVED_OUT' | 'REJECTED';
@@ -168,31 +168,42 @@ export interface SlotScheduleSummary {
 
 // === API Calls ===
 
-export const seedDemoData = () => axios.post<string>(`${API_BASE}/seed`).then(r => r.data);
-export const getAllTenants = () => axios.get<TenantRecord[]>(`${API_BASE}/tenants`).then(r => r.data);
-export const getTenant = (id: number) => axios.get<TenantRecord>(`${API_BASE}/tenants/${id}`).then(r => r.data);
+export const seedDemoData = () => apiClient.post<string>(`${API_BASE}/seed`);
+export const getAllTenants = () => apiClient.get<TenantRecord[]>(`${API_BASE}/tenants`);
+export const getTenant = (id: number) => apiClient.get<TenantRecord>(`${API_BASE}/tenants/${id}`);
 
 // Move-Out Saga
-export const initiateMoveOut = (tenantId: number) => axios.post<MoveOutSaga>(`${API_BASE}/move-out/initiate/${tenantId}`).then(r => r.data);
-export const executeMoveOut = (sagaId: number) => axios.post<MoveOutSaga>(`${API_BASE}/move-out/execute/${sagaId}`).then(r => r.data);
-export const compensateMoveOut = (sagaId: number) => axios.post<MoveOutSaga>(`${API_BASE}/move-out/compensate/${sagaId}`).then(r => r.data);
-export const getSagaSummary = (communityId?: number) => axios.get<SagaSummary>(`${API_BASE}/move-out/summary`, { params: { communityId } }).then(r => r.data);
+export const initiateMoveOut = (tenantId: number) => apiClient.post<MoveOutSaga>(`${API_BASE}/move-out/initiate/${tenantId}`);
+export const executeMoveOut = (sagaId: number) => apiClient.post<MoveOutSaga>(`${API_BASE}/move-out/execute/${sagaId}`);
+export const compensateMoveOut = (sagaId: number) => apiClient.post<MoveOutSaga>(`${API_BASE}/move-out/compensate/${sagaId}`);
+export const getSagaSummary = (communityId?: number) => {
+  const qs = communityId !== undefined ? `?communityId=${encodeURIComponent(String(communityId))}` : '';
+  return apiClient.get<SagaSummary>(`${API_BASE}/move-out/summary${qs}`);
+};
 
 // Documents
 export const uploadDocument = (tenantRecordId: number, documentType: DocumentType, fileName: string) =>
-  axios.post<TenantDocument>(`${API_BASE}/documents/upload`, { tenantRecordId, documentType, fileName }).then(r => r.data);
+  apiClient.post<TenantDocument>(`${API_BASE}/documents/upload`, { tenantRecordId, documentType, fileName });
 export const reviewDocument = (documentId: number, approved: boolean, remarks: string, reviewerName: string) =>
-  axios.post<TenantDocument>(`${API_BASE}/documents/review/${documentId}`, { approved, remarks, reviewerName }).then(r => r.data);
-export const getDocumentPipeline = () => axios.get<DocumentPipelineSummary>(`${API_BASE}/documents/pipeline`).then(r => r.data);
-export const getExpiryAlerts = () => axios.get<ExpiryAlert[]>(`${API_BASE}/documents/expiry-alerts`).then(r => r.data);
+  apiClient.post<TenantDocument>(`${API_BASE}/documents/review/${documentId}`, { approved, remarks, reviewerName });
+export const getDocumentPipeline = () => apiClient.get<DocumentPipelineSummary>(`${API_BASE}/documents/pipeline`);
+export const getExpiryAlerts = () => apiClient.get<ExpiryAlert[]>(`${API_BASE}/documents/expiry-alerts`);
 
 // Slots
-export const checkSlotAvailability = (tower: string, date: string, type: SlotType) =>
-  axios.get<SlotAvailability>(`${API_BASE}/slots/availability`, { params: { tower, date, type } }).then(r => r.data);
+export const checkSlotAvailability = (tower: string, date: string, type: SlotType) => {
+  const q = new URLSearchParams({ tower, date, type }).toString();
+  return apiClient.get<SlotAvailability>(`${API_BASE}/slots/availability?${q}`);
+};
 export const bookSlot = (req: { communityId: number; tower: string; flatNumber: string; tenantRecordId: number;
   date: string; startTime: string; type: SlotType; vehicleNumber: string; vehicleType: string; driverName: string; driverPhone: string }) =>
-  axios.post<MoveSlot>(`${API_BASE}/slots/book`, req).then(r => r.data);
-export const issueGatePass = (slotId: number) => axios.post<MoveSlot>(`${API_BASE}/slots/gate-pass/${slotId}`).then(r => r.data);
-export const validateGatePass = (gatePass: string) => axios.post<MoveSlot>(`${API_BASE}/slots/validate-pass`, null, { params: { gatePass } }).then(r => r.data);
-export const getDaySchedule = (communityId?: number, date?: string) =>
-  axios.get<SlotScheduleSummary>(`${API_BASE}/slots/schedule`, { params: { communityId, date } }).then(r => r.data);
+  apiClient.post<MoveSlot>(`${API_BASE}/slots/book`, req);
+export const issueGatePass = (slotId: number) => apiClient.post<MoveSlot>(`${API_BASE}/slots/gate-pass/${slotId}`);
+export const validateGatePass = (gatePass: string) =>
+  apiClient.post<MoveSlot>(`${API_BASE}/slots/validate-pass?gatePass=${encodeURIComponent(gatePass)}`);
+export const getDaySchedule = (communityId?: number, date?: string) => {
+  const q = new URLSearchParams();
+  if (communityId !== undefined) q.set('communityId', String(communityId));
+  if (date !== undefined) q.set('date', date);
+  const qs = q.toString() ? `?${q.toString()}` : '';
+  return apiClient.get<SlotScheduleSummary>(`${API_BASE}/slots/schedule${qs}`);
+};

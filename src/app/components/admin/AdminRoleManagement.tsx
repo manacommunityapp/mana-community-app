@@ -619,6 +619,10 @@ export function AdminRoleManagement() {
 
   const handleSaveUserRoles = async () => {
     if (!selectedUser) return;
+    if (!isSuperAdmin && (selectedUser.role === "SUPER_ADMIN" || selectedUser.roles?.includes("SUPER_ADMIN"))) {
+      toast.error("Only Super Admins can modify a Super Admin's roles.");
+      return;
+    }
     if (selectedUserRoles.length === 0) {
       toast.error("At least one role must be selected for the user");
       return;
@@ -690,6 +694,15 @@ export function AdminRoleManagement() {
   };
 
   const handleToggleUserStatus = async (userId: number) => {
+    if (user && String(userId) === String(user.userId)) {
+      toast.error("You cannot deactivate your own account.");
+      return;
+    }
+    const target = users.find((u) => u.id === userId);
+    if (!isSuperAdmin && target && (target.role === "SUPER_ADMIN" || target.roles?.includes("SUPER_ADMIN"))) {
+      toast.error("Only Super Admins can change the status of a Super Admin account.");
+      return;
+    }
     try {
       await userService.toggleUserStatus(userId);
       setUsers((prev) =>
@@ -708,6 +721,14 @@ export function AdminRoleManagement() {
   };
 
   const handleDeleteUser = async (u: UserItem) => {
+    if (user && String(u.id) === String(user.userId)) {
+      toast.error("You cannot deactivate your own account.");
+      return;
+    }
+    if (!isSuperAdmin && (u.role === "SUPER_ADMIN" || u.roles?.includes("SUPER_ADMIN"))) {
+      toast.error("Only Super Admins can deactivate a Super Admin account.");
+      return;
+    }
     const confirmed = await confirmAction({
       title: "Delete / Deactivate User?",
       text: `Are you sure you want to deactivate ${u.name || "this user"} (ID: #${u.id})? Their status will be set to Inactive in the database.`,
@@ -852,6 +873,11 @@ export function AdminRoleManagement() {
       const checkedPerms = Object.keys(rolePermsObj).filter((k) => !!rolePermsObj[k]);
 
       if (editingUserId) {
+        const targetUser = users.find((u) => u.id === editingUserId);
+        if (!isSuperAdmin && targetUser && (targetUser.role === "SUPER_ADMIN" || targetUser.roles?.includes("SUPER_ADMIN"))) {
+          toast.error("Only Super Admins can modify permissions of a Super Admin account.");
+          return;
+        }
         // Save user's multi-role assignment and custom permissions
         const rawRolesToSave = selectedUserRoles.length > 0 ? selectedUserRoles : [editingRoleName.toUpperCase()];
         const rolesToSave = rawRolesToSave.includes("USER") ? rawRolesToSave : [...rawRolesToSave, "USER"];
@@ -2242,7 +2268,7 @@ export function AdminRoleManagement() {
                           <label
                             key={perm}
                             className={`flex items-start gap-2.5 p-2 rounded-lg border text-xs cursor-pointer select-none transition-all ${
-                              !!rolePerms[perm]
+                              rolePerms[perm]
                                 ? "bg-indigo-50/40 border-indigo-100 text-indigo-950 font-medium"
                                 : "bg-white border-slate-100 text-slate-600 hover:bg-slate-50"
                             }`}

@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { FileSpreadsheet, Download, RefreshCw, Plus, Loader2, AlertCircle } from "lucide-react";
 import { toast } from "react-toastify";
 import { complianceService, type GeneratedReport, REPORT_TYPES } from "../../../services/complianceService";
-import { getStoredUser } from "../../../services/common/apiClient";
+import { useTenantContext } from "../../../contexts/TenantContext";
 
 const PERIODS: string[] = (() => {
   const result: string[] = [];
@@ -33,8 +33,8 @@ function StatusChip({ status }: { status: GeneratedReport["status"] }) {
 }
 
 export function ComplianceReportsPage() {
-  const user = getStoredUser();
-  const communityId: number = (user as { communityId?: number })?.communityId ?? 0;
+  const { communityId: tenantCommunityId } = useTenantContext();
+  const communityId: number = tenantCommunityId ?? 0;
 
   const [reports, setReports] = useState<GeneratedReport[]>([]);
   const [loading, setLoading] = useState(true);

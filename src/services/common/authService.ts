@@ -1,4 +1,4 @@
-import { apiClient } from "./apiClient";
+import { apiClient, ApiClientError } from "./apiClient";
 import { encryptPasswordPayload } from "../../utils/cryptoUtils";
 import type {
   AuthResponse,
@@ -68,19 +68,42 @@ export const authService = {
     }
 
     if (data.password) {
+      let encrypted: string | null = null;
       try {
         const pubKey = await this.getPublicKey();
-        const encrypted = await encryptPasswordPayload(data.password, pubKey);
-        // Dispatch with encryptedPassword ONLY so plaintext password is never visible in network payload
-        return await apiClient.post<AuthResponse>("/auth/login", {
-          identifier: data.identifier,
-          encryptedPassword: encrypted,
-        });
+        encrypted = await encryptPasswordPayload(data.password, pubKey);
       } catch (err: any) {
         this.clearCachedPublicKey();
         console.warn("Client-side encryption fell back to standard transport:", err?.message);
-        return apiClient.post<AuthResponse>("/auth/login", data);
       }
+
+      if (encrypted) {
+        // Dispatch with encryptedPassword ONLY; never catch HTTP errors from /auth/login
+        // here or a failed/rate-limited login will double-submit plaintext credentials.
+        try {
+          return await apiClient.post<AuthResponse>("/auth/login", {
+            identifier: data.identifier,
+            encryptedPassword: encrypted,
+          });
+        } catch (err: unknown) {
+          // Backend restarted → new RSA key pair; clear cache and auto-retry once with fresh key
+          if (err instanceof ApiClientError && err.error === "DECRYPTION_FAILED") {
+            this.clearCachedPublicKey();
+            try {
+              const freshKey = await this.getPublicKey();
+              const freshEncrypted = await encryptPasswordPayload(data.password, freshKey);
+              return await apiClient.post<AuthResponse>("/auth/login", {
+                identifier: data.identifier,
+                encryptedPassword: freshEncrypted,
+              });
+            } catch {
+              throw new Error("Encryption key expired. Please try logging in again.");
+            }
+          }
+          throw err;
+        }
+      }
+      return apiClient.post<AuthResponse>("/auth/login", data);
     }
 
     return apiClient.post<AuthResponse>("/auth/login", data);
@@ -184,14 +207,14 @@ export const authService = {
     return apiClient.post<string>("/auth/verify-kyc", data);
   },
 
-  /** POST /api/auth/refresh — exchange a refresh token for a fresh token pair. */
-  async refresh(refreshToken: string): Promise<AuthResponse> {
-    return apiClient.post<AuthResponse>("/auth/refresh", { refreshToken });
+  /** POST /api/auth/refresh — exchange HttpOnly refresh cookie (or optional explicit token) for a fresh token pair. */
+  async refresh(refreshToken?: string): Promise<AuthResponse> {
+    return apiClient.post<AuthResponse>("/auth/refresh", refreshToken ? { refreshToken } : {});
   },
 
   /**
-   * POST /api/auth/logout — best-effort server-side audit log. Tokens are
-   * stateless, so the actual session end is the client clearing its tokens.
+   * POST /api/auth/logout — blacklists server tokens, clears HttpOnly auth cookies,
+   * and clears local user state.
    */
   async logout(): Promise<void> {
     try {

@@ -207,7 +207,7 @@ function resolveMediaUrl(url?: string | null): string {
   if (!url || !url.trim()) {
     return "https://images.unsplash.com/photo-1604328698692-f76ea9498e76?w=800&q=80";
   }
-  let clean = url.trim();
+  const clean = url.trim();
 
   // Handle s3:// URI scheme
   if (clean.startsWith("s3://")) {
@@ -813,7 +813,7 @@ export function EventsGallery() {
       setSuccessMsg(`Media stored in AWS S3 and saved to PostgreSQL successfully! (${createdItems.length} items)`);
     } catch (err: any) {
       console.error("Failed to upload media:", err);
-      let rawMsg = err?.message || "Failed to store media in AWS S3 cloud storage.";
+      const rawMsg = err?.message || "Failed to store media in AWS S3 cloud storage.";
       const lower = rawMsg.toLowerCase();
       let shortMsg = "Failed to upload file to AWS S3 storage.";
 

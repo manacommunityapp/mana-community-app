@@ -1,6 +1,6 @@
-import axios from 'axios';
+import { apiClient } from '../common/apiClient';
 
-const API_BASE = '/api/staff-payroll';
+const API_BASE = '/staff-payroll';
 
 export interface DomesticStaffProfile {
   id: number;
@@ -151,22 +151,25 @@ export interface AdvanceDashboard {
 }
 
 export const staffPayrollService = {
-  getDashboard: () => axios.get<StaffPayrollDashboard>(`${API_BASE}/dashboard`).then(r => r.data),
-  getAdvanceDashboard: () => axios.get<AdvanceDashboard>(`${API_BASE}/advances/dashboard`).then(r => r.data),
+  getDashboard: () => apiClient.get<StaffPayrollDashboard>(`${API_BASE}/dashboard`),
+  getAdvanceDashboard: () => apiClient.get<AdvanceDashboard>(`${API_BASE}/advances/dashboard`),
   calculatePayroll: (staffId: number, month: string) =>
-    axios.post<PayrollLedger[]>(`${API_BASE}/payroll/calculate?staffId=${staffId}&month=${month}`).then(r => r.data),
-  disburseAdvance: (params: { staffId: number; staffName: string; contractId: number; amount: number; installments: number; method: string; upiTxnId?: string; purpose?: string }) =>
-    axios.post<SalaryAdvance>(`${API_BASE}/advances/disburse`, null, { params }).then(r => r.data),
+    apiClient.post<PayrollLedger[]>(`${API_BASE}/payroll/calculate?staffId=${staffId}&month=${encodeURIComponent(month)}`),
+  disburseAdvance: (params: { staffId: number; staffName: string; contractId: number; amount: number; installments: number; method: string; upiTxnId?: string; purpose?: string }) => {
+    const q = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => { if (v !== undefined) q.set(k, String(v)); });
+    return apiClient.post<SalaryAdvance>(`${API_BASE}/advances/disburse?${q.toString()}`);
+  },
   deductInstallment: (advanceId: number, installmentNumber: number) =>
-    axios.post<AdvanceInstallment>(`${API_BASE}/advances/${advanceId}/deduct/${installmentNumber}`).then(r => r.data),
+    apiClient.post<AdvanceInstallment>(`${API_BASE}/advances/${advanceId}/deduct/${installmentNumber}`),
   terminateAdvance: (advanceId: number) =>
-    axios.post<SalaryAdvance>(`${API_BASE}/advances/${advanceId}/terminate`).then(r => r.data),
+    apiClient.post<SalaryAdvance>(`${API_BASE}/advances/${advanceId}/terminate`),
   getAmortizationSchedule: (advanceId: number) =>
-    axios.get<AdvanceInstallment[]>(`${API_BASE}/advances/${advanceId}/schedule`).then(r => r.data),
-  getAllStaff: () => axios.get<DomesticStaffProfile[]>(`${API_BASE}/staff`).then(r => r.data),
+    apiClient.get<AdvanceInstallment[]>(`${API_BASE}/advances/${advanceId}/schedule`),
+  getAllStaff: () => apiClient.get<DomesticStaffProfile[]>(`${API_BASE}/staff`),
   getAttendance: (staffId: number, from: string, to: string) =>
-    axios.get<AttendancePunch[]>(`${API_BASE}/attendance/${staffId}?from=${from}&to=${to}`).then(r => r.data),
+    apiClient.get<AttendancePunch[]>(`${API_BASE}/attendance/${staffId}?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
   getPayroll: (staffId: number, month: string) =>
-    axios.get<PayrollLedger[]>(`${API_BASE}/payroll/${staffId}?month=${month}`).then(r => r.data),
-  seedDemo: () => axios.post(`${API_BASE}/seed-demo`).then(r => r.data),
+    apiClient.get<PayrollLedger[]>(`${API_BASE}/payroll/${staffId}?month=${encodeURIComponent(month)}`),
+  seedDemo: () => apiClient.post(`${API_BASE}/seed-demo`),
 };

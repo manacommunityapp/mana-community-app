@@ -53,6 +53,7 @@ import {
   type EmergencySeverity,
 } from "../../../services/emergency/emergencyService";
 import { sosService, type LockdownDirective } from "../../../services/emergency/sosService";
+import { apiClient, getStoredUser } from "../../../services/common/apiClient";
 import { useAuth } from "../../../contexts/AuthContext";
 
 // ── Visual Categories with Groww-style vibrant accents & emergency color-coding ──
@@ -365,7 +366,6 @@ export function EmergencyCenter() {
     if (!broadcastForm.message.trim()) return;
     setBroadcastSending(true);
     try {
-      const { apiClient, getStoredUser } = await import("../../../services/common/apiClient");
       const stored = getStoredUser();
       await apiClient.post("/emergency/broadcast", {
         communityId: stored?.communityId,

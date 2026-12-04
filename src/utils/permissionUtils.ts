@@ -116,43 +116,13 @@ export const ENDPOINT_ACCESS_RULES: EndpointAccessRule[] = [
  * token (or it is unreadable), in which case the caller-supplied user object is
  * used as-is — requests without a token are rejected by the server anyway.
  */
-function getTokenRoles(): string[] | null {
-  // Non-browser contexts (unit tests, SSR) have no storage at all.
-  if (typeof localStorage === "undefined") return null;
-  const token = safeStorage.getItem(STORAGE_KEYS.TOKEN);
-  if (!token) return null;
-  try {
-    const base64 = token.split(".")[1];
-    if (!base64) return null;
-    const claims = JSON.parse(atob(base64.replace(/-/g, "+").replace(/_/g, "/"))) as Record<string, unknown>;
-    const roles = new Set<string>();
-    for (const key of ["roles", "role", "authorities", "scope", "scp"]) {
-      const value = claims[key];
-      const list = Array.isArray(value)
-        ? value.map((r) => String(r))
-        : typeof value === "string"
-          ? value.split(/[,\s]+/)
-          : [];
-      for (const raw of list) {
-        const normalized = raw.trim().toUpperCase().replace(/^ROLE_/, "");
-        if (normalized) roles.add(normalized);
-      }
-    }
-    return Array.from(roles);
-  } catch {
-    return null;
-  }
-}
-
 /**
- * Returns the identity used for authorization decisions: the caller-supplied
- * record with its roles replaced by the access token's claims whenever a token
- * is present, so a hand-edited `mana_user` blob cannot grant SUPER_ADMIN.
+ * Web authentication uses HttpOnly cookies so tokens are not readable from JS.
+ * Authorization roles and permissions on the client are populated exclusively from
+ * the authenticated `/api/users/me` response held in AuthContext.
  */
 function resolveAuthorizationIdentity(user: StoredUser): StoredUser {
-  const tokenRoles = getTokenRoles();
-  if (!tokenRoles) return user;
-  return { ...user, role: tokenRoles.join(","), roles: tokenRoles };
+  return user;
 }
 
 export function isUserSuperAdmin(user?: StoredUser | null): boolean {

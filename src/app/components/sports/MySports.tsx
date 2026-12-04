@@ -57,7 +57,7 @@ import { venueService } from "../../../services/bookings/venueService";
 import { familyService, type FamilyMember } from "../../../services/common/familyService";
 import { SportsPartnerSelector, type SelectedPartnerInfo } from "./SportsPartnerSelector";
 import type { SportMeta, AuctionTeam, CommunityResponse, Venue } from "../../../types/api";
-import { academyApi } from "../../../services/academy/academyApi";
+import { sportsTrainerApi } from "../../../services/sports/sportsTrainerService";
 import type { TrainerSlot, TrainerSlotBooking, AcademyInstructor } from "../../../types/academy";
 import { SportsFinanceHub } from "./SportsFinanceHub";
 import { SportsMatchmaking } from "./SportsMatchmaking";
@@ -176,26 +176,6 @@ export function MySports() {
   const { user, isAdmin, isSuperAdmin, isSportsAdmin } = useAuth();
   const canAccess = isAdmin || isSuperAdmin || isSportsAdmin;
   const location = useLocation();
-
-  if (!canAccess) {
-    return (
-      <div className="min-h-[60vh] flex flex-col items-center justify-center text-center p-8 bg-white border border-slate-200 rounded-2xl shadow-sm max-w-lg mx-auto mt-12 animate-in fade-in duration-300">
-        <div className="p-4 bg-red-50 text-red-600 rounded-full border border-red-100 mb-5 animate-bounce">
-          <ShieldAlert className="w-10 h-10 text-red-600" />
-        </div>
-        <h2 className="text-xl font-extrabold text-slate-900 mb-2">Access Denied</h2>
-        <p className="text-slate-500 text-xs mt-1 max-w-sm mb-6 leading-relaxed font-semibold">
-          My Sports is restricted to administrators and sports administrators only.
-        </p>
-        <button
-          onClick={() => window.history.back()}
-          className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg transition-colors shadow-sm active:scale-95 cursor-pointer"
-        >
-          Go Back
-        </button>
-      </div>
-    );
-  }
 
   const [activeTab, setActiveTab] = useState<TabId>(() => {
     if (location.pathname.endsWith("/register") || location.pathname.endsWith("/settings") || location.pathname.endsWith("/passport")) {
@@ -330,11 +310,10 @@ export function MySports() {
     }
     if (activeTab === "my-training" && !hydratedRef.current.has("my-training")) {
       hydratedRef.current.add("my-training");
-      const uid = String(user.userId);
       Promise.all([
-        academyApi.getMySlotBookings(uid),
-        academyApi.getSportsTrainers(),
-        academyApi.getTrainerSlots(),
+        sportsTrainerApi.getMyBookings(),
+        sportsTrainerApi.listApproved(),
+        sportsTrainerApi.getSlots(),
       ]).then(([bookings, trainers, slots]) => {
         setMySlotBookings(bookings);
         const tMap: Record<string, AcademyInstructor> = {};
@@ -557,6 +536,26 @@ export function MySports() {
       return nameMatch && sportMatch && statusMatch && participantMatch;
     });
   }, [registrations, dismissedRegIds, tournamentSearch, tournamentSportFilter, tournamentStatusFilter, tournamentParticipantFilter]);
+
+  if (!canAccess) {
+    return (
+      <div className="min-h-[60vh] flex flex-col items-center justify-center text-center p-8 bg-white border border-slate-200 rounded-2xl shadow-sm max-w-lg mx-auto mt-12 animate-in fade-in duration-300">
+        <div className="p-4 bg-red-50 text-red-600 rounded-full border border-red-100 mb-5 animate-bounce">
+          <ShieldAlert className="w-10 h-10 text-red-600" />
+        </div>
+        <h2 className="text-xl font-extrabold text-slate-900 mb-2">Access Denied</h2>
+        <p className="text-slate-500 text-xs mt-1 max-w-sm mb-6 leading-relaxed font-semibold">
+          My Sports is restricted to administrators and sports administrators only.
+        </p>
+        <button
+          onClick={() => window.history.back()}
+          className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg transition-colors shadow-sm active:scale-95 cursor-pointer"
+        >
+          Go Back
+        </button>
+      </div>
+    );
+  }
 
   // Next Upcoming Match
   const nextMatch = (myMatches?.length ?? 0) > 0 ? myMatches[0] : null;

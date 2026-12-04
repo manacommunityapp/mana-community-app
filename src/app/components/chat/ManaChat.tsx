@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from "react";
-import { getToken } from "../../../services/common/apiClient";
+import { authenticatedFetch, buildCookieAuthHeaders } from "../../../services/common/apiClient";
 
 // ─── TYPES ──────────────────────────────────────────────────────────
 interface ChatMessage {
@@ -55,10 +55,8 @@ export default function ManaChat({ onClose, auctionConfigId = 1 }: ManaChatProps
     return () => clearTimeout(t);
   }, []);
 
-  const authHeaders = (): HeadersInit => ({
-    "Content-Type": "application/json",
-    Authorization: `Bearer ${getToken() ?? ""}`,
-  });
+  const authHeaders = (): HeadersInit =>
+    buildCookieAuthHeaders("POST", { "Content-Type": "application/json" });
 
   // ─── SEND MESSAGE (STREAMING with non-streaming fallback) ───────────
   const sendMessage = useCallback(async (text: string) => {
@@ -86,11 +84,11 @@ export default function ManaChat({ onClose, auctionConfigId = 1 }: ManaChatProps
     const body = JSON.stringify({ message: text.trim(), conversationId, auctionConfigId });
 
     try {
-      const response = await fetch(`${API_BASE}/stream`, { method: "POST", headers: authHeaders(), body });
+      const response = await authenticatedFetch(`${API_BASE}/stream`, { method: "POST", headers: authHeaders(), body });
 
       if (!response.ok || !response.body) {
         // Fallback to non-streaming
-        const fallback = await fetch(API_BASE, { method: "POST", headers: authHeaders(), body });
+        const fallback = await authenticatedFetch(API_BASE, { method: "POST", headers: authHeaders(), body });
         const data: ChatApiResponse = await fallback.json();
         if (data.conversationId) setConversationId(data.conversationId);
         setMessages((prev) =>

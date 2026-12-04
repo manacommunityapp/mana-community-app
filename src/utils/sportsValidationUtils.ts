@@ -237,7 +237,7 @@ export function evaluateRegistrationStatus(params: RegistrationCapacityParams): 
 export function formatFlatLabel(flat?: string | null, block?: string | null): string {
   if (!flat && !block) return "";
   let f = (flat || "").trim();
-  let b = (block || "").trim();
+  const b = (block || "").trim();
 
   if (!f && !b) return "";
 

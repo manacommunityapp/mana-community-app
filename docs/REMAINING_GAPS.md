@@ -1,6 +1,23 @@
 # Remaining MyGate Parity Gaps
 
-This document tracks features that exist in MyGate but are not yet implemented in Mana Community Hub web app. All software-implementable gaps have been addressed. The items below require hardware infrastructure, third-party integrations, or are major new product verticals.
+> **Reconciliation Notice (Audited 2026-12-03 against `main`)**:
+> Earlier revisions (`9ce8a1ae`, `2c9ced9d`, `d09d0309`, Oct–Nov 2026) stated *"All software-implementable gaps have been addressed"* while simultaneously listing software P1/P2/P3 gaps in Section 3 and features built in later commits. Current source status on `main`:
+> - **Built since initial snapshot**:
+>   - **Camera / CCTV**: `CameraController` (`/api/cctv/cameras`) implemented (live RTSP/HLS camera infra remains deployment-dependent).
+>   - **ANPR**: `AnprController` (`/api/safety/anpr`) & `AnprGateController` (`/api/parking/anpr`) implemented (camera ML edge feeds remain hardware-dependent).
+>   - **Boom Barrier & Intercom**: Edge/barrier (`/api/iot-edge/barrier/*`, `/api/v1/edge/barrier/command`) and intercom (`/api/security/intercom/calls`) controllers implemented (differing from the old `/api/gate/...` paths suggested below; physical SDK/VoIP vendor wiring remains pending).
+>   - **Tally ERP Sync & Multi-Fund Accounting**: `TreasuryFundController` (`/api/finance/funds/accounts`) and `/api/accounting/tally-sync/*` implemented (direct `GET /api/finance/export/tally` XML shortcut noted below is not used).
+>   - **Mutual Funds & Sports Live Streaming**: `MutualFundController` (`/api/v1/mf/*`) and `SportsStreamController` (`/api/sports/matches/{matchId}/stream/start`, plus Web UI in commit `d09d0309`) implemented (CDN/RTMP live vendor provisioning remains pending).
+>   - **SMS Delivery Infrastructure**: `TwilioSmsProvider`, `SmsAdminController` (`/api/v1/admin/sms/*`), and `InternalSmsController` exist (though India DLT templates & `MSG91`/`Exotel`/`Kaleyra` vendor adapters remain pending).
+> - **Still absent in backend controllers (`0` routes)**:
+>   - **Sahaj Prepaid Meter Recharge** (`/api/sahaj/*`)
+>   - **DigiLocker / Aadhaar eKYC OAuth** (`/api/kyc/digilocker/*`)
+>   - **RERA Compliance Dashboard** (`/api/admin/rera`)
+>   - **ZKTeco / ESSL Guard Biometric Punch** (`/api/guard/biometric/*`; generic turnstiles exist at `/api/v1/access/turnstiles`)
+>   - **Karma Rewards (`/api/karma/*`) & Fantasy Sports**
+> - **Reconciled backlog inventory**: See [REMAINING_API_UI_BACKLOG.md](file:///d:/Application/applications/mana%20community/mana-community-app/REMAINING_API_UI_BACKLOG.md).
+
+This document tracks features that exist in MyGate/Playo/CricHeroes alongside remaining hardware infrastructure, third-party integrations, and unbuilt product verticals.
 
 ---
 

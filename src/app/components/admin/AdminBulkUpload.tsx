@@ -246,15 +246,6 @@ export function AdminBulkUpload() {
   const [expandedRow, setExpandedRow] = useState<number | null>(null);
   const [previewMode, setPreviewMode] = useState<"table" | "card">("table");
 
-  if (!isAdmin) {
-    return (
-      <div className="flex flex-col items-center justify-center py-24 text-center">
-        <p className="text-slate-500 font-medium">Access Denied. Administrative privileges required.</p>
-        <button onClick={() => navigate("/")} className="mt-4 px-4 py-2 bg-indigo-600 text-white rounded-lg">Go to Feed</button>
-      </div>
-    );
-  }
-
   const stats = parsedData ? {
     total: parsedData.length,
     valid: parsedData.filter(r => r.status === "valid").length,
@@ -316,6 +307,15 @@ export function AdminBulkUpload() {
       }
     });
   }, []);
+
+  if (!isAdmin) {
+    return (
+      <div className="flex flex-col items-center justify-center py-24 text-center">
+        <p className="text-slate-500 font-medium">Access Denied. Administrative privileges required.</p>
+        <button onClick={() => navigate("/")} className="mt-4 px-4 py-2 bg-indigo-600 text-white rounded-lg">Go to Feed</button>
+      </div>
+    );
+  }
 
   const handleFileInput = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

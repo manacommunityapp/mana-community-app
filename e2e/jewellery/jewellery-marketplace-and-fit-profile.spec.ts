@@ -1,11 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { injectAuth, mockAuthRoutes } from "../fixtures/auth";
-import {
-  mockAllJewelleryRoutes,
-  MOCK_JEWELLERY_PRODUCTS,
-  MOCK_JEWELLERY_VENDORS,
-  MOCK_RECOMMENDATIONS,
-} from "../fixtures/jewellery-fixtures";
+import { mockAllJewelleryRoutes } from "../fixtures/jewellery-fixtures";
 
 test.describe("Jewellery Marketplace, Vendor Storefront & Fit Profile — End-to-End User Journey", () => {
   test.beforeEach(async ({ page }) => {

@@ -1,4 +1,4 @@
-name: Frontend Deployment (Production)
+name: Frontend Deployment to Production server.
 
 on:
   push:
@@ -41,9 +41,9 @@ jobs:
       - name: Upload Build Files
         uses: appleboy/scp-action@v0.1.7
         with:
-          host: ${{ secrets.DEV_LIGHTSAIL_HOST }}
+          host: ${{ secrets.PROD_LIGHTSAIL_HOST }}
           username: ubuntu
-          key: ${{ secrets.DEV_LIGHTSAIL_SSH_KEY }}
+          key: ${{ secrets.PROD_LIGHTSAIL_SSH_KEY }}
           source: "dist/*"
           target: "/tmp/frontend"
           overwrite: true
@@ -51,9 +51,9 @@ jobs:
       - name: Deploy to Nginx
         uses: appleboy/ssh-action@v1.2.0
         with:
-          host: ${{ secrets.DEV_LIGHTSAIL_HOST }}
+          host: ${{ secrets.PROD_LIGHTSAIL_HOST }}
           username: ubuntu
-          key: ${{ secrets.DEV_LIGHTSAIL_SSH_KEY }}
+          key: ${{ secrets.PROD_LIGHTSAIL_SSH_KEY }}
           script: |
             sudo mkdir -p /var/www/mana-community/assets
             sudo cp -r /tmp/frontend/dist/* /var/www/mana-community/

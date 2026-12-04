@@ -192,15 +192,6 @@ export function AdminCreateUser() {
   const { user, isAdmin, isSuperAdmin } = useAuth();
   const navigate = useNavigate();
 
-  if (!isAdmin) {
-    return (
-      <div className="flex flex-col items-center justify-center py-24 text-center">
-        <p className="text-slate-500 font-medium">Access Denied. Administrative privileges required.</p>
-        <button onClick={() => navigate("/")} className="mt-4 px-4 py-2 bg-indigo-600 text-white rounded-lg">Go to Feed</button>
-      </div>
-    );
-  }
-
   const [form, setForm] = useState<FormState>(() => ({
     ...initialForm,
     communityCode: !isSuperAdmin && user?.communityId ? String(user.communityId) : "",
@@ -248,6 +239,15 @@ export function AdminCreateUser() {
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
+
+  if (!isAdmin) {
+    return (
+      <div className="flex flex-col items-center justify-center py-24 text-center">
+        <p className="text-slate-500 font-medium">Access Denied. Administrative privileges required.</p>
+        <button onClick={() => navigate("/")} className="mt-4 px-4 py-2 bg-indigo-600 text-white rounded-lg">Go to Feed</button>
+      </div>
+    );
+  }
 
   const effectiveCommunityCode = isSuperAdmin
     ? form.communityCode

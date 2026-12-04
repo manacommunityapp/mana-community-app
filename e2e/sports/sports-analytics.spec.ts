@@ -80,8 +80,6 @@ test.describe("Sports Analytics", () => {
       await route.fulfill({ status: 200, json: { yourRegistrations: 0, liveEvents: 0, openRegistrations: 0, upcomingTournaments: 0 } });
     });
     await page.goto("/sports/analytics");
-    // Skeleton or spinner should be visible during load
-    const loading = page.locator('.animate-pulse, .animate-spin, [data-testid="skeleton"]');
     // Just confirm no crash while loading
     await expect(page.locator("body")).not.toContainText("Unhandled");
   });

@@ -21,6 +21,7 @@ import { ManaPayQrCode } from "../payments/unified/ManaPayQrCode";
 import { visitorService, type VisitorPassResponse, type VisitorPassRequest, type VisitorAuditLog, type VisitorAnalytics } from "../../../services/visitors/visitorService";
 import { visitorBlacklistService, visitorVehiclePassService, tempAccessTokenService, guestPassService, type VisitorBlacklistEntry, type VisitorVehiclePass, type TemporaryAccessToken, type GuestPass, type CreateGuestPassRequest, type GuestPassScanLog } from "../../../services/security/securityService";
 import { userService } from "../../../services/common/userService";
+import { apiClient } from "../../../services/common/apiClient";
 import type { UserResponse } from "../../../types/api";
 import { formatIndianTime, formatIndianDate } from "../../../utils/indianDateTimeUtils";
 
@@ -100,6 +101,7 @@ export function VisitorManagement() {
   
   // Loading states
   const [loading, setLoading] = useState(true);
+  const [portalError, setPortalError] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState<number | null>(null);
 
   // Search queries
@@ -143,6 +145,7 @@ export function VisitorManagement() {
   // Fetch lists depending on active portal view
   const fetchPortalData = useCallback(async () => {
     setLoading(true);
+    setPortalError(null);
     try {
       if (portal === "resident") {
         const my = await visitorService.getMyPasses();
@@ -162,6 +165,7 @@ export function VisitorManagement() {
       }
     } catch (e) {
       console.error("Failed to load visitor passes", e);
+      setPortalError("Unable to load visitor portal data. Please check your connection and retry.");
     } finally {
       setLoading(false);
     }
@@ -300,6 +304,23 @@ export function VisitorManagement() {
         </div>
       </div>
 
+      {/* Visible Error & Retry Banner */}
+      {portalError && (
+        <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-5 py-3.5 text-red-800 shadow-xs">
+          <div className="flex items-center gap-2.5 text-xs font-semibold">
+            <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
+            <span>{portalError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void fetchPortalData()}
+            className="self-start sm:self-auto px-3.5 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer transition-colors"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       {/* Portal view renders */}
       <div className="space-y-6">
         {portal === "resident" && (
@@ -320,6 +341,7 @@ export function VisitorManagement() {
             residents={residents}
             loading={loading}
             onRefresh={fetchPortalData}
+            currentUser={currentUser}
           />
         )}
 
@@ -580,9 +602,25 @@ interface GuardPortalProps {
   residents: UserResponse[];
   loading: boolean;
   onRefresh: () => void;
+  currentUser?: UserResponse | null;
 }
 
-function GuardPortalView({ todaysPasses, residents, loading, onRefresh }: GuardPortalProps) {
+function getOrCreateGuardDeviceId(): string {
+  const storageKey = "mana_guard_device_id";
+  try {
+    const existing = localStorage.getItem(storageKey);
+    if (existing && existing.trim().length > 0) {
+      return existing;
+    }
+    const generated = `guard-kiosk-${Math.random().toString(36).slice(2, 10)}`;
+    localStorage.setItem(storageKey, generated);
+    return generated;
+  } catch {
+    return "guard-kiosk-web";
+  }
+}
+
+function GuardPortalView({ todaysPasses, residents, loading, onRefresh, currentUser }: GuardPortalProps) {
   const [searchVal, setSearchVal] = useState("");
   const [verifiedPass, setVerifiedPass] = useState<VisitorPassResponse | null>(null);
   const [verifyError, setVerifyError] = useState("");
@@ -590,7 +628,7 @@ function GuardPortalView({ todaysPasses, residents, loading, onRefresh }: GuardP
 
   // Check-in input states
   const [gate, setGate] = useState("Gate 1");
-  const [guardName, setGuardName] = useState("Guard Ravi");
+  const [guardName, setGuardName] = useState(currentUser?.fullName || "Security Guard");
   const [photoBlob, setPhotoBlob] = useState<string | null>(null);
 
   // Express Entry Fast Verification state
@@ -607,9 +645,19 @@ function GuardPortalView({ todaysPasses, residents, loading, onRefresh }: GuardP
     bottomSpacerHeight: logBottomSpacer,
   } = useVirtualRows(todaysPasses, { rowHeight: 68, viewportHeight: 500, overscan: 6 });
 
+  useEffect(() => {
+    if (currentUser?.fullName) {
+      setGuardName((prev) => (prev === "Security Guard" ? currentUser.fullName! : prev));
+    }
+  }, [currentUser?.fullName]);
+
   // Real-time Guard Tablet Sync Orchestration (Wi-Fi <-> Cellular reconciliation)
   useEffect(() => {
-    const stopSync = guardSyncOrchestrator.start(1, 1, "guard-tablet-gate-1");
+    if (!currentUser?.id || !currentUser?.communityId) {
+      return;
+    }
+    const deviceId = getOrCreateGuardDeviceId();
+    const stopSync = guardSyncOrchestrator.start(currentUser.id, currentUser.communityId, deviceId);
     const unsubDelta = guardSyncOrchestrator.onDeltaReconciled(() => {
       onRefresh();
     });
@@ -617,7 +665,7 @@ function GuardPortalView({ todaysPasses, residents, loading, onRefresh }: GuardP
       stopSync();
       unsubDelta();
     };
-  }, [onRefresh]);
+  }, [currentUser?.id, currentUser?.communityId, onRefresh]);
 
   const handleExpressClearance = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1341,9 +1389,7 @@ function AdminPortalView({ allPasses, analytics, auditLogs, loading }: AdminPort
   const sendOverstayAlert = async (id: number) => {
     setAlertingSend(id);
     try {
-      await import("../../../services/common/apiClient").then(m =>
-        m.apiClient.post(`/visitors/${id}/overstay-alert`, {})
-      );
+      await apiClient.post(`/visitors/${id}/overstay-alert`, {});
     } catch {
       // alert sent best-effort
     } finally {

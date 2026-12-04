@@ -1,10 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { injectAuth, mockAuthRoutes } from "../fixtures/auth";
-import {
-  mockAllJewelleryRoutes,
-  MOCK_JEWELLERY_VENDORS,
-  MOCK_APPOINTMENTS,
-} from "../fixtures/jewellery-fixtures";
+import { mockAllJewelleryRoutes } from "../fixtures/jewellery-fixtures";
 
 test.describe("Jewellery Appointments & Merchant Dashboard — End-to-End User Journey", () => {
   test.beforeEach(async ({ page }) => {
@@ -32,14 +28,6 @@ test.describe("Jewellery Appointments & Merchant Dashboard — End-to-End User J
   });
 
   test("2. Dynamic Slot Availability: queries vendor available slots and updates grid", async ({ page }) => {
-    let slotsQueried = false;
-
-    page.on("request", (req) => {
-      if (req.url().includes("/available-slots")) {
-        slotsQueried = true;
-      }
-    });
-
     await page.goto("/jewellery/appointments?vendorId=101");
 
     const slotsSection = page.getByText(/Available Time Slots/i);
@@ -114,14 +102,6 @@ test.describe("Jewellery Appointments & Merchant Dashboard — End-to-End User J
   });
 
   test("5. Cancellation Flow: prompts for reason and calls cancellation endpoint", async ({ page }) => {
-    let cancellationCalled = false;
-
-    page.on("request", (req) => {
-      if (req.url().includes("/cancel") && req.method() === "PATCH") {
-        cancellationCalled = true;
-      }
-    });
-
     await page.goto("/jewellery/appointments");
 
     const cancelBtn = page.getByRole("button", { name: /Cancel Appointment/i });
@@ -136,14 +116,6 @@ test.describe("Jewellery Appointments & Merchant Dashboard — End-to-End User J
   });
 
   test("6. Merchant Dashboard: views appointments and updates status", async ({ page }) => {
-    let statusUpdated = false;
-
-    page.on("request", (req) => {
-      if (req.url().includes("/vendor/appointments") && req.method() === "PATCH") {
-        statusUpdated = true;
-      }
-    });
-
     await page.goto("/jewellery/vendor/appointments");
 
     // Verify vendor appointment list renders

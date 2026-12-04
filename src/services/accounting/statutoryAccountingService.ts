@@ -49,9 +49,10 @@ export async function recalculateMidFy(payload: {
 }
 
 export async function listAuditEntries(societyId: number): Promise<AuditLedgerEntry[]> {
-  return apiClient.get<AuditLedgerEntry[]>('/accounting/audit-chain/entries', {
+  const res = await apiClient.get<AuditLedgerEntry[] | { content?: AuditLedgerEntry[] }>('/accounting/audit-chain/entries', {
     params: { societyId },
   });
+  return Array.isArray(res) ? res : (res?.content ?? []);
 }
 
 export async function verifyAuditChain(societyId: number): Promise<AuditChainVerification> {
@@ -67,9 +68,10 @@ export async function getTallySummary(societyId: number): Promise<TallySyncSumma
 }
 
 export async function getTallyOutbox(societyId: number): Promise<TallyOutboxItem[]> {
-  return apiClient.get<TallyOutboxItem[]>('/accounting/tally-sync/outbox', {
+  const res = await apiClient.get<TallyOutboxItem[] | { content?: TallyOutboxItem[] }>('/accounting/tally-sync/outbox', {
     params: { societyId },
   });
+  return Array.isArray(res) ? res : (res?.content ?? []);
 }
 
 export async function acknowledgeTallyPush(payload: {
@@ -82,9 +84,10 @@ export async function acknowledgeTallyPush(payload: {
 }
 
 export async function listTallyConflicts(societyId: number): Promise<TallySyncConflict[]> {
-  return apiClient.get<TallySyncConflict[]>('/accounting/tally-sync/conflicts', {
+  const res = await apiClient.get<TallySyncConflict[] | { content?: TallySyncConflict[] }>('/accounting/tally-sync/conflicts', {
     params: { societyId },
   });
+  return Array.isArray(res) ? res : (res?.content ?? []);
 }
 
 export async function resolveTallyConflict(

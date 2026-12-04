@@ -1,10 +1,11 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, lazy, Suspense } from "react";
 import { Link } from "react-router";
 import { X, Trophy } from "lucide-react";
-import AppFlowChatbot from "./AppFlowChatbot";
-import ManaChat from "./ManaChat";
 import { AI_AGENT_CHATBOT_ENABLED } from "../../../config/featureFlags";
 import { useIsModalActive } from "../../hooks/useIsModalActive";
+
+const AppFlowChatbot = lazy(() => import("./AppFlowChatbot"));
+const ManaChat = lazy(() => import("./ManaChat"));
 
 export function FloatingChatBot() {
   const [isOpen, setIsOpen] = useState(false);
@@ -58,27 +59,35 @@ export function FloatingChatBot() {
               </span>
             </div>
 
-            {AI_AGENT_CHATBOT_ENABLED ? (
-              /* New AI agent (behind feature flag). */
-              <div className="flex-1 min-h-0 flex flex-col">
-                <ManaChat onClose={() => setIsOpen(false)} />
-              </div>
-            ) : (
-              /* Default: earlier app-information chatbot. */
-              <div className="flex-1 min-h-0 relative flex flex-col">
-                <div className="absolute top-3 right-3 z-20">
-                  <button
-                    onClick={() => setIsOpen(false)}
-                    className="p-1.5 rounded-xl bg-slate-900/20 text-white/90 hover:text-white hover:bg-slate-900/30 transition-all cursor-pointer"
-                  >
-                    <X className="h-4.5 w-4.5" />
-                  </button>
+            <Suspense
+              fallback={
+                <div className="flex-1 flex items-center justify-center p-6 text-xs text-slate-400">
+                  Loading assistant...
                 </div>
-                <div className="flex-1 min-h-0">
-                  <AppFlowChatbot isFloating={true} />
+              }
+            >
+              {AI_AGENT_CHATBOT_ENABLED ? (
+                /* New AI agent (behind feature flag). */
+                <div className="flex-1 min-h-0 flex flex-col">
+                  <ManaChat onClose={() => setIsOpen(false)} />
                 </div>
-              </div>
-            )}
+              ) : (
+                /* Default: earlier app-information chatbot. */
+                <div className="flex-1 min-h-0 relative flex flex-col">
+                  <div className="absolute top-3 right-3 z-20">
+                    <button
+                      onClick={() => setIsOpen(false)}
+                      className="p-1.5 rounded-xl bg-slate-900/20 text-white/90 hover:text-white hover:bg-slate-900/30 transition-all cursor-pointer"
+                    >
+                      <X className="h-4.5 w-4.5" />
+                    </button>
+                  </div>
+                  <div className="flex-1 min-h-0">
+                    <AppFlowChatbot isFloating={true} />
+                  </div>
+                </div>
+              )}
+            </Suspense>
           </div>
         )}
 

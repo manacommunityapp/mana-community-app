@@ -1,4 +1,4 @@
-import { apiClient, getToken, getStoredUser } from "../common/apiClient";
+import { apiClient, authenticatedFetch, getStoredUser } from "../common/apiClient";
 
 export interface EventReportResponse {
   eventId: number;
@@ -62,13 +62,14 @@ export const eventReportService = {
   },
 
   async exportRegistrationReportCsv(eventId: number, category: string = "all"): Promise<Blob> {
-    const token = getToken();
     const communityId = getStoredUser()?.communityId;
     const headers: Record<string, string> = {};
-    if (token) headers["Authorization"] = `Bearer ${token}`;
     if (communityId) headers["X-Community-Id"] = String(communityId);
 
-    const response = await fetch(`/api/events/${eventId}/report/registrations/export?category=${encodeURIComponent(category)}`, { headers });
+    const response = await authenticatedFetch(
+      `/api/events/${eventId}/report/registrations/export?category=${encodeURIComponent(category)}`,
+      { headers },
+    );
     if (!response.ok) {
       if (response.status === 401) throw new Error("Session expired. Please refresh the page and try again.");
       throw new Error(`Failed to export CSV: ${response.statusText}`);
@@ -88,13 +89,14 @@ export const eventReportService = {
 
   /** GET /api/events/reports/jobs/{jobId} — download cached async CSV export when ready */
   async downloadAsyncReport(jobId: string): Promise<Blob> {
-    const token = getToken();
     const communityId = getStoredUser()?.communityId;
     const headers: Record<string, string> = {};
-    if (token) headers["Authorization"] = `Bearer ${token}`;
     if (communityId) headers["X-Community-Id"] = String(communityId);
 
-    const response = await fetch(`/api/events/reports/jobs/${encodeURIComponent(jobId)}`, { headers });
+    const response = await authenticatedFetch(
+      `/api/events/reports/jobs/${encodeURIComponent(jobId)}`,
+      { headers },
+    );
     if (!response.ok) {
       if (response.status === 401) throw new Error("Session expired. Please refresh the page and try again.");
       throw new Error(`Report not ready or failed: ${response.statusText}`);

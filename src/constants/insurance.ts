@@ -180,6 +180,7 @@ export function renewalBucket(p: Pick<PolicyView, 'expiryDate'>, now: Date = new
 
 export function isSafeHandoffUrl(url: string, allowedHost: string): boolean {
   try {
+    // eslint-disable-next-line no-control-regex
     if (!url || url.length > 2000 || /[\u0000-\u001f\\]/.test(url)) return false;
     const u = new URL(url);
     if (u.protocol !== 'https:') return false;

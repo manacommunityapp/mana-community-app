@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { X, Loader2, Undo2, ChevronDown, ChevronUp, Wifi, WifiOff, AlertTriangle, Scale, Zap, RefreshCw, Radio, CheckCircle2, Edit3, Share2, ArrowLeftRight, Smartphone, Trophy, Coffee, Sliders } from "lucide-react";
 import { tournamentService, type LiveMatchStateData, type BallEventRequestData } from "../../../services/sports/tournamentService";
 import { stompClient } from "../../../services/chat/stompClient";
@@ -99,19 +99,15 @@ export function LiveScoringPanel({ matchId, configId, teamAName, teamBName, roun
       localStorage.setItem(`mc-match-${matchId}-house-rules`, JSON.stringify(newRules));
     } catch {}
 
-    try {
-      await tournamentService.updateMatchConfigOverride(matchId, JSON.stringify({
-        oversPerInnings: newRules.oversLimit,
-        maxOversPerBowler: newRules.maxOversPerBowler || Math.ceil((newRules.oversLimit || 20) / 5),
-        ballsPerOver: newRules.ballsPerOver || 6,
-        noExtraRuns: newRules.enabled !== false && newRules.noExtraRuns,
-        noFreeHits: newRules.enabled !== false && newRules.noFreeHits,
-      }));
-      const updated = await tournamentService.getLiveMatchState(matchId);
-      setState(updated);
-    } catch (e: any) {
-      throw e;
-    }
+    await tournamentService.updateMatchConfigOverride(matchId, JSON.stringify({
+      oversPerInnings: newRules.oversLimit,
+      maxOversPerBowler: newRules.maxOversPerBowler || Math.ceil((newRules.oversLimit || 20) / 5),
+      ballsPerOver: newRules.ballsPerOver || 6,
+      noExtraRuns: newRules.enabled !== false && newRules.noExtraRuns,
+      noFreeHits: newRules.enabled !== false && newRules.noFreeHits,
+    }));
+    const updated = await tournamentService.getLiveMatchState(matchId);
+    setState(updated);
   };
 
   const fetchState = useCallback(async () => {

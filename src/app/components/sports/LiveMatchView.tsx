@@ -166,6 +166,46 @@ export function LiveMatchView({ matchId, maxOvers, roundName, tournamentName, ev
     }
   }, [state?.currentInnings]);
 
+  const effectiveMaxOvers = state?.oversLimit ?? maxOvers ?? 20;
+  const inn1BattingTeam = state?.innings1?.battingTeamName || state?.teamAName;
+  const isTeamABattingFirst = Boolean(
+    state &&
+      ((state.innings1?.battingTeamId && state.innings1.battingTeamId === state.teamAId) ||
+        inn1BattingTeam === state.teamAName)
+  );
+
+  const storyCardData: StoryCardData | null = useMemo(() => {
+    if (!state) return null;
+    const innA = isTeamABattingFirst ? state.innings1 : state.innings2;
+    const innB = isTeamABattingFirst ? state.innings2 : state.innings1;
+    const isCompleted = state.status === "COMPLETED";
+    const team1Name = state.teamAName || "Team A";
+    const team2Name = state.teamBName || "Team B";
+    const team1Score = innA ? `${innA.totalRuns}/${innA.totalWickets} (${innA.totalOvers} ov)` : "Yet to bat";
+    const team2Score = innB ? `${innB.totalRuns}/${innB.totalWickets} (${innB.totalOvers} ov)` : "Yet to bat";
+
+    return {
+      type: "MATCH",
+      communityName: tournamentName || state.tournamentName || "Mana Sports",
+      category: "CRICKET MATCH",
+      title: `${team1Name} vs ${team2Name}`,
+      subtitle: [eventName || state.eventName, roundName || state.roundName, `${effectiveMaxOvers} Overs`].filter(Boolean).join(" • "),
+      statusBadge: isCompleted ? (state.resultNote || "MATCH CONCLUDED") : (state.status === "IN_PROGRESS" ? "LIVE SCORE" : "UPCOMING"),
+      badgeColor: isCompleted ? "#059669" : "#DC2626",
+      stats: [
+        { label: team1Name, value: team1Score },
+        { label: team2Name, value: team2Score },
+      ],
+      highlights: [
+        state.resultNote ? `Result: ${state.resultNote}` : (state.target ? `Target: ${state.target} runs` : "First Innings in progress"),
+        state.tossWinner ? `Toss: ${state.tossWinner} chose to ${state.tossDecision || "bat"}` : "",
+        state.currentBatsman1 ? `Striker: ${state.currentBatsman1.name} ${state.currentBatsman1.runs}(${state.currentBatsman1.balls})` : "",
+      ].filter(Boolean),
+      footerNote: "Mana Sports • Live Scorecard & Match Highlights",
+      accentColor: "#10B981",
+    };
+  }, [state, tournamentName, eventName, roundName, effectiveMaxOvers, isTeamABattingFirst]);
+
   // Only show full loading overlay if we don't have any state yet
   if (loading && !state) {
     return (
@@ -203,12 +243,6 @@ export function LiveMatchView({ matchId, maxOvers, roundName, tournamentName, ev
     );
   }
 
-  const effectiveMaxOvers = state.oversLimit ?? maxOvers ?? 20;
-
-  // Accurately determine team innings mapping
-  const inn1BattingTeam = state.innings1?.battingTeamName || state.teamAName;
-  const isTeamABattingFirst = (state.innings1?.battingTeamId && state.innings1.battingTeamId === state.teamAId) || inn1BattingTeam === state.teamAName;
-
   const teamAInn = isTeamABattingFirst ? state.innings1 : state.innings2;
   const teamBInn = isTeamABattingFirst ? state.innings2 : state.innings1;
 
@@ -217,35 +251,6 @@ export function LiveMatchView({ matchId, maxOvers, roundName, tournamentName, ev
 
   const isTeamABattingNow = (state.currentInnings === 1 && isTeamABattingFirst) || (state.currentInnings === 2 && !isTeamABattingFirst);
 
-  const storyCardData: StoryCardData | null = useMemo(() => {
-    if (!state) return null;
-    const isCompleted = state.status === "COMPLETED";
-    const team1Name = state.teamAName || "Team A";
-    const team2Name = state.teamBName || "Team B";
-    const team1Score = teamAInn ? `${teamAInn.totalRuns}/${teamAInn.totalWickets} (${teamAInn.totalOvers} ov)` : "Yet to bat";
-    const team2Score = teamBInn ? `${teamBInn.totalRuns}/${teamBInn.totalWickets} (${teamBInn.totalOvers} ov)` : "Yet to bat";
-
-    return {
-      type: "MATCH",
-      communityName: tournamentName || state.tournamentName || "Mana Sports",
-      category: "CRICKET MATCH",
-      title: `${team1Name} vs ${team2Name}`,
-      subtitle: [eventName || state.eventName, roundName || state.roundName, `${effectiveMaxOvers} Overs`].filter(Boolean).join(" • "),
-      statusBadge: isCompleted ? (state.resultNote || "MATCH CONCLUDED") : (state.status === "IN_PROGRESS" ? "LIVE SCORE" : "UPCOMING"),
-      badgeColor: isCompleted ? "#059669" : "#DC2626",
-      stats: [
-        { label: team1Name, value: team1Score },
-        { label: team2Name, value: team2Score },
-      ],
-      highlights: [
-        state.resultNote ? `Result: ${state.resultNote}` : (state.target ? `Target: ${state.target} runs` : "First Innings in progress"),
-        state.tossWinner ? `Toss: ${state.tossWinner} chose to ${state.tossDecision || "bat"}` : "",
-        state.currentBatsman1 ? `Striker: ${state.currentBatsman1.name} ${state.currentBatsman1.runs}(${state.currentBatsman1.balls})` : "",
-      ].filter(Boolean),
-      footerNote: "Mana Sports • Live Scorecard & Match Highlights",
-      accentColor: "#10B981",
-    };
-  }, [state, tournamentName, eventName, roundName, effectiveMaxOvers, teamAInn, teamBInn]);
   const isTeamBBattingNow = !isTeamABattingNow;
 
   const currentInn = state.currentInnings === 1 ? state.innings1 : state.innings2;

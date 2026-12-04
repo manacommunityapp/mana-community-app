@@ -615,7 +615,7 @@ function buildKnockoutFromPlayers(input: PlayoffScheduleInput): PlayoffMatchDraf
   if (n < 2) return [];
 
   const seedingOrder = input.seedingOrder || 'TRADITIONAL';
-  let orderedPlayers = [...players];
+  const orderedPlayers = [...players];
 
   if (seedingOrder === 'RANDOM') {
     // Fisher-Yates shuffle for true random matchups

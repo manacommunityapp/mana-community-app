@@ -1,51 +1,53 @@
 import { useState, useEffect } from "react";
 import {
-  Users,
   Calendar,
-  Clock,
   PlusCircle,
-  QrCode,
-  CheckCircle2,
-  Star,
   Sparkles,
-  BookOpen,
-  FileText,
   UserCheck,
-  Building,
-  UploadCloud,
-  ChevronRight,
+  Award,
   Loader2,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import type { AcademyProgram, AcademyEnrollment, AcademyCategory } from "../../../types/academy";
+import type {
+  AcademyProgram,
+  AcademyRosterItem,
+  AcademyCategory,
+  AcademyInstructor,
+} from "../../../types/academy";
 import { academyApi } from "../../../services/academy/academyApi";
 import { CreateProgramModal } from "./CreateProgramModal";
 
 export function InstructorHubView() {
   const [myPrograms, setMyPrograms] = useState<AcademyProgram[]>([]);
   const [categories, setCategories] = useState<AcademyCategory[]>([]);
+  const [instructorProfile, setInstructorProfile] = useState<AcademyInstructor | null>(null);
+  const [totalLearners, setTotalLearners] = useState(0);
   const [loading, setLoading] = useState(true);
   const [createModalOpen, setCreateModalOpen] = useState(false);
 
   // Roster / Attendance State
   const [selectedProgramForRoster, setSelectedProgramForRoster] = useState<AcademyProgram | null>(null);
-  const [rosterEnrollments, setRosterEnrollments] = useState<AcademyEnrollment[]>([]);
+  const [selectedSessionId, setSelectedSessionId] = useState<string>("");
+  const [rosterEnrollments, setRosterEnrollments] = useState<AcademyRosterItem[]>([]);
   const [loadingRoster, setLoadingRoster] = useState(false);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [issuingCerts, setIssuingCerts] = useState(false);
 
   const loadData = async () => {
     setLoading(true);
     try {
-      const [cats, allProgs] = await Promise.all([
+      const [cats, dash, profile] = await Promise.all([
         academyApi.getCategories(),
-        academyApi.getPrograms(),
+        academyApi.getTeachingDashboard(),
+        academyApi.getMyInstructorProfile(),
       ]);
       setCategories(cats);
-      // Filter programs taught by current user
-      const mine = allProgs.filter((p) => p.instructorId === "instr-sandeep" || p.instructorName.includes("Sandeep"));
-      setMyPrograms(mine.length > 0 ? mine : allProgs.slice(0, 1));
+      setMyPrograms(dash.hostedPrograms || []);
+      setTotalLearners(dash.totalStudents ?? 0);
+      setInstructorProfile(profile);
     } catch (err: any) {
-      toast.error("Failed to load instructor programs: " + err.message);
+      toast.error("Failed to load instructor programs: " + (err?.message || "Unknown error"));
     } finally {
       setLoading(false);
     }
@@ -55,24 +57,50 @@ export function InstructorHubView() {
     loadData();
   }, []);
 
-  const handleOpenRoster = async (prog: AcademyProgram) => {
+  const handleOpenRoster = async (prog: AcademyProgram, sessionIdOverride?: string) => {
     setSelectedProgramForRoster(prog);
+    const targetSessionId = sessionIdOverride ?? prog.sessions?.[0]?.id ?? "";
+    setSelectedSessionId(targetSessionId);
     setLoadingRoster(true);
     try {
-      const enrolls = await academyApi.getMyEnrollments("user-current");
-      setRosterEnrollments(enrolls);
-    } catch {
+      const roster = await academyApi.getProgramRoster(prog.id, targetSessionId || undefined);
+      setRosterEnrollments(roster);
+    } catch (err: any) {
       setRosterEnrollments([]);
+      toast.error(err?.message || "Could not load program roster");
     } finally {
       setLoadingRoster(false);
     }
   };
 
-  const handleMarkPresent = (enrollmentId: string) => {
-    toast.success("Attendance marked: PRESENT ✓");
+  const handleToggleAttendance = async (enrollmentId: string) => {
+    setTogglingId(enrollmentId);
+    try {
+      const updated = await academyApi.toggleAttendeeAttendance(enrollmentId, selectedSessionId || undefined);
+      setRosterEnrollments((prev) =>
+        prev.map((row) => (row.enrollmentId === enrollmentId ? updated : row))
+      );
+      toast.success(updated.checkedInToday ? "Attendance marked: PRESENT" : "Attendance updated: ABSENT");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to update attendance");
+    } finally {
+      setTogglingId(null);
+    }
   };
 
-  const totalLearners = myPrograms.reduce((acc, p) => acc + (p.enrolledCount || 0), 0);
+  const handleIssueCertificates = async (prog: AcademyProgram) => {
+    setIssuingCerts(true);
+    try {
+      const certs = await academyApi.issueProgramCertificates(prog.id);
+      toast.success(`Issued ${certs.length} verified certificate(s) for attended learners.`);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to issue certificates");
+    } finally {
+      setIssuingCerts(false);
+    }
+  };
+
+  const avgRating = instructorProfile?.averageRating ?? 5.0;
 
   return (
     <div className="space-y-5">
@@ -87,7 +115,7 @@ export function InstructorHubView() {
             Teaching &amp; Knowledge Hub
           </h2>
           <p className="text-xs sm:text-sm text-slate-300 mt-1">
-            Manage your community courses, verify attendance, and engage with your learners.
+            Manage your community courses, verify attendance, and issue completion certificates.
           </p>
         </div>
 
@@ -112,12 +140,12 @@ export function InstructorHubView() {
         </div>
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs text-center">
           <span className="text-[10px] font-black uppercase text-slate-400 block">Average Rating</span>
-          <span className="text-2xl font-black text-amber-500">★ 4.9</span>
+          <span className="text-2xl font-black text-amber-500">★ {Number(avgRating).toFixed(1)}</span>
         </div>
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs text-center">
           <span className="text-[10px] font-black uppercase text-slate-400 block">Instructor Status</span>
           <span className="text-xs font-black text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded-full inline-block mt-1">
-            ✓ APPROVED
+            {instructorProfile?.status || "ACTIVE"}
           </span>
         </div>
       </div>
@@ -132,6 +160,10 @@ export function InstructorHubView() {
           <div className="flex flex-col items-center justify-center py-12 text-slate-400">
             <Loader2 className="w-8 h-8 animate-spin text-primary mb-2" />
             <p className="text-xs font-semibold">Loading your programs...</p>
+          </div>
+        ) : myPrograms.length === 0 ? (
+          <div className="p-8 rounded-3xl border border-dashed border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500">
+            You haven't created any programs yet. Click "Create New Program" to host your first workshop.
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -164,13 +196,13 @@ export function InstructorHubView() {
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
                   <button
                     onClick={() => handleOpenRoster(p)}
                     className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-xs flex items-center gap-1.5 cursor-pointer"
                   >
                     <UserCheck className="w-3.5 h-3.5" />
-                    View Roster &amp; Attendance
+                    Roster &amp; Attendance
                   </button>
 
                   <span className="text-xs font-mono font-bold text-slate-400">
@@ -200,51 +232,84 @@ export function InstructorHubView() {
               </button>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/50 flex items-center justify-between text-xs">
-              <span className="font-bold text-indigo-900 dark:text-indigo-300">
-                Session 1 • {selectedProgramForRoster.startDate}
-              </span>
-              <span className="font-extrabold text-emerald-600">
-                {selectedProgramForRoster.enrolledCount} Confirmed Learners
-              </span>
+            <div className="p-3.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/50 flex items-center justify-between text-xs gap-2 flex-wrap">
+              <div className="flex flex-col gap-1">
+                <span className="font-bold text-indigo-900 dark:text-indigo-300">
+                  {selectedProgramForRoster.startDate} • {rosterEnrollments.length} Confirmed Learners
+                </span>
+                {(selectedProgramForRoster.sessions?.length || 0) > 0 && (
+                  <select
+                    value={selectedSessionId}
+                    onChange={(e) => handleOpenRoster(selectedProgramForRoster, e.target.value)}
+                    className="rounded-lg border border-indigo-200 dark:border-indigo-700 bg-white dark:bg-slate-800 px-2 py-1 text-[11px] font-semibold"
+                  >
+                    {(selectedProgramForRoster.sessions || []).map((s) => (
+                      <option key={s.id} value={s.id}>
+                        Session {s.sessionOrder}: {s.title}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+              <button
+                onClick={() => handleIssueCertificates(selectedProgramForRoster)}
+                disabled={issuingCerts || rosterEnrollments.length === 0}
+                className="px-3 py-1 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-50"
+              >
+                {issuingCerts ? <Loader2 className="w-3 h-3 animate-spin" /> : <Award className="w-3 h-3" />}
+                Issue Certificates
+              </button>
             </div>
 
-            {/* Roster List */}
+            {/* Real Roster List */}
             <div className="overflow-y-auto space-y-2 flex-1">
-              {[
-                { name: "Sandesh Patil", flat: "A-204", seat: 12, attended: true },
-                { name: "Rahul Kumar", flat: "B-101", seat: 1, attended: true },
-                { name: "Ananya Deshmukh", flat: "C-402", seat: 2, attended: false },
-                { name: "Priya Sharma", flat: "B-501", seat: 3, attended: true },
-              ].map((student, i) => (
-                <div
-                  key={i}
-                  className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 flex items-center justify-between text-xs"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="w-7 h-7 rounded-lg bg-indigo-600/10 text-indigo-600 font-bold flex items-center justify-center text-xs">
-                      #{student.seat}
-                    </span>
-                    <div>
-                      <span className="font-extrabold text-slate-900 dark:text-white block">
-                        {student.name}
-                      </span>
-                      <span className="text-[11px] text-slate-400">Flat {student.flat}</span>
-                    </div>
-                  </div>
-
-                  <button
-                    onClick={() => handleMarkPresent(String(i))}
-                    className={`px-3 py-1 rounded-xl text-xs font-black transition-all cursor-pointer ${
-                      student.attended
-                        ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
-                        : "bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-emerald-500 hover:text-white"
-                    }`}
-                  >
-                    {student.attended ? "✓ Present" : "Mark Present"}
-                  </button>
+              {loadingRoster ? (
+                <div className="flex items-center justify-center py-8 text-xs text-slate-400">
+                  <Loader2 className="w-4 h-4 animate-spin mr-2" /> Loading enrolled learners...
                 </div>
-              ))}
+              ) : rosterEnrollments.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-500">
+                  No enrolled learners in this program yet.
+                </div>
+              ) : (
+                rosterEnrollments.map((student) => (
+                  <div
+                    key={student.enrollmentId}
+                    className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 flex items-center justify-between text-xs"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="w-7 h-7 rounded-lg bg-indigo-600/10 text-indigo-600 font-bold flex items-center justify-center text-xs">
+                        #{student.seatNumber}
+                      </span>
+                      <div>
+                        <span className="font-extrabold text-slate-900 dark:text-white block">
+                          {student.studentName}
+                        </span>
+                        <span className="text-[11px] text-slate-400">
+                          {student.flatNumber && student.flatNumber !== "—" ? `Flat ${student.flatNumber} • ` : ""}
+                          Attended {student.attendedCount}/{student.totalSessions}
+                        </span>
+                      </div>
+                    </div>
+
+                    <button
+                      onClick={() => handleToggleAttendance(student.enrollmentId)}
+                      disabled={togglingId === student.enrollmentId}
+                      className={`px-3 py-1 rounded-xl text-xs font-black transition-all cursor-pointer disabled:opacity-50 ${
+                        student.checkedInToday
+                          ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
+                          : "bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-emerald-500 hover:text-white"
+                      }`}
+                    >
+                      {togglingId === student.enrollmentId
+                        ? "Saving..."
+                        : student.checkedInToday
+                        ? "✓ Present"
+                        : "Mark Present"}
+                    </button>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>

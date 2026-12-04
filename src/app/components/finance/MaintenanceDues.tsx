@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router";
 import {
-  CreditCard, Wallet, CheckCircle2, Clock, AlertTriangle,
+  CreditCard, Wallet, CheckCircle2, Clock, AlertTriangle, RefreshCw,
   Download, ChevronRight, ShieldCheck, ArrowDownRight, Layers, FileText, X, Zap
 } from "lucide-react";
 import { communityFinanceService } from "../../../services/finance/communityFinanceService";
@@ -13,6 +13,7 @@ import { personalFinanceService } from "../../../services/finance/personalFinanc
 import { ManaPayCheckoutModal } from "../payments/unified/ManaPayCheckoutModal";
 import { manaPayService } from "../../../services/payments/manaPayService";
 import { unifiedPaymentService } from "../../../services/payments/unifiedPaymentService";
+import { showError } from "../../../utils/ToastUtils";
 import type { CreateManaPaymentIntentRequest, ManaPaymentRecord } from "../../../types/manaPay";
 
 import { useAuth } from "../../../contexts/AuthContext";
@@ -72,50 +73,63 @@ export function MaintenanceDues() {
   const [useAdvanceWallet, setUseAdvanceWallet] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
-  // Authoritative community-finance invoice, history and advance wallet.
+  // Load authoritative community-finance invoice + per-resident dues ledger.
   useEffect(() => {
-    if (communityId === undefined) {
-      setIsLoadingBill(false);
-      return;
-    }
     let cancelled = false;
+    setIsLoadingBill(true);
+    setLoadError(null);
+
     (async () => {
-      const [apiBill, apiHistory, apiWallet] = await Promise.all([
-        communityFinanceService.getMyBill(communityId, userFlat).catch(() => null),
-        communityFinanceService.getMyBillHistory(communityId, userFlat).catch(() => [] as MaintenanceBill[]),
-        communityFinanceService.getAdvanceWallet(communityId, userFlat).catch(() => null),
+      const [financeBillRes, financeHistoryRes, financeWalletRes, duesRes] = await Promise.allSettled([
+        communityId !== undefined
+          ? communityFinanceService.getMyBill(communityId, userFlat)
+          : Promise.resolve(null),
+        communityId !== undefined
+          ? communityFinanceService.getMyBillHistory(communityId, userFlat)
+          : Promise.resolve([] as MaintenanceBill[]),
+        communityId !== undefined
+          ? communityFinanceService.getAdvanceWallet(communityId, userFlat)
+          : Promise.resolve(null),
+        maintenanceDuesService.getMyDues(),
       ]);
+
       if (cancelled) return;
-      if (apiBill) setBill(apiBill);
-      if (apiHistory.length) setHistory(apiHistory);
+
+      const apiBill = financeBillRes.status === "fulfilled" ? financeBillRes.value : null;
+      const apiHistory = financeHistoryRes.status === "fulfilled" ? financeHistoryRes.value : [];
+      const apiWallet = financeWalletRes.status === "fulfilled" ? financeWalletRes.value : null;
+
+      let nextBill: MaintenanceBill | null = apiBill ?? null;
+      let nextHistory: MaintenanceBill[] = apiHistory;
+
+      if (duesRes.status === "fulfilled" && duesRes.value.content.length > 0) {
+        const dues = duesRes.value.content;
+        const current = dues.find((d) => d.status !== "PAID") ?? dues[0];
+        nextBill = mergeDueIntoBill(current, nextBill, userFlat, userTower);
+        nextHistory = dues.map((d) =>
+          mergeDueIntoBill(d, apiHistory.find((h) => h.id === String(d.id)) ?? null, userFlat, userTower)
+        );
+      }
+
+      const financeFailed = communityId !== undefined && financeBillRes.status === "rejected";
+      const duesFailed = duesRes.status === "rejected";
+      if (!nextBill && (duesFailed || financeFailed)) {
+        setLoadError("Unable to load your maintenance dues right now. Please try again.");
+      }
+
+      setBill(nextBill);
+      setHistory(nextHistory);
       setWallet(apiWallet);
       setIsLoadingBill(false);
     })();
-    return () => { cancelled = true; };
-  }, [communityId, userFlat]);
 
-  // Dues API overlay (per-resident dues ledger), merged onto whatever is already known.
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const page = await maintenanceDuesService.getMyDues();
-        const dues = page.content;
-        if (cancelled || !dues.length) return;
-        const current = dues.find(d => d.status !== "PAID") ?? dues[0];
-        setBill(prev => mergeDueIntoBill(current, prev, userFlat, userTower));
-        setHistory(prev => dues.map(d =>
-          mergeDueIntoBill(d, prev.find(h => h.id === String(d.id)) ?? null, userFlat, userTower)
-        ));
-      } catch {
-        /* keep community-finance state on error */
-      } finally {
-        if (!cancelled) setIsLoadingBill(false);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [userFlat, userTower]);
+    return () => {
+      cancelled = true;
+    };
+  }, [communityId, userFlat, userTower, reloadKey]);
 
   const handlePay = async () => {
     if (!bill) return;
@@ -130,7 +144,10 @@ export function MaintenanceDues() {
       setShowPayModal(false);
     } catch {
       // Fall back to the community-finance billing endpoint.
-      if (communityId === undefined) return;
+      if (communityId === undefined) {
+        showError("Unable to complete payment right now. Please try again.");
+        return;
+      }
       try {
         const res = await communityFinanceService.recordPayment(bill.id, bill.dueAmount, paymentMode, communityId);
         setBill({ ...res.bill });
@@ -138,8 +155,9 @@ export function MaintenanceDues() {
         setPaymentSuccess(true);
         setShowPayModal(false);
         setShowReceiptModal(true);
-      } catch {
-        /* both payment paths failed — leave the bill untouched */
+      } catch (fallbackErr: unknown) {
+        const msg = fallbackErr instanceof Error ? fallbackErr.message : "Payment failed. Please try again.";
+        showError(msg);
       }
     } finally {
       setIsProcessing(false);
@@ -177,14 +195,14 @@ export function MaintenanceDues() {
         <div className="flex flex-wrap items-center gap-3">
           <Link
             to="/finance/bills"
-            className="p-3.5 rounded-xl border border-emerald-200 dark:border-emerald-900/40 bg-emerald-50/50 dark:bg-emerald-950/20 flex items-center gap-3 hover:border-emerald-400 transition-all"
+            className="p-3.5 rounded-xl border border-amber-200 dark:border-amber-900/40 bg-amber-50/50 dark:bg-amber-950/20 flex items-center gap-3 hover:border-amber-400 transition-all"
           >
-            <div className="p-2 rounded-lg bg-emerald-100 text-emerald-700 dark:bg-emerald-900/60"><Zap className="w-5 h-5" /></div>
+            <div className="p-2 rounded-lg bg-amber-100 text-amber-700 dark:bg-amber-900/60"><Zap className="w-5 h-5" /></div>
             <div>
-              <div className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
-                Autopay Mandate <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              <div className="text-[11px] font-bold text-amber-700 dark:text-amber-300 flex items-center gap-1">
+                Autopay Mandates
               </div>
-              <div className="text-xs font-black text-emerald-950 dark:text-white">Active (UMN-MANA-992147)</div>
+              <div className="text-xs font-black text-amber-950 dark:text-white">Manage Schedules (Local Preview)</div>
             </div>
           </Link>
 
@@ -198,22 +216,38 @@ export function MaintenanceDues() {
         </div>
       </div>
 
-      {/* ── Current Active Bill Card / Empty State ────────────────────────────── */}
+      {/* ── Current Active Bill Card / Error / Empty State ──────────────────────── */}
       {!bill ? (
         <div className="bg-white dark:bg-[#1E1E36] rounded-2xl border border-slate-200 dark:border-slate-800 p-8 text-center shadow-xs">
-          <div className="w-14 h-14 bg-slate-50 dark:bg-slate-900/60 text-slate-400 rounded-2xl flex items-center justify-center mx-auto mb-3">
-            <FileText className="w-7 h-7" />
+          <div className={`w-14 h-14 rounded-2xl flex items-center justify-center mx-auto mb-3 ${loadError ? "bg-red-50 text-red-500 dark:bg-red-950/40" : "bg-slate-50 dark:bg-slate-900/60 text-slate-400"}`}>
+            {loadError ? <AlertTriangle className="w-7 h-7" /> : <FileText className="w-7 h-7" />}
           </div>
           <h3 className="text-base font-black text-slate-900 dark:text-white">
-            {isLoadingBill ? "Loading your maintenance bill…" : "No maintenance bill available"}
+            {isLoadingBill
+              ? "Loading your maintenance bill…"
+              : loadError
+                ? "Could not load maintenance dues"
+                : "No maintenance bill available"}
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto mt-1 leading-relaxed">
             {isLoadingBill
               ? "Fetching the current invoice for your unit."
-              : communityId === undefined
-                ? "Your account is not linked to a community yet, so no invoice can be loaded."
-                : `No current invoice was found for Flat ${userFlat} · Tower ${userTower}.`}
+              : loadError
+                ? loadError
+                : communityId === undefined
+                  ? "Your account is not linked to a community yet, so no invoice can be loaded."
+                  : `No current invoice was found for Flat ${userFlat} · Tower ${userTower}.`}
           </p>
+          {loadError && !isLoadingBill && (
+            <button
+              type="button"
+              onClick={() => setReloadKey((k) => k + 1)}
+              className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer transition-colors"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Retry
+            </button>
+          )}
         </div>
       ) : bill.status === "PAID" || bill.dueAmount === 0 ? (
         <div className="bg-white dark:bg-[#1E1E36] rounded-2xl border border-slate-200 dark:border-slate-800 p-8 text-center shadow-xs">
@@ -259,9 +293,7 @@ export function MaintenanceDues() {
                       setManaPayOrderId(order.id);
                       setShowPayModal(true);
                     } catch (err: any) {
-                      import('../../../utils/ToastUtils').then(({ showError }) =>
-                        showError(err?.message || 'Could not initiate payment. Please try again.')
-                      );
+                      showError(err?.message || 'Could not initiate payment. Please try again.');
                     }
                   }}
                   className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl transition-all shadow-sm flex items-center gap-2"

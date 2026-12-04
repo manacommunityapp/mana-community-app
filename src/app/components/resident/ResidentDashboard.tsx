@@ -233,13 +233,13 @@ export default function ResidentDashboard() {
           <h2 className="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
             <Home size={16} className="text-emerald-500" /> My Household · {household.flatNumber}
           </h2>
-          <Link to="/household" className="text-xs text-blue-600 hover:underline">Manage →</Link>
+          <Link to="/profile" className="text-xs text-blue-600 hover:underline">Manage →</Link>
         </div>
         <div className="flex flex-wrap gap-3">
           {[
-            { icon: Users,    label: `${household.familyMemberCount} family`, to: "/household" },
-            { icon: Car,      label: `${household.vehicleCount} vehicles`,    to: "/household" },
-            { icon: Briefcase,label: `${household.staffCount} staff`,         to: "/household" },
+            { icon: Users,    label: `${household.familyMemberCount} family`, to: "/profile" },
+            { icon: Car,      label: `${household.vehicleCount} vehicles`,    to: "/profile" },
+            { icon: Briefcase,label: `${household.staffCount} staff`,         to: "/profile" },
             { icon: UserPlus, label: `${household.pendingVisitorRequests} visitors pending`, to: "/visitors" },
           ].map(({ icon: Icon, label, to }) => (
             <Link
@@ -328,7 +328,7 @@ export default function ResidentDashboard() {
           {[
             { label: "Active Polls",    value: communityPulse.activePolls,         icon: Vote,     to: "/governance",    color: "text-purple-600" },
             { label: "Events this week",value: communityPulse.upcomingEvents,      icon: Calendar, to: "/events",        color: "text-cyan-600" },
-            { label: "Announcements",   value: communityPulse.communityAnnouncements, icon: Bell,  to: "/announcements", color: "text-orange-500" },
+            { label: "Announcements",   value: communityPulse.communityAnnouncements, icon: Bell,  to: "/notices", color: "text-orange-500" },
             { label: "Fund health",     value: `${communityPulse.maintenanceFundHealthPct}%`, icon: BarChart2, to: "/finance", color: communityPulse.maintenanceFundHealthPct >= 80 ? "text-green-600" : "text-amber-500" },
           ].map(({ label, value, icon: Icon, to, color }) => (
             <Link
@@ -378,7 +378,7 @@ export default function ResidentDashboard() {
           { label: "Book Amenity",    to: "/bookings",         icon: Calendar, color: "text-cyan-600 bg-cyan-50 border-cyan-200" },
           { label: "Pay Dues",        to: "/finance/payments", icon: CreditCard, color: "text-blue-600 bg-blue-50 border-blue-200" },
           { label: "My Visitors",     to: "/visitors",         icon: UserPlus, color: "text-indigo-600 bg-indigo-50 border-indigo-200" },
-          { label: "Household",       to: "/household",        icon: Home,     color: "text-emerald-600 bg-emerald-50 border-emerald-200" },
+          { label: "Household",       to: "/profile",        icon: Home,     color: "text-emerald-600 bg-emerald-50 border-emerald-200" },
           { label: "Community",       to: "/community",        icon: Users,    color: "text-purple-600 bg-purple-50 border-purple-200" },
         ].map(({ label, to, icon: Icon, color }) => (
           <Link

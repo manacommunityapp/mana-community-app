@@ -41,7 +41,7 @@ export function parseTimeToComponents(timeStr?: string): {
   // Match 12-hour format e.g. "08:30 PM" or "8:30pm"
   const match12 = clean.match(/^(\d{1,2}):(\d{2})\s*(am|pm)?$/i);
   if (match12) {
-    let hr = parseInt(match12[1], 10);
+    const hr = parseInt(match12[1], 10);
     const min = match12[2].padStart(2, "0");
     const rawPeriod = (match12[3] || "").toUpperCase();
 

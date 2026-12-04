@@ -1,0 +1,132 @@
+{
+  "version": "1.0.0",
+  "description": "Shared Frontend <-> Backend API contract manifest verified by Vitest and Maven CI.",
+  "endpoints": [
+    {
+      "domain": "auth",
+      "method": "POST",
+      "backendPath": "/api/auth/login",
+      "frontendFile": "src/services/common/authService.ts",
+      "backendController": "src/main/java/com/manacommunity/api/user/controller/AuthController.java"
+    },
+    {
+      "domain": "auth",
+      "method": "GET",
+      "backendPath": "/api/auth/public-key",
+      "frontendFile": "src/services/common/authService.ts",
+      "backendController": "src/main/java/com/manacommunity/api/user/controller/AuthController.java"
+    },
+    {
+      "domain": "pilot-config",
+      "method": "GET",
+      "backendPath": "/api/v1/communities/{communityId}/pilot-config",
+      "frontendFile": "src/services/pilot/pilotConfigService.ts",
+      "backendController": "src/main/java/com/manacommunity/api/analytics/controller/PilotConfigController.java"
+    },
+    {
+      "domain": "release-flags",
+      "method": "GET",
+      "backendPath": "/api/v1/release/flags/evaluate",
+      "frontendFile": "src/config/featureFlags.ts",
+      "backendController": "src/main/java/com/manacommunity/api/release/controller/ReleaseSafetyAndChaosController.java"
+    },
+    {
+      "domain": "release-flags",
+      "method": "POST",
+      "backendPath": "/api/v1/release/flags/{flagKey}/telemetry",
+      "frontendFile": "src/config/featureFlags.ts",
+      "backendController": "src/main/java/com/manacommunity/api/release/controller/ReleaseSafetyAndChaosController.java"
+    },
+    {
+      "domain": "chaos-gameday",
+      "method": "POST",
+      "backendPath": "/api/v1/release/chaos/start",
+      "frontendFile": "src/config/featureFlags.ts",
+      "backendController": "src/main/java/com/manacommunity/api/release/controller/ReleaseSafetyAndChaosController.java"
+    },
+    {
+      "domain": "chaos-gameday",
+      "method": "POST",
+      "backendPath": "/api/v1/release/chaos/{id}/verify-gate",
+      "frontendFile": "src/config/featureFlags.ts",
+      "backendController": "src/main/java/com/manacommunity/api/release/controller/ReleaseSafetyAndChaosController.java"
+    },
+    {
+      "domain": "chaos-gameday",
+      "method": "POST",
+      "backendPath": "/api/v1/release/chaos/{id}/abort",
+      "frontendFile": "src/config/featureFlags.ts",
+      "backendController": "src/main/java/com/manacommunity/api/release/controller/ReleaseSafetyAndChaosController.java"
+    },
+    {
+      "domain": "ops-resilience",
+      "method": "POST",
+      "backendPath": "/api/v1/ops/guard-express/checkin",
+      "frontendFile": "src/services/ops/opsResilienceService.ts",
+      "backendController": "src/main/java/com/manacommunity/api/opsresilience/controller/OpsResilienceController.java"
+    },
+    {
+      "domain": "ops-resilience",
+      "method": "GET",
+      "backendPath": "/api/v1/ops/guard-express/overrides",
+      "frontendFile": "src/services/ops/opsResilienceService.ts",
+      "backendController": "src/main/java/com/manacommunity/api/opsresilience/controller/OpsResilienceController.java"
+    },
+    {
+      "domain": "ops-resilience",
+      "method": "POST",
+      "backendPath": "/api/v1/ops/accounting-rules/evaluate",
+      "frontendFile": "src/services/ops/opsResilienceService.ts",
+      "backendController": "src/main/java/com/manacommunity/api/opsresilience/controller/OpsResilienceController.java"
+    },
+    {
+      "domain": "ops-resilience",
+      "method": "POST",
+      "backendPath": "/api/v1/ops/postmortems/guardrails/{guardrailId}/verify",
+      "frontendFile": "src/services/ops/opsResilienceService.ts",
+      "backendController": "src/main/java/com/manacommunity/api/opsresilience/controller/OpsResilienceController.java"
+    },
+    {
+      "domain": "ops-resilience",
+      "method": "POST",
+      "backendPath": "/api/v1/ops/postmortems/{id}/close",
+      "frontendFile": "src/services/ops/opsResilienceService.ts",
+      "backendController": "src/main/java/com/manacommunity/api/opsresilience/controller/OpsResilienceController.java"
+    },
+    {
+      "domain": "amenity-booking",
+      "method": "POST",
+      "backendPath": "/api/amenity-booking/book/{slotId}",
+      "frontendFile": "src/services/amenity/amenityBookingService.ts",
+      "backendController": "src/main/java/com/manacommunity/api/amenity/controller/AmenityBookingController.java"
+    },
+    {
+      "domain": "amenity-booking",
+      "method": "POST",
+      "backendPath": "/api/amenity-booking/cancel/{slotId}",
+      "frontendFile": "src/services/amenity/amenityBookingService.ts",
+      "backendController": "src/main/java/com/manacommunity/api/amenity/controller/AmenityBookingController.java"
+    },
+    {
+      "domain": "sports-live-scoring",
+      "method": "GET",
+      "backendPath": "/api/tournament/match/{matchId}/live",
+      "frontendFile": "src/services/sports/tournamentService.ts",
+      "backendController": "src/main/java/com/manacommunity/api/sports/scheduler/SportsLiveScoringController.java"
+    },
+    {
+      "domain": "sports-live-scoring",
+      "method": "GET",
+      "backendPath": "/api/tournament/match/{matchId}/events",
+      "frontendFile": "src/services/sports/tournamentService.ts",
+      "backendController": "src/main/java/com/manacommunity/api/sports/scheduler/SportsLiveScoringController.java"
+    },
+    {
+      "domain": "sports-live-scoring",
+      "method": "POST",
+      "backendPath": "/api/tournament/match/{matchId}/ball",
+      "frontendFile": "src/services/sports/tournamentService.ts",
+      "backendController": "src/main/java/com/manacommunity/api/sports/scheduler/SportsLiveScoringController.java"
+    }
+  ]
+}

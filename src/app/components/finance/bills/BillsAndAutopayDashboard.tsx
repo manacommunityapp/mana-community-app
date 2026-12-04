@@ -249,6 +249,8 @@ export function BillsAndAutopayDashboard() {
     isActive: true,
   });
 
+  const [isServerSynced, setIsServerSynced] = useState(false);
+
   const loadData = () => {
     setBills(manaBillsAutopayService.getBills());
     setMandates(manaBillsAutopayService.getMandates());
@@ -258,6 +260,14 @@ export function BillsAndAutopayDashboard() {
 
   useEffect(() => {
     loadData();
+    manaBillsAutopayService.syncFromServer()
+      .then((res) => {
+        if (res.syncedMandates || res.syncedBills) {
+          setIsServerSynced(true);
+          loadData();
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const metrics = useMemo(() => {
@@ -286,34 +296,33 @@ export function BillsAndAutopayDashboard() {
     setShowSetupMandateModal(true);
   };
 
-  const handleAuthorizeMandate = () => {
+  const handleAuthorizeMandate = async () => {
     if (!mandateAgreementChecked) {
       showError("Please acknowledge that explicit authorization is required for autopay mandates.");
       return;
     }
     setIsAuthorizingMandate(true);
-    setTimeout(() => {
-      try {
-        manaBillsAutopayService.authorizeNewMandate({
-          billId: targetBillForMandate?.id,
-          billCategory: targetBillForMandate ? targetBillForMandate.category : "MAINTENANCE",
-          linkedBillTitle: targetBillForMandate ? targetBillForMandate.title : "Community Maintenance Mandate",
-          provider: mandateProvider,
-          accountRef: mandateAccountRef,
-          bankName: mandateBankName,
-          maxAmountCap: mandateMaxCap,
-          frequency: "MONTHLY",
-          authMethod: mandateAuthMethod,
-        });
-        showSuccess("Payment Mandate authorized & registered with NPCI e-Mandate registry!");
-        setIsAuthorizingMandate(false);
-        setShowSetupMandateModal(false);
-        loadData();
-      } catch (err: any) {
-        showError(err.message || "Failed to authorize mandate");
-        setIsAuthorizingMandate(false);
-      }
-    }, 1200);
+    try {
+      await manaBillsAutopayService.authorizeServerMandate({
+        billId: targetBillForMandate?.id,
+        billCategory: targetBillForMandate ? targetBillForMandate.category : "MAINTENANCE",
+        linkedBillTitle: targetBillForMandate ? targetBillForMandate.title : "Community Maintenance Mandate",
+        provider: mandateProvider,
+        accountRef: mandateAccountRef,
+        bankName: mandateBankName,
+        maxAmountCap: mandateMaxCap,
+        frequency: "MONTHLY",
+        authMethod: mandateAuthMethod,
+      });
+      setIsServerSynced(true);
+      showSuccess("Payment Mandate authorized & registered with NPCI e-Mandate registry!");
+      setIsAuthorizingMandate(false);
+      setShowSetupMandateModal(false);
+      loadData();
+    } catch (err: any) {
+      showError(err?.message || "Failed to authorize mandate on server");
+      setIsAuthorizingMandate(false);
+    }
   };
 
   const handleToggleMandate = (mandateId: string, currentStatus: MandateStatus) => {
@@ -323,10 +332,14 @@ export function BillsAndAutopayDashboard() {
     loadData();
   };
 
-  const handleRevokeMandate = (mandateId: string) => {
-    manaBillsAutopayService.updateMandateStatus(mandateId, "REVOKED");
-    showSuccess("Mandate successfully cancelled and revoked with your bank!");
-    loadData();
+  const handleRevokeMandate = async (mandateId: string) => {
+    try {
+      await manaBillsAutopayService.cancelServerMandate(mandateId);
+      showSuccess("Mandate successfully cancelled and revoked with your bank!");
+      loadData();
+    } catch (err: any) {
+      showError(err?.message || "Failed to cancel mandate on server");
+    }
   };
 
   const handleOpenPay = (bill: ManaRecurringBill) => {
@@ -439,8 +452,23 @@ export function BillsAndAutopayDashboard() {
           </div>
         </div>
 
+        {/* ── Browser-Local Simulation Notice ── */}
+        {manaBillsAutopayService.isLocalSimulation && !isServerSynced && (
+          <div className="mt-5 p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex items-start sm:items-center justify-between gap-3 text-xs text-amber-900">
+            <div className="flex items-center gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0" />
+              <span>
+                <strong>Local Browser Preview:</strong> Recurring autopay mandates and pre-debit schedules shown here are stored locally for your signed-in browser session only. Use <strong>Maintenance Dues</strong> for server-verified invoice payments.
+              </span>
+            </div>
+            <span className="text-[11px] font-mono text-amber-800 bg-amber-100 px-2 py-0.5 rounded font-semibold whitespace-nowrap">
+              Local Preview
+            </span>
+          </div>
+        )}
+
         {/* ── Regulatory Mandate Guarantee Banner ── */}
-        <div className="mt-5 p-3.5 rounded-xl bg-[#F9FAFC] border border-[#EBEFF2] flex items-start sm:items-center justify-between gap-3 text-xs">
+        <div className="mt-3 p-3.5 rounded-xl bg-[#F9FAFC] border border-[#EBEFF2] flex items-start sm:items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2.5 text-[#44475B]">
             <Lock className="w-4 h-4 text-[#008767] flex-shrink-0" />
             <span>

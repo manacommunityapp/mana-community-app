@@ -1,4 +1,5 @@
 import { apiClient } from "../common/apiClient";
+import { familyService } from "../common/familyService";
 import type {
   SportsEvent,
   PlayerCategory,
@@ -146,7 +147,6 @@ export const sportsEventService = {
       console.warn("Sports family-members endpoint failed, using generic family endpoints:", err);
     }
     try {
-      const { familyService } = await import("../common/familyService");
       return normalize(await familyService.getAdminFamilyMembers(userId));
     } catch {
       return [];

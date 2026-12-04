@@ -13,7 +13,7 @@ import {
   type GuardShiftRequest,
 } from "../../../services/guard/guardService";
 import { guardSosService, guardDiaryService, guardHandoverService, guardPatrolService, guardRosterService, type GuardSosAlert, type GuardDiaryEntry, type GuardHandoverRecord, type CreateHandoverRequest, type PatrolSession, type PatrolCheckpoint, type RosterEntry, type CreateRosterEntryRequest } from "../../../services/security/securityService";
-import { getStoredUser } from "../../../services/common/apiClient";
+import { apiClient, getStoredUser } from "../../../services/common/apiClient";
 
 type TabKey = "guards" | "shifts" | "sos" | "diary" | "handover" | "patrol" | "roster" | "performance";
 
@@ -1564,7 +1564,6 @@ function GuardPerformanceTab({ guards }: { guards: GuardProfileResponse[] }) {
     setLoading(true);
     setError(null);
     try {
-      const { apiClient } = await import("../../../services/common/apiClient");
       const results = await Promise.all(
         guards.map(async (g) => {
           try {

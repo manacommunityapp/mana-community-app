@@ -520,7 +520,10 @@ function AccessMatrixTable({
               return (
                 <tr key={idx} className="bg-primary/5 hover:bg-primary/10 cursor-pointer"
                   onClick={() => setExpanded(prev => {
-                    const n = new Set(prev); n.has(idx) ? n.delete(idx) : n.add(idx); return n;
+                    const n = new Set(prev);
+                    if (n.has(idx)) n.delete(idx);
+                    else n.add(idx);
+                    return n;
                   })}>
                   <td colSpan={2 + roles.length} className="px-3 py-1.5 sticky left-0">
                     <div className="flex items-center gap-1.5">
@@ -816,7 +819,8 @@ export function AdminAccessManagement() {
     setPerms(prev => {
       const next = { ...prev };
       const roleSet = new Set(next[activeModule][roleName]);
-      roleSet.has(perm) ? roleSet.delete(perm) : roleSet.add(perm);
+      if (roleSet.has(perm)) roleSet.delete(perm);
+      else roleSet.add(perm);
       next[activeModule] = { ...next[activeModule], [roleName]: roleSet };
       return next;
     });

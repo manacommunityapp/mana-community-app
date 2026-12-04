@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { Star, Award, Users, Calendar, Clock, MapPin, CheckCircle2, Loader2, ChevronRight, X, UserCheck, Filter, Dumbbell, PlusCircle } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "../../../contexts/AuthContext";
-import { academyApi } from "../../../services/academy/academyApi";
+import { sportsTrainerApi } from "../../../services/sports/sportsTrainerService";
 import type { AcademyInstructor, TrainerSlot } from "../../../types/academy";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -326,13 +326,13 @@ export function SportsTrainers() {
     setLoading(true);
     try {
       const [t, s] = await Promise.all([
-        academyApi.getSportsTrainers(),
-        academyApi.getTrainerSlots(),
+        sportsTrainerApi.listApproved(),
+        sportsTrainerApi.getSlots(),
       ]);
       setTrainers(t);
       setAllSlots(s);
       if (user?.userId) {
-        const bookings = await academyApi.getMySlotBookings(String(user.userId));
+        const bookings = await sportsTrainerApi.getMyBookings();
         setMyBookedSlotIds(new Set(bookings.map((b) => b.slotId)));
       }
     } finally {
@@ -346,7 +346,7 @@ export function SportsTrainers() {
     setSelectedTrainer(trainer);
     setSlotsLoading(true);
     try {
-      const slots = await academyApi.getTrainerSlots(trainer.id);
+      const slots = await sportsTrainerApi.getSlots(trainer.id);
       setTrainerSlots(slots);
     } finally {
       setSlotsLoading(false);
@@ -358,8 +358,7 @@ export function SportsTrainers() {
     if (booking) return;
     setBooking(true);
     try {
-      await academyApi.bookTrainerSlot(slot.id, {
-        userId: String(user.userId),
+      await sportsTrainerApi.bookSlot(slot.id, {
         userName: user.fullName || user.email || "Resident",
         tower: user.tower ?? undefined,
         flatNumber: user.flatNumber ?? undefined,
@@ -367,7 +366,7 @@ export function SportsTrainers() {
       toast.success(`Slot booked with ${slot.trainerName}! See you on ${formatDate(slot.date)}`);
       setMyBookedSlotIds((prev) => new Set([...prev, slot.id]));
       // refresh slot list
-      const updated = await academyApi.getTrainerSlots(slot.trainerId);
+      const updated = await sportsTrainerApi.getSlots(slot.trainerId);
       setTrainerSlots(updated);
       setAllSlots((prev) => prev.map((s) => updated.find((u) => u.id === s.id) ?? s));
     } catch (e) {
@@ -509,21 +508,17 @@ function BecomeATrainerSection() {
     if (!form.bio.trim()) { toast.error("Please add a short bio"); return; }
     setSubmitting(true);
     try {
-      await academyApi.applyAsInstructor({
+      await sportsTrainerApi.applyAsTrainer({
         fullName: user?.fullName ?? "",
         email: user?.email ?? "",
         phone: form.phone,
+        sport: form.sport,
+        certBody: form.certificationBody || undefined,
+        certNumber: form.certificationNumber || undefined,
+        certYear: form.certifiedYear ? parseInt(form.certifiedYear) : undefined,
+        ageGroupsCoached: form.ageGroupsCoached || undefined,
         bio: form.bio,
         experienceYears: form.yearsOfExperience ? parseInt(form.yearsOfExperience) : undefined,
-        isSportsTrainer: true,
-        sportSpecializations: [{
-          sport: form.sport,
-          certificationBody: form.certificationBody || undefined,
-          certificationNumber: form.certificationNumber || undefined,
-          certifiedYear: form.certifiedYear ? parseInt(form.certifiedYear) : undefined,
-          ageGroupsCoached: form.ageGroupsCoached || undefined,
-        }],
-        status: "APPLIED",
       });
       setSubmitted(true);
       toast.success("Application submitted! The admin will review and approve.");

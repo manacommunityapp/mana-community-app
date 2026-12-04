@@ -5,7 +5,6 @@ import {
   mockSportsDashboardRoutes,
   mockSportsRegistrationRoutes,
   mockSportsTeamRegistrationRoutes,
-  MOCK_SEARCH_USERS,
 } from "../fixtures/auth";
 
 // ─────────────────────────────────────────────────────────────────────────────

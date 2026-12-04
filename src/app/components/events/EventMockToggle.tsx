@@ -25,8 +25,7 @@ export function useEventMock() {
 
 export function NoBackendBanner({ feature }: { feature: string }) {
   const { isSuperAdmin } = useAuth();
-  let useMock = false;
-  try { useMock = useEventMock().useMock; } catch {}
+  const { useMock } = useEventMock();
   if (useMock || !isSuperAdmin) return null;
   return (
     <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-800 mb-4">

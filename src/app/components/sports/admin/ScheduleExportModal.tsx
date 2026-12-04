@@ -101,7 +101,7 @@ export function extractDateTime(m: any): { date: string; time: string } {
   if (time && !time.toUpperCase().includes('AM') && !time.toUpperCase().includes('PM')) {
     const mMatch = time.trim().match(/^(\d{1,2}):(\d{2})/);
     if (mMatch) {
-      let h = parseInt(mMatch[1], 10);
+      const h = parseInt(mMatch[1], 10);
       const min = mMatch[2];
       const ampm = h >= 12 ? 'PM' : 'AM';
       let h12 = h % 12;

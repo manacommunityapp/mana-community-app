@@ -1,4 +1,4 @@
-import { apiClient } from "../common/apiClient";
+import { apiClient, getStoredUser } from "../common/apiClient";
 
 /**
  * apiClient returns the raw parsed body, so a response wrapped in the standard
@@ -162,8 +162,14 @@ export const communityFinanceService = {
       const params = new URLSearchParams({ communityId: String(communityId) });
       if (flatNumber) params.append("flatNumber", flatNumber);
       return unwrap<MaintenanceBill | null>(await apiClient.get(`/billing/my-bill?${params}`));
-    } catch {
-      return null;
+    } catch (err: unknown) {
+      const status =
+        (err as { response?: { status?: number }; status?: number })?.response?.status ??
+        (err as { status?: number })?.status;
+      if (status === 404) {
+        return null;
+      }
+      throw err;
     }
   },
 
@@ -184,7 +190,10 @@ export const communityFinanceService = {
   async getMyBillHistory(communityId: number, flatNumber?: string): Promise<MaintenanceBill[]> {
     const params = new URLSearchParams({ communityId: String(communityId) });
     if (flatNumber) params.append("flatNumber", flatNumber);
-    return unwrap<MaintenanceBill[]>(await apiClient.get(`/billing/invoices/my?${params}`)) ?? [];
+    const raw = unwrap<MaintenanceBill[] | { content?: MaintenanceBill[] }>(
+      await apiClient.get(`/billing/invoices/my?${params}`)
+    );
+    return Array.isArray(raw) ? raw : (raw?.content ?? []);
   },
 
   // ── Summary & Aging Analytics ─────────────────────────────────────────────
@@ -205,33 +214,60 @@ export const communityFinanceService = {
   },
 
   async getReceipt(receiptNumber: string): Promise<CommunityReceipt> {
-    return unwrap<CommunityReceipt>(await apiClient.get(`/cfbos/receipts/by-number/${receiptNumber}`));
+    const residentId = Number(getStoredUser()?.userId ?? 0);
+    const list = unwrap<CommunityReceipt[]>(
+      await apiClient.get(`/cfbos/payments/resident/${residentId}/receipts`)
+    ) ?? [];
+    const matched = list.find((r: any) => String(r?.receiptNumber ?? r?.id ?? "") === String(receiptNumber));
+    return matched ?? list[0];
   },
 
   // ── Advance Wallet ────────────────────────────────────────────────────────
 
-  async getAdvanceWallet(communityId: number, flatNumber: string): Promise<AdvanceWallet> {
+  async getAdvanceWallet(communityId: number, flatNumber: string, residentId?: number): Promise<AdvanceWallet> {
+    const resolvedId = residentId ?? Number(getStoredUser()?.userId ?? 0);
     return unwrap<AdvanceWallet>(await apiClient.get(
-      `/cfbos/wallet?communityId=${communityId}&flatNumber=${encodeURIComponent(flatNumber)}`
+      `/cfbos/wallets/resident/${resolvedId}?communityId=${communityId}&flatNumber=${encodeURIComponent(flatNumber)}`
     ));
   },
 
-  async depositAdvance(communityId: number, flatNumber: string, amount: number): Promise<AdvanceWallet> {
-    return unwrap<AdvanceWallet>(await apiClient.post(`/cfbos/wallet/deposit`, { communityId, flatNumber, amount }));
+  async depositAdvance(communityId: number, flatNumber: string, amount: number, residentId?: number): Promise<AdvanceWallet> {
+    const resolvedId = residentId ?? Number(getStoredUser()?.userId ?? 0);
+    return unwrap<AdvanceWallet>(await apiClient.post(`/cfbos/wallets/topup`, {
+      residentId: resolvedId,
+      communityId,
+      flatNumber,
+      amount,
+    }));
   },
 
   // ── Rules & Plans ─────────────────────────────────────────────────────────
 
   async getPlans(communityId: number): Promise<MaintenancePlan[]> {
-    return unwrap<MaintenancePlan[]>(await apiClient.get(`/cfbos/billing/schedules?communityId=${communityId}`)) ?? [];
+    const res = unwrap<MaintenancePlan[] | { content?: MaintenancePlan[] }>(
+      await apiClient.get(`/cfbos/billing/schedules?communityId=${communityId}`)
+    );
+    return Array.isArray(res) ? res : (res?.content ?? []);
   },
 
   async getRules(communityId: number): Promise<ChargeRule[]> {
-    return unwrap<ChargeRule[]>(await apiClient.get(`/cfbos/charges?communityId=${communityId}`)) ?? [];
+    const res = unwrap<any[] | { content?: any[] }>(
+      await apiClient.get(`/cfbos/billing/charge-heads?communityId=${communityId}`)
+    );
+    const list = Array.isArray(res) ? res : (res?.content ?? []);
+    return list.map((r: any) => ({
+      id: r.id,
+      ruleName: r.ruleName ?? r.name ?? r.headName ?? "Maintenance Charge",
+      componentType: r.componentType ?? r.chargeType ?? r.code ?? "MAINTENANCE",
+      calculationType: r.calculationType ?? "FIXED_PER_FLAT",
+      rate: Number(r.rate ?? r.defaultAmount ?? r.amount ?? 0),
+      frequency: r.frequency ?? "MONTHLY",
+      isActive: r.isActive ?? r.active ?? true,
+    }));
   },
 
   async getPenaltyConfig(communityId: number): Promise<PenaltyConfig> {
-    return unwrap<PenaltyConfig>(await apiClient.get(`/cfbos/penalty/config?communityId=${communityId}`));
+    return unwrap<PenaltyConfig>(await apiClient.get(`/cfbos/penalties/config?communityId=${communityId}`));
   },
 
   async generateMonthlyCycle(
@@ -249,12 +285,38 @@ export const communityFinanceService = {
     page = 0,
     size = 20
   ): Promise<{ content: GeneralLedgerTransaction[]; totalElements: number }> {
-    return unwrap(await apiClient.get(
-      `/cfbos/v1/accounting/journal-entries?communityId=${communityId}&page=${page}&size=${size}`
+    const to = new Date().toISOString().slice(0, 10);
+    const fromDate = new Date();
+    fromDate.setDate(fromDate.getDate() - 180);
+    const from = fromDate.toISOString().slice(0, 10);
+    const res = unwrap<any>(await apiClient.get(
+      `/cfbos/v1/accounting/journal-entries?communityId=${communityId}&from=${from}&to=${to}&page=${page}&size=${size}`
     ));
+    if (Array.isArray(res)) {
+      return { content: res, totalElements: res.length };
+    }
+    return {
+      content: res?.content ?? [],
+      totalElements: res?.totalElements ?? (Array.isArray(res?.content) ? res.content.length : 0),
+    };
   },
 
   async getTrialBalance(communityId: number): Promise<TrialBalanceItem[]> {
-    return unwrap<TrialBalanceItem[]>(await apiClient.get(`/cfbos/v1/accounting/trial-balance?communityId=${communityId}`)) ?? [];
+    const fiscalYears = unwrap<Array<{ id: number; status?: string; isCurrent?: boolean }>>(
+      await apiClient.get(`/cfbos/v1/accounting/fiscal-years?communityId=${communityId}`)
+    ) ?? [];
+    if (!fiscalYears.length) {
+      return [];
+    }
+    const activeFy = fiscalYears.find((fy) => fy.isCurrent || fy.status === "OPEN" || fy.status === "ACTIVE") ?? fiscalYears[0];
+    const tb = unwrap<any>(await apiClient.get(`/cfbos/v1/accounting/trial-balance?fiscalYearId=${activeFy.id}`));
+    const lines: any[] = Array.isArray(tb) ? tb : (tb?.lines ?? tb?.content ?? []);
+    return lines.map((line) => ({
+      accountCode: line.accountCode,
+      accountName: line.accountName,
+      accountType: line.accountType,
+      debitAmount: Number(line.debitBalance ?? line.debitAmount ?? 0),
+      creditAmount: Number(line.creditBalance ?? line.creditAmount ?? 0),
+    }));
   },
 };

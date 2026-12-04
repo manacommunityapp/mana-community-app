@@ -35,10 +35,16 @@ class GuardSyncOrchestrator {
     lastDeltaCount: 0,
   };
 
+  private activeScope: { userId?: number; communityId?: number; deviceId?: string } = {};
+
+  private getPendingQueueCount(): number {
+    return offlineSyncService.getPendingQueue(this.activeScope).length;
+  }
+
   getStatus(): GuardSyncStatus {
     return {
       ...this.status,
-      pendingMutations: offlineSyncService.getPendingQueue().length + this.walPendingCount,
+      pendingMutations: this.getPendingQueueCount() + this.walPendingCount,
       conflictsCount: this.walConflictsCount,
     };
   }
@@ -70,7 +76,7 @@ class GuardSyncOrchestrator {
     this.status = {
       ...this.status,
       ...partial,
-      pendingMutations: offlineSyncService.getPendingQueue().length + this.walPendingCount,
+      pendingMutations: this.getPendingQueueCount() + this.walPendingCount,
       conflictsCount: this.walConflictsCount,
     };
     const snapshot = this.getStatus();
@@ -80,13 +86,21 @@ class GuardSyncOrchestrator {
   /**
    * Starts automatic 3-phase reconciliation whenever the WebSocket transitions
    * back to CONNECTED after a Wi-Fi/Cellular drop or browser online recovery.
-   * Immediately rehydrates any IN_FLIGHT entries left over from a prior crash.
+   * Requires positive authenticated userId and communityId plus a non-empty deviceId.
    */
-  start(userId: number, communityId: number, deviceId = "guard-tablet-web"): () => void {
+  start(userId: number, communityId: number, deviceId: string): () => void {
     this.stop();
+    if (!Number.isFinite(userId) || userId <= 0 || !Number.isFinite(communityId) || communityId <= 0 || !deviceId?.trim()) {
+      this.activeScope = {};
+      this.emit({ phase: "IDLE" });
+      return () => {};
+    }
+
+    const trimmedDeviceId = deviceId.trim();
+    this.activeScope = { userId, communityId, deviceId: trimmedDeviceId };
 
     const triggerSync = () => {
-      void this.reconcile(userId, communityId, deviceId);
+      void this.reconcile(userId, communityId, trimmedDeviceId);
     };
 
     this.unsubConnect = stompClient.onConnect(triggerSync);
@@ -119,6 +133,7 @@ class GuardSyncOrchestrator {
     this.unsubConnect = null;
     this.unsubWal?.();
     this.unsubWal = null;
+    this.activeScope = {};
   }
 
   /**
@@ -131,9 +146,20 @@ class GuardSyncOrchestrator {
   async reconcile(
     userId: number,
     communityId: number,
-    deviceId = "guard-tablet-web"
+    deviceId: string
   ): Promise<GuardSyncStatus> {
-    if (this.reconciling) return this.getStatus();
+    if (
+      this.reconciling ||
+      !Number.isFinite(userId) ||
+      userId <= 0 ||
+      !Number.isFinite(communityId) ||
+      communityId <= 0 ||
+      !deviceId?.trim()
+    ) {
+      return this.getStatus();
+    }
+    const trimmedDeviceId = deviceId.trim();
+    this.activeScope = { userId, communityId, deviceId: trimmedDeviceId };
     this.reconciling = true;
     this.emit({ phase: "RECONCILING" });
 
@@ -143,19 +169,19 @@ class GuardSyncOrchestrator {
 
     try {
       // Phase 2A: Drain durable IndexedDB WAL in strict FIFO order
-      const walResult = await offlineSyncService.pushDurableFifo(userId, communityId, deviceId);
+      const walResult = await offlineSyncService.pushDurableFifo(userId, communityId, trimmedDeviceId);
       applied += walResult.applied;
       conflicts += walResult.conflicts;
 
       // Phase 2B: Push any legacy queued items
-      const pushResult = await offlineSyncService.pushBatch(userId, communityId, deviceId);
+      const pushResult = await offlineSyncService.pushBatch(userId, communityId, trimmedDeviceId);
       if (pushResult) {
         applied += pushResult.appliedCount ?? 0;
         conflicts += pushResult.conflictCount ?? 0;
       }
 
       // Phase 3: Pull delta stream since last checkpoint
-      const pullResult = await offlineSyncService.pullDelta(userId, communityId, deviceId);
+      const pullResult = await offlineSyncService.pullDelta(userId, communityId, trimmedDeviceId);
       deltas = pullResult?.changes ?? [];
 
       if (deltas.length > 0) {
@@ -163,7 +189,7 @@ class GuardSyncOrchestrator {
       }
 
       await this.refreshWalCounts();
-      const remaining = offlineSyncService.getPendingQueue().length + this.walPendingCount;
+      const remaining = this.getPendingQueueCount() + this.walPendingCount;
       this.emit({
         phase: remaining > 0 ? "OFFLINE_BUFFERED" : "SYNCED",
         lastSyncedAt: new Date().toISOString(),
@@ -173,7 +199,7 @@ class GuardSyncOrchestrator {
       });
     } catch {
       await this.refreshWalCounts();
-      const remaining = offlineSyncService.getPendingQueue().length + this.walPendingCount;
+      const remaining = this.getPendingQueueCount() + this.walPendingCount;
       this.emit({
         phase: remaining > 0 ? "OFFLINE_BUFFERED" : "IDLE",
       });

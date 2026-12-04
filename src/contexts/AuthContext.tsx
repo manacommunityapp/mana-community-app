@@ -1,10 +1,9 @@
 import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from "react";
 import {
-  getToken,
-  setTokens,
   removeToken,
   getStoredUser,
   storeUser,
+  apiClient,
   type StoredUser,
 } from "../services/common/apiClient";
 import { authService } from "../services/common/authService";
@@ -35,6 +34,8 @@ interface AuthContextValue {
   refreshUser: () => Promise<void>;
   /** Call this to hydrate communityId / role after receiving extra user info */
   updateUser: (patch: Partial<StoredUser>) => void;
+  /** Switch the active community scope via POST /api/auth/switch-community */
+  switchCommunity: (communityId: number) => Promise<void>;
   /** Check if user has a specific permission. SUPER_ADMIN bypasses. */
   hasPermission: (permission: string) => boolean;
   /** Check if user has ANY of the specified permissions. SUPER_ADMIN bypasses. */
@@ -127,28 +128,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       throw new Error("Invalid response from authentication server. Please verify backend service connection.");
     }
     safeStorage.setItem("mana_last_activity", String(Date.now()));
-    if (response.token) {
-      setTokens(response.token, response.refreshToken);
-    }
 
-    const payload = response.token ? decodeJwtPayload(response.token) : null;
-    // Roles are taken from the signed token's claims first; the login response is
-    // used only as a fallback. Neither comes from the writable `mana_user` blob.
-    const tokenRoles = extractRolesFromClaims(payload);
-    const responseRoles = parseRoleList(response.role);
-    const roles = tokenRoles.length > 0 ? tokenRoles : responseRoles;
+    const responseRoles = parseRoleList((response as any).roles ?? response.role);
+    const roles = responseRoles;
     const newUser: AuthUser = {
       userId: response.userId,
       role: roles.join(",") || "MEMBER",
       roles,
-      communityId: response.communityId ?? (payload?.communityId != null ? Number(payload.communityId) : undefined),
-      towerId: response.towerId ?? (payload?.towerId != null ? Number(payload.towerId) : undefined),
-      flatId: response.flatId ?? (payload?.flatId != null ? Number(payload.flatId) : undefined),
+      communityId: response.communityId,
+      towerId: response.towerId,
+      flatId: response.flatId,
       tower: response.tower,
       block: response.block,
       flatNo: response.flatNo,
-      fullName: response.fullName ?? (payload?.fullName != null ? String(payload.fullName) : payload?.sub != null ? String(payload.sub) : undefined),
-      email: response.email ?? (payload?.email != null ? String(payload.email) : undefined),
+      fullName: response.fullName,
+      email: response.email,
       gender: response.gender,
       dateOfBirth: response.dateOfBirth,
       // `undefined` means "not loaded yet" — module gates wait instead of opening.
@@ -156,7 +150,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       occupancyStatus: response.occupancyStatus,
       userType: response.userType || response.occupancyStatus,
       residentType: response.residentType,
-      profilePicUrl: (response as any).profilePicUrl || (response as any).profilePic || (payload as any)?.profilePicUrl || (payload as any)?.profilePic,
+      profilePicUrl: (response as any).profilePicUrl || (response as any).profilePic,
       permissions: [], // guard nav from flash before /users/me resolves
     };
     storeUser(newUser);
@@ -204,25 +198,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       throw new Error("Invalid response from registration server. Please verify backend service connection.");
     }
     safeStorage.setItem("mana_last_activity", String(Date.now()));
-    if (response.token) {
-      setTokens(response.token, response.refreshToken);
-    }
 
-    const payload = response.token ? decodeJwtPayload(response.token) : null;
-    const tokenRoles = extractRolesFromClaims(payload);
-    const responseRoles = parseRoleList(response.role);
-    const roles = tokenRoles.length > 0 ? tokenRoles : responseRoles;
+    const responseRoles = parseRoleList((response as any).roles ?? response.role);
+    const roles = responseRoles;
     const newUser: AuthUser = {
       userId: response.userId,
       role: roles.join(",") || "MEMBER",
       roles,
-      communityId: response.communityId ?? (payload?.communityId != null ? Number(payload.communityId) : undefined),
-      towerId: response.towerId ?? (payload?.towerId != null ? Number(payload.towerId) : undefined),
-      flatId: response.flatId ?? (payload?.flatId != null ? Number(payload.flatId) : undefined),
+      communityId: response.communityId,
+      towerId: response.towerId,
+      flatId: response.flatId,
       tower: response.tower,
       block: response.block,
       flatNo: response.flatNo,
-      fullName: response.fullName ?? (payload?.fullName != null ? String(payload.fullName) : undefined),
+      fullName: response.fullName,
       email: response.email ?? data.email,
       gender: response.gender,
       dateOfBirth: response.dateOfBirth,
@@ -230,7 +219,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       occupancyStatus: response.occupancyStatus || data.occupancyStatus || data.userType,
       userType: response.userType || data.userType || data.occupancyStatus,
       residentType: response.residentType || data.residentType,
-      profilePicUrl: (response as any).profilePicUrl || (response as any).profilePic || (payload as any)?.profilePicUrl,
+      profilePicUrl: (response as any).profilePicUrl || (response as any).profilePic,
       permissions: [], // guard nav from flash before /users/me resolves
     };
     storeUser(newUser);
@@ -307,6 +296,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [updateUser]);
 
+  const switchCommunity = useCallback(async (communityId: number) => {
+    const res = await apiClient.switchCommunity(communityId);
+    updateUser({
+      communityId: res.communityId ?? communityId,
+      towerId: res.towerId,
+      flatId: res.flatId,
+      tower: res.tower,
+      block: res.block,
+      flatNo: res.flatNo,
+      role: res.role,
+      roles: res.roles,
+      permissions: res.permissions,
+      enabledModules: res.enabledModules,
+    });
+    await refreshUser();
+  }, [updateUser, refreshUser]);
+
   // Parse all assigned roles from roles array or comma-separated role string.
   // Must be above hasPermission/hasAnyPermission so they can reference it.
   const userRoleSet = new Set<string>(
@@ -361,6 +367,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     logout,
     refreshUser,
     updateUser,
+    switchCommunity,
     hasPermission,
     hasAnyPermission,
     hasMenuPermission,
@@ -381,42 +388,27 @@ export function useAuth(): AuthContextValue {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 /**
- * Restores an authenticated session on boot.
+ * Restores a display-only session shell on boot when `mana_user` is present.
  *
- * SECURITY: the `mana_user` localStorage blob is writable by anyone with a
- * DevTools console, so it is used ONLY for display fields (name, avatar, flat
- * number). Everything that drives authorization — roles, permissions, enabled
- * modules — is derived from the signed access token's claims or re-fetched from
- * `/users/me`. Decoding the JWT here is NOT verification; the point is that the
- * user cannot forge claims without forging a signature the Spring Boot backend
- * verifies, which is strictly better than trusting a plain writable blob.
- *
- * A session is never restored without an access token (the old
- * `mana_last_activity`-only path is gone).
+ * SECURITY: Authentication credentials live strictly in HttpOnly cookies managed
+ * by the browser, never in localStorage. The `mana_user` blob is used ONLY as a
+ * boot hint for display fields; authorization fields (`permissions`,
+ * `enabledModules`, `menuPermissions`) are kept empty/undefined until the
+ * mounted `useEffect` verifies the HttpOnly cookie session via `/users/me`.
  */
 function restoreSession(): AuthUser | null {
-  const token = getToken();
-  if (!token) return null;
-
-  const claims = decodeJwtPayload(token);
   const stored = getStoredUser();
-  const userId = String(
-    claims?.userId ?? claims?.uid ?? claims?.sub ?? stored?.userId ?? ""
-  ).trim();
+  const userId = String(stored?.userId ?? "").trim();
   if (!userId) return null;
 
-  const roles = extractRolesFromClaims(claims);
-  const communityId =
-    claims?.communityId != null ? Number(claims.communityId) : stored?.communityId;
-
   return {
-    // Display-only fields may come from the blob; they grant nothing.
-    ...(stored ?? {}),
+    // Display-only fields may come from the blob; authoritative grants are fetched via /users/me.
+    ...stored,
     userId,
-    communityId,
-    // ── Authorization fields: never from the blob ──────────────────────────
-    role: roles.join(","),
-    roles,
+    communityId: stored?.communityId,
+    // ── Authorization fields: held closed until /users/me resolves ──────────
+    role: "",
+    roles: [],
     permissions: [],
     enabledModules: undefined, // "not loaded yet" — gates wait, they do not open
     menuPermissions: undefined,
@@ -460,17 +452,4 @@ export function extractRolesFromClaims(
     }
   }
   return Array.from(collected);
-}
-
-/** Safely decode the JWT payload (base64url → JSON). Returns null on failure. */
-function decodeJwtPayload(token: string): Record<string, unknown> | null {
-  try {
-    const base64 = token.split(".")[1];
-    if (!base64) return null;
-    const padded = base64.replace(/-/g, "+").replace(/_/g, "/");
-    const json = atob(padded);
-    return JSON.parse(json) as Record<string, unknown>;
-  } catch {
-    return null;
-  }
 }

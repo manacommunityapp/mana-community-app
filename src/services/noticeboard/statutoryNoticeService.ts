@@ -1,6 +1,6 @@
-import axios from 'axios';
+import { apiClient } from '../common/apiClient';
 
-const API_BASE = '/api/statutory-notices';
+const API_BASE = '/statutory-notices';
 
 export interface StatutoryNotice {
   id: number;
@@ -118,13 +118,13 @@ export interface AudienceGroupDashboard {
 }
 
 export const statutoryNoticeService = {
-  getAllNotices: () => axios.get<StatutoryNotice[]>(`${API_BASE}/notices`).then(r => r.data),
-  getNotice: (id: number) => axios.get<StatutoryNotice>(`${API_BASE}/notices/${id}`).then(r => r.data),
-  getDeliveryDashboard: (noticeId: number) => axios.get<NoticeDeliveryDashboard>(`${API_BASE}/delivery/${noticeId}`).then(r => r.data),
-  getReceipts: (noticeId: number) => axios.get<ReadReceipt[]>(`${API_BASE}/receipts/${noticeId}`).then(r => r.data),
-  getAudienceDashboard: () => axios.get<AudienceGroupDashboard>(`${API_BASE}/audience/dashboard`).then(r => r.data),
-  getAudienceGroups: () => axios.get<AudienceGroup[]>(`${API_BASE}/audience/groups`).then(r => r.data),
-  getGroupMembers: (groupId: number) => axios.get<AudienceMember[]>(`${API_BASE}/audience/${groupId}/members`).then(r => r.data),
-  getGroupRules: (groupId: number) => axios.get<AudienceRule[]>(`${API_BASE}/audience/${groupId}/rules`).then(r => r.data),
-  seedDemo: () => axios.post(`${API_BASE}/seed-demo`).then(r => r.data),
+  getAllNotices: () => apiClient.get<StatutoryNotice[]>(`${API_BASE}/notices`),
+  getNotice: (id: number) => apiClient.get<StatutoryNotice>(`${API_BASE}/notices/${id}`),
+  getDeliveryDashboard: (noticeId: number) => apiClient.get<NoticeDeliveryDashboard>(`${API_BASE}/delivery/${noticeId}`),
+  getReceipts: (noticeId: number) => apiClient.get<ReadReceipt[]>(`${API_BASE}/receipts/${noticeId}`),
+  getAudienceDashboard: () => apiClient.get<AudienceGroupDashboard>(`${API_BASE}/audience/dashboard`),
+  getAudienceGroups: () => apiClient.get<AudienceGroup[]>(`${API_BASE}/audience/groups`),
+  getGroupMembers: (groupId: number) => apiClient.get<AudienceMember[]>(`${API_BASE}/audience/${groupId}/members`),
+  getGroupRules: (groupId: number) => apiClient.get<AudienceRule[]>(`${API_BASE}/audience/${groupId}/rules`),
+  seedDemo: () => apiClient.post(`${API_BASE}/seed-demo`),
 };

@@ -49,7 +49,6 @@ test.describe("Sports Badges Showcase", () => {
     // Locked badges may appear after switching filter — check body text
     if (found === 0) {
       const body = await page.locator("body").innerText();
-      const hasLocked = lockedBadges.some(b => body.includes(b.name));
       // Locked badges might be hidden until "All" filter selected — not a failure
       expect(body.length).toBeGreaterThan(50);
     } else {

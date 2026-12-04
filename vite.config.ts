@@ -114,7 +114,11 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       tailwindcss(),
-      babel({ presets: [reactCompilerPreset()] }),
+      babel({
+        include: /src[\\/](app|components|pages|hooks|contexts)[\\/].*\.[jt]sx?$/,
+        exclude: /node_modules/,
+        presets: [reactCompilerPreset()],
+      }),
       {
         name: 'generate-version-json',
         generateBundle() {
@@ -132,27 +136,29 @@ export default defineConfig(({ mode }) => {
       },
     ],
     build: {
-      chunkSizeWarningLimit: 1200,
+      chunkSizeWarningLimit: 700,
       rollupOptions: {
         output: {
           manualChunks(id: string) {
-            if (id.includes('node_modules')) {
-              if (id.includes('react') || id.includes('react-dom') || id.includes('react-router')) {
-                return 'vendor-react';
-              }
-              if (id.includes('recharts') || id.includes('d3')) {
-                return 'vendor-charts';
-              }
-              if (id.includes('@mui') || id.includes('@emotion') || id.includes('lucide-react') || id.includes('@tabler')) {
-                return 'vendor-ui';
-              }
-              if (id.includes('sweetalert2') || id.includes('papaparse') || id.includes('date-fns') || id.includes('axios')) {
-                return 'vendor-utils';
-              }
-              if (id.includes('@tanstack')) {
-                return 'vendor-query';
-              }
-              return 'vendor-misc';
+            if (!id.includes('node_modules')) return;
+
+            if (/[\\/]node_modules[\\/](react|react-dom|react-is|prop-types|scheduler|react-router|react-router-dom)[\\/]/.test(id)) {
+              return 'vendor-react';
+            }
+            if (/[\\/]node_modules[\\/]@tanstack[\\/]/.test(id)) {
+              return 'vendor-query';
+            }
+            if (/[\\/]node_modules[\\/](lucide-react|react-icons)[\\/]/.test(id)) {
+              return 'vendor-icons';
+            }
+            if (/[\\/]node_modules[\\/]grapesjs/.test(id)) {
+              return 'vendor-grapes';
+            }
+            if (/[\\/]node_modules[\\/]sweetalert2/.test(id)) {
+              return 'vendor-sweetalert';
+            }
+            if (/[\\/]node_modules[\\/](axios|date-fns)[\\/]/.test(id)) {
+              return 'vendor-utils';
             }
           },
         },
@@ -164,7 +170,7 @@ export default defineConfig(({ mode }) => {
         'X-Content-Type-Options': 'nosniff',
         'X-Frame-Options': 'DENY',
         'Referrer-Policy': 'strict-origin-when-cross-origin',
-        'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+        'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=(self), payment=(self)',
       },
       proxy: {
         // Forward all /api/* requests to the Spring Boot backend
@@ -187,7 +193,7 @@ export default defineConfig(({ mode }) => {
         'X-Content-Type-Options': 'nosniff',
         'X-Frame-Options': 'DENY',
         'Referrer-Policy': 'strict-origin-when-cross-origin',
-        'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+        'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=(self), payment=(self)',
       },
     },
   };

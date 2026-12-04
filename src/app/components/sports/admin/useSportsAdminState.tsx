@@ -2193,7 +2193,7 @@ export function useSportsAdminState() {
 
       const updateEvInList = (eventsList: any[]) =>
         eventsList.map((t: any) => {
-          let updated = { ...t };
+          const updated = { ...t };
           if (Number(t.id) === Number(eventId)) {
             updated.captainNominationOpen = open;
           }

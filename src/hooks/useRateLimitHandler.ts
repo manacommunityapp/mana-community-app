@@ -12,10 +12,13 @@ function extractRetryAfter(error: ApiError): number | undefined {
   try {
     const parsed = JSON.parse(error.message);
     if (typeof parsed?.retryAfterSeconds === 'number') return parsed.retryAfterSeconds;
+    if (typeof parsed?.retryAfter === 'number') return parsed.retryAfter;
   } catch {
     // not JSON — try regex
   }
-  const match = error.message.match(/retry[_\s]?after[_\s]?seconds["\s:]+(\d+)/i);
+  const match =
+    error.message.match(/retry[_\s]?after[_\s]?seconds["\s:]+(\d+)/i) ||
+    error.message.match(/after\s+(\d+)\s+seconds?/i);
   if (match) return parseInt(match[1], 10);
   return undefined;
 }

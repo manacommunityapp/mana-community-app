@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import {
+  healthService,
   SEED_DOCTORS,
   SEED_LAB_PACKAGES,
   SEED_EMERGENCY_CONTACTS,
@@ -374,6 +375,17 @@ export const HealthPortal: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {healthService.isLocalPreview && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <span>
+            <strong>Local Health Directory Preview:</strong> Appointments, camp slots, and vault entries in this portal are saved locally in your signed-in browser session for preview purposes only.
+          </span>
+          <span className="self-start sm:self-auto px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold whitespace-nowrap">
+            Browser Preview
+          </span>
+        </div>
+      )}
 
       {/* Navigation Tabs */}
       <div className="flex gap-2 border-b border-gray-200 overflow-x-auto pb-2 scrollbar-none">

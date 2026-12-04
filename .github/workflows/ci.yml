@@ -16,8 +16,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test-and-build:
-    name: Run Frontend Tests and Build
+  lint-and-typecheck:
+    name: TypeScript & ESLint Validation
     runs-on: ubuntu-latest
 
     steps:
@@ -33,8 +33,88 @@ jobs:
       - name: Install Dependencies
         run: npm install --legacy-peer-deps
 
-      - name: Run Unit Tests
+      - name: Run TypeScript Type-Check
+        run: npm run type-check
+
+      - name: Run ESLint Check
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: npm run lint -- --quiet
+
+  test-and-build:
+    name: Unit Tests, Build & Bundle Budget
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Run Unit & Contract Tests
         run: npx vitest run
 
       - name: Run Production Build
         run: npm run build
+
+      - name: Enforce Bundle Performance Budget
+        run: npm run perf:budget
+
+      - name: Upload Production Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-dist
+          path: dist
+          retention-days: 1
+
+  e2e-and-lighthouse:
+    name: Playwright E2E & Lighthouse Performance Gate
+    needs: test-and-build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Download Production Bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: ci-dist
+          path: dist
+
+      - name: Install Playwright Chromium
+        run: npx playwright install chromium --with-deps
+
+      - name: Run Playwright Business Journeys & Browser Perf Budgets
+        env:
+          E2E_USE_PREVIEW: "1"
+        run: npm run test:e2e:ci
+
+      - name: Run Lighthouse Performance Budget Audit
+        run: npm run perf:lighthouse
+
+      - name: Upload Playwright & Lighthouse Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-browser-reports
+          path: |
+            playwright-report
+            lighthouse-report
+          retention-days: 3

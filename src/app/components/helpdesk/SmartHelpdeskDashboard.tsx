@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import {
   Wrench,
   AlertTriangle,
@@ -40,6 +40,8 @@ import {
   type ClassificationResult,
 } from "../../../services/helpdesk/helpdeskSmartService";
 import { useAuth } from "../../../contexts/AuthContext";
+import { MANAGE_TICKETS, CREATE_TICKET } from "../../../constants/permissions";
+import { mediaService } from "../../../services/files/mediaService";
 import {
   automationService,
   type TicketTriageResponse,
@@ -88,7 +90,9 @@ export function SmartHelpdeskDashboard() {
     }
   };
 
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
+  const canManageTickets = hasPermission(MANAGE_TICKETS);
+  const canCreateTickets = hasPermission(CREATE_TICKET);
   const [tickets, setTickets] = useState<SmartTicket[]>([]);
   const [activeTab, setActiveTab] = useState("my-tickets");
   const [searchQuery, setSearchQuery] = useState("");
@@ -97,6 +101,8 @@ export function SmartHelpdeskDashboard() {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [ticketTitle, setTicketTitle] = useState("");
   const [ticketDesc, setTicketDesc] = useState("");
+  const [issuePhoto, setIssuePhoto] = useState<File | null>(null);
+  const [preferredTimeSlot, setPreferredTimeSlot] = useState("");
   const [tower, setTower] = useState(user?.flatNumber ? user.flatNumber.split("-")[0] || "Tower A" : "Tower A");
   const [flatNo, setFlatNo] = useState(user?.flatNumber || "A-1204");
   const [classification, setClassification] = useState<ClassificationResult | null>(null);
@@ -106,22 +112,25 @@ export function SmartHelpdeskDashboard() {
   const [actionNote, setActionNote] = useState("");
   const [ratingStars, setRatingStars] = useState(5);
   const [ratingComment, setRatingComment] = useState("");
+  const [resolutionCode, setResolutionCode] = useState("");
+  const [resolutionNotes, setResolutionNotes] = useState("");
+  const [resolutionProof, setResolutionProof] = useState<File | null>(null);
+  const [scheduledAt, setScheduledAt] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [isSavingAction, setIsSavingAction] = useState(false);
 
-  useEffect(() => {
-    loadData();
-  }, []);
-
-  const loadData = async () => {
-    setTickets(helpdeskSmartService.getTickets());
+  const loadData = useCallback(async () => {
     try {
-      const apiTickets = await helpdeskSmartService.fetchTicketsApi();
-      if (apiTickets && apiTickets.length > 0) {
-        setTickets(apiTickets);
-      }
-    } catch {
-      // Keep local state
+      const apiTickets = await helpdeskSmartService.fetchTicketsApi(canManageTickets);
+      setTickets(apiTickets);
+      setActionError("");
+    } catch (error: any) {
+      setTickets([]);
+      setActionError(error?.message || "Could not load Helpdesk tickets.");
     }
-  };
+  }, [canManageTickets]);
+
+  useEffect(() => { void loadData(); }, [loadData]);
 
   // Real-time AI classification heuristic on description change
   useEffect(() => {
@@ -139,56 +148,114 @@ export function SmartHelpdeskDashboard() {
     const category = classification?.category || "General";
     const subCategory = classification?.subCategory || "General Inquiry";
 
-    await helpdeskSmartService.createTicketApi({
-      title: ticketTitle,
-      description: ticketDesc,
-      category,
-      subCategory,
-      location: `${tower}, Flat ${flatNo}`,
-      tower,
-      flatNumber: flatNo,
-      priority,
-      reportedBy: user?.fullName || "Resident",
-    });
-
-    loadData();
-    setIsCreateOpen(false);
-    setTicketTitle("");
-    setTicketDesc("");
-    setClassification(null);
-  };
-
-  const handleUpdateStatus = (newStatus: TicketStatus) => {
-    if (!selectedTicket) return;
-    const updated = helpdeskSmartService.updateTicketStatus(
-      selectedTicket.id,
-      newStatus,
-      actionNote || `Status updated to ${newStatus}`,
-      user?.fullName || "Staff"
-    );
-    if (updated) {
-      setSelectedTicket(updated);
-      setActionNote("");
-      loadData();
+    setIsSavingAction(true);
+    setActionError("");
+    try {
+      let attachments: string | undefined;
+      if (issuePhoto) {
+        const communityId = Number(user?.communityId);
+        if (!Number.isFinite(communityId) || communityId <= 0) throw new Error("Your account must be linked to a community before uploading a photo.");
+        const uploaded = await mediaService.upload(issuePhoto, {
+          module: "COMPLAINT", moduleId: "helpdesk", communityId,
+          subContext: "ticket", altText: "Helpdesk issue photo",
+        });
+        attachments = JSON.stringify([uploaded.url]);
+      }
+      const created = await helpdeskSmartService.createTicketApi({
+        title: ticketTitle,
+        description: ticketDesc,
+        category,
+        subCategory,
+        location: `${tower}, Flat ${flatNo}`,
+        tower,
+        flatNumber: flatNo,
+        priority,
+        reportedBy: user?.fullName || "Resident",
+        preferredTimeSlot: preferredTimeSlot.trim() || undefined,
+        attachments,
+      });
+      setIsCreateOpen(false);
+      setTicketTitle("");
+      setTicketDesc("");
+      setIssuePhoto(null);
+      setPreferredTimeSlot("");
+      setClassification(null);
+      await loadData();
+      setSelectedTicket(created);
+    } catch (error: any) {
+      setActionError(error?.message || "Ticket could not be created. Please retry.");
+    } finally {
+      setIsSavingAction(false);
     }
   };
 
-  const handleRateTicket = async () => {
-    if (!selectedTicket) return;
-    await helpdeskSmartService.submitRatingApi(
-      selectedTicket.id,
-      ratingStars,
-      ratingComment || "Satisfied with service."
-    );
-    setSelectedTicket({
-      ...selectedTicket,
-      residentRating: ratingStars,
-      residentComment: ratingComment,
-    });
-    loadData();
+  const handleUpdateStatus = async (newStatus: "IN_PROGRESS") => {
+    if (!selectedTicket || !canManageTickets) return;
+    setIsSavingAction(true);
+    setActionError("");
+    try {
+      const updated = await helpdeskSmartService.updateTicketStatusApi(selectedTicket.id, newStatus);
+      setSelectedTicket(updated);
+      setActionNote("");
+      await loadData();
+    } catch (error: any) {
+      setActionError(error?.message || "Could not update the ticket.");
+    } finally { setIsSavingAction(false); }
   };
 
-  const openTicketsCount = tickets.filter((t) => t.status === "OPEN" || t.status === "ASSIGNED").length;
+  const handleResolveTicket = async () => {
+    if (!selectedTicket || !resolutionProof || !canManageTickets || resolutionCode.length !== 6) return;
+    setIsSavingAction(true);
+    setActionError("");
+    try {
+      const communityId = Number(user?.communityId);
+      if (!Number.isFinite(communityId) || communityId <= 0) throw new Error("Your account must be linked to a community to upload resolution proof.");
+      const uploaded = await mediaService.upload(resolutionProof, {
+        module: "COMPLAINT", moduleId: selectedTicket.id, communityId,
+        subContext: "resolution-proof", altText: "Helpdesk resolution proof",
+      });
+      const updated = await helpdeskSmartService.resolveTicketApi(selectedTicket.id, resolutionNotes || "Work completed.", uploaded.url, resolutionCode);
+      setSelectedTicket(updated);
+      setResolutionProof(null);
+      await loadData();
+    } catch (error: any) {
+      setActionError(error?.message || "Could not resolve the ticket.");
+    } finally { setIsSavingAction(false); }
+  };
+
+  const handleScheduleTicket = async () => {
+    if (!selectedTicket || !scheduledAt || !canManageTickets) return;
+    setIsSavingAction(true);
+    setActionError("");
+    try {
+      const updated = await helpdeskSmartService.scheduleTicketApi(selectedTicket.id, `${scheduledAt}:00`);
+      setSelectedTicket(updated);
+      await loadData();
+    } catch (error: any) {
+      setActionError(error?.message || "Could not schedule this visit.");
+    } finally { setIsSavingAction(false); }
+  };
+
+  const handleRateTicket = async (signOffConfirmed = true) => {
+    if (!selectedTicket || !selectedTicket.raisedById || Number(selectedTicket.raisedById) !== Number(user?.userId)) return;
+    setIsSavingAction(true);
+    setActionError("");
+    try {
+      const updated = await helpdeskSmartService.submitRatingApi(
+        selectedTicket.id,
+        ratingStars,
+        ratingComment || (signOffConfirmed ? "Satisfied with service." : "The issue still needs attention."),
+        "",
+        signOffConfirmed,
+      );
+      setSelectedTicket(updated);
+      await loadData();
+    } catch (error: any) {
+      setActionError(error?.message || "Could not submit feedback.");
+    } finally { setIsSavingAction(false); }
+  };
+
+  const openTicketsCount = tickets.filter((t) => t.status === "OPEN").length;
   const inProgressCount = tickets.filter((t) => t.status === "IN_PROGRESS").length;
   const resolvedCount = tickets.filter((t) => t.status === "RESOLVED" || t.status === "CLOSED").length;
 
@@ -216,15 +283,17 @@ export function SmartHelpdeskDashboard() {
             AI-assisted incident routing, SLA tracking, predictive asset maintenance, and resident satisfaction ratings.
           </p>
         </div>
-        <Button
+        {canCreateTickets && <Button
           size="lg"
           className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold shadow-md text-base px-6 py-6 rounded-xl flex items-center gap-2"
-          onClick={() => setIsCreateOpen(true)}
+          onClick={() => { setActionError(""); setIsCreateOpen(true); }}
         >
           <Plus className="w-5 h-5" />
           File Smart Ticket
-        </Button>
+        </Button>}
       </div>
+
+      {actionError && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{actionError}</div>}
 
       {/* KPI Stats Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
@@ -297,9 +366,9 @@ export function SmartHelpdeskDashboard() {
                 <p className="text-xs text-slate-500 max-w-sm mx-auto mb-4">
                   Everything looks quiet! There are no maintenance or service requests matching your criteria.
                 </p>
-                <Button size="sm" onClick={() => setIsCreateOpen(true)} className="gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white">
+                {canCreateTickets && <Button size="sm" onClick={() => setIsCreateOpen(true)} className="gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white">
                   <Plus className="w-4 h-4" /> Raise a Request
-                </Button>
+                </Button>}
               </div>
             ) : (
               filteredTickets.map((ticket) => {
@@ -310,7 +379,12 @@ export function SmartHelpdeskDashboard() {
                 <Card
                   key={ticket.id}
                   className="border hover:shadow-md transition-shadow cursor-pointer flex flex-col justify-between"
-                  onClick={() => setSelectedTicket(ticket)}
+                  onClick={() => {
+                    setSelectedTicket(ticket);
+                    setScheduledAt(ticket.scheduledAt?.slice(0, 16) || "");
+                    setResolutionNotes("");
+                    setResolutionProof(null);
+                                }}
                 >
                   <div>
                     <CardHeader className="pb-2">
@@ -472,6 +546,7 @@ export function SmartHelpdeskDashboard() {
               <Input
                 placeholder="e.g. Master bathroom tap dripping constantly"
                 value={ticketTitle}
+                maxLength={200}
                 onChange={(e) => setTicketTitle(e.target.value)}
               />
             </div>
@@ -493,6 +568,7 @@ export function SmartHelpdeskDashboard() {
                 placeholder="Type details in plain English (e.g. Water leaking under the sink, smell of gas, sparks in meter)..."
                 rows={4}
                 value={ticketDesc}
+                maxLength={10000}
                 onChange={(e) => setTicketDesc(e.target.value)}
               />
             </div>
@@ -530,20 +606,22 @@ export function SmartHelpdeskDashboard() {
               </div>
             )}
 
+            <div className="space-y-1">
+              <label className="font-bold text-slate-700">Preferred visit time (optional)</label>
+              <Input value={preferredTimeSlot} maxLength={120} onChange={event => setPreferredTimeSlot(event.target.value)} placeholder="e.g. Weekdays after 6 PM" />
+            </div>
             {/* Photo / Visual Damage Attachment */}
             <div className="space-y-1">
               <label className="font-bold text-slate-700">Attach Damage Photo (Optional)</label>
-              <div className="border border-dashed border-slate-300 dark:border-slate-700 rounded-xl p-3 text-center bg-slate-50/50 hover:bg-slate-50 cursor-pointer flex items-center justify-center gap-2 text-slate-500">
-                <span className="text-base">📷</span>
-                <span className="text-[11px] font-semibold">Tap to attach photo of leakage, broken fixture, or meter reading</span>
-              </div>
+              <input type="file" accept="image/*" onChange={event => setIssuePhoto(event.target.files?.[0] || null)} className="block w-full rounded-lg border border-dashed border-slate-300 p-3 text-xs" />
+              {issuePhoto && <p className="text-[11px] text-slate-500">{issuePhoto.name}</p>}
             </div>
           </div>
 
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsCreateOpen(false)}>Cancel</Button>
-            <Button className="bg-indigo-600 hover:bg-indigo-700 font-bold" onClick={handleCreateTicket}>
-              Submit Ticket
+            <Button disabled={isSavingAction || !ticketTitle.trim() || !ticketDesc.trim()} className="bg-indigo-600 hover:bg-indigo-700 font-bold disabled:opacity-50" onClick={handleCreateTicket}>
+              {isSavingAction ? "Submitting…" : "Submit Ticket"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -599,36 +677,29 @@ export function SmartHelpdeskDashboard() {
                   </div>
                 )}
 
-                {/* Status Update Actions */}
-                <div className="space-y-2">
-                  <h4 className="font-bold text-slate-800">Update Incident Lifecycle</h4>
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="border-purple-300 text-purple-700 hover:bg-purple-50 text-xs font-semibold"
-                      onClick={() => handleUpdateStatus("ASSIGNED")}
-                    >
-                      Mark Assigned
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="border-amber-300 text-amber-700 hover:bg-amber-50 text-xs font-semibold"
-                      onClick={() => handleUpdateStatus("IN_PROGRESS")}
-                    >
-                      Start Work
-                    </Button>
-                    <Button
-                      size="sm"
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
-                      onClick={() => handleUpdateStatus("RESOLVED")}
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
-                      Mark Resolved
-                    </Button>
+                {selectedTicket.photos.length > 0 && <div className="flex flex-wrap gap-2">{selectedTicket.photos.map((url, index) => <a key={`${url}-${index}`} href={url} target="_blank" rel="noreferrer" className="text-indigo-600 underline">Issue attachment {index + 1}</a>)}</div>}
+                {selectedTicket.resolutionProofUrl && <a href={selectedTicket.resolutionProofUrl} target="_blank" rel="noreferrer" className="block rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-emerald-800">View resolution proof</a>}
+                {selectedTicket.scheduledAt && <div className="rounded-lg bg-teal-50 border border-teal-200 p-3 text-teal-800"><strong>Confirmed visit:</strong> {new Date(selectedTicket.scheduledAt).toLocaleString("en-IN")}</div>}
+                {Number(selectedTicket.raisedById) === Number(user?.userId) && selectedTicket.closureOtp && (selectedTicket.status === "OPEN" || selectedTicket.status === "IN_PROGRESS") && <div className="rounded-xl border border-violet-200 bg-violet-50 p-4"><p className="text-xs font-semibold uppercase tracking-wide text-violet-800">Technician handoff code</p><p className="my-2 text-center font-mono text-2xl font-bold tracking-[0.3em] text-violet-950">{selectedTicket.closureOtp}</p><p className="text-xs text-violet-800">Share this code with the assigned technician after the work is done. They must enter it with their resolution proof.</p></div>}
+                {actionError && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-red-700">{actionError}</div>}
+
+                {canManageTickets && (selectedTicket.status === "OPEN" || selectedTicket.status === "IN_PROGRESS") && (
+                  <div className="space-y-3 rounded-xl border border-slate-200 p-4">
+                    <h4 className="font-bold text-slate-800">Update Incident Lifecycle</h4>
+                    {selectedTicket.status === "OPEN" && <Button disabled={isSavingAction} size="sm" variant="outline" className="border-amber-300 text-amber-700 hover:bg-amber-50 text-xs font-semibold" onClick={() => handleUpdateStatus("IN_PROGRESS")}>Start Work</Button>}
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <Input type="datetime-local" min={new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)} value={scheduledAt} onChange={event => setScheduledAt(event.target.value)} />
+                      <Button disabled={isSavingAction || !scheduledAt} size="sm" className="bg-teal-600 hover:bg-teal-700 text-white" onClick={handleScheduleTicket}>{selectedTicket.scheduledAt ? "Update visit" : "Confirm visit"}</Button>
+                    </div>
+                    {selectedTicket.status === "IN_PROGRESS" && <>
+                      <Input aria-label="Resident handoff code" inputMode="numeric" maxLength={6} placeholder="6-digit code from resident" value={resolutionCode} onChange={event => setResolutionCode(event.target.value.replace(/\D/g, "").slice(0, 6))} />
+                      <Textarea value={resolutionNotes} onChange={event => setResolutionNotes(event.target.value)} maxLength={1000} placeholder="Resolution notes" />
+                      <Input type="file" accept="image/*,.pdf" onChange={event => setResolutionProof(event.target.files?.[0] || null)} />
+                      <Button disabled={isSavingAction || !resolutionProof || resolutionCode.length !== 6} size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold" onClick={handleResolveTicket}><CheckCircle2 className="w-3.5 h-3.5 mr-1" />Resolve with proof</Button>
+                      <p className="text-[11px] text-slate-500">A photo or document and the resident's 6-digit handoff code are required.</p>
+                    </>}
                   </div>
-                </div>
+                )}
 
                 {/* Timeline History */}
                 <div className="space-y-2">
@@ -647,7 +718,7 @@ export function SmartHelpdeskDashboard() {
                 </div>
 
                 {/* Resident Satisfaction Rating */}
-                {selectedTicket.status === "RESOLVED" && !selectedTicket.residentRating && (
+                {selectedTicket.status === "RESOLVED" && !selectedTicket.residentSignoff && Number(selectedTicket.raisedById) === Number(user?.userId) && (
                   <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl space-y-3">
                     <h4 className="font-bold text-amber-900">Resident Service Feedback</h4>
                     <p className="text-slate-600">How would you rate the technician's work and response time?</p>
@@ -662,14 +733,20 @@ export function SmartHelpdeskDashboard() {
                         </button>
                       ))}
                     </div>
+                    <p className="text-sm text-slate-600">The technician verified your handoff code when submitting proof.</p>
                     <Input
                       placeholder="Add an optional comment..."
                       value={ratingComment}
                       onChange={(e) => setRatingComment(e.target.value)}
                     />
-                    <Button size="sm" className="bg-amber-600 hover:bg-amber-700 font-bold" onClick={handleRateTicket}>
-                      Submit Review
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                      <Button disabled={isSavingAction} size="sm" className="bg-amber-700 hover:bg-amber-800 font-bold" onClick={() => handleRateTicket(true)}>
+                        Confirm and close
+                      </Button>
+                      <Button disabled={isSavingAction} variant="outline" size="sm" onClick={() => handleRateTicket(false)}>
+                        Request follow-up
+                      </Button>
+                    </div>
                   </div>
                 )}
               </div>

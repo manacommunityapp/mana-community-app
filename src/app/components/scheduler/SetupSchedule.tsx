@@ -514,7 +514,7 @@ export function computePlayoffRoundMatches(
     const roundDurationStr = roundDurations[m.round];
     const duration = roundDurationStr ? (parseInt(roundDurationStr, 10) || 30) : (globalDuration || 30);
 
-    let updated: PlayoffMatchDraft = { ...m, duration };
+    const updated: PlayoffMatchDraft = { ...m, duration };
 
     if (isByeParticipant(m.home) || isByeParticipant(m.away) || m.status === 'AUTO_ADVANCED' || m.status === 'BYE') {
       updated.time = '';
@@ -5884,7 +5884,7 @@ export function SetupSchedule({
                     : 0;
                   const firstRoundMatchesCount = (showByesInBracket ? playoffMatches : playoffDraft)
                     .filter(m => m.round !== 'THIRD_PLACE' && m.roundIndex === earliestPlayoffRound).length;
-                  let totalDrawCalc = firstRoundMatchesCount * 2;
+                  const totalDrawCalc = firstRoundMatchesCount * 2;
                   let drawPower = 1;
                   while (drawPower < totalDrawCalc) drawPower <<= 1;
                   if (drawPower < 2) {

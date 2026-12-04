@@ -195,9 +195,6 @@ test.describe("Sports Notification Bell", () => {
     const bell = page.locator('button[title="Notifications"]');
     await bell.click();
     await page.waitForTimeout(500);
-    // Find close button inside the notification panel (X icon button)
-    const closeBtn = page.locator('[data-panel="notifications"] button, div button').filter({ hasText: "" }).last();
-    const xBtn = page.locator('button[title="Dismiss"], button svg').locator("..").filter({ hasText: "" }).first();
     // Try clicking X via the panel's internal close structure
     const panelCloseBtn = page.locator('div[style*="position: absolute"] button').first();
     if (await panelCloseBtn.isVisible({ timeout: 1000 }).catch(() => false)) {
