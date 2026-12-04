@@ -62,6 +62,10 @@ export function MaintenanceDues() {
   const [bill, setBill] = useState<MaintenanceBill | null>(null);
   const [wallet, setWallet] = useState<AdvanceWallet | null>(null);
   const [history, setHistory] = useState<MaintenanceBill[]>([]);
+  const [statementFromDate, setStatementFromDate] = useState("");
+  const [statementToDate, setStatementToDate] = useState("");
+  const [statementStatus, setStatementStatus] = useState("");
+  const [isDownloadingStatement, setIsDownloadingStatement] = useState(false);
   const [isLoadingBill, setIsLoadingBill] = useState(true);
   const [showPayModal, setShowPayModal] = useState(false);
   const [manaPayOrderId, setManaPayOrderId] = useState<number | undefined>(undefined);
@@ -172,6 +176,33 @@ export function MaintenanceDues() {
       setShowReceiptModal(true);
     } catch {
       /* receipt unavailable — leave the modal closed */
+    }
+  };
+
+  const handleDownloadStatement = async () => {
+    if (statementFromDate && statementToDate && statementFromDate > statementToDate) {
+      showError("Start date must be on or before end date.");
+      return;
+    }
+    setIsDownloadingStatement(true);
+    try {
+      const blob = await maintenanceDuesService.downloadMyStatement({
+        fromDate: statementFromDate || undefined,
+        toDate: statementToDate || undefined,
+        status: statementStatus || undefined,
+      });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "maintenance-statement.csv";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      showError(error instanceof Error ? error.message : "Statement download failed.");
+    } finally {
+      setIsDownloadingStatement(false);
     }
   };
 
@@ -334,7 +365,28 @@ export function MaintenanceDues() {
 
       {/* ── Bill History ─────────────────────────────────────────────────────── */}
       <div className="bg-white dark:bg-[#1E1E36] rounded-2xl border border-slate-200 dark:border-slate-800 p-6 shadow-sm">
-        <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-4">Previous Invoices & Receipts</h3>
+        <div className="flex flex-col gap-4 mb-4 lg:flex-row lg:items-end lg:justify-between">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">Previous Invoices & Receipts</h3>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Filter your invoices and export a CSV statement.</p>
+          </div>
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="text-[11px] text-slate-500">From
+              <input type="date" value={statementFromDate} onChange={(event) => setStatementFromDate(event.target.value)} className="mt-1 block rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
+            </label>
+            <label className="text-[11px] text-slate-500">To
+              <input type="date" value={statementToDate} onChange={(event) => setStatementToDate(event.target.value)} className="mt-1 block rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-white" />
+            </label>
+            <label className="text-[11px] text-slate-500">Status
+              <select value={statementStatus} onChange={(event) => setStatementStatus(event.target.value)} className="mt-1 block rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-white">
+                <option value="">All</option><option value="PAID">Paid</option><option value="UNPAID">Unpaid</option><option value="OVERDUE">Overdue</option><option value="PARTIAL">Partially paid</option>
+              </select>
+            </label>
+            <button type="button" onClick={handleDownloadStatement} disabled={isDownloadingStatement} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60">
+              <Download className="h-3.5 w-3.5" />{isDownloadingStatement ? "Preparing…" : "Download CSV"}
+            </button>
+          </div>
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="text-slate-400 border-b border-slate-200 dark:border-slate-800">

@@ -1,4 +1,4 @@
-import { apiClient } from "../common/apiClient";
+import { apiClient, authenticatedFetch } from "../common/apiClient";
 
 export interface MaintenanceSummary {
   totalDue: number;
@@ -39,6 +39,19 @@ export interface PageResponse<T> {
 }
 
 export const maintenanceDuesService = {
+  async downloadMyStatement(filters: { fromDate?: string; toDate?: string; status?: string }): Promise<Blob> {
+    const params = new URLSearchParams();
+    if (filters.fromDate) params.set("fromDate", filters.fromDate);
+    if (filters.toDate) params.set("toDate", filters.toDate);
+    if (filters.status) params.set("status", filters.status);
+    const query = params.toString();
+    const response = await authenticatedFetch(
+      `/api/finance/maintenance/bills/statement${query ? `?${query}` : ""}`
+    );
+    if (!response.ok) throw new Error("Could not download the maintenance statement.");
+    return response.blob();
+  },
+
   async getSummary(societyId: number): Promise<MaintenanceSummary> {
     return apiClient.get<MaintenanceSummary>(`/finance/maintenance/summary?societyId=${societyId}`);
   },
