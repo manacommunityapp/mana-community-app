@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useRateLimitHandler } from "../../../../hooks/useRateLimitHandler";
 import { RateLimitBanner } from "../../../../components/security/RateLimitBanner";
@@ -89,7 +89,16 @@ export function Login() {
     formState: { errors, isSubmitting },
   } = useForm<LoginFormValues>();
 
+  // react-hook-form's `isSubmitting` lands on the *next* render, so it can't stop a
+  // near-simultaneous Enter-key submit (native form submission, bypasses the button's
+  // `disabled`) racing a mouse click on "Sign In" — both could call onSubmit before the
+  // first re-render disables the button, double-submitting the login request. Guard with
+  // a ref, checked and set synchronously, so a second call in the same tick is a no-op.
+  const isLoggingInRef = useRef(false);
+
   const onSubmit = async (data: LoginFormValues) => {
+    if (isLoggingInRef.current) return;
+    isLoggingInRef.current = true;
     setServiceError(false);
     try {
       const id = data.identifier.trim();
@@ -110,6 +119,8 @@ export function Login() {
         const message = err instanceof Error ? err.message : "Invalid credentials. Please verify and try again.";
         toast.error(message, { id: "login-toast" });
       }
+    } finally {
+      isLoggingInRef.current = false;
     }
   };
 
