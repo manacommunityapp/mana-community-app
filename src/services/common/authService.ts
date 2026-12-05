@@ -1,5 +1,6 @@
 import { apiClient, ApiClientError } from "./apiClient";
 import { encryptPasswordPayload } from "../../utils/cryptoUtils";
+import { createLogger } from "../../utils/logger";
 import type {
   AuthResponse,
   LoginRequest,
@@ -16,6 +17,8 @@ interface PublicKeyResponse {
   keyId: string;
   algorithm: string;
 }
+
+const log = createLogger("Auth");
 
 let cachedPublicKey: string | null = null;
 let keyFetchPromise: Promise<string> | null = null;
@@ -74,7 +77,10 @@ export const authService = {
         encrypted = await encryptPasswordPayload(data.password, pubKey);
       } catch (err: any) {
         this.clearCachedPublicKey();
-        console.warn("Client-side encryption fell back to standard transport:", err?.message);
+        // This password will now be submitted in cleartext (over HTTPS) instead of
+        // RSA-encrypted — log it at ERROR level so it reaches /api/frontend-logs
+        // instead of only a console warning no one is watching.
+        log.error("Client-side password encryption failed — falling back to standard transport", err);
       }
 
       if (encrypted) {

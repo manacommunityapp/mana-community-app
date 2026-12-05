@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { authService } from "./authService";
 import { apiClient } from "./apiClient";
+import { encryptPasswordPayload } from "../../utils/cryptoUtils";
 
 vi.mock("./apiClient", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./apiClient")>();
@@ -85,5 +86,24 @@ describe("authService - forgot password & reset password", () => {
       identifier: "user@example.com",
       encryptedPassword: "encrypted-blob",
     });
+  });
+
+  it("login falls back to standard (unencrypted) transport when client-side encryption itself fails", async () => {
+    authService.clearCachedPublicKey();
+    (apiClient.get as any).mockResolvedValueOnce({ publicKey: "PEM_KEY", keyId: "k1", algorithm: "RSA-OAEP" });
+    (encryptPasswordPayload as any).mockRejectedValueOnce(
+      new Error("SubtleCrypto is not available in this environment (insecure context or unsupported browser).")
+    );
+    const mockResponse = { success: true, userId: "u1" };
+    (apiClient.post as any).mockResolvedValueOnce(mockResponse);
+
+    const result = await authService.login({ identifier: "user@example.com", password: "Secret123!" });
+
+    expect(apiClient.post).toHaveBeenCalledTimes(1);
+    expect(apiClient.post).toHaveBeenCalledWith("/auth/login", {
+      identifier: "user@example.com",
+      password: "Secret123!",
+    });
+    expect(result).toEqual(mockResponse);
   });
 });

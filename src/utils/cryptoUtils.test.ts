@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, afterEach } from "vitest";
 import { encryptPasswordPayload } from "./cryptoUtils";
 
 describe("cryptoUtils - Client-Side Password Encryption", () => {
@@ -42,5 +42,21 @@ describe("cryptoUtils - Client-Side Password Encryption", () => {
     expect(decryptedJson.p).toEqual(rawPassword);
     expect(typeof decryptedJson.t).toBe("number");
     expect(Date.now() - decryptedJson.t).toBeLessThan(1000);
+  });
+
+  describe("when SubtleCrypto is unavailable (insecure context / unsupported browser)", () => {
+    const originalCrypto = globalThis.crypto;
+
+    afterEach(() => {
+      Object.defineProperty(globalThis, "crypto", { value: originalCrypto, configurable: true });
+    });
+
+    it("throws instead of silently returning the plaintext password", async () => {
+      Object.defineProperty(globalThis, "crypto", { value: {}, configurable: true });
+
+      await expect(encryptPasswordPayload("SuperSecretPassword123!@#", "irrelevant-pem")).rejects.toThrow(
+        "SubtleCrypto is not available"
+      );
+    });
   });
 });
