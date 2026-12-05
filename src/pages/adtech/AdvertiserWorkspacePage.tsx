@@ -27,11 +27,11 @@ export function AdvertiserWorkspacePage() {
     catch { toast.error('Could not update advertiser status'); }
   };
   return <Box sx={{ p: { xs: 2, md: 3 }, maxWidth: 1200, mx: 'auto' }}>
-    <Typography variant="h5" fontWeight={700} mb={1}>Advertiser pipeline</Typography>
-    <Typography color="text.secondary" mb={3}>Capture inbound interest and move prospects through Mana’s sales qualification process.</Typography>
+    <Typography variant="h5" sx={{ fontWeight: 700, mb: 1 }}>Advertiser pipeline</Typography>
+    <Typography sx={{ color: 'text.secondary', mb: 3 }}>Capture inbound interest and move prospects through Mana’s sales qualification process.</Typography>
     {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
     <Paper component="form" onSubmit={submit} variant="outlined" sx={{ p: 2, mb: 3 }}>
-      <Typography variant="subtitle1" fontWeight={700} mb={2}>New advertiser enquiry</Typography>
+      <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 2 }}>New advertiser enquiry</Typography>
       <Stack spacing={2}>
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
           <TextField label="Company" value={form.companyName} onChange={e => setForm({ ...form, companyName: e.target.value })} required fullWidth />

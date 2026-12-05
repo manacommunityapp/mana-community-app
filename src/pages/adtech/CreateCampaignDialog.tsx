@@ -118,7 +118,7 @@ export function CreateCampaignDialog({ open, placements, advertisers, onClose, o
               {qualifiedAdvertisers.map(a => <MenuItem key={a.advertiserId} value={a.advertiserId}>{a.brandName} · {a.companyName}</MenuItem>)}
             </TextField>
             {qualifiedAdvertisers.length === 0 && <Alert severity="info">Add an advertiser and qualify the account in Advertiser pipeline before creating campaigns.</Alert>}
-            <TextField label="Campaign name" value={name} onChange={(e) => setName(e.target.value)} required fullWidth inputProps={{ maxLength: 300 }} />
+            <TextField label="Campaign name" value={name} onChange={(e) => setName(e.target.value)} required fullWidth slotProps={{ htmlInput: { maxLength: 300 } }} />
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
               <TextField select label="Campaign outcome" value={objective} onChange={e => setObjective(e.target.value as CampaignObjective)} fullWidth>
                 {(['AWARENESS', 'LEAD_GENERATION', 'STORE_VISITS', 'TEST_DRIVES', 'CONVERSIONS', 'OFFLINE_ACTIVATION'] as CampaignObjective[]).map(value => <MenuItem key={value} value={value}>{value.replaceAll('_', ' ')}</MenuItem>)}
@@ -127,16 +127,16 @@ export function CreateCampaignDialog({ open, placements, advertisers, onClose, o
                 {placements.filter(p => p.residentActionSafe).map(p => <MenuItem key={p.placementId} value={p.placementId}>{p.name} · {p.widthPx}×{p.heightPx}</MenuItem>)}
               </TextField>
             </Stack>
-            <TextField label="Campaign brief" value={briefSummary} onChange={e => setBriefSummary(e.target.value)} multiline minRows={2} fullWidth inputProps={{ maxLength: 5000 }} />
+            <TextField label="Campaign brief" value={briefSummary} onChange={e => setBriefSummary(e.target.value)} multiline minRows={2} fullWidth slotProps={{ htmlInput: { maxLength: 5000 } }} />
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-              <TextField label="Total budget (₹)" type="number" value={budgetRupees} onChange={(e) => setBudgetRupees(e.target.value)} required fullWidth inputProps={{ min: 1, step: '0.01' }} />
-              <TextField label="CPM (₹ per 1,000 impressions)" type="number" value={cpmRupees} onChange={(e) => setCpmRupees(e.target.value)} required fullWidth helperText={selectedPlacement ? `Rate card minimum ₹${(selectedPlacement.minimumCpmPaise / 100).toFixed(2)}` : undefined} inputProps={{ min: selectedPlacement ? selectedPlacement.minimumCpmPaise / 100 : 0.01, step: '0.01' }} />
-              <TextField label="Daily cap (₹, optional)" type="number" value={dailyCapRupees} onChange={(e) => setDailyCapRupees(e.target.value)} fullWidth inputProps={{ min: 0.01, step: '0.01' }} />
-              <TextField label="Daily frequency cap" type="number" value={freqCap} onChange={(e) => setFreqCap(e.target.value)} required fullWidth inputProps={{ min: 1, max: 50 }} />
+              <TextField label="Total budget (₹)" type="number" value={budgetRupees} onChange={(e) => setBudgetRupees(e.target.value)} required fullWidth slotProps={{ htmlInput: { min: 1, step: '0.01' } }} />
+              <TextField label="CPM (₹ per 1,000 impressions)" type="number" value={cpmRupees} onChange={(e) => setCpmRupees(e.target.value)} required fullWidth helperText={selectedPlacement ? `Rate card minimum ₹${(selectedPlacement.minimumCpmPaise / 100).toFixed(2)}` : undefined} slotProps={{ htmlInput: { min: selectedPlacement ? selectedPlacement.minimumCpmPaise / 100 : 0.01, step: '0.01' } }} />
+              <TextField label="Daily cap (₹, optional)" type="number" value={dailyCapRupees} onChange={(e) => setDailyCapRupees(e.target.value)} fullWidth slotProps={{ htmlInput: { min: 0.01, step: '0.01' } }} />
+              <TextField label="Daily frequency cap" type="number" value={freqCap} onChange={(e) => setFreqCap(e.target.value)} required fullWidth slotProps={{ htmlInput: { min: 1, max: 50 } }} />
             </Stack>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-              <TextField label="Starts" type="datetime-local" value={startAt} onChange={(e) => setStartAt(e.target.value)} required fullWidth InputLabelProps={{ shrink: true }} />
-              <TextField label="Ends" type="datetime-local" value={endAt} onChange={(e) => setEndAt(e.target.value)} required fullWidth InputLabelProps={{ shrink: true }} />
+              <TextField label="Starts" type="datetime-local" value={startAt} onChange={(e) => setStartAt(e.target.value)} required fullWidth slotProps={{ inputLabel: { shrink: true } }} />
+              <TextField label="Ends" type="datetime-local" value={endAt} onChange={(e) => setEndAt(e.target.value)} required fullWidth slotProps={{ inputLabel: { shrink: true } }} />
             </Stack>
             <TextField label="Cities (comma-separated, optional)" value={cities} onChange={(e) => setCities(e.target.value)} fullWidth />
             <TextField label="Community IDs (comma-separated, optional)" value={societyIds} onChange={(e) => setSocietyIds(e.target.value)} fullWidth helperText="Use verified Mana community IDs." />
@@ -144,12 +144,12 @@ export function CreateCampaignDialog({ open, placements, advertisers, onClose, o
               <TextField select label="Creative format" value={creativeType} onChange={(e) => setCreativeType(e.target.value as AdCreativeType)} fullWidth>
                 {(selectedPlacement?.supportedCreativeTypes ?? []).map((type) => <MenuItem key={type} value={type}>{type}</MenuItem>)}
               </TextField>
-              <TextField label="Headline" value={headline} onChange={(e) => setHeadline(e.target.value)} fullWidth inputProps={{ maxLength: 300 }} />
+              <TextField label="Headline" value={headline} onChange={(e) => setHeadline(e.target.value)} fullWidth slotProps={{ htmlInput: { maxLength: 300 } }} />
             </Stack>
             <TextField label="Creative image URL (HTTPS)" value={assetUrl} onChange={(e) => setAssetUrl(e.target.value)} required fullWidth />
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
               <TextField label="CTA destination URL (HTTPS)" value={ctaUrl} onChange={(e) => setCtaUrl(e.target.value)} required fullWidth />
-              <TextField label="CTA label" value={ctaText} onChange={(e) => setCtaText(e.target.value)} fullWidth inputProps={{ maxLength: 100 }} />
+              <TextField label="CTA label" value={ctaText} onChange={(e) => setCtaText(e.target.value)} fullWidth slotProps={{ htmlInput: { maxLength: 100 } }} />
             </Stack>
           </Stack>
         </DialogContent>
