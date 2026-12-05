@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import {
   Clock, Wrench, Shield, ArrowUpCircle,
   XCircle, Play, Pause, UserCheck, Zap, Layers,
-  Timer, Target
+  Timer, Target, CheckCircle
 } from 'lucide-react';
 import type {
   HelpdeskTicket, EscalationSweepResult, ClusterResult,

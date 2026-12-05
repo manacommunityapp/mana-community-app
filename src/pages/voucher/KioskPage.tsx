@@ -52,7 +52,7 @@ export default function KioskPage(): React.ReactElement {
       {kioskId && <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.4)', fontFamily: 'monospace' }}>{kioskId}</Typography>}
     </Box>
     <Paper variant="outlined" sx={{ width: '100%', maxWidth: 720, p: 2, mb: 3 }}>
-      <Typography variant="subtitle1" fontWeight={700} mb={1}>Connect or provision a device</Typography>
+      <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1 }}>Connect or provision a device</Typography>
       {error && <Alert severity="error" sx={{ mb: 1 }}>{error}</Alert>}
       {notice && <Alert severity="success" sx={{ mb: 1 }}>{notice}</Alert>}
       <Stack component="form" onSubmit={provision} spacing={1.5}>
@@ -67,7 +67,7 @@ export default function KioskPage(): React.ReactElement {
           <Button variant="contained" type="submit" disabled={provisioning}>{provisioning ? 'Provisioning…' : 'Provision / rotate secret'}</Button>
         </Stack>
       </Stack>
-      <Typography variant="caption" color="text.secondary" display="block" mt={1}>Provisioning requires an admin account. Treat the device secret like a password; rotating it disables the previous secret.</Typography>
+      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>Provisioning requires an admin account. Treat the device secret like a password; rotating it disables the previous secret.</Typography>
     </Paper>
     <Divider sx={{ width: '100%', maxWidth: 720, borderColor: 'rgba(255,255,255,0.12)', mb: 3 }} />
     {kioskId && kioskSecret ? <Paper sx={{ width: '100%', maxWidth: 720, bgcolor: '#fff', color: '#111', borderRadius: 3, overflow: 'hidden' }}>

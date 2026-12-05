@@ -69,18 +69,18 @@ export function CreateVoucherDialog({ open, campaign, onClose }: CreateVoucherDi
             <Alert severity="info">This offer is signed for QR redemption at an approved community kiosk.</Alert>
             {error && <Alert severity="error">{error}</Alert>}
             <TextField label="Community ID" value={societyId} onChange={(event) => setSocietyId(event.target.value)} required />
-            <TextField label="Offer / product name" value={productName} onChange={(event) => setProductName(event.target.value)} required inputProps={{ maxLength: 255 }} />
-            <TextField label="Description" value={description} onChange={(event) => setDescription(event.target.value)} multiline minRows={2} inputProps={{ maxLength: 5000 }} />
+            <TextField label="Offer / product name" value={productName} onChange={(event) => setProductName(event.target.value)} required slotProps={{ htmlInput: { maxLength: 255 } }} />
+            <TextField label="Description" value={description} onChange={(event) => setDescription(event.target.value)} multiline minRows={2} slotProps={{ htmlInput: { maxLength: 5000 } }} />
             <TextField label="Product image URL (HTTPS)" value={productImageUrl} onChange={(event) => setProductImageUrl(event.target.value)} />
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-              <TextField label="Valid from" type="datetime-local" value={validFrom} onChange={(event) => setValidFrom(event.target.value)} required fullWidth InputLabelProps={{ shrink: true }} />
-              <TextField label="Valid until" type="datetime-local" value={validUntil} onChange={(event) => setValidUntil(event.target.value)} required fullWidth InputLabelProps={{ shrink: true }} />
+              <TextField label="Valid from" type="datetime-local" value={validFrom} onChange={(event) => setValidFrom(event.target.value)} required fullWidth slotProps={{ inputLabel: { shrink: true } }} />
+              <TextField label="Valid until" type="datetime-local" value={validUntil} onChange={(event) => setValidUntil(event.target.value)} required fullWidth slotProps={{ inputLabel: { shrink: true } }} />
             </Stack>
-            <TextField label="Maximum claims (optional)" type="number" value={maxClaims} onChange={(event) => setMaxClaims(event.target.value)} inputProps={{ min: 0 }} />
+            <TextField label="Maximum claims (optional)" type="number" value={maxClaims} onChange={(event) => setMaxClaims(event.target.value)} slotProps={{ htmlInput: { min: 0 } }} />
             <TextField label="Kiosk location" value={kioskLocation} onChange={(event) => setKioskLocation(event.target.value)} />
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-              <TextField label="Kiosk opens" type="time" value={kioskOpenFrom} onChange={(event) => setKioskOpenFrom(event.target.value)} fullWidth InputLabelProps={{ shrink: true }} />
-              <TextField label="Kiosk closes" type="time" value={kioskOpenUntil} onChange={(event) => setKioskOpenUntil(event.target.value)} fullWidth InputLabelProps={{ shrink: true }} />
+              <TextField label="Kiosk opens" type="time" value={kioskOpenFrom} onChange={(event) => setKioskOpenFrom(event.target.value)} fullWidth slotProps={{ inputLabel: { shrink: true } }} />
+              <TextField label="Kiosk closes" type="time" value={kioskOpenUntil} onChange={(event) => setKioskOpenUntil(event.target.value)} fullWidth slotProps={{ inputLabel: { shrink: true } }} />
             </Stack>
           </Stack>
         </DialogContent>
