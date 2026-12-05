@@ -52,7 +52,7 @@ export function CampaignOperationsPanel({ campaign, audit, leads, activations, o
 
   return <Box sx={{ mt: 3, display: 'grid', gap: 2 }}>
     <Paper component="form" onSubmit={schedule} variant="outlined" sx={{ p: 2 }}>
-      <Typography variant="subtitle1" fontWeight={700} mb={2}>Offline activation schedule</Typography>
+      <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 2 }}>Offline activation schedule</Typography>
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       <Stack spacing={2}>
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
@@ -63,29 +63,29 @@ export function CampaignOperationsPanel({ campaign, audit, leads, activations, o
           <TextField label="Title" value={title} onChange={e => setTitle(e.target.value)} required fullWidth />
         </Stack>
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
-          <TextField label="Starts" type="datetime-local" value={startsAt} onChange={e => setStartsAt(e.target.value)} required fullWidth InputLabelProps={{ shrink: true }} />
-          <TextField label="Ends" type="datetime-local" value={endsAt} onChange={e => setEndsAt(e.target.value)} required fullWidth InputLabelProps={{ shrink: true }} />
-          <TextField label="Expected attendance" type="number" value={expected} onChange={e => setExpected(e.target.value)} inputProps={{ min: 0 }} fullWidth />
+          <TextField label="Starts" type="datetime-local" value={startsAt} onChange={e => setStartsAt(e.target.value)} required fullWidth slotProps={{ inputLabel: { shrink: true } }} />
+          <TextField label="Ends" type="datetime-local" value={endsAt} onChange={e => setEndsAt(e.target.value)} required fullWidth slotProps={{ inputLabel: { shrink: true } }} />
+          <TextField label="Expected attendance" type="number" value={expected} onChange={e => setExpected(e.target.value)} slotProps={{ htmlInput: { min: 0 } }} fullWidth />
           <TextField label="Operational notes" value={notes} onChange={e => setNotes(e.target.value)} fullWidth />
           <Button type="submit" variant="contained" disabled={saving}>{saving ? 'Saving…' : 'Schedule'}</Button>
         </Stack>
       </Stack>
     </Paper>
     <Paper variant="outlined" sx={{ p: 2 }}>
-      <Typography variant="subtitle1" fontWeight={700} mb={1}>Activations and reconciliation</Typography>
+      <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1 }}>Activations and reconciliation</Typography>
       <Table size="small"><TableHead><TableRow><TableCell>Event</TableCell><TableCell>Community</TableCell><TableCell>Date</TableCell><TableCell>Attendance</TableCell><TableCell>Status</TableCell><TableCell /></TableRow></TableHead>
         <TableBody>{activations.map(a => <TableRow key={a.activationId}><TableCell>{a.title}<br /><Typography variant="caption">{a.activationType}</Typography></TableCell><TableCell>{a.communityId}</TableCell><TableCell>{new Date(a.startsAt).toLocaleString()}</TableCell><TableCell>{a.actualAttendance ?? '—'} / {a.expectedAttendance ?? '—'}</TableCell><TableCell>{a.status}</TableCell><TableCell>{a.status !== 'COMPLETED' && a.status !== 'CANCELLED' && <Button size="small" onClick={() => void markActivationComplete(a)}>Reconcile</Button>}</TableCell></TableRow>)}</TableBody>
       </Table>
     </Paper>
     <Paper variant="outlined" sx={{ p: 2 }}>
-      <Typography variant="subtitle1" fontWeight={700} mb={1}>Opt-in leads</Typography>
+      <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1 }}>Opt-in leads</Typography>
       <Typography variant="caption" color="text.secondary">Resident identifiers remain in Mana’s operations workspace; campaign-level reporting is aggregate.</Typography>
       <Table size="small"><TableHead><TableRow><TableCell>Resident ID</TableCell><TableCell>Community</TableCell><TableCell>Submitted</TableCell><TableCell>Sales status</TableCell></TableRow></TableHead>
         <TableBody>{leads.map(lead => <TableRow key={lead.leadId}><TableCell>{lead.residentId}</TableCell><TableCell>{lead.communityId}</TableCell><TableCell>{new Date(lead.createdAt).toLocaleString()}</TableCell><TableCell><TextField select size="small" value={lead.status} onChange={e => void updateCampaignLead(lead.leadId, e.target.value).then(onRefresh).catch(() => toast.error('Could not update lead'))}>{['NEW', 'CONTACTED', 'QUALIFIED', 'CONVERTED', 'CLOSED'].map(status => <MenuItem key={status} value={status}>{status}</MenuItem>)}</TextField></TableCell></TableRow>)}</TableBody>
       </Table>
     </Paper>
     <Paper variant="outlined" sx={{ p: 2 }}>
-      <Typography variant="subtitle1" fontWeight={700} mb={1}>Campaign audit history</Typography>
+      <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1 }}>Campaign audit history</Typography>
       <Table size="small"><TableHead><TableRow><TableCell>When</TableCell><TableCell>Action</TableCell><TableCell>State change</TableCell><TableCell>Operator</TableCell><TableCell>Detail</TableCell></TableRow></TableHead>
         <TableBody>{audit.map((entry, index) => <TableRow key={`${entry.action}-${entry.occurredAt}-${index}`}><TableCell>{new Date(entry.occurredAt).toLocaleString()}</TableCell><TableCell>{entry.action}</TableCell><TableCell>{entry.previousStatus ?? '—'} → {entry.newStatus ?? '—'}</TableCell><TableCell>{entry.actorId ?? 'System'}</TableCell><TableCell>{entry.detail ?? '—'}</TableCell></TableRow>)}</TableBody>
       </Table>

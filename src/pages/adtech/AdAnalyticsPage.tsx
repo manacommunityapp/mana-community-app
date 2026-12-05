@@ -23,11 +23,13 @@ import { CreateVoucherDialog } from './CreateVoucherDialog';
 
 function StatusChip({ status }: { status: CampaignStatus }) {
   const map: Record<CampaignStatus, { label: string; color: 'success' | 'warning' | 'error' | 'default' | 'info' }> = {
-    ACTIVE:    { label: 'Active',    color: 'success' },
-    PAUSED:    { label: 'Paused',    color: 'warning' },
-    EXHAUSTED: { label: 'Exhausted', color: 'error'   },
-    COMPLETED: { label: 'Completed', color: 'info'    },
-    DRAFT:     { label: 'Draft',     color: 'default' },
+    ACTIVE:     { label: 'Active',     color: 'success' },
+    PAUSED:     { label: 'Paused',     color: 'warning' },
+    EXHAUSTED:  { label: 'Exhausted',  color: 'error'   },
+    COMPLETED:  { label: 'Completed', color: 'info'    },
+    DRAFT:      { label: 'Draft',      color: 'default' },
+    SCHEDULED:  { label: 'Scheduled', color: 'info'    },
+    IN_REVIEW:  { label: 'In review', color: 'warning' },
   };
   const { label, color } = map[status] ?? { label: status, color: 'default' };
   return <Chip label={label} color={color} sx={{ fontWeight: 600 }} />;
@@ -207,7 +209,7 @@ export function AdAnalyticsPage() {
         </Box>
       </Paper>
       <Paper variant="outlined" sx={{ p: 2, mt: 3 }}>
-        <Typography variant="subtitle2" fontWeight={600} mb={1}>Placement and community results</Typography>
+        <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1 }}>Placement and community results</Typography>
         <Table size="small"><TableHead><TableRow><TableCell>Placement</TableCell><TableCell>Community</TableCell><TableCell>Impressions</TableCell><TableCell>Viewable</TableCell><TableCell>Reach</TableCell><TableCell>Clicks</TableCell><TableCell>Leads</TableCell><TableCell>Voucher claims</TableCell><TableCell>Redemptions</TableCell><TableCell>Spend</TableCell></TableRow></TableHead>
           <TableBody>{report.breakdowns.map(row => <TableRow key={`${row.placementId}-${row.communityId}`}>
             <TableCell>{row.placementId}</TableCell><TableCell>{row.communityId}</TableCell><TableCell>{row.impressions.toLocaleString('en-IN')}</TableCell><TableCell>{row.viewableImpressions.toLocaleString('en-IN')}</TableCell><TableCell>{row.uniqueReach.toLocaleString('en-IN')}</TableCell><TableCell>{row.clicks.toLocaleString('en-IN')}</TableCell><TableCell>{row.leads.toLocaleString('en-IN')}</TableCell><TableCell>{row.voucherClaims.toLocaleString('en-IN')}</TableCell><TableCell>{row.voucherRedemptions.toLocaleString('en-IN')}</TableCell><TableCell>{(row.spentPaise / 100).toLocaleString('en-IN', { style: 'currency', currency: 'INR' })}</TableCell>

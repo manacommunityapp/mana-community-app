@@ -858,12 +858,6 @@ export function PetRegistryDashboard() {
                   </a>
                 </div>
               )}
-              {selectedPet.vetName && (
-                <div className="flex items-center justify-between pt-1 border-t border-teal-100/60 dark:border-teal-900/30">
-                  <span className="text-slate-500">Assigned Vet:</span>
-                  <span className="font-medium text-slate-700 dark:text-slate-300">{selectedPet.vetName}</span>
-                </div>
-              )}
             </div>
 
             {selectedPet.specialNotes && (
