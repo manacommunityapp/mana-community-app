@@ -50,7 +50,7 @@ This is a **reading of the source code**. Nothing was run, no staging or product
 
 ## Fix status for the 20 faults (5 December 2026)
 
-Fixes are on uncommitted branches: backend and mobile `claude/mygate-audit-fixes` (worktrees under `.claude/worktrees/mygate-audit-fixes`), web in the audit worktree. The scorecard and tables below describe the code **before** these fixes.
+Fixes are committed locally, not pushed: backend and mobile on `claude/mygate-audit-fixes` (worktrees under `.claude/worktrees/mygate-audit-fixes`), web on `claude/mygate-offerings-audit-239256`. The scorecard and tables below describe the code **before** these fixes.
 
 | # | Fault | Result | What still needs doing |
 |---|---|---|---|
