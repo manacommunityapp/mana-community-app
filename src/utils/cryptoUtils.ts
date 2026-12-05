@@ -63,8 +63,10 @@ async function importRsaPublicKey(pem: string): Promise<CryptoKey> {
 export async function encryptPasswordPayload(password: string, pemPublicKey: string): Promise<string> {
   const subtle = getSubtle();
   if (!subtle) {
-    // Graceful fallback for non-secure HTTP or ancient environments without SubtleCrypto
-    return password;
+    // Let the caller (authService) decide how to handle/log this — it already has a
+    // single, logged fallback-to-plaintext path for any encryption failure. Returning
+    // the plaintext password from here would silently skip that logging.
+    throw new Error("SubtleCrypto is not available in this environment (insecure context or unsupported browser).");
   }
 
 
