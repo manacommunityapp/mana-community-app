@@ -2,12 +2,16 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { authService } from "./authService";
 import { apiClient } from "./apiClient";
 
-vi.mock("./apiClient", () => ({
-  apiClient: {
-    get: vi.fn(),
-    post: vi.fn(),
-  },
-}));
+vi.mock("./apiClient", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./apiClient")>();
+  return {
+    ...actual,
+    apiClient: {
+      get: vi.fn(),
+      post: vi.fn(),
+    },
+  };
+});
 
 vi.mock("../../utils/cryptoUtils", () => ({
   encryptPasswordPayload: vi.fn(async () => "encrypted-blob"),
