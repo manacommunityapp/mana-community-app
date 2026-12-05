@@ -191,6 +191,7 @@ const MODULE_LABELS: Record<string, string> = {
   MANAKIT_TOOLS: "ManaKit",
   SPORTS: "Sports",
   MARKETPLACE: "Marketplace",
+  JEWELLERY: "Jewellery & Try-On",
   VISITORS: "Visitors",
   NOTICES: "Notices",
   BOOKINGS: "Bookings",

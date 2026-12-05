@@ -451,7 +451,7 @@ export function Layout() {
     "Movie Night": ["ENTERTAINMENT", "MOVIES"],
     "Fixed Deposits": ["FINANCE_MGMT", "PERSONAL_FINANCE"],
     "Digital Gold": ["FINANCE_MGMT", "PERSONAL_FINANCE"],
-    "Jewellery & Try-On": ["COMMERCE", "MARKETPLACE"],
+    "Jewellery & Try-On": "JEWELLERY",
     "Mutual Funds": ["FINANCE_MGMT", "PERSONAL_FINANCE"],
     "Loans & EMI": ["FINANCE_MGMT", "PERSONAL_FINANCE"],
   };
