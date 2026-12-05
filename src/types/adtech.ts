@@ -14,6 +14,7 @@ export interface CampaignTargeting {
   flatTypes?: string[];
   segments?: string[];
   societyIds?: string[];
+  placements?: string[];
 }
 
 // Ad creative
@@ -36,10 +37,13 @@ export interface AdCreative {
 }
 
 // Campaign
-export type CampaignStatus = 'ACTIVE' | 'PAUSED' | 'EXHAUSTED' | 'COMPLETED' | 'DRAFT';
+export type CampaignStatus = 'ACTIVE' | 'PAUSED' | 'EXHAUSTED' | 'COMPLETED' | 'DRAFT' | 'IN_REVIEW' | 'SCHEDULED';
+
+export type CampaignObjective = 'AWARENESS' | 'LEAD_GENERATION' | 'STORE_VISITS' | 'TEST_DRIVES' | 'CONVERSIONS' | 'OFFLINE_ACTIVATION';
 
 export interface AdCampaign {
   campaignId: string;
+  advertiserId?: string;
   brandId: string;
   brandName: string;
   name: string;
@@ -49,6 +53,8 @@ export interface AdCampaign {
   startAt: string;                // ISO
   endAt: string;
   status: CampaignStatus;
+  objective: CampaignObjective;
+  briefSummary?: string;
   dailyCapPaise?: number;
   freqCapPerDay: number;          // e.g. 3
   targeting: CampaignTargeting;
@@ -57,17 +63,14 @@ export interface AdCampaign {
 
 // Ad request / response
 export interface AdRequest {
-  userId: string;
-  societyId: string;
-  city: string;
-  flatType: string;
-  placementId: string;            // e.g. 'home_banner', 'discover_top'
+  placementId: string;
   appContext?: Record<string, unknown>;
 }
 
 export interface AdResponse {
   impressionId: string;           // UUID v4 — stable for this render
   campaignId: string;
+  objective: CampaignObjective;
   creative: AdCreative;
   impressionTrackUrl: string;
   clickTrackUrl: string;
@@ -80,11 +83,9 @@ export type ImpressionStatus = 'PENDING' | 'FIRED' | 'DEDUPLICATED' | 'ERROR';
 export interface ImpressionEvent {
   impressionId: string;
   campaignId: string;
-  userId: string;
-  societyId: string;
   placementId: string;
   firedAt: string;
-  status: ImpressionStatus;
+  viewable: boolean;
 }
 
 // Budget pacing state (client-side mirror)
@@ -106,4 +107,128 @@ export interface FreqCapState {
   impressionCount: number;
   capLimit: number;
   isCapHit: boolean;
+}
+
+export interface AdPlacement {
+  placementId: string;
+  name: string;
+  channel: string;
+  supportedCreativeTypes: AdCreativeType[];
+  description: string;
+  widthPx: number;
+  heightPx: number;
+  minimumCpmPaise: number;
+  residentActionSafe: boolean;
+}
+
+export interface CreateCampaignPayload {
+  advertiserId: string;
+  name: string;
+  totalBudgetPaise: number;
+  cpmPaise: number;
+  dailyCapPaise?: number;
+  freqCapPerDay: number;
+  startAt: string;
+  endAt: string;
+  objective: CampaignObjective;
+  briefSummary?: string;
+  targeting: CampaignTargeting;
+  creative: {
+    type: AdCreativeType;
+    assetUrl: string;
+    ctaUrl: string;
+    ctaText?: string;
+    headline?: string;
+    bodyText?: string;
+    brandLogoUrl?: string;
+    weight: number;
+    widthPx?: number;
+    heightPx?: number;
+  };
+}
+
+export interface CampaignReport {
+  campaignId: string;
+  impressions: number;
+  uniqueReach: number;
+  clicks: number;
+  voucherClaims: number;
+  voucherRedemptions: number;
+  spentPaise: number;
+  clickThroughRate: number;
+  viewableImpressions: number;
+  averageFrequency: number;
+  leads: number;
+  offlineActivations: number;
+  activationAttendance: number;
+  breakdowns: CampaignBreakdown[];
+}
+
+export interface CampaignBreakdown {
+  placementId: string;
+  communityId: string;
+  impressions: number;
+  uniqueReach: number;
+  viewableImpressions: number;
+  clicks: number;
+  leads: number;
+  voucherClaims: number;
+  voucherRedemptions: number;
+  spentPaise: number;
+}
+
+export type AdvertiserStatus = 'PROSPECT' | 'CONTACTED' | 'QUALIFIED' | 'CONTRACTED' | 'ACTIVE' | 'REJECTED' | 'CLOSED';
+export interface Advertiser {
+  advertiserId: string;
+  companyName: string;
+  brandName: string;
+  contactName: string;
+  contactEmail: string;
+  contactPhone: string;
+  websiteUrl?: string;
+  businessCategory?: string;
+  status: AdvertiserStatus;
+  notes?: string;
+  createdAt: string;
+}
+
+export interface CommunityInventory {
+  communityId: number;
+  placementId: string;
+  participationStatus: 'PENDING' | 'APPROVED' | 'REJECTED' | 'PAUSED';
+  minimumCpmPaise?: number;
+  availableFrom?: string;
+  availableUntil?: string;
+}
+
+export interface CampaignLead {
+  leadId: string;
+  campaignId: string;
+  residentId: number;
+  communityId: number;
+  status: string;
+  createdAt: string;
+}
+
+export interface CampaignActivation {
+  activationId: string;
+  campaignId: string;
+  communityId: number;
+  activationType: string;
+  title: string;
+  startsAt: string;
+  endsAt: string;
+  expectedAttendance?: number;
+  actualAttendance?: number;
+  status: string;
+  operationalNotes?: string;
+}
+
+export interface CampaignAuditEntry {
+  action: string;
+  actorId?: number;
+  previousStatus?: string;
+  newStatus?: string;
+  detail?: string;
+  occurredAt: string;
 }

@@ -1,14 +1,15 @@
 import React, { useState } from 'react';
 import {
-  AlertTriangle, Clock, Users, Wrench, Shield, ArrowUpCircle,
+  Clock, Wrench, Shield, ArrowUpCircle,
   XCircle, Play, Pause, UserCheck, Zap, Layers,
-  Timer, Target, TrendingUp, ChevronRight
+  Timer, Target, CheckCircle
 } from 'lucide-react';
 import type {
   HelpdeskTicket, EscalationSweepResult, ClusterResult,
-  DispatchResult, Technician, CandidateInfo
+  DispatchResult, Technician
 } from '../../../services/helpdesk/helpdeskSlaService';
 import * as api from '../../../services/helpdesk/helpdeskSlaService';
+import { useAuth } from '../../../contexts/AuthContext';
 
 type Tab = 'escalation' | 'clustering' | 'dispatch';
 
@@ -55,70 +56,69 @@ export function HelpdeskSlaDashboard() {
 }
 
 function EscalationPanel() {
+  const { user } = useAuth();
   const [sweepResult, setSweepResult] = useState<EscalationSweepResult | null>(null);
   const [pauseStatus, setPauseStatus] = useState<string>('');
   const [ticketForm, setTicketForm] = useState({
     title: 'Water leakage in bathroom',
     category: 'WATER_LEAKAGE',
     priority: 'MEDIUM',
-    tower: 'A',
-    flatNumber: 'A-401',
-    description: 'Continuous water leakage from ceiling pipe joint'
+    tower: user?.tower ?? '',
+    flatNumber: user?.flatNo ?? user?.flatNumber ?? '',
+    description: ''
   });
   const [createdTicket, setCreatedTicket] = useState<HelpdeskTicket | null>(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
   const handleCreateTicket = async () => {
     setLoading(true);
+    setError('');
+    if (!user?.communityId || !Number.isFinite(Number(user.userId))) {
+      setError('Your account is missing its active community or user identity. Refresh your profile before creating a ticket.');
+      setLoading(false);
+      return;
+    }
     try {
       const ticket = await api.createTicket({
         ...ticketForm,
-        communityId: 1,
-        reportedByUserId: 1
+        communityId: user.communityId,
+        reportedByUserId: Number(user.userId)
       });
       setCreatedTicket(ticket);
-    } catch (e: any) {
-      setCreatedTicket({ id: 0, title: 'Demo ticket', status: 'OPEN', escalationLevel: 0,
-        slaMinutes: 120, slaPaused: false, priority: 'MEDIUM', category: 'WATER_LEAKAGE',
-        communityId: 1, tower: 'A', flatNumber: 'A-401', description: ticketForm.description,
-        reportedByUserId: 1 } as any);
+    } catch {
+      setError('Ticket creation failed. No ticket was recorded; check the connection and retry.');
     }
     setLoading(false);
   };
 
   const handleSweep = async () => {
     setLoading(true);
+    setError('');
     try {
       const result = await api.runEscalationSweep();
       setSweepResult(result);
     } catch {
-      setSweepResult({ ticketsChecked: 3, escalations: [
-        { ticketId: 101, newLevel: 1, escalatedTo: 'ESTATE_MANAGER', elapsedMinutes: 125, title: 'Water leakage in bathroom' },
-        { ticketId: 104, newLevel: 2, escalatedTo: 'MANAGEMENT_COMMITTEE', elapsedMinutes: 370, title: 'Elevator stuck on 5th floor' }
-      ]});
+      setError('The escalation service did not respond. No sweep result is available.');
     }
     setLoading(false);
   };
 
   const handlePauseCheck = async () => {
     setLoading(true);
+    setError('');
     try {
       const r = await api.runPauseCheck();
       setPauseStatus(r.status);
     } catch {
-      setPauseStatus('Off-hours pause check completed (demo mode)');
+      setError('The pause check could not be completed by the server.');
     }
     setLoading(false);
   };
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <StatCard icon={<AlertTriangle />} label="Breached SLAs" value="2" color="red" />
-        <StatCard icon={<Clock />} label="Avg Resolution" value="4.2h" color="blue" />
-        <StatCard icon={<ArrowUpCircle />} label="Escalated Today" value="5" color="amber" />
-        <StatCard icon={<Pause />} label="Paused (Off-hours)" value="3" color="gray" />
-      </div>
+      {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
 
       <div className="bg-white rounded-xl border shadow-sm p-6">
         <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
@@ -144,6 +144,10 @@ function EscalationPanel() {
           </select>
           <input className="border rounded-lg px-3 py-2 text-sm" placeholder="Tower" value={ticketForm.tower}
             onChange={e => setTicketForm(f => ({ ...f, tower: e.target.value }))} />
+          <input className="border rounded-lg px-3 py-2 text-sm" placeholder="Flat number" value={ticketForm.flatNumber}
+            onChange={e => setTicketForm(f => ({ ...f, flatNumber: e.target.value }))} />
+          <textarea className="col-span-2 border rounded-lg px-3 py-2 text-sm" placeholder="Describe the issue" value={ticketForm.description}
+            onChange={e => setTicketForm(f => ({ ...f, description: e.target.value }))} />
         </div>
         <button onClick={handleCreateTicket} disabled={loading}
           className="bg-red-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-red-700 disabled:opacity-50">
@@ -227,77 +231,53 @@ function EscalationPanel() {
 }
 
 function ClusteringPanel() {
+  const { user } = useAuth();
   const [clusterResult, setClusterResult] = useState<ClusterResult | null>(null);
-  const [bulkCount, setBulkCount] = useState(15);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [title, setTitle] = useState('');
+  const [tower, setTower] = useState(user?.tower ?? '');
+  const [flatNumber, setFlatNumber] = useState(user?.flatNo ?? user?.flatNumber ?? '');
 
-  const simulateBulkTickets = async () => {
-    setLoading(true);
-    const titles = [
-      'Elevator not working in Tower B', 'Tower B elevator stuck', 'Elevator broken Tower B',
-      'Lift not functioning Tower B', 'Tower B lift out of order', 'Elevator malfunction Tower B',
-      'B tower elevator issue', 'Main elevator down Tower B', 'Tower B lift stopped working',
-      'Elevator stuck between floors Tower B', 'B wing elevator not running', 'Elevator door jammed Tower B',
-      'Tower B elevator alarm going off', 'Lift emergency Tower B', 'Tower B main lift broken down'
-    ];
-
-    let lastResult: ClusterResult | null = null;
-    for (let i = 0; i < Math.min(bulkCount, titles.length); i++) {
-      try {
-        lastResult = await api.detectDuplicates({
-          communityId: 1, title: titles[i], category: 'GENERAL', tower: 'B',
-          flatNumber: `B-${100 + i}`, priority: 'HIGH', description: titles[i],
-          reportedByUserId: 100 + i
-        });
-      } catch {
-        lastResult = {
-          clustered: i >= 2,
-          parentIncidentId: i >= 2 ? 1001 : null,
-          clusterSize: i >= 2 ? i + 1 : 0,
-          message: i >= 2 ? `Merged into existing incident: Elevator not working in Tower B (${i + 1} tickets)` : 'No cluster match found'
-        };
-      }
+  const checkDuplicates = async () => {
+    if (!user?.communityId || !Number.isFinite(Number(user.userId))) {
+      setError('Your account is missing its active community or user identity. Refresh your profile before checking duplicates.');
+      return;
     }
-    setClusterResult(lastResult);
-    setLoading(false);
+    if (!title.trim()) { setError('Enter a ticket title to check for duplicates.'); return; }
+    setLoading(true);
+    setError('');
+    try {
+      setClusterResult(await api.detectDuplicates({
+        communityId: user.communityId, title: title.trim(), category: 'GENERAL', tower,
+        flatNumber, priority: 'MEDIUM', description: title.trim(), reportedByUserId: Number(user.userId)
+      }));
+    } catch {
+      setClusterResult(null);
+      setError('The clustering service did not respond. No duplicate result is available.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <StatCard icon={<Layers />} label="Active Incidents" value="4" color="purple" />
-        <StatCard icon={<Target />} label="Tickets Clustered" value="156" color="blue" />
-        <StatCard icon={<TrendingUp />} label="Cluster Accuracy" value="94%" color="green" />
-      </div>
+      {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
 
       <div className="bg-white rounded-xl border shadow-sm p-6">
         <h3 className="text-lg font-semibold mb-2 flex items-center gap-2">
-          <Layers size={20} className="text-purple-600" /> Duplicate Ticket Simulation
+          <Layers size={20} className="text-purple-600" /> Check a ticket for related incidents
         </h3>
-        <p className="text-sm text-gray-500 mb-4">
-          Simulate a building elevator breakdown where multiple residents file tickets within minutes.
-          The clustering engine uses Jaccard similarity on title tokens within a 15-minute window.
-        </p>
-
-        <div className="bg-gray-50 rounded-lg p-4 mb-4">
-          <div className="text-sm font-medium text-gray-700 mb-2">Scenario: Tower B Elevator Breakdown</div>
-          <div className="text-xs text-gray-500 space-y-1">
-            <div>Category: GENERAL | Tower: B | Window: 15 minutes</div>
-            <div>Cluster Threshold: 3 similar tickets → auto-create parent incident</div>
-            <div>Similarity: Jaccard coefficient on lowercased word tokens (threshold: 0.4)</div>
-          </div>
+        <p className="text-sm text-gray-500 mb-4">Compare a real issue against existing tickets in the active community before creating or assigning work.</p>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3 mb-4">
+          <input className="md:col-span-3 border rounded-lg px-3 py-2 text-sm" placeholder="Issue summary" value={title} onChange={e => setTitle(e.target.value)} />
+          <input className="border rounded-lg px-3 py-2 text-sm" placeholder="Tower" value={tower} onChange={e => setTower(e.target.value)} />
+          <input className="border rounded-lg px-3 py-2 text-sm" placeholder="Flat number" value={flatNumber} onChange={e => setFlatNumber(e.target.value)} />
         </div>
-
-        <div className="flex items-center gap-4 mb-4">
-          <label className="text-sm text-gray-600">Number of tickets:</label>
-          <input type="range" min="1" max="15" value={bulkCount} onChange={e => setBulkCount(Number(e.target.value))}
-            className="w-48" />
-          <span className="text-sm font-mono bg-purple-100 text-purple-700 px-2 py-1 rounded">{bulkCount}</span>
-        </div>
-
-        <button onClick={simulateBulkTickets} disabled={loading}
+        {error && <p role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+        <button onClick={checkDuplicates} disabled={loading}
           className="bg-purple-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-purple-700 disabled:opacity-50 flex items-center gap-2">
-          <Play size={16} /> Simulate {bulkCount} Tickets
+          <Play size={16} /> Check for duplicates
         </button>
 
         {clusterResult && (
@@ -338,60 +318,52 @@ function ClusteringPanel() {
 }
 
 function DispatchPanel() {
+  const { user } = useAuth();
   const [dispatchResult, setDispatchResult] = useState<DispatchResult | null>(null);
-  const [ticketId, setTicketId] = useState('101');
+  const [ticketId, setTicketId] = useState('');
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [technicians, setTechnicians] = useState<Technician[]>([]);
+  const [emergencyTechnicianId, setEmergencyTechnicianId] = useState('');
 
-  const demoTechnicians: (Technician & { score?: number; walkMin?: number })[] = [
-    { id: 1, communityId: 1, name: 'Rajesh Kumar', primarySkill: 'PLUMBER', secondarySkills: 'GENERAL', currentTower: 'A', shiftStart: '08:00', shiftEnd: '17:00', maxConcurrentTickets: 5, activeTicketCount: 2, isAvailable: true, active: true, score: 0.18, walkMin: 2 },
-    { id: 2, communityId: 1, name: 'Suresh Patel', primarySkill: 'PLUMBER', secondarySkills: 'CARPENTER', currentTower: 'C', shiftStart: '08:00', shiftEnd: '17:00', maxConcurrentTickets: 4, activeTicketCount: 3, isAvailable: true, active: true, score: 0.42, walkMin: 8 },
-    { id: 3, communityId: 1, name: 'Amit Singh', primarySkill: 'ELECTRICIAN', secondarySkills: 'PLUMBER,GENERAL', currentTower: 'B', shiftStart: '14:00', shiftEnd: '22:00', maxConcurrentTickets: 5, activeTicketCount: 1, isAvailable: true, active: true, score: 0.35, walkMin: 5 },
-    { id: 4, communityId: 1, name: 'Vikram Joshi', primarySkill: 'CARPENTER', secondarySkills: 'GENERAL', currentTower: 'D', shiftStart: '08:00', shiftEnd: '17:00', maxConcurrentTickets: 4, activeTicketCount: 4, isAvailable: true, active: true, score: 0.72, walkMin: 12 },
-    { id: 5, communityId: 1, name: 'Prakash Yadav', primarySkill: 'PLUMBER', secondarySkills: 'ELECTRICIAN', currentTower: 'B', shiftStart: '06:00', shiftEnd: '14:00', maxConcurrentTickets: 5, activeTicketCount: 0, isAvailable: true, active: true, score: 0.23, walkMin: 5 },
-  ];
+  React.useEffect(() => {
+    if (!user?.communityId) return;
+    api.getTechnicians(user.communityId)
+      .then(setTechnicians)
+      .catch(() => setError('Technician roster could not be loaded for this community.'));
+  }, [user?.communityId]);
 
   const handleDispatch = async () => {
+    if (!Number.isInteger(Number(ticketId)) || Number(ticketId) <= 0) { setError('Enter a valid ticket ID.'); return; }
     setLoading(true);
+    setError('');
     try {
       const result = await api.assignTechnician(Number(ticketId));
       setDispatchResult(result);
     } catch {
-      setDispatchResult({
-        assigned: true, technicianId: 1, technicianName: 'Rajesh Kumar',
-        message: 'Assigned successfully',
-        candidates: [
-          { id: 1, name: 'Rajesh Kumar', score: 0.18, walkMinutes: 2, workloadPct: 0.4 },
-          { id: 5, name: 'Prakash Yadav', score: 0.23, walkMinutes: 5, workloadPct: 0.0 },
-          { id: 3, name: 'Amit Singh', score: 0.35, walkMinutes: 5, workloadPct: 0.2 },
-          { id: 2, name: 'Suresh Patel', score: 0.42, walkMinutes: 8, workloadPct: 0.75 },
-        ]
-      });
+      setDispatchResult(null);
+      setError('Technician assignment failed. No assignment was recorded.');
     }
     setLoading(false);
   };
 
   const handleEmergency = async () => {
+    if (!Number.isInteger(Number(ticketId)) || Number(ticketId) <= 0 || !emergencyTechnicianId) { setError('Enter a valid ticket ID and select an on-call technician.'); return; }
     setLoading(true);
+    setError('');
     try {
-      const result = await api.emergencyOverride(Number(ticketId), 3);
+      const result = await api.emergencyOverride(Number(ticketId), Number(emergencyTechnicianId));
       setDispatchResult(result);
     } catch {
-      setDispatchResult({
-        assigned: true, technicianId: 3, technicianName: 'Amit Singh',
-        message: 'Emergency override applied', candidates: []
-      });
+      setDispatchResult(null);
+      setError('Emergency override failed. No assignment was recorded.');
     }
     setLoading(false);
   };
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <StatCard icon={<Users />} label="Active Technicians" value="25" color="blue" />
-        <StatCard icon={<Wrench />} label="Jobs In Progress" value="18" color="amber" />
-        <StatCard icon={<UserCheck />} label="Avg Dispatch Time" value="8min" color="green" />
-        <StatCard icon={<Zap />} label="Emergency Overrides" value="2" color="red" />
-      </div>
+      {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
 
       <div className="bg-white rounded-xl border shadow-sm p-6">
         <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
@@ -410,22 +382,14 @@ function DispatchPanel() {
               </tr>
             </thead>
             <tbody>
-              {demoTechnicians.map(t => (
+              {technicians.length === 0 ? <tr><td colSpan={6} className="px-4 py-6 text-center text-sm text-gray-500">No live technician roster is available for the active community.</td></tr> : technicians.map(t => (
                 <tr key={t.id} className="border-t hover:bg-gray-50">
                   <td className="px-4 py-2 font-medium">{t.name}</td>
                   <td className="px-4 py-2"><span className="bg-blue-100 text-blue-700 px-2 py-0.5 rounded text-xs">{t.primarySkill}</span></td>
-                  <td className="px-4 py-2 text-xs text-gray-500">{t.secondarySkills}</td>
-                  <td className="px-4 py-2 font-mono">{t.currentTower}</td>
+                  <td className="px-4 py-2 text-xs text-gray-500">{t.secondarySkills || '—'}</td>
+                  <td className="px-4 py-2 font-mono">{t.currentTower || '—'}</td>
                   <td className="px-4 py-2 text-xs">{t.shiftStart}–{t.shiftEnd}</td>
-                  <td className="px-4 py-2">
-                    <div className="flex items-center gap-2">
-                      <div className="w-20 bg-gray-200 rounded-full h-2">
-                        <div className={`h-2 rounded-full ${(t.activeTicketCount! / t.maxConcurrentTickets) > 0.8 ? 'bg-red-500' : (t.activeTicketCount! / t.maxConcurrentTickets) > 0.5 ? 'bg-amber-500' : 'bg-green-500'}`}
-                          style={{ width: `${(t.activeTicketCount! / t.maxConcurrentTickets) * 100}%` }} />
-                      </div>
-                      <span className="text-xs text-gray-500">{t.activeTicketCount}/{t.maxConcurrentTickets}</span>
-                    </div>
-                  </td>
+                  <td className="px-4 py-2 text-xs">{t.activeTicketCount}/{t.maxConcurrentTickets} {t.isAvailable ? '· Available' : '· Unavailable'}</td>
                 </tr>
               ))}
             </tbody>
@@ -444,6 +408,10 @@ function DispatchPanel() {
         <div className="flex items-center gap-4 mb-4">
           <input className="border rounded-lg px-3 py-2 text-sm w-32" placeholder="Ticket ID" value={ticketId}
             onChange={e => setTicketId(e.target.value)} />
+          <select className="border rounded-lg px-3 py-2 text-sm" value={emergencyTechnicianId} onChange={e => setEmergencyTechnicianId(e.target.value)}>
+            <option value="">Select emergency technician</option>
+            {technicians.filter(t => t.active).map(t => <option key={t.id} value={t.id}>{t.name} · {t.primarySkill}</option>)}
+          </select>
           <button onClick={handleDispatch} disabled={loading}
             className="bg-green-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-green-700 disabled:opacity-50 flex items-center gap-2">
             <UserCheck size={16} /> Auto-Assign
@@ -493,26 +461,6 @@ function DispatchPanel() {
           <StepCard step={3} title="Scoring" description="40% distance + 40% workload + 20% skill primacy → composite score" />
           <StepCard step={4} title="Assignment" description="Lowest score wins. Emergency override bypasses all checks." />
         </div>
-      </div>
-    </div>
-  );
-}
-
-function StatCard({ icon, label, value, color }: { icon: React.ReactNode; label: string; value: string; color: string }) {
-  const colors: Record<string, string> = {
-    red: 'bg-red-50 text-red-600',
-    blue: 'bg-blue-50 text-blue-600',
-    green: 'bg-green-50 text-green-600',
-    amber: 'bg-amber-50 text-amber-600',
-    purple: 'bg-purple-50 text-purple-600',
-    gray: 'bg-gray-50 text-gray-600',
-  };
-  return (
-    <div className="bg-white rounded-xl border shadow-sm p-4 flex items-center gap-3">
-      <div className={`p-2 rounded-lg ${colors[color]}`}>{icon}</div>
-      <div>
-        <div className="text-2xl font-bold text-gray-900">{value}</div>
-        <div className="text-xs text-gray-500">{label}</div>
       </div>
     </div>
   );

@@ -53,10 +53,7 @@ export function useAdRequest({
     try {
       const response = await requestAd({
         placementId,
-        userId,
-        societyId,
-        city,
-        flatType,
+        appContext: { userId, societyId, city, flatType },
       });
 
       // Guard against stale responses if refetch was called again

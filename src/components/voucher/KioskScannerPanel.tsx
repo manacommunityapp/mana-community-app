@@ -19,97 +19,36 @@ import type {
   LocalRedemptionRecord,
 } from '../../types/voucher';
 import {
-  parseQrString,
-  isVoucherExpired,
-} from '../../utils/voucherQrUtils';
-import { verifyTotp } from '../../utils/totpUtils';
-import {
-  applySyncResult,
-  getCachedCampaignTotpSecret,
-  isRedeemedLocally,
   loadLocalRedemptions,
   saveLocalRedemption,
   verifyQrOnline,
-  syncRedemptions,
 } from '../../services/adtech/voucherService';
 
 interface KioskScannerPanelProps {
   kioskId: string;
+  kioskSecret: string;
   isOnline: boolean;
 }
 
-/**
- * Offline QR verification.
- * Validates format, expiry, pre-loaded TOTP secret (when provisioned on the kiosk),
- * and local double-redemption state.
- */
+/** Refuse local-only redemption until the QR token can be verified offline cryptographically. */
 async function verifyOffline(
-  qrString: string,
-  kioskId: string
+  _qrString: string,
+  _kioskId: string
 ): Promise<KioskScanResult> {
-  const parsed = parseQrString(qrString);
-  if (!parsed || !parsed.payload.vid || !parsed.payload.uid) {
-    return {
-      status: 'REJECTED_SIGNATURE',
-      message: 'Invalid QR format',
-    };
-  }
-
-  if (isVoucherExpired(parsed.payload)) {
-    return {
-      status: 'REJECTED_EXPIRED',
-      vid: parsed.payload.vid,
-      message: 'Voucher has expired',
-    };
-  }
-
-  const campaignTotpSecret = getCachedCampaignTotpSecret(parsed.payload.cid);
-  if (campaignTotpSecret) {
-    const otpValid = await verifyTotp(campaignTotpSecret, parsed.totpCode);
-    if (!otpValid) {
-      return {
-        status: 'REJECTED_OTP_MISMATCH',
-        vid: parsed.payload.vid,
-        message: 'OTP mismatch — possible screenshot or expired QR frame',
-      };
-    }
-  }
-
-  const existing = isRedeemedLocally(parsed.payload.vid);
-  if (existing) {
-    return {
-      status: 'REJECTED_ALREADY_REDEEMED',
-      vid: parsed.payload.vid,
-      message: `Already redeemed at ${new Date(existing.redeemedAt).toLocaleTimeString()}`,
-    };
-  }
-
-  saveLocalRedemption({
-    vid: parsed.payload.vid,
-    uid: parsed.payload.uid,
-    redeemedAt: Date.now(),
-    kioskId,
-    synced: false,
-    conflicted: false,
-  });
-
   return {
-    status: 'ACCEPTED',
-    vid: parsed.payload.vid,
-    uid: parsed.payload.uid,
-    kioskId,
-    message: 'Sample dispensed ✓',
+    status: 'REJECTED_OFFLINE_UNAVAILABLE',
+    message: 'Voucher redemption requires an online signature check. Reconnect and scan again.',
   };
 }
 
 export function KioskScannerPanel({
   kioskId,
+  kioskSecret,
   isOnline,
 }: KioskScannerPanelProps): React.ReactElement {
   const [scanInput, setScanInput] = useState<string>('');
   const [scanResult, setScanResult] = useState<KioskScanResult | null>(null);
   const [isScanning, setIsScanning] = useState<boolean>(false);
-  const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [localRedemptions, setLocalRedemptions] = useState<LocalRedemptionRecord[]>([]);
   const [pendingSyncCount, setPendingSyncCount] = useState<number>(0);
 
@@ -119,33 +58,10 @@ export function KioskScannerPanel({
     setPendingSyncCount(all.filter((r) => !r.synced).length);
   }, []);
 
-  const runSync = useCallback(async (): Promise<void> => {
-    const pending = loadLocalRedemptions().filter((r) => !r.synced);
-    if (pending.length === 0) return;
-
-    setIsSyncing(true);
-    try {
-      const result = await syncRedemptions({
-        kioskId,
-        records: pending,
-        syncedAt: new Date().toISOString(),
-      });
-      applySyncResult(result);
-      refreshRedemptions();
-    } catch {
-      // Keep pending in local store for next reconnect
-    } finally {
-      setIsSyncing(false);
-    }
-  }, [kioskId, refreshRedemptions]);
-
-  // Auto-sync on mount and whenever connectivity returns
+  // Retain the local history for audit, but do not upload unverified offline records.
   useEffect(() => {
     refreshRedemptions();
-    if (isOnline) {
-      void runSync();
-    }
-  }, [isOnline, refreshRedemptions, runSync]);
+  }, [refreshRedemptions]);
 
   const handleVerify = useCallback(async (): Promise<void> => {
     const trimmed = scanInput.trim();
@@ -157,7 +73,7 @@ export function KioskScannerPanel({
       let result: KioskScanResult;
       if (isOnline) {
         try {
-          result = await verifyQrOnline(trimmed, kioskId);
+          result = await verifyQrOnline(trimmed, kioskId, kioskSecret);
           if (result.status === 'ACCEPTED' && result.vid && result.uid) {
             saveLocalRedemption({
               vid: result.vid,
@@ -169,7 +85,6 @@ export function KioskScannerPanel({
             });
           }
         } catch {
-          // Graceful fallback to offline verification if network call fails
           result = await verifyOffline(trimmed, kioskId);
         }
       } else {
@@ -188,7 +103,7 @@ export function KioskScannerPanel({
     } finally {
       setIsScanning(false);
     }
-  }, [scanInput, isOnline, kioskId, refreshRedemptions]);
+  }, [scanInput, isOnline, kioskId, kioskSecret, refreshRedemptions]);
 
   const isAccepted = scanResult?.status === 'ACCEPTED';
 
@@ -199,24 +114,13 @@ export function KioskScannerPanel({
         severity={isOnline ? 'success' : 'warning'}
         sx={{ mb: 2, fontWeight: 600 }}
         icon={false}
-        action={
-          isOnline && pendingSyncCount > 0 ? (
-            <Button
-              color="inherit"
-              size="small"
-              onClick={() => void runSync()}
-              disabled={isSyncing}
-            >
-              {isSyncing ? 'Syncing…' : `Sync (${pendingSyncCount})`}
-            </Button>
-          ) : undefined
-        }
+        action={undefined}
       >
         {isOnline
           ? pendingSyncCount > 0
-            ? `🟢 Online — ${pendingSyncCount} pending sync`
-            : '🟢 Online — Synced'
-          : `🔴 Offline — ${pendingSyncCount} pending sync`}
+            ? `🟢 Online — ${pendingSyncCount} old offline records need manual review`
+            : '🟢 Online — Server verification available'
+          : '🔴 Offline — voucher redemption unavailable'}
       </Alert>
 
       {/* QR input */}

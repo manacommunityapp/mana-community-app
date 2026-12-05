@@ -36,6 +36,13 @@ export interface MeterBillingCycleDto {
   billingStatus: MeterBillingStatus;
 }
 
+export interface UtilityConsumptionSummary {
+  meterType: MeterType;
+  totalUnits: number;
+  readingCount: number;
+  meterCount: number;
+}
+
 export interface IngestTelemetryRequest {
   meterSerialNumber: string;
   pulseCount: number;
@@ -78,6 +85,12 @@ export const meteringService = {
     return apiClient.post<MeterBillingCycleDto[]>(
       `/v1/iot/metering/billing/cfbos-sync/${communityId}?billingMonth=${billingMonth}`,
       {}
+    );
+  },
+
+  async getConsumptionSummary(communityId: number, from: string, to: string): Promise<UtilityConsumptionSummary[]> {
+    return apiClient.get<UtilityConsumptionSummary[]>(
+      `/v1/iot/metering/community/${communityId}/consumption?from=${from}&to=${to}`
     );
   },
 };

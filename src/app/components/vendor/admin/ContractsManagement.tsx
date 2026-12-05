@@ -7,6 +7,7 @@ import {
   Calendar,
   Eye,
   IndianRupee,
+  Download,
 } from "lucide-react";
 import { Card, CardContent } from "../../ui/card";
 import { Badge } from "../../ui/badge";
@@ -84,6 +85,8 @@ export function ContractsManagement() {
     open: boolean;
     contract: ContractResponse | null;
   }>({ open: false, contract: null });
+  const [renewalEndDate, setRenewalEndDate] = useState("");
+  const [renewing, setRenewing] = useState(false);
 
   const loadContracts = useCallback(async () => {
     setLoading(true);
@@ -129,12 +132,73 @@ export function ContractsManagement() {
     }
   }
 
+  async function handleRenew() {
+    const contract = detailDialog.contract;
+    if (!contract || !renewalEndDate || renewalEndDate <= contract.endDate) {
+      showError("Choose a new end date after the current contract end date");
+      return;
+    }
+    setRenewing(true);
+    try {
+      const updated = await vendorContractService.renewContract(contract.id, renewalEndDate);
+      showSuccess("Contract renewed");
+      setDetailDialog({ open: true, contract: updated });
+      setRenewalEndDate("");
+      await loadContracts();
+    } catch {
+      showError("Failed to renew contract");
+    } finally {
+      setRenewing(false);
+    }
+  }
+
   function formatCurrency(value: number): string {
     return new Intl.NumberFormat("en-IN", {
       style: "currency",
       currency: "INR",
       maximumFractionDigits: 0,
     }).format(value);
+  }
+
+  function daysUntilExpiry(endDate: string): number {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const end = new Date(`${endDate}T00:00:00`);
+    return Math.ceil((end.getTime() - today.getTime()) / 86_400_000);
+  }
+
+  function expiryLabel(endDate: string): string | null {
+    const days = daysUntilExpiry(endDate);
+    if (days < 0) return "Expired";
+    if (days === 0) return "Expires today";
+    if (days <= 30) return `Expires in ${days} days`;
+    if (days <= 60) return "Expires in 31–60 days";
+    return null;
+  }
+
+  function exportVisibleContracts() {
+    const quote = (value: unknown) => `"${String(value ?? "").replaceAll('"', '""')}"`;
+    const rows = [
+      ["Contract number", "Title", "Vendor", "Status", "Start date", "End date", "Expiry", "Value", "Auto renew"],
+      ...contracts.map((contract) => [
+        contract.contractNumber,
+        contract.title,
+        contract.vendor.businessName,
+        contract.status,
+        contract.startDate,
+        contract.endDate,
+        expiryLabel(contract.endDate) ?? "More than 60 days",
+        contract.value,
+        contract.autoRenew ? "Yes" : "No",
+      ]),
+    ];
+    const blob = new Blob([rows.map((row) => row.map(quote).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `vendor-contracts-page-${page + 1}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
   }
 
   return (
@@ -147,10 +211,16 @@ export function ContractsManagement() {
             Manage vendor contracts and agreements
           </p>
         </div>
-        <Button onClick={() => setCreateDialog(true)}>
-          <Plus className="h-4 w-4 mr-1" />
-          Create Contract
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={exportVisibleContracts} disabled={contracts.length === 0}>
+            <Download className="h-4 w-4 mr-1" />
+            Export page
+          </Button>
+          <Button onClick={() => setCreateDialog(true)}>
+            <Plus className="h-4 w-4 mr-1" />
+            Create Contract
+          </Button>
+        </div>
       </div>
 
       {/* Filters */}
@@ -239,6 +309,11 @@ export function ContractsManagement() {
                             <div className="flex items-center gap-1 text-xs text-muted-foreground">
                               <Calendar className="h-3 w-3" />
                               {new Date(c.endDate).toLocaleDateString()}
+                              {expiryLabel(c.endDate) && (
+                                <span className={`ml-1 inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold ${daysUntilExpiry(c.endDate) < 0 ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-800"}`}>
+                                  {expiryLabel(c.endDate)}
+                                </span>
+                              )}
                             </div>
                           </div>
                         </TableCell>
@@ -362,6 +437,22 @@ export function ContractsManagement() {
                 <div>
                   <p className="text-muted-foreground">Payment Terms</p>
                   <p className="font-medium text-foreground">{detailDialog.contract.paymentTerms}</p>
+                </div>
+              )}
+              {["ACTIVE", "PENDING_RENEWAL"].includes(detailDialog.contract.status) && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
+                  <p className="font-semibold text-amber-900">Renew contract</p>
+                  <p className="mt-1 text-xs text-amber-800">Set a new end date. The renewal is submitted to the contract service for recording.</p>
+                  <div className="mt-3 flex flex-wrap items-end gap-2">
+                    <div className="space-y-1">
+                      <Label htmlFor="contract-renewal-end-date">New end date</Label>
+                      <Input id="contract-renewal-end-date" type="date" min={new Date(new Date(detailDialog.contract.endDate).getTime() + 86_400_000).toISOString().slice(0, 10)} value={renewalEndDate} onChange={(event) => setRenewalEndDate(event.target.value)} />
+                    </div>
+                    <Button onClick={() => void handleRenew()} disabled={renewing || !renewalEndDate}>
+                      {renewing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                      Confirm renewal
+                    </Button>
+                  </div>
                 </div>
               )}
             </div>

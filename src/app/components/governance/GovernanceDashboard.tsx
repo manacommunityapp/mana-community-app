@@ -169,7 +169,6 @@ export function GovernanceDashboard() {
                     <span className="px-2.5 py-1 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 text-[10px] font-bold rounded-lg border border-emerald-200 dark:border-emerald-850">
                       {r.status}
                     </span>
-                    <span className="text-xs font-bold text-slate-500">👍 {r.votesFor ?? 0}</span>
                   </div>
                 </div>
               ))}

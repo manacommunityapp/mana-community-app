@@ -145,8 +145,8 @@ export const getPurchaseOrders = (communityId: number) =>
   axios.get<PurchaseOrder[]>(`${API_BASE}/purchase-orders/${communityId}`).then(r => r.data);
 
 // Approvals
-export const processApproval = (workflowId: number, approverId: string, approved: boolean, remarks: string) =>
-  axios.post<ApprovalStepResult>(`${API_BASE}/approval/${workflowId}`, { approverId, approved, remarks }).then(r => r.data);
+export const processApproval = (workflowId: number, approved: boolean, remarks: string) =>
+  axios.post<ApprovalStepResult>(`${API_BASE}/approval/${workflowId}`, { approved, remarks }).then(r => r.data);
 
 export const getPendingApprovals = (communityId: number, level: string) =>
   axios.get<ApprovalWorkflow[]>(`${API_BASE}/approvals/pending/${communityId}`, { params: { level } }).then(r => r.data);

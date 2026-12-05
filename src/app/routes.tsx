@@ -43,6 +43,8 @@ const SchoolBusView = lazyRoute(() => import("./components/mobility/SchoolBusVie
 const CarpoolHubView = lazyRoute(() => import("./components/mobility/CarpoolHubView"), "CarpoolHubView");
 const CampaignDashboardPage = lazyRoute(() => import("../pages/adtech/CampaignDashboardPage"), "CampaignDashboardPage");
 const AdAnalyticsPage = lazyRoute(() => import("../pages/adtech/AdAnalyticsPage"), "AdAnalyticsPage");
+const AdvertiserWorkspacePage = lazyRoute(() => import("../pages/adtech/AdvertiserWorkspacePage"), "AdvertiserWorkspacePage");
+const CommunityInventoryPage = lazyRoute(() => import("../pages/adtech/CommunityInventoryPage"), "CommunityInventoryPage");
 const VouchersPage = lazyRoute(() => import("../pages/voucher/VouchersPage"), "VouchersPage");
 const KioskPage = lazyRoute(() => import("../pages/voucher/KioskPage"));
 const StatutoryTaxEnginePage = lazyRoute(() => import("../pages/accounting/StatutoryTaxEnginePage"), "StatutoryTaxEnginePage");
@@ -560,6 +562,7 @@ const HelpdeskSlaDashboard = lazyRoute(() => import("./components/helpdesk/Helpd
 const ParkingEvDashboard = lazyRoute(() => import("./components/parking/ParkingEvDashboard"), "ParkingEvDashboard");
 const DsaShowcaseDashboard = lazyRoute(() => import("./components/dsa/DsaShowcaseDashboard"), "DsaShowcaseDashboard");
 const VendorProcurementDashboard = lazyRoute(() => import("./components/procurement/VendorProcurementDashboard"), "VendorProcurementDashboard");
+const SupplierRfqPortal = lazyRoute(() => import("./components/procurement/SupplierRfqPortal"));
 const ArchitectureShowcaseDashboard = lazyRoute(() => import("./components/architecture/ArchitectureShowcaseDashboard"), "ArchitectureShowcaseDashboard");
 const TenancyWorkflowDashboard = lazyRoute(() => import("./components/tenancy/TenancyWorkflowDashboard"));
 const MobileEngineeringDashboard = lazyRoute(() => import("./components/mobile/MobileEngineeringDashboard"));
@@ -1776,6 +1779,7 @@ export const router = createBrowserRouter([
       { path: "parking/ev", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="PARKING_MGMT"><ParkingEvDashboard /></PermissionGuard> },
       { path: "dsa/showcase", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><DsaShowcaseDashboard /></PermissionGuard> },
       { path: "vendor/procurement", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><VendorProcurementDashboard /></PermissionGuard> },
+      { path: "vendor/procurement/quotations", element: <PermissionGuard vendorOnly><SupplierRfqPortal /></PermissionGuard> },
       { path: "architecture/showcase", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><ArchitectureShowcaseDashboard /></PermissionGuard> },
       { path: "tenancy/workflows", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><TenancyWorkflowDashboard /></PermissionGuard> },
       { path: "mobile/engineering", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><MobileEngineeringDashboard /></PermissionGuard> },
@@ -1820,11 +1824,11 @@ export const router = createBrowserRouter([
       { path: "health", element: <ConsentGate purpose="HEALTH_RECORDS"><HealthPortal /></ConsentGate> },
       { path: "insurance", element: <InsurancePortal /> },
       { path: "gold", element: <GoldPortal /> },
-      { path: "jewellery", element: <JewelleryPortal /> },
-      { path: "jewellery/:id", element: <JewelleryPortal /> },
-      { path: "jewellery/try-on", element: <JewelleryPortal /> },
-      { path: "jewellery/vendor/:vendorId", element: <JewelleryPortal /> },
-      { path: "jewellery/appointments", element: <JewelleryPortal /> },
+      { path: "jewellery", element: <PermissionGuard requiredModule="JEWELLERY"><JewelleryPortal /></PermissionGuard> },
+      { path: "jewellery/:id", element: <PermissionGuard requiredModule="JEWELLERY"><JewelleryPortal /></PermissionGuard> },
+      { path: "jewellery/try-on", element: <PermissionGuard requiredModule="JEWELLERY"><JewelleryPortal /></PermissionGuard> },
+      { path: "jewellery/vendor/:vendorId", element: <PermissionGuard requiredModule="JEWELLERY"><JewelleryPortal /></PermissionGuard> },
+      { path: "jewellery/appointments", element: <PermissionGuard requiredModule="JEWELLERY"><JewelleryPortal /></PermissionGuard> },
       { path: "mutual-funds", element: <MutualFundsPortal /> },
       { path: "split-bill", element: <SplitBillPortal /> },
       { path: "movies", element: <PermissionGuard anyModules={["ENTERTAINMENT", "MOVIES"]} requiredModule="ENTERTAINMENT"><MoviePortal /></PermissionGuard> },
@@ -1863,6 +1867,8 @@ export const router = createBrowserRouter([
           { index: true, element: <CampaignDashboardPage /> },
           { path: "campaigns", element: <CampaignDashboardPage /> },
           { path: "campaigns/:campaignId/analytics", element: <AdAnalyticsPage /> },
+          { path: "advertisers", element: <AdvertiserWorkspacePage /> },
+          { path: "inventory", element: <CommunityInventoryPage /> },
         ],
       },
       // ── Sample Vouchers & Kiosk Redemption ──────────────

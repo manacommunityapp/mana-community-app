@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   FileCheck, Shield, Calendar, AlertTriangle, Play, CheckCircle, XCircle,
   Clock, DollarSign, Wrench, Building, ArrowRight, BarChart3, ChevronRight,
@@ -10,13 +10,16 @@ import type {
   MatchSummary, AmcDashboard
 } from '../../../services/procurement/vendorProcurementService';
 import * as api from '../../../services/procurement/vendorProcurementService';
+import { useTenantContext } from '../../../contexts/TenantContext';
+import { ProcurementSourcingPanel } from './ProcurementSourcingPanel';
 
-type Tab = 'matching' | 'amc';
+type Tab = 'sourcing' | 'matching' | 'amc';
 
 export function VendorProcurementDashboard() {
   const [activeTab, setActiveTab] = useState<Tab>('matching');
 
   const tabs: { key: Tab; label: string; icon: React.ReactNode }[] = [
+    { key: 'sourcing', label: 'Requests & Quotes', icon: <Users size={18} /> },
     { key: 'matching', label: 'Three-Way Matching & Approvals', icon: <FileCheck size={18} /> },
     { key: 'amc', label: 'AMC & Preventive Maintenance', icon: <Settings size={18} /> },
   ];
@@ -40,6 +43,7 @@ export function VendorProcurementDashboard() {
         ))}
       </div>
 
+      {activeTab === 'sourcing' && <ProcurementSourcingPanel />}
       {activeTab === 'matching' && <MatchingPanel />}
       {activeTab === 'amc' && <AmcPanel />}
     </div>
@@ -47,66 +51,98 @@ export function VendorProcurementDashboard() {
 }
 
 function MatchingPanel() {
-  const [demoSeeded, setDemoSeeded] = useState(false);
+  const { communityId } = useTenantContext();
+  const [invoices, setInvoices] = useState<VendorInvoice[]>([]);
   const [invoiceId, setInvoiceId] = useState<number | null>(null);
   const [matchResult, setMatchResult] = useState<MatchResult | null>(null);
   const [approvals, setApprovals] = useState<ApprovalWorkflow[]>([]);
   const [approvalResult, setApprovalResult] = useState<ApprovalStepResult | null>(null);
   const [summary, setSummary] = useState<MatchSummary | null>(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const handleSeed = async () => {
-    setLoading(true);
-    try {
-      const r = await api.seedDemoData(1);
-      setInvoiceId(r.invoiceId);
-      setDemoSeeded(true);
-    } catch {
-      setInvoiceId(101);
-      setDemoSeeded(true);
+  useEffect(() => {
+    let active = true;
+    if (!communityId) {
+      setInvoices([]);
+      setApprovals([]);
+      setSummary(null);
+      setError('Community scope is unavailable. Sign in to a community to view procurement records.');
+      return () => { active = false; };
     }
-    setLoading(false);
-  };
+    setInvoices([]);
+    setApprovals([]);
+    setSummary(null);
+    setMatchResult(null);
+    setApprovalResult(null);
+    setInvoiceId(null);
+    setLoading(true);
+    setError(null);
+    Promise.all([api.getInvoices(communityId), api.getAllApprovals(communityId), api.getMatchSummary(communityId)])
+      .then(([rows, approvalRows, matchSummary]) => {
+        if (!active) return;
+        setInvoices(rows);
+        setApprovals(approvalRows);
+        setSummary(matchSummary);
+        setInvoiceId((current) => current && rows.some((row) => row.id === current) ? current : rows[0]?.id ?? null);
+      })
+      .catch(() => {
+        if (!active) return;
+        setInvoices([]);
+        setApprovals([]);
+        setSummary(null);
+        setError('Procurement data could not be loaded. Check the community connection and try again.');
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [communityId]);
 
   const handleMatch = async () => {
-    if (!invoiceId) return;
+    if (!invoiceId || !communityId) return;
     setLoading(true);
+    setError(null);
+    setMatchResult(null);
+    setApprovalResult(null);
     try {
       const r = await api.performMatch(invoiceId);
       setMatchResult(r);
-      if (r.workflowId) {
-        const wfs = await api.getAllApprovals(1);
-        setApprovals(wfs);
-      }
-      const s = await api.getMatchSummary(1);
-      setSummary(s);
     } catch {
-      setMatchResult({ matched: true, resultType: 'FULL_MATCH', details: 'PO → GRN → Invoice matched. Amount >₹50,000, approval initiated.', workflowId: 1 });
-      setApprovals([{
-        id: 1, communityId: 1, invoiceId: invoiceId, poNumber: 'PO-1732000001', invoiceNumber: 'INV-SCH-1732000001',
-        amount: 185000, currentLevel: 'ESTATE_MANAGER', status: 'PENDING',
-        estateManagerId: '', estateManagerApprovedAt: '', treasurerId: '', treasurerApprovedAt: '',
-        secretaryId: '', secretaryApprovedAt: '', rejectedBy: '', rejectionReason: ''
-      }]);
-      setSummary({ totalInvoices: 1, matched: 1, failed: 0, pendingMatch: 0, approved: 0, pendingApproval: 1 });
+      setError('The invoice match failed. No successful result is being shown.');
+      setLoading(false);
+      return;
     }
-    setLoading(false);
+    try {
+      const [approvalRows, matchSummary] = await Promise.all([
+        api.getAllApprovals(communityId), api.getMatchSummary(communityId),
+      ]);
+      setApprovals(approvalRows);
+      setSummary(matchSummary);
+      setError(null);
+    } catch {
+      setError('The match was recorded, but the updated approvals and summary could not be loaded.');
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleApprove = async (wfId: number, level: string) => {
+  const handleApprove = async (wfId: number) => {
+    setError(null);
+    setLoading(true);
+    let result: ApprovalStepResult;
     try {
-      const r = await api.processApproval(wfId, `${level.toLowerCase()}-user`, true, 'Approved after verification');
-      setApprovalResult(r);
-      setApprovals(prev => prev.map(a => a.id === wfId ? { ...a, status: r.newStatus, currentLevel: r.nextLevel || a.currentLevel } : a));
+      result = await api.processApproval(wfId, true, 'Approved after verification');
     } catch {
-      const nextMap: Record<string, { status: string; next: string | null }> = {
-        ESTATE_MANAGER: { status: 'ESTATE_MANAGER_APPROVED', next: 'TREASURER' },
-        TREASURER: { status: 'TREASURER_APPROVED', next: 'SECRETARY' },
-        SECRETARY: { status: 'FULLY_APPROVED', next: null },
-      };
-      const n = nextMap[level] || { status: 'FULLY_APPROVED', next: null };
-      setApprovalResult({ success: true, message: `${level} approved. ${n.next ? 'Forwarded to ' + n.next : 'Fully approved.'}`, newStatus: n.status, nextLevel: n.next });
-      setApprovals(prev => prev.map(a => a.id === wfId ? { ...a, status: n.status, currentLevel: n.next || a.currentLevel } : a));
+      setError('Approval was not recorded. Refresh and confirm you still have the required approval role.');
+      setLoading(false);
+      return;
+    }
+    setApprovalResult(result);
+    try {
+      if (communityId) setApprovals(await api.getAllApprovals(communityId));
+    } catch {
+      setError('Approval was recorded, but the approval queue could not be refreshed.');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -132,29 +168,26 @@ function MatchingPanel() {
         <h3 className="text-lg font-semibold mb-2 flex items-center gap-2"><FileCheck size={20} className="text-indigo-600" /> PO → GRN → Invoice Three-Way Match</h3>
         <p className="text-sm text-gray-500 mb-4">Verify Purchase Order against Goods Receipt Note against Vendor Invoice. Amounts above ₹50,000 require sequential sign-off: Estate Manager → Treasurer → Secretary.</p>
 
-        <div className="flex items-center gap-3 mb-4">
-          <button onClick={handleSeed} disabled={loading || demoSeeded}
-            className="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 flex items-center gap-2">
-            <Play size={16} /> {demoSeeded ? 'Demo Data Seeded' : 'Seed Demo Data'}
+        <div className="flex flex-wrap items-center gap-3 mb-4">
+          <select value={invoiceId ?? ''} onChange={(event) => {
+            setInvoiceId(event.target.value ? Number(event.target.value) : null);
+            setMatchResult(null);
+            setApprovalResult(null);
+            setError(null);
+          }} disabled={loading || invoices.length === 0}
+            className="min-w-64 rounded-lg border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-100">
+            {invoices.length === 0 ? <option value="">No vendor invoices available</option> : invoices.map((invoice) => (
+              <option key={invoice.id} value={invoice.id}>{invoice.invoiceNumber} · ₹{invoice.invoiceAmount.toLocaleString()}</option>
+            ))}
+          </select>
+          <button onClick={handleMatch} disabled={loading || !invoiceId}
+            className="bg-green-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-green-700 disabled:opacity-50 flex items-center gap-2">
+            <FileCheck size={16} /> {loading ? 'Working…' : 'Run Three-Way Match'}
           </button>
-          {demoSeeded && (
-            <button onClick={handleMatch} disabled={loading}
-              className="bg-green-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-green-700 disabled:opacity-50 flex items-center gap-2">
-              <FileCheck size={16} /> Run Three-Way Match
-            </button>
-          )}
+          <span className="text-xs text-gray-500">{invoices.length} invoice(s) in this community</span>
         </div>
-
-        {demoSeeded && !matchResult && (
-          <div className="bg-gray-50 rounded-lg p-4">
-            <div className="text-sm font-medium text-gray-700 mb-3">Demo PO: Schindler Elevator Maintenance</div>
-            <div className="grid grid-cols-3 gap-4">
-              <MatchLeg icon={<Package />} title="Purchase Order" items={['4× Quarterly servicing: ₹35,000 each', '2× Wire rope replacement: ₹12,500 each', 'Total: ₹1,85,000 + GST']} color="blue" />
-              <MatchLeg icon={<CheckCircle />} title="Goods Receipt" items={['Qty received: 6 (4 services + 2 ropes)', 'Inspection: OK', 'Value: ₹1,85,000']} color="green" />
-              <MatchLeg icon={<DollarSign />} title="Vendor Invoice" items={['Invoice: ₹1,85,000', 'GST: ₹33,300 | TDS: ₹1,850', 'Net payable: ₹2,16,450']} color="purple" />
-            </div>
-          </div>
-        )}
+        {error && <div role="alert" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{error}</div>}
+        {!loading && invoices.length === 0 && !error && <p className="text-sm text-gray-500">No vendor invoices are recorded for this community.</p>}
 
         {matchResult && (
           <div className={`mt-4 rounded-lg p-4 border ${matchResult.matched ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
@@ -206,7 +239,7 @@ function MatchingPanel() {
                       <div className="font-medium">{level.replace('_', ' ')}</div>
                       {done && <div className="mt-1"><CheckCircle size={14} className="inline" /> Approved</div>}
                       {isCurrent && (
-                        <button onClick={() => handleApprove(wf.id, level)}
+                        <button onClick={() => handleApprove(wf.id)}
                           className="mt-1 bg-indigo-600 text-white px-2 py-0.5 rounded text-[10px] hover:bg-indigo-700">
                           Approve
                         </button>
@@ -232,37 +265,56 @@ function MatchingPanel() {
 }
 
 function AmcPanel() {
+  const { communityId } = useTenantContext();
   const [contracts, setContracts] = useState<AmcContract[]>([]);
   const [alerts, setAlerts] = useState<ExpiryAlert[]>([]);
   const [schedules, setSchedules] = useState<MaintenanceSchedule[]>([]);
   const [dashboard, setDashboard] = useState<AmcDashboard | null>(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setContracts([]);
+    setAlerts([]);
+    setSchedules([]);
+    setDashboard(null);
+    setError(null);
+  }, [communityId]);
 
   const handleLoadContracts = async () => {
+    if (!communityId) {
+      setError('Community scope is unavailable. Sign in to a community to view AMC contracts.');
+      return;
+    }
     setLoading(true);
+    setError(null);
     try {
       const [c, a, d] = await Promise.all([
-        api.getContracts(1), api.getExpiryAlerts(1), api.getAmcDashboard(1),
+        api.getContracts(communityId), api.getExpiryAlerts(communityId), api.getAmcDashboard(communityId),
       ]);
       setContracts(c); setAlerts(a); setDashboard(d);
     } catch {
-      setContracts(demoContracts);
-      setAlerts(demoAlerts);
-      setDashboard({ totalContracts: 7, active: 5, expiringSoon: 2, expired: 0, overdueSchedules: 3, upcomingThisWeek: 8, byCategory: { ELEVATOR: 4, DG_SET: 2, STP: 1 } });
+      setContracts([]); setAlerts([]); setDashboard(null);
+      setError('AMC contracts could not be loaded for this community. Sample data is not shown.');
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   const handleGenerate = async () => {
+    if (!communityId) return;
     setLoading(true);
+    setError(null);
     try {
-      await api.generateSchedules(1, 3);
-      const s = await api.getUpcomingMaintenance(1, 90);
+      await api.generateSchedules(communityId, 3);
+      const s = await api.getUpcomingMaintenance(communityId, 90);
       setSchedules(s);
     } catch {
-      setSchedules(demoSchedules);
+      setSchedules([]);
+      setError('Maintenance schedules could not be generated from this community’s contracts.');
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   const categoryIcons: Record<string, React.ReactNode> = {
@@ -285,7 +337,7 @@ function AmcPanel() {
 
       <div className="bg-white rounded-xl border shadow-sm p-6">
         <h3 className="text-lg font-semibold mb-2 flex items-center gap-2"><Settings size={20} className="text-indigo-600" /> AMC Contract & Preventive Maintenance Scheduler</h3>
-        <p className="text-sm text-gray-500 mb-4">40 elevators, 6 DG sets, STPs — each with different service intervals, warranty expirations, and spare-part thresholds. Auto-generates checklists and alerts 30 days before AMC expiry.</p>
+        <p className="text-sm text-gray-500 mb-4">Review this community’s registered asset contracts, expiry alerts, and preventive maintenance schedules.</p>
 
         <div className="flex gap-3 mb-4">
           <button onClick={handleLoadContracts} disabled={loading}
@@ -299,6 +351,8 @@ function AmcPanel() {
             </button>
           )}
         </div>
+
+        {error && <div role="alert" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{error}</div>}
 
         {alerts.length > 0 && (
           <div className="mb-4">
@@ -412,16 +466,6 @@ function AmcPanel() {
   );
 }
 
-function MatchLeg({ icon, title, items, color }: { icon: React.ReactNode; title: string; items: string[]; color: string }) {
-  const colors: Record<string, string> = { blue: 'bg-blue-50 border-blue-200 text-blue-700', green: 'bg-green-50 border-green-200 text-green-700', purple: 'bg-purple-50 border-purple-200 text-purple-700' };
-  return (
-    <div className={`rounded-lg p-3 border ${colors[color]}`}>
-      <div className="flex items-center gap-1 font-medium text-sm mb-2">{icon} {title}</div>
-      {items.map((item, i) => <div key={i} className="text-xs">{item}</div>)}
-    </div>
-  );
-}
-
 function WorkflowCard() {
   return (
     <div className="bg-white rounded-xl border shadow-sm p-6">
@@ -433,7 +477,7 @@ function WorkflowCard() {
           { label: 'Estate Manager', color: 'bg-blue-100 text-blue-800' },
           { label: 'Treasurer', color: 'bg-purple-100 text-purple-800' },
           { label: 'Secretary', color: 'bg-indigo-100 text-indigo-800' },
-          { label: 'Payment Released', color: 'bg-green-200 text-green-900' },
+          { label: 'Ready for payment', color: 'bg-green-200 text-green-900' },
         ].map((step, i) => (
           <React.Fragment key={i}>
             <span className={`px-3 py-2 rounded-lg text-xs font-medium ${step.color}`}>{step.label}</span>
@@ -441,7 +485,7 @@ function WorkflowCard() {
           </React.Fragment>
         ))}
       </div>
-      <div className="mt-3 text-xs text-gray-500 text-center">Any approver can reject → invoice returns to vendor with audit trail</div>
+      <div className="mt-3 text-xs text-gray-500 text-center">Approval decisions are recorded here; payment settlement remains in the finance workflow.</div>
     </div>
   );
 }
@@ -458,27 +502,5 @@ function StatCard({ icon, label, value, color }: { icon: React.ReactNode; label:
     </div>
   );
 }
-
-// Demo fallback data
-const demoContracts: AmcContract[] = [
-  { id: 1, communityId: 1, contractNumber: 'AMC-ELV-TA-01', vendorName: 'Schindler India', assetCategory: 'ELEVATOR', assetIdentifier: 'ELV-TA-01', annualValue: 85000, startDate: '2026-05-27', endDate: '2027-05-27', warrantyExpiry: '', serviceIntervalDays: 30, sparePartThreshold: 10, status: 'ACTIVE', renewalAlertDays: 30, contactPerson: 'Rajesh Kumar', contactPhone: '9876543210', slaResponseHours: '4' },
-  { id: 2, communityId: 1, contractNumber: 'AMC-ELV-TA-02', vendorName: 'Schindler India', assetCategory: 'ELEVATOR', assetIdentifier: 'ELV-TA-02', annualValue: 85000, startDate: '2026-05-27', endDate: '2027-05-27', warrantyExpiry: '', serviceIntervalDays: 30, sparePartThreshold: 10, status: 'ACTIVE', renewalAlertDays: 30, contactPerson: 'Rajesh Kumar', contactPhone: '9876543210', slaResponseHours: '4' },
-  { id: 3, communityId: 1, contractNumber: 'AMC-DG-01', vendorName: 'Cummins Power Gen', assetCategory: 'DG_SET', assetIdentifier: 'DG-01', annualValue: 120000, startDate: '2026-01-27', endDate: '2026-12-22', warrantyExpiry: '2026-12-12', serviceIntervalDays: 90, sparePartThreshold: 5, status: 'EXPIRING_SOON', renewalAlertDays: 30, contactPerson: 'Suresh Verma', contactPhone: '9123456780', slaResponseHours: '2' },
-  { id: 4, communityId: 1, contractNumber: 'AMC-STP-01', vendorName: 'Enviro Water Minerals', assetCategory: 'STP', assetIdentifier: 'STP-01', annualValue: 240000, startDate: '2026-08-27', endDate: '2027-08-27', warrantyExpiry: '', serviceIntervalDays: 15, sparePartThreshold: 8, status: 'ACTIVE', renewalAlertDays: 30, contactPerson: 'Amit Sharma', contactPhone: '9988776655', slaResponseHours: '6' },
-];
-
-const demoAlerts: ExpiryAlert[] = [
-  { contractNumber: 'AMC-DG-01', assetIdentifier: 'DG-01', vendorName: 'Cummins Power Gen', category: 'DG_SET', alertType: 'WARRANTY_EXPIRY', expiryDate: '2026-12-12', daysLeft: 15, annualValue: 120000 },
-  { contractNumber: 'AMC-DG-02', assetIdentifier: 'DG-02', vendorName: 'Cummins Power Gen', category: 'DG_SET', alertType: 'AMC_EXPIRY', expiryDate: '2026-12-22', daysLeft: 25, annualValue: 120000 },
-];
-
-const demoSchedules: MaintenanceSchedule[] = [
-  { id: 1, communityId: 1, assetIdentifier: 'ELV-TA-01', scheduledDate: '2026-12-01', status: 'UPCOMING', technicianName: '', technicianPhone: '', completedAt: '', completionNotes: '', sparePartsUsed: 0, sparePartDetails: '', checklistJson: '[{"item":"Check door alignment","done":false},{"item":"Lubricate guide rails","done":false},{"item":"Test emergency brakes","done":false},{"item":"Inspect wire ropes","done":false},{"item":"Check control panel","done":false}]' },
-  { id: 2, communityId: 1, assetIdentifier: 'ELV-TA-02', scheduledDate: '2026-12-01', status: 'UPCOMING', technicianName: '', technicianPhone: '', completedAt: '', completionNotes: '', sparePartsUsed: 0, sparePartDetails: '', checklistJson: '[{"item":"Check door alignment","done":false},{"item":"Lubricate guide rails","done":false},{"item":"Test emergency brakes","done":false},{"item":"Inspect wire ropes","done":false}]' },
-  { id: 3, communityId: 1, assetIdentifier: 'DG-01', scheduledDate: '2026-12-15', status: 'UPCOMING', technicianName: '', technicianPhone: '', completedAt: '', completionNotes: '', sparePartsUsed: 0, sparePartDetails: '', checklistJson: '[{"item":"Check fuel level & quality","done":false},{"item":"Inspect coolant level","done":false},{"item":"Test auto-transfer switch","done":false},{"item":"Check battery condition","done":false},{"item":"Run load test","done":false}]' },
-  { id: 4, communityId: 1, assetIdentifier: 'STP-01', scheduledDate: '2026-12-05', status: 'UPCOMING', technicianName: '', technicianPhone: '', completedAt: '', completionNotes: '', sparePartsUsed: 0, sparePartDetails: '', checklistJson: '[{"item":"Check inlet pH level","done":false},{"item":"Inspect aeration blowers","done":false},{"item":"Test BOD/COD levels","done":false},{"item":"Clean filters","done":false}]' },
-  { id: 5, communityId: 1, assetIdentifier: 'ELV-TB-01', scheduledDate: '2026-12-01', status: 'OVERDUE', technicianName: '', technicianPhone: '', completedAt: '', completionNotes: '', sparePartsUsed: 0, sparePartDetails: '', checklistJson: '[{"item":"Check door alignment","done":false},{"item":"Test emergency brakes","done":false}]' },
-  { id: 6, communityId: 1, assetIdentifier: 'ELV-TB-02', scheduledDate: '2026-12-15', status: 'UPCOMING', technicianName: '', technicianPhone: '', completedAt: '', completionNotes: '', sparePartsUsed: 0, sparePartDetails: '', checklistJson: '[{"item":"Check door alignment","done":false},{"item":"Test emergency brakes","done":false},{"item":"Inspect wire ropes","done":false}]' },
-];
 
 export default VendorProcurementDashboard;
