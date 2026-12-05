@@ -38,6 +38,26 @@ export interface PageResponse<T> {
   number: number;
 }
 
+/** Charges applied to every flat. At least one amount must be above zero. */
+export interface DuesCharges {
+  /** Billing period as YYYY-MM. */
+  month: string;
+  maintenancePerSqft?: number;
+  flatRate?: number;
+  sinkingFund?: number;
+  waterCharges?: number;
+  parkingCharges?: number;
+  applyGst: boolean;
+  dueDays: number;
+}
+
+export interface GenerateDuesResult {
+  generated: number;
+  failed?: number;
+  status: "SUCCESS" | "PARTIAL" | "ALREADY_GENERATED";
+  message?: string;
+}
+
 export const maintenanceDuesService = {
   async downloadMyStatement(filters: { fromDate?: string; toDate?: string; status?: string }): Promise<Blob> {
     const params = new URLSearchParams();
@@ -90,8 +110,8 @@ export const maintenanceDuesService = {
     return apiClient.get<PageResponse<MaintenancePayment>>(`/finance/maintenance/payments/mine?${params}`);
   },
 
-  async generateBulkDues(societyId: number, month: string, amount: number): Promise<void> {
-    await apiClient.post<void>(`/finance/maintenance/dues/generate`, { societyId, month, amount });
+  async generateBulkDues(societyId: number, charges: DuesCharges): Promise<GenerateDuesResult> {
+    return apiClient.post<GenerateDuesResult>(`/finance/maintenance/dues/generate`, { societyId, ...charges });
   },
 
   async sendReminders(societyId: number, dueIds?: number[]): Promise<{ sent: number }> {
