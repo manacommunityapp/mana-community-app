@@ -51,6 +51,8 @@ export interface ResourceResponse {
   advanceBookingDays: number | null;
   maxBookingsPerUser: number | null;
   maxActiveBookings: number | null;
+  maxActiveBookingsPerFlat?: number | null;
+  maxBookingsPerFlatPerMonth?: number | null;
   cancellationHours: number | null;
   autoCancel: boolean;
   approvalRequired: boolean;
@@ -282,6 +284,8 @@ export interface ResourceRequest {
   advanceBookingDays?: number;
   maxBookingsPerUser?: number;
   maxActiveBookings?: number;
+  maxActiveBookingsPerFlat?: number;
+  maxBookingsPerFlatPerMonth?: number;
   cancellationHours?: number;
   autoCancel?: boolean;
   approvalRequired?: boolean;

@@ -1,6 +1,6 @@
-import axios from 'axios';
+import { apiClient } from '../common/apiClient';
 
-const API_BASE = '/api/child-security';
+const BASE = '/child-security';
 
 export interface ChildProfile {
   id: number;
@@ -159,19 +159,123 @@ export interface BusDashboard {
   recentGateEvents: BusGateEvent[];
 }
 
+/** Shapes the server sends; the screens use the view types above. */
+export interface ServerExitDashboard {
+  totalChildren: number;
+  exitLockedChildren: number;
+  pendingRequests: number;
+  avgResponseTimeSeconds: number;
+  children: ChildProfile[];
+  exitRequests: ChildExitRequest[];
+  escalationLogs: EscalationLog[];
+}
+
+export interface ServerBusDashboard {
+  totalRoutes: number;
+  activeRoutes: number;
+  todayBoardings: number;
+  safeDropoffs: number;
+  pendingDropoffs: number;
+  boardingsByStatus: Record<string, number>;
+  routes: SchoolBusRoute[];
+  boardings: BusBoardingLog[];
+  gateEvents: BusGateEvent[];
+}
+
+export interface GuardianExit {
+  requestId: number;
+  guardianId: number;
+  childName: string;
+  flatNumber: string | null;
+  towerName: string | null;
+  gateId: string | null;
+  guardOnDuty: string | null;
+  exitType: ChildExitRequest['exitType'];
+  status: ChildExitRequest['status'];
+  companionName: string | null;
+  companionRelation: string | null;
+  companionPhone: string | null;
+  requestedAt: string;
+  canApprove: boolean;
+  approvedByName: string | null;
+}
+
+export interface GuardianChild {
+  id: number;
+  childName: string;
+  flatNumber: string | null;
+  schoolName: string | null;
+  exitLockEnabled: boolean;
+  status: ChildProfile['status'];
+  primary: boolean;
+  guardians: { id: number; name: string; relationship: string | null; role: GuardianAuthorization['role'] }[];
+}
+
+export function toExitDashboard(server: ServerExitDashboard, today = new Date()): ExitSecurityDashboard {
+  const requests = [...(server.exitRequests ?? [])].sort((a, b) => (b.requestedAt ?? '').localeCompare(a.requestedAt ?? ''));
+  const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const onDay = (status: ChildExitRequest['status'], at: (r: ChildExitRequest) => string | null | undefined) =>
+    requests.filter(r => r.status === status && at(r)?.startsWith(day)).length;
+  const escalated = requests.filter(r => r.totalEscalationAttempts > 1).length;
+  return {
+    totalChildren: server.totalChildren,
+    exitLockEnabled: server.exitLockedChildren,
+    pendingExits: server.pendingRequests,
+    approvedToday: onDay('APPROVED', r => r.approvedAt),
+    deniedToday: onDay('DENIED', r => r.deniedAt),
+    autoLockedToday: onDay('AUTO_LOCKED', r => r.requestedAt),
+    avgResponseTime: server.avgResponseTimeSeconds,
+    escalationRate: requests.length ? Math.round((escalated * 100) / requests.length) : 0,
+    recentExitRequests: requests,
+    escalationLogs: server.escalationLogs ?? [],
+  };
+}
+
+export function toBusDashboard(server: ServerBusDashboard): BusDashboard {
+  const routes = server.routes ?? [];
+  const count = (...states: SchoolBusRoute['currentStatus'][]) => routes.filter(r => states.includes(r.currentStatus)).length;
+  return {
+    totalRoutes: server.totalRoutes,
+    activeRoutes: server.activeRoutes,
+    atGate: count('AT_GATE'),
+    enRoute: count('EN_ROUTE_PICKUP', 'EN_ROUTE_DROP'),
+    completed: count('COMPLETED'),
+    totalBoardedToday: server.todayBoardings,
+    safeDropoffs: server.safeDropoffs,
+    pendingDropoffs: server.pendingDropoffs,
+    parentPickups: server.boardingsByStatus?.PARENT_PICKUP ?? 0,
+    routes,
+    recentBoardings: server.boardings ?? [],
+    recentGateEvents: server.gateEvents ?? [],
+  };
+}
+
+const query = (params: Record<string, string | number | boolean | undefined>) =>
+  Object.entries(params)
+    .filter(([, value]) => value !== undefined && value !== '')
+    .map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`)
+    .join('&');
+
 export const childSecurityService = {
-  getExitDashboard: () => axios.get<ExitSecurityDashboard>(`${API_BASE}/exit/dashboard`).then(r => r.data),
-  getBusDashboard: () => axios.get<BusDashboard>(`${API_BASE}/bus/dashboard`).then(r => r.data),
-  getAllChildren: () => axios.get<ChildProfile[]>(`${API_BASE}/children`).then(r => r.data),
-  getAllRoutes: () => axios.get<SchoolBusRoute[]>(`${API_BASE}/bus/routes`).then(r => r.data),
+  getExitDashboard: () => apiClient.get<ServerExitDashboard>(`${BASE}/exit/dashboard`).then(s => toExitDashboard(s)),
+  getBusDashboard: () => apiClient.get<ServerBusDashboard>(`${BASE}/bus/dashboard`).then(toBusDashboard),
+  getAllChildren: () => apiClient.get<ChildProfile[]>(`${BASE}/children`),
+  getAllRoutes: () => apiClient.get<SchoolBusRoute[]>(`${BASE}/bus/routes`),
   initiateExit: (childId: number, guard: string, gate: string, exitType: string, companionName?: string, companionPhone?: string, companionRelation?: string) =>
-    axios.post(`${API_BASE}/exit/request`, null, { params: { childId, guard, gate, exitType, companionName, companionPhone, companionRelation } }).then(r => r.data),
+    apiClient.post<ChildExitRequest>(`${BASE}/exit/request?${query({ childId, guard, gate, exitType, companionName, companionPhone, companionRelation })}`, {}),
   guardianRespond: (requestId: number, guardianId: number, approved: boolean) =>
-    axios.post(`${API_BASE}/exit/${requestId}/respond`, null, { params: { guardianId, approved } }).then(r => r.data),
-  processTimeout: (requestId: number) => axios.post(`${API_BASE}/exit/${requestId}/timeout`).then(r => r.data),
+    apiClient.post<ChildExitRequest>(`${BASE}/exit/${requestId}/respond?${query({ guardianId, approved })}`, {}),
+  processTimeout: (requestId: number) => apiClient.post<ChildExitRequest>(`${BASE}/exit/${requestId}/timeout`, {}),
   rfidScan: (rfidTagId: string, gateId: string, guard: string) =>
-    axios.post(`${API_BASE}/bus/rfid-scan`, null, { params: { rfidTagId, gateId, guard } }).then(r => r.data),
+    apiClient.post(`${BASE}/bus/rfid-scan?${query({ rfidTagId, gateId, guard })}`, {}),
   confirmDropoff: (boardingId: number, confirmedBy: string) =>
-    axios.post(`${API_BASE}/bus/boarding/${boardingId}/confirm`, null, { params: { confirmedBy } }).then(r => r.data),
-  seedDemo: () => axios.post(`${API_BASE}/seed-demo`).then(r => r.data),
+    apiClient.post(`${BASE}/bus/boarding/${boardingId}/confirm?${query({ confirmedBy })}`, {}),
+  getMyExits: () => apiClient.get<GuardianExit[]>(`${BASE}/guardian/exits`),
+  getMyChildren: () => apiClient.get<GuardianChild[]>(`${BASE}/guardian/children`),
+  registerChild: (child: { childName: string; age?: number; schoolName?: string; exitLockEnabled: boolean }) =>
+    apiClient.post<GuardianChild>(`${BASE}/guardian/children`, child),
+  addGuardian: (childId: number, guardian: { name: string; phone: string; relationship: string; kind: string }) =>
+    apiClient.post<GuardianChild>(`${BASE}/guardian/children/${childId}/guardians`, guardian),
+  verifyChild: (childId: number) => apiClient.post<ChildProfile>(`${BASE}/children/${childId}/verify`, {}),
+  seedDemo: () => apiClient.post(`${BASE}/seed-demo`, {}),
 };

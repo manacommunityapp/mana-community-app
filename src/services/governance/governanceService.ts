@@ -78,6 +78,8 @@ export interface CommunityBylawConfig {
   defaultQuorumPct: number;
   agmNoticeDaysPrior: number;
   defaulterCutoffDays: number;
+  amenityBlockOverdueDays?: number | null;
+  helpdeskBlockOverdueDays?: number | null;
   maxProxiesPerHolder: number;
   defaultVotingMode: "ONE_FLAT_ONE_VOTE" | "UDS_WEIGHTED" | "SHARE_UNIT_WEIGHTED";
   ownersOnlyVoting: boolean;

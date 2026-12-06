@@ -270,14 +270,6 @@ export const communityFinanceService = {
     return unwrap<PenaltyConfig>(await apiClient.get(`/cfbos/penalties/config?communityId=${communityId}`));
   },
 
-  async generateMonthlyCycle(
-    communityId: number,
-    month: number,
-    year: number
-  ): Promise<{ generatedCount: number; totalBilled: number }> {
-    return unwrap(await apiClient.post(`/cfbos/billing/runs/generate`, { communityId, month, year }));
-  },
-
   // ── General Ledger & Double Entry ─────────────────────────────────────────
 
   async getLedgerTransactions(

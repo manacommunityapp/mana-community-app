@@ -495,6 +495,7 @@ export function Layout() {
         { to: "/safety", icon: ShieldCheck, label: "Safety & Security", menuKey: "safety" },
         { to: "/access/turnstiles", icon: ShieldCheck, label: "Smart Gates", badge: "Live", menuKey: "smart-gates" },
         { to: "/emergency", icon: ShieldAlert, label: "Emergency SOS", badge: "24/7", menuKey: "emergency" },
+        { to: "/child/approvals", icon: ShieldCheck, label: "Child Exit Approvals", menuKey: "emergency" },
         { to: "/commute", icon: Car, label: "Community Rides", menuKey: "commute" },
       ],
     },

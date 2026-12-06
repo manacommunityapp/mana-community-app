@@ -27,6 +27,8 @@ export interface SosIncidentResponse {
   arrivedAt: string | null;
   resolvedAt: string | null;
   resolutionNotes: string | null;
+  etaMinutes?: number | null;
+  responderName?: string | null;
 }
 
 export interface SosTriggerRequest {
@@ -61,6 +63,11 @@ export const sosService = {
 
   async getActive(): Promise<SosIncidentResponse[]> {
     return apiClient.get<SosIncidentResponse[]>("/emergency/sos/active");
+  },
+
+  /** Society-wide history. Restricted to staff by the server. */
+  async getHistory(page = 0, size = 50): Promise<{ content: SosIncidentResponse[] }> {
+    return apiClient.get<{ content: SosIncidentResponse[] }>(`/emergency/sos/history?page=${page}&size=${size}`);
   },
 
   async getMy(): Promise<SosIncidentResponse[]> {

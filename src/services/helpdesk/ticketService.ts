@@ -37,6 +37,9 @@ export interface TicketResponse {
   subCategory?: string | null;
   closureOtp?: string | null;
   reopenCount?: number;
+  reopened?: boolean;
+  department?: string | null;
+  holdReason?: string | null;
   isEscalated?: boolean;
   escalationLevel?: number;
   satisfactionRating?: number | null;
@@ -58,6 +61,7 @@ export interface TicketRequest {
   preferredTimeSlot?: string;
   locationArea?: string;
   subCategory?: string;
+  categoryId?: number;
 }
 
 export interface AiClassificationRequest {
