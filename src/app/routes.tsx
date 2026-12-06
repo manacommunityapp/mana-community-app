@@ -562,6 +562,7 @@ const HelpdeskSlaDashboard = lazyRoute(() => import("./components/helpdesk/Helpd
 const HelpdeskSetup = lazyRoute(() => import("./components/helpdesk/HelpdeskSetup"));
 const PurchaseRequisitions = lazyRoute(() => import("./components/finance/PurchaseRequisitions"));
 const FinanceOffice = lazyRoute(() => import("./components/finance/FinanceOffice"));
+const GateOperations = lazyRoute(() => import("./components/visitors/GateOperations"));
 const ParkingEvDashboard = lazyRoute(() => import("./components/parking/ParkingEvDashboard"), "ParkingEvDashboard");
 const DsaShowcaseDashboard = lazyRoute(() => import("./components/dsa/DsaShowcaseDashboard"), "DsaShowcaseDashboard");
 const VendorProcurementDashboard = lazyRoute(() => import("./components/procurement/VendorProcurementDashboard"), "VendorProcurementDashboard");
@@ -1137,6 +1138,10 @@ export const router = createBrowserRouter([
       {
         path: "visitors",
         element: <PermissionGuard permission={VIEW_VISITORS} requiredModule="VISITORS"><VisitorManagement /></PermissionGuard>
+      },
+      {
+        path: "gate/operations",
+        element: <PermissionGuard permission={VIEW_VISITORS} requiredModule="VISITORS"><GateOperations /></PermissionGuard>
       },
       {
         path: "visitors/trusted",

@@ -526,11 +526,15 @@ export interface GuestPass {
   maxEntries: number;
   usedEntries: number;
   purpose: string | null;
-  passCode: string;
+  /** Not sent for a recurring invite to anyone but the resident who made it. */
+  passCode: string | null;
   qrCodeData: string | null;
   qrCodeImageUrl: string | null;
   status: string;
   createdAt: string;
+  /** A recurring invite is entered with a six-digit code that changes every day. */
+  recurring?: boolean;
+  todayCode?: string | null;
 }
 
 export interface CreateGuestPassRequest {
@@ -540,8 +544,10 @@ export interface CreateGuestPassRequest {
   guestPhone?: string;
   validFrom: string;
   validUntil: string;
+  /** For a recurring invite, the entries allowed each day. */
   maxEntries: number;
   purpose?: string;
+  recurring?: boolean;
 }
 
 export interface GuestPassScanLog {
