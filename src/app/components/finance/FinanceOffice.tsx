@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { officeService, type BillingSettings, type LateFee, type OfflinePaymentClaim } from "../../../services/finance/officeService";
 import { FixedDeposits, PettyCash } from "./FinanceBooks";
+import { BillingPlans, PositionReport, SocietyDeposits } from "./FinanceAutomation";
 
-type Tab = "queue" | "settings" | "late" | "deposits" | "cash";
+type Tab = "queue" | "settings" | "late" | "plans" | "refundable" | "position" | "deposits" | "cash";
 
 const card = "bg-white rounded-2xl border border-slate-200 p-5 space-y-3 text-slate-800";
 const field = "rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-800";
@@ -21,6 +22,9 @@ export default function FinanceOffice() {
     { id: "queue", name: "Offline payments" },
     { id: "settings", name: "Billing settings" },
     { id: "late", name: "Late fees" },
+    { id: "plans", name: "Monthly billing" },
+    { id: "refundable", name: "Flat deposits" },
+    { id: "position", name: "Dues & deposits" },
     { id: "deposits", name: "Fixed deposits" },
     { id: "cash", name: "Petty cash" },
   ];
@@ -37,6 +41,9 @@ export default function FinanceOffice() {
       {tab === "queue" && <OfflineQueue />}
       {tab === "settings" && <SettingsPanel />}
       {tab === "late" && <LateFees />}
+      {tab === "plans" && <BillingPlans />}
+      {tab === "refundable" && <SocietyDeposits />}
+      {tab === "position" && <PositionReport />}
       {tab === "deposits" && <FixedDeposits />}
       {tab === "cash" && <PettyCash />}
     </div>
