@@ -8,6 +8,9 @@ import {
 import { communityFinanceService } from "../../../services/finance/communityFinanceService";
 import type { MaintenanceBill, ChargeRule, MaintenancePlan, GeneralLedgerTransaction, TrialBalanceItem, FinanceSummary, PenaltyConfig } from "../../../services/finance/communityFinanceService";
 import { useAuth } from "../../../contexts/AuthContext";
+import { GenerateDuesPanel } from "./GenerateDuesPanel";
+import { ArrearsPanel } from "./ArrearsPanel";
+import { Link } from "react-router";
 
 /** Shown while a panel's data has not loaded yet (or failed to load). */
 function PanelPlaceholder({ label }: { label: string }) {
@@ -43,25 +46,8 @@ export function AdminBillingDashboard() {
     communityFinanceService.getTrialBalance(communityId).then(setTrialBalance).catch(() => {});
   }, [communityId]);
 
-  const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
-  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [genSuccess, setGenSuccess] = useState<string | null>(null);
+  const [showGenerate, setShowGenerate] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
-
-  const handleGenerateCycle = async () => {
-    setIsGenerating(true);
-    setGenSuccess(null);
-    try {
-      const res = await communityFinanceService.generateMonthlyCycle(communityId, selectedMonth, selectedYear);
-      setGenSuccess(`Batch generated ${res.generatedCount} invoices for ${selectedMonth}/${selectedYear} (Total: ₹${res.totalBilled.toLocaleString("en-IN")}) with idempotency lock!`);
-      communityFinanceService.getSummary(communityId).then(setSummary).catch(() => {});
-    } catch {
-      setGenSuccess("Failed to generate billing cycle. Please try again.");
-    } finally {
-      setIsGenerating(false);
-    }
-  };
 
   const filteredBills = bills.filter(b =>
     b.flatNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -89,22 +75,26 @@ export function AdminBillingDashboard() {
         </div>
 
         <div className="flex items-center gap-2.5">
+          <Link to="/finance/requisitions" className="text-xs font-bold text-indigo-600 underline">Purchase requisitions</Link>
           <button
-            onClick={handleGenerateCycle}
-            disabled={isGenerating}
-            className="flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl transition-all shadow-sm"
+            onClick={() => setShowGenerate(open => !open)}
+            aria-expanded={showGenerate}
+            className="flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition-all shadow-sm"
           >
-            <RefreshCw className={`w-4 h-4 ${isGenerating ? "animate-spin" : ""}`} />
-            {isGenerating ? "Generating..." : "Run Monthly Batch"}
+            <RefreshCw className="w-4 h-4" />
+            Run Monthly Batch
           </button>
         </div>
       </div>
 
-      {genSuccess && (
-        <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/40 text-emerald-800 dark:text-emerald-300 text-xs font-semibold flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-          {genSuccess}
-        </div>
+      {showGenerate && (
+        <GenerateDuesPanel
+          communityId={communityId}
+          onGenerated={() => {
+            communityFinanceService.getSummary(communityId).then(setSummary).catch(() => {});
+            communityFinanceService.getAllBills(communityId).then(r => setBills(r.content)).catch(() => {});
+          }}
+        />
       )}
 
       {/* ── Navigation Tabs ──────────────────────────────────────────────────── */}
@@ -430,6 +420,7 @@ export function AdminBillingDashboard() {
       )}
 
       {/* ── TAB 5: Aging Analysis ────────────────────────────────────────────── */}
+      {activeTab === "aging" && <ArrearsPanel communityId={communityId} refreshKey={summary} />}
       {activeTab === "aging" && !summary && (
         <PanelPlaceholder label="Loading aging analysis…" />
       )}

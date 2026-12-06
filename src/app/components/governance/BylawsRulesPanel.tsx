@@ -149,6 +149,26 @@ export function BylawsRulesPanel() {
               />
             </label>
             <label className="space-y-1 text-xs font-bold text-slate-700 dark:text-slate-300">
+              <span>Pause Amenity Booking After (Days Overdue, 0 = Never)</span>
+              <input
+                type="number"
+                min={0}
+                value={bylaws.amenityBlockOverdueDays ?? 0}
+                onChange={(e) => setBylaws({ ...bylaws, amenityBlockOverdueDays: Number(e.target.value) })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#262644] text-xs"
+              />
+            </label>
+            <label className="space-y-1 text-xs font-bold text-slate-700 dark:text-slate-300">
+              <span>Pause Non-urgent Helpdesk After (Days Overdue, 0 = Never)</span>
+              <input
+                type="number"
+                min={0}
+                value={bylaws.helpdeskBlockOverdueDays ?? 0}
+                onChange={(e) => setBylaws({ ...bylaws, helpdeskBlockOverdueDays: Number(e.target.value) })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#262644] text-xs"
+              />
+            </label>
+            <label className="space-y-1 text-xs font-bold text-slate-700 dark:text-slate-300">
               <span>Max Proxies Per Holder</span>
               <input
                 type="number"

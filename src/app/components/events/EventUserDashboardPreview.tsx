@@ -2035,6 +2035,8 @@ export function EventUserDashboardPreview() {
       };
 
       let createdId = "pass-" + Date.now();
+      // The server decides the fee and whether anything has been paid.
+      let recorded: { bookingFee?: number; paymentStatus?: string } = {};
 
       try {
         const isPooja = selectedActivity.category?.toLowerCase().includes("pooja");
@@ -2043,6 +2045,7 @@ export function EventUserDashboardPreview() {
           : await eventService.createRegistration(passPayload);
         if (saved && saved.id) {
           createdId = String(saved.id);
+          recorded = saved;
         }
       } catch (err: any) {
         showError(err?.response?.data?.message || err?.message || "Registration failed. The activity capacity has been reached.");
@@ -2060,8 +2063,8 @@ export function EventUserDashboardPreview() {
         venue: passPayload.venue,
         status: "CONFIRMED",
         qrCodeUrl: passPayload.qrCodeUrl,
-        bookingFee: passPayload.bookingFee,
-        paymentStatus: passPayload.paymentStatus,
+        bookingFee: recorded.bookingFee ?? passPayload.bookingFee,
+        paymentStatus: recorded.paymentStatus ?? passPayload.paymentStatus,
         paymentReceiptUrl: passPayload.paymentReceiptUrl,
         transactionId: passPayload.transactionId,
         paymentMethod: passPayload.paymentMethod,
