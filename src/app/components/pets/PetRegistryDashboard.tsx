@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { PetHealthPanel } from "./PetHealthPanel";
 import {
   Heart,
   Search,
@@ -656,6 +657,22 @@ export function PetRegistryDashboard() {
               </div>
 
               <div>
+                <label htmlFor="pet-gender" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Gender
+                </label>
+                <select
+                  id="pet-gender"
+                  value={regForm.gender ?? "UNKNOWN"}
+                  onChange={e => setRegForm({ ...regForm, gender: e.target.value })}
+                  className="w-full px-3.5 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 focus:ring-2 focus:ring-teal-500 focus:outline-none"
+                >
+                  <option value="MALE">Male</option>
+                  <option value="FEMALE">Female</option>
+                  <option value="UNKNOWN">Not sure</option>
+                </select>
+              </div>
+
+              <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Age (Years)
                 </label>
@@ -731,6 +748,7 @@ export function PetRegistryDashboard() {
       {/* ─── TAB 4: MY PETS & APPOINTMENTS ─── */}
       {activeTab === "my-pets" && (
         <div className="space-y-6">
+          <PetHealthPanel />
           <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 space-y-4">
             <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <Calendar className="h-5 w-5 text-teal-600" />

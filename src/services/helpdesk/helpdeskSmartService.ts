@@ -28,6 +28,7 @@ export interface SmartTicket {
   createdAt: string;
   updatedAt: string;
   assignedTo?: string;
+  assignedToId?: number;
   assignedPhone?: string;
   workStarted?: string;
   workCompleted?: string;
@@ -214,6 +215,10 @@ export const helpdeskSmartService = {
     return toSmartTicket(await ticketService.resolveTicket(Number(id), { notes, proofAttachmentUrl, resolutionCode }));
   },
 
+  async assignTicketApi(id: string, assigneeId: number): Promise<SmartTicket> {
+    return toSmartTicket(await ticketService.assign(Number(id), assigneeId));
+  },
+
   async scheduleTicketApi(id: string, scheduledAt: string): Promise<SmartTicket> {
     return toSmartTicket(await ticketService.schedule(Number(id), scheduledAt));
   },
@@ -255,7 +260,7 @@ function toSmartTicket(ticket: TicketResponse, fallback: any = {}): SmartTicket 
     status: status as TicketStatus,
     slaHours: 0, slaDeadline: ticket.slaDueAt || "",
     createdAt: ticket.createdAt, updatedAt: ticket.updatedAt,
-    assignedTo: ticket.assignedToName || undefined, assignedPhone: ticket.assignedToPhone || undefined,
+    assignedTo: ticket.assignedToName || undefined, assignedToId: ticket.assignedToId ?? undefined, assignedPhone: ticket.assignedToPhone || undefined,
     workCompleted: ticket.resolvedAt || undefined,
     photos: parsePhotos(ticket.attachments), timeline,
     residentRating: ticket.satisfactionRating ?? undefined,

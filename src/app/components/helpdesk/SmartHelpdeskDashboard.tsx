@@ -40,6 +40,8 @@ import {
   type ClassificationResult,
 } from "../../../services/helpdesk/helpdeskSmartService";
 import { Link } from "react-router";
+import { userService } from "../../../services/common/userService";
+import type { UserResponse } from "../../../types/api";
 import { helpdeskSetupService, type SocietyCategory } from "../../../services/helpdesk/helpdeskSetupService";
 import { useAuth } from "../../../contexts/AuthContext";
 import { MANAGE_TICKETS, CREATE_TICKET } from "../../../constants/permissions";
@@ -112,6 +114,22 @@ export function SmartHelpdeskDashboard() {
   const [societyCategories, setSocietyCategories] = useState<SocietyCategory[]>([]);
   const [societyCategoryId, setSocietyCategoryId] = useState("");
   const [holdReason, setHoldReason] = useState("");
+  const [staff, setStaff] = useState<UserResponse[]>([]);
+  const [assigneeId, setAssigneeId] = useState("");
+
+  // The people a ticket can be handed to: staff and managers of this society.
+  useEffect(() => {
+    const communityId = Number(user?.communityId);
+    if (!canManageTickets || !Number.isFinite(communityId) || communityId <= 0) return;
+    let cancelled = false;
+    userService
+      .getCommunityUsers(communityId)
+      .then((all) => !cancelled && setStaff(all.filter((u) => /STAFF|TECHNICIAN|MANAGER|HELPDESK|MAINTENANCE|ELECTRICIAN|PLUMBER|SECURITY|ADMIN/i.test(u.role ?? ""))))
+      .catch(() => { /* the ticket can still be worked without a list to choose from */ });
+    return () => {
+      cancelled = true;
+    };
+  }, [canManageTickets, user?.communityId]);
 
   useEffect(() => {
     if (!isCreateOpen) return;
@@ -224,6 +242,20 @@ export function SmartHelpdeskDashboard() {
     } finally { setIsSavingAction(false); }
   };
 
+  const handleAssignTicket = async () => {
+    if (!selectedTicket || !assigneeId || !canManageTickets) return;
+    setIsSavingAction(true);
+    setActionError("");
+    try {
+      const updated = await helpdeskSmartService.assignTicketApi(selectedTicket.id, Number(assigneeId));
+      setSelectedTicket(updated);
+      setAssigneeId("");
+      await loadData();
+    } catch (error: any) {
+      setActionError(error?.message || "Could not assign this ticket.");
+    } finally { setIsSavingAction(false); }
+  };
+
   const handleResolveTicket = async () => {
     if (!selectedTicket || !resolutionProof || !canManageTickets || resolutionCode.length !== 6) return;
     setIsSavingAction(true);
@@ -279,6 +311,12 @@ export function SmartHelpdeskDashboard() {
   const openTicketsCount = tickets.filter((t) => t.status === "OPEN").length;
   const inProgressCount = tickets.filter((t) => t.status === "IN_PROGRESS").length;
   const resolvedCount = tickets.filter((t) => t.status === "RESOLVED" || t.status === "CLOSED").length;
+  const pastSlaCount = tickets.filter((t) => t.slaDeadline && !["RESOLVED", "CLOSED"].includes(t.status) && new Date(t.slaDeadline).getTime() < Date.now()).length;
+  const resolvedHours = tickets
+    .filter((t) => t.workCompleted)
+    .map((t) => (new Date(t.workCompleted as string).getTime() - new Date(t.createdAt).getTime()) / 3600000)
+    .filter((hours) => Number.isFinite(hours) && hours >= 0);
+  const averageHours = resolvedHours.length === 0 ? null : Math.round((resolvedHours.reduce((a, b) => a + b, 0) / resolvedHours.length) * 10) / 10;
 
   const filteredTickets = tickets.filter((t) => {
     if (!searchQuery) return true;
@@ -337,33 +375,27 @@ export function SmartHelpdeskDashboard() {
 
         <Card className="border-l-4 border-l-emerald-500">
           <CardHeader className="p-4 pb-1">
-            <CardDescription className="text-xs font-semibold">Resolved Today</CardDescription>
+            <CardDescription className="text-xs font-semibold">Resolved or Closed</CardDescription>
             <CardTitle className="text-2xl font-black text-emerald-600">{resolvedCount}</CardTitle>
           </CardHeader>
-          <CardContent className="p-4 pt-0 text-[11px] text-slate-500">96.8% SLA compliance</CardContent>
+          <CardContent className="p-4 pt-0 text-[11px] text-slate-500">{pastSlaCount} past their SLA deadline</CardContent>
         </Card>
 
         <Card className="border-l-4 border-l-purple-500">
           <CardHeader className="p-4 pb-1">
             <CardDescription className="text-xs font-semibold">Avg Resolution</CardDescription>
-            <CardTitle className="text-2xl font-black text-purple-700">1.8 hrs</CardTitle>
+            <CardTitle className="text-2xl font-black text-purple-700">{averageHours === null ? "–" : `${averageHours} hrs`}</CardTitle>
           </CardHeader>
-          <CardContent className="p-4 pt-0 text-[11px] text-slate-500">Automated dispatch enabled</CardContent>
+          <CardContent className="p-4 pt-0 text-[11px] text-slate-500">{averageHours === null ? "No resolved tickets yet" : "From raised to resolved"}</CardContent>
         </Card>
       </div>
 
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <TabsList className="grid grid-cols-3 w-full max-w-md h-auto p-1 bg-slate-100 rounded-xl">
+          <TabsList className="grid grid-cols-1 w-full max-w-xs h-auto p-1 bg-slate-100 rounded-xl">
             <TabsTrigger value="my-tickets" className="py-2.5 font-semibold text-xs">
               All Tickets ({tickets.length})
-            </TabsTrigger>
-            <TabsTrigger value="assets" className="py-2.5 font-semibold text-xs">
-              Facility Assets
-            </TabsTrigger>
-            <TabsTrigger value="scorecards" className="py-2.5 font-semibold text-xs">
-              Vendor Scorecards
             </TabsTrigger>
           </TabsList>
 
@@ -435,8 +467,8 @@ export function SmartHelpdeskDashboard() {
                           <strong className="text-slate-800">{ticket.location}</strong>
                         </div>
                         <div className="flex justify-between">
-                          <span>SLA Target:</span>
-                          <span className="font-semibold text-slate-800">{ticket.slaHours} hours</span>
+                          <span>Respond by:</span>
+                          <span className="font-semibold text-slate-800">{ticket.slaDeadline ? new Date(ticket.slaDeadline).toLocaleString("en-IN") : "Not set"}</span>
                         </div>
                       </div>
 
@@ -470,84 +502,6 @@ export function SmartHelpdeskDashboard() {
           </div>
         </TabsContent>
 
-        {/* TAB 2: Facility Assets */}
-        <TabsContent value="assets" className="space-y-4 pt-4">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {[
-              { name: "Tower A Passenger Lift 1", category: "Elevators", brand: "Otis Gen2", nextService: "Oct 15, 2026", status: "HEALTHY", qr: "AST-LFT-001" },
-              { name: "DG Set 500kVA Main", category: "Power Backup", brand: "Cummins Power", nextService: "Nov 02, 2026", status: "HEALTHY", qr: "AST-DG-002" },
-              { name: "STP Water Filtration Unit", category: "Water & Plumbing", brand: "Thermax Eco", nextService: "Oct 28, 2026", status: "SERVICE_DUE", qr: "AST-STP-003" },
-              { name: "Clubhouse Swimming Pool Filter", category: "Amenities", brand: "AstralPool", nextService: "Oct 10, 2026", status: "HEALTHY", qr: "AST-POL-004" },
-              { name: "Gym Matrix Commercial Treadmill 1", category: "Gym Gear", brand: "Matrix Fitness", nextService: "Oct 22, 2026", status: "IN_REPAIR", qr: "AST-GYM-005" },
-              { name: "Main Gate Boom Barrier 1", category: "Gate Automation", brand: "FAAC Heavy", nextService: "Nov 15, 2026", status: "HEALTHY", qr: "AST-BOM-006" },
-            ].map((asset, i) => (
-              <Card key={i} className="border shadow-sm">
-                <CardHeader className="pb-2">
-                  <div className="flex items-center justify-between">
-                    <Badge variant="outline" className="text-[10px] font-mono">{asset.qr}</Badge>
-                    <Badge className={
-                      asset.status === "HEALTHY" ? "bg-emerald-600" :
-                      asset.status === "SERVICE_DUE" ? "bg-amber-600" : "bg-red-600"
-                    }>
-                      {asset.status.replace("_", " ")}
-                    </Badge>
-                  </div>
-                  <CardTitle className="text-base text-slate-900 pt-1">{asset.name}</CardTitle>
-                  <CardDescription className="text-xs">{asset.category} &bull; {asset.brand}</CardDescription>
-                </CardHeader>
-                <CardContent className="text-xs space-y-1 pt-0 text-slate-600">
-                  <div className="p-2.5 bg-slate-50 rounded-lg">
-                    <div className="flex justify-between">
-                      <span>Next Inspection:</span>
-                      <strong className="text-slate-800">{asset.nextService}</strong>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </TabsContent>
-
-        {/* TAB 3: Vendor Scorecards */}
-        <TabsContent value="scorecards" className="space-y-4 pt-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {[
-              { vendor: "Otis Elevators India", service: "Lift Maintenance AMC", slaMet: "98.5%", avgTime: "12 mins", rating: 4.8, activeTickets: 1 },
-              { vendor: "AquaTech Water Solutions", service: "STP & Water Treatment", slaMet: "94.2%", avgTime: "2.1 hrs", rating: 4.6, activeTickets: 2 },
-              { vendor: "Sparkle Electrical AMC", service: "Power Backup & LT Panels", slaMet: "96.0%", avgTime: "45 mins", rating: 4.7, activeTickets: 0 },
-              { vendor: "FitCare Fitness Solutions", service: "Gym Equipment AMC", slaMet: "89.0%", avgTime: "4.5 hrs", rating: 4.2, activeTickets: 1 },
-            ].map((v, i) => (
-              <Card key={i} className="border">
-                <CardHeader className="pb-2">
-                  <div className="flex justify-between items-center">
-                    <CardTitle className="text-base text-slate-900">{v.vendor}</CardTitle>
-                    <span className="flex items-center text-amber-500 font-bold text-sm">
-                      <Star className="w-4 h-4 fill-current mr-1" />
-                      {v.rating}
-                    </span>
-                  </div>
-                  <CardDescription className="text-xs">{v.service}</CardDescription>
-                </CardHeader>
-                <CardContent className="text-xs pt-0">
-                  <div className="grid grid-cols-3 gap-2 p-3 bg-slate-50 rounded-xl text-center">
-                    <div>
-                      <p className="text-slate-400 text-[10px]">SLA Met Rate</p>
-                      <p className="font-bold text-emerald-600 text-sm">{v.slaMet}</p>
-                    </div>
-                    <div>
-                      <p className="text-slate-400 text-[10px]">Avg Response</p>
-                      <p className="font-bold text-slate-800 text-sm">{v.avgTime}</p>
-                    </div>
-                    <div>
-                      <p className="text-slate-400 text-[10px]">Active Tasks</p>
-                      <p className="font-bold text-blue-600 text-sm">{v.activeTickets}</p>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </TabsContent>
       </Tabs>
 
       {/* Create Smart Ticket Modal */}
@@ -729,8 +683,15 @@ export function SmartHelpdeskDashboard() {
                     <h4 className="font-bold text-slate-800">Update Incident Lifecycle</h4>
                     {selectedTicket.status === "OPEN" && <Button disabled={isSavingAction} size="sm" variant="outline" className="border-amber-300 text-amber-700 hover:bg-amber-50 text-xs font-semibold" onClick={() => handleUpdateStatus("IN_PROGRESS")}>Start Work</Button>}
                     <div className="flex flex-col sm:flex-row gap-2">
+                      <select aria-label="Technician" className="flex h-9 w-full rounded-md border border-slate-200 bg-white px-3 text-sm" value={assigneeId} onChange={event => setAssigneeId(event.target.value)}>
+                        <option value="">{selectedTicket.assignedTo ? `Assigned to ${selectedTicket.assignedTo} - change` : "Choose a technician"}</option>
+                        {staff.map(member => <option key={member.id} value={member.id}>{member.fullName}{member.role ? ` (${member.role.toLowerCase().replace(/_/g, " ")})` : ""}</option>)}
+                      </select>
+                      <Button disabled={isSavingAction || !assigneeId} size="sm" variant="outline" onClick={handleAssignTicket}>Assign</Button>
+                    </div>
+                    <div className="flex flex-col sm:flex-row gap-2">
                       <Input type="datetime-local" min={new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)} value={scheduledAt} onChange={event => setScheduledAt(event.target.value)} />
-                      <Button disabled={isSavingAction || !scheduledAt} size="sm" className="bg-teal-600 hover:bg-teal-700 text-white" onClick={handleScheduleTicket}>{selectedTicket.scheduledAt ? "Update visit" : "Confirm visit"}</Button>
+                      <Button disabled={isSavingAction || !scheduledAt || !selectedTicket.assignedToId} size="sm" className="bg-teal-600 hover:bg-teal-700 text-white" onClick={handleScheduleTicket}>{!selectedTicket.assignedToId ? "Assign a technician first" : selectedTicket.scheduledAt ? "Update visit" : "Confirm visit"}</Button>
                     </div>
                     <div className="flex flex-col sm:flex-row gap-2">
                       <Input aria-label="Reason for hold" maxLength={500} placeholder="Why is this waiting? e.g. spare part ordered" value={holdReason} onChange={event => setHoldReason(event.target.value)} />

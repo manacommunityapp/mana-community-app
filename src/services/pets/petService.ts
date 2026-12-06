@@ -8,6 +8,7 @@ export interface Pet {
   name: string;
   species: PetSpecies | string;
   breed?: string;
+  gender?: string;
   ageMonths?: number;
   ageYears?: number;
   color?: string;
@@ -108,6 +109,7 @@ interface PetApiDto {
   name: string;
   species: string;
   breed?: string | null;
+  gender?: string | null;
   color?: string | null;
   ageMonths?: number | null;
   microchipId?: string | null;
@@ -128,6 +130,7 @@ function fromApiPet(dto: PetApiDto): Pet {
     name: dto.name,
     species: dto.species,
     breed: dto.breed || undefined,
+    gender: dto.gender || undefined,
     color: dto.color || undefined,
     ageMonths: dto.ageMonths ?? undefined,
     ageYears: dto.ageMonths == null ? undefined : Math.floor(dto.ageMonths / 12),
@@ -168,6 +171,7 @@ export const petService = {
       name: payload.name.trim(),
       species: payload.species,
       breed: payload.breed?.trim() || undefined,
+      gender: payload.gender || undefined,
       color: payload.color?.trim() || undefined,
       ageMonths,
       microchipId: (payload.microchipId || payload.microchipNumber)?.trim() || undefined,

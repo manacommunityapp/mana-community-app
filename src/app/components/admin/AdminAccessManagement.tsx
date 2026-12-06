@@ -58,6 +58,7 @@ import {
 } from "../../../constants/permissions";
 import { userService } from "../../../services/common/userService";
 import { sortRoles } from "../../../utils/roleUtils";
+import { RolePresetsPanel } from "./RolePresetsPanel";
 
 
 /* ─── Types ─── */
@@ -1057,6 +1058,8 @@ export function AdminAccessManagement() {
           </Button>
         </div>
       </div>
+
+      <RolePresetsPanel />
 
       {/* Persistence verification panel */}
       {saveDetails && saveDetails.length > 0 && (
