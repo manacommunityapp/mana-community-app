@@ -12,6 +12,7 @@ import { useState, useEffect, useRef } from "react";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import { useAuth } from "../../../../contexts/AuthContext";
+import { isModuleEnabledForUser } from "../../../../constants/modules";
 import {
   VIEW_FEED, VIEW_SPORTS_MENU, VIEW_MARKETPLACE,
   VIEW_JOBS, VIEW_EVENTS, VIEW_ADMIN, VIEW_VISITORS, VIEW_SAFETY, VIEW_NOTICES, VIEW_AMENITIES,
@@ -587,9 +588,7 @@ export function Layout() {
 
   const isModuleEnabled = (moduleKeyOrKeys: string | string[]): boolean => {
     if (isSuperAdmin && !user?.communityId) return true;
-    if (!enabledModules || enabledModules.length === 0) return false;
-    const keys = Array.isArray(moduleKeyOrKeys) ? moduleKeyOrKeys : [moduleKeyOrKeys];
-    return keys.some((k) => enabledModules.includes(k));
+    return isModuleEnabledForUser(enabledModules, moduleKeyOrKeys);
   };
 
   /**
@@ -908,7 +907,7 @@ export function Layout() {
               ))}
 
               {/* Community Management Collapsible Group */}
-              {(isSuperAdmin || (enabledModules && enabledModules.includes("COMMUNITY_MGMT"))) && (
+              {(isSuperAdmin || isModuleEnabled("COMMUNITY_MGMT")) && (
                 <div className="space-y-1">
                   {isSidebarCollapsed && (
                     <button
@@ -1082,7 +1081,7 @@ export function Layout() {
               )}
 
               {/* Finance Management Collapsible Group */}
-              {(isSuperAdmin || (enabledModules && enabledModules.includes("FINANCE_MGMT"))) && (
+              {(isSuperAdmin || isModuleEnabled("FINANCE_MGMT")) && (
                 <div className="space-y-1">
                   {isSidebarCollapsed && (
                     <button

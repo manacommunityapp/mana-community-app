@@ -1,4 +1,5 @@
 import { getStoredUser, type StoredUser } from "../services/common/apiClient";
+import { isModuleEnabledForUser } from "../constants/modules";
 import { safeStorage, STORAGE_KEYS } from "./storage";
 import {
   VIEW_FEED,
@@ -144,7 +145,7 @@ export function canAccessModule(user: StoredUser | null | undefined, moduleKey: 
   // (empty included), which is why "not loaded" and "loaded and empty" can be
   // told apart here.
   if (!Array.isArray(user.enabledModules)) return false;
-  return user.enabledModules.includes(moduleKey);
+  return isModuleEnabledForUser(user.enabledModules, moduleKey);
 }
 
 export function hasUserPermission(user: StoredUser | null | undefined, permission: string): boolean {
@@ -228,7 +229,7 @@ export function canAccessEndpoint(
   }
 
   if (rule.module && user.enabledModules && user.enabledModules.length > 0) {
-    if (!user.enabledModules.includes(rule.module)) {
+    if (!isModuleEnabledForUser(user.enabledModules, rule.module)) {
       return {
         allowed: false,
         reason: "MODULE_DISABLED",

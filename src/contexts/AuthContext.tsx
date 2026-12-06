@@ -8,6 +8,8 @@ import {
 } from "../services/common/apiClient";
 import { authService } from "../services/common/authService";
 import { userService } from "../services/common/userService";
+import { communityService } from "../services/community/communityService";
+import { syncModuleCatalog } from "../constants/modules";
 import { safeStorage } from "../utils/storage";
 import type { LoginRequest, RegisterRequest } from "../types/api";
 
@@ -115,6 +117,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           userType: me.userType || me.occupancyStatus,
         });
         setAuthSyncStatus("ready");
+        communityService.getModuleCatalog()
+          .then((catalog) => syncModuleCatalog(catalog))
+          .catch(() => {});
       })
       .catch((err) => {
         console.error("Failed to synchronize user permissions on boot:", err);

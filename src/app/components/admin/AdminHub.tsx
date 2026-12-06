@@ -73,6 +73,12 @@ import { PaymentAnalyticsDashboard } from "../payments/PaymentAnalyticsDashboard
 import { PilotKpiDashboard } from "./pilot/PilotKpiDashboard";
 import { CommunityMigrationWorkspace } from "./CommunityMigrationWorkspace";
 import { communityService } from "../../../services/community/communityService";
+import {
+  CANONICAL_MODULES,
+  resolveCanonicalModuleKey,
+  syncModuleCatalog,
+  type ModuleCatalogDef,
+} from "../../../constants/modules";
 import type { UserResponse, CommunityResponse } from "../../../types/api";
 import type { Venue } from "../../../types/api";
 
@@ -429,43 +435,78 @@ function OverviewTab({
 }
 
 
-// ── All available feature modules ────────────────────────────────────────────
-const ALL_MODULES = [
-  { key: "COMMUNITY_FEED", label: "Community Feed",   icon: Users,        color: "#60a5fa", bg: "rgba(96,165,250,0.12)" },
-  { key: "COMMUNITY_PINS", label: "Community Pins",   icon: Pin,          color: "#a78bfa", bg: "rgba(167,139,250,0.12)" },
-  { key: "MANAKIT_TOOLS", label: "ManaKit",            icon: Calculator,   color: "#34d399", bg: "rgba(52,211,153,0.12)" },
-  { key: "SPORTS",          label: "Sports",           icon: Trophy,       color: "#34d399", bg: "rgba(52,211,153,0.12)" },
-  { key: "MARKETPLACE",     label: "Marketplace",      icon: Package,      color: "#818cf8", bg: "rgba(129,140,248,0.12)" },
-  { key: "JEWELLERY",       label: "Jewellery & Try-On", icon: Gem,         color: "#fbbf24", bg: "rgba(251,191,36,0.12)" },
-  { key: "VISITORS",        label: "Visitors",         icon: Users,        color: "#a78bfa", bg: "rgba(167,139,250,0.12)" },
-  { key: "NOTICES",         label: "Notices",          icon: AlertCircle,  color: "#fbbf24", bg: "rgba(251,191,36,0.12)" },
-  { key: "BOOKINGS",        label: "Bookings",         icon: Building2,    color: "#38bdf8", bg: "rgba(56,189,248,0.12)" },
-  { key: "HELPDESK",        label: "Helpdesk",         icon: ClipboardList,color: "#f472b6", bg: "rgba(244,114,182,0.12)" },
-  { key: "POLLS",           label: "Polls",            icon: Activity,     color: "#fb923c", bg: "rgba(251,146,60,0.12)" },
-  { key: "JOBS",            label: "Jobs & Referrals",  icon: Dumbbell,    color: "#4ade80", bg: "rgba(74,222,128,0.12)" },
-  { key: "EVENTS",          label: "Events",           icon: Clock,        color: "#c084fc", bg: "rgba(192,132,252,0.12)" },
-  { key: "ENTERTAINMENT",   label: "Entertainment & Movies", icon: Film,   color: "#ec4899", bg: "rgba(236,72,153,0.12)" },
-  { key: "COMMUNITY_MGMT",  label: "Community Mgmt",   icon: Package,     color: "#2dd4bf", bg: "rgba(45,212,191,0.12)" },
-  { key: "FINANCE_MGMT",    label: "Finance Mgmt",     icon: Building2,    color: "#f59e0b", bg: "rgba(245,158,11,0.12)" },
-  // ADMIN_HUB is intentionally excluded: disabling it would lock all admins out of this panel.
-  { key: "FOOD_OS",         label: "Food & Lifestyle", icon: UtensilsCrossed, color: "#ea580c", bg: "rgba(234,88,12,0.12)" },
-  { key: "VENDOR_MANAGEMENT",label: "Vendor Management",icon: Truck,          color: "#0284c7", bg: "rgba(2,132,199,0.12)" },
-  { key: "GROUP_BUYING",    label: "Group Buying",     icon: Package,      color: "#10b981", bg: "rgba(16,185,129,0.12)" },
-  { key: "SERVICE_PLATFORM",label: "Home Services",    icon: Server,       color: "#6366f1", bg: "rgba(99,102,241,0.12)" },
-  { key: "EMERGENCY",       label: "Emergency & SOS",  icon: AlertTriangle,color: "#ef4444", bg: "rgba(239,68,68,0.12)" },
-  { key: "TRIPS",           label: "Community Trips",  icon: MapPin,       color: "#0ea5e9", bg: "rgba(14,165,233,0.12)" },
-  { key: "DISCOVER",        label: "Discover",         icon: Search,       color: "#8b5cf6", bg: "rgba(139,92,246,0.12)" },
-  { key: "MAINTENANCE",     label: "Maintenance",      icon: RefreshCw,    color: "#f97316", bg: "rgba(249,115,22,0.12)" },
-  { key: "INSURANCE",       label: "Insurance Hub",    icon: Shield,       color: "#06b6d4", bg: "rgba(6,182,212,0.12)" },
-  { key: "COMMERCE",        label: "Commerce",         icon: TrendingUp,   color: "#84cc16", bg: "rgba(132,204,22,0.12)" },
-  { key: "ACADEMY",         label: "Academy Hub",      icon: Crown,        color: "#f59e0b", bg: "rgba(245,158,11,0.12)" },
-];
+// ── Module visual styling metadata & dynamic catalog builder ─────────────────
+const MODULE_STYLE_MAP: Record<string, { icon: any; color: string; bg: string }> = {
+  COMMUNITY_FEED:   { icon: Users,           color: "#60a5fa", bg: "rgba(96,165,250,0.12)" },
+  COMMUNITY_PINS:   { icon: Pin,             color: "#a78bfa", bg: "rgba(167,139,250,0.12)" },
+  MANAKIT_TOOLS:    { icon: Calculator,      color: "#34d399", bg: "rgba(52,211,153,0.12)" },
+  SPORTS:           { icon: Trophy,          color: "#34d399", bg: "rgba(52,211,153,0.12)" },
+  MARKETPLACE:      { icon: Package,         color: "#818cf8", bg: "rgba(129,140,248,0.12)" },
+  JEWELLERY:        { icon: Gem,             color: "#fbbf24", bg: "rgba(251,191,36,0.12)" },
+  VISITORS:         { icon: Users,           color: "#a78bfa", bg: "rgba(167,139,250,0.12)" },
+  GUARDS:           { icon: Shield,          color: "#38bdf8", bg: "rgba(56,189,248,0.12)" },
+  PARKING:          { icon: MapPin,          color: "#2dd4bf", bg: "rgba(45,212,191,0.12)" },
+  SAFETY:           { icon: ShieldCheck,     color: "#ef4444", bg: "rgba(239,68,68,0.12)" },
+  NOTICES:          { icon: AlertCircle,     color: "#fbbf24", bg: "rgba(251,191,36,0.12)" },
+  BOOKINGS:         { icon: Building2,       color: "#38bdf8", bg: "rgba(56,189,248,0.12)" },
+  CLUBHOUSE_POS:    { icon: CreditCard,      color: "#f59e0b", bg: "rgba(245,158,11,0.12)" },
+  HELPDESK:         { icon: ClipboardList,   color: "#f472b6", bg: "rgba(244,114,182,0.12)" },
+  POLLS:            { icon: Activity,        color: "#fb923c", bg: "rgba(251,146,60,0.12)" },
+  GOVERNANCE:       { icon: Shield,          color: "#6366f1", bg: "rgba(99,102,241,0.12)" },
+  JOBS:             { icon: Dumbbell,        color: "#4ade80", bg: "rgba(74,222,128,0.12)" },
+  EVENTS:           { icon: Clock,           color: "#c084fc", bg: "rgba(192,132,252,0.12)" },
+  SOCIAL_CIRCLES:   { icon: Users,           color: "#ec4899", bg: "rgba(236,72,153,0.12)" },
+  ENTERTAINMENT:    { icon: Film,            color: "#ec4899", bg: "rgba(236,72,153,0.12)" },
+  COMMUNITY_MGMT:   { icon: Package,         color: "#2dd4bf", bg: "rgba(45,212,191,0.12)" },
+  IOT_MGMT:         { icon: Server,          color: "#0ea5e9", bg: "rgba(14,165,233,0.12)" },
+  BUILDER_HANDOVER: { icon: Building2,       color: "#64748b", bg: "rgba(100,116,139,0.12)" },
+  FINANCE_MGMT:     { icon: Building2,       color: "#f59e0b", bg: "rgba(245,158,11,0.12)" },
+  PAYMENTS:         { icon: CreditCard,      color: "#10b981", bg: "rgba(16,185,129,0.12)" },
+  PERSONAL_FINANCE: { icon: TrendingUp,      color: "#22c55e", bg: "rgba(34,197,94,0.12)" },
+  FOOD_OS:          { icon: UtensilsCrossed, color: "#ea580c", bg: "rgba(234,88,12,0.12)" },
+  VENDOR_MANAGEMENT:{ icon: Truck,           color: "#0284c7", bg: "rgba(2,132,199,0.12)" },
+  GROUP_BUYING:     { icon: Package,         color: "#10b981", bg: "rgba(16,185,129,0.12)" },
+  COMMUNITY_OFFERS: { icon: Megaphone,       color: "#f97316", bg: "rgba(249,115,22,0.12)" },
+  SERVICE_PLATFORM: { icon: Server,          color: "#6366f1", bg: "rgba(99,102,241,0.12)" },
+  HOME_SERVICES:    { icon: Users,           color: "#8b5cf6", bg: "rgba(139,92,246,0.12)" },
+  EMERGENCY:        { icon: AlertTriangle,   color: "#ef4444", bg: "rgba(239,68,68,0.12)" },
+  TRIPS:            { icon: MapPin,          color: "#0ea5e9", bg: "rgba(14,165,233,0.12)" },
+  DISCOVER:         { icon: Search,          color: "#8b5cf6", bg: "rgba(139,92,246,0.12)" },
+  MAINTENANCE:      { icon: RefreshCw,       color: "#f97316", bg: "rgba(249,115,22,0.12)" },
+  INSURANCE:        { icon: Shield,          color: "#06b6d4", bg: "rgba(6,182,212,0.12)" },
+  COMMERCE:         { icon: TrendingUp,      color: "#84cc16", bg: "rgba(132,204,22,0.12)" },
+  ACADEMY:          { icon: Crown,           color: "#f59e0b", bg: "rgba(245,158,11,0.12)" },
+  EDUCATION:        { icon: LayoutDashboard, color: "#3b82f6", bg: "rgba(59,130,246,0.12)" },
+  HEALTH:           { icon: Activity,        color: "#14b8a6", bg: "rgba(20,184,166,0.12)" },
+  CPOS:             { icon: Building2,       color: "#6366f1", bg: "rgba(99,102,241,0.12)" },
+  HRM:              { icon: Users,           color: "#ec4899", bg: "rgba(236,72,153,0.12)" },
+};
+
+const DEFAULT_MODULE_STYLE = { icon: ToggleLeft, color: "#6366f1", bg: "rgba(99,102,241,0.12)" };
+
+// ADMIN_HUB is intentionally excluded: disabling it would lock all admins out of this panel.
+function buildToggleModules(catalog: ModuleCatalogDef[]) {
+  return catalog
+    .filter((m) => m.key !== "ADMIN_HUB")
+    .map((m) => {
+      const style = MODULE_STYLE_MAP[m.key] ?? DEFAULT_MODULE_STYLE;
+      return {
+        key: m.key,
+        label: m.label,
+        category: m.category,
+        icon: style.icon,
+        color: style.color,
+        bg: style.bg,
+      };
+    });
+}
 
 // ── Modules Tab ──────────────────────────────────────────────────────────────
 function ModulesTab() {
   const { user, refreshUser } = useAuth();
   const [communities, setCommunities] = useState<CommunityResponse[]>([]);
   const [selectedCommunityId, setSelectedCommunityId] = useState<number | null>(null);
+  const [catalogModules, setCatalogModules] = useState(() => buildToggleModules(CANONICAL_MODULES));
   const [enabledModules, setEnabledModules] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -476,7 +517,15 @@ function ModulesTab() {
       if (modules.length === 0) {
         setEnabledModules([]);
       } else {
-        setEnabledModules(modules.filter((m) => m.isEnabled).map((m) => m.moduleKey));
+        const enabledCanonical = Array.from(
+          new Set(
+            modules
+              .filter((m) => m.isEnabled)
+              .map((m) => resolveCanonicalModuleKey(m.moduleKey))
+              .filter((k) => k && k !== "ADMIN_HUB"),
+          ),
+        );
+        setEnabledModules(enabledCanonical);
       }
     } catch {
       setEnabledModules([]);
@@ -484,11 +533,21 @@ function ModulesTab() {
   };
 
   useEffect(() => {
-    communityService.getCommunities().then((list) => {
-      setCommunities(list);
-      if (list.length > 0) {
-        setSelectedCommunityId(list[0].id);
-        loadModules(list[0].id);
+    Promise.allSettled([
+      communityService.getCommunities(),
+      communityService.getModuleCatalog(),
+    ]).then(([communitiesRes, catalogRes]) => {
+      if (catalogRes.status === "fulfilled" && Array.isArray(catalogRes.value?.modules)) {
+        syncModuleCatalog(catalogRes.value);
+        setCatalogModules(buildToggleModules(catalogRes.value.modules));
+      }
+      if (communitiesRes.status === "fulfilled") {
+        const list = communitiesRes.value;
+        setCommunities(list);
+        if (list.length > 0) {
+          setSelectedCommunityId(list[0].id);
+          loadModules(list[0].id);
+        }
       }
       setLoading(false);
     }).catch(() => setLoading(false));
@@ -506,10 +565,10 @@ function ModulesTab() {
   };
 
   const toggleAll = () => {
-    if (enabledModules.length === ALL_MODULES.length) {
+    if (enabledModules.length === catalogModules.length) {
       setEnabledModules([]);
     } else {
-      setEnabledModules(ALL_MODULES.map((m) => m.key));
+      setEnabledModules(catalogModules.map((m) => m.key));
     }
   };
 
@@ -517,7 +576,7 @@ function ModulesTab() {
     if (!selectedCommunityId) return;
     setSaving(true);
     try {
-      const toggles = ALL_MODULES.map((m) => ({
+      const toggles = catalogModules.map((m) => ({
         moduleKey: m.key,
         isEnabled: enabledModules.includes(m.key),
       }));
@@ -575,12 +634,12 @@ function ModulesTab() {
               onClick={toggleAll}
               className="text-[11px] font-semibold px-2.5 py-1 rounded-md bg-input border border-border/80 hover:bg-primary/10 hover:border-primary/30 transition-all cursor-pointer text-muted-foreground hover:text-foreground"
             >
-              {enabledModules.length === ALL_MODULES.length ? "Disable All" : "Enable All"}
+              {enabledModules.length === catalogModules.length ? "Disable All" : "Enable All"}
             </button>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-2.5">
-            {ALL_MODULES.map((mod) => {
+            {catalogModules.map((mod) => {
               const isEnabled = enabledModules.includes(mod.key);
               const Icon = mod.icon;
               return (
@@ -621,7 +680,7 @@ function ModulesTab() {
 
           <div className="flex items-center justify-between gap-4 mt-3.5 pt-3 border-t border-border/60">
             <p className="text-[11px] text-muted-foreground">
-              <span className="font-bold text-foreground">{enabledModules.length}</span> of {ALL_MODULES.length} modules enabled
+              <span className="font-bold text-foreground">{enabledModules.length}</span> of {catalogModules.length} modules enabled
             </p>
             <button
               onClick={handleSave}

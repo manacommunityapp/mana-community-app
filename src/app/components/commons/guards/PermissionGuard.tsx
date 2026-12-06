@@ -1,6 +1,7 @@
 import { Navigate } from "react-router";
 import { useAuth } from "../../../../contexts/AuthContext";
 import { ShieldAlert, PackageX, Loader2 } from "lucide-react";
+import { getModuleDisplayLabel, isModuleEnabledForUser } from "../../../../constants/modules";
 
 interface PermissionGuardProps {
   children: React.ReactNode;
@@ -51,10 +52,10 @@ export function PermissionGuard({ children, permission, anyPermissions, superAdm
     }
     return renderLoadingGate();
   }
-  if (requiredModule && !enabledModules.includes(requiredModule)) {
+  if (requiredModule && !isModuleEnabledForUser(enabledModules, requiredModule)) {
     return renderModuleDisabled(requiredModule);
   }
-  if (anyModules && anyModules.length > 0 && !anyModules.some((m) => enabledModules.includes(m))) {
+  if (anyModules && anyModules.length > 0 && !isModuleEnabledForUser(enabledModules, anyModules)) {
     return renderModuleDisabled(anyModules[0]);
   }
 
@@ -142,7 +143,7 @@ function renderPermissionsUnavailable() {
 }
 
 function renderModuleDisabled(moduleKey: string) {
-  const label = MODULE_LABELS[moduleKey] || moduleKey;
+  const label = MODULE_LABELS[moduleKey] || getModuleDisplayLabel(moduleKey) || moduleKey;
   return (
     <div className="min-h-[60vh] flex flex-col items-center justify-center text-center p-8 bg-white border border-slate-200 rounded-2xl shadow-sm max-w-lg mx-auto mt-12 animate-in fade-in duration-300">
       <div className="p-4 bg-amber-50 text-amber-600 rounded-full border border-amber-100 mb-5">
@@ -188,25 +189,35 @@ function renderAccessDenied() {
 const MODULE_LABELS: Record<string, string> = {
   COMMUNITY_FEED: "Community Feed",
   COMMUNITY_PINS: "Community Pins",
-  MANAKIT_TOOLS: "ManaKit",
+  MANAKIT_TOOLS: "ManaKit Tools",
+  GOVERNANCE: "Governance & AGM",
+  GUARDS: "Guards & Patrol Ops",
+  PARKING: "Parking, ANPR & EV",
   SPORTS: "Sports",
   MARKETPLACE: "Marketplace",
   JEWELLERY: "Jewellery & Try-On",
   VISITORS: "Visitors",
   NOTICES: "Notices",
   BOOKINGS: "Bookings",
+  CLUBHOUSE_POS: "Clubhouse POS",
   HELPDESK: "Helpdesk",
   POLLS: "Polls",
   JOBS: "Jobs & Referrals",
   EVENTS: "Events",
-  COMMUNITY_MGMT: "Community Management",
-  FINANCE_MGMT: "Finance Management",
+  SOCIAL_CIRCLES: "Social Circles & Kitty Party",
+  COMMUNITY_MGMT: "Community Mgmt",
+  BUILDER_HANDOVER: "Builder Handover",
+  IOT_MGMT: "IoT & Smart Metering",
+  FINANCE_MGMT: "Finance Mgmt",
+  PERSONAL_FINANCE: "Personal Finance & Wealth",
   ADMIN_HUB: "Admin Hub",
   SERVICE_PLATFORM: "Service Platform",
+  HOME_SERVICES: "Home Services, Pets & Vehicle Care",
   COMMERCE: "Community Commerce",
-  SAFETY: "Safety & Security",
-  PAYMENTS: "Mana Pay",
-  MANA_PAY: "Mana Pay",
+  COMMUNITY_OFFERS: "Mana Deals & AdTech",
+  SAFETY: "Safety & Command Center",
+  PAYMENTS: "Mana Pay & BBPS",
+  MANA_PAY: "Mana Pay & BBPS",
   ENTERTAINMENT: "Entertainment & Movies",
   MOVIES: "Entertainment & Movies",
   FOOD_OS: "Food & Lifestyle",
@@ -218,5 +229,9 @@ const MODULE_LABELS: Record<string, string> = {
   MAINTENANCE: "Maintenance",
   INSURANCE: "Insurance Hub",
   ACADEMY: "Academy Hub",
+  EDUCATION: "Education Institution ERP",
+  HEALTH: "Health, Wellness & HealthGuard",
+  CPOS: "Property OS & CRM",
+  HRM: "Workforce HRM & Payroll",
 };
 
