@@ -14,6 +14,7 @@ import { ManaPayCheckoutModal } from "../payments/unified/ManaPayCheckoutModal";
 import { manaPayService } from "../../../services/payments/manaPayService";
 import { unifiedPaymentService } from "../../../services/payments/unifiedPaymentService";
 import { showError } from "../../../utils/ToastUtils";
+import { OfflinePaymentForm } from "./OfflinePaymentForm";
 import type { CreateManaPaymentIntentRequest, ManaPaymentRecord } from "../../../types/manaPay";
 
 import { useAuth } from "../../../contexts/AuthContext";
@@ -356,6 +357,7 @@ export function MaintenanceDues() {
                   <CreditCard className="w-4 h-4" />
                   Pay Now (₹{(payAmountValid ? payAmount : bill.dueAmount).toLocaleString("en-IN")})
                 </button>
+                {Number(bill.id) > 0 && <OfflinePaymentForm invoiceId={Number(bill.id)} dueAmount={bill.dueAmount} />}
                 </>
               ) : (
                 <button
