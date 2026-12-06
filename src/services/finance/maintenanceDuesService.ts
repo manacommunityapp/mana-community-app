@@ -52,6 +52,12 @@ export interface DuesCharges {
   includeVacantFlats?: boolean;
   /** Account that pays for vacant flats with no owner on record. */
   vacantFlatsPayerEmail?: string;
+  /** Bill only this tower; needs a reference so it does not clash with the main monthly run. */
+  tower?: string;
+  /** Bill only Owners or only Tenants. */
+  occupancy?: string;
+  /** Names a separate levy in the same month, such as "Tower A lift levy". */
+  additionalChargeReference?: string;
 }
 
 export interface GenerateDuesResult {

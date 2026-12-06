@@ -75,6 +75,7 @@ export function AdminBillingDashboard() {
         </div>
 
         <div className="flex items-center gap-2.5">
+          <Link to="/finance/office" className="text-xs font-bold text-indigo-600 underline">Finance office</Link>
           <Link to="/finance/requisitions" className="text-xs font-bold text-indigo-600 underline">Purchase requisitions</Link>
           <button
             onClick={() => setShowGenerate(open => !open)}
