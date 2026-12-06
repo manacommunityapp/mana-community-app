@@ -561,6 +561,7 @@ const LldShowcaseDashboard = lazyRoute(() => import("./components/lld/LldShowcas
 const HelpdeskSlaDashboard = lazyRoute(() => import("./components/helpdesk/HelpdeskSlaDashboard"), "HelpdeskSlaDashboard");
 const HelpdeskSetup = lazyRoute(() => import("./components/helpdesk/HelpdeskSetup"));
 const PurchaseRequisitions = lazyRoute(() => import("./components/finance/PurchaseRequisitions"));
+const FinanceOffice = lazyRoute(() => import("./components/finance/FinanceOffice"));
 const GateOperations = lazyRoute(() => import("./components/visitors/GateOperations"));
 const ParkingEvDashboard = lazyRoute(() => import("./components/parking/ParkingEvDashboard"), "ParkingEvDashboard");
 const DsaShowcaseDashboard = lazyRoute(() => import("./components/dsa/DsaShowcaseDashboard"), "DsaShowcaseDashboard");
@@ -1779,6 +1780,7 @@ export const router = createBrowserRouter([
       { path: "search", element: <DiscoverPage /> },
       { path: "finance/maintenance", element: <PermissionGuard permission={VIEW_MAINTENANCE_DUES} requiredModule="FINANCE_MGMT"><MaintenanceDues /></PermissionGuard> },
       { path: "finance/requisitions", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="FINANCE_MGMT"><PurchaseRequisitions /></PermissionGuard> },
+      { path: "finance/office", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="FINANCE_MGMT"><FinanceOffice /></PermissionGuard> },
       { path: "finance/billing", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="FINANCE_MGMT"><AdminBillingDashboard /></PermissionGuard> },
       { path: "finance/society-erp", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="FINANCE_MGMT"><SocietyErpDashboard /></PermissionGuard> },
       { path: "iot/edge", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="IOT_MGMT"><IoTEdgeDashboard /></PermissionGuard> },
