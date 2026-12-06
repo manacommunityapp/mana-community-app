@@ -44,4 +44,23 @@ describe("officeService", () => {
     await officeService.voidPettyCash(5, "paid twice");
     expect(apiClient.put).toHaveBeenCalledWith("/finance/books/petty-cash/5/void", { reason: "paid twice" });
   });
+
+  it("manages monthly billing plans, the deposit register and the position report", async () => {
+    await officeService.billingPlans();
+    expect(apiClient.get).toHaveBeenCalledWith("/finance/automation/plans");
+    await officeService.addBillingPlan({ name: "Monthly", ratePerSqft: 2.5, billingDay: 5 });
+    expect(apiClient.post).toHaveBeenCalledWith("/finance/automation/plans", { name: "Monthly", ratePerSqft: 2.5, billingDay: 5 });
+    await officeService.setBillingPlanActive(4, false);
+    expect(apiClient.put).toHaveBeenCalledWith("/finance/automation/plans/4/active", { active: false });
+    await officeService.runBillingPlan(4);
+    expect(apiClient.post).toHaveBeenCalledWith("/finance/automation/plans/4/run", {});
+    await officeService.societyDeposits("HELD");
+    expect(apiClient.get).toHaveBeenCalledWith("/finance/automation/deposits?status=HELD");
+    await officeService.societyDeposits();
+    expect(apiClient.get).toHaveBeenCalledWith("/finance/automation/deposits");
+    await officeService.refundDeposit(7, { deductions: 500, deductionReason: "tile" });
+    expect(apiClient.put).toHaveBeenCalledWith("/finance/automation/deposits/7/refund", { deductions: 500, deductionReason: "tile" });
+    await officeService.position();
+    expect(apiClient.get).toHaveBeenCalledWith("/finance/automation/position");
+  });
 });

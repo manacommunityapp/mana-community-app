@@ -133,6 +133,100 @@ export interface PettyCashBook {
 const OFFLINE = "/finance/offline-payments";
 const SETTINGS = "/finance/billing-settings";
 const BOOKS = "/finance/books";
+const AUTOMATION = "/finance/automation";
+
+export interface BillingPlanInput {
+  name: string;
+  ratePerSqft?: number;
+  flatRate?: number;
+  sinkingFund?: number;
+  waterCharges?: number;
+  parkingCharges?: number;
+  applyGst?: boolean;
+  dueDays?: number;
+  billingDay?: number;
+  includeVacant?: boolean;
+  tower?: string;
+  occupancy?: string;
+  reference?: string;
+}
+
+export interface BillingPlan extends Required<Pick<BillingPlanInput, "name">> {
+  id: number;
+  ratePerSqft: number;
+  flatRate: number;
+  sinkingFund: number;
+  waterCharges: number;
+  parkingCharges: number;
+  applyGst: boolean;
+  dueDays: number;
+  billingDay: number;
+  includeVacant: boolean;
+  tower: string | null;
+  occupancy: string | null;
+  reference: string | null;
+  active: boolean;
+  lastRunPeriod: string | null;
+  lastRunAt: string | null;
+  lastRunNote: string | null;
+}
+
+export interface SocietyDeposit {
+  id: number;
+  flatNumber: string;
+  payerName: string | null;
+  kind: string;
+  amount: number;
+  receivedOn: string;
+  payMode: string | null;
+  reference: string | null;
+  status: "HELD" | "REFUNDED";
+  deductions: number;
+  deductionReason: string | null;
+  refundedAmount: number | null;
+  refundedOn: string | null;
+}
+
+export interface DepositRegister {
+  held: number;
+  refunded: number;
+  withheld: number;
+  heldCount: number;
+  deposits: SocietyDeposit[];
+}
+
+export interface DepositInput {
+  flatNumber: string;
+  payerName?: string;
+  kind?: string;
+  amount: number;
+  receivedOn?: string;
+  payMode?: string;
+  reference?: string;
+  notes?: string;
+}
+
+export interface RefundInput {
+  deductions?: number;
+  deductionReason?: string;
+  refundedOn?: string;
+  refundMode?: string;
+}
+
+export interface PositionRow {
+  flat: string;
+  dues: number;
+  advance: number;
+  depositsHeld: number;
+  net: number;
+}
+
+export interface Position {
+  totalDues: number;
+  totalAdvance: number;
+  totalDeposits: number;
+  rows: PositionRow[];
+}
 
 export const officeService = {
   claims: (status?: ClaimStatus) => apiClient.get<OfflinePaymentClaim[]>(status ? `${OFFLINE}?status=${status}` : OFFLINE),
@@ -151,6 +245,16 @@ export const officeService = {
   addFixedDeposit: (input: FixedDepositInput) => apiClient.post(`${BOOKS}/fixed-deposits`, input),
   closeFixedDeposit: (id: number, closedOn: string, received: number) =>
     apiClient.put(`${BOOKS}/fixed-deposits/${id}/close`, { closedOn, received }),
+
+  billingPlans: () => apiClient.get<BillingPlan[]>(`${AUTOMATION}/plans`),
+  addBillingPlan: (input: BillingPlanInput) => apiClient.post<BillingPlan>(`${AUTOMATION}/plans`, input),
+  setBillingPlanActive: (id: number, active: boolean) => apiClient.put<BillingPlan>(`${AUTOMATION}/plans/${id}/active`, { active }),
+  runBillingPlan: (id: number) => apiClient.post<BillingPlan>(`${AUTOMATION}/plans/${id}/run`, {}),
+  societyDeposits: (status?: "HELD" | "REFUNDED") =>
+    apiClient.get<DepositRegister>(`${AUTOMATION}/deposits${status ? `?status=${status}` : ""}`),
+  recordDeposit: (input: DepositInput) => apiClient.post<SocietyDeposit>(`${AUTOMATION}/deposits`, input),
+  refundDeposit: (id: number, input: RefundInput) => apiClient.put<SocietyDeposit>(`${AUTOMATION}/deposits/${id}/refund`, input),
+  position: () => apiClient.get<Position>(`${AUTOMATION}/position`),
 
   pettyCash: (from: string, to: string) => apiClient.get<PettyCashBook>(`${BOOKS}/petty-cash?from=${from}&to=${to}`),
   addPettyCash: (input: PettyCashInput) => apiClient.post(`${BOOKS}/petty-cash`, input),
