@@ -1,90 +1,96 @@
-import { describe, it, expect, beforeEach } from "vitest";
-import { emergencyService } from "./emergencyService";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { apiClient } from "../common/apiClient";
+import { emergencyService, toIncident, NATIONAL_EMERGENCY } from "./emergencyService";
+import type { SosIncidentResponse } from "./sosService";
 
-if (typeof globalThis.localStorage === "undefined") {
-  const store = new Map<string, string>();
-  globalThis.localStorage = {
-    getItem: (key: string) => store.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      store.set(key, String(value));
-    },
-    removeItem: (key: string) => {
-      store.delete(key);
-    },
-    clear: () => {
-      store.clear();
-    },
-    key: (index: number) => Array.from(store.keys())[index] ?? null,
-    length: 0,
-  } as unknown as Storage;
-}
+vi.mock("../common/apiClient", () => ({ apiClient: { get: vi.fn(), post: vi.fn() } }));
 
-describe("EmergencyService - 10-Stage Safety-Critical Response Lifecycle", () => {
-  beforeEach(() => {
-    localStorage.clear();
-  });
+const incident = (over: Partial<SosIncidentResponse> = {}): SosIncidentResponse => ({
+  id: 7,
+  communityId: 1,
+  residentId: 2,
+  residentName: "Asha",
+  residentPhone: "+919000000001",
+  flatNumber: "502",
+  buildingBlock: "A",
+  emergencyType: "GENERAL_PANIC",
+  severity: "CRITICAL",
+  status: "TRIGGERED",
+  latitude: null,
+  longitude: null,
+  locationDetails: null,
+  notes: "[category:FLOOD] Water in the basement",
+  lockdownInitiated: false,
+  slaTargetSeconds: 120,
+  triggeredAt: "2026-12-05T10:00:00",
+  acknowledgedAt: null,
+  arrivedAt: null,
+  resolvedAt: null,
+  resolutionNotes: null,
+  etaMinutes: null,
+  responderName: null,
+  ...over,
+});
 
-  it("should process full lifecycle from SOS trigger to resolution and audit report", () => {
-    // 1. SOS Trigger & Location Capture
-    const incident = emergencyService.triggerSOS({
-      category: "MEDICAL",
+describe("emergencyService", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("raises the SOS on the server", async () => {
+    vi.mocked(apiClient.post).mockResolvedValue(incident());
+
+    const created = await emergencyService.triggerSOS({
+      category: "FLOOD",
       tower: "A",
       flatNumber: "502",
-      description: "Severe breathing difficulty",
-      reportedBy: "Sandesh Patil",
-      reportedByPhone: "+91 98450 11223",
+      description: "Water in the basement",
     });
 
-    expect(incident.id).toBeDefined();
-    expect(incident.status).toBe("TRIGGERED");
-    expect(incident.severity).toBe("CRITICAL");
-    expect(incident.tower).toBe("A");
-    expect(incident.flatNumber).toBe("502");
+    expect(apiClient.post).toHaveBeenCalledWith(
+      "/emergency/sos/trigger",
+      expect.objectContaining({ emergencyType: "GENERAL_PANIC", buildingBlock: "A", flatNumber: "502" }),
+    );
+    expect(created.id).toBe("7");
+  });
 
-    // 2. Acknowledge by Control Room
-    const ack = emergencyService.acknowledgeIncident(incident.id, "Security Supervisor Rao");
-    expect(ack?.status).toBe("ACKNOWLEDGED");
-    expect(ack?.acknowledgedAt).toBeDefined();
+  it("reports a failed SOS instead of keeping it in the browser", async () => {
+    vi.mocked(apiClient.post).mockRejectedValue(new Error("offline"));
 
-    // 3. Auto Dispatch Responder
-    const dispatched = emergencyService.autoDispatch(incident.id, "Nurse Anita", "Paramedic");
-    expect(dispatched?.status).toBe("ASSIGNED");
-    expect(dispatched?.assignedResponder).toBe("Nurse Anita");
-    expect(dispatched?.assignedAt).toBeDefined();
+    await expect(
+      emergencyService.triggerSOS({ category: "FIRE", tower: "A", flatNumber: "1", description: "" }),
+    ).rejects.toThrow("offline");
+  });
 
-    // 4. Responder Sets ETA & Goes En Route
-    const enRoute = emergencyService.setResponderEta(incident.id, 4);
-    expect(enRoute?.status).toBe("RESPONDING");
-    expect(enRoute?.etaMinutes).toBe(4);
-    expect(enRoute?.enRouteAt).toBeDefined();
+  it("keeps the category the server has no type for and hides the tag", () => {
+    const view = toIncident(incident());
 
-    // 5. Watchdog Escalation
-    const escalated = emergencyService.escalateIncident(incident.id, "LEVEL_2_SUPERVISOR", "Ambulance required");
-    expect(escalated?.status).toBe("ESCALATED");
-    expect(escalated?.escalationLevel).toBe("LEVEL_2_SUPERVISOR");
-    expect(escalated?.slaBreached).toBe(true);
+    expect(view.category).toBe("FLOOD");
+    expect(view.description).toBe("Water in the basement");
+    expect(view.location).toBe("Tower A, Flat 502");
+  });
 
-    // 6. On-Scene Arrival
-    const onScene = emergencyService.markOnScene(incident.id);
-    expect(onScene?.status).toBe("ON_SCENE");
-    expect(onScene?.onSceneAt).toBeDefined();
+  it("shows a dispatched incident with an arrival estimate as responding", () => {
+    expect(toIncident(incident({ status: "DISPATCHED" })).status).toBe("ASSIGNED");
+    expect(toIncident(incident({ status: "DISPATCHED", etaMinutes: 4 })).status).toBe("RESPONDING");
+  });
 
-    // 7. Active Remediation
-    const underAction = emergencyService.markUnderAction(incident.id, "Oxygen administered");
-    expect(underAction?.status).toBe("UNDER_ACTION");
+  it("shows a resident their own incidents when the society list is refused", async () => {
+    vi.mocked(apiClient.get).mockImplementation(async (url: string) => {
+      if (url === "/emergency/sos/my") return [incident()] as never;
+      throw new Error("403");
+    });
 
-    // 8. Resolution
-    const resolved = emergencyService.resolveIncident(incident.id, "Patient stable");
-    expect(resolved?.status).toBe("RESOLVED");
-    expect(resolved?.resolvedAt).toBeDefined();
+    await expect(emergencyService.getIncidents()).resolves.toHaveLength(1);
+  });
 
-    // 9. Audit Report
-    const audit = emergencyService.getAuditReport(incident.id);
-    expect(audit).toBeDefined();
-    expect(audit?.incident.id).toBe(incident.id);
-    expect(audit?.timeToAcknowledgeSeconds).toBeGreaterThanOrEqual(0);
-    expect(audit?.timeToOnSceneSeconds).toBeGreaterThanOrEqual(0);
-    expect(audit?.totalResolutionTimeSeconds).toBeGreaterThanOrEqual(0);
-    expect(audit?.timeline.length).toBeGreaterThanOrEqual(8);
+  it("reports an unreachable server rather than an empty list", async () => {
+    vi.mocked(apiClient.get).mockRejectedValue(new Error("offline"));
+
+    await expect(emergencyService.getIncidents()).rejects.toThrow("offline");
+  });
+
+  it("always offers the national emergency number", async () => {
+    vi.mocked(apiClient.get).mockRejectedValue(new Error("offline"));
+
+    await expect(emergencyService.getContacts()).resolves.toEqual([NATIONAL_EMERGENCY]);
   });
 });

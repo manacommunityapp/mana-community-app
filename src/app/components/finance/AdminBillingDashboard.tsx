@@ -9,6 +9,8 @@ import { communityFinanceService } from "../../../services/finance/communityFina
 import type { MaintenanceBill, ChargeRule, MaintenancePlan, GeneralLedgerTransaction, TrialBalanceItem, FinanceSummary, PenaltyConfig } from "../../../services/finance/communityFinanceService";
 import { useAuth } from "../../../contexts/AuthContext";
 import { GenerateDuesPanel } from "./GenerateDuesPanel";
+import { ArrearsPanel } from "./ArrearsPanel";
+import { Link } from "react-router";
 
 /** Shown while a panel's data has not loaded yet (or failed to load). */
 function PanelPlaceholder({ label }: { label: string }) {
@@ -73,6 +75,7 @@ export function AdminBillingDashboard() {
         </div>
 
         <div className="flex items-center gap-2.5">
+          <Link to="/finance/requisitions" className="text-xs font-bold text-indigo-600 underline">Purchase requisitions</Link>
           <button
             onClick={() => setShowGenerate(open => !open)}
             aria-expanded={showGenerate}
@@ -417,6 +420,7 @@ export function AdminBillingDashboard() {
       )}
 
       {/* ── TAB 5: Aging Analysis ────────────────────────────────────────────── */}
+      {activeTab === "aging" && <ArrearsPanel communityId={communityId} refreshKey={summary} />}
       {activeTab === "aging" && !summary && (
         <PanelPlaceholder label="Loading aging analysis…" />
       )}

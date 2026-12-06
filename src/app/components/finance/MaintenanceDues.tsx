@@ -68,6 +68,8 @@ export function MaintenanceDues() {
   const [isDownloadingStatement, setIsDownloadingStatement] = useState(false);
   const [isLoadingBill, setIsLoadingBill] = useState(true);
   const [showPayModal, setShowPayModal] = useState(false);
+  // Blank pays the whole balance; a smaller figure pays part of it.
+  const [partAmount, setPartAmount] = useState("");
   const [manaPayOrderId, setManaPayOrderId] = useState<number | undefined>(undefined);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
   const [selectedReceipt, setSelectedReceipt] = useState<CommunityReceipt | null>(null);
@@ -134,6 +136,10 @@ export function MaintenanceDues() {
       cancelled = true;
     };
   }, [communityId, userFlat, userTower, reloadKey]);
+
+  const payAmount = !bill ? 0 : partAmount.trim() ? Number(partAmount) : bill.dueAmount;
+  const payAmountValid = payAmount > 0 && payAmount <= (bill?.dueAmount ?? 0);
+  const otherUnpaid = history.filter((h) => h.id !== bill?.id).reduce((sum, h) => sum + Math.max(0, h.dueAmount ?? 0), 0);
 
   const handlePay = async () => {
     if (!bill) return;
@@ -304,6 +310,9 @@ export function MaintenanceDues() {
                   {bill.status}
                 </span>
               </div>
+              {otherUnpaid > 0 && (
+                <p className="text-xs font-bold text-rose-600 mt-1">Also unpaid on other bills: ₹{otherUnpaid.toLocaleString("en-IN")}</p>
+              )}
               <p className="text-xs text-slate-500 mt-1">
                 Billing Period: <strong>{bill.month}/{bill.year}</strong> · Due Date: <strong>{new Date(bill.dueDate).toLocaleDateString()}</strong>
               </p>
@@ -311,7 +320,22 @@ export function MaintenanceDues() {
 
             <div className="flex items-center gap-3">
               {(bill.status as string) !== "PAID" ? (
+                <>
+                <label className="text-[11px] text-slate-500">
+                  Amount to pay
+                  <input
+                    type="number"
+                    min="1"
+                    step="0.01"
+                    max={bill.dueAmount}
+                    placeholder={String(bill.dueAmount)}
+                    value={partAmount}
+                    onChange={(event) => setPartAmount(event.target.value)}
+                    className="mt-1 block w-28 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                  />
+                </label>
                 <button
+                  disabled={!payAmountValid}
                   onClick={async () => {
                     try {
                       const order = await unifiedPaymentService.createOrder({
@@ -319,7 +343,7 @@ export function MaintenanceDues() {
                         gateway: "MANA_PAY",
                         referenceType: "MAINTENANCE_BILL",
                         referenceId: Number(bill.id) || 1,
-                        amount: bill.dueAmount,
+                        amount: payAmount,
                       });
                       setManaPayOrderId(order.id);
                       setShowPayModal(true);
@@ -327,11 +351,12 @@ export function MaintenanceDues() {
                       showError(err?.message || 'Could not initiate payment. Please try again.');
                     }
                   }}
-                  className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl transition-all shadow-sm flex items-center gap-2"
+                  className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl transition-all shadow-sm flex items-center gap-2 disabled:opacity-50"
                 >
                   <CreditCard className="w-4 h-4" />
-                  Pay Now (₹{bill.dueAmount.toLocaleString("en-IN")})
+                  Pay Now (₹{(payAmountValid ? payAmount : bill.dueAmount).toLocaleString("en-IN")})
                 </button>
+                </>
               ) : (
                 <button
                   onClick={() => handleOpenReceipt(bill.receiptNumber)}
@@ -439,15 +464,15 @@ export function MaintenanceDues() {
             idempotencyKey: manaPayService.generateIdempotencyKey(
               "MAINTENANCE_BILL",
               bill.billNumber,
-              bill.dueAmount
+              payAmount
             ),
             domain: "MAINTENANCE_BILL",
             orderReferenceId: bill.billNumber,
             title: `Maintenance Dues - ${bill.month}/${bill.year}`,
             description: `Monthly maintenance invoice #${bill.billNumber} for Flat ${bill.flatNumber} (${bill.tower})`,
-            totalAmount: bill.dueAmount,
+            totalAmount: payAmount,
             payer: {
-              name: "Sandeep Sharma",
+              name: user?.fullName ?? "Resident",
               unit: `Flat ${bill.flatNumber}`,
               tower: bill.tower,
             },
@@ -459,14 +484,19 @@ export function MaintenanceDues() {
           onPaymentSuccess={(_record: ManaPaymentRecord) => {
             if (communityId === undefined) return;
             communityFinanceService
-              .recordPayment(bill.id, bill.dueAmount, "UPI", communityId)
+              .recordPayment(bill.id, payAmount, "UPI", communityId)
               .then((res) => {
                 setBill({ ...res.bill });
                 setSelectedReceipt(res.receipt);
                 setPaymentSuccess(true);
                 setShowReceiptModal(true);
               })
-              .catch(() => { /* payment recorded upstream; receipt unavailable */ });
+              .catch(() => { /* payment recorded upstream; receipt unavailable */ })
+              .finally(() => {
+                // The server's balance is the truth, particularly after a part payment.
+                setPartAmount("");
+                setReloadKey((k) => k + 1);
+              });
           }}
         />
       )}

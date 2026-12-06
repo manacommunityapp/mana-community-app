@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { BarChart3, TrendingUp, Calendar, PieChart, Download } from "lucide-react";
 import { toast, Toaster } from "sonner";
 import { billingService, type BillingExpense, type BillingInvoice } from "../../../services/finance/billingService";
+import { StatementsPanel } from "./StatementsPanel";
 
 export function FinancialReports() {
   const [expenses, setExpenses] = useState<BillingExpense[]>([]);
@@ -191,6 +192,9 @@ export function FinancialReports() {
           </div>
         </div>
       )}
+      <div className="mt-6">
+        <StatementsPanel />
+      </div>
     </div>
   );
 }

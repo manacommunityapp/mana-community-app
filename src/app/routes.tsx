@@ -559,6 +559,8 @@ const IoTEdgeDashboard = lazyRoute(() => import("./components/iot/IoTEdgeDashboa
 const AmenityBookingDashboard = lazyRoute(() => import("./components/amenity/AmenityBookingDashboard"), "AmenityBookingDashboard");
 const LldShowcaseDashboard = lazyRoute(() => import("./components/lld/LldShowcaseDashboard"), "LldShowcaseDashboard");
 const HelpdeskSlaDashboard = lazyRoute(() => import("./components/helpdesk/HelpdeskSlaDashboard"), "HelpdeskSlaDashboard");
+const HelpdeskSetup = lazyRoute(() => import("./components/helpdesk/HelpdeskSetup"));
+const PurchaseRequisitions = lazyRoute(() => import("./components/finance/PurchaseRequisitions"));
 const ParkingEvDashboard = lazyRoute(() => import("./components/parking/ParkingEvDashboard"), "ParkingEvDashboard");
 const DsaShowcaseDashboard = lazyRoute(() => import("./components/dsa/DsaShowcaseDashboard"), "DsaShowcaseDashboard");
 const VendorProcurementDashboard = lazyRoute(() => import("./components/procurement/VendorProcurementDashboard"), "VendorProcurementDashboard");
@@ -571,6 +573,7 @@ const BuilderHandoverDashboard = lazyRoute(() => import("./components/handover/B
 const StaffPayrollDashboard = lazyRoute(() => import("./components/staffpayroll/StaffPayrollDashboard"));
 const StatutoryNoticeDashboard = lazyRoute(() => import("./components/noticeboard/StatutoryNoticeDashboard"));
 const ChildSecurityDashboard = lazyRoute(() => import("./components/childsecurity/ChildSecurityDashboard"));
+const ChildExitApprovals = lazyRoute(() => import("./components/childsecurity/ChildExitApprovals"));
 const RuntimeProfilingDashboard = lazyRoute(() => import("./components/profiling/RuntimeProfilingDashboard"));
 const GuardOpsDashboard = lazyRoute(() => import("./components/guardops/GuardOpsDashboard"));
 const ErpAuditDashboard = lazyRoute(() => import("./components/erpaudit/ErpAuditDashboard"));
@@ -1770,11 +1773,13 @@ export const router = createBrowserRouter([
       { path: "discover", element: <PermissionGuard permission={VIEW_DISCOVER} requiredModule="COMMUNITY_GRAPH"><PersonalizedFeed /></PermissionGuard> },
       { path: "search", element: <DiscoverPage /> },
       { path: "finance/maintenance", element: <PermissionGuard permission={VIEW_MAINTENANCE_DUES} requiredModule="FINANCE_MGMT"><MaintenanceDues /></PermissionGuard> },
+      { path: "finance/requisitions", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="FINANCE_MGMT"><PurchaseRequisitions /></PermissionGuard> },
       { path: "finance/billing", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="FINANCE_MGMT"><AdminBillingDashboard /></PermissionGuard> },
       { path: "finance/society-erp", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="FINANCE_MGMT"><SocietyErpDashboard /></PermissionGuard> },
       { path: "iot/edge", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="IOT_MGMT"><IoTEdgeDashboard /></PermissionGuard> },
       { path: "amenity/booking", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="AMENITY_MGMT"><AmenityBookingDashboard /></PermissionGuard> },
       { path: "lld/showcase", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><LldShowcaseDashboard /></PermissionGuard> },
+      { path: "helpdesk/setup", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="HELPDESK_MGMT"><HelpdeskSetup /></PermissionGuard> },
       { path: "helpdesk/sla", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="HELPDESK_MGMT"><HelpdeskSlaDashboard /></PermissionGuard> },
       { path: "parking/ev", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="PARKING_MGMT"><ParkingEvDashboard /></PermissionGuard> },
       { path: "dsa/showcase", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><DsaShowcaseDashboard /></PermissionGuard> },
@@ -1787,6 +1792,7 @@ export const router = createBrowserRouter([
       { path: "builder/handover", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><BuilderHandoverDashboard /></PermissionGuard> },
       { path: "staff/payroll", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><StaffPayrollDashboard /></PermissionGuard> },
       { path: "notices/statutory", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><StatutoryNoticeDashboard /></PermissionGuard> },
+      { path: "child/approvals", element: <ChildExitApprovals /> },
       { path: "child/security", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><ChildSecurityDashboard /></PermissionGuard> },
       { path: "runtime/profiling", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><RuntimeProfilingDashboard /></PermissionGuard> },
       { path: "guard/ops", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><GuardOpsDashboard /></PermissionGuard> },

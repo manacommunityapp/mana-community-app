@@ -6,156 +6,16 @@ import {
 } from 'lucide-react';
 import { childSecurityService, type ExitSecurityDashboard, type BusDashboard } from '../../../services/childsecurity/childSecurityService';
 
-const DEMO_EXIT_DASHBOARD: ExitSecurityDashboard = {
-  totalChildren: 5, exitLockEnabled: 4, pendingExits: 1, approvedToday: 3,
-  deniedToday: 0, autoLockedToday: 1, avgResponseTime: 38, escalationRate: 25,
-  recentExitRequests: [
-    {
-      id: 1, childId: 1, childName: 'Aarav Sharma', communityId: 'COMM-001',
-      flatNumber: 'A-101', towerName: 'Tower A', exitType: 'WITH_AUTHORIZED_PICKUP',
-      status: 'APPROVED', escalationState: 'GUARDIAN_RESPONDED',
-      guardOnDuty: 'Guard Rajan', gateId: 'GATE-MAIN',
-      requestedAt: '2026-11-28T16:30:00', primaryNotifiedAt: '2026-11-28T16:30:00',
-      escalatedAt: '', ivrTriggeredAt: '', approvedAt: '2026-11-28T16:31:00',
-      deniedAt: '', approvedByGuardianId: 1, approvedByName: 'Priya Sharma',
-      approvalMethod: 'PRIMARY_PARENT', companionName: 'Meera Aunty',
-      companionPhone: '9876599001', companionRelation: 'Family friend',
-      escalationTimeoutSeconds: 60, totalEscalationAttempts: 1, remarks: ''
-    },
-    {
-      id: 2, childId: 2, childName: 'Ananya Sharma', communityId: 'COMM-001',
-      flatNumber: 'A-101', towerName: 'Tower A', exitType: 'UNACCOMPANIED',
-      status: 'AUTO_LOCKED', escalationState: 'ALL_ESCALATIONS_EXHAUSTED',
-      guardOnDuty: 'Guard Rajan', gateId: 'GATE-MAIN',
-      requestedAt: '2026-11-27T17:00:00', primaryNotifiedAt: '2026-11-27T17:00:00',
-      escalatedAt: '2026-11-27T17:01:00', ivrTriggeredAt: '2026-11-27T17:02:00',
-      approvedAt: '', deniedAt: '', approvedByGuardianId: 0, approvedByName: '',
-      approvalMethod: '', companionName: '', companionPhone: '', companionRelation: '',
-      escalationTimeoutSeconds: 60, totalEscalationAttempts: 4,
-      remarks: 'All escalation attempts exhausted. Child held at gate.'
-    },
-    {
-      id: 3, childId: 3, childName: 'Vihaan Gupta', communityId: 'COMM-001',
-      flatNumber: 'B-204', towerName: 'Tower B', exitType: 'WITH_GUARDIAN',
-      status: 'PENDING', escalationState: 'AWAITING_PRIMARY',
-      guardOnDuty: 'Guard Sunil', gateId: 'GATE-SIDE',
-      requestedAt: '2026-11-28T17:45:00', primaryNotifiedAt: '2026-11-28T17:45:00',
-      escalatedAt: '', ivrTriggeredAt: '', approvedAt: '', deniedAt: '',
-      approvedByGuardianId: 0, approvedByName: '', approvalMethod: '',
-      companionName: 'Neha Gupta', companionPhone: '9876543005',
-      companionRelation: 'Mother', escalationTimeoutSeconds: 60,
-      totalEscalationAttempts: 1, remarks: ''
-    }
-  ],
-  escalationLogs: [
-    {
-      id: 1, exitRequestId: 1, guardianId: 1, guardianName: 'Priya Sharma',
-      guardianPhone: '9876543001', method: 'PUSH_NOTIFICATION', outcome: 'APPROVED',
-      initiatedAt: '2026-11-28T16:30:00', respondedAt: '2026-11-28T16:31:00',
-      responseTimeSeconds: 45, attemptNumber: 1, ivrCallSid: '', remarks: ''
-    },
-    {
-      id: 2, exitRequestId: 2, guardianId: 1, guardianName: 'Priya Sharma',
-      guardianPhone: '9876543001', method: 'PUSH_NOTIFICATION', outcome: 'NO_RESPONSE',
-      initiatedAt: '2026-11-27T17:00:00', respondedAt: '', responseTimeSeconds: 0,
-      attemptNumber: 1, ivrCallSid: '', remarks: ''
-    },
-    {
-      id: 3, exitRequestId: 2, guardianId: 2, guardianName: 'Rahul Sharma',
-      guardianPhone: '9876543002', method: 'PUSH_NOTIFICATION', outcome: 'NO_RESPONSE',
-      initiatedAt: '2026-11-27T17:01:00', respondedAt: '', responseTimeSeconds: 0,
-      attemptNumber: 2, ivrCallSid: '', remarks: ''
-    },
-    {
-      id: 4, exitRequestId: 2, guardianId: 1, guardianName: 'Priya Sharma',
-      guardianPhone: '9876543001', method: 'IVR_CALL', outcome: 'CALL_FAILED',
-      initiatedAt: '2026-11-27T17:02:00', respondedAt: '', responseTimeSeconds: 0,
-      attemptNumber: 3, ivrCallSid: 'IVR-abc12345', remarks: ''
-    },
-    {
-      id: 5, exitRequestId: 2, guardianId: 4, guardianName: 'Vikram Uncle',
-      guardianPhone: '9876543004', method: 'IVR_CALL', outcome: 'VOICEMAIL',
-      initiatedAt: '2026-11-27T17:03:00', respondedAt: '', responseTimeSeconds: 0,
-      attemptNumber: 4, ivrCallSid: 'IVR-def67890', remarks: ''
-    }
-  ]
+const EMPTY_EXIT_DASHBOARD: ExitSecurityDashboard = {
+  totalChildren: 0, exitLockEnabled: 0, pendingExits: 0, approvedToday: 0,
+  deniedToday: 0, autoLockedToday: 0, avgResponseTime: 0, escalationRate: 0,
+  recentExitRequests: [], escalationLogs: []
 };
 
-const DEMO_BUS_DASHBOARD: BusDashboard = {
-  totalRoutes: 3, activeRoutes: 2, atGate: 1, enRoute: 1, completed: 1,
-  totalBoardedToday: 5, safeDropoffs: 3, pendingDropoffs: 1, parentPickups: 1,
-  routes: [
-    {
-      id: 1, communityId: 'COMM-001', routeCode: 'RT-DPS-01', schoolName: 'Delhi Public School',
-      busNumber: 'KA-01-MN-5678', driverName: 'Ramesh Yadav', driverPhone: '9876500001',
-      attendantName: 'Sunita Didi', attendantPhone: '9876500002', rfidTagId: 'RFID-BUS-001',
-      morningPickupTime: '07:15', afternoonDropTime: '14:30', totalChildren: 12,
-      isActive: true, currentStatus: 'AT_GATE'
-    },
-    {
-      id: 2, communityId: 'COMM-001', routeCode: 'RT-RIS-01', schoolName: 'Ryan International',
-      busNumber: 'KA-01-MN-9012', driverName: 'Suresh Kumar', driverPhone: '9876500003',
-      attendantName: 'Meena Didi', attendantPhone: '9876500004', rfidTagId: 'RFID-BUS-002',
-      morningPickupTime: '07:30', afternoonDropTime: '15:00', totalChildren: 8,
-      isActive: true, currentStatus: 'EN_ROUTE_DROP'
-    },
-    {
-      id: 3, communityId: 'COMM-001', routeCode: 'RT-KEN-01', schoolName: 'Kendriya Vidyalaya',
-      busNumber: 'KA-01-MN-3456', driverName: 'Mohan Singh', driverPhone: '9876500005',
-      attendantName: 'Priya Didi', attendantPhone: '9876500006', rfidTagId: 'RFID-BUS-003',
-      morningPickupTime: '07:00', afternoonDropTime: '14:00', totalChildren: 15,
-      isActive: true, currentStatus: 'COMPLETED'
-    }
-  ],
-  recentBoardings: [
-    {
-      id: 1, busRouteId: 1, childId: 1, childName: 'Aarav Sharma', communityId: 'COMM-001',
-      boardingDate: '2026-11-28', boardingType: 'AFTERNOON_DROP', boardingStatus: 'DROPPED_SAFE',
-      boardedAt: '2026-11-28T13:30:00', droppedAt: '2026-11-28T14:00:00',
-      droppedConfirmedBy: 'Guard Rajan', parentNotified: true,
-      parentNotifiedAt: '2026-11-28T14:00:00', remarks: ''
-    },
-    {
-      id: 2, busRouteId: 1, childId: 2, childName: 'Ananya Sharma', communityId: 'COMM-001',
-      boardingDate: '2026-11-28', boardingType: 'AFTERNOON_DROP', boardingStatus: 'DROPPED_SAFE',
-      boardedAt: '2026-11-28T13:30:00', droppedAt: '2026-11-28T14:02:00',
-      droppedConfirmedBy: 'Guard Rajan', parentNotified: true,
-      parentNotifiedAt: '2026-11-28T14:02:00', remarks: ''
-    },
-    {
-      id: 3, busRouteId: 2, childId: 3, childName: 'Vihaan Gupta', communityId: 'COMM-001',
-      boardingDate: '2026-11-28', boardingType: 'AFTERNOON_DROP', boardingStatus: 'BOARDED',
-      boardedAt: '2026-11-28T14:15:00', droppedAt: '', droppedConfirmedBy: '',
-      parentNotified: false, parentNotifiedAt: '', remarks: ''
-    },
-    {
-      id: 4, busRouteId: 3, childId: 4, childName: 'Isha Patel', communityId: 'COMM-001',
-      boardingDate: '2026-11-28', boardingType: 'AFTERNOON_DROP', boardingStatus: 'DROPPED_SAFE',
-      boardedAt: '2026-11-28T12:30:00', droppedAt: '2026-11-28T13:30:00',
-      droppedConfirmedBy: 'Guard Sunil', parentNotified: true,
-      parentNotifiedAt: '2026-11-28T13:30:00', remarks: ''
-    },
-    {
-      id: 5, busRouteId: 1, childId: 5, childName: 'Arjun Singh', communityId: 'COMM-001',
-      boardingDate: '2026-11-28', boardingType: 'AFTERNOON_DROP', boardingStatus: 'PARENT_PICKUP',
-      boardedAt: '', droppedAt: '', droppedConfirmedBy: '', parentNotified: false,
-      parentNotifiedAt: '', remarks: 'Parent picked up directly from school'
-    }
-  ],
-  recentGateEvents: [
-    {
-      id: 1, busRouteId: 1, communityId: 'COMM-001', rfidTagId: 'RFID-BUS-001',
-      gateId: 'GATE-MAIN', eventType: 'RFID_ENTRY', scannedAt: '2026-11-28T13:55:00',
-      childrenOnBoard: 3, childrenDropped: 2, allParentsNotified: true,
-      notificationsSentAt: '2026-11-28T13:55:00', guardOnDuty: 'Guard Rajan'
-    },
-    {
-      id: 2, busRouteId: 3, communityId: 'COMM-001', rfidTagId: 'RFID-BUS-003',
-      gateId: 'GATE-MAIN', eventType: 'RFID_ENTRY', scannedAt: '2026-11-28T13:20:00',
-      childrenOnBoard: 1, childrenDropped: 1, allParentsNotified: true,
-      notificationsSentAt: '2026-11-28T13:20:00', guardOnDuty: 'Guard Sunil'
-    }
-  ]
+const EMPTY_BUS_DASHBOARD: BusDashboard = {
+  totalRoutes: 0, activeRoutes: 0, atGate: 0, enRoute: 0, completed: 0,
+  totalBoardedToday: 0, safeDropoffs: 0, pendingDropoffs: 0, parentPickups: 0,
+  routes: [], recentBoardings: [], recentGateEvents: []
 };
 
 const statusColor = (s: string) => {
@@ -187,9 +47,10 @@ const escalationIcon = (method: string) => {
 
 export default function ChildSecurityDashboard() {
   const [activeTab, setActiveTab] = useState<'exit' | 'bus' | 'architecture'>('exit');
-  const [exitData, setExitData] = useState<ExitSecurityDashboard>(DEMO_EXIT_DASHBOARD);
-  const [busData, setBusData] = useState<BusDashboard>(DEMO_BUS_DASHBOARD);
+  const [exitData, setExitData] = useState<ExitSecurityDashboard>(EMPTY_EXIT_DASHBOARD);
+  const [busData, setBusData] = useState<BusDashboard>(EMPTY_BUS_DASHBOARD);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     const load = async () => {
@@ -201,7 +62,7 @@ export default function ChildSecurityDashboard() {
         setExitData(exit);
         setBusData(bus);
       } catch {
-        // use demo data
+        setLoadError(true);
       } finally {
         setLoading(false);
       }
@@ -231,6 +92,12 @@ export default function ChildSecurityDashboard() {
           <span className="text-sm text-gray-400 animate-pulse">Loading live data...</span>
         )}
       </div>
+
+      {loadError && (
+        <div role="alert" className="rounded-lg bg-red-600 text-white text-sm font-semibold p-3">
+          Live data cannot be loaded. The figures below are empty, not zero.
+        </div>
+      )}
 
       <div className="border-b border-gray-200">
         <nav className="flex space-x-8">
