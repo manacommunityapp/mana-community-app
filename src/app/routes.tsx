@@ -563,6 +563,7 @@ const HelpdeskSetup = lazyRoute(() => import("./components/helpdesk/HelpdeskSetu
 const PurchaseRequisitions = lazyRoute(() => import("./components/finance/PurchaseRequisitions"));
 const FinanceOffice = lazyRoute(() => import("./components/finance/FinanceOffice"));
 const GateOperations = lazyRoute(() => import("./components/visitors/GateOperations"));
+const AmenityAccessPage = lazyRoute(() => import("./components/bookings/AmenityAccessPage"));
 const ParkingEvDashboard = lazyRoute(() => import("./components/parking/ParkingEvDashboard"), "ParkingEvDashboard");
 const DsaShowcaseDashboard = lazyRoute(() => import("./components/dsa/DsaShowcaseDashboard"), "DsaShowcaseDashboard");
 const VendorProcurementDashboard = lazyRoute(() => import("./components/procurement/VendorProcurementDashboard"), "VendorProcurementDashboard");
@@ -1198,6 +1199,10 @@ export const router = createBrowserRouter([
       {
         path: "bookings",
         element: <PermissionGuard permission={VIEW_RESOURCE_BOOKING} requiredModule="BOOKINGS"><ResourceBookingDashboard /></PermissionGuard>
+      },
+      {
+        path: "amenity-access",
+        element: <PermissionGuard permission={VIEW_RESOURCE_BOOKING} requiredModule="BOOKINGS"><AmenityAccessPage /></PermissionGuard>
       },
       {
         path: "helpdesk",

@@ -348,7 +348,7 @@ function ResourcesTab() {
   const openNew = () => { setEditing(null); setForm(defaultForm); setShowForm(true); };
   const openEdit = (res: ResourceResponse) => {
     setEditing(res);
-    setForm({ name: res.name, categoryId: res.categoryId, description: res.description ?? "", capacity: res.capacity ?? undefined, location: res.location ?? "", building: res.building ?? "", bookingGroupKey: res.bookingGroupKey ?? "", floor: res.floor ?? "", latitude: res.latitude ?? undefined, longitude: res.longitude ?? undefined, openTime: res.openTime ?? "08:00", closeTime: res.closeTime ?? "22:00", bookingDurationMinutes: res.bookingDurationMinutes ?? 60, minimumDurationMinutes: res.minimumDurationMinutes ?? 30, maximumDurationMinutes: res.maximumDurationMinutes ?? 240, bufferTimeMinutes: res.bufferTimeMinutes ?? 15, cleaningTimeMinutes: res.cleaningTimeMinutes ?? 0, advanceBookingDays: res.advanceBookingDays ?? 30, maxBookingsPerUser: res.maxBookingsPerUser ?? 5, maxActiveBookings: res.maxActiveBookings ?? 2, maxActiveBookingsPerFlat: res.maxActiveBookingsPerFlat ?? 0, maxBookingsPerFlatPerMonth: res.maxBookingsPerFlatPerMonth ?? 0, cancellationHours: res.cancellationHours ?? 24, autoCancel: res.autoCancel, approvalRequired: res.approvalRequired, depositRequired: res.depositRequired, paymentRequired: res.paymentRequired, allowWaitlist: res.allowWaitlist, allowGuest: res.allowGuest, qrCheckIn: res.qrCheckIn, recurringBookingAllowed: res.recurringBookingAllowed, maxCapacity: res.maxCapacity ?? undefined, bookingType: res.bookingType, status: res.status });
+    setForm({ name: res.name, categoryId: res.categoryId, description: res.description ?? "", capacity: res.capacity ?? undefined, location: res.location ?? "", building: res.building ?? "", bookingGroupKey: res.bookingGroupKey ?? "", floor: res.floor ?? "", latitude: res.latitude ?? undefined, longitude: res.longitude ?? undefined, openTime: res.openTime ?? "08:00", closeTime: res.closeTime ?? "22:00", bookingDurationMinutes: res.bookingDurationMinutes ?? 60, minimumDurationMinutes: res.minimumDurationMinutes ?? 30, maximumDurationMinutes: res.maximumDurationMinutes ?? 240, bufferTimeMinutes: res.bufferTimeMinutes ?? 15, cleaningTimeMinutes: res.cleaningTimeMinutes ?? 0, advanceBookingDays: res.advanceBookingDays ?? 30, maxBookingsPerUser: res.maxBookingsPerUser ?? 5, maxActiveBookings: res.maxActiveBookings ?? 2, maxActiveBookingsPerFlat: res.maxActiveBookingsPerFlat ?? 0, maxBookingsPerFlatPerMonth: res.maxBookingsPerFlatPerMonth ?? 0, termsAndConditions: res.termsAndConditions ?? "", maxCancellationsPerMonth: res.maxCancellationsPerMonth ?? 0, allowPayLater: res.allowPayLater ?? false, payLaterHours: res.payLaterHours ?? 48, cancellationHours: res.cancellationHours ?? 24, autoCancel: res.autoCancel, approvalRequired: res.approvalRequired, depositRequired: res.depositRequired, paymentRequired: res.paymentRequired, allowWaitlist: res.allowWaitlist, allowGuest: res.allowGuest, qrCheckIn: res.qrCheckIn, recurringBookingAllowed: res.recurringBookingAllowed, maxCapacity: res.maxCapacity ?? undefined, bookingType: res.bookingType, status: res.status });
     setShowForm(true);
   };
 
@@ -488,6 +488,20 @@ function ResourcesTab() {
             <div className="grid grid-cols-2 gap-3">
               <div><label className={labelCls}>Max Upcoming Per Flat (0 = no limit)</label><input type="number" min={0} className={inputCls} value={form.maxActiveBookingsPerFlat ?? 0} onChange={(e) => setField("maxActiveBookingsPerFlat", Number(e.target.value))} /></div>
               <div><label className={labelCls}>Max Per Flat Per Month (0 = no limit)</label><input type="number" min={0} className={inputCls} value={form.maxBookingsPerFlatPerMonth ?? 0} onChange={(e) => setField("maxBookingsPerFlatPerMonth", Number(e.target.value))} /></div>
+              <div><label className={labelCls}>Cancellations a resident may make per month (0 = no limit)</label><input type="number" min={0} className={inputCls} value={form.maxCancellationsPerMonth ?? 0} onChange={(e) => setField("maxCancellationsPerMonth", Number(e.target.value))} /></div>
+              <div>
+                <label className={labelCls}>Pay later</label>
+                <div className="flex items-center gap-2">
+                  <input type="checkbox" checked={!!form.allowPayLater} onChange={(e) => setField("allowPayLater", e.target.checked)} />
+                  <span className="text-xs">Let residents hold a paid booking and pay within</span>
+                  <input type="number" min={1} max={720} className={`${inputCls} w-20`} aria-label="Hours to pay later" value={form.payLaterHours ?? 48} disabled={!form.allowPayLater} onChange={(e) => setField("payLaterHours", Number(e.target.value))} />
+                  <span className="text-xs">hours</span>
+                </div>
+              </div>
+            </div>
+            <div>
+              <label className={labelCls}>Terms residents accept when booking (optional)</label>
+              <textarea rows={3} maxLength={4000} className={inputCls} placeholder="House rules, damage policy, guest rules..." value={form.termsAndConditions ?? ""} onChange={(e) => setField("termsAndConditions", e.target.value)} />
             </div>
 
             <p className={sectionCls}>Features</p>

@@ -7,7 +7,7 @@ import {
 import { toast } from "react-toastify";
 import { analyticsService } from "../../../services/analytics/analyticsService";
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import { resourceBookingService } from "../../../services/bookings/bookingService";
@@ -184,6 +184,7 @@ export function ResourceBookingDashboard() {
   const [calendarWeekStart, setCalendarWeekStart] = useState(getWeekStart(todayStr()));
   const [selectedResource, setSelectedResource] = useState<Resource | null>(null);
   const [showBookingModal, setShowBookingModal] = useState(false);
+  const [payFor, setPayFor] = useState<{ bookingId: number } | undefined>();
   const [error, setError] = useState<string | null>(null);
   const [isAuditingFairUsage, setIsAuditingFairUsage] = useState(false);
   const [fairUsageResult, setFairUsageResult] = useState<AmenityFairUsageAuditResponse | null>(null);
@@ -300,9 +301,21 @@ export function ResourceBookingDashboard() {
     setShowBookingModal(true);
   };
 
+  const handlePayLater = (booking: Booking) => {
+    const resource = resources.find((r) => r.id === booking.resourceId);
+    if (!resource) {
+      setError("This amenity is not available to pay for right now.");
+      return;
+    }
+    setPayFor({ bookingId: booking.id });
+    setSelectedResource(resource);
+    setShowBookingModal(true);
+  };
+
   const handleBookingComplete = () => {
     setShowBookingModal(false);
     setSelectedResource(null);
+    setPayFor(undefined);
     fetchMyBookings();
     fetchInitialData();
   };
@@ -392,6 +405,9 @@ export function ResourceBookingDashboard() {
           <p className="text-muted-foreground text-sm mt-1">
             Reserve amenities, rooms, and facilities for your community.
           </p>
+          <Link to="/amenity-access" className="text-xs font-bold text-primary underline mt-1 inline-block">
+            Invitations and access
+          </Link>
         </div>
         <button
           onClick={() => handleAuditFairUsage(selectedResource)}
@@ -478,6 +494,7 @@ export function ResourceBookingDashboard() {
           loading={loading}
           onCancel={handleCancelBooking}
           onInspectDeposit={handleInspectDeposit}
+          onPay={handlePayLater}
         />
       )}
 
@@ -500,8 +517,10 @@ export function ResourceBookingDashboard() {
           onClose={() => {
             setShowBookingModal(false);
             setSelectedResource(null);
+            setPayFor(undefined);
           }}
           onBooked={handleBookingComplete}
+          payFor={payFor}
         />
       )}
 
@@ -954,6 +973,7 @@ function MyBookingsTab({
   loading,
   onCancel,
   onInspectDeposit,
+  onPay,
 }: {
   bookings: Booking[];
   filter: string;
@@ -961,6 +981,7 @@ function MyBookingsTab({
   loading: boolean;
   onCancel: (id: number) => void;
   onInspectDeposit?: (booking: Booking) => void;
+  onPay?: (booking: Booking) => void;
 }) {
   return (
     <div className="max-w-3xl">
@@ -1002,7 +1023,7 @@ function MyBookingsTab({
       ) : (
         <div className="space-y-3">
           {bookings.map((booking) => (
-            <BookingCard key={booking.id} booking={booking} onCancel={onCancel} onInspectDeposit={onInspectDeposit} />
+            <BookingCard key={booking.id} booking={booking} onCancel={onCancel} onInspectDeposit={onInspectDeposit} onPay={onPay} />
           ))}
         </div>
       )}
@@ -1014,11 +1035,15 @@ function BookingCard({
   booking,
   onCancel,
   onInspectDeposit,
+  onPay,
 }: {
   booking: Booking;
   onCancel: (id: number) => void;
   onInspectDeposit?: (booking: Booking) => void;
+  onPay?: (booking: Booking) => void;
 }) {
+  const owesPayment = !!booking.payLater && (booking.status === "CONFIRMED" || booking.status === "PENDING")
+    && ["PENDING", "INITIATED"].includes(String(booking.paymentStatus));
   const statusStyle = STATUS_STYLES[booking.status] ?? STATUS_STYLES.PENDING;
   const canCancel = booking.status === "CONFIRMED" || booking.status === "PENDING";
   const isCompleted = booking.status === "COMPLETED";
@@ -1093,6 +1118,16 @@ function BookingCard({
                 title="Rate this booking"
               >
                 <Star className="w-3.5 h-3.5 text-amber-500" />
+              </button>
+            )}
+
+            {owesPayment && onPay && (
+              <button
+                onClick={() => onPay(booking)}
+                className="px-2.5 py-1 rounded-lg bg-primary text-white text-[11px] font-bold cursor-pointer"
+                title={booking.holdExpiresAt ? `Pay before ${new Date(booking.holdExpiresAt).toLocaleString("en-IN")}` : "Pay now"}
+              >
+                Pay now{booking.holdExpiresAt ? ` · by ${new Date(booking.holdExpiresAt).toLocaleDateString("en-IN")}` : ""}
               </button>
             )}
 
@@ -1295,15 +1330,20 @@ function BookingModal({
   resource,
   onClose,
   onBooked,
+  payFor,
 }: {
   resource: Resource;
   onClose: () => void;
   onBooked: () => void;
+  /** Opens straight at payment for a booking made earlier with "pay later". */
+  payFor?: { bookingId: number };
 }) {
   const { user } = useAuth();
   const communityId = user?.communityId as number;
   const { options: checkoutOptions, loading: optionsLoading } = useCheckoutOptions();
-  const [step, setStep] = useState(1);
+  const [step, setStep] = useState(payFor ? 4 : 1);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [payLater, setPayLater] = useState(false);
   const [selectedDate, setSelectedDate] = useState(todayStr());
   const [slots, setSlots] = useState<TimeSlot[]>([]);
   const [selectedSlot, setSelectedSlot] = useState<TimeSlot | null>(null);
@@ -1316,13 +1356,15 @@ function BookingModal({
   // Payment state
   const [selectedGateway, setSelectedGateway] = useState<string>("");
   const [selectedManualMode, setSelectedManualMode] = useState<string | undefined>();
-  const [createdBookingId, setCreatedBookingId] = useState<number | null>(null);
+  const [createdBookingId, setCreatedBookingId] = useState<number | null>(payFor?.bookingId ?? null);
   const [paymentOrder, setPaymentOrder] = useState<PaymentOrder | null>(null);
   const [showManaPayModal, setShowManaPayModal] = useState(false);
   const [paymentStatus, setPaymentStatus] = useState<string | null>(null);
   const [payError, setPayError] = useState<string>("");
 
   const isPaidResource = (resource.pricePerSlot ?? 0) > 0;
+  const needsTerms = !!resource.termsAndConditions?.trim();
+  const canPayLater = isPaidResource && !!resource.allowPayLater;
   const totalSteps = isPaidResource ? 4 : 3;
 
   useEffect(() => {
@@ -1367,9 +1409,11 @@ function BookingModal({
         purpose,
         numberOfGuests: guests > 0 ? guests : undefined,
         couponCode: couponCode.trim() || undefined,
+        acceptedTerms: needsTerms ? acceptedTerms : undefined,
+        payLater: isPaidResource && payLater ? true : undefined,
       });
       analyticsService.track("booking_created", { module: "amenity_booking", paid: isPaidResource });
-      if (isPaidResource) {
+      if (isPaidResource && !payLater) {
         setCreatedBookingId(booking.id);
         setStep(4);
       } else {
@@ -1666,6 +1710,26 @@ function BookingModal({
                   placeholder="Enter coupon code"
                 />
               </div>
+
+              {needsTerms && (
+                <div className="rounded-xl border border-border bg-muted/40 p-3 space-y-2">
+                  <p className="text-xs font-bold text-foreground">Terms of {resource.name}</p>
+                  <p className="text-xs text-muted-foreground whitespace-pre-line max-h-32 overflow-y-auto">{resource.termsAndConditions}</p>
+                  <label className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                    <input type="checkbox" checked={acceptedTerms} onChange={(e) => setAcceptedTerms(e.target.checked)} />
+                    I have read and accept these terms
+                  </label>
+                </div>
+              )}
+
+              {canPayLater && (
+                <label className="flex items-start gap-2 text-xs font-semibold text-foreground">
+                  <input type="checkbox" className="mt-0.5" checked={payLater} onChange={(e) => setPayLater(e.target.checked)} />
+                  <span>
+                    Book now, pay later. The booking is held for up to {resource.payLaterHours ?? 24} hours and is released if it is not paid by then.
+                  </span>
+                </label>
+              )}
             </div>
           )}
 
@@ -1748,11 +1812,11 @@ function BookingModal({
           ) : step === 3 ? (
             <button
               onClick={handleCreateBooking}
-              disabled={saving}
+              disabled={saving || (needsTerms && !acceptedTerms)}
               className="bg-primary text-white rounded-xl px-5 py-2.5 text-sm font-bold cursor-pointer transition-all duration-200 hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
             >
               {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-              {saving ? "Booking..." : isPaidResource ? "Continue to Payment" : "Confirm Booking"}
+              {saving ? "Booking..." : isPaidResource && !payLater ? "Continue to Payment" : "Confirm Booking"}
               {!saving && <ArrowRight className="w-3.5 h-3.5" />}
             </button>
           ) : (
