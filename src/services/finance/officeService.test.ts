@@ -1,0 +1,47 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("../common/apiClient", () => ({
+  apiClient: { get: vi.fn(), post: vi.fn(), put: vi.fn() },
+}));
+
+import { apiClient } from "../common/apiClient";
+import { officeService } from "./officeService";
+
+describe("officeService", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("reports an offline payment and lets the office verify or reject it", async () => {
+    await officeService.submitClaim({ invoiceId: 4, mode: "CHEQUE", amount: 2000, referenceNo: "000123", paidOn: "2026-12-07" });
+    expect(apiClient.post).toHaveBeenCalledWith("/finance/offline-payments", { invoiceId: 4, mode: "CHEQUE", amount: 2000, referenceNo: "000123", paidOn: "2026-12-07" });
+    await officeService.claims("PENDING");
+    expect(apiClient.get).toHaveBeenCalledWith("/finance/offline-payments?status=PENDING");
+    await officeService.claims();
+    expect(apiClient.get).toHaveBeenCalledWith("/finance/offline-payments");
+    await officeService.decideClaim(9, false, "no such cheque");
+    expect(apiClient.put).toHaveBeenCalledWith("/finance/offline-payments/9/decision", { approved: false, note: "no such cheque" });
+  });
+
+  it("reads and saves billing settings and works with late fees and advances", async () => {
+    await officeService.settings();
+    expect(apiClient.get).toHaveBeenCalledWith("/finance/billing-settings");
+    await officeService.lateFees("2026-09-01", "2026-12-07");
+    expect(apiClient.get).toHaveBeenCalledWith("/finance/billing-settings/late-fees?from=2026-09-01&to=2026-12-07");
+    await officeService.waiveLateFee(3, "hospitalised");
+    expect(apiClient.put).toHaveBeenCalledWith("/finance/billing-settings/late-fees/3/waive", { reason: "hospitalised" });
+    await officeService.assessLateFees();
+    expect(apiClient.post).toHaveBeenCalledWith("/finance/billing-settings/late-fees/assess", {});
+    await officeService.applyAdvances();
+    expect(apiClient.post).toHaveBeenCalledWith("/finance/billing-settings/apply-advances", {});
+  });
+
+  it("keeps the fixed deposit register and petty cash book", async () => {
+    await officeService.fixedDeposits();
+    expect(apiClient.get).toHaveBeenCalledWith("/finance/books/fixed-deposits");
+    await officeService.closeFixedDeposit(2, "2027-01-02", 107000);
+    expect(apiClient.put).toHaveBeenCalledWith("/finance/books/fixed-deposits/2/close", { closedOn: "2027-01-02", received: 107000 });
+    await officeService.pettyCash("2026-12-01", "2026-12-07");
+    expect(apiClient.get).toHaveBeenCalledWith("/finance/books/petty-cash?from=2026-12-01&to=2026-12-07");
+    await officeService.voidPettyCash(5, "paid twice");
+    expect(apiClient.put).toHaveBeenCalledWith("/finance/books/petty-cash/5/void", { reason: "paid twice" });
+  });
+});

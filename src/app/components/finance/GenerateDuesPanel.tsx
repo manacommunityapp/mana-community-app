@@ -35,10 +35,14 @@ export function GenerateDuesPanel({ communityId, onGenerated }: Props) {
   const [dueDays, setDueDays] = useState("15");
   const [includeVacant, setIncludeVacant] = useState(false);
   const [vacantPayer, setVacantPayer] = useState("");
+  const [tower, setTower] = useState("");
+  const [occupancy, setOccupancy] = useState("");
+  const [reference, setReference] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
 
   const hasCharge = Object.values(amounts).some(value => Number(value) > 0);
+  const targeted = tower.trim() !== "" || occupancy !== "";
 
   const [billingDay, setBillingDay] = useState("1");
   const [schedule, setSchedule] = useState<BillingSchedule>();
@@ -98,8 +102,11 @@ export function GenerateDuesPanel({ communityId, onGenerated }: Props) {
         ...charges,
         applyGst,
         dueDays: Number(dueDays) || 15,
-        includeVacantFlats: includeVacant,
-        vacantFlatsPayerEmail: includeVacant && vacantPayer.trim() ? vacantPayer.trim() : undefined,
+        includeVacantFlats: includeVacant && !targeted,
+        vacantFlatsPayerEmail: includeVacant && !targeted && vacantPayer.trim() ? vacantPayer.trim() : undefined,
+        tower: tower.trim() || undefined,
+        occupancy: occupancy || undefined,
+        additionalChargeReference: reference.trim() || undefined,
       });
       if (response.status === "ALREADY_GENERATED") {
         setResult({ ok: false, text: response.message ?? `Dues for ${month} were already generated.` });
@@ -169,9 +176,31 @@ export function GenerateDuesPanel({ communityId, onGenerated }: Props) {
           <input type="email" value={vacantPayer} onChange={e => setVacantPayer(e.target.value)} className={inputClass} />
         </label>
       )}
+      <fieldset className="border-t border-slate-200 dark:border-slate-800 pt-3 space-y-2 text-xs text-slate-600 dark:text-slate-300">
+        <legend className="font-bold">Only some residents (optional)</legend>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <label className="font-bold">
+            Only this tower
+            <input value={tower} onChange={e => setTower(e.target.value)} placeholder="e.g. A" className={inputClass} />
+          </label>
+          <label className="font-bold">
+            Only owners or tenants
+            <select value={occupancy} onChange={e => setOccupancy(e.target.value)} className={inputClass}>
+              <option value="">Everyone</option>
+              <option value="Owner">Owners</option>
+              <option value="Tenant">Tenants</option>
+            </select>
+          </label>
+          <label className="font-bold">
+            Reference for this levy {targeted ? "(required)" : "(optional)"}
+            <input value={reference} onChange={e => setReference(e.target.value)} placeholder="e.g. Tower A lift levy" className={inputClass} />
+          </label>
+        </div>
+        {targeted && <p>A run for some residents is a separate levy: it does not count as the month's main run, and vacant flats are not billed in it.</p>}
+      </fieldset>
       <button
         type="submit"
-        disabled={busy || !hasCharge}
+        disabled={busy || !hasCharge || (targeted && !reference.trim())}
         className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl"
       >
         {busy ? "Generating..." : "Generate invoices"}
