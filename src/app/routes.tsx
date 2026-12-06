@@ -562,6 +562,8 @@ const HelpdeskSlaDashboard = lazyRoute(() => import("./components/helpdesk/Helpd
 const HelpdeskSetup = lazyRoute(() => import("./components/helpdesk/HelpdeskSetup"));
 const PurchaseRequisitions = lazyRoute(() => import("./components/finance/PurchaseRequisitions"));
 const GateOperations = lazyRoute(() => import("./components/visitors/GateOperations"));
+const SurveysPage = lazyRoute(() => import("./components/surveys/SurveysPage"));
+const PropertyListingsPage = lazyRoute(() => import("./components/property/PropertyListingsPage"));
 const ParkingEvDashboard = lazyRoute(() => import("./components/parking/ParkingEvDashboard"), "ParkingEvDashboard");
 const DsaShowcaseDashboard = lazyRoute(() => import("./components/dsa/DsaShowcaseDashboard"), "DsaShowcaseDashboard");
 const VendorProcurementDashboard = lazyRoute(() => import("./components/procurement/VendorProcurementDashboard"), "VendorProcurementDashboard");
@@ -1832,6 +1834,8 @@ export const router = createBrowserRouter([
       { path: "safety/trust", element: <PermissionGuard anyPermissions={[VIEW_SAFETY, VIEW_VISITORS, VIEW_ADMIN]} anyModules={["VISITORS", "SAFETY"]}><CommunityTrustAndSafetyDashboard /></PermissionGuard> },
       { path: "admin/trust-safety", element: <PermissionGuard anyPermissions={[VIEW_ADMIN]} requiredModule="ADMIN_HUB"><CommunityTrustAndSafetyDashboard /></PermissionGuard> },
       { path: "pets", element: <PermissionGuard requiredModule="HOME_SERVICES"><PetRegistryDashboard /></PermissionGuard> },
+      { path: "surveys", element: <SurveysPage /> },
+      { path: "property-listings", element: <PropertyListingsPage /> },
       { path: "health", element: <ConsentGate purpose="HEALTH_RECORDS"><HealthPortal /></ConsentGate> },
       { path: "insurance", element: <InsurancePortal /> },
       { path: "gold", element: <GoldPortal /> },
