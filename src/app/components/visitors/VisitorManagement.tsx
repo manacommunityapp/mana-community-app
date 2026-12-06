@@ -13,7 +13,7 @@ import { offlineSyncService } from "../../../services/sync/offlineSyncService";
 import { spentTokenJournal } from "../../../services/security/spentTokenJournal";
 import { useVirtualRows } from "../../../hooks/useVirtualRows";
 import { useState, useEffect, useCallback, useRef } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import { toast } from "sonner";
@@ -244,6 +244,9 @@ export function VisitorManagement() {
             <Shield className="w-7 h-7 text-indigo-600" />
             Community Gatekeeping
           </h4>
+          <Link to="/gate/operations" className="mt-2 inline-block text-sm font-semibold text-indigo-600 underline">
+            Goods passes, service vehicles and patrol checkpoints
+          </Link>
           <p className="text-slate-500 text-sm mt-1 font-semibold">
             Track visitors, issue entry codes, scan credentials, and grant walk-in approvals.
           </p>
@@ -2374,10 +2377,18 @@ function GuestPassesView() {
                       <div className="text-slate-400">to {formatIndianDate(p.validUntil)}</div>
                     </td>
                     <td className="px-4 py-3 text-center">
-                      <span className="text-slate-800 font-semibold">{p.usedEntries}</span>
-                      <span className="text-slate-400">/{p.maxEntries}</span>
+                      {p.recurring ? (
+                        <span className="text-slate-800 font-semibold">{p.maxEntries}<span className="text-slate-400 font-normal"> a day</span></span>
+                      ) : (
+                        <>
+                          <span className="text-slate-800 font-semibold">{p.usedEntries}</span>
+                          <span className="text-slate-400">/{p.maxEntries}</span>
+                        </>
+                      )}
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs text-slate-600">{p.passCode}</td>
+                    <td className="px-4 py-3 font-mono text-xs text-slate-600">
+                      {p.recurring ? (p.todayCode ? <>Today: <span className="font-bold text-indigo-600">{p.todayCode}</span></> : "Daily code") : p.passCode}
+                    </td>
                     <td className="px-4 py-3">
                       <span className={cn("text-xs px-2 py-0.5 rounded-full font-semibold border", statusColor(p.status))}>{p.status}</span>
                     </td>
@@ -2444,8 +2455,12 @@ function GuestPassesView() {
                   <input type="date" value={form.validUntil ?? ""} onChange={e => setForm(f => ({ ...f, validUntil: e.target.value }))} className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200" />
                 </div>
               </div>
+              <label className="flex items-start gap-2 text-xs text-slate-600">
+                <input type="checkbox" checked={!!form.recurring} onChange={e => setForm(f => ({ ...f, recurring: e.target.checked }))} className="mt-0.5" />
+                <span><strong>Recurring invite.</strong> The guest gets a new six-digit code every day, so an old code cannot be reused. Max entries then means entries per day.</span>
+              </label>
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Max Entries (1–10)</label>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">{form.recurring ? "Entries per day (1–10)" : "Max Entries (1–10)"}</label>
                 <input type="number" min={1} max={10} value={form.maxEntries ?? 1} onChange={e => setForm(f => ({ ...f, maxEntries: Number(e.target.value) }))} className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200" />
               </div>
               <div>
@@ -2481,10 +2496,11 @@ function GuestPassesView() {
               </div>
             )}
             <div className="bg-slate-50 rounded-xl border border-slate-200 py-3 px-4">
-              <div className="text-xs text-slate-500 mb-1">Pass Code</div>
-              <div className="font-mono text-lg font-bold text-indigo-600 tracking-widest">{qrPass.passCode}</div>
+              <div className="text-xs text-slate-500 mb-1">{qrPass.recurring ? "Today's code" : "Pass Code"}</div>
+              <div className="font-mono text-lg font-bold text-indigo-600 tracking-widest">{(qrPass.recurring ? qrPass.todayCode : qrPass.passCode) ?? "—"}</div>
+              {qrPass.recurring && <div className="mt-1 text-[11px] text-slate-400">Tell the guest today's code. It changes at midnight; open this pass again for tomorrow's.</div>}
             </div>
-            <div className="text-xs text-slate-400">Valid: {formatIndianDate(qrPass.validFrom)} → {formatIndianDate(qrPass.validUntil)} · Max {qrPass.maxEntries} {qrPass.maxEntries === 1 ? "entry" : "entries"}</div>
+            <div className="text-xs text-slate-400">Valid: {formatIndianDate(qrPass.validFrom)} → {formatIndianDate(qrPass.validUntil)} · {qrPass.recurring ? "Up to" : "Max"} {qrPass.maxEntries} {qrPass.maxEntries === 1 ? "entry" : "entries"}{qrPass.recurring ? " a day" : ""}</div>
           </div>
         </div>
       )}
