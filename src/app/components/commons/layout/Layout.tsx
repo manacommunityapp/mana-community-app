@@ -451,7 +451,7 @@ export function Layout() {
     "Movie Night": ["ENTERTAINMENT", "MOVIES"],
     "Fixed Deposits": ["FINANCE_MGMT", "PERSONAL_FINANCE"],
     "Digital Gold": ["FINANCE_MGMT", "PERSONAL_FINANCE"],
-    "Jewellery & Try-On": ["COMMERCE", "MARKETPLACE"],
+    "Jewellery & Try-On": "JEWELLERY",
     "Mutual Funds": ["FINANCE_MGMT", "PERSONAL_FINANCE"],
     "Loans & EMI": ["FINANCE_MGMT", "PERSONAL_FINANCE"],
   };
@@ -565,9 +565,15 @@ export function Layout() {
       items: [
         { to: "/fd", icon: Landmark, label: "Fixed Deposits", badge: "8.5%", menuKey: "fixed-deposits" },
         { to: "/gold", icon: Sparkles, label: "Digital Gold", badge: "24K", menuKey: "digital-gold" },
-        { to: "/jewellery", icon: Gem, label: "Jewellery & Try-On", badge: "Studio", menuKey: "jewellery" },
         { to: "/mutual-funds", icon: BarChart3, label: "Mutual Funds", badge: "SIP", menuKey: "mutual-funds" },
         { to: "/loans", icon: Receipt, label: "Loans & EMI", badge: "Pre-Appr", menuKey: "loans" },
+      ],
+    },
+    {
+      id: "jewellery",
+      title: "Jewellery Studio",
+      items: [
+        { to: "/jewellery", icon: Gem, label: "Jewellery & Try-On", badge: "Studio", menuKey: "jewellery" },
       ],
     },
   ];

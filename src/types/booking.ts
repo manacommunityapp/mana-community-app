@@ -37,6 +37,7 @@ export interface ResourceResponse {
   capacity: number | null;
   location: string | null;
   building: string | null;
+  bookingGroupKey?: string | null;
   floor: string | null;
   latitude: number | null;
   longitude: number | null;
@@ -269,6 +270,7 @@ export interface ResourceRequest {
   capacity?: number;
   location?: string;
   building?: string;
+  bookingGroupKey?: string | null;
   floor?: string;
   latitude?: number;
   longitude?: number;
