@@ -1,5 +1,6 @@
 import { apiClient } from "../common/apiClient";
 import type { CommunityResponse } from "../../types/api";
+import type { ModuleCatalogResponse } from "../../constants/modules";
 
 export const communityService = {
   async getCommunities(type?: string): Promise<CommunityResponse[]> {
@@ -22,6 +23,10 @@ export const communityService = {
 
   async updateModules(id: number, modules: string[]): Promise<CommunityResponse> {
     return apiClient.put<CommunityResponse>(`/communities/${id}/modules`, { modules });
+  },
+
+  async getModuleCatalog(): Promise<ModuleCatalogResponse> {
+    return apiClient.get<ModuleCatalogResponse>(`/community-modules/catalog`);
   },
 
   async getCommunityModules(communityId: number) {

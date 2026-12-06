@@ -11,6 +11,7 @@ import { CommunityDirectory } from "../../community/CommunityDirectory";
 import { NotificationBell } from "./NotificationBell";
 import { feedService, type FeedSummaryCountsResponse } from "../../../../services/community/feedService";
 import { useAuth } from "../../../../contexts/AuthContext";
+import { isModuleEnabledForUser } from "../../../../constants/modules";
 
 interface SearchResultItem {
   label: string;
@@ -523,8 +524,7 @@ export function MobileHeaderActions({ onToggleSidebar }: { onToggleSidebar?: () 
       return false;
     }
 
-    const keys = Array.isArray(item.requiredModule) ? item.requiredModule : [item.requiredModule];
-    return keys.some((k) => enabledModules.includes(k));
+    return isModuleEnabledForUser(enabledModules, item.requiredModule);
   };
 
   const availableSearchItems = searchItems.filter((item) => isModuleAllowed(item));
