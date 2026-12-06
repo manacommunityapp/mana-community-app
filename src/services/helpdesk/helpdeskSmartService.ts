@@ -1,7 +1,7 @@
 import { ticketService, type TicketResponse } from "./ticketService";
 
 export type TicketPriority = "EMERGENCY" | "HIGH" | "MEDIUM" | "LOW";
-export type TicketStatus = "OPEN" | "ASSIGNED" | "IN_PROGRESS" | "RESOLVED" | "CLOSED" | "REOPENED";
+export type TicketStatus = "OPEN" | "ASSIGNED" | "IN_PROGRESS" | "ON_HOLD" | "RESOLVED" | "CLOSED" | "REOPENED";
 
 export interface TicketTimelineEntry {
   id: string;
@@ -40,6 +40,9 @@ export interface SmartTicket {
   resolutionProofUrl?: string;
   raisedById?: number;
   residentSignoff?: boolean;
+  reopened?: boolean;
+  department?: string;
+  holdReason?: string;
 }
 
 export interface ClassificationResult {
@@ -192,7 +195,8 @@ export const helpdeskSmartService = {
     const created = await ticketService.create({
       subject: String(payload.title || payload.subject || "").trim(),
       description: String(payload.description || "").trim(),
-      category: categoryMap[category] || "GENERAL",
+      category: payload.categoryId ? undefined : categoryMap[category] || "GENERAL",
+      categoryId: payload.categoryId,
       priority: priority === "EMERGENCY" ? "CRITICAL" : priority,
       locationArea: payload.location || [payload.tower, payload.flatNumber].filter(Boolean).join(", ") || undefined,
       subCategory: payload.subCategory,
@@ -202,8 +206,8 @@ export const helpdeskSmartService = {
     return toSmartTicket(created, payload);
   },
 
-  async updateTicketStatusApi(id: string, status: "IN_PROGRESS"): Promise<SmartTicket> {
-    return toSmartTicket(await ticketService.updateStatus(Number(id), status));
+  async updateTicketStatusApi(id: string, status: "IN_PROGRESS" | "ON_HOLD", remarks?: string): Promise<SmartTicket> {
+    return toSmartTicket(await ticketService.updateStatus(Number(id), status, remarks));
   },
 
   async resolveTicketApi(id: string, notes: string, proofAttachmentUrl: string, resolutionCode: string): Promise<SmartTicket> {
@@ -259,5 +263,6 @@ function toSmartTicket(ticket: TicketResponse, fallback: any = {}): SmartTicket 
     closureOtp: ticket.closureOtp || undefined, scheduledAt: ticket.scheduledAt || undefined,
     resolutionProofUrl: ticket.resolutionProofUrl || undefined,
     raisedById: ticket.raisedById, residentSignoff: ticket.residentSignoff,
+    reopened: ticket.reopened, department: ticket.department || undefined, holdReason: ticket.holdReason || undefined,
   };
 }

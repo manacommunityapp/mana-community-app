@@ -39,6 +39,8 @@ import {
   type TicketStatus,
   type ClassificationResult,
 } from "../../../services/helpdesk/helpdeskSmartService";
+import { Link } from "react-router";
+import { helpdeskSetupService, type SocietyCategory } from "../../../services/helpdesk/helpdeskSetupService";
 import { useAuth } from "../../../contexts/AuthContext";
 import { MANAGE_TICKETS, CREATE_TICKET } from "../../../constants/permissions";
 import { mediaService } from "../../../services/files/mediaService";
@@ -59,6 +61,7 @@ const STATUS_COLORS: Record<TicketStatus, string> = {
   OPEN: "bg-blue-100 text-blue-800 border-blue-300",
   ASSIGNED: "bg-purple-100 text-purple-800 border-purple-300",
   IN_PROGRESS: "bg-amber-100 text-amber-800 border-amber-300",
+  ON_HOLD: "bg-violet-100 text-violet-800 border-violet-300",
   RESOLVED: "bg-emerald-100 text-emerald-800 border-emerald-300",
   CLOSED: "bg-slate-100 text-slate-800 border-slate-300",
   REOPENED: "bg-rose-100 text-rose-800 border-rose-300",
@@ -106,6 +109,21 @@ export function SmartHelpdeskDashboard() {
   const [tower, setTower] = useState(user?.flatNumber ? user.flatNumber.split("-")[0] || "Tower A" : "Tower A");
   const [flatNo, setFlatNo] = useState(user?.flatNumber || "A-1204");
   const [classification, setClassification] = useState<ClassificationResult | null>(null);
+  const [societyCategories, setSocietyCategories] = useState<SocietyCategory[]>([]);
+  const [societyCategoryId, setSocietyCategoryId] = useState("");
+  const [holdReason, setHoldReason] = useState("");
+
+  useEffect(() => {
+    if (!isCreateOpen) return;
+    let cancelled = false;
+    helpdeskSetupService
+      .categories()
+      .then((found) => !cancelled && setSocietyCategories(Array.isArray(found) ? found : []))
+      .catch(() => { /* automatic classification still works without the society's list */ });
+    return () => {
+      cancelled = true;
+    };
+  }, [isCreateOpen]);
 
   // Detail Modal State
   const [selectedTicket, setSelectedTicket] = useState<SmartTicket | null>(null);
@@ -165,6 +183,7 @@ export function SmartHelpdeskDashboard() {
         title: ticketTitle,
         description: ticketDesc,
         category,
+        categoryId: societyCategoryId ? Number(societyCategoryId) : undefined,
         subCategory,
         location: `${tower}, Flat ${flatNo}`,
         tower,
@@ -179,6 +198,7 @@ export function SmartHelpdeskDashboard() {
       setTicketDesc("");
       setIssuePhoto(null);
       setPreferredTimeSlot("");
+      setSocietyCategoryId("");
       setClassification(null);
       await loadData();
       setSelectedTicket(created);
@@ -189,14 +209,15 @@ export function SmartHelpdeskDashboard() {
     }
   };
 
-  const handleUpdateStatus = async (newStatus: "IN_PROGRESS") => {
+  const handleUpdateStatus = async (newStatus: "IN_PROGRESS" | "ON_HOLD", remarks?: string) => {
     if (!selectedTicket || !canManageTickets) return;
     setIsSavingAction(true);
     setActionError("");
     try {
-      const updated = await helpdeskSmartService.updateTicketStatusApi(selectedTicket.id, newStatus);
+      const updated = await helpdeskSmartService.updateTicketStatusApi(selectedTicket.id, newStatus, remarks);
       setSelectedTicket(updated);
       setActionNote("");
+      setHoldReason("");
       await loadData();
     } catch (error: any) {
       setActionError(error?.message || "Could not update the ticket.");
@@ -282,6 +303,7 @@ export function SmartHelpdeskDashboard() {
           <p className="text-slate-300 text-sm sm:text-base max-w-2xl">
             AI-assisted incident routing, SLA tracking, predictive asset maintenance, and resident satisfaction ratings.
           </p>
+          {canManageTickets && <Link to="/helpdesk/setup" className="inline-block text-sm font-semibold text-indigo-200 underline">Categories, escalation and reports</Link>}
         </div>
         {canCreateTickets && <Button
           size="lg"
@@ -384,7 +406,8 @@ export function SmartHelpdeskDashboard() {
                     setScheduledAt(ticket.scheduledAt?.slice(0, 16) || "");
                     setResolutionNotes("");
                     setResolutionProof(null);
-                                }}
+                    setHoldReason("");
+                  }}
                 >
                   <div>
                     <CardHeader className="pb-2">
@@ -606,6 +629,16 @@ export function SmartHelpdeskDashboard() {
               </div>
             )}
 
+            {societyCategories.length > 0 && (
+              <div className="space-y-1">
+                <label htmlFor="society-category" className="font-bold text-slate-700">Society category (optional)</label>
+                <select id="society-category" value={societyCategoryId} onChange={(e) => setSocietyCategoryId(e.target.value)} className="block w-full rounded-lg border border-slate-300 bg-white p-2 text-xs text-slate-800">
+                  <option value="">Detect automatically</option>
+                  {societyCategories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              </div>
+            )}
+
             <div className="space-y-1">
               <label className="font-bold text-slate-700">Preferred visit time (optional)</label>
               <Input value={preferredTimeSlot} maxLength={120} onChange={event => setPreferredTimeSlot(event.target.value)} placeholder="e.g. Weekdays after 6 PM" />
@@ -640,13 +673,14 @@ export function SmartHelpdeskDashboard() {
                       {selectedTicket.priority}
                     </Badge>
                     <Badge variant="outline" className={STATUS_COLORS[selectedTicket.status]}>
-                      {selectedTicket.status}
+                      {selectedTicket.status.replace("_", " ")}
                     </Badge>
+                    {selectedTicket.reopened && <Badge variant="outline" className={STATUS_COLORS.REOPENED}>Reopened</Badge>}
                   </div>
                 </div>
                 <DialogTitle className="text-xl font-bold text-slate-900 pt-1">{selectedTicket.title}</DialogTitle>
                 <DialogDescription>
-                  {selectedTicket.category} &bull; {selectedTicket.location} &bull; Filed on {new Date(selectedTicket.createdAt).toLocaleString()}
+                  {selectedTicket.category}{selectedTicket.department ? ` (${selectedTicket.department})` : ""} &bull; {selectedTicket.location} &bull; Filed on {new Date(selectedTicket.createdAt).toLocaleString()}
                 </DialogDescription>
               </DialogHeader>
 
@@ -683,6 +717,13 @@ export function SmartHelpdeskDashboard() {
                 {Number(selectedTicket.raisedById) === Number(user?.userId) && selectedTicket.closureOtp && (selectedTicket.status === "OPEN" || selectedTicket.status === "IN_PROGRESS") && <div className="rounded-xl border border-violet-200 bg-violet-50 p-4"><p className="text-xs font-semibold uppercase tracking-wide text-violet-800">Technician handoff code</p><p className="my-2 text-center font-mono text-2xl font-bold tracking-[0.3em] text-violet-950">{selectedTicket.closureOtp}</p><p className="text-xs text-violet-800">Share this code with the assigned technician after the work is done. They must enter it with their resolution proof.</p></div>}
                 {actionError && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-red-700">{actionError}</div>}
 
+                {selectedTicket.status === "ON_HOLD" && (
+                  <div className="space-y-2 rounded-xl border border-violet-200 bg-violet-50 p-4 text-violet-900">
+                    <p><strong>On hold:</strong> {selectedTicket.holdReason}</p>
+                    {canManageTickets && <Button disabled={isSavingAction} size="sm" className="bg-violet-700 hover:bg-violet-800 text-white" onClick={() => handleUpdateStatus("IN_PROGRESS")}>Resume work</Button>}
+                  </div>
+                )}
+
                 {canManageTickets && (selectedTicket.status === "OPEN" || selectedTicket.status === "IN_PROGRESS") && (
                   <div className="space-y-3 rounded-xl border border-slate-200 p-4">
                     <h4 className="font-bold text-slate-800">Update Incident Lifecycle</h4>
@@ -690,6 +731,10 @@ export function SmartHelpdeskDashboard() {
                     <div className="flex flex-col sm:flex-row gap-2">
                       <Input type="datetime-local" min={new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)} value={scheduledAt} onChange={event => setScheduledAt(event.target.value)} />
                       <Button disabled={isSavingAction || !scheduledAt} size="sm" className="bg-teal-600 hover:bg-teal-700 text-white" onClick={handleScheduleTicket}>{selectedTicket.scheduledAt ? "Update visit" : "Confirm visit"}</Button>
+                    </div>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <Input aria-label="Reason for hold" maxLength={500} placeholder="Why is this waiting? e.g. spare part ordered" value={holdReason} onChange={event => setHoldReason(event.target.value)} />
+                      <Button disabled={isSavingAction || !holdReason.trim()} size="sm" variant="outline" className="border-violet-300 text-violet-700 hover:bg-violet-50" onClick={() => handleUpdateStatus("ON_HOLD", holdReason.trim())}>Put on hold</Button>
                     </div>
                     {selectedTicket.status === "IN_PROGRESS" && <>
                       <Input aria-label="Resident handoff code" inputMode="numeric" maxLength={6} placeholder="6-digit code from resident" value={resolutionCode} onChange={event => setResolutionCode(event.target.value.replace(/\D/g, "").slice(0, 6))} />
