@@ -463,6 +463,7 @@ const ALL_MODULES = [
 
 // ── Modules Tab ──────────────────────────────────────────────────────────────
 function ModulesTab() {
+  const { user, refreshUser } = useAuth();
   const [communities, setCommunities] = useState<CommunityResponse[]>([]);
   const [selectedCommunityId, setSelectedCommunityId] = useState<number | null>(null);
   const [enabledModules, setEnabledModules] = useState<string[]>([]);
@@ -522,6 +523,9 @@ function ModulesTab() {
       }));
       await communityService.bulkUpdateModules(selectedCommunityId, toggles);
       await loadModules(selectedCommunityId);
+      if (selectedCommunityId === user?.communityId) {
+        await refreshUser();
+      }
       toast.success("Community modules updated successfully");
     } catch (err: any) {
       toast.error(err?.message || "Failed to update modules");
