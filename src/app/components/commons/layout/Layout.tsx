@@ -538,6 +538,8 @@ export function Layout() {
         { to: "/split", icon: PieChart, label: "Mana Split", badge: "New", menuKey: "split-bill" },
         { to: "/pets", icon: Heart, label: "Pet Registry", menuKey: "pets" },
         { to: "/polls", icon: Vote, label: "Polls", menuKey: "polls" },
+        { to: "/surveys", icon: Vote, label: "Surveys", menuKey: "polls" },
+        { to: "/property-listings", icon: Home, label: "Homes for Rent & Sale", menuKey: "marketplace" },
       ],
     },
     {
@@ -649,6 +651,8 @@ export function Layout() {
     if (label === "Mana Insurance") return true;
     if (label === "Governance & Decisions") return true;
     if (label === "Pet Registry") return true;
+    if (label === "Surveys") return true;
+    if (label === "Homes for Rent & Sale") return true;
     if (label === "Community Rides") return true;
     if (label === "My Money") return true;
     if (label === "Mana Split") return true;
