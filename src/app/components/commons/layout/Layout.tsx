@@ -572,7 +572,7 @@ export function Layout() {
       id: "jewellery",
       title: "Jewellery Studio",
       items: [
-        { to: "/jewellery", icon: Gem, label: "Jewellery & Try-On", badge: "Studio", menuKey: "jewellery" },
+        { to: "/jewellery", icon: Gem, label: "Jewellery & Try-On", badge: "Studio" },
       ],
     },
   ];

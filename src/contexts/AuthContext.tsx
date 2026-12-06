@@ -296,6 +296,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [updateUser]);
 
+  // Re-check community module entitlements whenever a signed-in user returns to
+  // the app, so changes made by an administrator appear without a fresh login.
+  useEffect(() => {
+    if (!user) return;
+    const refreshOnReturn = () => {
+      if (document.visibilityState === "visible") void refreshUser();
+    };
+    window.addEventListener("focus", refreshOnReturn);
+    document.addEventListener("visibilitychange", refreshOnReturn);
+    return () => {
+      window.removeEventListener("focus", refreshOnReturn);
+      document.removeEventListener("visibilitychange", refreshOnReturn);
+    };
+  }, [refreshUser, user]);
+
   const switchCommunity = useCallback(async (communityId: number) => {
     const res = await apiClient.switchCommunity(communityId);
     updateUser({
