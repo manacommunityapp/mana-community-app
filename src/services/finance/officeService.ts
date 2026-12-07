@@ -134,6 +134,64 @@ const OFFLINE = "/finance/offline-payments";
 const SETTINGS = "/finance/billing-settings";
 const BOOKS = "/finance/books";
 const AUTOMATION = "/finance/automation";
+const CHEQUES = "/finance/cheques";
+const CREDIT_NOTES = "/finance/credit-notes";
+
+export interface CreditNote {
+  id: number;
+  code: string | null;
+  status: string;
+  customerName: string | null;
+  docDate: string | null;
+  notes: string | null;
+  tax: number | null;
+  grandTotal: number | null;
+}
+
+export interface StatementLine {
+  date: string;
+  kind: "BILL" | "PAYMENT" | "DEPOSIT";
+  description: string;
+  charged: number;
+  paid: number;
+  balance: number;
+}
+
+export interface FlatStatement {
+  flat: string;
+  lines: StatementLine[];
+  billed: number;
+  received: number;
+  owed: number;
+  advance: number;
+  depositsHeld: number;
+}
+
+export type ChequeStatus = "IN_HAND" | "DEPOSITED" | "CLEARED" | "BOUNCED";
+
+export interface Cheque {
+  id: number;
+  flatNo: string | null;
+  amount: number;
+  chequeNumber: string | null;
+  bankName: string | null;
+  chequeDate: string | null;
+  depositedDate: string | null;
+  clearedDate: string | null;
+  status: ChequeStatus;
+  invoiceId: number | null;
+  remarks: string | null;
+}
+
+export interface ChequeInput {
+  flatNo: string;
+  amount: number;
+  chequeNumber: string;
+  bankName?: string;
+  chequeDate?: string;
+  invoiceId?: number;
+  remarks?: string;
+}
 
 export interface BillingPlanInput {
   name: string;
@@ -221,6 +279,30 @@ export interface PositionRow {
   net: number;
 }
 
+export interface AgingRow {
+  flat: string;
+  resident: string | null;
+  notDue: number;
+  days1to30: number;
+  days31to60: number;
+  days61to90: number;
+  over90: number;
+  total: number;
+  oldestDue: string | null;
+  openInvoices: number;
+}
+
+export interface Aging {
+  asOn: string;
+  notDue: number;
+  days1to30: number;
+  days31to60: number;
+  days61to90: number;
+  over90: number;
+  total: number;
+  rows: AgingRow[];
+}
+
 export interface Position {
   totalDues: number;
   totalAdvance: number;
@@ -255,6 +337,16 @@ export const officeService = {
   recordDeposit: (input: DepositInput) => apiClient.post<SocietyDeposit>(`${AUTOMATION}/deposits`, input),
   refundDeposit: (id: number, input: RefundInput) => apiClient.put<SocietyDeposit>(`${AUTOMATION}/deposits/${id}/refund`, input),
   position: () => apiClient.get<Position>(`${AUTOMATION}/position`),
+  creditNotes: (status?: string) => apiClient.get<CreditNote[]>(`${CREDIT_NOTES}${status ? `?status=${encodeURIComponent(status)}` : ""}`),
+  flatStatement: (flat: string, from?: string, to?: string) =>
+    apiClient.get<FlatStatement>(`${AUTOMATION}/statement?flat=${encodeURIComponent(flat.trim())}${from ? `&from=${from}` : ""}${to ? `&to=${to}` : ""}`),
+  cheques: (status?: ChequeStatus) => apiClient.get<Cheque[]>(`${CHEQUES}${status ? `?status=${status}` : ""}`),
+  recordCheque: (input: ChequeInput) => apiClient.post<Cheque>(CHEQUES, input),
+  depositCheque: (id: number) => apiClient.put<Cheque>(`${CHEQUES}/${id}/deposit`, {}),
+  clearCheque: (id: number) => apiClient.put<Cheque>(`${CHEQUES}/${id}/clear`, {}),
+  bounceCheque: (id: number, remarks?: string) => apiClient.put<Cheque>(`${CHEQUES}/${id}/bounce`, { remarks }),
+  aging: (onlyOverdue = true, asOn?: string) =>
+    apiClient.get<Aging>(`${AUTOMATION}/aging?onlyOverdue=${onlyOverdue}${asOn ? `&asOn=${asOn}` : ""}`),
 
   pettyCash: (from: string, to: string) => apiClient.get<PettyCashBook>(`${BOOKS}/petty-cash?from=${from}&to=${to}`),
   addPettyCash: (input: PettyCashInput) => apiClient.post(`${BOOKS}/petty-cash`, input),
