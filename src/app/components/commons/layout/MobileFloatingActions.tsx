@@ -468,7 +468,7 @@ export function MobileHeaderActions({ onToggleSidebar }: { onToggleSidebar?: () 
       category: "Utilities",
       color: "text-cyan-600",
       bg: "bg-cyan-50",
-      requiredModule: ["UTILITIES", "IOT", "COMMUNITY_MGMT"],
+      requiredModule: ["IOT_MGMT", "COMMUNITY_MGMT"],
       menuKey: "iot-meters",
     },
     {
@@ -502,29 +502,29 @@ export function MobileHeaderActions({ onToggleSidebar }: { onToggleSidebar?: () 
       return false;
     }
 
-    // 2. SuperAdmin bypass
+    // 2. SuperAdmin always sees everything
     if (isSuperAdmin) {
       return true;
     }
 
-    // 3. Dynamic backend menu permissions check
+    // 3. Wait for authoritative enabledModules before showing gated entries
+    if (item.requiredModule) {
+      if (!Array.isArray(enabledModules) || enabledModules.length === 0) {
+        return false;
+      }
+      if (!isModuleEnabledForUser(enabledModules, item.requiredModule)) {
+        return false;
+      }
+    }
+
+    // 4. Dynamic backend menu permissions check
     if (item.menuKey && user?.menuPermissions && user.menuPermissions.length > 0) {
       if (!hasMenuPermission(item.menuKey, "view")) {
         return false;
       }
     }
 
-    // 4. Global utilities without module restrictions (e.g., My Profile, Offline Sync)
-    if (!item.requiredModule) {
-      return true;
-    }
-
-    // 5. Community module enablement validation
-    if (!enabledModules || enabledModules.length === 0) {
-      return false;
-    }
-
-    return isModuleEnabledForUser(enabledModules, item.requiredModule);
+    return true;
   };
 
   const availableSearchItems = searchItems.filter((item) => isModuleAllowed(item));

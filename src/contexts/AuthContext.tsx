@@ -191,6 +191,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       storeUser(updated);
       setUser(updated);
       setAuthSyncStatus("ready");
+      communityService.getModuleCatalog()
+        .then((catalog) => syncModuleCatalog(catalog))
+        .catch(() => {});
     } catch (err) {
       console.error("Failed to sync permissions on login:", err);
       setAuthSyncStatus("error");
@@ -254,6 +257,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       storeUser(updated);
       setUser(updated);
       setAuthSyncStatus("ready");
+      communityService.getModuleCatalog()
+        .then((catalog) => syncModuleCatalog(catalog))
+        .catch(() => {});
     } catch (err) {
       console.error("Failed to sync permissions on registration:", err);
       setAuthSyncStatus("error");
