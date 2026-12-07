@@ -124,3 +124,58 @@ describe("familyService - server mutation failures", () => {
     })).rejects.toThrow("Server rejected update");
   });
 });
+
+describe("familyService - admin management for other users", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("posts to /users/:userId/family-members when adding for another user", async () => {
+    (apiClient.post as any).mockResolvedValueOnce({
+      id: 501,
+      userId: 42,
+      name: "Priya Sharma",
+      relation: "Spouse",
+      gender: "Female",
+    });
+
+    const created = await familyService.addFamilyMemberForUser(42, {
+      name: "Priya Sharma",
+      relation: "Spouse",
+      gender: "Female",
+    });
+
+    expect(apiClient.post).toHaveBeenCalledWith(
+      "/users/42/family-members",
+      expect.objectContaining({ userId: 42, name: "Priya Sharma" }),
+    );
+    expect(created.id).toBe(501);
+    expect(created.userId).toBe(42);
+  });
+
+  it("falls back to /users/family-members with userId payload on 404/405", async () => {
+    (apiClient.post as any)
+      .mockRejectedValueOnce(Object.assign(new Error("Not Found"), { status: 404 }))
+      .mockResolvedValueOnce({ id: 502, userId: 42, name: "Fallback Kid", relation: "Son" });
+
+    const created = await familyService.addFamilyMemberForUser(42, {
+      name: "Fallback Kid",
+      relation: "Son",
+    });
+
+    expect(apiClient.post).toHaveBeenNthCalledWith(
+      2,
+      "/users/family-members",
+      expect.objectContaining({ userId: 42, name: "Fallback Kid" }),
+    );
+    expect(created.id).toBe(502);
+  });
+
+  it("throws when server fails or returns no id instead of faking a local record", async () => {
+    (apiClient.post as any).mockResolvedValueOnce({ name: "No Id" });
+
+    await expect(
+      familyService.addFamilyMemberForUser(42, { name: "No Id", relation: "Other" }),
+    ).rejects.toThrow("Server did not return a saved family member ID");
+  });
+});

@@ -254,7 +254,7 @@ export function AdminRoleManagement() {
     setSavingFamilyMember(true);
     try {
       if (editingFamilyMember && !String(editingFamilyMember.id).startsWith("fam-")) {
-        const updated = await familyService.updateFamilyMemberForUser(editingFamilyMember.id, familyMemberForm);
+        const updated = await familyService.updateFamilyMemberForUser(editingFamilyMember.id, familyMemberForm, familyModalUser.id);
         setFamilyMembersList((prev) =>
           prev.map((m) => String(m.id) === String(editingFamilyMember.id) ? { ...m, ...updated } : m)
         );
@@ -264,6 +264,7 @@ export function AdminRoleManagement() {
         setFamilyMembersList((prev) => [created, ...prev]);
         toast.success(`Added ${familyMemberForm.name} to family`);
       }
+      await loadFamilyMembersForUser(familyModalUser.id);
       setFamilyMemberFormOpen(false);
       setEditingFamilyMember(null);
     } catch (err: any) {
@@ -290,7 +291,7 @@ export function AdminRoleManagement() {
     if (!confirmed) return;
     setDeletingFamilyMemberId(member.id);
     try {
-      await familyService.adminDeleteFamilyMember(member.id);
+      await familyService.adminDeleteFamilyMember(member.id, familyModalUser?.id);
       setFamilyMembersList((prev) => prev.filter((m) => String(m.id) !== idStr));
       toast.success(`Removed ${member.name}`);
     } catch (err: any) {
