@@ -600,31 +600,35 @@ export function Layout() {
     ...(isSuperAdmin ? [{ to: "/architecture", icon: Layers, label: "Architecture Docs" }] : []),
   ];
 
+  const bypassCommunityModuleGate = isSuperAdmin && !user?.communityId;
+
   const isModuleEnabled = (moduleKeyOrKeys: string | string[]): boolean => {
-    if (isSuperAdmin) return true;
+    if (bypassCommunityModuleGate) return true;
     return isModuleEnabledForUser(enabledModules, moduleKeyOrKeys);
   };
 
   /**
    * Hybrid visibility check:
-   * 1. SuperAdmin always sees everything
+   * 1. SuperAdmin without an active community sees everything
    * 2. Fail closed until enabledModules arrives from /users/me
    * 3. Community module gate: If the module is disabled for this community, hide the link regardless of role
-   * 4. Dynamic menuPermissions from backend (populated after /users/me)
-   * 5. Legacy hardcoded permission check (fallback)
+   * 4. SuperAdmin sees all enabled modules without per-permission filtering
+   * 5. Dynamic menuPermissions from backend (populated after /users/me)
+   * 6. Legacy hardcoded permission check (fallback)
    */
   const isLinkVisible = (label: string, menuKey?: string) => {
-    // SuperAdmin always has everything enabled
-    if (isSuperAdmin) return true;
+    if (bypassCommunityModuleGate) return true;
 
     // Wait for /users/me enabledModules instead of flashing disabled links during boot
-    if (!Array.isArray(enabledModules) || loadingPermissions) return false;
+    if (!Array.isArray(enabledModules) || (!isSuperAdmin && loadingPermissions)) return false;
 
-    // Community module gate: If the community has this module disabled, nobody (except SuperAdmin) should see it
+    // Community module gate: If the community has this module disabled, nobody (including SuperAdmin in community scope) should see it
     const moduleConfig = labelToModule[label];
     if (!moduleConfig || !isModuleEnabled(moduleConfig)) {
       return false;
     }
+
+    if (isSuperAdmin) return true;
 
     if (label === "Supplier Quotations") {
       return user?.role === "VENDOR" || user?.roles?.includes("VENDOR") === true;
@@ -705,17 +709,17 @@ export function Layout() {
   });
 
   const canAccessEventsMenu =
-    isSuperAdmin ||
-    (Array.isArray(enabledModules) &&
-      isModuleEnabled("EVENTS") &&
+    (bypassCommunityModuleGate ||
+      (Array.isArray(enabledModules) && isModuleEnabled("EVENTS"))) &&
+    (isSuperAdmin ||
       (user?.menuPermissions && user.menuPermissions.length > 0
         ? hasMenuPermission("events", "view")
         : isAdmin || permissions.includes(VIEW_EVENTS) || permissions.includes(REGISTER_EVENT) || permissions.includes(VIEW_EVENT_GALLERY)));
 
   const canAccessSportsMenu =
-    isSuperAdmin ||
-    (Array.isArray(enabledModules) &&
-      isModuleEnabled("SPORTS") &&
+    (bypassCommunityModuleGate ||
+      (Array.isArray(enabledModules) && isModuleEnabled("SPORTS"))) &&
+    (isSuperAdmin ||
       (user?.menuPermissions && user.menuPermissions.length > 0
         ? hasMenuPermission("sports", "view")
         : permissions.includes(VIEW_SPORTS_MENU)));
@@ -943,7 +947,7 @@ export function Layout() {
               ))}
 
               {/* Community Management Collapsible Group */}
-              {(isSuperAdmin || isModuleEnabled("COMMUNITY_MGMT")) && (
+              {isModuleEnabled("COMMUNITY_MGMT") && (
                 <div className="space-y-1">
                   {isSidebarCollapsed && (
                     <button
@@ -1117,7 +1121,7 @@ export function Layout() {
               )}
 
               {/* Finance Management Collapsible Group */}
-              {(isSuperAdmin || isModuleEnabled("FINANCE_MGMT")) && (
+              {isModuleEnabled("FINANCE_MGMT") && (
                 <div className="space-y-1">
                   {isSidebarCollapsed && (
                     <button
