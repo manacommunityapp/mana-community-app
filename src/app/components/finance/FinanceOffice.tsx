@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { officeService, type BillingSettings, type LateFee, type OfflinePaymentClaim } from "../../../services/finance/officeService";
 import { FixedDeposits, PettyCash } from "./FinanceBooks";
+import { BulkUpload, CashCountView, ContraTransfer, DuesByHeadView } from "./LedgerTools";
 import { BillingPlans, ChequeRegister, CreditNoteReport, Defaulters, FlatStatementView, PositionReport, SocietyDeposits } from "./FinanceAutomation";
 
-type Tab = "queue" | "settings" | "late" | "plans" | "refundable" | "position" | "defaulters" | "cheques" | "statement" | "credits" | "deposits" | "cash";
+type Tab = "queue" | "settings" | "late" | "plans" | "refundable" | "position" | "defaulters" | "cheques" | "statement" | "credits" | "deposits" | "cash" | "contra" | "bulk" | "heads" | "count";
 
 const card = "bg-white rounded-2xl border border-slate-200 p-5 space-y-3 text-slate-800";
 const field = "rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-800";
@@ -29,6 +30,10 @@ export default function FinanceOffice() {
     { id: "cheques", name: "Cheques" },
     { id: "statement", name: "Flat statement" },
     { id: "credits", name: "Credit notes" },
+    { id: "heads", name: "Dues by head" },
+    { id: "contra", name: "Cash & bank transfers" },
+    { id: "bulk", name: "Bulk upload" },
+    { id: "count", name: "Cash count" },
     { id: "deposits", name: "Fixed deposits" },
     { id: "cash", name: "Petty cash" },
   ];
@@ -52,6 +57,10 @@ export default function FinanceOffice() {
       {tab === "cheques" && <ChequeRegister />}
       {tab === "statement" && <FlatStatementView />}
       {tab === "credits" && <CreditNoteReport />}
+      {tab === "heads" && <DuesByHeadView />}
+      {tab === "contra" && <ContraTransfer />}
+      {tab === "bulk" && <BulkUpload />}
+      {tab === "count" && <CashCountView />}
       {tab === "deposits" && <FixedDeposits />}
       {tab === "cash" && <PettyCash />}
     </div>
