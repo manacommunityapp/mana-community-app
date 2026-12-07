@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
-import { Plus, ClipboardList, Users, Edit2, Trash2, CalendarIcon, Megaphone, ChevronDown, Sparkles, Lock, Share2, Search, X, Filter, Play, AlertTriangle, Download, FileSpreadsheet, FileText, Printer, Loader2, Crown, CheckCircle } from "lucide-react";
+import { Plus, ClipboardList, Users, Edit2, Trash2, CalendarIcon, Megaphone, ChevronDown, Sparkles, Lock, Share2, Search, X, Filter, Play, AlertTriangle, Download, FileSpreadsheet, FileText, Printer, Loader2, Crown, CheckCircle, CalendarClock, Radio, Send } from "lucide-react";
+import { Link } from "react-router";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import type { TournamentRegistration, AuctionTeam } from "../../../../types/api";
@@ -11,6 +12,12 @@ import { ViewCaptainsModal } from "./ViewCaptainsModal";
 import { getPartnerDetails } from "./sportsPartnerUtils";
 import { tournamentPaymentService } from "../../../../services/sports/tournamentPaymentService";
 import { TournamentPlayersPaymentModal } from "../TournamentPlayersPaymentModal";
+import {
+  getEventOperationalPhase,
+  getPhaseMeta,
+  summarizeEventPhases,
+  getEventScheduleProgressText,
+} from "../../../../utils/sportsPhaseUtils";
 import {
   exportTournamentPaymentsToCSV,
   exportTournamentPaymentsToExcel,
@@ -49,6 +56,10 @@ interface TournamentSectionProps {
   onEditEvent?: (ev: any) => void;
   onDeleteEvent?: (id: number, tournamentId?: number) => void;
   onAddEventToTournament?: (tournamentId: number, tournamentName: string) => void;
+  onStartEventExecution?: (id: number, name?: string) => void;
+  onCompleteEvent?: (id: number, name?: string) => void;
+  onPublishSchedule?: (configId: number, name?: string) => void;
+  phaseFilter?: string;
   selectedEventIds?: number[];
   onToggleSelectEvent?: (id: number) => void;
   onSelectAllEvents?: (ids: number[], select: boolean) => void;
@@ -358,6 +369,7 @@ export function TournamentSection({
   viewingEventId, registrations, nominatedCaptains,
   loadingRegs, onConfirmRegistration, onRejectRegistration, onConfirmCaptain,
   onAddParticipant, onImportParticipants, onEditEvent, onDeleteEvent, onAddEventToTournament,
+  onStartEventExecution, onCompleteEvent, onPublishSchedule, phaseFilter,
   selectedEventIds, onToggleSelectEvent, onSelectAllEvents,
 }: TournamentSectionProps) {
   const [expandedTournamentIds, setExpandedTournamentIds] = useState<Record<number, boolean>>({});
@@ -619,6 +631,16 @@ export function TournamentSection({
             const isFilterActive = Boolean(selectedSport || selectedCategory || selectedAge || selectedFormat || searchQuery);
 
             const filteredSportsEvents = item.sportsEvents.filter((ev: any) => {
+              if (phaseFilter && phaseFilter !== "ALL") {
+                const ph = getEventOperationalPhase(ev);
+                if (phaseFilter === "NEEDS_ACTION") {
+                  if (ph !== "NOT_STARTED" && ph !== "NEEDS_AUCTION" && ph !== "NEEDS_SCHEDULE" && ph !== "SCHEDULE_DRAFT") {
+                    return false;
+                  }
+                } else if (ph !== phaseFilter) {
+                  return false;
+                }
+              }
               if (selectedSport) {
                 const s = getSportName(ev);
                 if (!s || s.toLowerCase() !== selectedSport.toLowerCase()) return false;
@@ -676,6 +698,15 @@ export function TournamentSection({
               return Boolean(sig && (signatureCounts[sig] || 0) > 1);
             }).length;
 
+            const itemPhaseSummary = summarizeEventPhases(item.sportsEvents || []);
+            const firstUnscheduledEvent = (item.sportsEvents || []).find(
+              (ev: any) => getEventOperationalPhase(ev) === "NEEDS_SCHEDULE"
+            );
+
+            if (phaseFilter && phaseFilter !== "ALL" && filteredSportsEvents.length === 0) {
+              return null;
+            }
+
             return (
               <div key={item.id} className="p-3 sm:p-3.5 bg-slate-50 rounded-xl border border-slate-200/60 space-y-3">
                 {/* Tournament header */}
@@ -687,8 +718,58 @@ export function TournamentSection({
                         ? `${item.eventDateStart} — ${item.eventDateEnd}`
                         : item.createdAt ? `Created: ${format(new Date(item.createdAt), "MMM d")}` : "—"}
                     </div>
+                    {itemPhaseSummary.total > 0 && (
+                      <div className="flex flex-wrap items-center gap-1 mt-1.5">
+                        {itemPhaseSummary.running > 0 && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                            {itemPhaseSummary.running} Running
+                          </span>
+                        )}
+                        {itemPhaseSummary.scheduled > 0 && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-cyan-50 text-cyan-800 border border-cyan-200">
+                            {itemPhaseSummary.scheduled} Scheduled
+                          </span>
+                        )}
+                        {itemPhaseSummary.scheduleDraft > 0 && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+                            {itemPhaseSummary.scheduleDraft} Draft Sched
+                          </span>
+                        )}
+                        {itemPhaseSummary.needsSchedule > 0 && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-amber-50 text-amber-800 border border-amber-300">
+                            {itemPhaseSummary.needsSchedule} Needs Schedule
+                          </span>
+                        )}
+                        {itemPhaseSummary.regOpen > 0 && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-blue-50 text-blue-700 border border-blue-200">
+                            {itemPhaseSummary.regOpen} Reg Open
+                          </span>
+                        )}
+                        {itemPhaseSummary.notStarted > 0 && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 border border-slate-200">
+                            {itemPhaseSummary.notStarted} Not Started
+                          </span>
+                        )}
+                        {itemPhaseSummary.completed > 0 && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-violet-50 text-violet-700 border border-violet-200">
+                            {itemPhaseSummary.completed} Done
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                    {firstUnscheduledEvent && (
+                      <Link
+                        to={`/sports/schedule?eventId=${firstUnscheduledEvent.id}&tab=setup`}
+                        className="text-xs px-2.5 py-1.5 bg-amber-50 text-amber-800 border border-amber-300 rounded-lg hover:bg-amber-100 transition-colors font-semibold cursor-pointer flex items-center gap-1 shadow-2xs"
+                        title={`Schedule remaining ${itemPhaseSummary.needsSchedule} event(s)`}
+                      >
+                        <CalendarClock className="w-3 h-3 text-amber-700" />
+                        <span>Schedule Remaining ({itemPhaseSummary.needsSchedule})</span>
+                      </Link>
+                    )}
                     {showActivate && onActivate && (
                       <button onClick={() => onActivate(item.id)} className="text-xs px-2.5 py-1.5 bg-green-500/10 text-[#10b981] border border-green-500/20 rounded-lg hover:bg-green-500/20 transition-colors font-medium cursor-pointer">
                         Open for Registration
@@ -1141,6 +1222,9 @@ export function TournamentSection({
                                       </span>
                                     )}
                                     {ev.maxParticipants && <span>Max Participants: {ev.maxParticipants}</span>}
+                                    <span className="text-[11px] font-medium text-slate-600">
+                                      • {getEventScheduleProgressText(ev)}
+                                    </span>
                                     {isDuplicateCategory && (
                                       <span className="text-[11px] font-semibold text-amber-800 bg-amber-100/90 border border-amber-200/80 px-1.5 py-0.2 rounded">
                                         Matches another event with identical Sport, Category, Gender & Format
@@ -1150,6 +1234,72 @@ export function TournamentSection({
                                 </div>
                               </div>
                               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                                {(() => {
+                                  const evPhase = getEventOperationalPhase(ev);
+                                  const meta = getPhaseMeta(evPhase);
+                                  const cfgId = ev.scheduleSummary?.configId;
+                                  const totalM = Number(ev.scheduleSummary?.totalMatches ?? 0);
+                                  const compM = Number(ev.scheduleSummary?.completedMatches ?? 0);
+                                  return (
+                                    <>
+                                      <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold inline-flex items-center gap-1 ${meta.badgeClass}`} title={`Operational Phase: ${meta.label}`}>
+                                        <span className={`w-1.5 h-1.5 rounded-full ${meta.dotClass}`} />
+                                        {meta.shortLabel}
+                                        {totalM > 0 && ` (${compM}/${totalM})`}
+                                      </span>
+                                      {evPhase === "NEEDS_SCHEDULE" && (
+                                        <Link
+                                          to={`/sports/schedule?eventId=${ev.id}&tab=setup`}
+                                          className="text-xs px-2 py-1 bg-amber-50 border border-amber-300 text-amber-800 hover:bg-amber-100 rounded transition-colors cursor-pointer flex items-center gap-1 font-semibold shadow-2xs"
+                                          title="Create fixture schedule for this event"
+                                        >
+                                          <CalendarClock className="w-2.5 h-2.5" /> Schedule
+                                        </Link>
+                                      )}
+                                      {evPhase === "SCHEDULE_DRAFT" && cfgId && onPublishSchedule && (
+                                        <button
+                                          type="button"
+                                          onClick={() => onPublishSchedule(cfgId, ev.name)}
+                                          className="text-xs px-2 py-1 bg-indigo-50 border border-indigo-300 text-indigo-700 hover:bg-indigo-100 rounded transition-colors cursor-pointer flex items-center gap-1 font-semibold shadow-2xs"
+                                          title="Publish drafted schedule fixtures"
+                                        >
+                                          <Send className="w-2.5 h-2.5" /> Publish Sched
+                                        </button>
+                                      )}
+                                      {evPhase === "SCHEDULED" && onStartEventExecution && (
+                                        <button
+                                          type="button"
+                                          onClick={() => onStartEventExecution(ev.id, ev.name)}
+                                          className="text-xs px-2 py-1 bg-cyan-50 border border-cyan-300 text-cyan-800 hover:bg-cyan-100 rounded transition-colors cursor-pointer flex items-center gap-1 font-semibold shadow-2xs"
+                                          title="Mark event LIVE / Running"
+                                        >
+                                          <Play className="w-2.5 h-2.5 fill-cyan-700 text-cyan-700" /> Start Event
+                                        </button>
+                                      )}
+                                      {evPhase === "RUNNING" && (
+                                        <>
+                                          <Link
+                                            to={cfgId ? `/sports/schedule?configId=${cfgId}&eventId=${ev.id}&tab=published` : `/sports/schedule?eventId=${ev.id}&tab=published`}
+                                            className="text-xs px-2 py-1 bg-emerald-50 border border-emerald-300 text-emerald-700 hover:bg-emerald-100 rounded transition-colors cursor-pointer flex items-center gap-1 font-semibold shadow-2xs"
+                                            title="Open live matches console"
+                                          >
+                                            <Radio className="w-2.5 h-2.5" /> Live Console
+                                          </Link>
+                                          {onCompleteEvent && (
+                                            <button
+                                              type="button"
+                                              onClick={() => onCompleteEvent(ev.id, ev.name)}
+                                              className="text-xs px-2 py-1 bg-blue-50 border border-blue-200 text-blue-700 hover:bg-blue-100 rounded transition-colors cursor-pointer flex items-center gap-1 font-medium"
+                                              title="Mark Event Completed"
+                                            >
+                                              <CheckCircle className="w-2.5 h-2.5" /> Complete
+                                            </button>
+                                          )}
+                                        </>
+                                      )}
+                                    </>
+                                  );
+                                })()}
                                 {registrationStatus === "LIVE" || registrationStatus === "REGISTRATION_OPEN" ? (
                                   <span className="text-[10px] px-1.5 py-0.5 rounded font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                                     REGISTRATION_OPEN

@@ -10,6 +10,7 @@ import { cn } from "../../ui/utils";
 import type { SportMeta, PlayerCategory, Venue, SportFormEntry } from "../../../../types/api";
 import { PREDEFINED_SPORTS, isTeamSport } from "../utils/sportsConstants";
 import { isValidIndianPhone, isValidEmail } from "../sportsValidation";
+import { getEventOperationalPhase, getPhaseMeta, getEventScheduleProgressText } from "../../../../utils/sportsPhaseUtils";
 
 interface SportsEventSectionProps {
   user: any;
@@ -655,9 +656,22 @@ export function SportsEventSection({
                   <Gavel className="w-2.5 h-2.5" /> Auction
                 </span>
               )}
+              {(() => {
+                const ph = getEventOperationalPhase(e);
+                const meta = getPhaseMeta(ph);
+                return (
+                  <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wide inline-flex items-center gap-1 ${meta.badgeClass}`}>
+                    <span className={`w-1.5 h-1.5 rounded-full ${meta.dotClass}`} />
+                    {meta.shortLabel}
+                  </span>
+                );
+              })()}
             </div>
 
             <div className="flex flex-col gap-1.5 mt-3 pt-2.5 border-t border-slate-100">
+              <div className="text-[11px] font-medium text-slate-600 truncate">
+                {getEventScheduleProgressText(e)}
+              </div>
               <div className="flex items-center gap-2 text-xs text-slate-500">
                 <CalendarIcon className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                 <span className="truncate">
