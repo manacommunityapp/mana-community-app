@@ -1,4 +1,4 @@
-import { apiClient } from "../common/apiClient";
+import { apiClient, authenticatedFetch } from "../common/apiClient";
 
 export interface MaterialPass {
   id: number;
@@ -72,7 +72,60 @@ export interface PatrolCheckpointSetup {
   active: boolean;
 }
 
+export interface GroupGuestView {
+  id: number;
+  name: string;
+  vehicleNumber: string | null;
+  checkedIn: boolean;
+  checkedInAt: string | null;
+  hasEntryPhoto: boolean;
+}
+
+export interface GroupEntry {
+  inviteId: number;
+  title: string;
+  eventDate: string | null;
+  status: string;
+  hostName: string | null;
+  flatNumber: string | null;
+  totalGuests: number;
+  checkedInCount: number;
+  guests: GroupGuestView[];
+}
+
+export interface InsideVisitor {
+  id: number;
+  visitorName: string;
+  flatNumber: string | null;
+  vehicleNumber: string | null;
+  checkedInAt: string | null;
+}
+
+export interface AmenityEntry {
+  id: number;
+  bookingNumber: string;
+  resourceName: string | null;
+  bookedBy: string | null;
+  flatNumber: string | null;
+  date: string;
+  startTime: string;
+  endTime: string;
+  guests: number | null;
+  status: string;
+  paymentStatus: string | null;
+  mayEnter: boolean;
+  holdReason: string | null;
+}
+
+export interface AttendanceZone {
+  latitude: number | null;
+  longitude: number | null;
+  radiusMeters: number | null;
+}
+
 const MATERIAL = "/gate/material-passes";
+const GROUPS = "/visitors/group-invites";
+const BOOKING_GATE = "/resource-booking/bookings/gate";
 const VEHICLES = "/gate/utility-vehicles";
 const CHECKPOINTS = "/safety/patrol/checkpoint-setup";
 
@@ -93,4 +146,29 @@ export const gateOpsService = {
     apiClient.post<PatrolCheckpointSetup>(CHECKPOINTS, { name, location: location || undefined }),
   setCheckpointActive: (id: number, active: boolean) => apiClient.put<PatrolCheckpointSetup>(`${CHECKPOINTS}/${id}`, { active }),
   renewCheckpointTag: (id: number) => apiClient.post<PatrolCheckpointSetup>(`${CHECKPOINTS}/${id}/new-tag`, {}),
+
+  lookupGroup: (code: string) => apiClient.get<GroupEntry>(`${GROUPS}/gate/${encodeURIComponent(code.trim())}`),
+  admitGroupGuest: (inviteId: number, guestId: number) =>
+    apiClient.put<GroupEntry>(`${GROUPS}/${inviteId}/guests/${guestId}/check-in`, {}),
+
+  awaitingTower: (flatPrefix?: string) =>
+    apiClient.get<InsideVisitor[]>(`/visitor-passes/awaiting-tower${flatPrefix?.trim() ? `?flatPrefix=${encodeURIComponent(flatPrefix.trim())}` : ""}`),
+  confirmAtTower: (passId: number) => apiClient.put<InsideVisitor>(`/visitor-passes/${passId}/tower-arrival`, {}),
+
+  amenityToday: () => apiClient.get<AmenityEntry[]>(`${BOOKING_GATE}/today`),
+  amenityLookup: (code: string) => apiClient.get<AmenityEntry>(`${BOOKING_GATE}/${encodeURIComponent(code.trim())}`),
+  amenityCheckIn: (code: string) => apiClient.put<AmenityEntry>(`${BOOKING_GATE}/${encodeURIComponent(code.trim())}/check-in`, {}),
+  amenityCheckOut: (code: string) => apiClient.put<AmenityEntry>(`${BOOKING_GATE}/${encodeURIComponent(code.trim())}/check-out`, {}),
+
+  /** The checkpoint's QR tag as an image address the page can show and print. */
+  async checkpointLabelUrl(id: number): Promise<string> {
+    const res = await authenticatedFetch(`/api${CHECKPOINTS}/${id}/label`);
+    if (!res.ok) throw new Error(`Could not make the label (${res.status})`);
+    return URL.createObjectURL(await res.blob());
+  },
+
+  attendanceZone: () => apiClient.get<AttendanceZone>("/v1/hr/attendance/zone"),
+  setAttendanceZone: (zone: AttendanceZone) => apiClient.put<AttendanceZone>("/v1/hr/attendance/zone", zone),
+  parkingLimit: () => apiClient.get<{ perFlat: number | null }>("/parking/limit"),
+  setParkingLimit: (perFlat: number | null) => apiClient.put<{ perFlat: number | null }>("/parking/limit", { perFlat }),
 };
