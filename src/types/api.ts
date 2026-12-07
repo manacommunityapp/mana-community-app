@@ -521,6 +521,8 @@ export interface AuctionTeam {
   totalBudget: number;
   budget: number;
   remainingBudget: number;
+  reservedBudget?: number;
+  availableBudget?: number;
   spent: number;
   captainNomination: boolean;
   captainConfirmation: boolean;
@@ -618,6 +620,7 @@ export interface AuctionStatsResponse {
 export interface SoldPlayerRequest {
   playerId: number;
   teamId: number;
+  rtmUsed?: boolean;
 }
 
 export interface AuctionPlayerRequest {
