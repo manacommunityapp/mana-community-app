@@ -5,6 +5,7 @@ import { notificationService } from "../../../services/notices/notificationServi
 import type { SportsEvent } from "../../../types/api";
 import type { NotificationItem } from "../../../services/notices/notificationService";
 import { useAuth } from "../../../contexts/AuthContext";
+import { isModuleEnabledForUser } from "../../../constants/modules";
 import { useNavigate } from "react-router";
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
@@ -102,7 +103,8 @@ interface Props {
 }
 
 export function SportsNotificationCard({ defaultTab = "events", defaultExpanded = false, badgeCount }: Props) {
-  const { user } = useAuth();
+  const { user, isSuperAdmin } = useAuth();
+  const sportsEnabled = (isSuperAdmin && !user?.communityId) || isModuleEnabledForUser(user?.enabledModules, "SPORTS");
   const navigate = useNavigate();
 
   const [expanded, setExpanded] = useState(defaultExpanded);
@@ -114,7 +116,7 @@ export function SportsNotificationCard({ defaultTab = "events", defaultExpanded 
   const [loadingNotifs, setLoadingNotifs] = useState(false);
 
   useEffect(() => {
-    if (!expanded) return;
+    if (!sportsEnabled || !expanded) return;
     if (hasFetched) return;
 
     if (user?.communityId) {
@@ -151,6 +153,8 @@ export function SportsNotificationCard({ defaultTab = "events", defaultExpanded 
       type.startsWith("CAPTAIN")
     );
   });
+
+  if (!sportsEnabled) return null;
 
   const hasEvents = events.length > 0;
   const currentCount = hasFetched ? events.length : (badgeCount ?? events.length);

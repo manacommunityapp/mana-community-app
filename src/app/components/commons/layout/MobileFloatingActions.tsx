@@ -502,13 +502,9 @@ export function MobileHeaderActions({ onToggleSidebar }: { onToggleSidebar?: () 
       return false;
     }
 
-    // 2. SuperAdmin always sees everything
-    if (isSuperAdmin) {
-      return true;
-    }
-
-    // 3. Wait for authoritative enabledModules before showing gated entries
-    if (item.requiredModule) {
+    // 2. Respect the community's enabled modules even for SUPER_ADMIN (except Admin Hub or unscoped platform mode)
+    const bypassModuleGate = isSuperAdmin && (!user?.communityId || item.requiredModule === "ADMIN_HUB");
+    if (item.requiredModule && !bypassModuleGate) {
       if (!Array.isArray(enabledModules) || enabledModules.length === 0) {
         return false;
       }
@@ -517,7 +513,11 @@ export function MobileHeaderActions({ onToggleSidebar }: { onToggleSidebar?: () 
       }
     }
 
-    // 4. Dynamic backend menu permissions check
+    if (isSuperAdmin) {
+      return true;
+    }
+
+    // 3. Dynamic backend menu permissions check
     if (item.menuKey && user?.menuPermissions && user.menuPermissions.length > 0) {
       if (!hasMenuPermission(item.menuKey, "view")) {
         return false;

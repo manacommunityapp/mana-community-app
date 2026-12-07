@@ -30,8 +30,11 @@ export function PermissionGuard({ children, permission, anyPermissions, superAdm
     return <Navigate to="/login" replace />;
   }
 
-  // SUPER_ADMIN role bypasses all permission & module constraints
-  if (isSuperAdmin) {
+  const isAdminModuleGate = requiredModule === "ADMIN_HUB" || requiredModule === "ADMIN";
+  const bypassAllForSuperAdmin = isSuperAdmin && (Boolean(superAdminOnly) || isAdminModuleGate || !user.communityId);
+
+  // Platform/Admin Hub and superAdminOnly views remain unrestricted for SUPER_ADMIN
+  if (bypassAllForSuperAdmin) {
     return <>{children}</>;
   }
 
@@ -57,6 +60,11 @@ export function PermissionGuard({ children, permission, anyPermissions, superAdm
   }
   if (anyModules && anyModules.length > 0 && !isModuleEnabledForUser(enabledModules, anyModules)) {
     return renderModuleDisabled(anyModules[0]);
+  }
+
+  // Once community module checks pass, SUPER_ADMIN retains full role/permission access
+  if (isSuperAdmin) {
+    return <>{children}</>;
   }
 
   const userPerms = user.permissions || [];

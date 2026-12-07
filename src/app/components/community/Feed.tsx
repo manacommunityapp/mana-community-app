@@ -64,6 +64,7 @@ import {
   type VideoThumbnailCandidate,
 } from "../../../utils/videoThumbnailHelper";
 import { useAuth } from "../../../contexts/AuthContext";
+import { isModuleEnabledForUser } from "../../../constants/modules";
 import type {
   PostResponse,
   CommentResponse,
@@ -118,36 +119,36 @@ const COMMENT_REACTION_CONFIG: { type: string; emoji: string; label: string; act
 ];
 
 
-const POST_TYPE_CONFIG: { id: PostTypeEnum; label: string; icon: string; color: string }[] = [
+const POST_TYPE_CONFIG: { id: PostTypeEnum; label: string; icon: string; color: string; moduleKey?: string | string[] }[] = [
   { id: "GENERAL", label: "General", icon: "💬", color: "bg-slate-100 text-slate-700" },
-  { id: "SPORTS", label: "Sports", icon: "🏆", color: "bg-emerald-100 text-emerald-700" },
+  { id: "SPORTS", label: "Sports", icon: "🏆", color: "bg-emerald-100 text-emerald-700", moduleKey: "SPORTS" },
   { id: "ANNOUNCEMENT", label: "Announcement", icon: "📢", color: "bg-amber-100 text-amber-700" },
   { id: "QUESTION", label: "Question", icon: "❓", color: "bg-blue-100 text-blue-700" },
-  { id: "POLL", label: "Poll", icon: "📊", color: "bg-violet-100 text-violet-700" },
-  { id: "EVENT", label: "Event", icon: "📅", color: "bg-pink-100 text-pink-700" },
-  { id: "CLASSIFIED", label: "Classified", icon: "🏷️", color: "bg-emerald-100 text-emerald-700" },
+  { id: "POLL", label: "Poll", icon: "📊", color: "bg-violet-100 text-violet-700", moduleKey: "POLLS" },
+  { id: "EVENT", label: "Event", icon: "📅", color: "bg-pink-100 text-pink-700", moduleKey: "EVENTS" },
+  { id: "CLASSIFIED", label: "Classified", icon: "🏷️", color: "bg-emerald-100 text-emerald-700", moduleKey: ["MARKETPLACE", "COMMERCE"] },
   { id: "APPRECIATION", label: "Appreciation", icon: "🙏", color: "bg-rose-100 text-rose-700" },
   { id: "SUGGESTION", label: "Suggestion", icon: "💡", color: "bg-cyan-100 text-cyan-700" },
   { id: "COMPLAINT", label: "Complaint", icon: "⚠️", color: "bg-orange-100 text-orange-700" },
   { id: "LOST_FOUND", label: "Lost & Found", icon: "🔍", color: "bg-red-100 text-red-700" },
   { id: "ARTICLE", label: "Article", icon: "📝", color: "bg-indigo-100 text-indigo-700" },
-  { id: "MAINTENANCE", label: "Maintenance", icon: "🔧", color: "bg-gray-100 text-gray-700" },
-  { id: "EMERGENCY", label: "Emergency", icon: "🚨", color: "bg-red-200 text-red-800" },
+  { id: "MAINTENANCE", label: "Maintenance", icon: "🔧", color: "bg-gray-100 text-gray-700", moduleKey: ["HELPDESK", "HELPDESK_MGMT", "FINANCE_MGMT"] },
+  { id: "EMERGENCY", label: "Emergency", icon: "🚨", color: "bg-red-200 text-red-800", moduleKey: ["EMERGENCY", "SAFETY"] },
   { id: "COMMUNITY_NEWS", label: "News", icon: "📰", color: "bg-teal-100 text-teal-700" },
   { id: "MEETING", label: "Meeting", icon: "🤝", color: "bg-purple-100 text-purple-700" },
   { id: "COMMITTEE_NOTICE", label: "Committee", icon: "🏛️", color: "bg-sky-100 text-sky-700" },
 ];
 
-const FEED_FILTERS = [
+const FEED_FILTERS: { id: string; label: string; shortLabel: string; moduleKey?: string | string[] }[] = [
   { id: "ALL", label: "All", shortLabel: "All" },
   { id: "OFFICIAL", label: "Official", shortLabel: "Official" },
-  { id: "SPORTS", label: "Sports", shortLabel: "Sports" },
+  { id: "SPORTS", label: "Sports", shortLabel: "Sports", moduleKey: "SPORTS" },
   { id: "ANNOUNCEMENT", label: "Announcements", shortLabel: "Announce" },
-  { id: "POLL", label: "Polls", shortLabel: "Polls" },
-  { id: "EVENT", label: "Events", shortLabel: "Events" },
-  { id: "CLASSIFIED", label: "Classifieds", shortLabel: "Classifieds" },
+  { id: "POLL", label: "Polls", shortLabel: "Polls", moduleKey: "POLLS" },
+  { id: "EVENT", label: "Events", shortLabel: "Events", moduleKey: "EVENTS" },
+  { id: "CLASSIFIED", label: "Classifieds", shortLabel: "Classifieds", moduleKey: ["MARKETPLACE", "COMMERCE"] },
   { id: "LOST_FOUND", label: "Lost & Found", shortLabel: "Lost/Found" },
-  { id: "EMERGENCY", label: "Emergency", shortLabel: "Emergency" },
+  { id: "EMERGENCY", label: "Emergency", shortLabel: "Emergency", moduleKey: ["EMERGENCY", "SAFETY"] },
   { id: "BOOKMARKED", label: "Bookmarked", shortLabel: "Saved" },
 ];
 
@@ -704,6 +705,8 @@ function VideoCoverPickerModal({
 
 export function Feed() {
   const { user, isAdmin, isEventsAdmin, isSportsAdmin, isSuperAdmin } = useAuth();
+  const isFeedModuleEnabled = (keys?: string | string[]) =>
+    !keys || (isSuperAdmin && !user?.communityId) || isModuleEnabledForUser(user?.enabledModules, keys);
   const canPost = isAdmin || isEventsAdmin || isSuperAdmin;
   const canEdit = isAdmin || isEventsAdmin || isSportsAdmin || isSuperAdmin;
   const [posts, setPosts] = useState<PostResponse[]>([]);
@@ -824,6 +827,7 @@ export function Feed() {
 
   useEffect(() => {
     if (!user?.communityId || !canPost || !isCreateModalOpen) return;
+    if (!isFeedModuleEnabled("EVENTS")) return;
     if (createdEvents.length > 0) return;
 
     let active = true;
@@ -842,10 +846,11 @@ export function Feed() {
       });
 
     return () => { active = false; };
-  }, [user?.communityId, canPost, isCreateModalOpen, createdEvents.length]);
+  }, [user?.communityId, user?.enabledModules, canPost, isCreateModalOpen, createdEvents.length]);
 
   useEffect(() => {
     if (!user?.communityId || !canPost || !isCreateModalOpen) return;
+    if (!isFeedModuleEnabled("SPORTS")) return;
     if (sportsTournaments.length > 0) return;
 
     let active = true;
@@ -863,7 +868,7 @@ export function Feed() {
       });
 
     return () => { active = false; };
-  }, [user?.communityId, canPost, isCreateModalOpen, sportsTournaments.length]);
+  }, [user?.communityId, user?.enabledModules, canPost, isCreateModalOpen, sportsTournaments.length]);
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
@@ -1398,13 +1403,13 @@ export function Feed() {
         <div className="w-full max-w-[740px] xl:max-w-[760px] mx-auto lg:mx-0 flex-1 space-y-2 sm:space-y-2.5 min-w-0">
           <AlertTicker />
           {/* Live Now Strip: Top-of-page Live Sports Widget (NOT inside post stream) */}
-          <LiveMatchesStrip />
+          {isFeedModuleEnabled("SPORTS") && <LiveMatchesStrip />}
           {/* Community Pins: Ephemeral 24h Micro-Broadcasts */}
-          <CommunityPinsFeed />
+          {isFeedModuleEnabled("COMMUNITY_PINS") && <CommunityPinsFeed />}
 
           {/* Filter Tabs */}
           <div className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar pb-1">
-            {FEED_FILTERS.map((tab) => {
+            {FEED_FILTERS.filter((tab) => isFeedModuleEnabled(tab.moduleKey)).map((tab) => {
               const isActive = activeFilter === tab.id;
               return (
                 <button
@@ -1493,37 +1498,41 @@ export function Feed() {
                   <ImageIcon className="w-3.5 h-3.5" />
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!canPost) { toast.info("Posting is restricted to community administrators."); return; }
-                    setComposerType("POLL");
-                    setIsCreateModalOpen(true);
-                  }}
-                  className={cn(
-                    "p-1.5 rounded-lg transition-colors",
-                    canPost ? "text-indigo-500 hover:bg-indigo-50 cursor-pointer" : "text-slate-400 opacity-50 cursor-not-allowed"
-                  )}
-                  title={canPost ? "Poll" : "Only admins can post"}
-                >
-                  <BarChart3 className="w-3.5 h-3.5" />
-                </button>
+                {isFeedModuleEnabled("POLLS") && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!canPost) { toast.info("Posting is restricted to community administrators."); return; }
+                      setComposerType("POLL");
+                      setIsCreateModalOpen(true);
+                    }}
+                    className={cn(
+                      "p-1.5 rounded-lg transition-colors",
+                      canPost ? "text-indigo-500 hover:bg-indigo-50 cursor-pointer" : "text-slate-400 opacity-50 cursor-not-allowed"
+                    )}
+                    title={canPost ? "Poll" : "Only admins can post"}
+                  >
+                    <BarChart3 className="w-3.5 h-3.5" />
+                  </button>
+                )}
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!canPost) { toast.info("Posting is restricted to community administrators."); return; }
-                    setComposerType("EVENT");
-                    setIsCreateModalOpen(true);
-                  }}
-                  className={cn(
-                    "p-1.5 rounded-lg transition-colors",
-                    canPost ? "text-amber-500 hover:bg-amber-50 cursor-pointer" : "text-slate-400 opacity-50 cursor-not-allowed"
-                  )}
-                  title={canPost ? "Event" : "Only admins can post"}
-                >
-                  <Calendar className="w-3.5 h-3.5" />
-                </button>
+                {isFeedModuleEnabled("EVENTS") && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!canPost) { toast.info("Posting is restricted to community administrators."); return; }
+                      setComposerType("EVENT");
+                      setIsCreateModalOpen(true);
+                    }}
+                    className={cn(
+                      "p-1.5 rounded-lg transition-colors",
+                      canPost ? "text-amber-500 hover:bg-amber-50 cursor-pointer" : "text-slate-400 opacity-50 cursor-not-allowed"
+                    )}
+                    title={canPost ? "Event" : "Only admins can post"}
+                  >
+                    <Calendar className="w-3.5 h-3.5" />
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -2045,7 +2054,7 @@ export function Feed() {
 
                 {/* Grid of types */}
                 <div className="p-3 sm:p-4 grid grid-cols-2 gap-2 max-h-[65vh] overflow-y-auto">
-                  {POST_TYPE_CONFIG.map((type) => {
+                  {POST_TYPE_CONFIG.filter((type) => isFeedModuleEnabled(type.moduleKey)).map((type) => {
                     const isSelected = composerType === type.id;
                     return (
                       <button
@@ -2176,8 +2185,8 @@ export function Feed() {
 
         {/* Sidebar */}
         <div className="hidden lg:block w-72 xl:w-80 shrink-0 sticky top-20 space-y-4">
-          <SportsNotificationCard badgeCount={summaryCounts?.sportsEventsCount} />
-          <EventsNotificationCard badgeCount={summaryCounts?.upcomingEventsCount} passCount={summaryCounts?.myPassCount} />
+          {isFeedModuleEnabled("SPORTS") && <SportsNotificationCard badgeCount={summaryCounts?.sportsEventsCount} />}
+          {isFeedModuleEnabled("EVENTS") && <EventsNotificationCard badgeCount={summaryCounts?.upcomingEventsCount} passCount={summaryCounts?.myPassCount} />}
           {isAdmin && (
             <>
               <TrendingCard badgeCount={summaryCounts?.trendingCount} onHashtagClick={(tag) => { setSearchQuery(tag); handleSearch(); }} />
@@ -2186,7 +2195,7 @@ export function Feed() {
               <CommunityDirectory badgeCount={summaryCounts?.directoryCount} onDirectoryLoaded={setLeaderMap} />
               <EngagementScoreCard summaryScore={summaryCounts ? { totalPoints: summaryCounts.myEngagementPoints, level: summaryCounts.myEngagementLevel } : undefined} />
               <SidebarAnnouncements posts={posts} />
-              <QuickLinksCard />
+              <QuickLinksCard isModuleEnabled={isFeedModuleEnabled} />
             </>
           )}
         </div>
@@ -3818,7 +3827,16 @@ function SidebarAnnouncements({ posts }: { posts: PostResponse[] }) {
   );
 }
 
-function QuickLinksCard() {
+function QuickLinksCard({ isModuleEnabled }: { isModuleEnabled: (keys?: string | string[]) => boolean }) {
+  const quickLinks = [
+    { href: "/profile", icon: "👤", label: "Profile" },
+    { href: "/finance/ledger", icon: "💸", label: "Payments", moduleKey: ["PAYMENTS", "FINANCE_MGMT"] },
+    { href: "/helpdesk", icon: "🔧", label: "Helpdesk", moduleKey: ["HELPDESK", "HELPDESK_MGMT"] },
+    { href: "/marketplace", icon: "🛒", label: "Marketplace", moduleKey: ["MARKETPLACE", "COMMERCE"] },
+    { href: "/events", icon: "📅", label: "Events", moduleKey: "EVENTS" },
+    { href: "/jobs", icon: "💼", label: "Jobs", moduleKey: "JOBS" },
+  ].filter((link) => isModuleEnabled(link.moduleKey));
+
   return (
     <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-3">
       <div className="flex items-center gap-2 pb-2.5 border-b border-slate-100">
@@ -3826,14 +3844,7 @@ function QuickLinksCard() {
         <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">Quick Links</h4>
       </div>
       <div className="grid grid-cols-2 gap-2 text-xs">
-        {[
-          { href: "/profile", icon: "👤", label: "Profile" },
-          { href: "/finance/ledger", icon: "💸", label: "Payments" },
-          { href: "/helpdesk", icon: "🔧", label: "Helpdesk" },
-          { href: "/marketplace", icon: "🛒", label: "Marketplace" },
-          { href: "/events", icon: "📅", label: "Events" },
-          { href: "/jobs", icon: "💼", label: "Jobs" },
-        ].map((link) => (
+        {quickLinks.map((link) => (
           <a key={link.href} href={link.href} className="flex items-center gap-1.5 p-2 rounded-lg bg-slate-50 hover:bg-indigo-50 hover:text-indigo-600 transition-all font-semibold border border-slate-100 text-slate-700">
             {link.icon} {link.label}
           </a>

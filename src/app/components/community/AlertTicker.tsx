@@ -6,6 +6,8 @@ import type { NotificationItem } from "../../../services/notices/notificationSer
 import { eventService, type EventResponse } from "../../../services/events/eventService";
 import { sportsService } from "../../../services/sports/sportsService";
 import type { SportsTournament } from "../../../types/api";
+import { useAuth } from "../../../contexts/AuthContext";
+import { isModuleEnabledForUser } from "../../../constants/modules";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 export interface AlertTickerItem {
@@ -453,6 +455,13 @@ interface Props {
 
 export function AlertTicker({ speedPxPerSec = 55 }: Props) {
   const navigate    = useNavigate();
+  const { user, isSuperAdmin } = useAuth();
+  const bypassModules = Boolean(isSuperAdmin && !user?.communityId);
+  const modulesReady = bypassModules || Array.isArray(user?.enabledModules);
+  const eventsEnabled = bypassModules || isModuleEnabledForUser(user?.enabledModules, "EVENTS");
+  const sportsEnabled = bypassModules || isModuleEnabledForUser(user?.enabledModules, "SPORTS");
+  const emergencyEnabled = bypassModules || isModuleEnabledForUser(user?.enabledModules, ["EMERGENCY", "SAFETY"]);
+  const securityEnabled = bypassModules || isModuleEnabledForUser(user?.enabledModules, ["VISITORS", "SAFETY"]);
   const trackRef    = useRef<HTMLDivElement>(null);
   const rafRef      = useRef<number>(0);
   const offsetRef   = useRef<number>(0);
@@ -465,39 +474,55 @@ export function AlertTicker({ speedPxPerSec = 55 }: Props) {
 
   // Fetch live notifications and only keep current running and upcoming events
   useEffect(() => {
+    if (!modulesReady) {
+      setAlerts([]);
+      return;
+    }
     let isMounted = true;
+
+    const isCategoryAllowed = (category: AlertTickerItem["category"]) => {
+      if (category === "SPORTS") return sportsEnabled;
+      if (category === "EVENT") return eventsEnabled;
+      if (category === "EMERGENCY") return emergencyEnabled;
+      if (category === "SECURITY") return securityEnabled;
+      return true;
+    };
 
     async function loadAlerts() {
       try {
         const liveItems: AlertTickerItem[] = [];
         let currentTournaments: SportsTournament[] = [];
 
-        // 1. Fetch live events from eventService
-        try {
-          const events = await eventService.getAllEvents().catch(() => []);
-          if (Array.isArray(events)) {
-            events.forEach((ev, idx) => {
-              if (ev.status === "CANCELLED" || ev.status === "COMPLETED") return;
-              const mapped = mapEventToAlert(ev, idx);
-              if (mapped) liveItems.push(mapped);
-            });
+        // 1. Fetch live events from eventService (only if EVENTS module is enabled)
+        if (eventsEnabled) {
+          try {
+            const events = await eventService.getAllEvents().catch(() => []);
+            if (Array.isArray(events)) {
+              events.forEach((ev, idx) => {
+                if (ev.status === "CANCELLED" || ev.status === "COMPLETED") return;
+                const mapped = mapEventToAlert(ev, idx);
+                if (mapped) liveItems.push(mapped);
+              });
+            }
+          } catch (e) {
+            console.warn("Failed to fetch events for alert ticker:", e);
           }
-        } catch (e) {
-          console.warn("Failed to fetch events for alert ticker:", e);
         }
 
-        // 2. Fetch live sports tournaments (excludes completed, cancelled, and past tournaments)
-        try {
-          const fetchedTournaments = await sportsService.getAllTournaments().catch(() => []);
-          if (Array.isArray(fetchedTournaments)) {
-            currentTournaments = fetchedTournaments;
-            fetchedTournaments.forEach((t, idx) => {
-              const mapped = mapTournamentToAlert(t, idx);
-              if (mapped) liveItems.push(mapped);
-            });
+        // 2. Fetch live sports tournaments (only if SPORTS module is enabled)
+        if (sportsEnabled) {
+          try {
+            const fetchedTournaments = await sportsService.getAllTournaments().catch(() => []);
+            if (Array.isArray(fetchedTournaments)) {
+              currentTournaments = fetchedTournaments;
+              fetchedTournaments.forEach((t, idx) => {
+                const mapped = mapTournamentToAlert(t, idx);
+                if (mapped) liveItems.push(mapped);
+              });
+            }
+          } catch (e) {
+            console.warn("Failed to fetch tournaments for alert ticker:", e);
           }
-        } catch (e) {
-          console.warn("Failed to fetch tournaments for alert ticker:", e);
         }
 
         // 3. Fetch notifications summary (skip notifications referencing past dates or completed tournaments)
@@ -532,9 +557,10 @@ export function AlertTicker({ speedPxPerSec = 55 }: Props) {
               const isEmergency = n.category === "EMERGENCY" || n.priority === "URGENT" || n.priority === "HIGH";
               const isNotice = n.category === "NOTICE" || n.category === "SECURITY" || n.category === "MAINTENANCE";
 
-              // Only add if active emergency or notice, and not duplicate message
+              // Only add if active emergency or notice, allowed by community module settings, and not duplicate message
               if (isEmergency || (isNotice && liveItems.length < 5)) {
                 const alert = mapNotificationToAlert(n, 9000 + idx);
+                if (!isCategoryAllowed(alert.category)) return;
                 if (!liveItems.some(item => item.message.toLowerCase() === alert.message.toLowerCase())) {
                   liveItems.push(alert);
                 }
@@ -545,9 +571,10 @@ export function AlertTicker({ speedPxPerSec = 55 }: Props) {
           console.warn("Failed to fetch notifications for alert ticker:", e);
         }
 
-        // 4. Fallback: only if no live items are present, show upcoming seed alerts that are not past
+        // 4. Fallback: only if no live items are present, show upcoming seed alerts that are allowed and not past
         if (liveItems.length === 0) {
           const validSeed = SEED_UPCOMING_ALERTS.filter(a => {
+            if (!isCategoryAllowed(a.category)) return false;
             const dateStatus = getEventDateStatus(a.startDate, a.endDate);
             return dateStatus.status !== "PAST";
           });
@@ -567,7 +594,7 @@ export function AlertTicker({ speedPxPerSec = 55 }: Props) {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [modulesReady, eventsEnabled, sportsEnabled, emergencyEnabled, securityEnabled]);
 
   const dominantCat = alerts.find(a => a.category === "EMERGENCY")?.category
                    ?? alerts.find(a => a.category === "EVENT")?.category

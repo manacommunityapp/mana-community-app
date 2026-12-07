@@ -7,9 +7,14 @@ import { SkeletonCard } from "./SkeletonCard";
 import { LiveMatchesStrip } from "./LiveMatchesStrip";
 import { CommunityPinsFeed } from "../pins/CommunityPinsFeed";
 import { feedService } from "../../../../services/community/feedService";
+import { useAuth } from "../../../../contexts/AuthContext";
+import { isModuleEnabledForUser } from "../../../../constants/modules";
 import { RefreshCw, AlertCircle, CheckCircle2, Sparkles } from "lucide-react";
 
 export function FeedPage() {
+  const { user, isSuperAdmin } = useAuth();
+  const isFeedModuleEnabled = (keys: string | string[]) =>
+    (isSuperAdmin && !user?.communityId) || isModuleEnabledForUser(user?.enabledModules, keys);
   const { stats, loading: statsLoading, error: statsError, retry: retryStats } = useDashboard();
   const {
     items,
@@ -51,10 +56,10 @@ export function FeedPage() {
         </div>
 
         {/* ── Live Now Strip: Top-of-page Live Sports Widget (NOT inside post stream) ── */}
-        <LiveMatchesStrip />
+        {isFeedModuleEnabled("SPORTS") && <LiveMatchesStrip />}
 
         {/* ── Community Pins: Ephemeral 24h Micro-Broadcasts ── */}
-        <CommunityPinsFeed />
+        {isFeedModuleEnabled("COMMUNITY_PINS") && <CommunityPinsFeed />}
 
         {/* ── Dashboard Stats Panel ───────────────────────────────────────── */}
         <section aria-label="Community Dashboard Statistics">
