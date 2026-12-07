@@ -179,6 +179,8 @@ export interface MatchTossRequestData {
 export interface MatchResultDetailRequestData {
   matchId: number;
   winnerTeamId?: number | null;
+  winnerName?: string;
+  winnerSide?: string;
   resultType?: string;
   scoreTeamA?: string;
   scoreTeamB?: string;

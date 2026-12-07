@@ -162,6 +162,8 @@ export function EmergencyScoreModal({
     const detailedReq: MatchResultDetailRequestData = {
       matchId,
       winnerTeamId: resolvedWinnerTeamId,
+      winnerName: resolvedWinnerName,
+      winnerSide: winnerSide === "A" ? "A" : winnerSide === "B" ? "B" : undefined,
       resultType,
       scoreTeamA: scoreTeamA.trim() || "0",
       scoreTeamB: scoreTeamB.trim() || "0",
