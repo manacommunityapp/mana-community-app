@@ -112,4 +112,11 @@ describe("officeService", () => {
     await officeService.recordCashCount(12500, "plumber paid");
     expect(apiClient.post).toHaveBeenCalledWith("/finance/ledger/cash-count", { counted: 12500, note: "plumber paid" });
   });
+
+  it("lists unpaid bills one by one", async () => {
+    await officeService.openBills();
+    expect(apiClient.get).toHaveBeenCalledWith("/finance/automation/open-bills");
+    await officeService.openBills("2026-11");
+    expect(apiClient.get).toHaveBeenCalledWith("/finance/automation/open-bills?month=2026-11");
+  });
 });

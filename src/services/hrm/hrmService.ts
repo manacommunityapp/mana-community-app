@@ -65,7 +65,7 @@ import type {
   HrReportConfig,
   ContractorAgency,
   ContractorWorker,
-  ContractorBillingSummary,
+  ContractorHours,
   AiTimeGuardAnomaly,
 } from "../../types/hrm";
 // LeaveApprovalStatus and LeaveSession are used via LeaveRequest above
@@ -677,16 +677,27 @@ export const hrmService = {
   async createContractorWorker(orgId: number, data: Partial<ContractorWorker>): Promise<ContractorWorker> {
     return apiClient.post(`${BASE}/contractors/${orgId}/workers`, data);
   },
-  async getContractorBillingSummaries(orgId: number, month?: string): Promise<ContractorBillingSummary[]> {
-    const url = month
-      ? `${BASE}/contractors/${orgId}/billing?month=${encodeURIComponent(month)}`
-      : `${BASE}/contractors/${orgId}/billing`;
-    return apiClient.get(url);
+  async getContractorHours(orgId: number, month: string): Promise<ContractorHours[]> {
+    return apiClient.get(`${BASE}/contractors/${orgId}/billing?month=${encodeURIComponent(month)}`);
   },
 
   // ── AI TimeGuard Anomaly Detection ──────────────────────────────────────────
   async getAiTimeGuardAnomalies(orgId: number): Promise<AiTimeGuardAnomaly[]> {
-    return apiClient.get(`${BASE}/timeguard/${orgId}/anomalies`);
+    const rows: Array<Record<string, any>> = await apiClient.get(`${BASE}/timeguard/${orgId}/anomalies`);
+    return rows.map((r) => ({
+      id: r.id,
+      type: r.anomalyType,
+      severity: r.severity,
+      personName: r.personName,
+      personRole: r.personRole,
+      agencyName: r.agencyName ?? undefined,
+      timestamp: r.eventTimestamp ? new Date(r.eventTimestamp).toLocaleString("en-IN") : "",
+      gateLocation: r.gateLocation,
+      confidenceScore: r.confidenceScore ?? undefined,
+      description: r.forensicDetails,
+      status: r.status,
+      actionTaken: r.actionTaken ?? undefined,
+    }));
   },
   async resolveTimeGuardAnomaly(orgId: number, anomalyId: string, status: string, actionTaken?: string): Promise<void> {
     return apiClient.post(`${BASE}/timeguard/${orgId}/anomalies/${anomalyId}/resolve`, { status, actionTaken });

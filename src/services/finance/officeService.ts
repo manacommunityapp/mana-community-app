@@ -178,6 +178,25 @@ export interface CashCountOverview {
   counts: CashCount[];
 }
 
+export interface OpenBill {
+  id: number;
+  invoiceNumber: string | null;
+  flat: string;
+  resident: string | null;
+  dueDate: string | null;
+  daysLate: number;
+  total: number;
+  paid: number;
+  owed: number;
+  status: string;
+}
+
+export interface OpenBills {
+  totalOwed: number;
+  count: number;
+  bills: OpenBill[];
+}
+
 export interface DuesByHead {
   byHead: Record<string, number>;
   total: number;
@@ -386,6 +405,7 @@ export const officeService = {
   recordDeposit: (input: DepositInput) => apiClient.post<SocietyDeposit>(`${AUTOMATION}/deposits`, input),
   refundDeposit: (id: number, input: RefundInput) => apiClient.put<SocietyDeposit>(`${AUTOMATION}/deposits/${id}/refund`, input),
   position: () => apiClient.get<Position>(`${AUTOMATION}/position`),
+  openBills: (month?: string) => apiClient.get<OpenBills>(`${AUTOMATION}/open-bills${month ? `?month=${month}` : ""}`),
   duesByHead: () => apiClient.get<DuesByHead>(`${AUTOMATION}/dues-by-head`),
   collectionsByHead: (from: string, to: string) =>
     apiClient.get<DuesByHead>(`${AUTOMATION}/collections-by-head?from=${from}&to=${to}`),

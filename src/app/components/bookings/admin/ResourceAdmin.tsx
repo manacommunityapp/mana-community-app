@@ -16,11 +16,12 @@ import type {
   MaintenanceType, DiscountType, PageResponse,
 } from "../../../../types/booking";
 import { resourceBookingService } from "../../../../services/bookings/bookingService";
+import { ResourceSlotsAdmin } from "./ResourceSlotsAdmin";
 
 // ---------------------------------------------------------------------------
 // Types & constants
 // ---------------------------------------------------------------------------
-type TabId = "dashboard" | "categories" | "resources" | "bookings" | "pricing" | "rules" | "maintenance" | "coupons" | "analytics";
+type TabId = "dashboard" | "categories" | "resources" | "bookings" | "pricing" | "rules" | "maintenance" | "coupons" | "analytics" | "slots";
 
 const TABS: { id: TabId; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -32,6 +33,7 @@ const TABS: { id: TabId; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "maintenance", label: "Maintenance", icon: Wrench },
   { id: "coupons", label: "Coupons", icon: Tag },
   { id: "analytics", label: "Analytics", icon: BarChart3 },
+  { id: "slots", label: "Slots", icon: CalendarDays },
 ];
 
 const BOOKING_STATUSES: BookingStatus[] = ["PENDING", "CONFIRMED", "CHECKED_IN", "CHECKED_OUT", "CANCELLED", "NO_SHOW", "WAITLISTED", "REJECTED", "COMPLETED"];
@@ -1245,6 +1247,7 @@ export function ResourceAdmin() {
       case "maintenance": return <MaintenanceTab />;
       case "coupons": return <CouponsTab />;
       case "analytics": return <AnalyticsTab />;
+      case "slots": return <ResourceSlotsAdmin />;
     }
   };
 

@@ -1061,22 +1061,14 @@ export interface ContractorAgency {
   agencyCode: string;
   contactPerson: string;
   phone: string;
-  email: string;
-  gstNumber?: string;
-  panNumber?: string;
-  contractStartDate: string;
-  contractEndDate: string;
+  email?: string | null;
+  gstNumber?: string | null;
   billingRatePerHour?: number;
   activeHeadcount: number;
   maxHeadcountQuota: number;
-  allocatedGates: string[];
-  serviceCategories: string[];
   complianceStatus: ComplianceStatus;
   isActive: boolean;
-  notes?: string;
 }
-
-export type ContractorWorkerStatus = "ACTIVE" | "ON_DUTY" | "OFF_DUTY" | "BLACKLISTED";
 
 export interface ContractorWorker {
   id: number;
@@ -1084,30 +1076,27 @@ export interface ContractorWorker {
   agencyName: string;
   workerCode: string;
   fullName: string;
-  phone: string;
-  category: string;
-  deployedSite: string;
-  shiftName: string;
+  phone?: string | null;
+  category?: string | null;
+  deployedSite?: string | null;
+  shiftName?: string | null;
   kycVerified: boolean;
   dpdpConsentSigned: boolean;
   safetyTrainingPassed: boolean;
-  faceEnrolled: boolean;
-  status: ContractorWorkerStatus;
-  lastPunchTime?: string;
-  avatarUrl?: string;
+  status: string;
+  onDuty: boolean;
+  lastPunchTime?: string | null;
 }
 
-export interface ContractorBillingSummary {
+/** Hours between gate entry and exit records for one agency in a month. */
+export interface ContractorHours {
   agencyId: number;
   agencyName: string;
   billingPeriod: string;
-  totalClaimedHours: number;
-  verifiedBiometricHours: number;
-  discrepancyHours: number;
+  hours: number;
   hourlyRate: number;
-  netApprovedAmount: number;
-  flaggedDiscrepanciesCount: number;
-  status: "DRAFT" | "SUBMITTED" | "APPROVED" | "RECONCILED";
+  amount: number;
+  unclosedShifts: number;
 }
 
 // ── AI TimeGuard Anomaly Detection ──────────────────────────────────────────
