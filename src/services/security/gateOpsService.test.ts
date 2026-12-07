@@ -38,4 +38,37 @@ describe("gateOpsService", () => {
     await gateOpsService.renewCheckpointTag(2);
     expect(apiClient.post).toHaveBeenCalledWith("/safety/patrol/checkpoint-setup/2/new-tag", {});
   });
+
+  it("looks up a group, confirms visitors at the tower and runs the amenity desk", async () => {
+    await gateOpsService.lookupGroup(" ab12 ");
+    expect(apiClient.get).toHaveBeenCalledWith("/visitors/group-invites/gate/ab12");
+    await gateOpsService.admitGroupGuest(7, 70);
+    expect(apiClient.put).toHaveBeenCalledWith("/visitors/group-invites/7/guests/70/check-in", {});
+    await gateOpsService.awaitingTower(" A- ");
+    expect(apiClient.get).toHaveBeenCalledWith("/visitor-passes/awaiting-tower?flatPrefix=A-");
+    await gateOpsService.confirmAtTower(3);
+    expect(apiClient.put).toHaveBeenCalledWith("/visitor-passes/3/tower-arrival", {});
+    await gateOpsService.amenityToday();
+    expect(apiClient.get).toHaveBeenCalledWith("/resource-booking/bookings/gate/today");
+    await gateOpsService.amenityCheckIn("BK-1");
+    expect(apiClient.put).toHaveBeenCalledWith("/resource-booking/bookings/gate/BK-1/check-in", {});
+    await gateOpsService.amenityCheckOut("BK-1");
+    expect(apiClient.put).toHaveBeenCalledWith("/resource-booking/bookings/gate/BK-1/check-out", {});
+  });
+
+  it("reads and sets the attendance zone", async () => {
+    await gateOpsService.attendanceZone();
+    expect(apiClient.get).toHaveBeenCalledWith("/v1/hr/attendance/zone");
+    await gateOpsService.setAttendanceZone({ latitude: 12.97, longitude: 77.59, radiusMeters: 200 });
+    expect(apiClient.put).toHaveBeenCalledWith("/v1/hr/attendance/zone", { latitude: 12.97, longitude: 77.59, radiusMeters: 200 });
+  });
+
+  it("reads and sets the parking limit per flat", async () => {
+    await gateOpsService.parkingLimit();
+    expect(apiClient.get).toHaveBeenCalledWith("/parking/limit");
+    await gateOpsService.setParkingLimit(2);
+    expect(apiClient.put).toHaveBeenCalledWith("/parking/limit", { perFlat: 2 });
+    await gateOpsService.setParkingLimit(null);
+    expect(apiClient.put).toHaveBeenLastCalledWith("/parking/limit", { perFlat: null });
+  });
 });

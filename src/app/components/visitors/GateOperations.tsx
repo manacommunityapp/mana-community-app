@@ -9,8 +9,10 @@ import {
   type UtilityVehicle,
   type UtilityVehicleLog,
 } from "../../../services/security/gateOpsService";
+import { AmenityDesk, GroupArrivals, TowerCheck } from "./GateDesk";
+import { AttendanceZone, ParkingLimit } from "./AttendanceZone";
 
-type Tab = "material" | "vehicles" | "checkpoints";
+type Tab = "material" | "vehicles" | "checkpoints" | "groups" | "tower" | "amenity" | "zone";
 
 const card = "bg-white rounded-2xl border border-slate-200 p-5 space-y-3 text-slate-800";
 const field = "rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-800";
@@ -30,14 +32,18 @@ export default function GateOperations() {
   const [tab, setTab] = useState<Tab>("material");
   const tabs: { id: Tab; name: string; show: boolean }[] = [
     { id: "material", name: "Goods in and out", show: true },
+    { id: "groups", name: "Group arrivals", show: staff },
+    { id: "tower", name: "Tower check", show: staff },
+    { id: "amenity", name: "Amenity desk", show: staff },
     { id: "vehicles", name: "Service vehicles", show: staff },
     { id: "checkpoints", name: "Patrol checkpoints", show: manager },
+    { id: "zone", name: "Zone & parking", show: manager },
   ];
 
   return (
     <div className="space-y-4 p-4 sm:p-6 max-w-5xl mx-auto">
       <h1 className="text-xl font-bold text-slate-900">Gate operations</h1>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         {tabs.filter((t) => t.show).map((t) => (
           <button key={t.id} type="button" onClick={() => setTab(t.id)}
             className={tab === t.id ? button : quiet}>
@@ -46,8 +52,17 @@ export default function GateOperations() {
         ))}
       </div>
       {tab === "material" && <MaterialPasses manager={manager} />}
+      {tab === "groups" && staff && <GroupArrivals />}
+      {tab === "tower" && staff && <TowerCheck />}
+      {tab === "amenity" && staff && <AmenityDesk />}
       {tab === "vehicles" && staff && <ServiceVehicles />}
       {tab === "checkpoints" && manager && <Checkpoints />}
+      {tab === "zone" && manager && (
+        <div className="space-y-4">
+          <AttendanceZone />
+          <ParkingLimit />
+        </div>
+      )}
     </div>
   );
 }
@@ -308,6 +323,15 @@ function Checkpoints() {
                 {c.active ? "Switch off" : "Switch on"}
               </button>
               <button type="button" className={quiet} disabled={busy} onClick={() => run(() => gateOpsService.renewCheckpointTag(c.id), "New tag code made. Reprint the label.")}>New tag code</button>
+              <button type="button" className={quiet} disabled={busy}
+                onClick={() => run(async () => {
+                  const url = await gateOpsService.checkpointLabelUrl(c.id);
+                  const sheet = window.open("", "_blank", "width=480,height=620");
+                  if (!sheet) throw new Error("Allow pop-ups to print the label.");
+                  const safe = (text: string) => text.replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`);
+                  sheet.document.write(`<title>${safe(c.name)}</title><body style="font-family:sans-serif;text-align:center"><h2>${safe(c.name)}</h2><p>${safe(c.location ?? "")}</p><img src="${url}" width="360" height="360" alt="Checkpoint tag" onload="window.print()"></body>`);
+                  sheet.document.close();
+                }, "Label opened. Print it and fix it at the checkpoint.")}>Print label</button>
             </span>
           </div>
         ))}
