@@ -5,7 +5,7 @@ import {
   Calendar, Sparkles, Check, AlertCircle,
   Users, User, MapPin, ShieldCheck, ListChecks, Info, AlertTriangle, Search,
   ArrowUpRight, UserCheck, Plus, X, UserPlus, ChevronDown, ChevronUp, Edit3, Pencil, Crown,
-  UserMinus, Lock
+  UserMinus, Lock, Eye, EyeOff
 } from "lucide-react";
 import { toast, Toaster } from "sonner";
 import { sportsService } from "../../../services/sports/sportsService";
@@ -1551,6 +1551,9 @@ export function SportsMultiRegister() {
   const [eventErrors, setEventErrors] = useState<Record<number, string>>({});
   // Accordion toggle state for sport groups: true means open (expanded by default)
   const [expandedSports, setExpandedSports] = useState<Record<string, boolean>>({});
+  // Toggle state for Ineligible Events (hidden by default; users can show/hide globally or per sport)
+  const [showAllIneligible, setShowAllIneligible] = useState(false);
+  const [expandedIneligibleSports, setExpandedIneligibleSports] = useState<Record<string, boolean>>({});
 
   // Inline Mobile Dropdown Picker state (full width within parent div)
   const [openInlinePicker, setOpenInlinePicker] = useState<{
@@ -1569,6 +1572,16 @@ export function SportsMultiRegister() {
       ...prev,
       [sportName]: prev[sportName] === false ? true : false,
     }));
+  };
+
+  const toggleIneligibleCollapse = (sportName: string) => {
+    setExpandedIneligibleSports(prev => {
+      const currentlyShown = prev[sportName] !== undefined ? prev[sportName] : showAllIneligible;
+      return {
+        ...prev,
+        [sportName]: !currentlyShown,
+      };
+    });
   };
 
   const currentAge = useMemo(() => calculateAge(dateOfBirth, explicitAge), [dateOfBirth, explicitAge]);
@@ -3670,7 +3683,30 @@ export function SportsMultiRegister() {
                 </span>
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {(() => {
+                  const totalIneligibleCount = sportGroups.reduce((acc, g) => acc + g.ineligible.length, 0);
+                  if (totalIneligibleCount === 0) return null;
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowAllIneligible(prev => !prev);
+                        setExpandedIneligibleSports({});
+                      }}
+                      aria-pressed={showAllIneligible}
+                      className={`min-h-[32px] text-xs font-semibold px-2.5 py-1 rounded-lg border transition cursor-pointer inline-flex items-center gap-1.5 ${
+                        showAllIneligible
+                          ? "bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100"
+                          : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100"
+                      }`}
+                      title={showAllIneligible ? "Hide ineligible events" : "Show ineligible events"}
+                    >
+                      {showAllIneligible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      <span>{showAllIneligible ? "Hide" : "Show"} Ineligible ({totalIneligibleCount})</span>
+                    </button>
+                  );
+                })()}
                 <button
                   type="button"
                   onClick={selectAll}
@@ -3739,14 +3775,17 @@ export function SportsMultiRegister() {
                 const cfg = SPORT_CONFIGS[sportKey] || SPORT_CONFIGS.generic;
                 const roles = cfg.categories.flatMap(c => c.roles);
                 const isExpanded = expandedSports[group.sportName] !== false; // expanded by default
+                const isIneligibleExpanded = expandedIneligibleSports[group.sportName] !== undefined
+                  ? expandedIneligibleSports[group.sportName]
+                  : showAllIneligible;
                 const eligibleSelectedCount = group.eligible.filter(e => e.selected).length;
                 const isAllEligibleSelected = group.eligible.length > 0 && eligibleSelectedCount === group.eligible.length;
 
                 return (
-                  <div key={group.sportName} className="rounded-xl border border-slate-200/80 overflow-hidden shadow-2xs">
+                  <div key={group.sportName} className="rounded-xl border border-slate-200/80 shadow-2xs">
                     {/* Sport Group Header */}
                     <div
-                      className={`px-2.5 py-2.5 sm:px-3 sm:py-2.5 ${group.bgClass} border-b flex items-center justify-between gap-2 cursor-pointer select-none transition-colors hover:brightness-98`}
+                      className={`px-2.5 py-2.5 sm:px-3 sm:py-2.5 ${group.bgClass} ${isExpanded ? "rounded-t-xl border-b" : "rounded-xl"} flex items-center justify-between gap-2 cursor-pointer select-none transition-colors hover:brightness-98`}
                       onClick={() => toggleSportCollapse(group.sportName)}
                     >
                       <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
@@ -3826,7 +3865,7 @@ export function SportsMultiRegister() {
 
                     {/* Category Rows */}
                     {isExpanded && (
-                      <div className="divide-y divide-slate-100 bg-white">
+                      <div className="divide-y divide-slate-100 bg-white rounded-b-xl">
                         {/* Eligible categories */}
                         {group.eligible.map((ev) => {
                           const eventCats = getCategoriesForSelection(categories, ev);
@@ -3911,7 +3950,7 @@ export function SportsMultiRegister() {
                                 )}
                               </div>
                               {/* Dropdowns & Options section (participant formats, category bracket & mobile role) */}
-                              <div className="mt-1.5 pl-6 sm:pl-6 space-y-2 w-full max-w-full overflow-hidden">
+                              <div className="mt-1.5 pl-6 sm:pl-6 space-y-2 w-full max-w-full overflow-visible">
                                 {/* Participant Type (Format Multi-selection, e.g. Singles, Doubles, Mixed Doubles) */}
                                 {ev.availableFormats && ev.availableFormats.length > 0 && (
                                   <div className="w-full max-w-full">
@@ -3997,7 +4036,7 @@ export function SportsMultiRegister() {
                                       currentUserId={selectedCommunityResident ? Number(selectedCommunityResident.id) : (user?.userId || (user as any)?.id)}
                                       currentFamilyMemberId={selectedCommunityResident ? (familyMemberId ? Number(familyMemberId) : undefined) : (regType === "family" ? familyMemberId : undefined)}
                                       currentUserName={playerName || selectedCommunityResident?.fullName || user?.fullName}
-                                      communityId={user?.communityId}
+                                      communityId={(selectedCommunityResident as any)?.communityId ?? liveUser?.communityId ?? user?.communityId ?? (tournament as any)?.communityId}
                                       familyMembers={selectedCommunityResident ? communityFamilyMembers : savedFamilyMembers}
                                       disabled={submitting || registeringEventId === ev.eventId}
                                       eventId={ev.eventId}
@@ -4318,44 +4357,61 @@ export function SportsMultiRegister() {
 
                         {/* Ineligible categories / events for participant */}
                         {group.ineligible.length > 0 && (
-                          <div className="border-t border-slate-100 bg-slate-50/70 p-2.5 sm:p-3 space-y-2">
-                            <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
+                          <div className="border-t border-slate-100 bg-slate-50/70 p-2.5 sm:p-3 rounded-b-xl space-y-2">
+                            <button
+                              type="button"
+                              onClick={() => toggleIneligibleCollapse(group.sportName)}
+                              aria-expanded={isIneligibleExpanded}
+                              className="w-full flex items-center justify-between gap-2 text-[11px] text-slate-500 font-medium cursor-pointer hover:text-slate-800 transition-colors text-left"
+                            >
                               <span className="flex items-center gap-1.5 font-semibold text-slate-700">
-                                <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
+                                <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                                 <span>Ineligible Events ({group.ineligible.length})</span>
+                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-200/70 text-slate-600">
+                                  {isIneligibleExpanded ? "Hide" : "Show"}
+                                </span>
                               </span>
-                              <span className="text-[10px] text-slate-400">
-                                Age: {currentAge !== null ? `${currentAge} yrs` : "Not set"} · Gender: {gender || "Not set"}
+                              <span className="flex items-center gap-1.5 text-[10px] text-slate-400 shrink-0">
+                                <span className="hidden sm:inline">
+                                  Age: {currentAge !== null ? `${currentAge} yrs` : "Not set"} · Gender: {gender || "Not set"}
+                                </span>
+                                {isIneligibleExpanded ? (
+                                  <ChevronUp className="w-3.5 h-3.5 text-slate-500" />
+                                ) : (
+                                  <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
+                                )}
                               </span>
-                            </div>
-                            <div className="space-y-1.5">
-                              {group.ineligible.map((ev) => {
-                                const eventCats = getCategoriesForSelection(categories, ev);
-                                const selectedCat = eventCats.find(c => Number(c.id) === Number(ev.categoryId)) || eventCats[0];
-                                const el = evaluateEventEligibility(ev, categories, currentAge, gender);
-                                return (
-                                  <div
-                                    key={ev.eventId}
-                                    className="flex items-center justify-between gap-2 p-2 rounded-lg bg-white border border-slate-200/80 text-xs"
-                                  >
-                                    <div className="min-w-0">
-                                      <span className="font-semibold text-slate-800 truncate block sm:inline">{ev.name}</span>
-                                      {(ev.categoryName || selectedCat?.name) && (
-                                        <span className="text-[10px] text-slate-500 sm:ml-1.5">
-                                          ({ev.categoryName || selectedCat?.name})
-                                        </span>
-                                      )}
-                                    </div>
-                                    <span
-                                      className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 shrink-0"
-                                      title={el.reason}
+                            </button>
+                            {isIneligibleExpanded && (
+                              <div className="space-y-1.5 pt-1">
+                                {group.ineligible.map((ev) => {
+                                  const eventCats = getCategoriesForSelection(categories, ev);
+                                  const selectedCat = eventCats.find(c => Number(c.id) === Number(ev.categoryId)) || eventCats[0];
+                                  const el = evaluateEventEligibility(ev, categories, currentAge, gender);
+                                  return (
+                                    <div
+                                      key={ev.eventId}
+                                      className="flex items-center justify-between gap-2 p-2 rounded-lg bg-white border border-slate-200/80 text-xs"
                                     >
-                                      {el.badgeText || el.reason || "Ineligible"}
-                                    </span>
-                                  </div>
-                                );
-                              })}
-                            </div>
+                                      <div className="min-w-0">
+                                        <span className="font-semibold text-slate-800 truncate block sm:inline">{ev.name}</span>
+                                        {(ev.categoryName || selectedCat?.name) && (
+                                          <span className="text-[10px] text-slate-500 sm:ml-1.5">
+                                            ({ev.categoryName || selectedCat?.name})
+                                          </span>
+                                        )}
+                                      </div>
+                                      <span
+                                        className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 shrink-0"
+                                        title={el.reason}
+                                      >
+                                        {el.badgeText || el.reason || "Ineligible"}
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
                           </div>
                         )}
 
