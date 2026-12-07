@@ -342,6 +342,23 @@ export function SportsAuction() {
     setAuctionStatus(savedConfig.status);
     setSport(savedConfig.sportName?.toLowerCase() || 'cricket');
     setSeasonName(savedConfig.seasonName);
+    setBudgetPerTeamConfig(savedConfig.budgetPerTeam);
+    setTotalTeamsConfig(savedConfig.totalTeams);
+    setTotalPlayersConfig(savedConfig.totalPlayers);
+    setBasePrice(savedConfig.basePrice);
+    setBidIncrementDefault(savedConfig.bidIncrementDefault);
+    setBidIncrementThreshold(savedConfig.bidIncrementThreshold);
+    setBidIncrementAbove(savedConfig.bidIncrementAbove);
+    setBidTimerSeconds(savedConfig.bidTimerSeconds || 30);
+    setRtmEnabledConfig(Boolean(savedConfig.rtmEnabled));
+    setUnsoldRule(savedConfig.unsoldRule);
+    if (savedConfig.categories?.length) setCategories(savedConfig.categories);
+    setNewTeamBudget(savedConfig.budgetPerTeam || 100000);
+    setNewPlayer(prev => ({
+      ...prev,
+      basePrice: savedConfig.basePrice || 1000,
+      category: savedConfig.categories?.[0] || prev.category,
+    }));
   };
 
   const handleStatusChangeForConfig = async (configId: number, targetStatus: string) => {
@@ -406,8 +423,14 @@ export function SportsAuction() {
         setTotalTeamsConfig(config.totalTeams);
         setTotalPlayersConfig(config.totalPlayers);
         setBudgetPerTeamConfig(config.budgetPerTeam);
+        setNewTeamBudget(config.budgetPerTeam || 100000);
         setUnsoldRule(config.unsoldRule);
         if (config.categories?.length) setCategories(config.categories);
+        setNewPlayer(prev => ({
+          ...prev,
+          basePrice: config.basePrice || 1000,
+          category: config.categories?.[0] || prev.category,
+        }));
         if (config.committeeMembers?.length) {
           setCommittee((config.committeeMembers as string[]).map((name) => {
             const matchedUser = communityUsers.find(u => u.name?.toLowerCase().trim() === String(name).toLowerCase().trim());
@@ -1844,6 +1867,23 @@ export function SportsAuction() {
               </div>
             </div>
 
+            {/* Configured Auction Rules Strip */}
+            {selectedConfigId && configExistsForCommunity !== false && (
+              <div className="mb-3 sm:mb-4 px-3.5 py-2.5 rounded-xl bg-amber-50/70 border border-amber-200/80 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-slate-700">
+                <span className="font-bold text-amber-800 flex items-center gap-1">
+                  <Sliders size={12} /> Active Rules:
+                </span>
+                <span><strong>Purse/Team:</strong> ₹{budgetPerTeamConfig.toLocaleString('en-IN')}</span>
+                <span><strong>Base:</strong> ₹{basePrice.toLocaleString('en-IN')}</span>
+                <span><strong>Increment:</strong> +₹{bidIncrementDefault.toLocaleString('en-IN')} (≥ ₹{bidIncrementThreshold.toLocaleString('en-IN')} → +₹{bidIncrementAbove.toLocaleString('en-IN')})</span>
+                <span><strong>Timer:</strong> {bidTimerSeconds}s</span>
+                <span><strong>Teams:</strong> {teams.length}/{totalTeamsConfig}</span>
+                <span><strong>Max Squad:</strong> {totalTeamsConfig > 0 && totalPlayersConfig > 0 ? Math.ceil(totalPlayersConfig / totalTeamsConfig) : 15}</span>
+                <span><strong>RTM:</strong> {rtmEnabledConfig ? 'Enabled' : 'Disabled'}</span>
+                <span><strong>Unsold:</strong> {unsoldRule === 'ROTATION_AUCTION' ? 'Rotation' : unsoldRule === 'RESERVE_POOL' ? 'Reserve Pool' : 'Re-Auction (50%)'}</span>
+              </div>
+            )}
+
             {/* Stats Row */}
             {(() => {
               const totalPlayers = registrationCount || auctionStats?.totalPlayers || players.length;
@@ -2164,11 +2204,16 @@ export function SportsAuction() {
                 <div>
                   <div className="mb-3"><div className="sec-title !m-0">🏆 Click a team to place their bid</div></div>
                   <div className="team-bid-grid grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {teams.map(team => {
+                    {(() => {
+                      const maxSquadSize = totalTeamsConfig > 0 && totalPlayersConfig > 0 ? Math.ceil(totalPlayersConfig / totalTeamsConfig) : 15;
+                      return teams.map(team => {
                       const remaining = team.availableBudget ?? Math.max(0, (team.remainingBudget ?? (team.budget - team.spent)) - (team.reservedBudget ?? 0));
-                      const canBid = remaining >= livePlayer.nextBid;
+                      const reserved = team.reservedBudget ?? 0;
+                      const currentSquad = (team as any).playerCount ?? team.players?.length ?? 0;
+                      const isSquadFull = currentSquad >= maxSquadSize;
                       const isBidding = team.id === biddingTeamId;
-                      const pct = Math.round((remaining / team.budget) * 100) || 0;
+                      const canBid = !isBidding && !isSquadFull && remaining >= livePlayer.nextBid;
+                      const pct = Math.round((remaining / (team.budget || 1)) * 100) || 0;
                       return (
                         <div key={team.id} className={`team-bid-card ${isBidding ? 'highest' : ''} ${(!canBid || !isAuctionAdmin) ? 'disabled' : ''} ${(isAuctionAdmin && canBid) ? 'cursor-pointer' : 'cursor-not-allowed'}`} onClick={() => isAuctionAdmin && canBid && handleTeamBid(team)}>
                           <div className="flex justify-between items-center mb-2">
@@ -2181,10 +2226,14 @@ export function SportsAuction() {
                                 </span>
                               )}
                             </div>
-                            {isBidding && <span className="tag tag-green text-[10px]">Highest</span>}
+                            {isBidding && <span className="tag tag-green text-[10px]">Highest ({currentSquad}/{maxSquadSize})</span>}
+                            {!isBidding && <span className="text-[10px] text-[var(--muted)]">{currentSquad}/{maxSquadSize}</span>}
                           </div>
                           <div className="team-budget text-[12px] sm:text-[13px] text-[var(--muted)] mt-1">
-                            Remaining: <span className="text-[var(--text)] font-semibold">₹{remaining.toLocaleString('en-IN')}</span>
+                            Available: <span className="text-[var(--text)] font-semibold">₹{remaining.toLocaleString('en-IN')}</span>
+                            {reserved > 0 && (
+                              <span className="ml-1.5 text-[10px] text-amber-600 font-semibold">(Reserved ₹{reserved.toLocaleString('en-IN')})</span>
+                            )}
                           </div>
                           <div className="prog-bar my-1.5"><div className="prog-fill" style={{ width: `${pct}%`, background: isBidding ? 'var(--green)' : team.color || 'var(--amber)' }}></div></div>
                           <div className="flex justify-between items-center mt-1.5 gap-1">
@@ -2226,12 +2275,21 @@ export function SportsAuction() {
                                   ⚡ RTM
                                 </button>
                               )}
-                              {canBid ? (<span className="tag tag-gold text-[10px]">BID ₹{livePlayer.nextBid.toLocaleString('en-IN')}</span>) : (<span className="tag tag-red text-[10px]">No Budget</span>)}
+                              {isBidding ? (
+                                <span className="tag tag-green text-[10px]">Holding Bid</span>
+                              ) : isSquadFull ? (
+                                <span className="tag tag-red text-[10px]">Squad Full</span>
+                              ) : canBid ? (
+                                <span className="tag tag-gold text-[10px]">BID ₹{livePlayer.nextBid.toLocaleString('en-IN')}</span>
+                              ) : (
+                                <span className="tag tag-red text-[10px]">No Budget</span>
+                              )}
                             </div>
                           </div>
                         </div>
                       );
-                    })}
+                    });
+                    })()}
                   </div>
 
                   {/* ── Live Squad Role Quotas ── */}
@@ -2290,7 +2348,7 @@ export function SportsAuction() {
         {activeTab === 'teams' && (
           <div className="page active">
             <div className="page-hdr">
-              <div><div className="page-title">Teams Dashboard</div><div className="page-sub">{teams.length} teams configured for current auction</div></div>
+              <div><div className="page-title">Teams Dashboard</div><div className="page-sub">{teams.length} / {totalTeamsConfig} teams configured · Configured purse: ₹{budgetPerTeamConfig.toLocaleString('en-IN')} / team</div></div>
               <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 w-full sm:w-auto">
                 {canEditTeams && (
                   <button className="btn btn-gold min-h-[44px] sm:min-h-0" onClick={() => setShowAddTeam(!showAddTeam)}>
@@ -2331,7 +2389,7 @@ export function SportsAuction() {
                     </select>
                   </div>
                   <div className="fgrp">
-                    <div className="flabel">Auction Budget (₹)</div>
+                    <div className="flabel">Auction Budget (₹) <span className="text-[10px] font-normal text-[var(--muted)]">(Config: ₹{budgetPerTeamConfig.toLocaleString('en-IN')})</span></div>
                     <input className="finput" type="number" value={newTeamBudget} onChange={e => setNewTeamBudget(Number(e.target.value))} />
                   </div>
                   <button className="btn btn-gold h-[42px] min-h-[44px] sm:min-h-[42px] w-full sm:w-auto" onClick={handleCreateTeam} disabled={isCreatingTeam}>
@@ -2353,7 +2411,7 @@ export function SportsAuction() {
                 {teams.length > 0 ? teams.map((team, idx) => {
                   const budget = team.budget || 0;
                   const spent = team.spent || 0;
-                  const rem = budget - spent;
+                  const rem = team.availableBudget ?? Math.max(0, (team.remainingBudget ?? (budget - spent)) - (team.reservedBudget ?? 0));
                   const pct = budget > 0 ? Math.round((rem / budget) * 100) : 0;
                   return (
                     <div key={team.id} className="card !mb-0 bg-white rounded-[14px]" style={{ borderLeft: `4px solid ${team.color || 'var(--gold)'}` }}>
@@ -3040,7 +3098,7 @@ export function SportsAuction() {
                     </select>
                   </div>
                   <div className="fgrp mb-2.5">
-                    <div className="flabel">Starting Budget (₹)</div>
+                    <div className="flabel">Starting Budget (₹) <span className="text-[10px] font-normal text-[var(--muted)]">(Config: ₹{budgetPerTeamConfig.toLocaleString('en-IN')})</span></div>
                     <input className="finput" type="number"
                       value={newTeamBudget} onChange={e => setNewTeamBudget(Number(e.target.value))} />
                   </div>
@@ -3070,10 +3128,9 @@ export function SportsAuction() {
                     <div className="fgrp mb-2.5">
                       <div className="flabel">Category</div>
                       <select className="fselect" value={newPlayer.category} onChange={e => setNewPlayer({ ...newPlayer, category: e.target.value })}>
-                        <option value="BATSMEN">Batsmen</option>
-                        <option value="BOWLERS">Bowlers</option>
-                        <option value="ALL_ROUNDERS">All Rounders</option>
-                        <option value="WICKET_KEEPERS">Wicket Keepers</option>
+                        {(categories.length > 0 ? categories : ["BATSMEN", "BOWLERS", "ALL_ROUNDERS", "WICKET_KEEPERS"]).map(cat => (
+                          <option key={cat} value={cat}>{cat}</option>
+                        ))}
                       </select>
                     </div>
                     <div className="fgrp mb-2.5">
@@ -3084,7 +3141,7 @@ export function SportsAuction() {
                   </div>
 
                   <div className="fgrp mb-3.5">
-                    <div className="flabel">Base Price (₹)</div>
+                    <div className="flabel">Base Price (₹) <span className="text-[10px] font-normal text-[var(--muted)]">(Config: ₹{basePrice.toLocaleString('en-IN')})</span></div>
                     <input className="finput" type="number"
                       value={newPlayer.basePrice} onChange={e => setNewPlayer({ ...newPlayer, basePrice: Number(e.target.value) })} />
                   </div>
