@@ -59,6 +59,9 @@ interface SportsEventTabProps {
   handleCloseEvent?: (id: number) => void;
   handleStartEventRegistration?: (id: number, name?: string) => void;
   handleStartAllPendingEvents?: (tournamentId: number, eventIds?: number[]) => void;
+  handleStartEventExecution?: (id: number, name?: string) => void;
+  handleCompleteEvent?: (id: number, name?: string) => void;
+  handlePublishEventSchedule?: (configId: number, name?: string) => void;
   handleAnnounce?: (id: number, name: string) => void;
   resetSportForm: () => void;
   selectedTemplates: Record<string, string>;
@@ -82,6 +85,10 @@ interface SportsEventTabProps {
   tournamentEndDate?: Date;
   sportsEventSubTab?: "list" | "config";
   setSportsEventSubTab?: (tab: "list" | "config") => void;
+  sportsEventPhaseFilter?: string;
+  setSportsEventPhaseFilter?: (phase: string) => void;
+  sportsEventViewMode?: "grouped" | "flat";
+  setSportsEventViewMode?: (mode: "grouped" | "flat") => void;
   selectedEventIds?: number[];
   onToggleSelectEvent?: (id: number) => void;
   onSelectAllEvents?: (ids: number[], select: boolean) => void;
@@ -89,6 +96,8 @@ interface SportsEventTabProps {
   onBatchStartEvents?: (ids?: number[]) => void;
   onBatchCloseEvents?: (ids?: number[]) => void;
   onBatchDeleteEvents?: (ids?: number[]) => void;
+  onBatchStartLiveEvents?: (ids?: number[]) => void;
+  onBatchCompleteEvents?: (ids?: number[]) => void;
 }
 
 export function SportsEventTab({
@@ -166,6 +175,13 @@ export function SportsEventTab({
   tournamentEndDate,
   sportsEventSubTab: controlledSubTab,
   setSportsEventSubTab: setControlledSubTab,
+  sportsEventPhaseFilter,
+  setSportsEventPhaseFilter,
+  sportsEventViewMode,
+  setSportsEventViewMode,
+  handleStartEventExecution,
+  handleCompleteEvent,
+  handlePublishEventSchedule,
   selectedEventIds,
   onToggleSelectEvent,
   onSelectAllEvents,
@@ -173,6 +189,8 @@ export function SportsEventTab({
   onBatchStartEvents,
   onBatchCloseEvents,
   onBatchDeleteEvents,
+  onBatchStartLiveEvents,
+  onBatchCompleteEvents,
 }: SportsEventTabProps) {
   const [internalSubTab, setInternalSubTab] = useState<"list" | "config">("list");
   const sportsEventSubTab = controlledSubTab ?? internalSubTab;
@@ -275,6 +293,13 @@ export function SportsEventTab({
           handleCloseEvent={handleCloseEvent}
           handleStartEventRegistration={handleStartEventRegistration}
           handleStartAllPendingEvents={handleStartAllPendingEvents}
+          handleStartEventExecution={handleStartEventExecution}
+          handleCompleteEvent={handleCompleteEvent}
+          handlePublishEventSchedule={handlePublishEventSchedule}
+          phaseFilter={sportsEventPhaseFilter}
+          setPhaseFilter={setSportsEventPhaseFilter}
+          listViewMode={sportsEventViewMode}
+          setListViewMode={setSportsEventViewMode}
           selectedEventIds={selectedEventIds}
           onToggleSelectEvent={onToggleSelectEvent}
           onSelectAllEvents={onSelectAllEvents}
@@ -282,6 +307,8 @@ export function SportsEventTab({
           onBatchStartEvents={onBatchStartEvents}
           onBatchCloseEvents={onBatchCloseEvents}
           onBatchDeleteEvents={onBatchDeleteEvents}
+          onBatchStartLiveEvents={onBatchStartLiveEvents}
+          onBatchCompleteEvents={onBatchCompleteEvents}
           onOpenSportPicker={() => {
             setSportsEventSubTab("config");
             resetSportForm();

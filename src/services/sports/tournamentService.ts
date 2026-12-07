@@ -77,6 +77,27 @@ export interface EventInfo {
   formats?: string[];
   minPlayers?: number;
   maxPlayers?: number;
+  scheduleConfigured?: boolean;
+  scheduleConfigId?: number | null;
+  scheduleStatus?: string | null;
+  totalMatches?: number;
+  draftMatches?: number;
+  scheduledMatches?: number;
+  liveMatches?: number;
+  completedMatches?: number;
+  nextMatchAt?: string | null;
+  operationalPhase?: string;
+  scheduleSummary?: {
+    scheduleConfigured?: boolean;
+    configId?: number | null;
+    configStatus?: string | null;
+    totalMatches?: number;
+    draftMatches?: number;
+    scheduledMatches?: number;
+    liveMatches?: number;
+    completedMatches?: number;
+    nextMatchAt?: string | null;
+  };
 }
 
 import type { TournamentBreak } from "../../app/components/scheduler/breakScheduleUtils";
@@ -121,6 +142,13 @@ export interface ConfigInfo {
   sportName?: string;
   tournamentId?: number;
   showInFeed?: boolean | null;
+  totalMatches?: number;
+  draftMatches?: number;
+  scheduledMatches?: number;
+  liveMatches?: number;
+  completedMatches?: number;
+  nextMatchAt?: string | null;
+  operationalPhase?: string;
 }
 
 // ─── Match Result Types ──────────────────────────────────────────────────────

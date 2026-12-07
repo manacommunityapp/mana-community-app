@@ -256,7 +256,7 @@ export function SportsMyAuctions() {
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {items.map(({ config, myTeam, isOwner, soldToMe, totalSpent }) => (
               <div key={config.id}
-                onClick={() => navigate(`/sports/auction/${config.eventId || ""}?tab=live`)}
+                onClick={() => navigate(`/sports/auction?configId=${config.id}&tab=live`)}
                 style={{
                   padding: "14px 16px", borderRadius: 12, cursor: "pointer",
                   border: `1px solid ${config.status === "LIVE" ? "rgba(239,68,68,0.2)" : "rgba(148,163,184,0.12)"}`,

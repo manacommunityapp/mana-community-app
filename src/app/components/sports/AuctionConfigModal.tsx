@@ -425,7 +425,12 @@ export const AuctionConfigModal: React.FC<AuctionConfigModalProps> = ({
           : ["Batsmen", "Bowlers", "All-rounders", "Wicket-Keepers"]
       );
       setCommitteeMembers(
-        (editingConfig.committeeMembers || []).map((name, idx) => ({ id: idx + 1, name }))
+        (editingConfig.committeeMembers || []).map((name) => {
+          const matchedUser = communityUsers.find(
+            (u) => u.name.toLowerCase().trim() === String(name).toLowerCase().trim()
+          );
+          return { id: matchedUser?.id, name };
+        })
       );
 
       if (editingConfig.eventId) {
@@ -579,8 +584,18 @@ export const AuctionConfigModal: React.FC<AuctionConfigModalProps> = ({
   };
 
   // Submission
+  const isConfigLocked = isEditMode && Boolean(editingConfig?.status && ["LIVE", "COMPLETED", "CANCELLED"].includes(editingConfig.status));
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isConfigLocked) {
+      toast.error(
+        editingConfig?.status === "LIVE"
+          ? "Pause the auction before editing configuration rules."
+          : `Cannot update configuration while auction is ${editingConfig?.status}.`
+      );
+      return;
+    }
     const validationError = validateForm();
     if (validationError) {
       toast.error(validationError);
@@ -724,6 +739,7 @@ export const AuctionConfigModal: React.FC<AuctionConfigModalProps> = ({
             className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6"
             style={{ scrollbarWidth: "thin" }}
           >
+            <fieldset disabled={isConfigLocked} className="border-0 p-0 m-0 space-y-6 disabled:opacity-80">
             {/* ── SECTION 1: Overview & Tournament Details ── */}
             <div
               id="section-overview"
@@ -1365,6 +1381,7 @@ export const AuctionConfigModal: React.FC<AuctionConfigModalProps> = ({
                 </div>
               </div>
             </div>
+            </fieldset>
           </div>
 
           {/* Sticky Bottom Modal Footer */}
@@ -1397,7 +1414,7 @@ export const AuctionConfigModal: React.FC<AuctionConfigModalProps> = ({
 
               <button
                 type="submit"
-                disabled={isSubmitting}
+                disabled={isSubmitting || isConfigLocked}
                 className="px-5 py-2 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-xl transition-all cursor-pointer flex items-center gap-1.5 shadow-sm shadow-amber-600/20 disabled:opacity-50 active:scale-98"
               >
                 {isSubmitting ? (
