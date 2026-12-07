@@ -133,7 +133,7 @@ export function TournamentsListTab({
 
   const flattenedEvents = useMemo(() => {
     const map = new Map<number, any>();
-    for (const t of allTournaments) {
+    for (const t of allTournaments as Array<(typeof allTournaments)[number] & { sportsEvents?: any[]; event?: any }>) {
       const nested = Array.isArray(t.sportsEvents) && t.sportsEvents.length > 0 ? t.sportsEvents : (t.event ? [t.event] : []);
       for (const ev of nested) {
         if (!ev || !ev.id) continue;
