@@ -6,6 +6,7 @@ import {
   type CashBankAccount,
   type CashCountOverview,
   type DuesByHead,
+  type OpenBills,
 } from "../../../services/finance/officeService";
 import { parseBulkRows } from "./bulkRows";
 
@@ -256,6 +257,49 @@ export function CashCountView() {
           <span className="flex-1 text-slate-500">{[c.note, c.countedBy].filter(Boolean).join(" · ")}</span>
         </div>
       ))}
+    </section>
+  );
+}
+
+/** Every unpaid bill, one per line. */
+export function OpenBillsView() {
+  const [month, setMonth] = useState("");
+  const [data, setData] = useState<OpenBills>();
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    officeService.openBills(month || undefined).then((d) => { setData(d); setMessage(""); })
+      .catch((e) => setMessage(reason(e, "Could not load the bills.")));
+  }, [month]);
+
+  return (
+    <section className={card}>
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-sm font-bold flex-1">Unpaid bills</h2>
+        <label className="flex items-center gap-1 text-sm">Due in
+          <input aria-label="Due in month" type="month" className={field} value={month} onChange={(e) => setMonth(e.target.value)} />
+        </label>
+        {month && <button type="button" className={quiet} onClick={() => setMonth("")}>All months</button>}
+      </div>
+      {message && <p role="status" className="text-sm text-slate-700">{message}</p>}
+      {data && (
+        <>
+          <p className="text-sm">{data.count} bills · <b>{rupees(data.totalOwed)}</b> owed</p>
+          <table className="w-full text-sm">
+            <thead><tr className="text-left text-xs text-slate-500"><th className="py-1">Bill</th><th>Flat</th><th>Resident</th><th>Due</th><th>Late</th><th>Bill total</th><th>Paid</th><th>Owed</th></tr></thead>
+            <tbody>
+              {data.bills.map((b) => (
+                <tr key={b.id} className="border-t border-slate-100">
+                  <td className="py-1">{b.invoiceNumber ?? `#${b.id}`}</td><td className="font-semibold">{b.flat}</td><td>{b.resident ?? ""}</td>
+                  <td>{b.dueDate ?? ""}</td><td className={b.daysLate > 0 ? "text-rose-700" : ""}>{b.daysLate > 0 ? `${b.daysLate} days` : ""}</td>
+                  <td>{rupees(b.total)}</td><td>{b.paid ? rupees(b.paid) : ""}</td><td className="font-semibold">{rupees(b.owed)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {data.bills.length === 0 && <p className="text-sm text-slate-500">No unpaid bills.</p>}
+        </>
+      )}
     </section>
   );
 }

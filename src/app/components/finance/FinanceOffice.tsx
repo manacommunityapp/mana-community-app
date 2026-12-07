@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { officeService, type BillingSettings, type LateFee, type OfflinePaymentClaim } from "../../../services/finance/officeService";
 import { FixedDeposits, PettyCash } from "./FinanceBooks";
-import { BulkUpload, CashCountView, ContraTransfer, DuesByHeadView } from "./LedgerTools";
+import { BulkUpload, CashCountView, ContraTransfer, DuesByHeadView, OpenBillsView } from "./LedgerTools";
+import { BankStatementImport, StandardStatementImport } from "./BankStatementImport";
 import { BillingPlans, ChequeRegister, CreditNoteReport, Defaulters, FlatStatementView, PositionReport, SocietyDeposits } from "./FinanceAutomation";
 
-type Tab = "queue" | "settings" | "late" | "plans" | "refundable" | "position" | "defaulters" | "cheques" | "statement" | "credits" | "deposits" | "cash" | "contra" | "bulk" | "heads" | "count";
+type Tab = "queue" | "settings" | "late" | "plans" | "refundable" | "position" | "defaulters" | "cheques" | "statement" | "credits" | "deposits" | "cash" | "contra" | "bulk" | "heads" | "count" | "bills" | "bank";
 
 const card = "bg-white rounded-2xl border border-slate-200 p-5 space-y-3 text-slate-800";
 const field = "rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-800";
@@ -34,6 +35,8 @@ export default function FinanceOffice() {
     { id: "contra", name: "Cash & bank transfers" },
     { id: "bulk", name: "Bulk upload" },
     { id: "count", name: "Cash count" },
+    { id: "bills", name: "Unpaid bills" },
+    { id: "bank", name: "Bank statement" },
     { id: "deposits", name: "Fixed deposits" },
     { id: "cash", name: "Petty cash" },
   ];
@@ -61,6 +64,13 @@ export default function FinanceOffice() {
       {tab === "contra" && <ContraTransfer />}
       {tab === "bulk" && <BulkUpload />}
       {tab === "count" && <CashCountView />}
+      {tab === "bills" && <OpenBillsView />}
+      {tab === "bank" && (
+        <div className="space-y-4">
+          <BankStatementImport />
+          <StandardStatementImport />
+        </div>
+      )}
       {tab === "deposits" && <FixedDeposits />}
       {tab === "cash" && <PettyCash />}
     </div>

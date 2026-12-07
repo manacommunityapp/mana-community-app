@@ -48,106 +48,31 @@ export function AiTimeGuardDashboard() {
   const loadAnomalies = async () => {
     setLoading(true);
     try {
-      if (orgId) {
-        const data = await hrmService.getAiTimeGuardAnomalies(orgId);
-        if (data && data.length > 0) {
-          setAnomalies(data);
-        } else {
-          setAnomalies(getMockAnomalies());
-        }
-      } else {
-        setAnomalies(getMockAnomalies());
-      }
-    } catch {
-      setAnomalies(getMockAnomalies());
+      setAnomalies(orgId ? await hrmService.getAiTimeGuardAnomalies(orgId) : []);
+    } catch (e) {
+      setAnomalies([]);
+      showError(e instanceof Error && e.message ? e.message : "Could not load attendance alerts.");
     } finally {
       setLoading(false);
     }
   };
 
-  const getMockAnomalies = (): AiTimeGuardAnomaly[] => [
-    {
-      id: "anom_001",
-      type: "GEO_JUMP",
-      severity: "CRITICAL",
-      personName: "Ramesh Pawar",
-      personRole: "Contractor Housekeeper",
-      agencyName: "Apex Facility Solutions Pvt Ltd",
-      timestamp: "Today, 08:05 AM",
-      gateLocation: "South Gate (TS-GATE-SOUTH-02)",
-      confidenceScore: 0.94,
-      description: "Punched at North Gate at 08:02 AM, then South Service Gate at 08:05 AM (1.2 km distance within 180s - impossible travel speed).",
-      status: "FLAGGED",
-    },
-    {
-      id: "anom_002",
-      type: "BUDDY_PUNCH_SUSPECTED",
-      severity: "CRITICAL",
-      personName: "Unknown Proxy",
-      personRole: "Contract Security",
-      agencyName: "G4S Global Security Services",
-      timestamp: "Today, 07:58 AM",
-      gateLocation: "Main Gate Turnstile 01",
-      confidenceScore: 0.68,
-      description: "Low facial similarity match attempting to punch on behalf of Guard Vikram Rathore (Confidence 68% vs 85% required threshold).",
-      status: "FLAGGED",
-    },
-    {
-      id: "anom_003",
-      type: "FACE_LIVENESS_FAILED",
-      severity: "WARNING",
-      personName: "Unverified Person",
-      personRole: "Domestic Staff",
-      timestamp: "Today, 08:22 AM",
-      gateLocation: "North Clubhouse Entrance",
-      confidenceScore: 0.91,
-      description: "AI Liveness Anti-Spoofing engine detected static printed image or 2D screen display presentation during clock-in attempt.",
-      status: "INVESTIGATING",
-    },
-    {
-      id: "anom_004",
-      type: "AGENCY_QUOTA_EXCEEDED",
-      severity: "WARNING",
-      personName: "Sunil Verma",
-      personRole: "Contract Cleaner",
-      agencyName: "Apex Facility Solutions Pvt Ltd",
-      timestamp: "Today, 07:45 AM",
-      gateLocation: "South Service Gate",
-      confidenceScore: 0.97,
-      description: "Apex Facilities exceeded agreed gate labor ceiling (21 active workers vs 20 permitted max quota).",
-      status: "FLAGGED",
-    },
-    {
-      id: "anom_005",
-      type: "OFF_SHIFT_ATTEMPT",
-      severity: "INFO",
-      personName: "Aditi Sen",
-      personRole: "Staff Employee",
-      timestamp: "Yesterday, 11:45 PM",
-      gateLocation: "East Pedestrian Gate",
-      confidenceScore: 0.99,
-      description: "Staff member attempted entry 3.5 hours after regular shift completion. Auto-flagged for supervisor awareness.",
-      status: "APPROVED_EXCEPTION",
-      actionTaken: "Approved by Operations Lead for urgent server room inspection.",
-    },
-  ];
-
-  const handleResolve = (status: "APPROVED_EXCEPTION" | "DISMISSED") => {
-    if (!selectedAnomaly) return;
-    setAnomalies(
-      anomalies.map((a) =>
-        a.id === selectedAnomaly.id
-          ? {
-              ...a,
-              status,
-              actionTaken: actionNotes || (status === "APPROVED_EXCEPTION" ? "Approved exception by HR Admin" : "Dismissed as false positive"),
-            }
-          : a
-      )
-    );
-    showSuccess(`Anomaly ${selectedAnomaly.id} marked as ${status.replace("_", " ")}.`);
-    setSelectedAnomaly(null);
-    setActionNotes("");
+  const handleResolve = async (status: "APPROVED_EXCEPTION" | "DISMISSED") => {
+    if (!selectedAnomaly || !orgId) return;
+    try {
+      await hrmService.resolveTimeGuardAnomaly(
+        orgId,
+        selectedAnomaly.id,
+        status,
+        actionNotes || (status === "APPROVED_EXCEPTION" ? "Approved exception by HR Admin" : "Dismissed as false positive"),
+      );
+      showSuccess(`Anomaly marked as ${status.replace("_", " ").toLowerCase()}.`);
+      setSelectedAnomaly(null);
+      setActionNotes("");
+      await loadAnomalies();
+    } catch (e) {
+      showError(e instanceof Error && e.message ? e.message : "Could not save the decision.");
+    }
   };
 
   const filtered = anomalies.filter((a) => {
@@ -162,19 +87,16 @@ export function AiTimeGuardDashboard() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b">
         <div>
           <div className="flex items-center space-x-2">
-            <h2 className="text-xl font-bold tracking-tight">AI TimeGuard: Attendance Fraud & Anomaly Engine</h2>
-            <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-300">
-              Truein-Parity
-            </Badge>
+            <h2 className="text-xl font-bold tracking-tight">Attendance alerts</h2>
           </div>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Automated detection of buddy punching, geo-jumps, photo spoofs, and contractor quota breaches before payroll approval
+            Alerts raised by attendance kiosk checks, for review before payroll
           </p>
         </div>
 
         <Button variant="outline" size="sm" onClick={loadAnomalies} disabled={loading} className="text-xs">
           <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loading ? "animate-spin" : ""}`} />
-          Run Anomaly Scan
+          Refresh
         </Button>
       </div>
 

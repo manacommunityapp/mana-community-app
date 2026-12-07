@@ -273,7 +273,7 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
     try {
       const [cfgData, evData] = await Promise.all([
         tournamentService.getConfigs(),
-        tournamentService.getEvents().catch(() => [] as EventInfo[]),
+        tournamentService.getEventsForDropdown().catch(() => [] as EventInfo[]),
       ]);
       setConfigs(cfgData);
       setSchedulerEvents(evData);

@@ -868,14 +868,39 @@ function BrowseTab({
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {resources.map((resource) => (
-            <ResourceCard key={resource.id} resource={resource} onBook={onBook} />
+        <div className="space-y-5">
+          {groupByPlace(resources).map((group) => (
+            <section key={group.place || "all"} className="space-y-2">
+              {group.place && <h3 className="text-sm font-bold text-muted-foreground">{group.place}</h3>}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {group.items.map((resource) => (
+                  <ResourceCard key={resource.id} resource={resource} onBook={onBook} />
+                ))}
+              </div>
+            </section>
           ))}
         </div>
       )}
     </div>
   );
+}
+
+/** Amenities grouped by the building or place they are in. With no places set, or only one, the list stays flat. */
+export function groupByPlace<T extends { building?: string | null; location?: string | null; floor?: string | null }>(
+  resources: T[],
+): { place: string; items: T[] }[] {
+  const place = (r: T) => (r.building?.trim() || r.location?.trim() || "").trim();
+  const names = new Set(resources.map(place));
+  if (names.size <= 1) return [{ place: "", items: resources }];
+  const groups = new Map<string, T[]>();
+  for (const r of resources) {
+    const key = place(r) || "Other";
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  const floorOf = (r: T) => r.floor?.trim() ?? "";
+  return [...groups.entries()]
+    .sort(([a], [b]) => (a === "Other" ? 1 : b === "Other" ? -1 : a.localeCompare(b)))
+    .map(([name, items]) => ({ place: name, items: [...items].sort((x, y) => floorOf(x).localeCompare(floorOf(y), undefined, { numeric: true })) }));
 }
 
 function ResourceCard({
