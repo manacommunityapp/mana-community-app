@@ -8,7 +8,7 @@ import {
   PieChart, CalendarClock, HeartPulse, FolderKanban, Brain, Bot, Calendar, ShoppingCart,
   Smartphone, Film, Gem, Calculator
 } from "lucide-react";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, lazy, Suspense } from "react";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import { useAuth } from "../../../../contexts/AuthContext";
@@ -20,17 +20,21 @@ import {
   VIEW_EMERGENCY, VIEW_GROUP_BUYING, VIEW_TRIPS, VIEW_DISCOVER, VIEW_MAINTENANCE_DUES,
   PAY_MAINTENANCE_DUES, VIEW_PARKING,
 } from "../../../../constants/permissions";
-import { FloatingChat } from "../../chat/FloatingChat";
-import { FloatingChatBot } from "../../chat/FloatingChatBot";
 import { ChatProvider } from "../../../../contexts/ChatContext";
 import { NotificationBell } from "./NotificationBell";
 import { MobileHeaderActions } from "./MobileFloatingActions";
 import { profileService } from "../../../../services/common/profileService";
 import { resolveUserAvatar, resolveImageUrl } from "../../../../utils/imageUrlUtils";
-import { PrivacyPolicyModal } from "../privacy/PrivacyPolicyModal";
 import { safeStorage, STORAGE_KEYS } from "../../../../utils/storage";
 import { apiClient, type CommunityRoleContext } from "../../../../services/common/apiClient";
 import { toast } from "sonner";
+
+const FloatingChatBot = lazy(() =>
+  import("../../chat/FloatingChatBot").then((m) => ({ default: m.FloatingChatBot }))
+);
+const PrivacyPolicyModal = lazy(() =>
+  import("../privacy/PrivacyPolicyModal").then((m) => ({ default: m.PrivacyPolicyModal }))
+);
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -304,10 +308,14 @@ function UserProfileMenu({
         </div>
       )}
 
-      <PrivacyPolicyModal
-        isOpen={showPrivacyModal}
-        onClose={() => setShowPrivacyModal(false)}
-      />
+      {showPrivacyModal && (
+        <Suspense fallback={null}>
+          <PrivacyPolicyModal
+            isOpen={showPrivacyModal}
+            onClose={() => setShowPrivacyModal(false)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }
@@ -1416,7 +1424,9 @@ export function Layout() {
             <Outlet />
           </div>
         </main>
-        <FloatingChatBot />
+        <Suspense fallback={null}>
+          <FloatingChatBot />
+        </Suspense>
       </div>
     </div>
     </ChatProvider>

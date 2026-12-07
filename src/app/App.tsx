@@ -19,6 +19,8 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       refetchOnWindowFocus: false,
+      staleTime: 2 * 60 * 1000, // 2 minutes fresh cache — avoids redundant refetches on navigation
+      gcTime: 10 * 60 * 1000,   // 10 minutes garbage-collection retention
       retry: 1,
     },
     mutations: {
