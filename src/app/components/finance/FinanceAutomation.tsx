@@ -41,6 +41,18 @@ function useRunner(reload: () => Promise<unknown>) {
   return { message, setMessage, busy, run };
 }
 
+/** Common ways societies bill. They set the name and clear the charges; the amounts are the society's own. */
+const PLAN_TEMPLATES: { id: string; name: string; hint: string; fields: Record<string, string | boolean> }[] = [
+  { id: "area", name: "Maintenance by area (₹ per sq ft) with sinking fund", hint: "Fill in the rate per sq ft and the sinking fund.",
+    fields: { name: "Monthly maintenance (by area)", flatRate: "", waterCharges: "", parkingCharges: "", applyGst: false } },
+  { id: "flat", name: "Flat-rate maintenance with sinking fund", hint: "Fill in the flat amount and the sinking fund.",
+    fields: { name: "Monthly maintenance (flat rate)", ratePerSqft: "", waterCharges: "", parkingCharges: "", applyGst: false } },
+  { id: "full", name: "Maintenance with water and parking", hint: "Fill in the maintenance, water and parking charges.",
+    fields: { name: "Monthly maintenance, water and parking", applyGst: false } },
+  { id: "gst", name: "Maintenance with GST (society above the GST limit)", hint: "Fill in the charges; GST is added on top.",
+    fields: { name: "Monthly maintenance with GST", applyGst: true } },
+];
+
 /** Bills that go out on their own each month. */
 export function BillingPlans() {
   const [plans, setPlans] = useState<BillingPlan[]>([]);
@@ -48,6 +60,13 @@ export function BillingPlans() {
     name: "Monthly maintenance", ratePerSqft: "", flatRate: "", sinkingFund: "", waterCharges: "", parkingCharges: "",
     billingDay: "1", dueDays: "15", applyGst: false, tower: "", occupancy: "", reference: "",
   });
+  const [hint, setHint] = useState("");
+  const applyTemplate = (id: string) => {
+    const t = PLAN_TEMPLATES.find((x) => x.id === id);
+    if (!t) { setHint(""); return; }
+    setForm((f) => ({ ...f, ...t.fields }));
+    setHint(t.hint);
+  };
   const load = useCallback(() => officeService.billingPlans().then(setPlans), []);
   const { message, setMessage, busy, run } = useRunner(load);
   useEffect(() => {
@@ -59,6 +78,13 @@ export function BillingPlans() {
       {message && <p role="status" className="text-sm text-slate-700">{message}</p>}
       <section className={card}>
         <h2 className="text-sm font-bold">Bill every month automatically</h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <select aria-label="Start from a template" className={field} defaultValue="" onChange={(e) => applyTemplate(e.target.value)}>
+            <option value="">Start from a template…</option>
+            {PLAN_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+          {hint && <span className="text-xs text-slate-600">{hint}</span>}
+        </div>
         <p className="text-xs text-slate-500">
           On the chosen day each month, every flat is billed once from this charge sheet. A month already billed is never billed again.
         </p>
