@@ -63,4 +63,33 @@ describe("officeService", () => {
     await officeService.position();
     expect(apiClient.get).toHaveBeenCalledWith("/finance/automation/position");
   });
+
+  it("reads the defaulters report", async () => {
+    await officeService.aging();
+    expect(apiClient.get).toHaveBeenCalledWith("/finance/automation/aging?onlyOverdue=true");
+    await officeService.aging(false, "2026-12-31");
+    expect(apiClient.get).toHaveBeenCalledWith("/finance/automation/aging?onlyOverdue=false&asOn=2026-12-31");
+  });
+
+  it("keeps the cheque register: record, deposit, clear and bounce", async () => {
+    await officeService.cheques("IN_HAND");
+    expect(apiClient.get).toHaveBeenCalledWith("/finance/cheques?status=IN_HAND");
+    await officeService.cheques();
+    expect(apiClient.get).toHaveBeenLastCalledWith("/finance/cheques");
+    await officeService.recordCheque({ flatNo: "A-1", amount: 2500, chequeNumber: "000123" });
+    expect(apiClient.post).toHaveBeenCalledWith("/finance/cheques", { flatNo: "A-1", amount: 2500, chequeNumber: "000123" });
+    await officeService.depositCheque(3);
+    expect(apiClient.put).toHaveBeenCalledWith("/finance/cheques/3/deposit", {});
+    await officeService.clearCheque(3);
+    expect(apiClient.put).toHaveBeenCalledWith("/finance/cheques/3/clear", {});
+    await officeService.bounceCheque(3, "insufficient funds");
+    expect(apiClient.put).toHaveBeenCalledWith("/finance/cheques/3/bounce", { remarks: "insufficient funds" });
+  });
+
+  it("reads credit notes and one flat's statement", async () => {
+    await officeService.creditNotes();
+    expect(apiClient.get).toHaveBeenCalledWith("/finance/credit-notes");
+    await officeService.flatStatement(" A-1 ", "2026-11-01", "2026-12-01");
+    expect(apiClient.get).toHaveBeenCalledWith("/finance/automation/statement?flat=A-1&from=2026-11-01&to=2026-12-01");
+  });
 });

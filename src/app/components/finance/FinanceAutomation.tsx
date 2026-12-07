@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   officeService,
+  type Aging,
   type BillingPlan,
+  type Cheque,
+  type CreditNote,
+  type FlatStatement,
+  type ChequeStatus,
   type DepositRegister,
   type Position,
 } from "../../../services/finance/officeService";
@@ -240,6 +245,255 @@ export function PositionReport() {
             </tbody>
           </table>
           {position.rows.length === 0 && <p className="text-sm text-slate-500">Nothing owed, advanced or held.</p>}
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Defaulters: what is owed, grouped by how late it is. */
+export function Defaulters() {
+  const [aging, setAging] = useState<Aging>();
+  const [onlyOverdue, setOnlyOverdue] = useState(true);
+  const load = useCallback(() => officeService.aging(onlyOverdue).then(setAging), [onlyOverdue]);
+  const { message, setMessage } = useRunner(load);
+  useEffect(() => {
+    load().catch((e) => setMessage(reason(e, "Could not load the report.")));
+  }, [load, setMessage]);
+
+  const csv = () => {
+    if (!aging) return;
+    const lines = [["Flat", "Resident", "Not due", "1-30 days", "31-60 days", "61-90 days", "Over 90 days", "Total", "Oldest due"].join(",")];
+    for (const r of aging.rows) {
+      lines.push([r.flat, `"${(r.resident ?? "").replace(/"/g, '""')}"`, r.notDue, r.days1to30, r.days31to60, r.days61to90, r.over90, r.total, r.oldestDue ?? ""].join(","));
+    }
+    const url = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `defaulters-${aging.asOn}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <section className={card}>
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="text-sm font-bold flex-1">Defaulters by age of dues</h2>
+        <label className="flex items-center gap-1 text-sm">
+          <input type="checkbox" checked={onlyOverdue} onChange={(e) => setOnlyOverdue(e.target.checked)} /> Overdue only
+        </label>
+        <button type="button" className={quiet} disabled={!aging || aging.rows.length === 0} onClick={csv}>Download CSV</button>
+      </div>
+      {message && <p role="status" className="text-sm text-slate-700">{message}</p>}
+      {aging && (
+        <>
+          <p className="text-sm">
+            Owed <b>{rupees(aging.total)}</b> · 1–30 days {rupees(aging.days1to30)} · 31–60 {rupees(aging.days31to60)} · 61–90 {rupees(aging.days61to90)} · over 90 {rupees(aging.over90)}
+          </p>
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs text-slate-500">
+                <th className="py-1">Flat</th><th>Resident</th><th>1–30</th><th>31–60</th><th>61–90</th><th>Over 90</th><th>Total</th><th>Oldest due</th>
+              </tr>
+            </thead>
+            <tbody>
+              {aging.rows.map((r) => (
+                <tr key={r.flat} className="border-t border-slate-100">
+                  <td className="py-1 font-semibold">{r.flat}</td>
+                  <td>{r.resident ?? ""}</td>
+                  <td>{rupees(r.days1to30)}</td><td>{rupees(r.days31to60)}</td><td>{rupees(r.days61to90)}</td><td>{rupees(r.over90)}</td>
+                  <td className="font-semibold">{rupees(r.total)}</td><td>{r.oldestDue ?? ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {aging.rows.length === 0 && <p className="text-sm text-slate-500">No one is behind on dues.</p>}
+        </>
+      )}
+    </section>
+  );
+}
+
+const CHEQUE_STATES: { id: ChequeStatus | ""; name: string }[] = [
+  { id: "", name: "All" }, { id: "IN_HAND", name: "In hand" }, { id: "DEPOSITED", name: "Deposited" },
+  { id: "CLEARED", name: "Cleared" }, { id: "BOUNCED", name: "Bounced" },
+];
+
+/** Cheques received for bills: in hand, deposited, cleared or bounced. */
+export function ChequeRegister() {
+  const [status, setStatus] = useState<ChequeStatus | "">("IN_HAND");
+  const [cheques, setCheques] = useState<Cheque[]>([]);
+  const [form, setForm] = useState({ flatNo: "", amount: "", chequeNumber: "", bankName: "", chequeDate: iso(new Date()), invoiceId: "" });
+  const [why, setWhy] = useState<Record<number, string>>({});
+  const load = useCallback(() => officeService.cheques(status || undefined).then(setCheques), [status]);
+  const { message, setMessage, busy, run } = useRunner(load);
+  useEffect(() => {
+    load().catch((e) => setMessage(reason(e, "Could not load cheques.")));
+  }, [load, setMessage]);
+
+  return (
+    <div className="space-y-4">
+      {message && <p role="status" className="text-sm text-slate-700">{message}</p>}
+      <section className={card}>
+        <h2 className="text-sm font-bold">Record a cheque</h2>
+        <div className="flex flex-wrap gap-2">
+          <input aria-label="Flat" className={`${field} w-24`} placeholder="Flat" value={form.flatNo} onChange={(e) => setForm({ ...form, flatNo: e.target.value })} />
+          <input aria-label="Amount" type="number" min={0} className={`${field} w-28`} placeholder="Amount ₹" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
+          <input aria-label="Cheque number" className={field} placeholder="Cheque no." value={form.chequeNumber} onChange={(e) => setForm({ ...form, chequeNumber: e.target.value })} />
+          <input aria-label="Bank" className={field} placeholder="Bank" value={form.bankName} onChange={(e) => setForm({ ...form, bankName: e.target.value })} />
+          <input aria-label="Cheque date" type="date" className={field} value={form.chequeDate} onChange={(e) => setForm({ ...form, chequeDate: e.target.value })} />
+          <input aria-label="Invoice number (optional)" type="number" className={`${field} w-32`} placeholder="Invoice id" value={form.invoiceId} onChange={(e) => setForm({ ...form, invoiceId: e.target.value })} />
+          <button type="button" className={button} disabled={busy || !form.flatNo.trim() || !form.chequeNumber.trim() || !(Number(form.amount) > 0)}
+            onClick={() => run(() => officeService.recordCheque({
+              flatNo: form.flatNo.trim(), amount: Number(form.amount), chequeNumber: form.chequeNumber.trim(),
+              bankName: form.bankName || undefined, chequeDate: form.chequeDate, invoiceId: num(form.invoiceId),
+            }), "Cheque recorded.")}>
+            Record
+          </button>
+        </div>
+      </section>
+      <section className={card}>
+        <div className="flex flex-wrap gap-2">
+          {CHEQUE_STATES.map((c) => (
+            <button key={c.id || "all"} type="button" className={status === c.id ? button : quiet} onClick={() => setStatus(c.id)}>{c.name}</button>
+          ))}
+        </div>
+        {cheques.length === 0 && <p className="text-sm text-slate-500">No cheques here.</p>}
+        {cheques.map((c) => (
+          <div key={c.id} className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3 text-sm">
+            <div className="flex-1 min-w-48">
+              <p className="font-semibold">{c.flatNo} · {rupees(c.amount)} · no. {c.chequeNumber}</p>
+              <p className="text-xs text-slate-500">
+                {[c.bankName, c.chequeDate ? `dated ${c.chequeDate}` : null, c.depositedDate ? `deposited ${c.depositedDate}` : null, c.clearedDate ? `cleared ${c.clearedDate}` : null, c.remarks].filter(Boolean).join(" · ")}
+              </p>
+            </div>
+            <span className={c.status === "BOUNCED" ? "text-rose-700 font-semibold" : c.status === "CLEARED" ? "text-emerald-700 font-semibold" : "text-slate-600"}>{c.status.replace("_", " ").toLowerCase()}</span>
+            {c.status === "IN_HAND" && (
+              <button type="button" className={button} disabled={busy}
+                onClick={() => run(() => officeService.depositCheque(c.id), "Marked deposited.")}>Deposited</button>
+            )}
+            {c.status === "DEPOSITED" && (
+              <>
+                <button type="button" className={button} disabled={busy}
+                  onClick={() => run(() => officeService.clearCheque(c.id), "Cleared. The bill is marked paid.")}>Cleared</button>
+                <input aria-label={`Reason for cheque ${c.chequeNumber}`} className={field} placeholder="Why it bounced" value={why[c.id] ?? ""} onChange={(e) => setWhy({ ...why, [c.id]: e.target.value })} />
+                <button type="button" className={quiet} disabled={busy}
+                  onClick={() => run(() => officeService.bounceCheque(c.id, why[c.id] || undefined), "Marked bounced. The bill is overdue again.")}>Bounced</button>
+              </>
+            )}
+          </div>
+        ))}
+      </section>
+    </div>
+  );
+}
+
+function download(name: string, rows: (string | number | null)[][]) {
+  const text = rows.map((r) => r.map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/** Credit notes issued, by month and status, with the tax they carry. */
+export function CreditNoteReport() {
+  const [notes, setNotes] = useState<CreditNote[]>([]);
+  const load = useCallback(() => officeService.creditNotes().then(setNotes), []);
+  const { message, setMessage } = useRunner(load);
+  useEffect(() => {
+    load().catch((e) => setMessage(reason(e, "Could not load credit notes.")));
+  }, [load, setMessage]);
+
+  const byMonth = new Map<string, { count: number; total: number; tax: number }>();
+  for (const n of notes) {
+    const month = (n.docDate ?? "").slice(0, 7) || "No date";
+    const row = byMonth.get(month) ?? { count: 0, total: 0, tax: 0 };
+    row.count += 1;
+    row.total += n.grandTotal ?? 0;
+    row.tax += n.tax ?? 0;
+    byMonth.set(month, row);
+  }
+  const months = [...byMonth.entries()].sort((a, b) => b[0].localeCompare(a[0]));
+  const total = notes.reduce((sum, n) => sum + (n.grandTotal ?? 0), 0);
+
+  return (
+    <section className={card}>
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="text-sm font-bold flex-1">Credit notes</h2>
+        <button type="button" className={quiet} disabled={notes.length === 0}
+          onClick={() => download("credit-notes.csv", [["Number", "Date", "Resident", "Status", "Tax", "Total"], ...notes.map((n) => [n.code, n.docDate, n.customerName, n.status, n.tax, n.grandTotal])])}>
+          Download CSV
+        </button>
+      </div>
+      {message && <p role="status" className="text-sm text-slate-700">{message}</p>}
+      <p className="text-sm">{notes.length} credit notes worth <b>{rupees(total)}</b></p>
+      {months.length > 0 && (
+        <table className="w-full text-sm">
+          <thead><tr className="text-left text-xs text-slate-500"><th className="py-1">Month</th><th>Notes</th><th>Tax</th><th>Total</th></tr></thead>
+          <tbody>
+            {months.map(([month, r]) => (
+              <tr key={month} className="border-t border-slate-100"><td className="py-1 font-semibold">{month}</td><td>{r.count}</td><td>{rupees(r.tax)}</td><td>{rupees(r.total)}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {notes.slice(0, 50).map((n) => (
+        <div key={n.id} className="flex flex-wrap gap-3 border-t border-slate-100 pt-2 text-sm">
+          <span className="font-semibold">{n.code ?? `#${n.id}`}</span>
+          <span className="flex-1">{n.customerName ?? ""}{n.notes ? ` · ${n.notes}` : ""}</span>
+          <span>{n.docDate}</span><span className="text-slate-500">{n.status.toLowerCase()}</span><span className="font-semibold">{rupees(n.grandTotal ?? 0)}</span>
+        </div>
+      ))}
+      {notes.length === 0 && <p className="text-sm text-slate-500">No credit notes yet.</p>}
+    </section>
+  );
+}
+
+/** One flat's account in date order: bills, payments and deposits. */
+export function FlatStatementView() {
+  const [flat, setFlat] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [statement, setStatement] = useState<FlatStatement>();
+  const { message, busy, run } = useRunner(async () => undefined);
+
+  return (
+    <section className={card}>
+      <h2 className="text-sm font-bold">Flat statement</h2>
+      <div className="flex flex-wrap gap-2">
+        <input aria-label="Flat" className={`${field} w-28`} placeholder="Flat" value={flat} onChange={(e) => setFlat(e.target.value)} />
+        <input aria-label="From" type="date" className={field} value={from} onChange={(e) => setFrom(e.target.value)} />
+        <input aria-label="To" type="date" className={field} value={to} onChange={(e) => setTo(e.target.value)} />
+        <button type="button" className={button} disabled={busy || !flat.trim()}
+          onClick={() => run(async () => setStatement(await officeService.flatStatement(flat, from || undefined, to || undefined)), "")}>
+          Show
+        </button>
+        <button type="button" className={quiet} disabled={!statement || statement.lines.length === 0}
+          onClick={() => statement && download(`statement-${statement.flat}.csv`, [["Date", "Entry", "Description", "Charged", "Paid", "Balance"], ...statement.lines.map((l) => [l.date, l.kind, l.description, l.charged, l.paid, l.balance])])}>
+          Download CSV
+        </button>
+      </div>
+      {message && <p role="status" className="text-sm text-slate-700">{message}</p>}
+      {statement && (
+        <>
+          <p className="text-sm">
+            Billed <b>{rupees(statement.billed)}</b> · received {rupees(statement.received)} · owed {rupees(statement.owed)} · advance {rupees(statement.advance)} · deposits held {rupees(statement.depositsHeld)}
+          </p>
+          <table className="w-full text-sm">
+            <thead><tr className="text-left text-xs text-slate-500"><th className="py-1">Date</th><th>Entry</th><th>Charged</th><th>Paid</th><th>Balance</th></tr></thead>
+            <tbody>
+              {statement.lines.map((l, i) => (
+                <tr key={`${l.date}-${i}`} className="border-t border-slate-100">
+                  <td className="py-1">{l.date}</td><td>{l.description}</td>
+                  <td>{l.charged ? rupees(l.charged) : ""}</td><td>{l.paid ? rupees(l.paid) : ""}</td><td>{rupees(l.balance)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {statement.lines.length === 0 && <p className="text-sm text-slate-500">Nothing on this flat in that period.</p>}
         </>
       )}
     </section>
