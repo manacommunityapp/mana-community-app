@@ -36,10 +36,10 @@ export const resourceBookingService = {
 
   // ── Hand-set slots ──
   async getSlotSettings(resourceId: number): Promise<ResourceSlotSetting[]> {
-    return apiClient.get<ResourceSlotSetting[]>(`/resource-booking/resources/${resourceId}/slots`);
+    return apiClient.get<ResourceSlotSetting[]>(`/resource-booking/resources/${resourceId}/slot-settings`);
   },
   async setSlotSettings(resourceId: number, slots: Omit<ResourceSlotSetting, "id">[]): Promise<ResourceSlotSetting[]> {
-    return apiClient.put<ResourceSlotSetting[]>(`/resource-booking/resources/${resourceId}/slots`, slots);
+    return apiClient.put<ResourceSlotSetting[]>(`/resource-booking/resources/${resourceId}/slot-settings`, slots);
   },
 
   // ── Resources ──
