@@ -92,4 +92,24 @@ describe("officeService", () => {
     await officeService.flatStatement(" A-1 ", "2026-11-01", "2026-12-01");
     expect(apiClient.get).toHaveBeenCalledWith("/finance/automation/statement?flat=A-1&from=2026-11-01&to=2026-12-01");
   });
+
+  it("moves money between cash and bank, uploads entries in bulk and reads dues by head", async () => {
+    await officeService.cashAndBank();
+    expect(apiClient.get).toHaveBeenCalledWith("/finance/ledger/cash-and-bank");
+    await officeService.contra({ fromCode: "1001", toCode: "1002", amount: 5000 });
+    expect(apiClient.post).toHaveBeenCalledWith("/finance/ledger/contra", { fromCode: "1001", toCode: "1002", amount: 5000 });
+    await officeService.bulkEntries([{ date: "2026-12-01", debitCode: "1001", creditCode: "4001", amount: 300 }], false);
+    expect(apiClient.post).toHaveBeenCalledWith("/finance/ledger/bulk", { rows: [{ date: "2026-12-01", debitCode: "1001", creditCode: "4001", amount: 300 }], commit: false });
+    await officeService.duesByHead();
+    expect(apiClient.get).toHaveBeenCalledWith("/finance/automation/dues-by-head");
+  });
+
+  it("reads collections by head and keeps the cash count", async () => {
+    await officeService.collectionsByHead("2026-11-01", "2026-11-30");
+    expect(apiClient.get).toHaveBeenCalledWith("/finance/automation/collections-by-head?from=2026-11-01&to=2026-11-30");
+    await officeService.cashCounts();
+    expect(apiClient.get).toHaveBeenCalledWith("/finance/ledger/cash-count");
+    await officeService.recordCashCount(12500, "plumber paid");
+    expect(apiClient.post).toHaveBeenCalledWith("/finance/ledger/cash-count", { counted: 12500, note: "plumber paid" });
+  });
 });

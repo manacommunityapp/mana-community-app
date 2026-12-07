@@ -134,6 +134,55 @@ const OFFLINE = "/finance/offline-payments";
 const SETTINGS = "/finance/billing-settings";
 const BOOKS = "/finance/books";
 const AUTOMATION = "/finance/automation";
+const LEDGER = "/finance/ledger";
+
+export interface CashBankAccount {
+  code: string;
+  name: string;
+  bank: boolean;
+}
+
+export interface BulkRow {
+  date: string;
+  debitCode: string;
+  creditCode: string;
+  amount: number;
+  narration?: string;
+}
+
+export interface BulkRowResult {
+  row: number;
+  error: string | null;
+  entryNumber: string | null;
+}
+
+export interface BulkResult {
+  committed: boolean;
+  rows: number;
+  failed: number;
+  results: BulkRowResult[];
+}
+
+export interface CashCount {
+  id: number;
+  countedAt: string;
+  counted: number;
+  bookBalance: number;
+  difference: number;
+  note: string | null;
+  countedBy: string | null;
+}
+
+export interface CashCountOverview {
+  bookBalance: number;
+  counts: CashCount[];
+}
+
+export interface DuesByHead {
+  byHead: Record<string, number>;
+  total: number;
+  flats: { flat: string; heads: Record<string, number>; total: number }[];
+}
 const CHEQUES = "/finance/cheques";
 const CREDIT_NOTES = "/finance/credit-notes";
 
@@ -337,6 +386,15 @@ export const officeService = {
   recordDeposit: (input: DepositInput) => apiClient.post<SocietyDeposit>(`${AUTOMATION}/deposits`, input),
   refundDeposit: (id: number, input: RefundInput) => apiClient.put<SocietyDeposit>(`${AUTOMATION}/deposits/${id}/refund`, input),
   position: () => apiClient.get<Position>(`${AUTOMATION}/position`),
+  duesByHead: () => apiClient.get<DuesByHead>(`${AUTOMATION}/dues-by-head`),
+  collectionsByHead: (from: string, to: string) =>
+    apiClient.get<DuesByHead>(`${AUTOMATION}/collections-by-head?from=${from}&to=${to}`),
+  cashCounts: () => apiClient.get<CashCountOverview>(`${LEDGER}/cash-count`),
+  recordCashCount: (counted: number, note?: string) => apiClient.post<CashCount>(`${LEDGER}/cash-count`, { counted, note }),
+  cashAndBank: () => apiClient.get<CashBankAccount[]>(`${LEDGER}/cash-and-bank`),
+  contra: (input: { fromCode: string; toCode: string; amount: number; date?: string; narration?: string }) =>
+    apiClient.post<{ entryId: number; entryNumber: string }>(`${LEDGER}/contra`, input),
+  bulkEntries: (rows: BulkRow[], commit: boolean) => apiClient.post<BulkResult>(`${LEDGER}/bulk`, { rows, commit }),
   creditNotes: (status?: string) => apiClient.get<CreditNote[]>(`${CREDIT_NOTES}${status ? `?status=${encodeURIComponent(status)}` : ""}`),
   flatStatement: (flat: string, from?: string, to?: string) =>
     apiClient.get<FlatStatement>(`${AUTOMATION}/statement?flat=${encodeURIComponent(flat.trim())}${from ? `&from=${from}` : ""}${to ? `&to=${to}` : ""}`),

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { fileUploadService } from "../../../services/files/fileUploadService";
 import { propertyListingService, type ListingFilter, type ListingKind, type PropertyListing } from "../../../services/community/modulesService";
 
 const card = "bg-white rounded-2xl border border-slate-200 p-5 space-y-3 text-slate-800";
@@ -35,6 +36,38 @@ export default function PropertyListingsPage() {
 
   const number = (value: string) => (value.trim() === "" ? undefined : Number(value));
 
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [uploading, setUploading] = useState(false);
+
+  /** Uploads the chosen pictures to Mana's storage; a listing keeps links, never the pictures themselves. */
+  const addPhotos = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const room = 8 - photos.length;
+    const chosen = Array.from(files).slice(0, Math.max(room, 0));
+    if (chosen.length === 0) {
+      setMessage("A listing can have up to 8 photos.");
+      return;
+    }
+    const bad = chosen.find((f) => !f.type.startsWith("image/") || f.size > 5 * 1024 * 1024);
+    if (bad) {
+      setMessage(`${bad.name} is not a picture under 5 MB.`);
+      return;
+    }
+    setUploading(true);
+    try {
+      const done: string[] = [];
+      for (const file of chosen) {
+        done.push((await fileUploadService.upload(file, "MARKETPLACE", "property-listing", undefined, "property")).url);
+      }
+      setPhotos((current) => [...current, ...done]);
+      setMessage(files.length > chosen.length ? "Only the first photos fit: a listing can have up to 8." : "");
+    } catch (e) {
+      setMessage(reason(e, "Could not upload the photos."));
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const post = async () => {
     setBusy(true);
     try {
@@ -42,7 +75,9 @@ export default function PropertyListingsPage() {
         kind: form.kind as ListingKind, title: form.title.trim(), description: form.description.trim() || undefined,
         price: Number(form.price), deposit: number(form.deposit), bedrooms: number(form.bedrooms), bathrooms: number(form.bathrooms),
         areaSqft: number(form.areaSqft), furnishing: form.furnishing || undefined, availableFrom: form.availableFrom || undefined,
+        imageUrls: photos.length > 0 ? photos : undefined,
       });
+      setPhotos([]);
       setForm({ ...form, title: "", description: "", price: "", deposit: "", bedrooms: "", bathrooms: "", areaSqft: "", availableFrom: "" });
       setMessage("Your listing is up.");
       await load();
@@ -101,6 +136,15 @@ export default function PropertyListingsPage() {
             <p className="font-semibold">
               {l.title} <span className="font-normal text-slate-500">· {kindName[l.kind]} · {rupees(l.price)}{l.kind === "SALE" ? "" : " a month"}{l.deposit ? ` · deposit ${rupees(l.deposit)}` : ""}</span>
             </p>
+            {l.imageUrls && (
+              <div className="flex flex-wrap gap-2">
+                {l.imageUrls.split("\n").filter(Boolean).map((url, i) => (
+                  <a key={url} href={url} target="_blank" rel="noreferrer">
+                    <img src={url} alt={`${l.title}, photo ${i + 1}`} className="h-20 w-20 rounded-lg object-cover border border-slate-200" />
+                  </a>
+                ))}
+              </div>
+            )}
             <p className="text-slate-500">{summary(l)}</p>
             {l.description && <p className="text-slate-600">{l.description}</p>}
             <p className="text-slate-500">Listed by {l.ownerName}{l.flatLabel ? `, ${l.flatLabel}` : ""}. Message them from the community directory.</p>
@@ -131,6 +175,21 @@ export default function PropertyListingsPage() {
             <option value="FULL">Fully furnished</option>
           </select>
           <input aria-label="Available from" type="date" className={field} value={form.availableFrom} onChange={(e) => setForm({ ...form, availableFrom: e.target.value })} />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className={`${field} cursor-pointer`}>
+            {uploading ? "Uploading…" : "Add photos"}
+            <input aria-label="Add photos" type="file" accept="image/*" multiple className="hidden" disabled={uploading || photos.length >= 8}
+              onChange={(e) => { void addPhotos(e.target.files); e.target.value = ""; }} />
+          </label>
+          <span className="text-xs text-slate-500">{photos.length} of 8 · pictures under 5 MB</span>
+          {photos.map((url, i) => (
+            <span key={url} className="relative">
+              <img src={url} alt={`Photo ${i + 1}`} className="h-14 w-14 rounded-lg object-cover border border-slate-200" />
+              <button type="button" aria-label={`Remove photo ${i + 1}`} className="absolute -top-1 -right-1 rounded-full bg-slate-800 px-1 text-xs text-white"
+                onClick={() => setPhotos((current) => current.filter((u) => u !== url))}>×</button>
+            </span>
+          ))}
         </div>
         <textarea aria-label="Description" rows={3} maxLength={2000} className={`${field} w-full`} placeholder="Tell neighbours about it" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
         <button type="button" className={button} disabled={busy || !form.title.trim() || !Number(form.price)} onClick={post}>Post listing</button>
