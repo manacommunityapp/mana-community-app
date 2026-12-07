@@ -587,7 +587,7 @@ export const familyService = {
     }
     const inferred = inferGenderFromRelation(data.relation);
     const finalGender = data.gender || (inferred !== "Other" ? inferred : "Other");
-    const payload = {
+    const serverPayload = {
       userId,
       name: (data.name || "").trim() || "Family Member",
       relation: (data.relation || "Family").trim(),
@@ -605,32 +605,47 @@ export const familyService = {
       avatar: (data as any).avatar || (finalGender === "Female" ? "👩" : "👨"),
       status: "ACTIVE",
     };
-    const serverRes = unwrapFamilyMemberResponse(await apiClient.post<any>("/users/family-members", payload));
+
+    let rawRes: any;
+    try {
+      rawRes = await apiClient.post<any>(`/users/${userId}/family-members`, serverPayload);
+    } catch (err: any) {
+      const status = err?.status ?? err?.response?.status;
+      if (status === 404 || status === 405) {
+        rawRes = await apiClient.post<any>("/users/family-members", serverPayload);
+      } else {
+        throw err;
+      }
+    }
+    const serverRes = unwrapFamilyMemberResponse(rawRes);
+    if (!serverRes || serverRes.id == null) {
+      throw new Error("Server did not return a saved family member ID");
+    }
     return {
-      id: serverRes?.id ?? `fam-${Date.now()}`,
-      userId,
-      name: payload.name,
-      relation: payload.relation,
-      age: computedAge,
-      dob: resolvedDob,
-      gender: finalGender,
-      phone: payload.phone,
-      email: payload.email,
-      bloodGroup: payload.bloodGroup,
-      gotram: payload.gotram,
-      emergencyContact: payload.emergencyContact,
-      isDevotee: payload.isDevotee,
-      notes: payload.notes,
-      avatar: payload.avatar,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      id: serverRes.id,
+      userId: serverRes.userId ?? userId,
+      name: serverRes.name ?? serverPayload.name,
+      relation: serverRes.relation ?? serverPayload.relation,
+      age: serverRes.age ?? computedAge,
+      dob: serverRes.dob ?? resolvedDob,
+      gender: serverRes.gender ?? finalGender,
+      phone: serverRes.phone ?? serverPayload.phone,
+      email: serverRes.email ?? serverPayload.email,
+      bloodGroup: serverRes.bloodGroup ?? serverPayload.bloodGroup,
+      gotram: serverRes.gotram ?? serverRes.gothram ?? serverPayload.gotram,
+      emergencyContact: serverRes.emergencyContact ?? serverPayload.emergencyContact,
+      isDevotee: serverRes.isDevotee ?? serverPayload.isDevotee,
+      notes: serverRes.notes ?? serverPayload.notes,
+      avatar: serverRes.avatar ?? serverPayload.avatar,
+      createdAt: serverRes.createdAt ?? new Date().toISOString(),
+      updatedAt: serverRes.updatedAt ?? new Date().toISOString(),
     };
   },
 
   /**
    * Admin: update a family member by its numeric ID on behalf of any user.
    */
-  async updateFamilyMemberForUser(memberId: string | number, data: Partial<FamilyMember>): Promise<FamilyMember> {
+  async updateFamilyMemberForUser(memberId: string | number, data: Partial<FamilyMember>, targetUserId?: number): Promise<FamilyMember> {
     const resolvedDob = data.dob || (data as any).dateOfBirth || undefined;
     let computedAge = data.age !== undefined ? Number(data.age) : undefined;
     if ((!computedAge || computedAge <= 0) && resolvedDob) {
@@ -642,6 +657,7 @@ export const familyService = {
     const inferred = inferGenderFromRelation(data.relation);
     const finalGender = data.gender || (inferred !== "Other" ? inferred : "Other");
     const payload = {
+      ...(targetUserId ? { userId: targetUserId } : {}),
       name: (data.name || "").trim(),
       relation: (data.relation || "Family").trim(),
       age: computedAge,
@@ -658,30 +674,58 @@ export const familyService = {
       avatar: (data as any).avatar || (finalGender === "Female" ? "👩" : "👨"),
       status: "ACTIVE",
     };
-    await apiClient.put<any>(`/users/family-members/${memberId}`, payload);
+
+    let rawRes: any;
+    if (targetUserId != null) {
+      try {
+        rawRes = await apiClient.put<any>(`/users/${targetUserId}/family-members/${memberId}`, payload);
+      } catch (err: any) {
+        const status = err?.status ?? err?.response?.status;
+        if (status === 404 || status === 405) {
+          rawRes = await apiClient.put<any>(`/users/family-members/${memberId}`, payload);
+        } else {
+          throw err;
+        }
+      }
+    } else {
+      rawRes = await apiClient.put<any>(`/users/family-members/${memberId}`, payload);
+    }
+    const serverRes = unwrapFamilyMemberResponse(rawRes);
     return {
-      id: memberId,
-      name: payload.name,
-      relation: payload.relation,
-      age: computedAge,
-      dob: resolvedDob,
-      gender: finalGender,
-      phone: payload.phone,
-      email: payload.email,
-      bloodGroup: payload.bloodGroup,
-      gotram: payload.gotram,
-      emergencyContact: payload.emergencyContact,
-      isDevotee: payload.isDevotee,
-      notes: payload.notes,
-      avatar: payload.avatar,
-      updatedAt: new Date().toISOString(),
+      id: serverRes?.id ?? memberId,
+      userId: serverRes?.userId ?? targetUserId,
+      name: serverRes?.name ?? payload.name,
+      relation: serverRes?.relation ?? payload.relation,
+      age: serverRes?.age ?? computedAge,
+      dob: serverRes?.dob ?? resolvedDob,
+      gender: serverRes?.gender ?? finalGender,
+      phone: serverRes?.phone ?? payload.phone,
+      email: serverRes?.email ?? payload.email,
+      bloodGroup: serverRes?.bloodGroup ?? payload.bloodGroup,
+      gotram: serverRes?.gotram ?? serverRes?.gothram ?? payload.gotram,
+      emergencyContact: serverRes?.emergencyContact ?? payload.emergencyContact,
+      isDevotee: serverRes?.isDevotee ?? payload.isDevotee,
+      notes: serverRes?.notes ?? payload.notes,
+      avatar: serverRes?.avatar ?? payload.avatar,
+      updatedAt: serverRes?.updatedAt ?? new Date().toISOString(),
     };
   },
 
   /**
    * Admin: hard-delete a family member by its numeric ID.
    */
-  async adminDeleteFamilyMember(memberId: string | number): Promise<void> {
+  async adminDeleteFamilyMember(memberId: string | number, targetUserId?: number): Promise<void> {
+    if (targetUserId != null) {
+      try {
+        await apiClient.delete<void>(`/users/${targetUserId}/family-members/${memberId}`);
+        return;
+      } catch (err: any) {
+        const status = err?.status ?? err?.response?.status;
+        if (status !== 404 && status !== 405) {
+          throw err;
+        }
+      }
+    }
     await apiClient.delete<void>(`/users/family-members/${memberId}`);
   },
 

@@ -96,9 +96,10 @@ export const ENDPOINT_ACCESS_RULES: EndpointAccessRule[] = [
   // Family members — all authenticated users may manage their own family records
   { pathPrefix: "/users/family-members" },
 
-  // User admin mutations — /users/me and /users/family-members are already allowed above; these gate PUT/POST on other user paths
-  { pathPrefix: "/users", module: "ADMIN_HUB", methods: ["POST"], anyPermissions: [BULK_UPLOAD, VIEW_ADMIN] },
+  // User admin mutations — /users/me and /users/family-members are already allowed above; these gate PUT/POST/DELETE on other user paths
+  { pathPrefix: "/users", module: "ADMIN_HUB", methods: ["POST"], anyPermissions: [BULK_UPLOAD, VIEW_ADMIN, MANAGE_ROLES] },
   { pathPrefix: "/users", module: "ADMIN_HUB", methods: ["PUT"], anyPermissions: [VERIFY_KYC, MANAGE_ROLES, VIEW_ADMIN] },
+  { pathPrefix: "/users", module: "ADMIN_HUB", methods: ["DELETE"], anyPermissions: [MANAGE_ROLES, VIEW_ADMIN] },
 
   // Role management — GET, POST, PUT on /roles/*
   { pathPrefix: "/roles", module: "ADMIN_HUB", anyPermissions: [MANAGE_ROLES] },
