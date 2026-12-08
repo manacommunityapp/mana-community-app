@@ -358,5 +358,42 @@ describe("sportsPartnerUtils: getPartnerDetails", () => {
     expect(details.flat).toBe("Block B, Flat 907");
     expect(details.isConfirmed).toBe(true);
   });
+
+  it("ignores WITHDRAWN and REJECTED registrations during reciprocal lookup so solo players stay in Open Pool", () => {
+    const withdrawnPartnerReg: TournamentRegistration = {
+      id: 1011,
+      playerName: "MKV Raju",
+      user: { id: 135, fullName: "MKV Raju", email: "mkv@example.com" } as any,
+      status: "WITHDRAWN",
+      matchType: "DOUBLES",
+      partnerUserId: 172,
+      partnerName: "Phani Chandra Areti",
+      partnerConfirmationStatus: "PENDING",
+    };
+
+    const rejectedPartnerReg: TournamentRegistration = {
+      id: 1012,
+      playerName: "Old Partner",
+      user: { id: 136, fullName: "Old Partner", email: "old@example.com" } as any,
+      status: "REJECTED",
+      matchType: "DOUBLES",
+      partnerUserId: 172,
+      partnerConfirmationStatus: "PENDING",
+    };
+
+    const activeSoloReg: TournamentRegistration = {
+      id: 1017,
+      playerName: "Phani Chandra Areti",
+      user: { id: 172, fullName: "Phani Chandra Areti", email: "phani@example.com" } as any,
+      status: "CONFIRMED",
+      matchType: "DOUBLES",
+    };
+
+    const details = getPartnerDetails(activeSoloReg, [withdrawnPartnerReg, rejectedPartnerReg, activeSoloReg]);
+    expect(details.hasPartner).toBe(false);
+    expect(details.isReciprocal).toBe(false);
+    expect(details.isDoublesEvent).toBe(true);
+    expect(details.isOpenPool).toBe(true);
+  });
 });
 
