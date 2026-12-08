@@ -46,6 +46,7 @@ import {
   serviceCatalogService,
   serviceAdminService,
 } from "../../../services/vendor/servicePlatformService";
+import { InteriorCredentialReviewTab } from "./InteriorCredentialReviewTab";
 import type {
   ServiceDomainResponse,
   ServiceCategoryResponse,
@@ -76,6 +77,11 @@ export function AdminServices() {
             <Users className="w-4 h-4" /> Providers
           </TabsTrigger>
         )}
+        {hasPermission(MANAGE_SERVICE_PROVIDERS) && (
+          <TabsTrigger value="credentials" className="gap-1.5">
+            <CheckCircle className="w-4 h-4" /> Designer Credentials
+          </TabsTrigger>
+        )}
         {hasPermission(MANAGE_SERVICE_REQUESTS) && (
           <TabsTrigger value="requests" className="gap-1.5">
             <ClipboardList className="w-4 h-4" /> Requests
@@ -96,6 +102,11 @@ export function AdminServices() {
       {hasPermission(MANAGE_SERVICE_PROVIDERS) && (
         <TabsContent value="providers">
           <ProvidersTab />
+        </TabsContent>
+      )}
+      {hasPermission(MANAGE_SERVICE_PROVIDERS) && (
+        <TabsContent value="credentials">
+          <InteriorCredentialReviewTab />
         </TabsContent>
       )}
       {hasPermission(MANAGE_SERVICE_REQUESTS) && (

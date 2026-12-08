@@ -33,6 +33,7 @@ type Designer = {
   bio: string;
   profileImageUrl: string | null;
   verificationStatus: string;
+  verifiedCredentialLevel?: string | null;
   portfolio: { title: string; imageUrl: string; description?: string }[];
   offerings?: { id: number; title: string; description?: string; basePrice: number; pricingUnit: string }[];
 };
@@ -85,7 +86,9 @@ function mapDesigner(profile: InteriorDesignerProfile, index: number): Designer 
     bio: profile.bio || "",
     profileImageUrl: profile.profileImageUrl,
     verificationStatus: profile.verificationStatus,
+    verifiedCredentialLevel: profile.verifiedCredentialLevel ?? null,
     portfolio,
+    offerings: profile.offerings ?? [],
   };
 }
 
@@ -108,6 +111,7 @@ export function InteriorsMarketplace() {
       return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : [];
     } catch { return []; }
   });
+  const [backendInspirations, setBackendInspirations] = useState<Record<string, number>>({});
   const [showSavedInspiration, setShowSavedInspiration] = useState(false);
   const [showBrief, setShowBrief] = useState(false);
   const [briefSubmitted, setBriefSubmitted] = useState(false);
@@ -133,6 +137,26 @@ export function InteriorsMarketplace() {
     interiorsService.listSavedDesigners()
       .then((profiles) => { if (active) setSaved(profiles.map((profile) => String(profile.id))); })
       .catch(() => { /* Saved designers are optional if the service is temporarily unavailable. */ });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    interiorsService.listInspirations()
+      .then((items) => {
+        if (!active) return;
+        const map: Record<string, number> = {};
+        const keys: string[] = [];
+        items.forEach((item) => {
+          map[item.sourceUrl] = item.id;
+          keys.push(item.sourceUrl);
+        });
+        setBackendInspirations(map);
+        if (keys.length) {
+          setInspirationSaved((current) => Array.from(new Set([...current, ...keys])));
+        }
+      })
+      .catch(() => { /* Saved inspirations fall back to local device storage when unavailable. */ });
     return () => { active = false; };
   }, []);
 
@@ -179,13 +203,39 @@ export function InteriorsMarketplace() {
     }
   };
 
-  const saveInspiration = (key: string) => {
+  const saveInspiration = async (key: string, designer: Designer, item: { title: string; imageUrl: string; description?: string }) => {
+    const removing = inspirationSaved.includes(key);
     setInspirationSaved((current) => {
-      const next = current.includes(key) ? current.filter((item) => item !== key) : [...current, key];
+      const next = removing ? current.filter((itemKey) => itemKey !== key) : [...current, key];
       try { window.localStorage.setItem("mana-interiors-saved-inspiration", JSON.stringify(next)); }
       catch { toast.error("Could not save this idea on this device"); }
       return next;
     });
+    try {
+      if (removing) {
+        const existingId = backendInspirations[key] ?? backendInspirations[item.imageUrl];
+        if (existingId) {
+          await interiorsService.removeInspiration(existingId);
+          setBackendInspirations((prev) => {
+            const copy = { ...prev };
+            delete copy[key];
+            delete copy[item.imageUrl];
+            return copy;
+          });
+        }
+      } else {
+        const created = await interiorsService.saveInspiration({
+          sourceUrl: key,
+          imageUrl: item.imageUrl,
+          title: item.title,
+          notes: item.description || designer.studio,
+          tags: designer.specialty,
+        });
+        setBackendInspirations((prev) => ({ ...prev, [key]: created.id }));
+      }
+    } catch {
+      /* Local inspiration state stays usable even if backend sync fails. */
+    }
   };
 
   const openProjectBrief = (designer: Designer | null = null) => {
@@ -339,7 +389,7 @@ export function InteriorsMarketplace() {
               const isSaved = inspirationSaved.includes(key);
               return <article key={key} className="group overflow-hidden rounded-2xl border border-[#e5e6df] bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg">
                 <button type="button" onClick={() => openDesignerProfile(designer)} className="relative block aspect-[1.25] w-full overflow-hidden bg-[#e9ece4] text-left"><img src={item.imageUrl} alt={item.title} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]" /><span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/65 to-transparent px-4 pb-4 pt-12 text-sm font-semibold text-white">{item.title}</span></button>
-                <div className="flex items-center justify-between gap-3 p-4"><button onClick={() => openDesignerProfile(designer)} className="min-w-0 text-left"><p className="truncate text-sm font-bold">{designer.studio}</p><p className="mt-0.5 truncate text-xs text-[#788077]">{item.description || designer.specialty}</p></button><button aria-label={`${isSaved ? "Unsave" : "Save"} ${item.title}`} aria-pressed={isSaved} onClick={() => saveInspiration(key)} className="shrink-0 rounded-full border border-[#e5e6df] p-2.5 text-[#697269] hover:text-rose-600"><Heart className={`h-4 w-4 ${isSaved ? "fill-rose-500 text-rose-500" : ""}`} /></button></div>
+                <div className="flex items-center justify-between gap-3 p-4"><button onClick={() => openDesignerProfile(designer)} className="min-w-0 text-left"><p className="truncate text-sm font-bold">{designer.studio}</p><p className="mt-0.5 truncate text-xs text-[#788077]">{item.description || designer.specialty}</p></button><button aria-label={`${isSaved ? "Unsave" : "Save"} ${item.title}`} aria-pressed={isSaved} onClick={() => void saveInspiration(key, designer, item)} className="shrink-0 rounded-full border border-[#e5e6df] p-2.5 text-[#697269] hover:text-rose-600"><Heart className={`h-4 w-4 ${isSaved ? "fill-rose-500 text-rose-500" : ""}`} /></button></div>
               </article>;
             })}</div> : <div className="mt-5 rounded-2xl border border-dashed border-[#d5d9d0] bg-white/70 px-6 py-10 text-center"><Sparkles className="mx-auto h-6 w-6 text-[#9b7651]" /><p className="mt-3 text-sm font-bold">{showSavedInspiration ? "No saved ideas yet" : loading ? "Loading portfolio ideas…" : "Local designers are adding portfolio ideas"}</p><p className="mt-1 text-xs text-[#777f75]">{showSavedInspiration ? "Tap the heart on a portfolio image to keep it here." : "Browse designers and check back as their portfolios grow."}</p>{showSavedInspiration && <button onClick={() => setShowSavedInspiration(false)} className="mt-3 text-xs font-bold text-[#58705c] underline underline-offset-4">Browse all ideas</button>}</div>;
           })()}
@@ -403,7 +453,7 @@ export function InteriorsMarketplace() {
                     <span className="inline-flex items-center gap-1"><MapPin className="h-3 w-3" />{designer.areas.length ? designer.areas.slice(0, 2).join(", ") : "Hyderabad"}</span>
                     <span className="inline-flex items-center gap-1"><BedDouble className="h-3 w-3" />{designer.projects} completed projects</span>
                   </div>
-                  <div className="mt-2 flex flex-wrap gap-1.5">{designer.verificationStatus === "VERIFIED" && <span className="rounded-full bg-emerald-50 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-emerald-800">Identity / profile verified</span>}{designer.projects >= 5 && <span className="rounded-full bg-amber-50 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-amber-800">5+ completed jobs</span>}{designer.rating !== null && designer.rating >= 4.5 && <span className="rounded-full bg-sky-50 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-sky-800">Top rated by residents</span>}</div>
+                  <div className="mt-2 flex flex-wrap gap-1.5">{designer.verificationStatus === "VERIFIED" && <span className="rounded-full bg-emerald-50 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-emerald-800">Identity / profile verified</span>}{designer.verifiedCredentialLevel && <span className="rounded-full bg-purple-50 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-purple-800">{designer.verifiedCredentialLevel} credential</span>}{designer.projects >= 5 && <span className="rounded-full bg-amber-50 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-amber-800">5+ completed jobs</span>}{designer.rating !== null && designer.rating >= 4.5 && <span className="rounded-full bg-sky-50 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-sky-800">Top rated by residents</span>}</div>
                   <div className="mt-3 flex items-end justify-between">
                     <div><p className="text-[10px] text-[#8a9087]">Starting from</p><p className="mt-0.5 text-sm font-bold text-[#364238]">{designer.startingAt || "Request pricing"}</p></div>
                     <div className="flex items-center gap-3"><button onClick={() => openDesignerProfile(designer)} className="text-xs font-bold text-[#58705c] hover:text-[#273b2c]">View profile</button><button onClick={() => openProjectBrief(designer)} className="inline-flex items-center gap-1 text-xs font-bold text-[#58705c] hover:text-[#273b2c]">Request a quote <ArrowRight className="h-3.5 w-3.5" /></button></div>

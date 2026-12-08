@@ -51,6 +51,7 @@ import type {
 } from "../../../types/api";
 import { InteriorDesignerLeads } from "./InteriorDesignerLeads";
 import { InteriorWorkOrderWorkspace } from "./InteriorWorkOrderWorkspace";
+import { InteriorCredentialsTab } from "./InteriorCredentialsTab";
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -146,6 +147,9 @@ export function ProviderDashboard() {
         <TabsTrigger value="work-orders" className="gap-1.5">
           <Hammer className="w-4 h-4" /> Work Orders
         </TabsTrigger>
+        <TabsTrigger value="credentials" className="gap-1.5">
+          <Check className="w-4 h-4" /> Credentials &amp; Reviews
+        </TabsTrigger>
       </TabsList>
 
       <TabsContent value="profile">
@@ -162,6 +166,9 @@ export function ProviderDashboard() {
       </TabsContent>
       <TabsContent value="work-orders">
         <WorkOrdersTab />
+      </TabsContent>
+      <TabsContent value="credentials">
+        <InteriorCredentialsTab providerId={provider.id} />
       </TabsContent>
     </Tabs>
   );
