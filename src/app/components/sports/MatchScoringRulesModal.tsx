@@ -11,11 +11,14 @@ import {
 import { tournamentService, type ScoringConfig } from "../../../services/sports/tournamentService";
 import { toast } from "sonner";
 import { isCricketSport, isTimeSport } from "./utils/sportScoringConstants";
+import { isSetBasedSportName, normalizeSportCode } from "./utils/setScoringHelpers";
 
 interface MatchScoringRulesModalProps {
   isOpen: boolean;
   onClose: () => void;
   matchId: number;
+  configId?: number | null;
+  eventName?: string;
   sportType?: string;
   matchName?: string;
   onSaved?: (updatedConfig: ScoringConfig) => void;
@@ -25,29 +28,22 @@ export function MatchScoringRulesModal({
   isOpen,
   onClose,
   matchId,
+  configId,
+  eventName,
   sportType = "BADMINTON",
   matchName,
   onSaved,
 }: MatchScoringRulesModalProps) {
-  const normSport = (sportType || "BADMINTON").toUpperCase().replace(/[\s-]/g, "_");
+  const normSport = normalizeSportCode(sportType || "BADMINTON");
   const isCricket = isCricketSport(normSport);
   const isTimed = isTimeSport(normSport);
-  const isSetBased = [
-    "BADMINTON",
-    "TENNIS",
-    "TABLE_TENNIS",
-    "PICKLEBALL",
-    "SQUASH",
-    "VOLLEYBALL",
-    "BEACH_VOLLEYBALL",
-    "GRASS_VOLLEYBALL",
-    "THROWBALL",
-  ].includes(normSport);
+  const isSetBased = isSetBasedSportName(normSport);
   const isCarrom = normSport === "CARROM";
   const isTargetScore = !isCarrom && ["FOOSBALL", "DART", "POOL", "BILLIARDS", "SNOOKER"].includes(normSport);
 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [applyScope, setApplyScope] = useState<"MATCH" | "EVENT">("MATCH");
   const [defaultConfig, setDefaultConfig] = useState<ScoringConfig | null>(null);
 
   // Editable rule states
@@ -88,6 +84,7 @@ export function MatchScoringRulesModal({
   // Load effective config for this match
   useEffect(() => {
     if (!isOpen || !matchId) return;
+    setApplyScope("MATCH");
     setLoading(true);
 
     Promise.all([
@@ -164,8 +161,23 @@ export function MatchScoringRulesModal({
     };
 
     try {
-      const updated = await tournamentService.updateMatchConfigOverride(matchId, payload);
-      toast.success("Match scoring rules updated!");
+      const updated =
+        applyScope === "EVENT" && configId
+          ? await tournamentService.saveScoringConfig(
+              {
+                ...payload,
+                configId,
+                sportType: normSport,
+                periodsCount,
+              },
+              true
+            )
+          : await tournamentService.updateMatchConfigOverride(matchId, payload);
+      toast.success(
+        applyScope === "EVENT" && configId
+          ? "Scoring rules updated for the entire event!"
+          : "Match scoring rules updated!"
+      );
       if (onSaved && updated) onSaved(updated);
       onClose();
     } catch (err: any) {
@@ -204,7 +216,11 @@ export function MatchScoringRulesModal({
                 </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate max-w-[260px] sm:max-w-xs">
-                {matchName ? `${matchName} (Match #${matchId})` : `Match #${matchId} single-match override`}
+                {applyScope === "EVENT" && configId
+                  ? `Applies to all matches in ${eventName || "this event"}`
+                  : matchName
+                    ? `${matchName} (Match #${matchId})`
+                    : `Match #${matchId} rules`}
               </p>
             </div>
           </div>
@@ -226,6 +242,38 @@ export function MatchScoringRulesModal({
             </div>
           ) : (
             <>
+              {configId ? (
+                <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 p-2">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5 px-1">
+                    Apply Rules To
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setApplyScope("MATCH")}
+                      className={`rounded-lg px-3 py-1.5 text-[11px] font-bold transition cursor-pointer ${
+                        applyScope === "MATCH"
+                          ? "bg-indigo-600 text-white shadow-sm"
+                          : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-indigo-300"
+                      }`}
+                    >
+                      This Match Only
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setApplyScope("EVENT")}
+                      className={`rounded-lg px-3 py-1.5 text-[11px] font-bold transition cursor-pointer ${
+                        applyScope === "EVENT"
+                          ? "bg-indigo-600 text-white shadow-sm"
+                          : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-indigo-300"
+                      }`}
+                    >
+                      Entire Event (All Matches)
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+
               {/* Presets Bar */}
               <div>
                 <div className="flex items-center justify-between mb-1.5">
@@ -419,7 +467,57 @@ export function MatchScoringRulesModal({
                     </>
                   )}
 
-                  {isSetBased && normSport.includes("VOLLEYBALL") && (
+                  {isSetBased && normSport === "TENNIS" && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          applyPreset({
+                            periodsCount: 3,
+                            periodsToWin: 2,
+                            pointsToWinPeriod: 6,
+                            mustWinByTwo: true,
+                            tiebreakPointsToWin: 7,
+                          })
+                        }
+                        className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-indigo-400 font-medium transition cursor-pointer active:scale-95"
+                      >
+                        Best of 3 Sets (6 games)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          applyPreset({
+                            periodsCount: 5,
+                            periodsToWin: 3,
+                            pointsToWinPeriod: 6,
+                            mustWinByTwo: true,
+                            tiebreakPointsToWin: 7,
+                          })
+                        }
+                        className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-indigo-400 font-medium transition cursor-pointer active:scale-95"
+                      >
+                        Best of 5 Sets (6 games)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          applyPreset({
+                            periodsCount: 1,
+                            periodsToWin: 1,
+                            pointsToWinPeriod: 8,
+                            mustWinByTwo: true,
+                            tiebreakPointsToWin: 7,
+                          })
+                        }
+                        className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:border-indigo-400 font-medium transition cursor-pointer active:scale-95"
+                      >
+                        1 Pro Set (8 games)
+                      </button>
+                    </>
+                  )}
+
+                  {(normSport === "VOLLEYBALL" || normSport === "BEACH_VOLLEYBALL" || normSport === "GRASS_VOLLEYBALL" || normSport === "THROWBALL") && isSetBased && (
                     <>
                       <button
                         type="button"
@@ -926,7 +1024,8 @@ export function MatchScoringRulesModal({
               {/* Effective Format Summary Banner */}
               <div className="p-3 bg-indigo-50/70 dark:bg-indigo-950/40 rounded-xl border border-indigo-100 dark:border-indigo-900/60 text-indigo-900 dark:text-indigo-200">
                 <div className="flex items-center gap-1.5 font-bold text-[11px] uppercase tracking-wider text-indigo-700 dark:text-indigo-300 mb-1">
-                  <Shield className="w-3.5 h-3.5" /> Effective Single-Match Format
+                  <Shield className="w-3.5 h-3.5" />{" "}
+                  {applyScope === "EVENT" && configId ? "Effective Event-Wide Format" : "Effective Single-Match Format"}
                 </div>
                 <p className="text-xs font-semibold m-0">
                   {isSetBased
@@ -973,7 +1072,13 @@ export function MatchScoringRulesModal({
             ) : (
               <Check className="w-3.5 h-3.5" />
             )}
-            <span>{saving ? "Saving..." : "Apply Match Rules"}</span>
+            <span>
+              {saving
+                ? "Saving..."
+                : applyScope === "EVENT" && configId
+                  ? "Apply to Event"
+                  : "Apply Match Rules"}
+            </span>
           </button>
         </div>
       </div>

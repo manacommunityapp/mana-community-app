@@ -41,6 +41,16 @@ import { GenericMatchDetailView } from "./GenericMatchDetailView";
 import { GenericLiveMatchView } from "./GenericLiveMatchView";
 import { GenericLiveScoringPanel, isIndividualSport } from "./GenericLiveScoringPanel";
 import { isCricketSport, getSportType, isTimeSport } from "./utils/sportScoringConstants";
+import {
+  buildSetEntries,
+  formatSetRulesSummary,
+  isSetBasedSportName,
+  normalizeSportCode,
+  resolveEffectiveSetConfig,
+  validateAndSummarizeSetScores,
+  type EffectiveSetConfig,
+  type SetScoreEntry,
+} from "./utils/setScoringHelpers";
 import { Leaderboard } from "./Leaderboard";
 import { GenericLeaderboard } from "./GenericLeaderboard";
 import { RaceScoringPanel } from "./RaceScoringPanel";
@@ -1780,11 +1790,13 @@ export function SportsSchedule() {
   const [scoreMatchNotes, setScoreMatchNotes] = useState("");
   const [scoreTossWinnerSide, setScoreTossWinnerSide] = useState<"A" | "B" | "">("");
   const [scoreTossDecision, setScoreTossDecision] = useState<"BAT" | "BOWL" | "">("");
-  const [badmintonGames, setBadmintonGames] = useState([
+  const [setGames, setSetGames] = useState<SetScoreEntry[]>([
     { teamA: "", teamB: "" },
     { teamA: "", teamB: "" },
     { teamA: "", teamB: "" },
   ]);
+  const [scoreModalSetConfig, setScoreModalSetConfig] = useState<EffectiveSetConfig | null>(null);
+  const [scoreModalConfigLoading, setScoreModalConfigLoading] = useState(false);
   const [cricketTeamAScore, setCricketTeamAScore] = useState<ManualCricketInnings>(emptyCricketInnings);
   const [cricketTeamBScore, setCricketTeamBScore] = useState<ManualCricketInnings>(emptyCricketInnings);
   const [cricketPlayersA, setCricketPlayersA] = useState<{ id: number; name: string }[]>([]);
@@ -1795,24 +1807,65 @@ export function SportsSchedule() {
     setScoringFixtureId(fixture.id);
     setFixtureScore1(fixture.score1 || "");
     setFixtureScore2(fixture.score2 || "");
-    setScoreWinnerId(null);
-    setScoreWinnerSide(null);
-    setScoreWinnerName("");
+
+    const initialWinnerSide: "A" | "B" | null =
+      (fixture.winnerTeamId && fixture.teamAId && Number(fixture.winnerTeamId) === Number(fixture.teamAId)) ||
+      (fixture.winnerName && fixture.team1 && fixture.winnerName.trim().toLowerCase() === fixture.team1.trim().toLowerCase())
+        ? "A"
+        : (fixture.winnerTeamId && fixture.teamBId && Number(fixture.winnerTeamId) === Number(fixture.teamBId)) ||
+            (fixture.winnerName && fixture.team2 && fixture.winnerName.trim().toLowerCase() === fixture.team2.trim().toLowerCase())
+          ? "B"
+          : null;
+
+    setScoreWinnerId(fixture.winnerTeamId ?? null);
+    setScoreWinnerSide(initialWinnerSide);
+    setScoreWinnerName(fixture.winnerName || "");
     setScoreResultType("WIN");
     setScoreMatchNotes("");
     setScoreTossWinnerSide("");
     setScoreTossDecision("");
-    setBadmintonGames([{ teamA: "", teamB: "" }, { teamA: "", teamB: "" }, { teamA: "", teamB: "" }]);
+
+    const isSetSport = isSetBasedSportName(fixture.sport);
+    const fallbackSetCfg = isSetSport ? resolveEffectiveSetConfig(fixture.sport) : null;
+    setScoreModalSetConfig(fallbackSetCfg);
+    setSetGames(buildSetEntries(fallbackSetCfg?.periodsCount ?? 3));
+    setScoreModalConfigLoading(Boolean(isSetSport && (fixture.matchId || fixture.configId)));
     setCricketTeamAScore(emptyCricketInnings());
     setCricketTeamBScore(emptyCricketInnings());
     setCricketPlayersA([]);
     setCricketPlayersB([]);
     setCricketRosterLoading(false);
     setShowScoreModal(true);
-    if (isCricketSport(fixture.sport) && fixture.configId) {
+
+    if (isSetSport && (fixture.matchId || fixture.configId)) {
+      try {
+        const [matchCfg, eventCfg, defaultCfg, matchState] = await Promise.all([
+          fixture.matchId ? tournamentService.getMatchScoringConfig(fixture.matchId).catch(() => null) : Promise.resolve(null),
+          fixture.configId ? tournamentService.getScoringConfig(fixture.configId).catch(() => null) : Promise.resolve(null),
+          tournamentService.getDefaultScoringConfig(normalizeSportCode(fixture.sport)).catch(() => null),
+          fixture.matchId ? tournamentService.getGenericMatchState(fixture.matchId).catch(() => null) : Promise.resolve(null),
+        ]);
+        const resolved = resolveEffectiveSetConfig(
+          fixture.sport,
+          matchCfg ?? matchState?.scoringConfig ?? eventCfg,
+          defaultCfg ?? eventCfg
+        );
+        setScoreModalSetConfig(resolved);
+        setSetGames(buildSetEntries(resolved.periodsCount, matchState?.periods));
+      } finally {
+        setScoreModalConfigLoading(false);
+      }
+    }
+
+    if (isCricketSport(fixture.sport) && (fixture.configId || fixture.matchId)) {
       setCricketRosterLoading(true);
       try {
-        const teams = await tournamentService.getConfigTeams(fixture.configId);
+        const [teams, detail] = await Promise.all([
+          fixture.configId ? tournamentService.getConfigTeams(fixture.configId).catch(() => []) : Promise.resolve([]),
+          fixture.matchId && fixture.status === "COMPLETED"
+            ? tournamentService.getMatchDetail(fixture.matchId).catch(() => null)
+            : Promise.resolve(null),
+        ]);
         const normalizeRoster = (teamId?: number) => {
           const team = teams.find((item: any) => Number(item.id) === Number(teamId));
           return Array.isArray(team?.players)
@@ -1822,8 +1875,83 @@ export function SportsSchedule() {
               })).filter((player: any) => Number.isFinite(player.id) && player.id > 0 && player.name)
             : [];
         };
-        setCricketPlayersA(normalizeRoster(fixture.teamAId));
-        setCricketPlayersB(normalizeRoster(fixture.teamBId));
+        const rosterA = normalizeRoster(fixture.teamAId);
+        const rosterB = normalizeRoster(fixture.teamBId);
+        setCricketPlayersA(rosterA);
+        setCricketPlayersB(rosterB);
+
+        if (detail) {
+          if (detail.resultType) setScoreResultType(detail.resultType);
+          if (detail.matchNotes) setScoreMatchNotes(detail.matchNotes);
+          if (detail.tossWinnerName) {
+            if (fixture.team1 && detail.tossWinnerName.trim().toLowerCase() === fixture.team1.trim().toLowerCase()) {
+              setScoreTossWinnerSide("A");
+            } else if (fixture.team2 && detail.tossWinnerName.trim().toLowerCase() === fixture.team2.trim().toLowerCase()) {
+              setScoreTossWinnerSide("B");
+            }
+          }
+          if (detail.tossDecision === "BAT" || detail.tossDecision === "BOWL") {
+            setScoreTossDecision(detail.tossDecision);
+          }
+
+          const toManualInnings = (
+            inn: NonNullable<typeof detail.innings>[number] | undefined,
+            opponentRoster: { id: number; name: string }[]
+          ): ManualCricketInnings => {
+            if (!inn) return emptyCricketInnings();
+            const findIdByName = (name?: string) => {
+              if (!name) return "";
+              const found = opponentRoster.find((p) => p.name.trim().toLowerCase() === name.trim().toLowerCase());
+              return found ? String(found.id) : "";
+            };
+            const parseExtra = (label: string) => {
+              const m = inn.extrasDetail?.match(new RegExp(`\\b${label}\\s+(\\d+)`, "i"));
+              return m ? m[1] : "";
+            };
+            return {
+              runs: String(inn.totalRuns ?? ""),
+              wickets: String(inn.totalWickets ?? ""),
+              overs: String(inn.totalOvers ?? ""),
+              byes: parseExtra("b"),
+              legByes: parseExtra("lb"),
+              wides: parseExtra("w"),
+              noBalls: parseExtra("nb"),
+              penalty: parseExtra("p"),
+              fallOfWickets: inn.fallOfWickets || "",
+              batting: (inn.batting || []).map((row) => ({
+                playerId: String(row.playerId),
+                runsScored: String(row.runsScored ?? 0),
+                ballsFaced: String(row.ballsFaced ?? 0),
+                fours: String(row.fours ?? 0),
+                sixes: String(row.sixes ?? 0),
+                dismissalType: row.dismissalType || "",
+                dismissedByPlayerId: findIdByName(row.dismissedBy),
+                fielderPlayerId: findIdByName(row.fielder),
+              })),
+              bowling: (inn.bowling || []).map((row) => ({
+                playerId: String(row.playerId),
+                oversBowled: String(row.oversBowled ?? "0.0"),
+                maidens: String(row.maidens ?? 0),
+                runsConceded: String(row.runsConceded ?? 0),
+                wicketsTaken: String(row.wicketsTaken ?? 0),
+                dotBalls: String(row.dotBalls ?? 0),
+                wides: String(row.wides ?? 0),
+                noBalls: String(row.noBalls ?? 0),
+              })),
+            };
+          };
+
+          if (detail.innings?.length) {
+            const innA = detail.innings.find(
+              (inn) => fixture.team1 && inn.battingTeamName?.trim().toLowerCase() === fixture.team1.trim().toLowerCase()
+            );
+            const innB = detail.innings.find(
+              (inn) => fixture.team2 && inn.battingTeamName?.trim().toLowerCase() === fixture.team2.trim().toLowerCase()
+            );
+            if (innA) setCricketTeamAScore(toManualInnings(innA, rosterB));
+            if (innB) setCricketTeamBScore(toManualInnings(innB, rosterA));
+          }
+        }
       } catch {
         toast.error("Could not load team rosters for the cricket scorecard.");
       } finally {
@@ -1846,10 +1974,12 @@ export function SportsSchedule() {
     }
 
     const isCricketFixture = isCricketSport(fixture.sport);
-    const isBadmintonFixture = /badminton/i.test(fixture.sport || "");
-    const completeBadmintonGames = badmintonGames
-      .map((game, index) => ({ ...game, periodNumber: index + 1 }))
-      .filter(game => game.teamA.trim() !== "" && game.teamB.trim() !== "");
+    const isSetSportFixture = isSetBasedSportName(fixture.sport);
+    const effectiveSetConfig = scoreModalSetConfig || resolveEffectiveSetConfig(fixture.sport);
+    const setResultValidation = isSetSportFixture
+      ? validateAndSummarizeSetScores(setGames, effectiveSetConfig, scoreWinnerSide, scoreResultType)
+      : null;
+
     if (isCricketFixture && [cricketTeamAScore, cricketTeamBScore].some(score =>
       !score.runs.trim() || !score.wickets.trim() || !score.overs.trim() || score.batting.length === 0 || score.bowling.length === 0
     )) {
@@ -1874,27 +2004,8 @@ export function SportsSchedule() {
       toast.error("Each innings total must equal batter runs plus extras.");
       return;
     }
-    if (isBadmintonFixture && completeBadmintonGames.length < 2) {
-      toast.error("Enter the score for at least two badminton games.");
-      return;
-    }
-    if (isBadmintonFixture && badmintonGames.some(game =>
-      Boolean(game.teamA.trim()) !== Boolean(game.teamB.trim())
-    )) {
-      toast.error("Enter both players’ scores for each badminton game.");
-      return;
-    }
-    if (isBadmintonFixture && badmintonGames.some(game =>
-      game.teamA.trim() && game.teamB.trim() && Number(game.teamA) === Number(game.teamB)
-    )) {
-      toast.error("A badminton game score must have a winner.");
-      return;
-    }
-    if (isBadmintonFixture && badmintonGames.some((game, index) =>
-      index > 0 && (game.teamA.trim() || game.teamB.trim()) &&
-      badmintonGames.slice(0, index).some(previous => !previous.teamA.trim() || !previous.teamB.trim())
-    )) {
-      toast.error("Enter badminton game scores in order without skipping a game.");
+    if (isSetSportFixture && setResultValidation && !setResultValidation.valid) {
+      toast.error(setResultValidation.error || "Check the set scores before saving.");
       return;
     }
 
@@ -1902,35 +2013,29 @@ export function SportsSchedule() {
       ? null : scoreWinnerId;
     const cricketRunsA = Number(cricketTeamAScore.runs) || 0;
     const cricketRunsB = Number(cricketTeamBScore.runs) || 0;
-    const badmintonWinsA = completeBadmintonGames.filter(game => Number(game.teamA) > Number(game.teamB)).length;
-    const badmintonWinsB = completeBadmintonGames.filter(game => Number(game.teamB) > Number(game.teamA)).length;
-    const badmintonWinnerSide = badmintonWinsA === badmintonWinsB ? null : badmintonWinsA > badmintonWinsB ? "A" : "B";
-    if (isBadmintonFixture && scoreResultType === "WIN" && (!badmintonWinnerSide || (scoreWinnerSide && scoreWinnerSide !== badmintonWinnerSide))) {
-      toast.error("The badminton game scores must show a clear winner and match the selected winner.");
-      return;
-    }
+    const setWinnerSide = setResultValidation?.winnerSide ?? null;
 
     let finalScoreA = fixtureScore1;
     let finalScoreB = fixtureScore2;
     if (isCricketFixture) {
       finalScoreA = `${cricketRunsA}/${cricketTeamAScore.wickets} (${cricketTeamAScore.overs})`;
       finalScoreB = `${cricketRunsB}/${cricketTeamBScore.wickets} (${cricketTeamBScore.overs})`;
-    } else if (isBadmintonFixture) {
-      finalScoreA = String(badmintonWinsA);
-      finalScoreB = String(badmintonWinsB);
+    } else if (isSetSportFixture && setResultValidation) {
+      finalScoreA = String(setResultValidation.winsA);
+      finalScoreB = String(setResultValidation.winsB);
     }
 
     const effectiveWinnerId = scoreResultType !== "WIN"
       ? undefined
-      : isBadmintonFixture
-        ? (badmintonWinnerSide === "A" ? fixture.teamAId : fixture.teamBId)
+      : isSetSportFixture
+        ? (setWinnerSide === "A" ? fixture.teamAId : fixture.teamBId)
         : (winnerId ?? undefined);
 
     const effectiveWinnerName = scoreResultType !== "WIN"
       ? undefined
       : scoreWinnerName || (
-          isBadmintonFixture
-            ? (badmintonWinnerSide === "A" ? fixture.team1 : fixture.team2)
+          isSetSportFixture
+            ? (setWinnerSide === "A" ? fixture.team1 : fixture.team2)
             : (effectiveWinnerId === fixture.teamAId
                 ? fixture.team1
                 : effectiveWinnerId === fixture.teamBId
@@ -1949,7 +2054,7 @@ export function SportsSchedule() {
       const secondInningsTeamId = firstBattingSide === "A" ? fixture.teamBId : fixture.teamAId;
 
       const resolvedWinnerSideForRequest = scoreResultType === "WIN"
-        ? (isBadmintonFixture ? (badmintonWinnerSide ?? undefined) : (scoreWinnerSide ?? undefined))
+        ? (isSetSportFixture ? (setWinnerSide ?? undefined) : (scoreWinnerSide ?? undefined))
         : undefined;
 
       const resultDetail = {
@@ -1961,8 +2066,8 @@ export function SportsSchedule() {
         scoreTeamA: finalScoreA,
         scoreTeamB: finalScoreB,
         matchNotes: scoreMatchNotes || undefined,
-        matchSummary: isBadmintonFixture
-          ? `Game scores: ${completeBadmintonGames.map((game, index) => `Game ${index + 1}: ${game.teamA}-${game.teamB}`).join("; ")}`
+        matchSummary: isSetSportFixture && setResultValidation?.summary
+          ? setResultValidation.summary
           : isCricketFixture
             ? `Innings totals: ${fixture.team1} ${cricketRunsA}/${cricketTeamAScore.wickets} (${cricketTeamAScore.overs} ov, ${[cricketTeamAScore.byes, cricketTeamAScore.legByes, cricketTeamAScore.wides, cricketTeamAScore.noBalls, cricketTeamAScore.penalty].reduce((sum, value) => sum + (Number(value) || 0), 0)} extras); ${fixture.team2} ${cricketRunsB}/${cricketTeamBScore.wickets} (${cricketTeamBScore.overs} ov, ${[cricketTeamBScore.byes, cricketTeamBScore.legByes, cricketTeamBScore.wides, cricketTeamBScore.noBalls, cricketTeamBScore.penalty].reduce((sum, value) => sum + (Number(value) || 0), 0)} extras)`
             : undefined,
@@ -2025,11 +2130,15 @@ export function SportsSchedule() {
           ],
         } : {}),
       };
-      if (isBadmintonFixture) {
-        for (const game of completeBadmintonGames) {
-          await tournamentService.recordPeriodScore(fixture.matchId, game.periodNumber, Number(game.teamA), Number(game.teamB));
-          await tournamentService.completePeriod(fixture.matchId, game.periodNumber);
-        }
+      if (isSetSportFixture && setResultValidation) {
+        await tournamentService.replacePeriodScores(
+          fixture.matchId,
+          setResultValidation.completeSets.map((game) => ({
+            periodNumber: game.periodNumber,
+            scoreA: Number(game.teamA),
+            scoreB: Number(game.teamB),
+          }))
+        );
       }
       try {
         await tournamentService.recordDetailedResult(resultDetail);
@@ -2071,7 +2180,8 @@ export function SportsSchedule() {
     setScoreMatchNotes("");
     setScoreTossWinnerSide("");
     setScoreTossDecision("");
-    setBadmintonGames([{ teamA: "", teamB: "" }, { teamA: "", teamB: "" }, { teamA: "", teamB: "" }]);
+    setSetGames([{ teamA: "", teamB: "" }, { teamA: "", teamB: "" }, { teamA: "", teamB: "" }]);
+    setScoreModalSetConfig(null);
     setCricketTeamAScore(emptyCricketInnings());
     setCricketTeamBScore(emptyCricketInnings());
     setBracketRefreshSignal(prev => prev + 1);
@@ -3692,9 +3802,20 @@ export function SportsSchedule() {
                             </button>
                           </>
                         )}
+                        {isCompleted && fixture.matchId && (
+                          <button
+                            type="button"
+                            onClick={() => openScoreEntry(fixture)}
+                            className="flex flex-1 sm:flex-none items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 min-h-10 sm:min-h-[34px] bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold rounded-xl sm:rounded-lg transition active:scale-[0.98] cursor-pointer border border-amber-200/80"
+                            title="Update scores or correct the final result for this completed match"
+                          >
+                            <Pencil className="w-3 h-3" />
+                            Edit Result
+                          </button>
+                        )}
                       </div>
                       <div className="flex items-center justify-end gap-1 shrink-0">
-                        {fixture.matchId && fixture.status !== "COMPLETED" && (
+                        {fixture.matchId && (
                           <button
                             type="button"
                             onClick={() => setRulesModalFixture(fixture)}
@@ -3705,7 +3826,7 @@ export function SportsSchedule() {
                             <span className="hidden sm:inline">Rules</span>
                           </button>
                         )}
-                        {fixture.matchId && fixture.status !== "COMPLETED" && (
+                        {fixture.matchId && (
                           <button
                             type="button"
                             onClick={() => setEmergencyModalFixture(fixture)}
@@ -3771,7 +3892,9 @@ export function SportsSchedule() {
             <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-4 animate-fade-in">
               <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-6 w-full max-w-2xl shadow-2xl border border-slate-100 animate-scale-up text-left max-h-[90vh] overflow-y-auto">
                 <div className="flex items-center justify-between border-b border-slate-100 mb-4 pb-2">
-                  <h3 className="text-xs font-bold text-slate-800 m-0 mb-0">Record Final Score</h3>
+                  <h3 className="text-xs font-bold text-slate-800 m-0 mb-0">
+                    {scoringFixture?.status === "COMPLETED" ? "Update Match Result & Score" : "Record Final Score"}
+                  </h3>
                   <button
                     onClick={() => { setShowScoreModal(false); setScoringFixtureId(null); }}
                     className="text-slate-400 hover:text-slate-600 p-1"
@@ -3846,26 +3969,57 @@ export function SportsSchedule() {
                     {!cricketRosterLoading && (!cricketPlayersA.length || !cricketPlayersB.length) && <p className="m-0 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-[10px] text-amber-800">Team rosters are missing. Add players to both teams before entering the detailed scorecard.</p>}
                     <p className="m-0 text-[10px] text-slate-500">Enter the batting and bowling tables, extras, and fall of wickets for both innings. The saved result will render as a full scorecard.</p>
                   </div>
-                ) : /badminton/i.test(scoringFixture?.sport || "") ? (
+                ) : isSetBasedSportName(scoringFixture?.sport) ? (() => {
+                  const activeSetConfig = scoreModalSetConfig || resolveEffectiveSetConfig(scoringFixture?.sport);
+                  return (
                   <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
-                    <p className="mb-2 text-xs font-bold text-slate-700">Game scores · best of 3</p>
+                    <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="m-0 text-xs font-bold text-slate-800">
+                          {scoreModalConfigLoading ? "Loading scoring rules…" : formatSetRulesSummary(activeSetConfig)}
+                        </p>
+                      </div>
+                      {scoringFixture?.matchId && (
+                        <button
+                          type="button"
+                          onClick={() => setRulesModalFixture(scoringFixture)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-[11px] font-bold text-indigo-700 hover:bg-indigo-50 cursor-pointer"
+                        >
+                          <Sliders className="h-3 w-3" />
+                          Change Rules
+                        </button>
+                      )}
+                    </div>
                     <div className="space-y-2">
-                      {badmintonGames.map((game, index) => (
+                      {setGames.map((game, index) => (
                         <div key={index} className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
                           <label className="min-w-0 text-[10px] font-semibold text-slate-500">
                             <span className="block truncate">{scoringFixture?.team1 || "Player 1"}</span>
-                            <input type="number" min="0" value={game.teamA} onChange={event => setBadmintonGames(previous => previous.map((item, i) => i === index ? { ...item, teamA: event.target.value } : item))} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-center text-sm font-bold text-slate-800 outline-none focus:border-indigo-500" />
+                            <input
+                              type="number"
+                              min="0"
+                              value={game.teamA}
+                              onChange={event => setSetGames(previous => previous.map((item, i) => i === index ? { ...item, teamA: event.target.value } : item))}
+                              className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-center text-sm font-bold text-slate-800 outline-none focus:border-indigo-500"
+                            />
                           </label>
-                          <span className="pt-4 text-[10px] font-bold text-slate-400">Game {index + 1}</span>
+                          <span className="pt-4 text-[10px] font-bold text-slate-500">Set {index + 1}</span>
                           <label className="min-w-0 text-[10px] font-semibold text-slate-500">
                             <span className="block truncate">{scoringFixture?.team2 || "Player 2"}</span>
-                            <input type="number" min="0" value={game.teamB} onChange={event => setBadmintonGames(previous => previous.map((item, i) => i === index ? { ...item, teamB: event.target.value } : item))} className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-center text-sm font-bold text-slate-800 outline-none focus:border-indigo-500" />
+                            <input
+                              type="number"
+                              min="0"
+                              value={game.teamB}
+                              onChange={event => setSetGames(previous => previous.map((item, i) => i === index ? { ...item, teamB: event.target.value } : item))}
+                              className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-center text-sm font-bold text-slate-800 outline-none focus:border-indigo-500"
+                            />
                           </label>
                         </div>
                       ))}
                     </div>
                   </div>
-                ) : (
+                  );
+                })() : (
                   <div className="grid grid-cols-2 gap-3 sm:gap-4 mb-4">
                     <div className="p-3 bg-slate-50 rounded-2xl border border-slate-100">
                       <label className="block text-xs font-bold text-slate-500 uppercase mb-2 truncate">{scoringFixture?.team1}</label>
@@ -3966,10 +4120,10 @@ export function SportsSchedule() {
                   </button>
                   <button
                     onClick={handleScoreUpdateSubmit}
-                    disabled={scoreSaving || (isCricketSport(scoringFixture?.sport || "") && (cricketRosterLoading || !cricketPlayersA.length || !cricketPlayersB.length)) || (scoreResultType === "WIN" && !!scoringFixture?.matchId && !scoreWinnerId && !scoreWinnerSide && !/badminton/i.test(scoringFixture?.sport || ""))}
+                    disabled={scoreSaving || (isCricketSport(scoringFixture?.sport || "") && (cricketRosterLoading || !cricketPlayersA.length || !cricketPlayersB.length)) || (scoreResultType === "WIN" && !!scoringFixture?.matchId && !scoreWinnerId && !scoreWinnerSide && !isSetBasedSportName(scoringFixture?.sport || ""))}
                     className="w-full sm:w-auto px-4 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition shadow-md shadow-emerald-100 disabled:opacity-50 cursor-pointer"
                   >
-                    {scoreSaving ? "Saving..." : "Complete & Save"}
+                    {scoreSaving ? "Saving..." : scoringFixture?.status === "COMPLETED" ? "Update Result" : "Complete & Save"}
                   </button>
                 </div>
               </div>
@@ -4704,6 +4858,7 @@ export function SportsSchedule() {
         ) : (
           <GenericLiveScoringPanel
             matchId={liveScoringMatchId}
+            configId={activeMatchFixture?.configId}
             sportType={activeSportType}
             roundName={activeMatchFixture?.roundName}
             tournamentName={activeMatchFixture?.tournamentName}
@@ -4718,16 +4873,33 @@ export function SportsSchedule() {
           />
         )
       )}
-      {/* Match Scoring Rules Modal (Admin / Single Match Override) */}
+      {/* Match Scoring Rules Modal (Admin / Match or Event Scope) */}
       {rulesModalFixture && (
         <MatchScoringRulesModal
           isOpen={!!rulesModalFixture}
           onClose={() => setRulesModalFixture(null)}
           matchId={rulesModalFixture.matchId}
+          configId={rulesModalFixture.configId}
+          eventName={rulesModalFixture.eventName || rulesModalFixture.tournamentName}
           sportType={rulesModalFixture.sport || activeMatchSport || "General"}
           matchName={rulesModalFixture.name}
-          onSaved={() => {
-            // Scoring rules updated for match
+          onSaved={(updatedConfig) => {
+            if (showScoreModal && scoringFixtureId !== null && rulesModalFixture?.id === scoringFixtureId) {
+              const resolved = resolveEffectiveSetConfig(rulesModalFixture.sport, updatedConfig);
+              setScoreModalSetConfig(resolved);
+              setSetGames((prev) => {
+                const filledPeriods = prev
+                  .map((g, idx) =>
+                    g.teamA.trim() !== "" && g.teamB.trim() !== ""
+                      ? { periodNumber: idx + 1, scoreTeamA: Number(g.teamA), scoreTeamB: Number(g.teamB) }
+                      : null
+                  )
+                  .filter((p): p is { periodNumber: number; scoreTeamA: number; scoreTeamB: number } => p !== null);
+                return buildSetEntries(resolved.periodsCount, filledPeriods);
+              });
+            }
+            setBracketRefreshSignal(prev => prev + 1);
+            void loadScheduleFixtures(true);
           }}
         />
       )}

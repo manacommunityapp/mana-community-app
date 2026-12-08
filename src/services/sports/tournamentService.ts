@@ -1063,6 +1063,14 @@ export const tournamentService = {
     return apiClient.post<void>(`/tournament/match/generic/${matchId}/period/${periodNumber}/score`, { scoreA, scoreB });
   },
 
+  /** PUT /api/tournament/match/generic/{matchId}/periods */
+  async replacePeriodScores(
+    matchId: number,
+    periods: Array<{ periodNumber: number; scoreA: number; scoreB: number }>
+  ): Promise<Array<{ periodNumber: number; periodLabel: string; scoreTeamA: number; scoreTeamB: number }>> {
+    return apiClient.put(`/tournament/match/generic/${matchId}/periods`, periods);
+  },
+
   /** GET /api/tournament/match/generic/{matchId}/player-stats */
   async getGenericPlayerStats(matchId: number): Promise<PlayerMatchStats[]> {
     return apiClient.get<PlayerMatchStats[]>(`/tournament/match/generic/${matchId}/player-stats`);
@@ -1079,8 +1087,9 @@ export const tournamentService = {
   },
 
   /** POST /api/tournament/match/generic/scoring-config */
-  async saveScoringConfig(data: ScoringConfig): Promise<ScoringConfig> {
-    return apiClient.post<ScoringConfig>("/tournament/match/generic/scoring-config", data);
+  async saveScoringConfig(data: ScoringConfig, clearMatchOverrides = false): Promise<ScoringConfig> {
+    const query = clearMatchOverrides ? "?clearMatchOverrides=true" : "";
+    return apiClient.post<ScoringConfig>(`/tournament/match/generic/scoring-config${query}`, data);
   },
 
   /** GET /api/tournament/match/generic/match/{matchId}/config */

@@ -105,14 +105,16 @@ export const SPORT_EVENT_TYPES: Record<string, { label: string; eventType: strin
 
 export const SPORT_TYPE_MAP: Record<string, string> = {
   'badminton': 'BADMINTON',
+  'shuttle': 'BADMINTON',
   'football': 'FOOTBALL',
   'soccer': 'SOCCER',
   'basketball': 'BASKETBALL',
   'volleyball': 'VOLLEYBALL',
   'beach volleyball': 'VOLLEYBALL',
   'grass volleyball': 'VOLLEYBALL',
-  'tennis': 'TENNIS',
   'table tennis': 'TABLE_TENNIS',
+  'ping pong': 'TABLE_TENNIS',
+  'tennis': 'TENNIS',
   'pickleball': 'PICKLEBALL',
   'squash': 'SQUASH',
   'throwball': 'VOLLEYBALL',
@@ -151,7 +153,7 @@ export const PERIOD_LABELS: Record<string, string[]> = {
 
 export const getSportType = (sportName: string): string | null => {
   if (!sportName) return null;
-  const lower = sportName.toLowerCase();
+  const lower = sportName.toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
   for (const [key, value] of Object.entries(SPORT_TYPE_MAP)) {
     if (lower.includes(key)) return value;
   }
