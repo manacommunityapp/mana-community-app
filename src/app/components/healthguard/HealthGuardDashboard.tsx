@@ -102,8 +102,8 @@ export function HealthGuardDashboard() {
             <HeartPulse className="h-5 w-5" />
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold">Connected health</p>
-            <p className="text-xs text-muted-foreground">See how wearable syncing and data permissions will work</p>
+            <p className="text-sm font-semibold">Connected health &amp; wearables</p>
+            <p className="text-xs text-muted-foreground">Manage provider connections, consent scopes, and synced observations</p>
           </div>
           <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
         </CardContent>
