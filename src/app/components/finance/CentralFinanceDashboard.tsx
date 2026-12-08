@@ -17,6 +17,8 @@ import EventIcon from "@mui/icons-material/Event";
 import StorefrontIcon from "@mui/icons-material/Storefront";
 import MeetingRoomIcon from "@mui/icons-material/MeetingRoom";
 import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
+import LocalGroceryStoreIcon from "@mui/icons-material/LocalGroceryStore";
+import HomeRepairServiceIcon from "@mui/icons-material/HomeRepairService";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import LockIcon from "@mui/icons-material/Lock";
 import {
@@ -311,7 +313,29 @@ const CentralFinanceDashboard: React.FC<Props> = ({ communityId }) => {
               { label: "Invoice Outstanding", value: formatCrore(data.financeInvoicesOutstanding) },
               { label: "Total Invoices", value: String(data.financeInvoiceCount) },
               { label: "Society Expenses", value: formatCrore(data.societyApprovedExpenses), highlight: true },
+              { label: "Module Ledger Expenses", value: formatCrore(data.moduleLedgerExpenses ?? 0) },
+              { label: "Posted Journal Entries", value: String(data.ledgerPostedEntriesCount ?? 0) },
               { label: "Pending Approvals", value: String(data.societyPendingApprovals) },
+            ]}
+          />
+        </Grid>
+        <Grid size={{ xs: 12, sm: 6, md: 4 }}>
+          <ModuleCard
+            title="Mana Fresh"
+            icon={<LocalGroceryStoreIcon />}
+            color="#22C55E"
+            items={[
+              { label: "Collected", value: formatCrore(data.manaFreshTotalCollected ?? 0), highlight: true },
+            ]}
+          />
+        </Grid>
+        <Grid size={{ xs: 12, sm: 6, md: 4 }}>
+          <ModuleCard
+            title="Interiors & Home Services"
+            icon={<HomeRepairServiceIcon />}
+            color="#A855F7"
+            items={[
+              { label: "Collected", value: formatCrore(data.homeServicesTotalCollected ?? 0), highlight: true },
             ]}
           />
         </Grid>

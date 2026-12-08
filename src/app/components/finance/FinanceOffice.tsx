@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { officeService, type BillingSettings, type LateFee, type OfflinePaymentClaim } from "../../../services/finance/officeService";
+import { officeService, type BillingSettings, type CodSummary, type LateFee, type OfflinePaymentClaim } from "../../../services/finance/officeService";
 import { FixedDeposits, PettyCash } from "./FinanceBooks";
 import { BulkUpload, CashCountView, ContraTransfer, DuesByHeadView, OpenBillsView } from "./LedgerTools";
 import { BankStatementImport, StandardStatementImport } from "./BankStatementImport";
 import { BillingPlans, ChequeRegister, CreditNoteReport, Defaulters, FlatStatementView, PositionReport, SocietyDeposits } from "./FinanceAutomation";
 
-type Tab = "queue" | "settings" | "late" | "plans" | "refundable" | "position" | "defaulters" | "cheques" | "statement" | "credits" | "deposits" | "cash" | "contra" | "bulk" | "heads" | "count" | "bills" | "bank";
+type Tab = "queue" | "settings" | "late" | "plans" | "refundable" | "position" | "defaulters" | "cheques" | "statement" | "credits" | "deposits" | "cash" | "contra" | "bulk" | "heads" | "count" | "cod" | "bills" | "bank";
 
 const card = "bg-white rounded-2xl border border-slate-200 p-5 space-y-3 text-slate-800";
 const field = "rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-800";
@@ -35,6 +35,7 @@ export default function FinanceOffice() {
     { id: "contra", name: "Cash & bank transfers" },
     { id: "bulk", name: "Bulk upload" },
     { id: "count", name: "Cash count" },
+    { id: "cod", name: "COD cash" },
     { id: "bills", name: "Unpaid bills" },
     { id: "bank", name: "Bank statement" },
     { id: "deposits", name: "Fixed deposits" },
@@ -64,6 +65,7 @@ export default function FinanceOffice() {
       {tab === "contra" && <ContraTransfer />}
       {tab === "bulk" && <BulkUpload />}
       {tab === "count" && <CashCountView />}
+      {tab === "cod" && <CodCashRegister />}
       {tab === "bills" && <OpenBillsView />}
       {tab === "bank" && (
         <div className="space-y-4">
@@ -317,6 +319,128 @@ function LateFees() {
             </>
           )}
         </div>
+      ))}
+    </section>
+  );
+}
+
+function CodCashRegister() {
+  const [summary, setSummary] = useState<CodSummary | null>(null);
+  const [selected, setSelected] = useState<number[]>([]);
+  const [handedIn, setHandedIn] = useState("");
+  const [depositRef, setDepositRef] = useState("");
+  const [notes, setNotes] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const data = await officeService.codSummary();
+      setSummary(data);
+    } catch (e) {
+      setMessage(reason(e, "Could not load COD cash register."));
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const toggle = (id: number) =>
+    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
+  const selectedRecords = (summary?.records ?? []).filter((r) => selected.includes(r.id));
+  const riderSelectedIds = selectedRecords.filter((r) => r.status === "COLLECTED_BY_RIDER").map((r) => r.id);
+  const bankSelectedIds = selectedRecords
+    .filter((r) => r.status === "REMITTED_TO_HUB" || r.status === "VERIFIED_SHORT")
+    .map((r) => r.id);
+
+  const handleRemit = async () => {
+    const cash = Number(handedIn);
+    if (!riderSelectedIds.length || Number.isNaN(cash) || cash < 0) return;
+    setBusy(true);
+    try {
+      const res = await officeService.remitCodBatch(riderSelectedIds, cash, notes || undefined);
+      setMessage(
+        `Hand-in ${res.batchRef}: handed in ${rupees(res.remittedTotal)} vs expected ${rupees(res.expectedTotal)}` +
+          (res.varianceAmount !== 0 ? ` (variance ${rupees(res.varianceAmount)})` : ""),
+      );
+      setSelected([]);
+      setHandedIn("");
+      setNotes("");
+      await load();
+    } catch (e) {
+      setMessage(reason(e, "Could not record rider COD hand-in."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeposit = async () => {
+    if (!bankSelectedIds.length) return;
+    setBusy(true);
+    try {
+      const res = await officeService.depositCodToBank(bankSelectedIds, depositRef || undefined, notes || undefined);
+      setMessage(`Deposited ${rupees(res.depositedTotal)} to bank (ref ${res.bankDepositRef}).`);
+      setSelected([]);
+      setDepositRef("");
+      setNotes("");
+      await load();
+    } catch (e) {
+      setMessage(reason(e, "Could not record COD bank deposit."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className={card}>
+      <h2 className="text-sm font-bold">COD cash collections, rider hand-in &amp; bank deposit</h2>
+      {summary && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+          <div className="rounded-lg bg-amber-50 p-2">
+            <div className="text-slate-500">With riders ({summary.pendingWithRidersCount})</div>
+            <div className="font-bold">{rupees(summary.pendingWithRiders)}</div>
+          </div>
+          <div className="rounded-lg bg-blue-50 p-2">
+            <div className="text-slate-500">Ready for bank ({summary.readyForBankDepositCount})</div>
+            <div className="font-bold">{rupees(summary.readyForBankDeposit)}</div>
+          </div>
+          <div className="rounded-lg bg-rose-50 p-2">
+            <div className="text-slate-500">Shortage variance</div>
+            <div className="font-bold">{rupees(summary.totalShortageVariance)}</div>
+          </div>
+          <div className="rounded-lg bg-emerald-50 p-2">
+            <div className="text-slate-500">Deposited to bank</div>
+            <div className="font-bold">{rupees(summary.depositedToBankTotal)}</div>
+          </div>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2">
+        <input aria-label="Cash handed in" type="number" step="0.01" className={field} placeholder="Cash handed in (₹)"
+          value={handedIn} onChange={(e) => setHandedIn(e.target.value)} />
+        <input aria-label="Bank deposit ref" className={field} placeholder="Bank slip / deposit ref"
+          value={depositRef} onChange={(e) => setDepositRef(e.target.value)} />
+        <input aria-label="COD notes" className={field} placeholder="Notes / shortage reason"
+          value={notes} onChange={(e) => setNotes(e.target.value)} />
+        <button type="button" className={button} disabled={busy || riderSelectedIds.length === 0 || !handedIn} onClick={handleRemit}>
+          Verify rider hand-in ({riderSelectedIds.length})
+        </button>
+        <button type="button" className={quiet} disabled={busy || bankSelectedIds.length === 0} onClick={handleDeposit}>
+          Deposit to bank ({bankSelectedIds.length})
+        </button>
+      </div>
+      {message && <p role="status" className="text-sm text-slate-700">{message}</p>}
+      {(summary?.records ?? []).length === 0 && <p className="text-sm text-slate-500">No COD collections recorded yet.</p>}
+      {(summary?.records ?? []).map((r) => (
+        <label key={r.id} className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2 text-sm cursor-pointer">
+          <input type="checkbox" checked={selected.includes(r.id)} onChange={() => toggle(r.id)} />
+          <span className="mr-auto">
+            <strong>{rupees(r.expectedAmount)}</strong> · {r.orderDomain} {r.orderReference ?? `#${r.orderId}`}
+            {r.riderName ? ` · Rider: ${r.riderName}` : ""} · {r.status.replaceAll("_", " ").toLowerCase()}
+            {r.varianceAmount < 0 ? ` (short ${rupees(Math.abs(r.varianceAmount))})` : ""}
+          </span>
+        </label>
       ))}
     </section>
   );

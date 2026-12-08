@@ -119,4 +119,21 @@ describe("officeService", () => {
     await officeService.openBills("2026-11");
     expect(apiClient.get).toHaveBeenCalledWith("/finance/automation/open-bills?month=2026-11");
   });
+
+  it("reads COD cash summary, reconciles rider hand-ins, and records bank deposits", async () => {
+    await officeService.codSummary("COLLECTED_BY_RIDER");
+    expect(apiClient.get).toHaveBeenCalledWith("/finance/cod/summary?status=COLLECTED_BY_RIDER");
+    await officeService.remitCodBatch([1, 2], 450, "Rs 50 short - change pending");
+    expect(apiClient.post).toHaveBeenCalledWith("/finance/cod/remit", {
+      recordIds: [1, 2],
+      cashHandedIn: 450,
+      notes: "Rs 50 short - change pending",
+    });
+    await officeService.depositCodToBank([1, 2], "HDFC-SLIP-99", "Evening deposit");
+    expect(apiClient.post).toHaveBeenCalledWith("/finance/cod/deposit-bank", {
+      recordIds: [1, 2],
+      bankDepositRef: "HDFC-SLIP-99",
+      notes: "Evening deposit",
+    });
+  });
 });

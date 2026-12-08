@@ -378,6 +378,55 @@ export interface Position {
   rows: PositionRow[];
 }
 
+export type CodStatus = "COLLECTED_BY_RIDER" | "REMITTED_TO_HUB" | "VERIFIED_SHORT" | "DEPOSITED_TO_BANK";
+
+export interface CodCollectionRecord {
+  id: number;
+  communityId: number;
+  orderDomain: string;
+  orderId: number;
+  orderReference: string | null;
+  riderUserId: number | null;
+  riderName: string | null;
+  deliveryBatchId: number | null;
+  expectedAmount: number;
+  collectedAmount: number;
+  remittedAmount: number;
+  varianceAmount: number;
+  status: CodStatus;
+  collectedAt: string;
+  remittedAt: string | null;
+  verifiedBy: string | null;
+  remittanceBatchRef: string | null;
+  bankDepositRef: string | null;
+  depositedAt: string | null;
+  notes: string | null;
+}
+
+export interface CodSummary {
+  pendingWithRiders: number;
+  pendingWithRidersCount: number;
+  readyForBankDeposit: number;
+  readyForBankDepositCount: number;
+  totalShortageVariance: number;
+  depositedToBankTotal: number;
+  records: CodCollectionRecord[];
+}
+
+export interface CodRemitResult {
+  batchRef: string;
+  expectedTotal: number;
+  remittedTotal: number;
+  varianceAmount: number;
+  recordCount: number;
+}
+
+export interface CodDepositResult {
+  bankDepositRef: string;
+  depositedTotal: number;
+  recordCount: number;
+}
+
 export const officeService = {
   claims: (status?: ClaimStatus) => apiClient.get<OfflinePaymentClaim[]>(status ? `${OFFLINE}?status=${status}` : OFFLINE),
   submitClaim: (input: OfflinePaymentInput) => apiClient.post<OfflinePaymentClaim>(OFFLINE, input),
@@ -429,4 +478,11 @@ export const officeService = {
   pettyCash: (from: string, to: string) => apiClient.get<PettyCashBook>(`${BOOKS}/petty-cash?from=${from}&to=${to}`),
   addPettyCash: (input: PettyCashInput) => apiClient.post(`${BOOKS}/petty-cash`, input),
   voidPettyCash: (id: number, reason: string) => apiClient.put(`${BOOKS}/petty-cash/${id}/void`, { reason }),
+
+  codSummary: (status?: CodStatus) =>
+    apiClient.get<CodSummary>(`/finance/cod/summary${status ? `?status=${status}` : ""}`),
+  remitCodBatch: (recordIds: number[], cashHandedIn: number, notes?: string) =>
+    apiClient.post<CodRemitResult>("/finance/cod/remit", { recordIds, cashHandedIn, notes }),
+  depositCodToBank: (recordIds: number[], bankDepositRef?: string, notes?: string) =>
+    apiClient.post<CodDepositResult>("/finance/cod/deposit-bank", { recordIds, bankDepositRef, notes }),
 };
