@@ -162,7 +162,7 @@ export function EducationP3EnhancementsPanel({ institutionId, mode, students = [
               const pct = Math.min(100, Math.round(Number(c.avg_percent || 0)));
               return (
                 <div key={String(c.section_id)} className="text-xs">
-                  <div className="flex justify-between"><span>{val(c, 'class_name')} Â· {val(c, 'section_name')}</span><strong>{pct}%</strong></div>
+                  <div className="flex justify-between"><span>{val(c, 'class_name')} · {val(c, 'section_name')}</span><strong>{pct}%</strong></div>
                   <div className="mt-1 h-1.5 rounded bg-slate-100"><div className="h-1.5 rounded bg-indigo-600" style={{ width: `${pct}%` }} /></div>
                 </div>
               );

@@ -4,6 +4,10 @@ import { useConsent } from '../../hooks/useConsent';
 import { type ConsentPurpose } from '../../services/privacy/privacyService';
 
 const PURPOSE_LABELS: Record<ConsentPurpose, string> = {
+  ESSENTIAL: 'Essential Society Operations',
+  PUSH_NOTIFICATIONS: 'Push & SMS Notifications',
+  THIRD_PARTY_SHARING: 'Partner Home Services',
+  BIOMETRIC: 'Biometric Gate Access',
   HEALTH_RECORDS: 'Health Records',
   CAREGIVER_ACCESS: 'Caregiver Access',
   ANALYTICS: 'Analytics',

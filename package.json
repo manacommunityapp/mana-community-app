@@ -17,7 +17,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "test:e2e:ci": "playwright test e2e/performance/web-vitals-budget.spec.ts e2e/smoke/core-journeys.spec.ts e2e/jewellery/jewellery-appointments-e2e.spec.ts e2e/jewellery/jewellery-tryon-e2e.spec.ts",
+    "test:e2e:ci": "playwright test e2e/performance/web-vitals-budget.spec.ts e2e/smoke/core-journeys.spec.ts e2e/jewellery/jewellery-appointments-e2e.spec.ts e2e/jewellery/jewellery-tryon-e2e.spec.ts e2e/interiors/interiors-lifecycle.spec.ts e2e/education/education-erp.spec.ts",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:headed": "playwright test --headed",
     "test:e2e:sports": "playwright test e2e/sports",
