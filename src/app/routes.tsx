@@ -466,6 +466,8 @@ const FreshPricingApprovalHub = lazyRoute(() => import("./components/fresh/admin
 const FreshProcessingProductionHub = lazyRoute(() => import("./components/fresh/vendor/FreshProcessingProductionHub"));
 const FreshDispatchRoutingHub = lazyRoute(() => import("./components/fresh/vendor/FreshDispatchRoutingHub"));
 const FreshVendorSettlementLedger = lazyRoute(() => import("./components/fresh/vendor/FreshVendorSettlementLedger"));
+const ManaFreshPage = lazyRoute(() => import("./components/fresh/ManaFreshPage"), "ManaFreshPage");
+const FreshFulfilmentOrderDesk = lazyRoute(() => import("./components/fresh/admin/FreshFulfilmentOrderDesk"), "FreshFulfilmentOrderDesk");
 
 // CPOS (Community Property Operating System) modules
 const CPOSDashboardPage = lazyRoute(() => import("./components/cpos/dashboard/DashboardPage"));
@@ -1339,6 +1341,8 @@ export const router = createBrowserRouter([
           { path: "fresh-pricing", Component: FreshPricingApprovalHub },
           { path: "fresh/dispatch", Component: FreshDispatchRoutingHub },
           { path: "fresh-dispatch", Component: FreshDispatchRoutingHub },
+          { path: "fresh/fulfilment", Component: FreshFulfilmentOrderDesk },
+          { path: "fresh-fulfilment", Component: FreshFulfilmentOrderDesk },
           { path: "fresh/settlements", Component: FreshVendorSettlementLedger },
           { path: "fresh-settlements", Component: FreshVendorSettlementLedger },
           { path: "categories", element: <PermissionGuard permission={MANAGE_VENDORS}><VendorCategories /></PermissionGuard> },
@@ -1407,6 +1411,8 @@ export const router = createBrowserRouter([
           { path: "fresh-production", Component: FreshProcessingProductionHub },
           { path: "fresh/dispatch", Component: FreshDispatchRoutingHub },
           { path: "fresh-dispatch", Component: FreshDispatchRoutingHub },
+          { path: "fresh/fulfilment", Component: FreshFulfilmentOrderDesk },
+          { path: "fresh-fulfilment", Component: FreshFulfilmentOrderDesk },
           { path: "fresh/settlements", Component: FreshVendorSettlementLedger },
           { path: "fresh-settlements", Component: FreshVendorSettlementLedger },
           {
@@ -1625,6 +1631,7 @@ export const router = createBrowserRouter([
           { path: "analytics", element: <PermissionGuard permission={VIEW_FOOD_ANALYTICS}><FoodAnalyticsDashboard /></PermissionGuard> },
           { path: "fresh-kitchen", Component: FreshKitchenHub },
           { path: "fresh-kitchen/combos/:id", Component: BreakfastComboCustomizer },
+          { path: "fresh", Component: ManaFreshPage },
           { path: "daily-basket", Component: DailyBasketManager },
           { path: "slots", element: <DeliverySlotManager /> },
           { path: "stock", element: <StockManager /> },
@@ -1775,6 +1782,7 @@ export const router = createBrowserRouter([
       { path: "group-buying/review/:orderId", element: <PermissionGuard permission={VIEW_GROUP_BUYING} requiredModule="GROUP_BUYING"><OrderReviewPage /></PermissionGuard> },
       { path: "group-buying/dispute/:orderId", element: <PermissionGuard permission={VIEW_GROUP_BUYING} requiredModule="GROUP_BUYING"><OrderDisputePage /></PermissionGuard> },
       { path: "group-buying/catalog", element: <PermissionGuard permission={VIEW_GROUP_BUYING} requiredModule="GROUP_BUYING"><GroupBuyingCatalog /></PermissionGuard> },
+      { path: "fresh", element: <PermissionGuard requiredModule="FOOD_OS"><ManaFreshPage /></PermissionGuard> },
       { path: "fresh-kitchen", element: <PermissionGuard requiredModule="FOOD_OS"><FreshKitchenHub /></PermissionGuard> },
       { path: "fresh-kitchen/combos/:id", element: <PermissionGuard requiredModule="FOOD_OS"><BreakfastComboCustomizer /></PermissionGuard> },
       { path: "daily-basket", element: <PermissionGuard requiredModule="FOOD_OS"><DailyBasketManager /></PermissionGuard> },

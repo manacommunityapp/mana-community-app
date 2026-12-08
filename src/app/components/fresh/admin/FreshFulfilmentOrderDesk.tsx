@@ -11,12 +11,21 @@ import type {
 } from '../../../../types/freshVendor';
 
 export function FreshFulfilmentOrderDesk() {
-  const [activeTab, setActiveTab] = useState<'FULFILMENT' | 'WEIGHTS' | 'RECALLS'>('FULFILMENT');
+  const [activeTab, setActiveTab] = useState<'FULFILMENT' | 'RECALLS' | 'DELIVERY_LIFECYCLE'>('FULFILMENT');
   const [orderIdInput, setOrderIdInput] = useState<number | ''>(500);
   const [groups, setGroups] = useState<FulfilmentGroupDto[]>([]);
   const [recalls, setRecalls] = useState<ProductRecallDto[]>([]);
+  const [failedLogs, setFailedLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [splitting, setSplitting] = useState(false);
+
+  // Failed delivery form states
+  const [failOrderId, setFailOrderId] = useState<number | ''>('');
+  const [failIsPerishable, setFailIsPerishable] = useState(true);
+  const [failCalls, setFailCalls] = useState<number>(2);
+  const [failDoorWait, setFailDoorWait] = useState<number>(15);
+  const [failReason, setFailReason] = useState('Resident unreachable');
+  const [submittingFail, setSubmittingFail] = useState(false);
 
   // Weight Adjustment Modal states
   const [weighingItem, setWeighingItem] = useState<FulfilmentItemDto | null>(null);
@@ -71,11 +80,45 @@ export function FreshFulfilmentOrderDesk() {
     }
   };
 
+  const loadFailedLogs = async () => {
+    try {
+      setLoading(true);
+      const data = await freshVendorService.getFailedDeliveryAttempts();
+      setFailedLogs(Array.isArray(data) ? data : []);
+    } catch (err) {
+      console.error('Failed to load delivery attempt logs', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRecordFailedDelivery = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!failOrderId) return;
+    try {
+      setSubmittingFail(true);
+      await freshVendorService.markDeliveryFailed(Number(failOrderId), {
+        isPerishable: failIsPerishable,
+        callAttempts: failCalls,
+        doorWaitMinutes: failDoorWait,
+        reason: failReason,
+      });
+      setFailOrderId('');
+      await loadFailedLogs();
+    } catch (err: any) {
+      alert(err?.message || 'Failed to record delivery failure');
+    } finally {
+      setSubmittingFail(false);
+    }
+  };
+
   useEffect(() => {
     if (activeTab === 'FULFILMENT') {
       loadGroups();
     } else if (activeTab === 'RECALLS') {
       loadRecalls();
+    } else if (activeTab === 'DELIVERY_LIFECYCLE') {
+      loadFailedLogs();
     }
   }, [activeTab]);
 
@@ -191,6 +234,16 @@ export function FreshFulfilmentOrderDesk() {
           }`}
         >
           <ShieldAlert className="w-4 h-4" /> Product Recalls & Food Safety ({recalls.length})
+        </button>
+        <button
+          onClick={() => setActiveTab('DELIVERY_LIFECYCLE')}
+          className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold transition ${
+            activeTab === 'DELIVERY_LIFECYCLE'
+              ? 'bg-amber-600 text-white shadow-sm'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+          }`}
+        >
+          <Truck className="w-4 h-4" /> Failed & Partial Deliveries ({failedLogs.length})
         </button>
       </div>
 
@@ -408,6 +461,99 @@ export function FreshFulfilmentOrderDesk() {
                       <span className="font-bold text-slate-800">Root Cause Investigation:</span> {r.detailedRootCause}
                     </div>
                   )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── FAILED & PARTIAL DELIVERIES VIEW ── */}
+      {activeTab === 'DELIVERY_LIFECYCLE' && (
+        <div className="space-y-6">
+          <form onSubmit={handleRecordFailedDelivery} className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm grid grid-cols-1 md:grid-cols-6 gap-3 items-end">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">Order ID *</label>
+              <input
+                type="number"
+                required
+                value={failOrderId}
+                onChange={e => setFailOrderId(e.target.value ? Number(e.target.value) : '')}
+                placeholder="Order ID"
+                className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">Perishable?</label>
+              <select
+                value={failIsPerishable ? 'YES' : 'NO'}
+                onChange={e => setFailIsPerishable(e.target.value === 'YES')}
+                className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2"
+              >
+                <option value="YES">Perishable (Auto-Refund)</option>
+                <option value="NO">Non-Perishable (Retry 24h)</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">Call Attempts</label>
+              <input
+                type="number"
+                value={failCalls}
+                onChange={e => setFailCalls(Number(e.target.value))}
+                className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">Door Wait (mins)</label>
+              <input
+                type="number"
+                value={failDoorWait}
+                onChange={e => setFailDoorWait(Number(e.target.value))}
+                className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 mb-1">Reason</label>
+              <input
+                type="text"
+                value={failReason}
+                onChange={e => setFailReason(e.target.value)}
+                className="w-full text-xs border border-slate-300 rounded-xl px-3 py-2"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={submittingFail}
+              className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition disabled:opacity-50"
+            >
+              {submittingFail ? 'Recording...' : 'Log Failed Attempt'}
+            </button>
+          </form>
+
+          {failedLogs.length === 0 ? (
+            <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-xs text-slate-500">
+              No failed delivery attempt logs recorded.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {failedLogs.map((log: any) => (
+                <div key={log.id} className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-bold text-slate-900">Order #{log.orderId} ({log.orderNumber || 'N/A'})</span>
+                      <span className="px-2 py-0.5 rounded-full font-bold bg-amber-50 text-amber-800">{log.status}</span>
+                      <span className="px-2 py-0.5 rounded-full font-semibold bg-slate-100 text-slate-700">
+                        {log.isPerishable ? 'Perishable' : 'Non-Perishable'}
+                      </span>
+                    </div>
+                    <div className="text-slate-600 mt-1">
+                      {log.failureReason} • Calls: {log.callAttempts} • Door wait: {log.doorWaitMinutes}m
+                    </div>
+                  </div>
+                  <div className="text-right text-[11px] text-slate-500">
+                    <div>Auto-Refund: <strong>{log.autoRefundTriggered ? 'Yes' : 'No'}</strong></div>
+                    {log.nextRetryAt && <div>Next Retry: {new Date(log.nextRetryAt).toLocaleString()}</div>}
+                  </div>
                 </div>
               ))}
             </div>

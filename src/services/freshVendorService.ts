@@ -177,6 +177,80 @@ export const freshVendorService = {
     return apiClient.post('/v1/fresh/storefront/checkout', payload);
   },
 
+  getMyStorefrontOrders: async (): Promise<any[]> => {
+    return apiClient.get<any[]>('/v1/fresh/storefront/orders');
+  },
+
+  getStorefrontOrderDetail: async (orderId: number): Promise<any> => {
+    return apiClient.get<any>(`/v1/fresh/storefront/orders/${orderId}`);
+  },
+
+  cancelStorefrontOrder: async (orderId: number, reason?: string): Promise<any> => {
+    return apiClient.post<any>(`/v1/fresh/storefront/orders/${orderId}/cancel`, reason ? { reason } : {});
+  },
+
+  // ── Fresh Recurring Subscriptions ──────────────────────────────────
+  getMyFreshSubscriptions: async (): Promise<any[]> => {
+    return apiClient.get<any[]>('/v1/fresh/subscriptions');
+  },
+
+  createFreshSubscription: async (payload: {
+    communityId?: number;
+    deliveryDaysMask: number;
+    deliverySlot: string;
+    deliveryAddress: string;
+    startDate?: string;
+    endDate?: string;
+    items: { vendorProductId: number; skuId?: string; quantity: number; unitOfMeasure?: string }[];
+  }): Promise<any> => {
+    return apiClient.post<any>('/v1/fresh/subscriptions', payload);
+  },
+
+  pauseFreshSubscription: async (subscriptionId: number, payload?: { pauseFrom?: string; pauseTo?: string; reason?: string }): Promise<any> => {
+    return apiClient.post<any>(`/v1/fresh/subscriptions/${subscriptionId}/pause`, payload ?? {});
+  },
+
+  resumeFreshSubscription: async (subscriptionId: number): Promise<any> => {
+    return apiClient.post<any>(`/v1/fresh/subscriptions/${subscriptionId}/resume`, {});
+  },
+
+  cancelFreshSubscription: async (subscriptionId: number): Promise<any> => {
+    return apiClient.post<any>(`/v1/fresh/subscriptions/${subscriptionId}/cancel`, {});
+  },
+
+  // ── Fulfilment Locations & Warehouse Stock ─────────────────────────
+  getFulfilmentLocations: async (cityId?: number): Promise<any[]> => {
+    return apiClient.get<any[]>(`/v1/fresh/locations${cityId ? `?cityId=${cityId}` : ''}`);
+  },
+
+  createFulfilmentLocation: async (payload: {
+    cityId: number;
+    zoneId?: number;
+    name: string;
+    locationType: string;
+    addressLine1?: string;
+    postalCode?: string;
+    latitude?: number;
+    longitude?: number;
+  }): Promise<any> => {
+    return apiClient.post<any>('/v1/fresh/locations', payload);
+  },
+
+  getLocationStock: async (locationId: number): Promise<any[]> => {
+    return apiClient.get<any[]>(`/v1/fresh/warehouse-stock/location/${locationId}`);
+  },
+
+  upsertWarehouseStock: async (payload: {
+    skuId: string;
+    vendorProductId?: number;
+    locationId: number;
+    availableQty: number;
+    damagedQty?: number;
+    expiryAt?: string;
+  }): Promise<any> => {
+    return apiClient.post<any>('/v1/fresh/warehouse-stock/upsert', payload);
+  },
+
   // ── Catalog Onboarding (CSV / WhatsApp / Bank) ─────────────────────
   importCatalogCsv: async (vendorId: number, csvContent: string, communityId?: number): Promise<any[]> => {
     const qs = new URLSearchParams({ vendorId: String(vendorId) });
@@ -221,6 +295,18 @@ export const freshVendorService = {
   },
 
   // ── Failed / Partial Delivery Lifecycle & Substitutions ────────────
+  markOrderPartialFulfilment: async (orderId: number, unavailableFulfilmentItemIds: number[]): Promise<any> => {
+    return apiClient.post(`/v1/fresh/delivery-lifecycle/orders/${orderId}/partial`, { unavailableFulfilmentItemIds });
+  },
+
+  getOrderDeliveryAttempts: async (orderId: number): Promise<any[]> => {
+    return apiClient.get<any[]>(`/v1/fresh/delivery-lifecycle/orders/${orderId}/attempts`);
+  },
+
+  getFailedDeliveryAttempts: async (): Promise<any[]> => {
+    return apiClient.get<any[]>('/v1/fresh/delivery-lifecycle/failed');
+  },
+
   markDeliveryFailed: async (orderId: number, payload: {
     fulfilmentGroupId?: number;
     isPerishable: boolean;

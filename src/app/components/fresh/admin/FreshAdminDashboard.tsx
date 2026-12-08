@@ -243,6 +243,24 @@ export const FreshAdminDashboard: React.FC = () => {
           </div>
 
           <div
+            onClick={() => navigate('/vendor-admin/fresh/fulfilment')}
+            className="p-5 bg-white rounded-2xl border border-gray-100 hover:border-indigo-300 shadow-sm hover:shadow-md cursor-pointer transition"
+          >
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 bg-indigo-50 text-indigo-600 rounded-lg">
+                  <Package className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-gray-900 text-sm">Fulfilment, Failed Delivery & Recalls</h3>
+                  <p className="text-xs text-gray-400">Split groups, scale weights, partial/failed delivery & recalls</p>
+                </div>
+              </div>
+              <ArrowUpRight className="w-4 h-4 text-gray-400" />
+            </div>
+          </div>
+
+          <div
             onClick={() => navigate('/vendor-admin/fresh/settlements')}
             className="p-5 bg-white rounded-2xl border border-gray-100 hover:border-purple-300 shadow-sm hover:shadow-md cursor-pointer transition"
           >
