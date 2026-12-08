@@ -28,15 +28,15 @@ export interface DeliveryAssignment {
 
 export const fulfillmentService = {
   async getTimeline(orderId: string): Promise<FulfillmentEvent[]> {
-    return apiClient.get<FulfillmentEvent[]>(`/api/orders/${orderId}/fulfillment/timeline`);
+    return apiClient.get<FulfillmentEvent[]>(`/fulfillment/${orderId}/timeline`);
   },
   async getCurrentStatus(orderId: string): Promise<FulfillmentEventType> {
-    const r = await apiClient.get<{ status: FulfillmentEventType }>(`/api/orders/${orderId}/fulfillment/status`);
+    const r = await apiClient.get<{ status: FulfillmentEventType }>(`/fulfillment/${orderId}/status`);
     return r.status;
   },
   async getDeliveryAssignment(orderId: string): Promise<DeliveryAssignment | null> {
     try {
-      return await apiClient.get<DeliveryAssignment>(`/api/orders/${orderId}/fulfillment/delivery`);
+      return await apiClient.get<DeliveryAssignment | null>(`/fulfillment/${orderId}/delivery`);
     } catch {
       return null;
     }

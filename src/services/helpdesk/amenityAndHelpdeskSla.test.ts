@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import axios from "axios";
 import { apiClient } from "../common/apiClient";
 import { cancelBooking } from "../amenity/amenityBookingService";
 import { createTicket } from "./helpdeskSlaService";
@@ -13,13 +12,6 @@ vi.mock("../axiosInstance", () => ({
   default: {
     get: vi.fn(),
     post: mockAxiosInstancePost,
-  },
-}));
-
-vi.mock("axios", () => ({
-  default: {
-    get: vi.fn(),
-    post: vi.fn(),
   },
 }));
 
@@ -52,14 +44,12 @@ describe("Amenity Waitlist Promotion & Helpdesk Attachment/SLA Services (Web)", 
   });
 
   it("submits helpdesk SLA & ticket complaints with photo attachments", async () => {
-    (axios.post as any).mockResolvedValueOnce({
-      data: {
-        id: 501,
-        communityId: 412,
-        title: "Pipe leakage",
-        attachmentUrls: "https://cdn.mygate.in/leak1.jpg,https://cdn.mygate.in/leak2.jpg",
-        slaMinutes: 60,
-      },
+    (apiClient.post as any).mockResolvedValueOnce({
+      id: 501,
+      communityId: 412,
+      title: "Pipe leakage",
+      attachmentUrls: "https://cdn.mygate.in/leak1.jpg,https://cdn.mygate.in/leak2.jpg",
+      slaMinutes: 60,
     });
 
     const ticket = await createTicket({

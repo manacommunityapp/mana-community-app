@@ -1,4 +1,4 @@
-import axios from 'axios';
+import { apiClient } from "../common/apiClient";
 
 const API_BASE = '/api/dsa';
 
@@ -41,37 +41,37 @@ export interface CacheStats {
 
 // Interval Merging
 export const findAvailableSlots = (bookings: number[][], blackouts: number[][], dayStartMinute: number, dayEndMinute: number, minDurationMinutes: number) =>
-  axios.post<SlotResult>(`${API_BASE}/intervals/available-slots`, { bookings, blackouts, dayStartMinute, dayEndMinute, minDurationMinutes }).then(r => r.data);
+  apiClient.post<SlotResult>(`${API_BASE}/intervals/available-slots`, { bookings, blackouts, dayStartMinute, dayEndMinute, minDurationMinutes });
 
 // Graph Routing
 export const findShortestPath = (source: string, destination: string, isHeavyVehicle: boolean) =>
-  axios.post<PathResult>(`${API_BASE}/graph/shortest-path`, { source, destination, isHeavyVehicle }).then(r => r.data);
+  apiClient.post<PathResult>(`${API_BASE}/graph/shortest-path`, { source, destination, isHeavyVehicle });
 
 export const getGraphNodes = () =>
-  axios.get<GraphInfo>(`${API_BASE}/graph/nodes`).then(r => r.data);
+  apiClient.get<GraphInfo>(`${API_BASE}/graph/nodes`);
 
 // Stream Top-K
 export const ingestEvents = (events: { societyId: number; societyName: string; visitorType: string }[]) =>
-  axios.post<{ ingested: number; stats: StreamStats }>(`${API_BASE}/stream/ingest`, { events }).then(r => r.data);
+  apiClient.post<{ ingested: number; stats: StreamStats }>(`${API_BASE}/stream/ingest`, { events });
 
 export const getTopK = (k: number) =>
-  axios.get<{ topK: TopSociety[]; stats: StreamStats }>(`${API_BASE}/stream/top-k`, { params: { k } }).then(r => r.data);
+  apiClient.get<{ topK: TopSociety[]; stats: StreamStats }>(`${API_BASE}/stream/top-k`, { params: { k } });
 
 export const clearStream = () =>
-  axios.post(`${API_BASE}/stream/clear`).then(r => r.data);
+  apiClient.post(`${API_BASE}/stream/clear`);
 
 // Tagged TTL Cache
 export const cachePut = (key: string, value: string, ttlMs: number, tags: string[]) =>
-  axios.post(`${API_BASE}/cache/put`, { key, value, ttlMs, tags }).then(r => r.data);
+  apiClient.post(`${API_BASE}/cache/put`, { key, value, ttlMs, tags });
 
 export const cacheGet = (key: string) =>
-  axios.get<{ key: string; found: boolean; value: string }>(`${API_BASE}/cache/get`, { params: { key } }).then(r => r.data);
+  apiClient.get<{ key: string; found: boolean; value: string }>(`${API_BASE}/cache/get`, { params: { key } });
 
 export const invalidateTag = (tag: string) =>
-  axios.delete<{ tag: string; keysInvalidated: number }>(`${API_BASE}/cache/invalidate-tag`, { params: { tag } }).then(r => r.data);
+  apiClient.delete<{ tag: string; keysInvalidated: number }>(`${API_BASE}/cache/invalidate-tag`, { params: { tag } });
 
 export const getCacheStats = () =>
-  axios.get<CacheStats>(`${API_BASE}/cache/stats`).then(r => r.data);
+  apiClient.get<CacheStats>(`${API_BASE}/cache/stats`);
 
 export const clearCache = () =>
-  axios.post(`${API_BASE}/cache/clear`).then(r => r.data);
+  apiClient.post(`${API_BASE}/cache/clear`);

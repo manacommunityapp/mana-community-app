@@ -1,4 +1,4 @@
-import axios from 'axios';
+import { apiClient } from "../common/apiClient";
 
 const API_BASE = '/api/architecture';
 
@@ -120,20 +120,20 @@ export interface PersonaApiAnalysis {
 // Strangler Extraction
 export const generateExtractionPlan = (sourceDomain: string, targetDomain: string, sharedTables: string[],
   dailyTransactions: number, teamSize: number, featureFreezeAllowed: boolean) =>
-  axios.post<ExtractionPlan>(`${API_BASE}/strangler/plan`, { sourceDomain, targetDomain, sharedTables, dailyTransactions, teamSize, featureFreezeAllowed }).then(r => r.data);
+  apiClient.post<ExtractionPlan>(`${API_BASE}/strangler/plan`, { sourceDomain, targetDomain, sharedTables, dailyTransactions, teamSize, featureFreezeAllowed });
 
 export const simulateLatency = (gateRequestsPerSec: number, billingCronQueriesPerSec: number,
   sharedDbConnections: number, extracted: boolean) =>
-  axios.post<LatencySimulation>(`${API_BASE}/strangler/simulate`, { gateRequestsPerSec, billingCronQueriesPerSec, sharedDbConnections, extracted }).then(r => r.data);
+  apiClient.post<LatencySimulation>(`${API_BASE}/strangler/simulate`, { gateRequestsPerSec, billingCronQueriesPerSec, sharedDbConnections, extracted });
 
 // Build vs Buy
 export const analyzeBuildVsBuy = (dailyCalls: number, avgCallDurationSec: number, engineeringTeamSize: number,
   traiDltRequired: boolean, targetLatencyMs: number) =>
-  axios.post<BuildVsBuyDecision>(`${API_BASE}/build-vs-buy/analyze`, { dailyCalls, avgCallDurationSec, engineeringTeamSize, traiDltRequired, targetLatencyMs }).then(r => r.data);
+  apiClient.post<BuildVsBuyDecision>(`${API_BASE}/build-vs-buy/analyze`, { dailyCalls, avgCallDurationSec, engineeringTeamSize, traiDltRequired, targetLatencyMs });
 
 // Persona Design System
 export const getDesignSystemPlan = () =>
-  axios.get<DesignSystemPlan>(`${API_BASE}/personas/plan`).then(r => r.data);
+  apiClient.get<DesignSystemPlan>(`${API_BASE}/personas/plan`);
 
 export const analyzeApi = (persona: string, totalEndpoints: number, sharedEndpoints: number, personaSpecific: number) =>
-  axios.post<PersonaApiAnalysis>(`${API_BASE}/personas/api-analysis`, { persona, totalEndpoints, sharedEndpoints, personaSpecific }).then(r => r.data);
+  apiClient.post<PersonaApiAnalysis>(`${API_BASE}/personas/api-analysis`, { persona, totalEndpoints, sharedEndpoints, personaSpecific });

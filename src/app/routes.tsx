@@ -1893,6 +1893,7 @@ export const router = createBrowserRouter([
       // ── AdTech: Brand Campaigns & Resident Ad Serving ──────────────
       {
         path: "adtech",
+        element: <PermissionGuard permission={VIEW_ADMIN}><Outlet /></PermissionGuard>,
         children: [
           { index: true, element: <CampaignDashboardPage /> },
           { path: "campaigns", element: <CampaignDashboardPage /> },
@@ -1912,6 +1913,7 @@ export const router = createBrowserRouter([
       // ── Statutory Accounting, GST/TDS Rule Engine & Tally Sync ──
       {
         path: "accounting",
+        element: <PermissionGuard permission={VIEW_ADMIN}><Outlet /></PermissionGuard>,
         children: [
           { index: true, element: <StatutoryTaxEnginePage /> },
           { path: "tax-engine", element: <StatutoryTaxEnginePage /> },
@@ -1919,19 +1921,19 @@ export const router = createBrowserRouter([
         ],
       },
       // ── Cloud FinOps & Cost-Aware Telecom Router ───────────────
-      { path: "finops", element: <FinOpsDashboardPage /> },
+      { path: "finops", element: <PermissionGuard permission={VIEW_ADMIN}><FinOpsDashboardPage /></PermissionGuard> },
       // ── Vernacular OTA Localization & Voice Gate Entry ─────────
       { path: "localization", element: <VernacularVoiceConsolePage /> },
       // ── Clubhouse Café POS & Pool Guest Passes ─────────────────
       { path: "clubhouse", element: <ClubhouseConsolePage /> },
       // ── Audit Forensics, Event Sourcing & Time-Travel ──────────
-      { path: "forensics", element: <AuditForensicsPage /> },
+      { path: "forensics", element: <PermissionGuard permission={VIEW_ADMIN}><AuditForensicsPage /></PermissionGuard> },
       // ── Data Corruption Recovery & Adaptive Backfills ──────────
-      { path: "recovery", element: <RecoveryConsolePage /> },
+      { path: "recovery", element: <PermissionGuard permission={VIEW_ADMIN}><RecoveryConsolePage /></PermissionGuard> },
       // ── Daily Help & Multi-Society Staff Attendance ────────────
       { path: "daily-help", element: <DailyHelpConsolePage /> },
       // ── Notifications & e-Intercom Matrix Testing ──────────────
-      { path: "intercom-matrix", element: <IntercomMatrixPage /> },
+      { path: "intercom-matrix", element: <PermissionGuard permission={VIEW_ADMIN}><IntercomMatrixPage /></PermissionGuard> },
       // ── New Modules (Web-Mobile Parity) ──────────────
       { path: "personal-finance", element: <PermissionGuard anyModules={["PERSONAL_FINANCE", "FINANCE_MGMT"]}><PersonalFinanceDashboard /></PermissionGuard> },
       { path: "khatabook", element: <PermissionGuard anyModules={["PERSONAL_FINANCE", "FINANCE_MGMT"]}><KhataBook /></PermissionGuard> },

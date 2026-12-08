@@ -1,4 +1,4 @@
-import axios from 'axios';
+import { apiClient } from "../common/apiClient";
 
 const API_BASE = '/api/parking-ev';
 
@@ -100,33 +100,33 @@ export interface ViolationCheckResult {
 
 // Visitor Parking
 export const allocateVisitor = (data: { vehicleNumber: string; vehicleType: string; visitorName: string; hostFlat: string; preferredBasement?: string; communityId?: string }) =>
-  axios.post<AllocationResult>(`${API_BASE}/visitor/allocate`, data).then(r => r.data);
+  apiClient.post<AllocationResult>(`${API_BASE}/visitor/allocate`, data);
 
 export const releaseParking = (communityId: number, vehicleNumber: string) =>
-  axios.post<ReleaseResult>(`${API_BASE}/visitor/release`, { communityId: String(communityId), vehicleNumber }).then(r => r.data);
+  apiClient.post<ReleaseResult>(`${API_BASE}/visitor/release`, { communityId: String(communityId), vehicleNumber });
 
 export const getParkingStatus = (communityId: number) =>
-  axios.get<ParkingStatus>(`${API_BASE}/status`, { params: { communityId } }).then(r => r.data);
+  apiClient.get<ParkingStatus>(`${API_BASE}/status`, { params: { communityId } });
 
 export const getBays = (communityId: number) =>
-  axios.get<ParkingBay[]>(`${API_BASE}/bays`, { params: { communityId } }).then(r => r.data);
+  apiClient.get<ParkingBay[]>(`${API_BASE}/bays`, { params: { communityId } });
 
 // EV Charging
 export const reserveCharger = (data: { flatNumber: string; vehicleNumber: string; communityId?: string; userId?: string; preferredChargerId?: string }) =>
-  axios.post<ReservationResult>(`${API_BASE}/ev/reserve`, data).then(r => r.data);
+  apiClient.post<ReservationResult>(`${API_BASE}/ev/reserve`, data);
 
 export const endSession = (sessionId: number) =>
-  axios.post<SessionEndResult>(`${API_BASE}/ev/end-session/${sessionId}`).then(r => r.data);
+  apiClient.post<SessionEndResult>(`${API_BASE}/ev/end-session/${sessionId}`);
 
 export const runAutoCutoff = (communityId: number) =>
-  axios.post<any[]>(`${API_BASE}/ev/auto-cutoff`, null, { params: { communityId } }).then(r => r.data);
+  apiClient.post<any[]>(`${API_BASE}/ev/auto-cutoff`, undefined, { params: { communityId } });
 
 export const getChargers = (communityId: number) =>
-  axios.get<EvCharger[]>(`${API_BASE}/ev/chargers`, { params: { communityId } }).then(r => r.data);
+  apiClient.get<EvCharger[]>(`${API_BASE}/ev/chargers`, { params: { communityId } });
 
 // Violations
 export const reportViolation = (data: { vehicleNumber: string; violationType: string; communityId?: string; scannedBayId?: string }) =>
-  axios.post<ViolationResult>(`${API_BASE}/violation/report`, data).then(r => r.data);
+  apiClient.post<ViolationResult>(`${API_BASE}/violation/report`, data);
 
 export const checkVehicle = (communityId: number, vehicleNumber: string) =>
-  axios.get<ViolationCheckResult>(`${API_BASE}/violation/check`, { params: { communityId, vehicleNumber } }).then(r => r.data);
+  apiClient.get<ViolationCheckResult>(`${API_BASE}/violation/check`, { params: { communityId, vehicleNumber } });

@@ -1,4 +1,4 @@
-import axios from 'axios';
+import { apiClient } from "../common/apiClient";
 
 const API_BASE = '/api/guard-ops';
 
@@ -68,13 +68,13 @@ export interface SyncDashboard {
 }
 
 export const guardOpsService = {
-  getHandoverDashboard: () => axios.get<HandoverDashboard>(`${API_BASE}/handover/dashboard`).then(r => r.data),
-  getSyncDashboard: () => axios.get<SyncDashboard>(`${API_BASE}/sync/dashboard`).then(r => r.data),
-  getAllGuards: () => axios.get<GuardProfile[]>(`${API_BASE}/guards`).then(r => r.data),
-  getLeaderboard: () => axios.get<GamificationEvent[]>(`${API_BASE}/leaderboard`).then(r => r.data),
+  getHandoverDashboard: () => apiClient.get<HandoverDashboard>(`${API_BASE}/handover/dashboard`),
+  getSyncDashboard: () => apiClient.get<SyncDashboard>(`${API_BASE}/sync/dashboard`),
+  getAllGuards: () => apiClient.get<GuardProfile[]>(`${API_BASE}/guards`),
+  getLeaderboard: () => apiClient.get<GamificationEvent[]>(`${API_BASE}/leaderboard`),
   initiateHandover: (outId: number, inId: number, gateId: string, gateName: string, visitors: number, pkgs: number, incidents: number, deliveries: number, broken: number) =>
-    axios.post(`${API_BASE}/handover/initiate`, null, { params: { outgoingGuardId: outId, incomingGuardId: inId, gateId, gateName, visitors, packages: pkgs, incidents, deliveries, brokenEquipment: broken } }).then(r => r.data),
+    apiClient.post(`${API_BASE}/handover/initiate`, undefined, { params: { outgoingGuardId: outId, incomingGuardId: inId, gateId, gateName, visitors, packages: pkgs, incidents, deliveries, brokenEquipment: broken } }),
   acknowledgeHandover: (id: number, guardId: number, isIncoming: boolean) =>
-    axios.post(`${API_BASE}/handover/${id}/acknowledge`, null, { params: { guardId, isIncoming } }).then(r => r.data),
-  seedDemo: () => axios.post(`${API_BASE}/seed-demo`).then(r => r.data),
+    apiClient.post(`${API_BASE}/handover/${id}/acknowledge`, undefined, { params: { guardId, isIncoming } }),
+  seedDemo: () => apiClient.post(`${API_BASE}/seed-demo`),
 };

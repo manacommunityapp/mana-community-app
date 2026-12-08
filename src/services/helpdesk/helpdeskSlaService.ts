@@ -1,4 +1,4 @@
-import axios from 'axios';
+import { apiClient } from "../common/apiClient";
 
 const API_BASE = '/api/helpdesk-sla';
 
@@ -103,47 +103,47 @@ export interface DispatchResult {
 
 // Tickets
 export const createTicket = (ticket: HelpdeskTicket) =>
-  axios.post<HelpdeskTicket>(`${API_BASE}/tickets`, ticket).then(r => r.data);
+  apiClient.post<HelpdeskTicket>(`${API_BASE}/tickets`, ticket);
 
 export const getTickets = (communityId: number) =>
-  axios.get<HelpdeskTicket[]>(`${API_BASE}/tickets`, { params: { communityId } }).then(r => r.data);
+  apiClient.get<HelpdeskTicket[]>(`${API_BASE}/tickets`, { params: { communityId } });
 
 export const getTicket = (id: number) =>
-  axios.get<HelpdeskTicket>(`${API_BASE}/tickets/${id}`).then(r => r.data);
+  apiClient.get<HelpdeskTicket>(`${API_BASE}/tickets/${id}`);
 
 export const getChildTickets = (parentId: number) =>
-  axios.get<HelpdeskTicket[]>(`${API_BASE}/tickets/${parentId}/children`).then(r => r.data);
+  apiClient.get<HelpdeskTicket[]>(`${API_BASE}/tickets/${parentId}/children`);
 
 // SLA Escalation
 export const runEscalationSweep = () =>
-  axios.post<EscalationSweepResult>(`${API_BASE}/escalation/sweep`).then(r => r.data);
+  apiClient.post<EscalationSweepResult>(`${API_BASE}/escalation/sweep`);
 
 export const runPauseCheck = () =>
-  axios.post<{ status: string }>(`${API_BASE}/escalation/pause-check`).then(r => r.data);
+  apiClient.post<{ status: string }>(`${API_BASE}/escalation/pause-check`);
 
 // Duplicate Clustering
 export const detectDuplicates = (ticket: HelpdeskTicket) =>
-  axios.post<ClusterResult>(`${API_BASE}/clustering/detect`, ticket).then(r => r.data);
+  apiClient.post<ClusterResult>(`${API_BASE}/clustering/detect`, ticket);
 
 // Technician Dispatch
 export const assignTechnician = (ticketId: number) =>
-  axios.post<DispatchResult>(`${API_BASE}/tickets/${ticketId}/assign`).then(r => r.data);
+  apiClient.post<DispatchResult>(`${API_BASE}/tickets/${ticketId}/assign`);
 
 export const emergencyOverride = (ticketId: number, technicianId: number) =>
-  axios.post<DispatchResult>(`${API_BASE}/tickets/${ticketId}/emergency-override/${technicianId}`).then(r => r.data);
+  apiClient.post<DispatchResult>(`${API_BASE}/tickets/${ticketId}/emergency-override/${technicianId}`);
 
 export const getTechnicians = (communityId: number) =>
-  axios.get<Technician[]>(`${API_BASE}/technicians`, { params: { communityId } }).then(r => r.data);
+  apiClient.get<Technician[]>(`${API_BASE}/technicians`, { params: { communityId } });
 
 // Configuration
 export const createEscalationRule = (rule: EscalationRule) =>
-  axios.post<EscalationRule>(`${API_BASE}/escalation-rules`, rule).then(r => r.data);
+  apiClient.post<EscalationRule>(`${API_BASE}/escalation-rules`, rule);
 
 export const getEscalationRules = (communityId: number, category: string) =>
-  axios.get<EscalationRule[]>(`${API_BASE}/escalation-rules`, { params: { communityId, category } }).then(r => r.data);
+  apiClient.get<EscalationRule[]>(`${API_BASE}/escalation-rules`, { params: { communityId, category } });
 
 export const createTechnician = (technician: Technician) =>
-  axios.post<Technician>(`${API_BASE}/technicians`, technician).then(r => r.data);
+  apiClient.post<Technician>(`${API_BASE}/technicians`, technician);
 
 export const createTowerDistance = (distance: TowerDistance) =>
-  axios.post<TowerDistance>(`${API_BASE}/tower-distances`, distance).then(r => r.data);
+  apiClient.post<TowerDistance>(`${API_BASE}/tower-distances`, distance);

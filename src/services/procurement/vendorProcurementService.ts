@@ -1,4 +1,4 @@
-import axios from 'axios';
+import { apiClient } from "../common/apiClient";
 
 const API_BASE = '/api/vendor-procurement';
 
@@ -133,50 +133,50 @@ export interface AmcDashboard {
 
 // Three-Way Matching
 export const performMatch = (invoiceId: number) =>
-  axios.post<MatchResult>(`${API_BASE}/match/${invoiceId}`).then(r => r.data);
+  apiClient.post<MatchResult>(`${API_BASE}/match/${invoiceId}`);
 
 export const getMatchSummary = (communityId: number) =>
-  axios.get<MatchSummary>(`${API_BASE}/match/summary/${communityId}`).then(r => r.data);
+  apiClient.get<MatchSummary>(`${API_BASE}/match/summary/${communityId}`);
 
 export const getInvoices = (communityId: number) =>
-  axios.get<VendorInvoice[]>(`${API_BASE}/invoices/${communityId}`).then(r => r.data);
+  apiClient.get<VendorInvoice[]>(`${API_BASE}/invoices/${communityId}`);
 
 export const getPurchaseOrders = (communityId: number) =>
-  axios.get<PurchaseOrder[]>(`${API_BASE}/purchase-orders/${communityId}`).then(r => r.data);
+  apiClient.get<PurchaseOrder[]>(`${API_BASE}/purchase-orders/${communityId}`);
 
 // Approvals
 export const processApproval = (workflowId: number, approved: boolean, remarks: string) =>
-  axios.post<ApprovalStepResult>(`${API_BASE}/approval/${workflowId}`, { approved, remarks }).then(r => r.data);
+  apiClient.post<ApprovalStepResult>(`${API_BASE}/approval/${workflowId}`, { approved, remarks });
 
 export const getPendingApprovals = (communityId: number, level: string) =>
-  axios.get<ApprovalWorkflow[]>(`${API_BASE}/approvals/pending/${communityId}`, { params: { level } }).then(r => r.data);
+  apiClient.get<ApprovalWorkflow[]>(`${API_BASE}/approvals/pending/${communityId}`, { params: { level } });
 
 export const getAllApprovals = (communityId: number) =>
-  axios.get<ApprovalWorkflow[]>(`${API_BASE}/approvals/${communityId}`).then(r => r.data);
+  apiClient.get<ApprovalWorkflow[]>(`${API_BASE}/approvals/${communityId}`);
 
 // AMC Contracts
 export const getContracts = (communityId: number) =>
-  axios.get<AmcContract[]>(`${API_BASE}/amc/contracts/${communityId}`).then(r => r.data);
+  apiClient.get<AmcContract[]>(`${API_BASE}/amc/contracts/${communityId}`);
 
 export const getExpiryAlerts = (communityId: number) =>
-  axios.get<ExpiryAlert[]>(`${API_BASE}/amc/expiry-alerts/${communityId}`).then(r => r.data);
+  apiClient.get<ExpiryAlert[]>(`${API_BASE}/amc/expiry-alerts/${communityId}`);
 
 export const getAmcDashboard = (communityId: number) =>
-  axios.get<AmcDashboard>(`${API_BASE}/amc/dashboard/${communityId}`).then(r => r.data);
+  apiClient.get<AmcDashboard>(`${API_BASE}/amc/dashboard/${communityId}`);
 
 // Maintenance
 export const generateSchedules = (communityId: number, monthsAhead: number) =>
-  axios.post<{ schedulesCreated: number; contractsProcessed: number }>(`${API_BASE}/maintenance/generate/${communityId}`, null, { params: { monthsAhead } }).then(r => r.data);
+  apiClient.post<{ schedulesCreated: number; contractsProcessed: number }>(`${API_BASE}/maintenance/generate/${communityId}`, undefined, { params: { monthsAhead } });
 
 export const getUpcomingMaintenance = (communityId: number, days: number) =>
-  axios.get<MaintenanceSchedule[]>(`${API_BASE}/maintenance/upcoming/${communityId}`, { params: { days } }).then(r => r.data);
+  apiClient.get<MaintenanceSchedule[]>(`${API_BASE}/maintenance/upcoming/${communityId}`, { params: { days } });
 
 export const getOverdueMaintenance = (communityId: number) =>
-  axios.get<MaintenanceSchedule[]>(`${API_BASE}/maintenance/overdue/${communityId}`).then(r => r.data);
+  apiClient.get<MaintenanceSchedule[]>(`${API_BASE}/maintenance/overdue/${communityId}`);
 
 export const completeSchedule = (scheduleId: number, technicianName: string, notes: string, sparePartsUsed: number, sparePartDetails: string) =>
-  axios.post<MaintenanceSchedule>(`${API_BASE}/maintenance/complete/${scheduleId}`, { technicianName, notes, sparePartsUsed, sparePartDetails }).then(r => r.data);
+  apiClient.post<MaintenanceSchedule>(`${API_BASE}/maintenance/complete/${scheduleId}`, { technicianName, notes, sparePartsUsed, sparePartDetails });
 
 // Demo
 export const seedDemoData = (communityId: number) =>
-  axios.post<{ poId: number; grnId: number; invoiceId: number; message: string }>(`${API_BASE}/demo/seed/${communityId}`).then(r => r.data);
+  apiClient.post<{ poId: number; grnId: number; invoiceId: number; message: string }>(`${API_BASE}/demo/seed/${communityId}`);

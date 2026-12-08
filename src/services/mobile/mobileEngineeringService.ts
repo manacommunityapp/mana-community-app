@@ -1,4 +1,4 @@
-import axios from 'axios';
+import { apiClient } from "../common/apiClient";
 
 const API_BASE = '/api/mobile-engineering';
 
@@ -90,20 +90,20 @@ export interface StartupFleetSummary {
 }
 
 // === API Calls ===
-export const seedDemoData = () => axios.post<string>(`${API_BASE}/seed`).then(r => r.data);
+export const seedDemoData = () => apiClient.post<string>(`${API_BASE}/seed`);
 
-export const getWakeReport = () => axios.get<WakeReliabilityReport>(`${API_BASE}/battery/report`).then(r => r.data);
+export const getWakeReport = () => apiClient.get<WakeReliabilityReport>(`${API_BASE}/battery/report`);
 export const simulateWakeUp = (deviceId: string, strategy: string) =>
-  axios.post<WakeUpAudit>(`${API_BASE}/battery/simulate-wake`, null, { params: { deviceId, strategy } }).then(r => r.data);
+  apiClient.post<WakeUpAudit>(`${API_BASE}/battery/simulate-wake`, undefined, { params: { deviceId, strategy } });
 export const simulateDualChannel = (deviceId: string) =>
-  axios.post<DualChannelResult>(`${API_BASE}/battery/dual-channel`, null, { params: { deviceId } }).then(r => r.data);
+  apiClient.post<DualChannelResult>(`${API_BASE}/battery/dual-channel`, undefined, { params: { deviceId } });
 
 export const getCameraConfig = (deviceModel?: string, lighting?: string) =>
-  axios.get<CameraPipelineConfig>(`${API_BASE}/camera/config`, { params: { deviceModel, lighting } }).then(r => r.data);
+  apiClient.get<CameraPipelineConfig>(`${API_BASE}/camera/config`, { params: { deviceModel, lighting } });
 export const simulateScan = (deviceModel: string, lighting: string, durationMinutes: number, scansPerMinute: number) =>
-  axios.post<ScanSimulationResult>(`${API_BASE}/camera/simulate`, null, { params: { deviceModel, lighting, durationMinutes, scansPerMinute } }).then(r => r.data);
-export const getCameraSummary = () => axios.get<ScanPerformanceSummary>(`${API_BASE}/camera/summary`).then(r => r.data);
+  apiClient.post<ScanSimulationResult>(`${API_BASE}/camera/simulate`, undefined, { params: { deviceModel, lighting, durationMinutes, scansPerMinute } });
+export const getCameraSummary = () => apiClient.get<ScanPerformanceSummary>(`${API_BASE}/camera/summary`);
 
 export const analyzeStartup = (req: { deviceModel: string; ramMb: number; baselineProfileEnabled: boolean; lazyInjection: boolean; staleWhileRevalidate: boolean }) =>
-  axios.post<StartupAnalysis>(`${API_BASE}/startup/analyze`, req).then(r => r.data);
-export const getFleetSummary = () => axios.get<StartupFleetSummary>(`${API_BASE}/startup/fleet`).then(r => r.data);
+  apiClient.post<StartupAnalysis>(`${API_BASE}/startup/analyze`, req);
+export const getFleetSummary = () => apiClient.get<StartupFleetSummary>(`${API_BASE}/startup/fleet`);

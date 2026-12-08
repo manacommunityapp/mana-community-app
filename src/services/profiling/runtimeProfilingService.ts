@@ -1,4 +1,4 @@
-import axios from 'axios';
+import { apiClient } from "../common/apiClient";
 
 const API_BASE = '/api/runtime-profiling';
 
@@ -84,9 +84,9 @@ export interface BrowserMemoryAnalysis {
 }
 
 export const runtimeProfilingService = {
-  getJvmDashboard: () => axios.get<JvmDashboard>(`${API_BASE}/jvm/dashboard`).then(r => r.data),
-  getNodejsDashboard: () => axios.get<EventLoopAnalysis>(`${API_BASE}/nodejs/dashboard`).then(r => r.data),
-  getBrowserDashboard: () => axios.get<BrowserMemoryAnalysis>(`${API_BASE}/browser/dashboard`).then(r => r.data),
-  getRecommendations: () => axios.get<ProfilingRecommendation[]>(`${API_BASE}/recommendations`).then(r => r.data),
-  seedDemo: () => axios.post(`${API_BASE}/seed-demo`).then(r => r.data),
+  getJvmDashboard: () => apiClient.get<JvmDashboard>(`${API_BASE}/jvm/dashboard`),
+  getNodejsDashboard: () => apiClient.get<EventLoopAnalysis>(`${API_BASE}/nodejs/dashboard`),
+  getBrowserDashboard: () => apiClient.get<BrowserMemoryAnalysis>(`${API_BASE}/browser/dashboard`),
+  getRecommendations: () => apiClient.get<ProfilingRecommendation[]>(`${API_BASE}/recommendations`),
+  seedDemo: () => apiClient.post(`${API_BASE}/seed-demo`),
 };
