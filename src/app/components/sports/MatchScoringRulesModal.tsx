@@ -145,7 +145,7 @@ export function MatchScoringRulesModal({
 
   const handleSave = async () => {
     setSaving(true);
-    const payload: Partial<ScoringConfig> = {
+    const payload: Omit<ScoringConfig, "sportType"> = {
       periodsCount,
       periodsToWin: isCarrom ? undefined : periodsToWin,
       pointsToWinPeriod: isSetBased ? pointsToWinPeriod : undefined,

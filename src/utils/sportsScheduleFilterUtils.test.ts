@@ -25,8 +25,8 @@ describe("sportsScheduleFilterUtils", () => {
   });
 
   const tournaments: TournamentDropdownItem[] = [
-    { id: 1, name: "Winter Premier League", status: "ACTIVE", eventDateStart: "2026-12-01", eventDateEnd: "2026-12-15", totalEvents: 2 },
-    { id: 2, name: "Monsoon Racquet Open", status: "ACTIVE", eventDateStart: "2026-11-10", eventDateEnd: "2026-11-20", totalEvents: 1 },
+    { id: 1, name: "Winter Premier League", status: "ACTIVE", eventDateStart: "2026-12-01", eventDateEnd: "2026-12-15" },
+    { id: 2, name: "Monsoon Racquet Open", status: "ACTIVE", eventDateStart: "2026-11-10", eventDateEnd: "2026-11-20" },
   ];
 
   const events: EventInfo[] = [

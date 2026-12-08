@@ -1,7 +1,9 @@
 name: Frontend Deployment to Production server.
 
 on:
-  push:
+  workflow_run:
+    workflows: ["Continuous Integration"]
+    types: [completed]
     branches:
       - main
   workflow_dispatch:
@@ -12,17 +14,69 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  # When triggered manually via workflow_dispatch, run the full quality gate
+  # before deploying; push-triggered deploys rely on the completed CI workflow.
+  quality-gate:
+    name: Quality Gate (Manual Dispatch)
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Source
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+
+      - name: Install Dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Run TypeScript Type-Check
+        run: npm run type-check
+
+      - name: Run ESLint Check
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: npm run lint -- --quiet
+
+      - name: Run Unit & Contract Tests
+        run: npx vitest run
+
+      - name: Build React App
+        run: npm run build
+
+      - name: Enforce Bundle Performance Budget
+        run: npm run perf:budget
+
+  deploy:
+    name: Deploy to Production Nginx
+    needs: quality-gate
+    if: |
+      always() &&
+      (
+        (github.event_name == 'workflow_run' &&
+         github.event.workflow_run.event == 'push' &&
+         github.event.workflow_run.head_branch == 'main' &&
+         github.event.workflow_run.conclusion == 'success') ||
+        (github.event_name == 'workflow_dispatch' &&
+         needs.quality-gate.result == 'success')
+      )
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Verified Source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
 
       - name: Install Dependencies
         run: npm install --legacy-peer-deps
