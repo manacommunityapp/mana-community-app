@@ -32,6 +32,7 @@ import {
 import { FixturesListView } from "./FixturesListView";
 import { FixturesTableView, type FixtureTableRow } from "./FixturesTableView";
 import { getPlayerInitials } from "../sports/SportsSchedule";
+import { isSetBasedSportName, normalizeSportCode } from "../sports/utils/setScoringHelpers";
 import { PlayoffBracketView } from "./PlayoffBracketView";
 import {
   reconstructKnockoutByes,
@@ -385,7 +386,7 @@ export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps
       }
       if (matchedEvent.sportName) {
         setFSportName(matchedEvent.sportName);
-        tournamentService.getDefaultScoringConfig(matchedEvent.sportName.toUpperCase())
+        tournamentService.getDefaultScoringConfig(normalizeSportCode(matchedEvent.sportName))
           .then((cfg) => {
             if (cfg) {
               if (cfg.oversPerInnings) setFOversPerInnings(cfg.oversPerInnings.toString());
@@ -518,7 +519,7 @@ export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps
         try {
           await tournamentService.saveScoringConfig({
             configId: savedConfigId,
-            sportType: (fSportName || "DEFAULT").toUpperCase(),
+            sportType: normalizeSportCode(fSportName || "DEFAULT"),
             periodsCount: Number(fPeriodsCount) || 2,
             pointsToWinPeriod: fPointsToWinPeriod ? Number(fPointsToWinPeriod) : undefined,
             mustWinByTwo: fMustWinByTwo,
@@ -530,7 +531,7 @@ export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps
             maxOversPerBowler: fMaxOversPerBowler ? Number(fMaxOversPerBowler) : undefined,
             ballsPerOver: 6,
             targetScore: fTargetScore ? Number(fTargetScore) : undefined,
-          });
+          }, Boolean(editingId));
         } catch (scErr) {
           console.warn("Could not save scoring rules config", scErr);
         }
@@ -1602,7 +1603,7 @@ export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps
                 )}
 
                 {/* RACKET / SET-BASED SPORTS */}
-                {["BADMINTON", "TENNIS", "TABLE_TENNIS", "PICKLEBALL", "SQUASH", "VOLLEYBALL"].some(s => fSportName.toUpperCase().includes(s)) && (
+                {isSetBasedSportName(fSportName) && (
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -1611,14 +1612,16 @@ export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps
                       <select
                         value={fPeriodsCount}
                         onChange={(e) => {
+                          const count = Number(e.target.value) || 3;
                           setFPeriodsCount(e.target.value);
-                          setFPeriodsToWin(e.target.value === "5" ? "3" : "2");
+                          setFPeriodsToWin(String(Math.ceil(count / 2)));
                         }}
                         className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-indigo-500 cursor-pointer"
                       >
                         <option value="1">1 Set (Single Game)</option>
                         <option value="3">Best of 3 Sets (First to 2)</option>
                         <option value="5">Best of 5 Sets (First to 3)</option>
+                        <option value="7">Best of 7 Sets (First to 4)</option>
                       </select>
                     </div>
                     <div>

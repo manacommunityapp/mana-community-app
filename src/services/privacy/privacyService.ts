@@ -97,28 +97,35 @@ export interface DataRetentionPolicy {
 // ── DPDP Consent types ──────────────────────────────────────────────────────
 
 export type ConsentPurpose =
-  | 'HEALTH_RECORDS'
-  | 'CAREGIVER_ACCESS'
+  | 'ESSENTIAL'
+  | 'PUSH_NOTIFICATIONS'
   | 'ANALYTICS'
   | 'MARKETING'
+  | 'THIRD_PARTY_SHARING'
+  | 'BIOMETRIC'
+  | 'HEALTH_RECORDS'
+  | 'CAREGIVER_ACCESS'
   | 'COMMUNITY_GRAPH'
   | 'VENDOR_SHARING';
 
 export type ConsentStatus = 'GRANTED' | 'REVOKED' | 'PENDING';
 
 export interface ConsentRecord {
-  id: number;
+  id: number | string;
   purpose: ConsentPurpose;
   status: ConsentStatus;
   noticeVersion: string;
+  granted?: boolean;
   grantedAt?: string;
   revokedAt?: string;
+  updatedAt?: string;
   expiresAt?: string;
 }
 
 export interface ConsentGrantRequest {
   purpose: ConsentPurpose;
   noticeVersion: string;
+  collectionPoint?: string;
 }
 
 export interface HealthAccessEntry {
@@ -137,17 +144,77 @@ export type RightsRequestType =
   | 'CORRECTION'
   | 'ERASURE'
   | 'PORTABILITY'
+  | 'GRIEVANCE'
+  | 'NOMINATION'
   | 'RESTRICTION'
   | 'OBJECTION'
   | 'NOMINATE_NOMINEE';
 
+export type DataRightsStatus = 'PENDING' | 'ACKNOWLEDGED' | 'IN_PROGRESS' | 'COMPLETED' | 'REJECTED';
+
 export interface RightsRequest {
   id: number;
   type: RightsRequestType;
-  status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'REJECTED';
+  rightType?: string;
+  status: DataRightsStatus | string;
   details?: string;
+  description?: string;
+  correctionDetails?: string;
+  adminNotes?: string;
+  userEmail?: string;
+  dueBy?: string;
   submittedAt: string;
+  createdAt?: string;
   resolvedAt?: string;
+}
+
+export interface GrievanceContact {
+  grievanceOfficer: string;
+  organisation: string;
+  email: string;
+  address: string;
+  noticeVersion?: string;
+  reviewStatus?: string;
+}
+
+function normalizeConsentRecord(raw: any, fallbackPurpose?: ConsentPurpose): ConsentRecord {
+  const purpose = (raw?.purpose ?? raw?.id ?? raw?.type ?? fallbackPurpose ?? 'ESSENTIAL') as ConsentPurpose;
+  const granted = typeof raw?.granted === 'boolean' ? raw.granted : raw?.status === 'GRANTED';
+  const status: ConsentStatus = raw?.status === 'GRANTED' || raw?.status === 'REVOKED' || raw?.status === 'PENDING'
+    ? raw.status
+    : granted
+    ? 'GRANTED'
+    : 'REVOKED';
+  const updatedAt = raw?.updatedAt ?? raw?.grantedAt ?? raw?.revokedAt;
+  return {
+    id: raw?.id ?? purpose,
+    purpose,
+    status,
+    granted,
+    noticeVersion: raw?.noticeVersion ?? '',
+    grantedAt: raw?.grantedAt ?? (granted ? updatedAt : undefined),
+    revokedAt: raw?.revokedAt ?? (!granted ? updatedAt : undefined),
+    updatedAt,
+    expiresAt: raw?.expiresAt,
+  };
+}
+
+function normalizeRightsRequest(raw: any): RightsRequest {
+  return {
+    id: Number(raw?.id ?? 0),
+    type: (raw?.type ?? raw?.rightType ?? 'ACCESS') as RightsRequestType,
+    rightType: raw?.rightType ?? raw?.type,
+    status: raw?.status ?? 'PENDING',
+    details: raw?.details ?? raw?.description,
+    description: raw?.description ?? raw?.details,
+    correctionDetails: raw?.correctionDetails,
+    adminNotes: raw?.adminNotes,
+    userEmail: raw?.userEmail,
+    dueBy: raw?.dueBy,
+    submittedAt: raw?.submittedAt ?? raw?.createdAt ?? '',
+    createdAt: raw?.createdAt ?? raw?.submittedAt,
+    resolvedAt: raw?.resolvedAt,
+  };
 }
 
 export const privacyService = {
@@ -231,15 +298,22 @@ export const privacyService = {
   // ── DPDP Consent ────────────────────────────────────────────────────────────
 
   async getConsents(): Promise<ConsentRecord[]> {
-    return apiClient.get<ConsentRecord[]>('/privacy/consents');
+    const res = await apiClient.get<any[]>('/privacy/consents');
+    return Array.isArray(res) ? res.map((r) => normalizeConsentRecord(r)) : [];
   },
 
   async grantConsent(req: ConsentGrantRequest): Promise<ConsentRecord> {
-    return apiClient.post<ConsentRecord>('/privacy/consents', { purpose: req.purpose, granted: true });
+    const res = await apiClient.post<any>('/privacy/consents', {
+      purpose: req.purpose,
+      granted: true,
+      collectionPoint: req.collectionPoint ?? 'SETTINGS',
+    });
+    return normalizeConsentRecord(res, req.purpose);
   },
 
   async revokeConsent(purpose: ConsentPurpose): Promise<ConsentRecord> {
-    return apiClient.delete<ConsentRecord>(`/privacy/consents/${encodeURIComponent(purpose)}`);
+    const res = await apiClient.delete<any>(`/privacy/consents/${encodeURIComponent(purpose)}`);
+    return normalizeConsentRecord({ ...res, granted: false }, purpose);
   },
 
   // ── Health / Privacy data access log ──────────────────────────────────────────
@@ -264,14 +338,47 @@ export const privacyService = {
     };
   },
 
-  // ── DPDP Rights Requests ────────────────────────────────────────────────────
+  // ── DPDP Rights Requests & Grievance Officer ────────────────────────────────
 
-  async submitRightsRequest(type: RightsRequestType, details?: string): Promise<RightsRequest> {
-    return apiClient.post<RightsRequest>('/privacy/data-rights', { rightType: type, description: details });
+  async submitRightsRequest(type: RightsRequestType, details?: string, correctionDetails?: string): Promise<RightsRequest> {
+    const res = await apiClient.post<any>('/privacy/data-rights', {
+      rightType: type,
+      description: details,
+      correctionDetails: type === 'CORRECTION' ? correctionDetails : undefined,
+    });
+    return normalizeRightsRequest(res);
   },
 
   async getRightsRequests(): Promise<RightsRequest[]> {
-    const res = await apiClient.get<RightsRequest[] | { content?: RightsRequest[] }>('/privacy/data-rights');
-    return Array.isArray(res) ? res : (res?.content ?? []);
+    const res = await apiClient.get<any>('/privacy/data-rights');
+    const items = Array.isArray(res) ? res : (res?.content ?? []);
+    return Array.isArray(items) ? items.map(normalizeRightsRequest) : [];
+  },
+
+  async getAdminDataRightsRequests(): Promise<RightsRequest[]> {
+    const res = await apiClient.get<any>('/privacy/admin/data-rights');
+    const items = Array.isArray(res) ? res : (res?.content ?? []);
+    return Array.isArray(items) ? items.map(normalizeRightsRequest) : [];
+  },
+
+  async processAdminDataRightsRequest(
+    requestId: number,
+    status: Exclude<DataRightsStatus, 'PENDING'>,
+    notes?: string,
+  ): Promise<RightsRequest> {
+    const res = await apiClient.post<any>(`/privacy/admin/data-rights/${requestId}/process`, { status, notes });
+    return normalizeRightsRequest(res);
+  },
+
+  async getGrievanceContact(): Promise<GrievanceContact | null> {
+    try {
+      const res = await apiClient.get<GrievanceContact & { status?: string }>('/privacy/grievance-contact');
+      if (!res || res.status === 'CONTACT_NOT_CONFIGURED' || !res.email) {
+        return null;
+      }
+      return res;
+    } catch {
+      return null;
+    }
   },
 };

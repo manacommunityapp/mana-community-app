@@ -7,7 +7,7 @@ export type JournalEntryStatus = "DRAFT" | "POSTED" | "REVERSED";
 export type JournalEntryType = "MANUAL" | "SYSTEM" | "REVERSAL";
 export type SourceModule =
   | "BILLING" | "PAYMENT" | "EXPENSE" | "VENDOR" | "FUND" | "TAX" | "TREASURY"
-  | "MANUAL" | "EVENTS" | "SPORTS" | "MARKETPLACE" | "RESOURCE_BOOKING"
+  | "MANUAL" | "EVENTS" | "SPORTS" | "MANA_FRESH" | "MARKETPLACE" | "RESOURCE_BOOKING"
   | "DONATIONS" | "HOME_SERVICES" | "TRIPS" | "SOCIAL_CIRCLES" | "MAINTENANCE";
 
 export interface AccountTreeNode {

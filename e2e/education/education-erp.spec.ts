@@ -1,5 +1,10 @@
 import { test, expect, type Page, type Route } from '@playwright/test';
-import { injectAuth, mockAuthRoutes } from '../fixtures/auth';
+import { MOCK_USER_WITH_PROFILE, injectAuth, mockAuthRoutes } from '../fixtures/auth';
+
+const EDUCATION_USER = {
+  ...MOCK_USER_WITH_PROFILE,
+  enabledModules: ['EDUCATION', 'SPORTS', 'EVENTS', 'COMMUNITY_FEED', 'ADMIN_HUB'],
+};
 
 async function mockEducationApis(page: Page) {
   let moderationStatus = 'OPEN';
@@ -198,6 +203,24 @@ test.describe('Mana Education ERP End-to-End Flows', () => {
   test('navigates hub tabs, renders 30d trend analytics, seating/OMR/explainer & moderation', async ({ page }) => {
     await injectAuth(page);
     await mockAuthRoutes(page);
+    await page.addInitScript(
+      ({ user }) => {
+        localStorage.setItem('mana_user', JSON.stringify(user));
+      },
+      { user: EDUCATION_USER },
+    );
+    await page.route('**/api/users/me', async (route: Route) => {
+      await route.fulfill({ status: 200, json: EDUCATION_USER });
+    });
+    await page.route('**/api/users/profile', async (route: Route) => {
+      await route.fulfill({ status: 200, json: EDUCATION_USER });
+    });
+    await page.route('**/api/community/modules**', async (route: Route) => {
+      await route.fulfill({
+        status: 200,
+        json: ['SPORTS', 'EVENTS', 'COMMUNITY_FEED', 'ADMIN_HUB', 'EDUCATION'],
+      });
+    });
     const tracker = await mockEducationApis(page);
 
     await page.addLocatorHandler(

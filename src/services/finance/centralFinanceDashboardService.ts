@@ -32,6 +32,11 @@ export interface CentralFinanceSummary {
   // Finance module invoices
   financeInvoicesOutstanding: number;
   financeInvoiceCount: number;
+  // Additional unified ledger modules
+  manaFreshTotalCollected?: number;
+  homeServicesTotalCollected?: number;
+  moduleLedgerExpenses?: number;
+  ledgerPostedEntriesCount?: number;
 }
 
 export const centralFinanceDashboardService = {

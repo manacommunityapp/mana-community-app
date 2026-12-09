@@ -285,14 +285,14 @@ export const userService = {
    * with pre-computed age/gender eligibility flags from the target event.
    */
   async searchPartners(params: {
-    communityId: number;
+    communityId?: number | null;
     query: string;
     eventId?: number | string | null;
     matchType?: string;
     callerGender?: string | null;
   }): Promise<PartnerCandidateResponse[]> {
     const p = new URLSearchParams();
-    p.set("communityId", String(params.communityId));
+    if (params.communityId != null) p.set("communityId", String(params.communityId));
     p.set("query", params.query.trim());
     if (params.eventId != null) p.set("eventId", String(params.eventId));
     if (params.matchType) p.set("matchType", params.matchType);

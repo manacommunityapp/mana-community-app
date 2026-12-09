@@ -32,11 +32,17 @@ export interface PlayerPartnerInfo {
  * - Roster contact enrichment (fills in partner flat/phone/email if the partner has a tournament registration)
  * - Doubles / Mixed Doubles detection and Open Pairing Pool identification
  */
+function isInactiveRegistrationStatus(status?: string | null): boolean {
+  const normalized = String(status || "").trim().toUpperCase();
+  return normalized === "WITHDRAWN" || normalized === "REJECTED" || normalized === "CANCELLED";
+}
+
 export function getPartnerDetails(
   reg: TournamentRegistration,
   allRegistrations: TournamentRegistration[] = [],
   event?: any
 ): PlayerPartnerInfo {
+  const activeRegistrations = allRegistrations.filter((r) => !isInactiveRegistrationStatus(r.status));
   const partnerFamId =
     reg.partnerFamilyMember?.id != null
       ? reg.partnerFamilyMember.id
@@ -112,11 +118,10 @@ export function getPartnerDetails(
 
   // 2. Cross-reference by partnerFamilyMemberId or partnerUserId if present
   if (partnerFamId != null && allRegistrations.length > 0) {
-    const matchedFam = allRegistrations.find(
-      (r) =>
-        (r.familyMember?.id != null && Number(r.familyMember.id) === partnerFamId) ||
-        ((r as any).familyMemberId != null && Number((r as any).familyMemberId) === partnerFamId)
-    );
+    const matchByFamily = (r: TournamentRegistration) =>
+      (r.familyMember?.id != null && Number(r.familyMember.id) === partnerFamId) ||
+      ((r as any).familyMemberId != null && Number((r as any).familyMemberId) === partnerFamId);
+    const matchedFam = activeRegistrations.find(matchByFamily) ?? allRegistrations.find(matchByFamily);
     if (matchedFam) {
       if (!name) name = (matchedFam.familyMember?.name || matchedFam.playerName || "").trim();
       if (!relation) relation = (matchedFam.familyMember?.relation || matchedFam.relation || "").trim();
@@ -128,11 +133,10 @@ export function getPartnerDetails(
       else if (!email) email = (matchedFam.user?.email || "").trim();
     }
   } else if (reg.partnerUserId != null && allRegistrations.length > 0) {
-    const matched = allRegistrations.find(
-      (r) =>
-        (r.user?.id != null && r.user.id === reg.partnerUserId && !r.familyMember?.id && !(r as any).familyMemberId) ||
-        r.id === reg.partnerUserId
-    );
+    const matchByUser = (r: TournamentRegistration) =>
+      (r.user?.id != null && r.user.id === reg.partnerUserId && !r.familyMember?.id && !(r as any).familyMemberId) ||
+      r.id === reg.partnerUserId;
+    const matched = activeRegistrations.find(matchByUser) ?? allRegistrations.find(matchByUser);
     if (matched) {
       if (!name) name = (matched.playerName || matched.user?.fullName || "").trim();
       if (!flat) flat = (matched.flatNumber || "").trim();
@@ -141,14 +145,14 @@ export function getPartnerDetails(
     }
   }
 
-  // 3. Reciprocal lookup: did another registered player name this player as their partner?
-  if (!name && allRegistrations.length > 0) {
+  // 3. Reciprocal lookup: did another active registered player name this player as their partner?
+  if (!name && !isInactiveRegistrationStatus(reg.status) && activeRegistrations.length > 0) {
     const regUserId = reg.user?.id;
     const regFamId = reg.familyMember?.id != null ? reg.familyMember.id : (reg as any).familyMemberId != null ? Number((reg as any).familyMemberId) : null;
     const regPlayerName = (reg.familyMember?.name || reg.playerName || reg.user?.fullName || "").trim().toLowerCase();
     const regPhone = (reg.phone || "").replace(/\D/g, "");
 
-    const reciprocal = allRegistrations.find((other) => {
+    const reciprocal = activeRegistrations.find((other) => {
       if (other.id === reg.id) return false;
       const otherPartnerFamId = other.partnerFamilyMember?.id != null ? other.partnerFamilyMember.id : (other as any).partnerFamilyMemberId != null ? Number((other as any).partnerFamilyMemberId) : null;
       if (regFamId != null && otherPartnerFamId != null && regFamId === otherPartnerFamId) return true;
@@ -195,13 +199,14 @@ export function getPartnerDetails(
   if (name && (!flat || !phone || !email) && allRegistrations.length > 0) {
     const partnerNameLower = name.toLowerCase();
     const partnerPhoneClean = phone.replace(/\D/g, "");
-    const matched = allRegistrations.find((other) => {
+    const matchContact = (other: TournamentRegistration) => {
       if (other.id === reg.id) return false;
       const otherName = (other.playerName || other.user?.fullName || "").trim().toLowerCase();
       if (otherName && otherName === partnerNameLower) return true;
       if (partnerPhoneClean && other.phone && other.phone.replace(/\D/g, "") === partnerPhoneClean) return true;
       return false;
-    });
+    };
+    const matched = activeRegistrations.find(matchContact) ?? allRegistrations.find(matchContact);
     if (matched) {
       if (!flat) flat = (matched.flatNumber || "").trim();
       if (!phone) phone = (matched.phone || "").trim();

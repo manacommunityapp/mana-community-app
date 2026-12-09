@@ -3,6 +3,8 @@ import { Shield, Settings, Check, X } from "lucide-react";
 import { safeStorage, STORAGE_KEYS } from "../../../../utils/storage";
 import { PRIVACY_NOTICE_VERSION } from "./PrivacyPolicyModal";
 import { useAuth } from "../../../../contexts/AuthContext";
+import { apiClient } from "../../../../services/common/apiClient";
+import { privacyService } from "../../../../services/privacy/privacyService";
 
 /** Per-purpose consent state stored in localStorage (non-authenticated fallback). */
 export interface ConsentChoices {
@@ -80,47 +82,91 @@ export function ConsentBanner({ onConsent }: ConsentBannerProps) {
       onConsent?.(stored);
       return;
     }
-    // Show banner after a short delay so the page loads first.
-    const timer = setTimeout(() => setVisible(true), 800);
-    return () => clearTimeout(timer);
-  }, [canShowBanner, onConsent]);
+
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const checkRemoteOrShow = async () => {
+      if (user) {
+        try {
+          const remote = await privacyService.getConsents();
+          if (cancelled) return;
+          const analyticsRow = remote.find((r) => r.purpose === "ANALYTICS" && (r.grantedAt || r.revokedAt || r.updatedAt));
+          const marketingRow = remote.find((r) => r.purpose === "MARKETING" && (r.grantedAt || r.revokedAt || r.updatedAt));
+          if (analyticsRow || marketingRow) {
+            const hydrated: ConsentChoices = {
+              analytics: analyticsRow?.status === "GRANTED",
+              marketing: marketingRow?.status === "GRANTED",
+              version: PRIVACY_NOTICE_VERSION,
+              timestamp: analyticsRow?.updatedAt || marketingRow?.updatedAt || new Date().toISOString(),
+            };
+            saveChoices(hydrated);
+            onConsent?.(hydrated);
+            return;
+          }
+        } catch {
+          // Fall through to showing banner with local persistence.
+        }
+      }
+      if (!cancelled) {
+        timer = setTimeout(() => setVisible(true), 800);
+      }
+    };
+
+    checkRemoteOrShow();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [canShowBanner, onConsent, user]);
 
   if (!canShowBanner || !visible) return null;
 
+  function persistChoices(choices: ConsentChoices) {
+    saveChoices(choices);
+    onConsent?.(choices);
+    setVisible(false);
+    if (user) {
+      void Promise.allSettled([
+        apiClient.post("/privacy/consents", {
+          purpose: "ANALYTICS",
+          granted: choices.analytics,
+          collectionPoint: "BANNER",
+        }),
+        apiClient.post("/privacy/consents", {
+          purpose: "MARKETING",
+          granted: choices.marketing,
+          collectionPoint: "BANNER",
+        }),
+      ]);
+    }
+  }
+
   function acceptAll() {
-    const choices: ConsentChoices = {
+    persistChoices({
       analytics: true,
       marketing: true,
       version: PRIVACY_NOTICE_VERSION,
       timestamp: new Date().toISOString(),
-    };
-    saveChoices(choices);
-    onConsent?.(choices);
-    setVisible(false);
+    });
   }
 
   function acceptSelected() {
-    const choices: ConsentChoices = {
+    persistChoices({
       analytics: analyticsConsent,
       marketing: marketingConsent,
       version: PRIVACY_NOTICE_VERSION,
       timestamp: new Date().toISOString(),
-    };
-    saveChoices(choices);
-    onConsent?.(choices);
-    setVisible(false);
+    });
   }
 
   function rejectAll() {
-    const choices: ConsentChoices = {
+    persistChoices({
       analytics: false,
       marketing: false,
       version: PRIVACY_NOTICE_VERSION,
       timestamp: new Date().toISOString(),
-    };
-    saveChoices(choices);
-    onConsent?.(choices);
-    setVisible(false);
+    });
   }
 
   return (

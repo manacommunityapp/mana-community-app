@@ -10,6 +10,15 @@ import type {
   BookingAnalyticsResponse, DashboardStatsResponse, PageResponse,
 } from "../../types/booking";
 
+/** One slot an amenity's manager set by hand; a blank day means every day. */
+export interface ResourceSlotSetting {
+  id?: number;
+  dayOfWeek: string | null;
+  startTime: string;
+  endTime: string;
+  label: string | null;
+}
+
 export const resourceBookingService = {
   // ── Resource Categories ──
   async getCategories(): Promise<ResourceCategoryResponse[]> {
@@ -23,6 +32,14 @@ export const resourceBookingService = {
   },
   async deleteCategory(id: number): Promise<void> {
     await apiClient.delete<void>(`/resource-booking/categories/${id}`);
+  },
+
+  // ── Hand-set slots ──
+  async getSlotSettings(resourceId: number): Promise<ResourceSlotSetting[]> {
+    return apiClient.get<ResourceSlotSetting[]>(`/resource-booking/resources/${resourceId}/slot-settings`);
+  },
+  async setSlotSettings(resourceId: number, slots: Omit<ResourceSlotSetting, "id">[]): Promise<ResourceSlotSetting[]> {
+    return apiClient.put<ResourceSlotSetting[]>(`/resource-booking/resources/${resourceId}/slot-settings`, slots);
   },
 
   // ── Resources ──

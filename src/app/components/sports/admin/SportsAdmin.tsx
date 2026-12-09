@@ -58,6 +58,8 @@ export function SportsAdmin() {
               rejectTeam={s.rejectTeam}
               setActiveTab={s.setActiveTab}
               setSportsEventSubTab={s.setSportsEventSubTab}
+              setSportsEventPhaseFilter={s.setSportsEventPhaseFilter}
+              setSportsEventViewMode={s.setSportsEventViewMode}
               setTeamsViewMode={s.setTeamsViewMode}
             />
           )}
@@ -87,6 +89,9 @@ export function SportsAdmin() {
                 handleCloseEvent={s.handleCloseEvent}
                 handleStartEventRegistration={s.handleStartEventRegistration}
                 handleStartAllPendingEvents={s.handleStartAllPendingEvents}
+                handleStartEventExecution={s.handleStartEventExecution}
+                handleCompleteEvent={s.handleCompleteEvent}
+                handlePublishEventSchedule={s.handlePublishEventSchedule}
                 handleAnnounce={(id: number, name: string) => s.setAnnouncingTournament({ id, name })}
                 handleViewPlayers={s.handleViewPlayers}
                 handleViewCaptains={s.handleViewCaptains}
@@ -144,6 +149,10 @@ export function SportsAdmin() {
                 tournamentEndDate={tourneyEnd}
                 sportsEventSubTab={s.sportsEventSubTab}
                 setSportsEventSubTab={s.setSportsEventSubTab}
+                sportsEventPhaseFilter={s.sportsEventPhaseFilter}
+                setSportsEventPhaseFilter={s.setSportsEventPhaseFilter}
+                sportsEventViewMode={s.sportsEventViewMode}
+                setSportsEventViewMode={s.setSportsEventViewMode}
                 selectedEventIds={s.selectedBatchEventIds}
                 onToggleSelectEvent={s.handleToggleSelectEvent}
                 onSelectAllEvents={s.handleSelectAllEvents}
@@ -151,6 +160,8 @@ export function SportsAdmin() {
                 onBatchStartEvents={s.handleBatchStartEvents}
                 onBatchCloseEvents={s.handleBatchCloseEvents}
                 onBatchDeleteEvents={s.handleBatchDeleteEvents}
+                onBatchStartLiveEvents={s.handleBatchStartLiveEvents}
+                onBatchCompleteEvents={s.handleBatchCompleteEvents}
               />
             );
           })()}
@@ -227,7 +238,7 @@ export function SportsAdmin() {
             />
           )}
 
-          {s.activeTab === "schedule" && <ScheduleAdminTab />}
+          {s.activeTab === "schedule" && <ScheduleAdminTab activeEvents={s.activeEvents} onRefreshEvents={s.loadTournamentsListData} />}
           {s.activeTab === "results" && <ResultsAdminTab />}
           {s.activeTab === "settings" && <SettingsTab setActiveTab={s.setActiveTab} />}
           {s.activeTab === "notification-analytics" && <NotificationAnalyticsTab />}

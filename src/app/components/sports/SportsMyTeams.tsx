@@ -79,7 +79,7 @@ export function SportsMyTeams() {
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {teams.map(({ team, config, isOwner }) => (
             <div key={`${config.id}-${team.id}`}
-              onClick={() => navigate(`/sports/auction/${config.eventId || ""}?tab=teams`)}
+              onClick={() => navigate(`/sports/auction?configId=${config.id}&tab=teams`)}
               style={{
                 padding: "14px 16px", borderRadius: 12, cursor: "pointer",
                 border: `1px solid ${isOwner ? "rgba(212,160,23,0.2)" : "rgba(148,163,184,0.12)"}`,

@@ -5,6 +5,7 @@ import { format } from "date-fns";
 import { showSuccess, showWarning, showError, showInfo } from "../../../../utils/ToastUtils";
 import { confirmAction } from "../../../../utils/AlertUtils";
 import { sportsService } from "../../../../services/sports/sportsService";
+import { tournamentService } from "../../../../services/sports/tournamentService";
 import { sportsAdminService } from "../../../../services/sports/sportsAdminService";
 import { venueService } from "../../../../services/bookings/venueService";
 import { communityService } from "../../../../services/community/communityService";
@@ -211,6 +212,8 @@ export function useSportsAdminState() {
   const [activeTournamentId, setActiveTournamentId] = useState<number | null>(null);
   const [activeTournamentName, setActiveTournamentName] = useState<string>("");
   const [sportsEventSubTab, setSportsEventSubTab] = useState<"list" | "config">("list");
+  const [sportsEventPhaseFilter, setSportsEventPhaseFilter] = useState<string>("ALL");
+  const [sportsEventViewMode, setSportsEventViewMode] = useState<"grouped" | "flat">("grouped");
   const [teamsViewMode, setTeamsViewMode] = useState<"approved" | "pending" | "all">("all");
 
   const [startDate, setStartDate] = useState<Date>();
@@ -2862,6 +2865,121 @@ export function useSportsAdminState() {
     }
   };
 
+  const handleStartEventExecution = async (id: number, eventName?: string) => {
+    const name = eventName || `Event #${id}`;
+    const confirmed = await confirmAction({
+      title: "Start Event (Go Live)",
+      text: `Mark "${name}" as RUNNING (LIVE)? Matches and live scoring will become active immediately.`,
+      confirmButtonText: "Start Event",
+      cancelButtonText: "Cancel",
+      confirmButtonColor: "#10b981",
+      icon: "question",
+    });
+    if (!confirmed) return;
+    try {
+      await sportsService.updateEventStatus(id, "LIVE");
+      toast.success(`"${name}" is now LIVE!`);
+      refreshTournaments();
+      refreshEvents();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to start event");
+    }
+  };
+
+  const handleCompleteEvent = async (id: number, eventName?: string) => {
+    const name = eventName || `Event #${id}`;
+    const confirmed = await confirmAction({
+      title: "Complete Event",
+      text: `Mark "${name}" as COMPLETED? This closes ongoing activity and moves it to Completed.`,
+      confirmButtonText: "Mark Completed",
+      cancelButtonText: "Cancel",
+      confirmButtonColor: "#3b82f6",
+      icon: "question",
+    });
+    if (!confirmed) return;
+    try {
+      await sportsService.updateEventStatus(id, "COMPLETED");
+      toast.success(`"${name}" marked as completed!`);
+      refreshTournaments();
+      refreshEvents();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to complete event");
+    }
+  };
+
+  const handlePublishEventSchedule = async (configId: number, eventName?: string) => {
+    const name = eventName || "this event";
+    const confirmed = await confirmAction({
+      title: "Publish Match Schedule",
+      text: `Publish drafted fixtures for "${name}" so participants can view schedules and matches can be started?`,
+      confirmButtonText: "Publish Schedule",
+      cancelButtonText: "Cancel",
+      confirmButtonColor: "#4f46e5",
+      icon: "question",
+    });
+    if (!confirmed) return;
+    try {
+      await tournamentService.updateMatchesStatus(configId, "PUBLISHED");
+      toast.success(`Schedule published for "${name}"!`);
+      refreshTournaments();
+      refreshEvents();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to publish schedule");
+    }
+  };
+
+  const handleBatchStartLiveEvents = async (ids?: number[]) => {
+    const targetIds = ids && ids.length > 0 ? ids : selectedBatchEventIds;
+    if (targetIds.length === 0) {
+      toast.info("Please select one or more sports events to start.");
+      return;
+    }
+    const confirmed = await confirmAction({
+      title: "Start Selected Events (Go Live)",
+      text: `Set ${targetIds.length} sports event${targetIds.length > 1 ? "s" : ""} to LIVE / Running?`,
+      confirmButtonText: `Start ${targetIds.length} Event${targetIds.length > 1 ? "s" : ""}`,
+      cancelButtonText: "Cancel",
+      confirmButtonColor: "#10b981",
+      icon: "question",
+    });
+    if (!confirmed) return;
+    try {
+      await sportsService.batchUpdateEventStatus(targetIds, "LIVE");
+      toast.success(`Started ${targetIds.length} sports event${targetIds.length > 1 ? "s" : ""}!`);
+      setSelectedBatchEventIds((prev) => prev.filter((id) => !targetIds.includes(id)));
+      refreshTournaments();
+      refreshEvents();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || err?.message || "Failed to start selected events");
+    }
+  };
+
+  const handleBatchCompleteEvents = async (ids?: number[]) => {
+    const targetIds = ids && ids.length > 0 ? ids : selectedBatchEventIds;
+    if (targetIds.length === 0) {
+      toast.info("Please select one or more sports events to complete.");
+      return;
+    }
+    const confirmed = await confirmAction({
+      title: "Complete Selected Events",
+      text: `Mark ${targetIds.length} sports event${targetIds.length > 1 ? "s" : ""} as COMPLETED?`,
+      confirmButtonText: `Complete ${targetIds.length} Event${targetIds.length > 1 ? "s" : ""}`,
+      cancelButtonText: "Cancel",
+      confirmButtonColor: "#3b82f6",
+      icon: "question",
+    });
+    if (!confirmed) return;
+    try {
+      await sportsService.batchUpdateEventStatus(targetIds, "COMPLETED");
+      toast.success(`Completed ${targetIds.length} sports event${targetIds.length > 1 ? "s" : ""}!`);
+      setSelectedBatchEventIds((prev) => prev.filter((id) => !targetIds.includes(id)));
+      refreshTournaments();
+      refreshEvents();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || err?.message || "Failed to complete selected events");
+    }
+  };
+
   const handleSportDelete = async (id: number) => {
     // 1. Find event in activeEvents or activeTournaments
     let targetEvent = activeEvents.find(e => Number(e.id) === Number(id));
@@ -3385,6 +3503,8 @@ export function useSportsAdminState() {
     // Tournament-first flow
     activeTournamentId, activeTournamentName, clearTournamentContext, setTournamentContext,
     sportsEventSubTab, setSportsEventSubTab,
+    sportsEventPhaseFilter, setSportsEventPhaseFilter,
+    sportsEventViewMode, setSportsEventViewMode,
     teamsViewMode, setTeamsViewMode,
 
     // Tournament data
@@ -3442,9 +3562,11 @@ export function useSportsAdminState() {
     removeSportForm, addEventToSportForm, removeEventFromSportForm,
     updateSportFormEvent, handleSportSave, handleSportEdit, handleSportDelete, handleCloseEvent,
     handleStartEventRegistration, handleStartAllPendingEvents,
+    handleStartEventExecution, handleCompleteEvent, handlePublishEventSchedule,
     selectedBatchEventIds, setSelectedBatchEventIds,
     handleToggleSelectEvent, handleSelectAllEvents, handleClearSelectedEvents,
     handleBatchStartEvents, handleBatchCloseEvents, handleBatchDeleteEvents,
+    handleBatchStartLiveEvents, handleBatchCompleteEvents,
     resetSportForm,
     selectedTemplates, setSelectedTemplates,
     openDropdownEventId, setOpenDropdownEventId,

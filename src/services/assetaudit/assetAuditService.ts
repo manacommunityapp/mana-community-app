@@ -1,4 +1,4 @@
-import axios from 'axios';
+import { apiClient } from "../common/apiClient";
 
 const API = '/api/asset-audit';
 
@@ -143,17 +143,17 @@ export interface HousekeepingDashboard {
 // ─── API Calls ───
 
 export const assetAuditApi = {
-  getAssetDashboard: () => axios.get<AssetDashboardSummary>(`${API}/assets/dashboard`).then(r => r.data),
-  scanAssetQr: (qrCode: string) => axios.get<SocietyAsset>(`${API}/assets/scan/${qrCode}`).then(r => r.data),
-  recordInspection: (data: Record<string, unknown>) => axios.post<AssetInspection>(`${API}/assets/inspect`, data).then(r => r.data),
-  getInspectionHistory: (assetId: number) => axios.get<AssetInspection[]>(`${API}/assets/${assetId}/inspections`).then(r => r.data),
-  getDepreciation: (assetId: number) => axios.get<DepreciationReport>(`${API}/assets/${assetId}/depreciation`).then(r => r.data),
+  getAssetDashboard: () => apiClient.get<AssetDashboardSummary>(`${API}/assets/dashboard`),
+  scanAssetQr: (qrCode: string) => apiClient.get<SocietyAsset>(`${API}/assets/scan/${qrCode}`),
+  recordInspection: (data: Record<string, unknown>) => apiClient.post<AssetInspection>(`${API}/assets/inspect`, data),
+  getInspectionHistory: (assetId: number) => apiClient.get<AssetInspection[]>(`${API}/assets/${assetId}/inspections`),
+  getDepreciation: (assetId: number) => apiClient.get<DepreciationReport>(`${API}/assets/${assetId}/depreciation`),
 
-  getHousekeepingDashboard: () => axios.get<HousekeepingDashboard>(`${API}/housekeeping/dashboard`).then(r => r.data),
-  reportDirty: (qrCode: string, remarks: string) => axios.post<HousekeepingTask>(`${API}/housekeeping/report-dirty`, { qrCode, remarks }).then(r => r.data),
-  assignTask: (taskId: number, staffId: string, staffName: string) => axios.post<HousekeepingTask>(`${API}/housekeeping/${taskId}/assign`, { staffId, staffName }).then(r => r.data),
-  startTask: (taskId: number) => axios.post<HousekeepingTask>(`${API}/housekeeping/${taskId}/start`).then(r => r.data),
-  completeTask: (taskId: number, completedItems: string, photoAfterUrl: string) => axios.post<HousekeepingTask>(`${API}/housekeeping/${taskId}/complete`, { completedItems, photoAfterUrl }).then(r => r.data),
-  runEscalation: () => axios.post<HousekeepingTask[]>(`${API}/housekeeping/escalate`).then(r => r.data),
-  getChecklist: (locationType: string) => axios.get<string>(`${API}/housekeeping/checklist/${locationType}`).then(r => r.data),
+  getHousekeepingDashboard: () => apiClient.get<HousekeepingDashboard>(`${API}/housekeeping/dashboard`),
+  reportDirty: (qrCode: string, remarks: string) => apiClient.post<HousekeepingTask>(`${API}/housekeeping/report-dirty`, { qrCode, remarks }),
+  assignTask: (taskId: number, staffId: string, staffName: string) => apiClient.post<HousekeepingTask>(`${API}/housekeeping/${taskId}/assign`, { staffId, staffName }),
+  startTask: (taskId: number) => apiClient.post<HousekeepingTask>(`${API}/housekeeping/${taskId}/start`),
+  completeTask: (taskId: number, completedItems: string, photoAfterUrl: string) => apiClient.post<HousekeepingTask>(`${API}/housekeeping/${taskId}/complete`, { completedItems, photoAfterUrl }),
+  runEscalation: () => apiClient.post<HousekeepingTask[]>(`${API}/housekeeping/escalate`),
+  getChecklist: (locationType: string) => apiClient.get<string>(`${API}/housekeeping/checklist/${locationType}`),
 };

@@ -65,7 +65,7 @@ import type {
   HrReportConfig,
   ContractorAgency,
   ContractorWorker,
-  ContractorBillingSummary,
+  ContractorHours,
   AiTimeGuardAnomaly,
 } from "../../types/hrm";
 // LeaveApprovalStatus and LeaveSession are used via LeaveRequest above
@@ -198,7 +198,7 @@ export const hrmService = {
 
   // ── Leave Types ──
   async getLeaveTypes(orgId: number): Promise<LeaveType[]> {
-    return apiClient.get(`${BASE}/organizations/${orgId}/leave-types`);
+    return apiClient.get(`${BASE}/leaves/organizations/${orgId}/leave-types`);
   },
   async createLeaveType(orgId: number, data: {
     leaveTypeName: string;
@@ -213,7 +213,7 @@ export const hrmService = {
     maxPerYear?: number;
     allowNegativeBalance?: boolean;
   }): Promise<LeaveType> {
-    return apiClient.post(`${BASE}/organizations/${orgId}/leave-types`, data);
+    return apiClient.post(`${BASE}/leaves/organizations/${orgId}/leave-types`, data);
   },
 
   async l2ApproveLeave(id: number, orgId: number, remarks?: string): Promise<LeaveRequest> {
@@ -260,29 +260,29 @@ export const hrmService = {
 
   // ── Self-service ──
   async getMyProfile(orgId: number): Promise<HrEmployee> {
-    return apiClient.get(`${BASE}/employees/me?orgId=${orgId}`);
+    return apiClient.get(`${BASE}/organizations/${orgId}/employees/me`);
   },
   async updateMyProfile(orgId: number, data: SelfServiceUpdateRequest): Promise<HrEmployee> {
-    return apiClient.patch(`${BASE}/employees/me?orgId=${orgId}`, data);
+    return apiClient.patch(`${BASE}/organizations/${orgId}/employees/me`, data);
   },
 
   // ── Onboarding ──
   async getOnboardingTasks(orgId: number, employeeId: number): Promise<OnboardingTask[]> {
-    return apiClient.get(`${BASE}/onboarding/employees/${employeeId}/tasks?orgId=${orgId}`);
+    return apiClient.get(`${BASE}/organizations/${orgId}/onboarding/employees/${employeeId}/tasks`);
   },
   async completeOnboardingTask(orgId: number, taskId: number): Promise<OnboardingTask> {
-    return apiClient.post(`${BASE}/onboarding/tasks/${taskId}/complete?orgId=${orgId}`);
+    return apiClient.post(`${BASE}/organizations/${orgId}/onboarding/tasks/${taskId}/complete`);
   },
   async getPendingOnboarding(orgId: number): Promise<OnboardingTask[]> {
-    return apiClient.get(`${BASE}/onboarding/organizations/${orgId}/pending`);
+    return apiClient.get(`${BASE}/organizations/${orgId}/onboarding/pending`);
   },
 
   // ── Offboarding ──
   async getOffboardingTasks(orgId: number, employeeId: number): Promise<OffboardingTask[]> {
-    return apiClient.get(`${BASE}/offboarding/employees/${employeeId}/tasks?orgId=${orgId}`);
+    return apiClient.get(`${BASE}/organizations/${orgId}/offboarding/employees/${employeeId}/tasks`);
   },
   async completeOffboardingTask(orgId: number, taskId: number): Promise<OffboardingTask> {
-    return apiClient.post(`${BASE}/offboarding/tasks/${taskId}/complete?orgId=${orgId}`);
+    return apiClient.post(`${BASE}/organizations/${orgId}/offboarding/tasks/${taskId}/complete`);
   },
 
   // ── Org Hierarchy ──
@@ -677,16 +677,27 @@ export const hrmService = {
   async createContractorWorker(orgId: number, data: Partial<ContractorWorker>): Promise<ContractorWorker> {
     return apiClient.post(`${BASE}/contractors/${orgId}/workers`, data);
   },
-  async getContractorBillingSummaries(orgId: number, month?: string): Promise<ContractorBillingSummary[]> {
-    const url = month
-      ? `${BASE}/contractors/${orgId}/billing?month=${encodeURIComponent(month)}`
-      : `${BASE}/contractors/${orgId}/billing`;
-    return apiClient.get(url);
+  async getContractorHours(orgId: number, month: string): Promise<ContractorHours[]> {
+    return apiClient.get(`${BASE}/contractors/${orgId}/billing?month=${encodeURIComponent(month)}`);
   },
 
   // ── AI TimeGuard Anomaly Detection ──────────────────────────────────────────
   async getAiTimeGuardAnomalies(orgId: number): Promise<AiTimeGuardAnomaly[]> {
-    return apiClient.get(`${BASE}/timeguard/${orgId}/anomalies`);
+    const rows: Array<Record<string, any>> = await apiClient.get(`${BASE}/timeguard/${orgId}/anomalies`);
+    return rows.map((r) => ({
+      id: r.id,
+      type: r.anomalyType,
+      severity: r.severity,
+      personName: r.personName,
+      personRole: r.personRole,
+      agencyName: r.agencyName ?? undefined,
+      timestamp: r.eventTimestamp ? new Date(r.eventTimestamp).toLocaleString("en-IN") : "",
+      gateLocation: r.gateLocation,
+      confidenceScore: r.confidenceScore ?? undefined,
+      description: r.forensicDetails,
+      status: r.status,
+      actionTaken: r.actionTaken ?? undefined,
+    }));
   },
   async resolveTimeGuardAnomaly(orgId: number, anomalyId: string, status: string, actionTaken?: string): Promise<void> {
     return apiClient.post(`${BASE}/timeguard/${orgId}/anomalies/${anomalyId}/resolve`, { status, actionTaken });

@@ -1,4 +1,4 @@
-import { createBrowserRouter, useParams, useNavigate, Navigate } from "react-router";
+import { createBrowserRouter, useParams, useNavigate, Navigate, Outlet } from "react-router";
 import { useState, useEffect } from "react";
 import { lazyRoute } from "./lazyRoute";
 import { useHrmOrg } from "../contexts/HrmOrgContext";
@@ -466,6 +466,8 @@ const FreshPricingApprovalHub = lazyRoute(() => import("./components/fresh/admin
 const FreshProcessingProductionHub = lazyRoute(() => import("./components/fresh/vendor/FreshProcessingProductionHub"));
 const FreshDispatchRoutingHub = lazyRoute(() => import("./components/fresh/vendor/FreshDispatchRoutingHub"));
 const FreshVendorSettlementLedger = lazyRoute(() => import("./components/fresh/vendor/FreshVendorSettlementLedger"));
+const ManaFreshPage = lazyRoute(() => import("./components/fresh/ManaFreshPage"), "ManaFreshPage");
+const FreshFulfilmentOrderDesk = lazyRoute(() => import("./components/fresh/admin/FreshFulfilmentOrderDesk"), "FreshFulfilmentOrderDesk");
 
 // CPOS (Community Property Operating System) modules
 const CPOSDashboardPage = lazyRoute(() => import("./components/cpos/dashboard/DashboardPage"));
@@ -1339,6 +1341,8 @@ export const router = createBrowserRouter([
           { path: "fresh-pricing", Component: FreshPricingApprovalHub },
           { path: "fresh/dispatch", Component: FreshDispatchRoutingHub },
           { path: "fresh-dispatch", Component: FreshDispatchRoutingHub },
+          { path: "fresh/fulfilment", Component: FreshFulfilmentOrderDesk },
+          { path: "fresh-fulfilment", Component: FreshFulfilmentOrderDesk },
           { path: "fresh/settlements", Component: FreshVendorSettlementLedger },
           { path: "fresh-settlements", Component: FreshVendorSettlementLedger },
           { path: "categories", element: <PermissionGuard permission={MANAGE_VENDORS}><VendorCategories /></PermissionGuard> },
@@ -1407,6 +1411,8 @@ export const router = createBrowserRouter([
           { path: "fresh-production", Component: FreshProcessingProductionHub },
           { path: "fresh/dispatch", Component: FreshDispatchRoutingHub },
           { path: "fresh-dispatch", Component: FreshDispatchRoutingHub },
+          { path: "fresh/fulfilment", Component: FreshFulfilmentOrderDesk },
+          { path: "fresh-fulfilment", Component: FreshFulfilmentOrderDesk },
           { path: "fresh/settlements", Component: FreshVendorSettlementLedger },
           { path: "fresh-settlements", Component: FreshVendorSettlementLedger },
           {
@@ -1625,6 +1631,7 @@ export const router = createBrowserRouter([
           { path: "analytics", element: <PermissionGuard permission={VIEW_FOOD_ANALYTICS}><FoodAnalyticsDashboard /></PermissionGuard> },
           { path: "fresh-kitchen", Component: FreshKitchenHub },
           { path: "fresh-kitchen/combos/:id", Component: BreakfastComboCustomizer },
+          { path: "fresh", Component: ManaFreshPage },
           { path: "daily-basket", Component: DailyBasketManager },
           { path: "slots", element: <DeliverySlotManager /> },
           { path: "stock", element: <StockManager /> },
@@ -1725,10 +1732,10 @@ export const router = createBrowserRouter([
       { path: "parking/ev-book", element: <PermissionGuard anyPermissions={[VIEW_PARKING, MANAGE_PARKING, VIEW_ADMIN]} requiredModule="VISITORS"><EvChargingManagement /></PermissionGuard> },
       { path: "mobility/ev-charging", element: <PermissionGuard anyPermissions={[VIEW_PARKING, MANAGE_PARKING, VIEW_ADMIN]} requiredModule="VISITORS"><EvChargingManagement /></PermissionGuard> },
       // ── School Bus Live GPS & Society Carpool Hub ──────────────
-      { path: "school-bus", element: <PermissionGuard><SchoolBusView /></PermissionGuard> },
-      { path: "mobility/school-bus", element: <PermissionGuard><SchoolBusView /></PermissionGuard> },
-      { path: "carpool", element: <PermissionGuard><CarpoolHubView /></PermissionGuard> },
-      { path: "mobility/carpool", element: <PermissionGuard><CarpoolHubView /></PermissionGuard> },
+      { path: "school-bus", element: <PermissionGuard requiredModule="TRIPS"><SchoolBusView /></PermissionGuard> },
+      { path: "mobility/school-bus", element: <PermissionGuard requiredModule="TRIPS"><SchoolBusView /></PermissionGuard> },
+      { path: "carpool", element: <PermissionGuard requiredModule="TRIPS"><CarpoolHubView /></PermissionGuard> },
+      { path: "mobility/carpool", element: <PermissionGuard requiredModule="TRIPS"><CarpoolHubView /></PermissionGuard> },
       { path: "cpos", element: <PermissionGuard requiredModule="CPOS"><CPOSDashboardPage /></PermissionGuard> },
       { path: "cpos/properties", element: <PermissionGuard requiredModule="CPOS"><CPOSPropertyListPage /></PermissionGuard> },
       { path: "cpos/properties/new", element: <PermissionGuard requiredModule="CPOS" adminOnly><CPOSPropertyCreatePage /></PermissionGuard> },
@@ -1775,11 +1782,12 @@ export const router = createBrowserRouter([
       { path: "group-buying/review/:orderId", element: <PermissionGuard permission={VIEW_GROUP_BUYING} requiredModule="GROUP_BUYING"><OrderReviewPage /></PermissionGuard> },
       { path: "group-buying/dispute/:orderId", element: <PermissionGuard permission={VIEW_GROUP_BUYING} requiredModule="GROUP_BUYING"><OrderDisputePage /></PermissionGuard> },
       { path: "group-buying/catalog", element: <PermissionGuard permission={VIEW_GROUP_BUYING} requiredModule="GROUP_BUYING"><GroupBuyingCatalog /></PermissionGuard> },
+      { path: "fresh", element: <PermissionGuard requiredModule="FOOD_OS"><ManaFreshPage /></PermissionGuard> },
       { path: "fresh-kitchen", element: <PermissionGuard requiredModule="FOOD_OS"><FreshKitchenHub /></PermissionGuard> },
       { path: "fresh-kitchen/combos/:id", element: <PermissionGuard requiredModule="FOOD_OS"><BreakfastComboCustomizer /></PermissionGuard> },
       { path: "daily-basket", element: <PermissionGuard requiredModule="FOOD_OS"><DailyBasketManager /></PermissionGuard> },
       { path: "wellness-basket", element: <PermissionGuard anyModules={["FOOD_OS", "HEALTH"]}><WellnessHub /></PermissionGuard> },
-      { path: "wellness-basket/admin", element: <PermissionGuard anyPermissions={[VIEW_ADMIN]}><DietitianReviewPortal /></PermissionGuard> },
+      { path: "wellness-basket/admin", element: <PermissionGuard anyPermissions={[VIEW_ADMIN]} anyModules={["HEALTH", "FOOD_OS"]}><DietitianReviewPortal /></PermissionGuard> },
       { path: "vendor/portal/capacity", element: <VendorProductionCapacityView /> },
       { path: "trips", element: <PermissionGuard permission={VIEW_TRIPS} requiredModule="TRIPS"><ExploreTrips /></PermissionGuard> },
       { path: "helpdesk-smart", element: <PermissionGuard permission={VIEW_TICKETS} requiredModule="HELPDESK"><SmartHelpdeskDashboard /></PermissionGuard> },
@@ -1798,7 +1806,7 @@ export const router = createBrowserRouter([
       { path: "parking/ev", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="PARKING_MGMT"><ParkingEvDashboard /></PermissionGuard> },
       { path: "dsa/showcase", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><DsaShowcaseDashboard /></PermissionGuard> },
       { path: "vendor/procurement", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><VendorProcurementDashboard /></PermissionGuard> },
-      { path: "vendor/procurement/quotations", element: <PermissionGuard vendorOnly><SupplierRfqPortal /></PermissionGuard> },
+      { path: "vendor/procurement/quotations", element: <PermissionGuard vendorOnly anyModules={["VENDOR_MANAGEMENT", "COMMUNITY_MGMT"]}><SupplierRfqPortal /></PermissionGuard> },
       { path: "architecture/showcase", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><ArchitectureShowcaseDashboard /></PermissionGuard> },
       { path: "tenancy/workflows", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><TenancyWorkflowDashboard /></PermissionGuard> },
       { path: "mobile/engineering", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><MobileEngineeringDashboard /></PermissionGuard> },
@@ -1806,7 +1814,7 @@ export const router = createBrowserRouter([
       { path: "builder/handover", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><BuilderHandoverDashboard /></PermissionGuard> },
       { path: "staff/payroll", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><StaffPayrollDashboard /></PermissionGuard> },
       { path: "notices/statutory", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><StatutoryNoticeDashboard /></PermissionGuard> },
-      { path: "child/approvals", element: <ChildExitApprovals /> },
+      { path: "child/approvals", element: <PermissionGuard anyModules={["EMERGENCY", "VISITORS", "SAFETY"]}><ChildExitApprovals /></PermissionGuard> },
       { path: "child/security", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><ChildSecurityDashboard /></PermissionGuard> },
       { path: "runtime/profiling", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><RuntimeProfilingDashboard /></PermissionGuard> },
       { path: "guard/ops", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><GuardOpsDashboard /></PermissionGuard> },
@@ -1834,30 +1842,30 @@ export const router = createBrowserRouter([
       { path: "bills", element: <PermissionGuard anyPermissions={[VIEW_MAINTENANCE_DUES, PAY_MAINTENANCE_DUES, VIEW_ADMIN]} requiredModule="FINANCE_MGMT"><BillsAndAutopayDashboard /></PermissionGuard> },
       { path: "pay", element: <PermissionGuard anyPermissions={[VIEW_MAINTENANCE_DUES, PAY_MAINTENANCE_DUES, VIEW_ADMIN]} anyModules={["FINANCE_MGMT", "PAYMENTS", "MANA_PAY"]}><ManaPayHub /></PermissionGuard> },
       { path: "payments", element: <PermissionGuard anyPermissions={[VIEW_MAINTENANCE_DUES, PAY_MAINTENANCE_DUES, VIEW_ADMIN]} anyModules={["FINANCE_MGMT", "PAYMENTS", "MANA_PAY"]}><ManaPayHub /></PermissionGuard> },
-      { path: "my-money", element: <MyMoneyDashboard /> },
-      { path: "split", element: <ManaSplitHub /> },
-      { path: "split/:groupId", element: <ManaSplitHub /> },
+      { path: "my-money", element: <PermissionGuard anyModules={["PERSONAL_FINANCE", "FINANCE_MGMT"]}><MyMoneyDashboard /></PermissionGuard> },
+      { path: "split", element: <PermissionGuard anyModules={["FINANCE_MGMT", "PERSONAL_FINANCE"]}><ManaSplitHub /></PermissionGuard> },
+      { path: "split/:groupId", element: <PermissionGuard anyModules={["FINANCE_MGMT", "PERSONAL_FINANCE"]}><ManaSplitHub /></PermissionGuard> },
       { path: "safety", element: <PermissionGuard anyPermissions={[VIEW_SAFETY, VIEW_VISITORS, VIEW_ADMIN]} anyModules={["VISITORS", "SAFETY"]}><SafetyCommandCenter /></PermissionGuard> },
       { path: "safety/trust", element: <PermissionGuard anyPermissions={[VIEW_SAFETY, VIEW_VISITORS, VIEW_ADMIN]} anyModules={["VISITORS", "SAFETY"]}><CommunityTrustAndSafetyDashboard /></PermissionGuard> },
       { path: "admin/trust-safety", element: <PermissionGuard anyPermissions={[VIEW_ADMIN]} requiredModule="ADMIN_HUB"><CommunityTrustAndSafetyDashboard /></PermissionGuard> },
       { path: "pets", element: <PermissionGuard requiredModule="HOME_SERVICES"><PetRegistryDashboard /></PermissionGuard> },
-      { path: "surveys", element: <SurveysPage /> },
-      { path: "property-listings", element: <PropertyListingsPage /> },
-      { path: "health", element: <ConsentGate purpose="HEALTH_RECORDS"><HealthPortal /></ConsentGate> },
-      { path: "insurance", element: <InsurancePortal /> },
-      { path: "gold", element: <GoldPortal /> },
+      { path: "surveys", element: <PermissionGuard requiredModule="POLLS"><SurveysPage /></PermissionGuard> },
+      { path: "property-listings", element: <PermissionGuard anyModules={["CPOS", "MARKETPLACE"]}><PropertyListingsPage /></PermissionGuard> },
+      { path: "health", element: <PermissionGuard requiredModule="HEALTH"><ConsentGate purpose="HEALTH_RECORDS"><HealthPortal /></ConsentGate></PermissionGuard> },
+      { path: "insurance", element: <PermissionGuard requiredModule="INSURANCE"><InsurancePortal /></PermissionGuard> },
+      { path: "gold", element: <PermissionGuard anyModules={["FINANCE_MGMT", "PERSONAL_FINANCE"]}><GoldPortal /></PermissionGuard> },
       { path: "jewellery", element: <PermissionGuard requiredModule="JEWELLERY"><JewelleryPortal /></PermissionGuard> },
       { path: "jewellery/:id", element: <PermissionGuard requiredModule="JEWELLERY"><JewelleryPortal /></PermissionGuard> },
       { path: "jewellery/try-on", element: <PermissionGuard requiredModule="JEWELLERY"><JewelleryPortal /></PermissionGuard> },
       { path: "jewellery/vendor/:vendorId", element: <PermissionGuard requiredModule="JEWELLERY"><JewelleryPortal /></PermissionGuard> },
       { path: "jewellery/appointments", element: <PermissionGuard requiredModule="JEWELLERY"><JewelleryPortal /></PermissionGuard> },
-      { path: "mutual-funds", element: <MutualFundsPortal /> },
-      { path: "split-bill", element: <SplitBillPortal /> },
+      { path: "mutual-funds", element: <PermissionGuard anyModules={["FINANCE_MGMT", "PERSONAL_FINANCE"]}><MutualFundsPortal /></PermissionGuard> },
+      { path: "split-bill", element: <PermissionGuard anyModules={["FINANCE_MGMT", "PERSONAL_FINANCE"]}><SplitBillPortal /></PermissionGuard> },
       { path: "movies", element: <PermissionGuard anyModules={["ENTERTAINMENT", "MOVIES"]} requiredModule="ENTERTAINMENT"><MoviePortal /></PermissionGuard> },
-      { path: "fd", element: <FDPortal /> },
-      { path: "loans", element: <LoanPortal /> },
+      { path: "fd", element: <PermissionGuard anyModules={["FINANCE_MGMT", "PERSONAL_FINANCE"]}><FDPortal /></PermissionGuard> },
+      { path: "loans", element: <PermissionGuard anyModules={["FINANCE_MGMT", "PERSONAL_FINANCE"]}><LoanPortal /></PermissionGuard> },
       // ── Mana Education (institution administration) ─────────────
-      { path: "education", element: <EducationHub /> },
+      { path: "education", element: <PermissionGuard requiredModule="EDUCATION"><EducationHub /></PermissionGuard> },
       // ── Mana Academy (Community Learning & Skill-Sharing) ────────
       {
         path: "academy",
@@ -1885,6 +1893,7 @@ export const router = createBrowserRouter([
       // ── AdTech: Brand Campaigns & Resident Ad Serving ──────────────
       {
         path: "adtech",
+        element: <PermissionGuard permission={VIEW_ADMIN}><Outlet /></PermissionGuard>,
         children: [
           { index: true, element: <CampaignDashboardPage /> },
           { path: "campaigns", element: <CampaignDashboardPage /> },
@@ -1904,6 +1913,7 @@ export const router = createBrowserRouter([
       // ── Statutory Accounting, GST/TDS Rule Engine & Tally Sync ──
       {
         path: "accounting",
+        element: <PermissionGuard permission={VIEW_ADMIN}><Outlet /></PermissionGuard>,
         children: [
           { index: true, element: <StatutoryTaxEnginePage /> },
           { path: "tax-engine", element: <StatutoryTaxEnginePage /> },
@@ -1911,25 +1921,26 @@ export const router = createBrowserRouter([
         ],
       },
       // ── Cloud FinOps & Cost-Aware Telecom Router ───────────────
-      { path: "finops", element: <FinOpsDashboardPage /> },
+      { path: "finops", element: <PermissionGuard permission={VIEW_ADMIN}><FinOpsDashboardPage /></PermissionGuard> },
       // ── Vernacular OTA Localization & Voice Gate Entry ─────────
       { path: "localization", element: <VernacularVoiceConsolePage /> },
       // ── Clubhouse Café POS & Pool Guest Passes ─────────────────
       { path: "clubhouse", element: <ClubhouseConsolePage /> },
       // ── Audit Forensics, Event Sourcing & Time-Travel ──────────
-      { path: "forensics", element: <AuditForensicsPage /> },
+      { path: "forensics", element: <PermissionGuard permission={VIEW_ADMIN}><AuditForensicsPage /></PermissionGuard> },
       // ── Data Corruption Recovery & Adaptive Backfills ──────────
-      { path: "recovery", element: <RecoveryConsolePage /> },
+      { path: "recovery", element: <PermissionGuard permission={VIEW_ADMIN}><RecoveryConsolePage /></PermissionGuard> },
       // ── Daily Help & Multi-Society Staff Attendance ────────────
       { path: "daily-help", element: <DailyHelpConsolePage /> },
       // ── Notifications & e-Intercom Matrix Testing ──────────────
-      { path: "intercom-matrix", element: <IntercomMatrixPage /> },
+      { path: "intercom-matrix", element: <PermissionGuard permission={VIEW_ADMIN}><IntercomMatrixPage /></PermissionGuard> },
       // ── New Modules (Web-Mobile Parity) ──────────────
-      { path: "personal-finance", element: <PersonalFinanceDashboard /> },
-      { path: "khatabook", element: <KhataBook /> },
-      { path: "health-dashboard", element: <ConsentGate purpose="HEALTH_RECORDS"><HealthDashboard /></ConsentGate> },
+      { path: "personal-finance", element: <PermissionGuard anyModules={["PERSONAL_FINANCE", "FINANCE_MGMT"]}><PersonalFinanceDashboard /></PermissionGuard> },
+      { path: "khatabook", element: <PermissionGuard anyModules={["PERSONAL_FINANCE", "FINANCE_MGMT"]}><KhataBook /></PermissionGuard> },
+      { path: "health-dashboard", element: <PermissionGuard requiredModule="HEALTH"><ConsentGate purpose="HEALTH_RECORDS"><HealthDashboard /></ConsentGate></PermissionGuard> },
       {
         path: "wellness",
+        element: <PermissionGuard requiredModule="HEALTH"><Outlet /></PermissionGuard>,
         children: [
           { index: true, element: <WellnessDashboard /> },
           { path: "food-journal", element: <FoodJournal /> },
@@ -1953,6 +1964,7 @@ export const router = createBrowserRouter([
       },
       {
         path: "healthguard",
+        element: <PermissionGuard requiredModule="HEALTH"><Outlet /></PermissionGuard>,
         children: [
           { index: true, element: <HealthGuardDashboard /> },
           { path: "connected-health", element: <ConnectedHealthOverview /> },
@@ -1967,13 +1979,13 @@ export const router = createBrowserRouter([
           { path: "admin/wearable-alerts", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN_HUB"><WearableAlertsDashboard /></PermissionGuard> },
         ],
       },
-      { path: "commute", element: <CommuteDashboard /> },
-      { path: "commute/rides", element: <CommuteDashboard /> },
-      { path: "mobility", element: <MobilityDashboard /> },
-      { path: "school-bus-live", element: <SchoolBusLiveTracker /> },
-      { path: "bbps", element: <BbpsUtilityPaymentHub /> },
-      { path: "finance/bbps", element: <BbpsUtilityPaymentHub /> },
-      { path: "finance/pfm", element: <PersonalFinanceDashboard /> },
+      { path: "commute", element: <PermissionGuard requiredModule="TRIPS"><CommuteDashboard /></PermissionGuard> },
+      { path: "commute/rides", element: <PermissionGuard requiredModule="TRIPS"><CommuteDashboard /></PermissionGuard> },
+      { path: "mobility", element: <PermissionGuard requiredModule="TRIPS"><MobilityDashboard /></PermissionGuard> },
+      { path: "school-bus-live", element: <PermissionGuard anyModules={["VISITORS", "TRIPS"]}><SchoolBusLiveTracker /></PermissionGuard> },
+      { path: "bbps", element: <PermissionGuard anyModules={["PAYMENTS", "FINANCE_MGMT"]}><BbpsUtilityPaymentHub /></PermissionGuard> },
+      { path: "finance/bbps", element: <PermissionGuard anyModules={["PAYMENTS", "FINANCE_MGMT"]}><BbpsUtilityPaymentHub /></PermissionGuard> },
+      { path: "finance/pfm", element: <PermissionGuard anyModules={["PERSONAL_FINANCE", "FINANCE_MGMT"]}><PersonalFinanceDashboard /></PermissionGuard> },
       { path: "forum", element: <CommunityForumHub /> },
       { path: "community/forum", element: <CommunityForumHub /> },
       { path: "projects", element: <ProjectsDashboard /> },
@@ -2061,28 +2073,28 @@ export const router = createBrowserRouter([
         ],
       },
       // ── Mobile Recharge & Route Aliases / Parity Redirects ────────
-      { path: "recharge", element: <MobileRechargeHub /> },
+      { path: "recharge", element: <PermissionGuard anyModules={["PAYMENTS", "FINANCE_MGMT"]}><MobileRechargeHub /></PermissionGuard> },
       { path: "facilities", element: <Navigate to="/bookings" replace /> },
       { path: "offers", element: <Navigate to="/deals" replace /> },
       // ── Mana Kitty Party & Social Circles ────────
-      { path: "kitty-party", element: <KittyPartyDashboard /> },
-      { path: "kitty-party/discover", element: <KittyPartyCircleList /> },
-      { path: "kitty-party/create", element: <KittyPartyCreateCircle /> },
-      { path: "kitty-party/:id", element: <KittyPartyCircleDetails /> },
-      { path: "kitty-party/:id/ledger", element: <KittyPartyLedgerView /> },
-      { path: "kitty-party/:id/housie", element: <KittyPartyHousieRoom /> },
-      { path: "kitty-party/:id/expenses", element: <KittyPartyExpenseSplitView /> },
+      { path: "kitty-party", element: <PermissionGuard requiredModule="SOCIAL_CIRCLES"><KittyPartyDashboard /></PermissionGuard> },
+      { path: "kitty-party/discover", element: <PermissionGuard requiredModule="SOCIAL_CIRCLES"><KittyPartyCircleList /></PermissionGuard> },
+      { path: "kitty-party/create", element: <PermissionGuard requiredModule="SOCIAL_CIRCLES"><KittyPartyCreateCircle /></PermissionGuard> },
+      { path: "kitty-party/:id", element: <PermissionGuard requiredModule="SOCIAL_CIRCLES"><KittyPartyCircleDetails /></PermissionGuard> },
+      { path: "kitty-party/:id/ledger", element: <PermissionGuard requiredModule="SOCIAL_CIRCLES"><KittyPartyLedgerView /></PermissionGuard> },
+      { path: "kitty-party/:id/housie", element: <PermissionGuard requiredModule="SOCIAL_CIRCLES"><KittyPartyHousieRoom /></PermissionGuard> },
+      { path: "kitty-party/:id/expenses", element: <PermissionGuard requiredModule="SOCIAL_CIRCLES"><KittyPartyExpenseSplitView /></PermissionGuard> },
       // ── Platform & Ops Dashboards ────────
       { path: "platform/revenue", element: <PermissionGuard superAdminOnly><PlatformRevenueDashboard /></PermissionGuard> },
       // ── Next-tier features ────────
-      { path: "social", element: <SocialCirclesPage /> },
+      { path: "social", element: <PermissionGuard requiredModule="SOCIAL_CIRCLES"><SocialCirclesPage /></PermissionGuard> },
       { path: "finance/compliance", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="FINANCE_MGMT"><ComplianceReportsPage /></PermissionGuard> },
-      { path: "marketplace/group-orders", element: <GroupOrdersPage /> },
+      { path: "marketplace/group-orders", element: <PermissionGuard anyModules={["GROUP_BUYING", "MARKETPLACE"]}><GroupOrdersPage /></PermissionGuard> },
       { path: "ops/devices", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="COMMUNITY_MGMT"><SmartDevicesPage /></PermissionGuard> },
       // ── Future-tier features ────────
-      { path: "finance/wallet", element: <CommunityWalletPage /> },
+      { path: "finance/wallet", element: <PermissionGuard anyModules={["PAYMENTS", "FINANCE_MGMT"]}><CommunityWalletPage /></PermissionGuard> },
       { path: "ops/iot", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="COMMUNITY_MGMT"><IoTSensorDashboard /></PermissionGuard> },
-      { path: "profile/reputation", element: <ReputationPage /> },
+      { path: "profile/reputation", element: <PermissionGuard requiredModule="COMMUNITY_FEED"><ReputationPage /></PermissionGuard> },
       { path: "ops/insights", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="COMMUNITY_MGMT"><InsightsDashboard /></PermissionGuard> },
       { path: "platform/ops", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="COMMUNITY_MGMT"><PlatformOpsDashboard /></PermissionGuard> },
       { path: "ops/community-manager", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="COMMUNITY_MGMT"><CommunityManagerDashboard /></PermissionGuard> },
@@ -2095,8 +2107,8 @@ export const router = createBrowserRouter([
       { path: "ai-assistant", element: <Navigate to="/ai-chat" replace /> },
       { path: "sell", element: <Navigate to="/marketplace/sell" replace /> },
       // ── Clubhouse Dining & Table Booking ────────
-      { path: "dining/table-booking", element: <PermissionGuard permission={VIEW_FOOD_DINING}><DiningReservations /></PermissionGuard> },
-      { path: "dining", element: <PermissionGuard permission={VIEW_FOOD_DINING}><DiningReservations /></PermissionGuard> },
+      { path: "dining/table-booking", element: <PermissionGuard permission={VIEW_FOOD_DINING} requiredModule="FOOD_OS"><DiningReservations /></PermissionGuard> },
+      { path: "dining", element: <PermissionGuard permission={VIEW_FOOD_DINING} requiredModule="FOOD_OS"><DiningReservations /></PermissionGuard> },
       // ── Home Service Live Technician Tracker ────────
       { path: "services/track", element: <PermissionGuard permission={VIEW_HOME_SERVICE} requiredModule="HOME_SERVICES"><ServiceTechnicianTracker /></PermissionGuard> },
       { path: "services/track/:id", element: <PermissionGuard permission={VIEW_HOME_SERVICE} requiredModule="HOME_SERVICES"><ServiceTechnicianTracker /></PermissionGuard> },

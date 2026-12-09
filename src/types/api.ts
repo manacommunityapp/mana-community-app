@@ -285,6 +285,18 @@ export interface SportsEvent {
   minAge?: number | null;
   maxAge?: number | null;
   allowHigherAgeCategory?: boolean;
+  scheduleSummary?: {
+    scheduleConfigured?: boolean;
+    configId?: number | null;
+    configStatus?: string | null;
+    totalMatches?: number;
+    draftMatches?: number;
+    scheduledMatches?: number;
+    liveMatches?: number;
+    completedMatches?: number;
+    nextMatchAt?: string | null;
+  };
+  operationalPhase?: string;
 }
 
 export interface SportsEventRequest {
@@ -521,6 +533,8 @@ export interface AuctionTeam {
   totalBudget: number;
   budget: number;
   remainingBudget: number;
+  reservedBudget?: number;
+  availableBudget?: number;
   spent: number;
   captainNomination: boolean;
   captainConfirmation: boolean;
@@ -618,6 +632,7 @@ export interface AuctionStatsResponse {
 export interface SoldPlayerRequest {
   playerId: number;
   teamId: number;
+  rtmUsed?: boolean;
 }
 
 export interface AuctionPlayerRequest {

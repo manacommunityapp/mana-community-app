@@ -78,9 +78,24 @@ function buildEntry(
 
 const BUFFER: LogEntry[] = [];
 const BUFFER_MAX = 50;
+const DEDUP_WINDOW_MS = 30_000;
+const RECENT_ERROR_KEYS = new Map<string, number>();
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 
 function bufferEntry(entry: LogEntry) {
+  const dedupKey = `${entry.level}:${entry.tag}:${entry.message}`;
+  const now = Date.now();
+  const lastSeen = RECENT_ERROR_KEYS.get(dedupKey);
+  if (lastSeen !== undefined && now - lastSeen < DEDUP_WINDOW_MS) {
+    return;
+  }
+  RECENT_ERROR_KEYS.set(dedupKey, now);
+  if (RECENT_ERROR_KEYS.size > 100) {
+    for (const [k, ts] of RECENT_ERROR_KEYS) {
+      if (now - ts >= DEDUP_WINDOW_MS) RECENT_ERROR_KEYS.delete(k);
+    }
+  }
+
   BUFFER.push(entry);
   if (BUFFER.length >= BUFFER_MAX) {
     flush();

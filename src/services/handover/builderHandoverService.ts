@@ -1,4 +1,4 @@
-import axios from 'axios';
+import { apiClient } from "../common/apiClient";
 
 const API = '/api/builder-handover';
 
@@ -155,19 +155,19 @@ export interface CutoverDashboard {
 // ─── API Calls ───
 
 export const builderHandoverApi = {
-  getSnagDashboard: () => axios.get<SnagDashboard>(`${API}/snags/dashboard`).then(r => r.data),
-  logSnag: (data: Record<string, unknown>) => axios.post<SnagItem>(`${API}/snags/log`, data).then(r => r.data),
-  assignSnag: (id: number, data: Record<string, unknown>) => axios.post<SnagItem>(`${API}/snags/${id}/assign`, data).then(r => r.data),
-  startWork: (id: number) => axios.post<SnagItem>(`${API}/snags/${id}/start`).then(r => r.data),
-  submitReInspection: (id: number, data: Record<string, string>) => axios.post<SnagItem>(`${API}/snags/${id}/submit-reinspection`, data).then(r => r.data),
-  reInspect: (id: number, data: Record<string, unknown>) => axios.post<SnagItem>(`${API}/snags/${id}/reinspect`, data).then(r => r.data),
-  canSignOff: (flat: string, tower: string) => axios.get<{ canSignOff: boolean }>(`${API}/snags/can-sign-off?flat=${flat}&tower=${tower}`).then(r => r.data),
-  conductInspection: (data: Record<string, unknown>) => axios.post<FlatInspection>(`${API}/inspection/conduct`, data).then(r => r.data),
+  getSnagDashboard: () => apiClient.get<SnagDashboard>(`${API}/snags/dashboard`),
+  logSnag: (data: Record<string, unknown>) => apiClient.post<SnagItem>(`${API}/snags/log`, data),
+  assignSnag: (id: number, data: Record<string, unknown>) => apiClient.post<SnagItem>(`${API}/snags/${id}/assign`, data),
+  startWork: (id: number) => apiClient.post<SnagItem>(`${API}/snags/${id}/start`),
+  submitReInspection: (id: number, data: Record<string, string>) => apiClient.post<SnagItem>(`${API}/snags/${id}/submit-reinspection`, data),
+  reInspect: (id: number, data: Record<string, unknown>) => apiClient.post<SnagItem>(`${API}/snags/${id}/reinspect`, data),
+  canSignOff: (flat: string, tower: string) => apiClient.get<{ canSignOff: boolean }>(`${API}/snags/can-sign-off?flat=${flat}&tower=${tower}`),
+  conductInspection: (data: Record<string, unknown>) => apiClient.post<FlatInspection>(`${API}/inspection/conduct`, data),
 
-  getCorpusDashboard: () => axios.get<CutoverDashboard>(`${API}/corpus/dashboard`).then(r => r.data),
-  createSnapshot: (data: Record<string, unknown>) => axios.post<CutoverSnapshot>(`${API}/corpus/snapshot`, data).then(r => r.data),
-  freezeBalance: (id: number, frozenBy: string) => axios.post<CutoverSnapshot>(`${API}/corpus/snapshot/${id}/freeze`, { frozenBy }).then(r => r.data),
-  disputeTransaction: (id: number, reason: string, raisedBy: string) => axios.post<CorpusFundTransaction>(`${API}/corpus/transaction/${id}/dispute`, { reason, raisedBy }).then(r => r.data),
-  resolveDispute: (id: number, resolution: string) => axios.post<CorpusFundTransaction>(`${API}/corpus/transaction/${id}/resolve`, { resolution }).then(r => r.data),
-  createEscrow: (data: Record<string, unknown>) => axios.post<CorpusFundTransaction>(`${API}/corpus/escrow`, data).then(r => r.data),
+  getCorpusDashboard: () => apiClient.get<CutoverDashboard>(`${API}/corpus/dashboard`),
+  createSnapshot: (data: Record<string, unknown>) => apiClient.post<CutoverSnapshot>(`${API}/corpus/snapshot`, data),
+  freezeBalance: (id: number, frozenBy: string) => apiClient.post<CutoverSnapshot>(`${API}/corpus/snapshot/${id}/freeze`, { frozenBy }),
+  disputeTransaction: (id: number, reason: string, raisedBy: string) => apiClient.post<CorpusFundTransaction>(`${API}/corpus/transaction/${id}/dispute`, { reason, raisedBy }),
+  resolveDispute: (id: number, resolution: string) => apiClient.post<CorpusFundTransaction>(`${API}/corpus/transaction/${id}/resolve`, { resolution }),
+  createEscrow: (data: Record<string, unknown>) => apiClient.post<CorpusFundTransaction>(`${API}/corpus/escrow`, data),
 };

@@ -1,10 +1,16 @@
 import { Client, type IMessage, type StompSubscription } from "@stomp/stompjs";
 import { createLogger } from "../../utils/logger";
+import { safeStorage, STORAGE_KEYS } from "../../utils/storage";
 
 const log = createLogger("STOMP");
 
 // Exponential backoff caps at 60s
 export const BACKOFF_MS = [1000, 2000, 4000, 8000, 16000, 30000, 60000];
+export const MAX_RECONNECT_ATTEMPTS = 10;
+
+function hasWebSession(): boolean {
+  return Boolean(safeStorage.getItem(STORAGE_KEYS.USER));
+}
 
 /**
  * Full-jitter exponential backoff (50%–100% of current tier) to prevent
@@ -213,8 +219,17 @@ class StompClientWrapper {
 
   private scheduleReconnect() {
     if (this.reconnectTimer) return;
+    if (this.tracked.size === 0 || !hasWebSession()) {
+      this.setState("IDLE");
+      return;
+    }
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
       this._networkType = "offline";
+      this.setState("DISCONNECTED");
+      return;
+    }
+    if (this.reconnectAttempt >= MAX_RECONNECT_ATTEMPTS) {
+      log.warn(`Max STOMP reconnect attempts (${MAX_RECONNECT_ATTEMPTS}) reached — pausing reconnects`);
       this.setState("DISCONNECTED");
       return;
     }
@@ -225,10 +240,23 @@ class StompClientWrapper {
     this.setState("RECONNECTING");
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
-      this.client?.deactivate().then(() => {
-        this.client = null;
+      if (this.tracked.size === 0 || !hasWebSession()) {
+        this.setState("IDLE");
+        return;
+      }
+      const oldClient = this.client;
+      this.client = null;
+      if (oldClient) {
+        Promise.resolve(oldClient.deactivate())
+          .catch(() => {})
+          .finally(() => {
+            if (this.tracked.size > 0 && hasWebSession()) {
+              this.ensureClient();
+            }
+          });
+      } else {
         this.ensureClient();
-      });
+      }
     }, delay);
   }
 
@@ -239,8 +267,12 @@ class StompClientWrapper {
     }
   }
 
-  private ensureClient(): Client {
+  private ensureClient(): Client | null {
     if (this.client) return this.client;
+    if (!hasWebSession()) {
+      this.setState("IDLE");
+      return null;
+    }
 
     this.setState("CONNECTING");
 
@@ -264,7 +296,7 @@ class StompClientWrapper {
       onStompError: (frame) => {
         const errorType = frame.headers?.["x-error-type"];
         const message = frame.headers?.message ?? frame.body;
-        log.error("STOMP error", errorType, message);
+        log.warn(`STOMP error [${errorType ?? "UNKNOWN"}]`, message);
 
         switch (errorType) {
           case "RATE_LIMITED":
@@ -287,8 +319,10 @@ class StompClientWrapper {
         }
       },
       onWebSocketError: () => {
-        log.error("WebSocket transport error");
-        this.scheduleReconnect();
+        log.warn("WebSocket transport error");
+        if (this._state === "CONNECTED" || this._state === "CONNECTING") {
+          this.scheduleReconnect();
+        }
       },
       onWebSocketClose: () => {
         if (this._state === "CONNECTED" || this._state === "CONNECTING") {
@@ -327,7 +361,7 @@ class StompClientWrapper {
     this.tracked.set(id, entry);
 
     const client = this.ensureClient();
-    if (client.connected) this.applySubscription(entry);
+    if (client?.connected) this.applySubscription(entry);
 
     return () => {
       const t = this.tracked.get(id);
@@ -339,8 +373,8 @@ class StompClientWrapper {
   /** Publish a message to an application destination. */
   publish(destination: string, body: unknown) {
     const client = this.ensureClient();
-    if (!client.connected) {
-      log.error("Cannot publish — not connected", destination);
+    if (!client?.connected) {
+      log.warn(`Cannot publish — not connected (${destination})`);
       return;
     }
     client.publish({ destination, body: JSON.stringify(body) });

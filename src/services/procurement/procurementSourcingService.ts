@@ -1,4 +1,4 @@
-import axios from 'axios';
+import { apiClient } from "../common/apiClient";
 
 const BASE = '/api/procurement-hub';
 
@@ -82,13 +82,13 @@ export interface ProcurementPurchaseOrder {
 }
 
 export const procurementSourcingService = {
-  listRfqs: () => axios.get<ProcurementRfq[]>(`${BASE}/rfqs`).then((r) => r.data),
-  listVerifiedSuppliers: () => axios.get<SupplierOption[]>(`${BASE}/suppliers?verified=true`).then((r) => r.data),
-  createRfq: (payload: unknown) => axios.post<ProcurementRfq>(`${BASE}/rfqs`, payload).then((r) => r.data),
-  publishRfq: (id: number, supplierIds: number[]) => axios.post<ProcurementRfq>(`${BASE}/rfqs/${id}/publish`, { supplierIds }).then((r) => r.data),
-  listInvitedSupplierRfqs: () => axios.get<ProcurementRfq[]>(`${BASE}/supplier/rfqs`).then((r) => r.data),
-  submitSupplierQuote: (rfqId: number, payload: SupplierQuoteSubmission) => axios.post<SupplierQuote>(`${BASE}/rfqs/${rfqId}/quotes`, payload).then((r) => r.data),
-  listQuotes: (id: number) => axios.get<SupplierQuote[]>(`${BASE}/rfqs/${id}/quotes`).then((r) => r.data),
-  awardQuote: (rfqId: number, quoteId: number) => axios.post<ProcurementPurchaseOrder>(`${BASE}/rfqs/${rfqId}/award/${quoteId}`).then((r) => r.data),
-  listPurchaseOrders: () => axios.get<ProcurementPurchaseOrder[]>(`${BASE}/purchase-orders`).then((r) => r.data),
+  listRfqs: () => apiClient.get<ProcurementRfq[]>(`${BASE}/rfqs`),
+  listVerifiedSuppliers: () => apiClient.get<SupplierOption[]>(`${BASE}/suppliers?verified=true`),
+  createRfq: (payload: unknown) => apiClient.post<ProcurementRfq>(`${BASE}/rfqs`, payload),
+  publishRfq: (id: number, supplierIds: number[]) => apiClient.post<ProcurementRfq>(`${BASE}/rfqs/${id}/publish`, { supplierIds }),
+  listInvitedSupplierRfqs: () => apiClient.get<ProcurementRfq[]>(`${BASE}/supplier/rfqs`),
+  submitSupplierQuote: (rfqId: number, payload: SupplierQuoteSubmission) => apiClient.post<SupplierQuote>(`${BASE}/rfqs/${rfqId}/quotes`, payload),
+  listQuotes: (id: number) => apiClient.get<SupplierQuote[]>(`${BASE}/rfqs/${id}/quotes`),
+  awardQuote: (rfqId: number, quoteId: number) => apiClient.post<ProcurementPurchaseOrder>(`${BASE}/rfqs/${rfqId}/award/${quoteId}`),
+  listPurchaseOrders: () => apiClient.get<ProcurementPurchaseOrder[]>(`${BASE}/purchase-orders`),
 };

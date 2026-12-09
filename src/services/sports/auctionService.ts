@@ -30,9 +30,14 @@ export const auctionService = {
   },
 
   /** POST /api/auction/live/sold — mark a player as sold to a team */
-  async soldPlayer(playerId: number, teamId: number): Promise<AuctionPlayer> {
-    const data: SoldPlayerRequest = { playerId, teamId };
+  async soldPlayer(playerId: number, teamId: number, rtmUsed?: boolean): Promise<AuctionPlayer> {
+    const data: SoldPlayerRequest = { playerId, teamId, rtmUsed: Boolean(rtmUsed) };
     return apiClient.post<AuctionPlayer>("/auction/live/sold", data);
+  },
+
+  /** POST /api/auction/live/{configId}/requeue-unsold — bring PASSED players back to queue */
+  async requeueUnsold(configId: number): Promise<{ requeuedCount: number }> {
+    return apiClient.post<{ requeuedCount: number }>(`/auction/live/${configId}/requeue-unsold`, {});
   },
 
   /** POST /api/auction/config/{configId}/players/upload — upload CSV/Excel of players */

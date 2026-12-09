@@ -468,7 +468,7 @@ export function MobileHeaderActions({ onToggleSidebar }: { onToggleSidebar?: () 
       category: "Utilities",
       color: "text-cyan-600",
       bg: "bg-cyan-50",
-      requiredModule: ["UTILITIES", "IOT", "COMMUNITY_MGMT"],
+      requiredModule: ["IOT_MGMT", "COMMUNITY_MGMT"],
       menuKey: "iot-meters",
     },
     {
@@ -502,7 +502,17 @@ export function MobileHeaderActions({ onToggleSidebar }: { onToggleSidebar?: () 
       return false;
     }
 
-    // 2. SuperAdmin bypass
+    // 2. Respect the community's enabled modules even for SUPER_ADMIN (except Admin Hub or unscoped platform mode)
+    const bypassModuleGate = isSuperAdmin && (!user?.communityId || item.requiredModule === "ADMIN_HUB");
+    if (item.requiredModule && !bypassModuleGate) {
+      if (!Array.isArray(enabledModules) || enabledModules.length === 0) {
+        return false;
+      }
+      if (!isModuleEnabledForUser(enabledModules, item.requiredModule)) {
+        return false;
+      }
+    }
+
     if (isSuperAdmin) {
       return true;
     }
@@ -514,17 +524,7 @@ export function MobileHeaderActions({ onToggleSidebar }: { onToggleSidebar?: () 
       }
     }
 
-    // 4. Global utilities without module restrictions (e.g., My Profile, Offline Sync)
-    if (!item.requiredModule) {
-      return true;
-    }
-
-    // 5. Community module enablement validation
-    if (!enabledModules || enabledModules.length === 0) {
-      return false;
-    }
-
-    return isModuleEnabledForUser(enabledModules, item.requiredModule);
+    return true;
   };
 
   const availableSearchItems = searchItems.filter((item) => isModuleAllowed(item));

@@ -9,6 +9,7 @@ import { isByeMatch, isPlaceholderOrTbd, propagateByeAdvancements } from "../../
 import { stompClient } from "../../../../services/chat/stompClient";
 import { apiClient, getStoredUser } from "../../../../services/common/apiClient";
 import { useAuth } from "../../../../contexts/AuthContext";
+import { isModuleEnabledForUser } from "../../../../constants/modules";
 import { CREATE_EDIT_SPORTS_MAIN } from "../../../../constants/permissions";
 import { LiveMatchView } from "../../sports/LiveMatchView";
 import { GenericLiveMatchView } from "../../sports/GenericLiveMatchView";
@@ -349,7 +350,8 @@ function getMatchContextNarrative(m: FeedLiveMatch, isLive: boolean): { text: st
 
 export function LiveMatchesStrip() {
   const navigate = useNavigate();
-  const { hasPermission, isAdmin, isSuperAdmin, isSportsAdmin } = useAuth();
+  const { user, hasPermission, isAdmin, isSuperAdmin, isSportsAdmin } = useAuth();
+  const sportsEnabled = (isSuperAdmin && !user?.communityId) || isModuleEnabledForUser(user?.enabledModules, "SPORTS");
   const canManageMatches = Boolean(isAdmin || isSuperAdmin || isSportsAdmin || hasPermission(CREATE_EDIT_SPORTS_MAIN));
   const [matches, setMatches] = useState<FeedLiveMatch[]>([]);
   const [dismissed, setDismissed] = useState<number[]>(loadDismissed);
@@ -559,6 +561,10 @@ export function LiveMatchesStrip() {
   };
 
   const load = useCallback(async (force = false) => {
+    if (!sportsEnabled) {
+      setMatches([]);
+      return;
+    }
     if (!force && stripCache && Date.now() - stripCache.timestamp < STRIP_CACHE_TTL_MS) {
       setMatches(stripCache.matches);
       return;
@@ -750,10 +756,11 @@ export function LiveMatchesStrip() {
 
   // 1. Initial load + periodic refresh (every 60s) to add new matches / drop finished ones
   useEffect(() => {
+    if (!sportsEnabled) return;
     load();
     const id = window.setInterval(load, POLL_MS);
     return () => window.clearInterval(id);
-  }, [load]);
+  }, [load, sportsEnabled]);
 
   useEffect(() => {
     const el = scrollContainerRef.current;
@@ -769,13 +776,14 @@ export function LiveMatchesStrip() {
 
   // 2. Global live lifecycle topic: listen for tournament/event match start/finish broadcasts
   useEffect(() => {
+    if (!sportsEnabled) return;
     const unsub = stompClient.subscribe("/topic/sports/live", () => {
       load(true);
     });
     return () => {
       unsub();
     };
-  }, [load]);
+  }, [load, sportsEnabled]);
 
   // 3. Real-time score updates: per-match websocket subscriptions for active live matches
   const liveIdsKey = matches.filter((m) => isLiveStatus(m.status)).map((m) => m.matchId).join(",");
@@ -1075,6 +1083,8 @@ export function LiveMatchesStrip() {
       return true;
     });
   }, [recentMatches, recentSportFilter, recentSearch]);
+
+  if (!sportsEnabled) return null;
 
   if (visible.length === 0) {
     if (matches.length > 0) {

@@ -8,7 +8,7 @@ import {
   PieChart, CalendarClock, HeartPulse, FolderKanban, Brain, Bot, Calendar, ShoppingCart,
   Smartphone, Film, Gem, Calculator
 } from "lucide-react";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, lazy, Suspense } from "react";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import { useAuth } from "../../../../contexts/AuthContext";
@@ -20,17 +20,21 @@ import {
   VIEW_EMERGENCY, VIEW_GROUP_BUYING, VIEW_TRIPS, VIEW_DISCOVER, VIEW_MAINTENANCE_DUES,
   PAY_MAINTENANCE_DUES, VIEW_PARKING,
 } from "../../../../constants/permissions";
-import { FloatingChat } from "../../chat/FloatingChat";
-import { FloatingChatBot } from "../../chat/FloatingChatBot";
 import { ChatProvider } from "../../../../contexts/ChatContext";
 import { NotificationBell } from "./NotificationBell";
 import { MobileHeaderActions } from "./MobileFloatingActions";
 import { profileService } from "../../../../services/common/profileService";
 import { resolveUserAvatar, resolveImageUrl } from "../../../../utils/imageUrlUtils";
-import { PrivacyPolicyModal } from "../privacy/PrivacyPolicyModal";
 import { safeStorage, STORAGE_KEYS } from "../../../../utils/storage";
 import { apiClient, type CommunityRoleContext } from "../../../../services/common/apiClient";
 import { toast } from "sonner";
+
+const FloatingChatBot = lazy(() =>
+  import("../../chat/FloatingChatBot").then((m) => ({ default: m.FloatingChatBot }))
+);
+const PrivacyPolicyModal = lazy(() =>
+  import("../privacy/PrivacyPolicyModal").then((m) => ({ default: m.PrivacyPolicyModal }))
+);
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -41,13 +45,17 @@ function UserProfileMenu({
   user,
   isAdmin,
   isSuperAdmin,
-  isAnyAdmin,
+  canAccessEvents,
+  canAccessSports,
+  canAccessAdminHub,
   onLogout,
 }: {
   user: any;
   isAdmin: boolean;
   isSuperAdmin: boolean;
-  isAnyAdmin: boolean;
+  canAccessEvents: boolean;
+  canAccessSports: boolean;
+  canAccessAdminHub: boolean;
   onLogout: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -203,41 +211,45 @@ function UserProfileMenu({
               <ChevronRight className="h-3 w-3 text-[#DFE4E8] group-hover:text-[#00D09C] group-hover:translate-x-0.5 transition-all shrink-0" />
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                navigate("/events");
-              }}
-              className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium text-[#44475B] hover:text-[#008767] hover:bg-[#E6FAF5]/60 transition-all cursor-pointer group text-left"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="h-6.5 w-6.5 rounded-lg bg-[#FFFBEB] text-[#FFB800] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                  <CalendarDays className="h-3.5 w-3.5" />
+            {canAccessEvents && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  navigate("/events");
+                }}
+                className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium text-[#44475B] hover:text-[#008767] hover:bg-[#E6FAF5]/60 transition-all cursor-pointer group text-left"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="h-6.5 w-6.5 rounded-lg bg-[#FFFBEB] text-[#FFB800] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                    <CalendarDays className="h-3.5 w-3.5" />
+                  </div>
+                  <span className="truncate">Events &amp; Passes</span>
                 </div>
-                <span className="truncate">Events &amp; Passes</span>
-              </div>
-              <ChevronRight className="h-3 w-3 text-[#DFE4E8] group-hover:text-[#00D09C] group-hover:translate-x-0.5 transition-all shrink-0" />
-            </button>
+                <ChevronRight className="h-3 w-3 text-[#DFE4E8] group-hover:text-[#00D09C] group-hover:translate-x-0.5 transition-all shrink-0" />
+              </button>
+            )}
 
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                navigate("/sports");
-              }}
-              className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium text-[#44475B] hover:text-[#008767] hover:bg-[#E6FAF5]/60 transition-all cursor-pointer group text-left"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="h-6.5 w-6.5 rounded-lg bg-[#E6FAF5] text-[#008767] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                  <Trophy className="h-3.5 w-3.5" />
+            {canAccessSports && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  navigate("/sports");
+                }}
+                className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium text-[#44475B] hover:text-[#008767] hover:bg-[#E6FAF5]/60 transition-all cursor-pointer group text-left"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="h-6.5 w-6.5 rounded-lg bg-[#E6FAF5] text-[#008767] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                    <Trophy className="h-3.5 w-3.5" />
+                  </div>
+                  <span className="truncate">Sports &amp; Tournaments</span>
                 </div>
-                <span className="truncate">Sports &amp; Tournaments</span>
-              </div>
-              <ChevronRight className="h-3 w-3 text-[#DFE4E8] group-hover:text-[#00D09C] group-hover:translate-x-0.5 transition-all shrink-0" />
-            </button>
+                <ChevronRight className="h-3 w-3 text-[#DFE4E8] group-hover:text-[#00D09C] group-hover:translate-x-0.5 transition-all shrink-0" />
+              </button>
+            )}
 
-            {isAnyAdmin && (
+            {canAccessAdminHub && (
               <button
                 type="button"
                 onClick={() => {
@@ -296,10 +308,14 @@ function UserProfileMenu({
         </div>
       )}
 
-      <PrivacyPolicyModal
-        isOpen={showPrivacyModal}
-        onClose={() => setShowPrivacyModal(false)}
-      />
+      {showPrivacyModal && (
+        <Suspense fallback={null}>
+          <PrivacyPolicyModal
+            isOpen={showPrivacyModal}
+            onClose={() => setShowPrivacyModal(false)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }
@@ -400,55 +416,61 @@ export function Layout() {
     "Community Feed": "COMMUNITY_FEED",
     "ManaKit": "MANAKIT_TOOLS",
     "Safety & Security": ["VISITORS", "SAFETY"],
+    "Child Exit Approvals": ["EMERGENCY", "VISITORS", "SAFETY"],
     "Mana Pay": ["FINANCE_MGMT", "PAYMENTS", "MANA_PAY"],
     "Mana Deals": "COMMUNITY_OFFERS",
     "Mana Academy": "ACADEMY",
+    "Mana Education": "EDUCATION",
     "Mana Health": "HEALTH",
-    "Health Buddy": "WELLNESS",
-    "Mana HealthGuard": "HEALTH_GUARD",
+    "Health Buddy": "HEALTH",
+    "Mana HealthGuard": "HEALTH",
     "Mana Insurance": "INSURANCE",
     "Emergency SOS": "EMERGENCY",
     "Home Services": "HOME_SERVICES",
     "Group Buying": "GROUP_BUYING",
     "Community Trips": "TRIPS",
-    "Community Discover": "COMMUNITY_GRAPH",
+    "Community Discover": "DISCOVER",
     "Governance & Decisions": "GOVERNANCE",
     "Pet Registry": "HOME_SERVICES",
     "Sports": "SPORTS",
     "Marketplace": "MARKETPLACE",
+    "Homes for Rent & Sale": ["CPOS", "MARKETPLACE"],
     "Visitors": "VISITORS",
     "Notices": "NOTICES",
     "Bookings": "BOOKINGS",
     "Helpdesk": "HELPDESK",
     "Smart Helpdesk": "HELPDESK",
     "Maintenance Dues": "FINANCE_MGMT",
+    "Supplier Quotations": ["VENDOR_MANAGEMENT", "COMMUNITY_MGMT"],
     "Bills & Autopay": "FINANCE_MGMT",
     "My Money": ["PERSONAL_FINANCE", "FINANCE_MGMT"],
     "Parking & Vehicles": ["PARKING", "VISITORS"],
-    "Mana Split": ["FINANCE_MGMT", "MANA_SPLIT"],
+    "Mana Split": ["FINANCE_MGMT", "PERSONAL_FINANCE"],
     "Polls": "POLLS",
+    "Surveys": "POLLS",
     "Jobs & Referrals": "JOBS",
     "Events": "EVENTS",
     "Professional Network": "JOBS",
     "Personal Finance": "PERSONAL_FINANCE",
     "Health Hub": "HEALTH",
-    "Community Rides": "COMMUTE",
+    "Community Rides": "TRIPS",
     "Projects": "PROJECTS",
     "Automation": "AUTOMATION",
     "Intelligence": "INTELLIGENCE",
     "AI Chat": "AI_CHAT",
-    "Calendar": "CALENDAR",
+    "Calendar": "EVENTS",
     "Commerce": "COMMERCE",
     "Mobile Recharge": ["PAYMENTS", "MANA_PAY", "FINANCE_MGMT"],
     "Smart Gates": ["VISITORS", "SAFETY"],
-    "Community Calendar": "CALENDAR",
+    "Community Calendar": "EVENTS",
     "Vehicle Care": "HOME_SERVICES",
     "Property OS (CPOS)": "CPOS",
     "Food & Dining": "FOOD_OS",
     "Fresh Kitchen": "FOOD_OS",
     "Daily Basket": "FOOD_OS",
     "Wellness Nutrition": ["FOOD_OS", "HEALTH"],
-    "Kitty & Social Circles": "KITTY_PARTY",
+    "Kitty & Social Circles": "SOCIAL_CIRCLES",
+    "Social Circles": "SOCIAL_CIRCLES",
     "Movie Night": ["ENTERTAINMENT", "MOVIES"],
     "Fixed Deposits": ["FINANCE_MGMT", "PERSONAL_FINANCE"],
     "Digital Gold": ["FINANCE_MGMT", "PERSONAL_FINANCE"],
@@ -550,6 +572,7 @@ export function Layout() {
         { to: "/marketplace", icon: Store, label: "Marketplace", menuKey: "marketplace" },
         { to: "/deals", icon: Tag, label: "Mana Deals", menuKey: "deals" },
         { to: "/food", icon: ShoppingCart, label: "Food & Dining", menuKey: "food" },
+        { to: "/fresh", icon: ShoppingBag, label: "Mana Fresh", badge: "Fresh", menuKey: "mana-fresh" },
         { to: "/fresh-kitchen", icon: Sparkles, label: "Fresh Kitchen", badge: "2-4°C", menuKey: "fresh-kitchen" },
         { to: "/daily-basket", icon: ShoppingBag, label: "Daily Basket", badge: "Daily", menuKey: "daily-basket" },
         { to: "/wellness-basket", icon: HeartPulse, label: "Wellness Nutrition", badge: "Sub", menuKey: "wellness-basket" },
@@ -576,7 +599,7 @@ export function Layout() {
       id: "jewellery",
       title: "Jewellery Studio",
       items: [
-        { to: "/jewellery", icon: Gem, label: "Jewellery & Try-On", badge: "Studio" },
+        { to: "/jewellery", icon: Gem, label: "Jewellery & Try-On", badge: "Studio", menuKey: "jewellery" },
       ],
     },
   ];
@@ -586,32 +609,38 @@ export function Layout() {
     ...(isSuperAdmin ? [{ to: "/architecture", icon: Layers, label: "Architecture Docs" }] : []),
   ];
 
+  const bypassCommunityModuleGate = isSuperAdmin && !user?.communityId;
+
   const isModuleEnabled = (moduleKeyOrKeys: string | string[]): boolean => {
-    if (isSuperAdmin && !user?.communityId) return true;
+    if (bypassCommunityModuleGate) return true;
     return isModuleEnabledForUser(enabledModules, moduleKeyOrKeys);
   };
 
   /**
    * Hybrid visibility check:
-   * 1. SuperAdmin always sees everything
-   * 2. Community module gate: If the module is disabled for this community, hide the link regardless of role
-   * 3. Dynamic menuPermissions from backend (populated after /users/me)
-   * 4. Legacy hardcoded permission check (fallback)
+   * 1. SuperAdmin without an active community sees everything
+   * 2. Fail closed until enabledModules arrives from /users/me
+   * 3. Community module gate: If the module is disabled for this community, hide the link regardless of role
+   * 4. SuperAdmin sees all enabled modules without per-permission filtering
+   * 5. Dynamic menuPermissions from backend (populated after /users/me)
+   * 6. Legacy hardcoded permission check (fallback)
    */
   const isLinkVisible = (label: string, menuKey?: string) => {
-    if (loadingPermissions) return true;
+    if (bypassCommunityModuleGate) return true;
 
-    // SuperAdmin bypass
+    // Wait for /users/me enabledModules instead of flashing disabled links during boot
+    if (!Array.isArray(enabledModules) || (!isSuperAdmin && loadingPermissions)) return false;
+
+    // Community module gate: If the community has this module disabled, nobody (including SuperAdmin in community scope) should see it
+    const moduleConfig = labelToModule[label];
+    if (!moduleConfig || !isModuleEnabled(moduleConfig)) {
+      return false;
+    }
+
     if (isSuperAdmin) return true;
 
     if (label === "Supplier Quotations") {
       return user?.role === "VENDOR" || user?.roles?.includes("VENDOR") === true;
-    }
-
-    // Community module gate: If the community has this module disabled, nobody (except SuperAdmin) should see it
-    const moduleConfig = labelToModule[label];
-    if (moduleConfig && !isModuleEnabled(moduleConfig)) {
-      return false;
     }
 
     // Tier 1: dynamic menuPermissions from backend (populated after /users/me)
@@ -622,6 +651,7 @@ export function Layout() {
     // Tier 2: legacy hardcoded permission check (fallback)
     if (label === "Community Feed") return permissions.includes(VIEW_FEED);
     if (label === "Safety & Security") return permissions.includes(VIEW_SAFETY) || permissions.includes(VIEW_VISITORS) || isAnyAdmin;
+    if (label === "Child Exit Approvals") return permissions.includes(VIEW_EMERGENCY) || permissions.includes(VIEW_SAFETY) || permissions.includes(VIEW_VISITORS) || isAnyAdmin;
     if (label === "Mana Pay") return permissions.includes(VIEW_MAINTENANCE_DUES) || permissions.includes(PAY_MAINTENANCE_DUES) || permissions.includes(VIEW_ADMIN) || isAnyAdmin;
     if (label === "Maintenance Dues") return permissions.includes(VIEW_MAINTENANCE_DUES) || isAnyAdmin;
     if (label === "Bills & Autopay") return permissions.includes(VIEW_MAINTENANCE_DUES) || permissions.includes(PAY_MAINTENANCE_DUES) || isAnyAdmin;
@@ -636,7 +666,7 @@ export function Layout() {
     if (label === "Notices") return permissions.includes(VIEW_NOTICES);
     if (label === "Bookings") return permissions.includes(VIEW_AMENITIES);
     if (label === "Helpdesk" || label === "Smart Helpdesk") return permissions.includes(VIEW_TICKETS);
-    if (label === "Polls") return permissions.includes(VIEW_POLLS);
+    if (label === "Polls" || label === "Surveys") return permissions.includes(VIEW_POLLS);
     if (label === "Jobs & Referrals") return permissions.includes(VIEW_JOBS);
     if (label === "Professional Network") return permissions.includes(VIEW_JOBS);
     if (label === "Events") return isAdmin || permissions.includes(VIEW_EVENTS) || permissions.includes(REGISTER_EVENT) || permissions.includes(VIEW_EVENT_GALLERY);
@@ -650,7 +680,6 @@ export function Layout() {
     if (label === "Mana Insurance") return true;
     if (label === "Governance & Decisions") return true;
     if (label === "Pet Registry") return true;
-    if (label === "Surveys") return true;
     if (label === "Homes for Rent & Sale") return true;
     if (label === "Community Rides") return true;
     if (label === "My Money") return true;
@@ -666,7 +695,7 @@ export function Layout() {
     if (label === "Fresh") return isModuleEnabled("FOOD_OS");
     if (label === "Daily Basket") return isModuleEnabled("FOOD_OS");
     if (label === "Wellness Nutrition") return isModuleEnabled(["FOOD_OS", "HEALTH"]);
-    if (label === "Kitty & Social Circles") return isModuleEnabled("KITTY_PARTY");
+    if (label === "Kitty & Social Circles" || label === "Social Circles") return isModuleEnabled("SOCIAL_CIRCLES");
     if (label === "Fixed Deposits") return true;
     if (label === "Digital Gold") return true;
     if (label === "Jewellery & Try-On") return true;
@@ -684,9 +713,29 @@ export function Layout() {
 
   const filteredAdminLinks = adminLinks.filter((link) => {
     if (isSuperAdmin) return true;
-    if (loadingPermissions) return isAdmin;
+    if (loadingPermissions || !Array.isArray(enabledModules)) return false;
     return permissions.includes(VIEW_ADMIN);
   });
+
+  const canAccessEventsMenu =
+    (bypassCommunityModuleGate ||
+      (Array.isArray(enabledModules) && isModuleEnabled("EVENTS"))) &&
+    (isSuperAdmin ||
+      (user?.menuPermissions && user.menuPermissions.length > 0
+        ? hasMenuPermission("events", "view")
+        : isAdmin || permissions.includes(VIEW_EVENTS) || permissions.includes(REGISTER_EVENT) || permissions.includes(VIEW_EVENT_GALLERY)));
+
+  const canAccessSportsMenu =
+    (bypassCommunityModuleGate ||
+      (Array.isArray(enabledModules) && isModuleEnabled("SPORTS"))) &&
+    (isSuperAdmin ||
+      (user?.menuPermissions && user.menuPermissions.length > 0
+        ? hasMenuPermission("sports", "view")
+        : permissions.includes(VIEW_SPORTS_MENU)));
+
+  const canAccessAdminHubMenu =
+    isSuperAdmin ||
+    (!loadingPermissions && isAnyAdmin && permissions.includes(VIEW_ADMIN));
 
   const handleLogout = () => {
     logout();
@@ -907,7 +956,7 @@ export function Layout() {
               ))}
 
               {/* Community Management Collapsible Group */}
-              {(isSuperAdmin || isModuleEnabled("COMMUNITY_MGMT")) && (
+              {isModuleEnabled("COMMUNITY_MGMT") && (
                 <div className="space-y-1">
                   {isSidebarCollapsed && (
                     <button
@@ -1009,7 +1058,7 @@ export function Layout() {
                           </NavLink>
                         )}
 
-                        {(isSuperAdmin || hasMenuPermission("maintenance", "view")) && (
+                        {(isSuperAdmin || (isModuleEnabled(["MAINTENANCE", "COMMUNITY_MGMT"]) && hasMenuPermission("maintenance", "view"))) && (
                           <NavLink
                             to="/community/maintenance"
                             onClick={handleNavClick}
@@ -1053,7 +1102,7 @@ export function Layout() {
                           </NavLink>
                         )}
 
-                        {(isSuperAdmin || hasMenuPermission("resource-booking", "view")) && (
+                        {(isSuperAdmin || (isModuleEnabled("BOOKINGS") && hasMenuPermission("resource-booking", "view"))) && (
                           <NavLink
                             to="/community/resource-booking"
                             onClick={handleNavClick}
@@ -1081,7 +1130,7 @@ export function Layout() {
               )}
 
               {/* Finance Management Collapsible Group */}
-              {(isSuperAdmin || isModuleEnabled("FINANCE_MGMT")) && (
+              {isModuleEnabled("FINANCE_MGMT") && (
                 <div className="space-y-1">
                   {isSidebarCollapsed && (
                     <button
@@ -1363,7 +1412,9 @@ export function Layout() {
               user={user}
               isAdmin={isAdmin}
               isSuperAdmin={isSuperAdmin}
-              isAnyAdmin={isAnyAdmin}
+              canAccessEvents={canAccessEventsMenu}
+              canAccessSports={canAccessSportsMenu}
+              canAccessAdminHub={canAccessAdminHubMenu}
               onLogout={handleLogout}
             />
           </div>
@@ -1374,7 +1425,9 @@ export function Layout() {
             <Outlet />
           </div>
         </main>
-        <FloatingChatBot />
+        <Suspense fallback={null}>
+          <FloatingChatBot />
+        </Suspense>
       </div>
     </div>
     </ChatProvider>

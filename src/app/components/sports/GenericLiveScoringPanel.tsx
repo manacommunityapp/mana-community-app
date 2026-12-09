@@ -36,6 +36,7 @@ import { formatRoundStageLabel, getMatchStage, getStageMeta } from "../../../uti
 
 interface GenericLiveScoringPanelProps {
   matchId: number;
+  configId?: number;
   sportType: string; // "BADMINTON", "FOOTBALL", "BASKETBALL", "VOLLEYBALL", "TENNIS", "TABLE_TENNIS"
   roundName?: string;
   tournamentName?: string;
@@ -654,7 +655,8 @@ export function GenericLiveScoringPanel({
   const isDeuce = isSetBased(sportType) && sportType !== "TENNIS" && scoreA === scoreB && scoreA >= pointTarget - 1;
   const teamAHasGamePoint = isSetBased(sportType) && checkSetWon(scoreA + 1, scoreB, sportType, state.scoringConfig);
   const teamBHasGamePoint = isSetBased(sportType) && checkSetWon(scoreA, scoreB + 1, sportType, state.scoringConfig);
-  const setsToWin = Math.ceil((state.scoringConfig?.periodsCount || 3) / 2);
+  const setsToWin =
+    state.scoringConfig?.periodsToWin || Math.ceil((state.scoringConfig?.periodsCount || 3) / 2);
   const isMatchPoint =
     (teamAHasGamePoint && computedSetsWonA + 1 >= setsToWin) ||
     (teamBHasGamePoint && computedSetsWonB + 1 >= setsToWin);
@@ -1635,12 +1637,14 @@ export function GenericLiveScoringPanel({
           }}
         />
 
-        {/* Single Match Scoring Rules Configuration Modal */}
+        {/* Single Match / Event Scoring Rules Configuration Modal */}
         {showRulesModal && (
           <MatchScoringRulesModal
             isOpen={showRulesModal}
             onClose={() => setShowRulesModal(false)}
             matchId={matchId}
+            configId={state?.scoringConfig?.configId}
+            eventName={eventName || tournamentName}
             sportType={sportType}
             matchName={`${teamA?.name || "Team A"} vs ${teamB?.name || "Team B"}`}
             onSaved={(updatedConfig) => {

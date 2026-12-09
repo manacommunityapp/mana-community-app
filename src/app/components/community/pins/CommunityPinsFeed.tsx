@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "../../../../contexts/AuthContext";
+import { isModuleEnabledForUser } from "../../../../constants/modules";
 import {
   communityPinService,
   type CommunityPin,
@@ -38,9 +39,9 @@ const CATEGORIES: Array<{ key: PinCategory; label: string; icon: React.ReactNode
 export function CommunityPinsFeed() {
   const { user, isSuperAdmin, authSyncStatus } = useAuth();
   const communityId = user?.communityId || 1;
-  const canUseCommunityPins = isSuperAdmin || (
-    authSyncStatus === "ready" && user?.enabledModules?.includes("COMMUNITY_PINS") === true
-  );
+  const canUseCommunityPins =
+    (isSuperAdmin && !user?.communityId) ||
+    (authSyncStatus === "ready" && isModuleEnabledForUser(user?.enabledModules, "COMMUNITY_PINS"));
 
   const [pins, setPins] = useState<CommunityPin[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<PinCategory>("ALL");

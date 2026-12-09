@@ -803,27 +803,28 @@ export interface RequestOptions {
   retries?: number;
 }
 
+function appendQueryParams(path: string, params?: Record<string, any>): string {
+  if (!params) return path;
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null) sp.append(k, String(v));
+  }
+  const qs = sp.toString();
+  return qs ? `${path}${path.includes("?") ? "&" : "?"}${qs}` : path;
+}
+
 export const apiClient = {
   /**
    * Fetch a GET resource with automatic 1-second deduplication and concurrent call coalescing.
    * If `options.bypassCache` is true, forces a fresh network call.
    */
   async get<T>(path: string, options?: RequestOptions): Promise<T> {
+    const finalPath = appendQueryParams(path, options?.params);
     const now = Date.now();
-    const existing = getCache.get(path);
+    const existing = getCache.get(finalPath);
 
     if (!options?.bypassCache && existing && existing.expiresAt > now) {
       return existing.promise as Promise<T>;
-    }
-
-    let finalPath = path;
-    if (options?.params) {
-      const sp = new URLSearchParams();
-      for (const [k, v] of Object.entries(options.params)) {
-        if (v !== undefined && v !== null) sp.append(k, String(v));
-      }
-      const qs = sp.toString();
-      if (qs) finalPath += (finalPath.includes('?') ? '&' : '?') + qs;
     }
 
     const promise = request<T>(finalPath, {
@@ -834,11 +835,11 @@ export const apiClient = {
       retries: options?.retries,
     }).catch((err) => {
       // Remove immediately on error so failed requests aren't cached or blocking retries
-      getCache.delete(path);
+      getCache.delete(finalPath);
       throw err;
     });
 
-    getCache.set(path, {
+    getCache.set(finalPath, {
       promise,
       expiresAt: now + DEDUPE_TTL_MS,
     });
@@ -860,6 +861,7 @@ export const apiClient = {
     const isOptions =
       optionsOrHeaders &&
       ("headers" in optionsOrHeaders ||
+        "params" in optionsOrHeaders ||
         "signal" in optionsOrHeaders ||
         "idempotencyKey" in optionsOrHeaders ||
         "timeoutMs" in optionsOrHeaders);
@@ -868,7 +870,7 @@ export const apiClient = {
       ? (optionsOrHeaders as RequestOptions)
       : { headers: optionsOrHeaders as Record<string, string> };
 
-    return request<T>(path, {
+    return request<T>(appendQueryParams(path, options.params), {
       method: "POST",
       body: body !== undefined ? JSON.stringify(body) : undefined,
       headers: options.headers,
@@ -884,7 +886,7 @@ export const apiClient = {
     options?: RequestOptions
   ): Promise<T> {
     getCache.clear();
-    return request<T>(path, {
+    return request<T>(appendQueryParams(path, options?.params), {
       method: "PUT",
       body: body !== undefined ? JSON.stringify(body) : undefined,
       headers: options?.headers,
@@ -900,7 +902,7 @@ export const apiClient = {
     options?: RequestOptions
   ): Promise<T> {
     getCache.clear();
-    return request<T>(path, {
+    return request<T>(appendQueryParams(path, options?.params), {
       method: "PATCH",
       body: body !== undefined ? JSON.stringify(body) : undefined,
       headers: options?.headers,
@@ -912,7 +914,7 @@ export const apiClient = {
 
   async delete<T>(path: string, options?: RequestOptions): Promise<T> {
     getCache.clear();
-    return request<T>(path, {
+    return request<T>(appendQueryParams(path, options?.params), {
       method: "DELETE",
       headers: options?.headers,
       signal: options?.signal,

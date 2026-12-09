@@ -1,4 +1,4 @@
-import axios from 'axios';
+import { apiClient } from "../common/apiClient";
 
 const API_BASE = '/api/erp-audit';
 
@@ -46,6 +46,6 @@ export interface AuditDashboard {
 }
 
 export const erpAuditService = {
-  getDashboard: () => axios.get<AuditDashboard>(`${API_BASE}/dashboard`).then(r => r.data),
-  seedDemo: () => axios.post(`${API_BASE}/seed-demo`).then(r => r.data),
+  getDashboard: () => apiClient.get<AuditDashboard>(`${API_BASE}/dashboard`),
+  seedDemo: () => apiClient.post(`${API_BASE}/seed-demo`),
 };

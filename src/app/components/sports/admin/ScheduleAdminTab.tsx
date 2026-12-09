@@ -1,9 +1,11 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { CalendarIcon, ChevronDown, ChevronRight, Clock, MapPin, RefreshCw, ExternalLink, Download, FileSpreadsheet, FileText, Radio, Layers, Sparkles, X, FastForward, Send, Check, Sliders } from "lucide-react";
+import { CalendarIcon, ChevronDown, ChevronRight, Clock, MapPin, RefreshCw, ExternalLink, Download, FileSpreadsheet, FileText, Radio, Layers, Sparkles, X, FastForward, Send, Check, Sliders, Play, CheckCircle2, CalendarClock } from "lucide-react";
 import { Link } from "react-router";
 import { toast } from "sonner";
-import { tournamentService, type ConfigInfo, type FeedVisibilityLevel } from "../../../../services/sports/tournamentService";
+import { tournamentService, type ConfigInfo, type EventInfo, type FeedVisibilityLevel } from "../../../../services/sports/tournamentService";
+import { sportsService } from "../../../../services/sports/sportsService";
 import { venueService } from "../../../../services/bookings/venueService";
+import { getEventOperationalPhase, getPhaseMeta } from "../../../../utils/sportsPhaseUtils";
 import { useAuth } from "../../../../contexts/AuthContext";
 import type { Venue } from "../../../../types/api";
 import { showError, showSuccess } from "../../../../utils/ToastUtils";
@@ -97,9 +99,17 @@ function ScheduledDateTime({ value }: { value: string | null | undefined }) {
   );
 }
 
-export function ScheduleAdminTab() {
+export interface ScheduleAdminTabProps {
+  activeEvents?: any[];
+  onRefreshEvents?: () => void;
+}
+
+export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEvents }: ScheduleAdminTabProps = {}) {
   const { user } = useAuth();
   const [configs, setConfigs] = useState<ConfigInfo[]>([]);
+  const [schedulerEvents, setSchedulerEvents] = useState<EventInfo[]>([]);
+  const [schedulePhaseFilter, setSchedulePhaseFilter] = useState<string>("ALL");
+  const [actionBusyId, setActionBusyId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [matches, setMatches] = useState<Record<number, MatchRow[]>>({});
@@ -261,8 +271,12 @@ export function ScheduleAdminTab() {
   const fetchConfigs = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await tournamentService.getConfigs();
-      setConfigs(data);
+      const [cfgData, evData] = await Promise.all([
+        tournamentService.getConfigs(),
+        tournamentService.getEventsForDropdown().catch(() => [] as EventInfo[]),
+      ]);
+      setConfigs(cfgData);
+      setSchedulerEvents(evData);
     } catch (e: any) {
       showError("Failed to load tournament configs");
     } finally {
@@ -271,6 +285,76 @@ export function ScheduleAdminTab() {
   }, []);
 
   useEffect(() => { fetchConfigs(); }, [fetchConfigs]);
+
+  const unscheduledEvents = useMemo(() => {
+    const source = (propActiveEvents && propActiveEvents.length > 0) ? propActiveEvents : schedulerEvents;
+    const configuredEventIds = new Set(configs.filter(c => Number(c.totalMatches || 0) > 0).map(c => Number(c.eventId)));
+    return (source || []).filter((ev: any) => {
+      if (!ev || !ev.id) return false;
+      const phase = getEventOperationalPhase(ev);
+      if (phase === "COMPLETED" || phase === "CANCELLED") return false;
+      const totalM = Number(ev.scheduleSummary?.totalMatches ?? ev.totalMatches ?? 0);
+      if (totalM > 0 || configuredEventIds.has(Number(ev.id))) return false;
+      return phase === "NEEDS_SCHEDULE" || phase === "REGISTRATION_OPEN" || phase === "NOT_STARTED" || phase === "NEEDS_AUCTION";
+    }).sort((a: any, b: any) => getPhaseMeta(getEventOperationalPhase(a)).urgencyOrder - getPhaseMeta(getEventOperationalPhase(b)).urgencyOrder);
+  }, [propActiveEvents, schedulerEvents, configs]);
+
+  const handleQuickPublishConfig = async (cfg: ConfigInfo) => {
+    setActionBusyId(`pub-${cfg.id}`);
+    try {
+      await tournamentService.updateMatchesStatus(cfg.id, "PUBLISHED");
+      showSuccess(`Schedule published for "${cfg.tournamentName}"`);
+      await fetchConfigs();
+      onRefreshEvents?.();
+    } catch (e: any) {
+      showError(e?.message || "Failed to publish schedule");
+    } finally {
+      setActionBusyId(null);
+    }
+  };
+
+  const handleQuickStartEvent = async (cfg: ConfigInfo) => {
+    if (!cfg.eventId) return;
+    setActionBusyId(`start-${cfg.id}`);
+    try {
+      await sportsService.updateEventStatus(cfg.eventId, "LIVE");
+      showSuccess(`"${cfg.tournamentName}" is now LIVE!`);
+      await fetchConfigs();
+      onRefreshEvents?.();
+    } catch (e: any) {
+      showError(e?.message || "Failed to start event");
+    } finally {
+      setActionBusyId(null);
+    }
+  };
+
+  const handleQuickCompleteEvent = async (cfg: ConfigInfo) => {
+    if (!cfg.eventId) return;
+    setActionBusyId(`comp-${cfg.id}`);
+    try {
+      await sportsService.updateEventStatus(cfg.eventId, "COMPLETED");
+      showSuccess(`"${cfg.tournamentName}" marked Completed`);
+      await fetchConfigs();
+      onRefreshEvents?.();
+    } catch (e: any) {
+      showError(e?.message || "Failed to complete event");
+    } finally {
+      setActionBusyId(null);
+    }
+  };
+
+  const filteredConfigs = useMemo(() => {
+    if (schedulePhaseFilter === "ALL") return configs;
+    return configs.filter((cfg) => {
+      const ph = (cfg.operationalPhase || "").toUpperCase();
+      const st = (cfg.status || "").toUpperCase();
+      if (schedulePhaseFilter === "DRAFT") return ph === "SCHEDULE_DRAFT" || st === "DRAFT";
+      if (schedulePhaseFilter === "SCHEDULED") return ph === "SCHEDULED" || (st === "ACTIVE" && Number(cfg.liveMatches || 0) === 0);
+      if (schedulePhaseFilter === "RUNNING") return ph === "RUNNING" || st === "LIVE" || Number(cfg.liveMatches || 0) > 0;
+      if (schedulePhaseFilter === "COMPLETED") return ph === "COMPLETED" || st === "COMPLETED";
+      return true;
+    });
+  }, [configs, schedulePhaseFilter]);
 
   const toggleExpand = async (configId: number) => {
     if (expandedId === configId) {
@@ -300,7 +384,7 @@ export function ScheduleAdminTab() {
     );
   }
 
-  if (configs.length === 0) {
+  if (configs.length === 0 && unscheduledEvents.length === 0) {
     return (
       <div className="bg-white rounded-2xl p-8 border border-slate-100 shadow-sm text-center max-w-xl mx-auto my-8 space-y-4">
         <div className="w-14 h-14 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center mx-auto">
@@ -321,9 +405,80 @@ export function ScheduleAdminTab() {
   }
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between mb-2">
-        <p className="text-xs text-slate-500">{configs.length} tournament schedule{configs.length !== 1 ? "s" : ""}</p>
+    <div className="space-y-4">
+      {/* Events Awaiting Schedule Queue */}
+      {unscheduledEvents.length > 0 && (
+        <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-3.5 sm:p-4 space-y-2.5 text-left">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <CalendarClock className="w-4 h-4 text-amber-700" />
+              <h4 className="text-xs font-bold text-amber-950 m-0">
+                Events Awaiting Schedule ({unscheduledEvents.length})
+              </h4>
+            </div>
+            <span className="text-[11px] text-amber-800 font-medium">
+              No fixtures generated yet — schedule these events to publish &amp; run matches
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
+            {unscheduledEvents.map((ev: any) => {
+              const ph = getEventOperationalPhase(ev);
+              const meta = getPhaseMeta(ph);
+              return (
+                <div
+                  key={ev.id}
+                  className="bg-white border border-amber-200/80 rounded-xl p-2.5 flex items-center justify-between gap-2 shadow-2xs"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-bold text-slate-800 truncate">{ev.name}</div>
+                    <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                      <span className={`text-[10px] px-1.5 py-0.2 rounded font-bold inline-flex items-center gap-1 ${meta.badgeClass}`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${meta.dotClass}`} />
+                        {meta.shortLabel}
+                      </span>
+                      {(ev.sport?.name || ev.sportName) && (
+                        <span className="text-[10px] text-slate-500 font-medium truncate">
+                          {ev.sport?.name || ev.sportName}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <Link
+                    to={`/sports/schedule?eventId=${ev.id}&tab=setup`}
+                    className="px-2.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold rounded-lg shrink-0 flex items-center gap-1 transition-colors"
+                  >
+                    <CalendarClock className="w-3 h-3" /> Schedule
+                  </Link>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {[
+            { key: "ALL", label: `All (${configs.length})` },
+            { key: "DRAFT", label: "Draft Fixtures" },
+            { key: "SCHEDULED", label: "Scheduled Ready" },
+            { key: "RUNNING", label: "Running / Live" },
+            { key: "COMPLETED", label: "Completed" },
+          ].map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setSchedulePhaseFilter(tab.key)}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                schedulePhaseFilter === tab.key
+                  ? "bg-indigo-600 text-white border-indigo-600"
+                  : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
         <div className="flex items-center gap-2">
           <Link
             to="/sports/schedule"
@@ -337,43 +492,105 @@ export function ScheduleAdminTab() {
         </div>
       </div>
 
-      {configs.map(cfg => {
+      {filteredConfigs.map(cfg => {
         const isExpanded = expandedId === cfg.id;
         const cfgMatches = matches[cfg.id] || [];
         const isLoadingThis = loadingMatches === cfg.id;
+        const phaseMeta = cfg.operationalPhase ? getPhaseMeta(cfg.operationalPhase) : null;
+        const totalM = Number(cfg.totalMatches ?? cfgMatches.length ?? 0);
+        const draftM = Number(cfg.draftMatches ?? 0);
+        const schedM = Number(cfg.scheduledMatches ?? 0);
+        const liveM = Number(cfg.liveMatches ?? 0);
+        const compM = Number(cfg.completedMatches ?? 0);
+        const isDraftOnly = cfg.status === "DRAFT" || (totalM > 0 && draftM > 0 && schedM === 0 && liveM === 0);
+        const isReadyToStart = !isDraftOnly && cfg.operationalPhase === "SCHEDULED" && Boolean(cfg.eventId);
+        const isRunning = cfg.operationalPhase === "RUNNING" || cfg.status === "LIVE" || liveM > 0;
 
         return (
           <div key={cfg.id} className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
-            <button
-              className="w-full flex items-center gap-3 p-4 text-left hover:bg-slate-50/50 transition-colors cursor-pointer"
-              onClick={() => toggleExpand(cfg.id)}
-            >
-              <div className="flex-shrink-0 text-slate-400">
-                {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-semibold text-slate-800 truncate">{cfg.tournamentName}</span>
-                  <StatusBadge status={cfg.status} />
+            <div className="flex flex-col md:flex-row md:items-center gap-3 p-4 hover:bg-slate-50/50 transition-colors">
+              <button
+                type="button"
+                className="flex items-center gap-3 text-left flex-1 min-w-0 cursor-pointer bg-transparent border-none p-0"
+                onClick={() => toggleExpand(cfg.id)}
+              >
+                <div className="flex-shrink-0 text-slate-400">
+                  {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
                 </div>
-                <div className="flex items-center gap-3 mt-1 text-xs text-slate-500">
-                  <span>{cfg.tournamentType?.replace(/_/g, " ")}</span>
-                  <span>·</span>
-                  <span>{cfg.totalTeams} teams</span>
-                  {cfg.numberOfGroups && cfg.numberOfGroups > 0 && (
-                    <>
-                      <span>·</span>
-                      <span>{cfg.numberOfGroups} groups</span>
-                    </>
-                  )}
-                  <span>·</span>
-                  <span>{formatDate(cfg.startDate)} – {formatDate(cfg.endDate)}</span>
+                <div className="flex-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-bold text-slate-800 truncate">{cfg.tournamentName}</span>
+                    <StatusBadge status={cfg.status} />
+                    {phaseMeta && (
+                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold inline-flex items-center gap-1 ${phaseMeta.badgeClass}`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${phaseMeta.dotClass}`} />
+                        {phaseMeta.shortLabel}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1 text-xs text-slate-500">
+                    <span>{cfg.tournamentType?.replace(/_/g, " ")}</span>
+                    <span>·</span>
+                    <span>{cfg.totalTeams} teams</span>
+                    {cfg.numberOfGroups && cfg.numberOfGroups > 0 && (
+                      <>
+                        <span>·</span>
+                        <span>{cfg.numberOfGroups} groups</span>
+                      </>
+                    )}
+                    <span>·</span>
+                    <span>{formatDate(cfg.startDate)} – {formatDate(cfg.endDate)}</span>
+                    {totalM > 0 && (
+                      <>
+                        <span>·</span>
+                        <span className="font-semibold text-slate-700">
+                          {compM}/{totalM} done{liveM > 0 ? ` · ${liveM} live` : schedM > 0 ? ` · ${schedM} scheduled` : draftM > 0 ? ` · ${draftM} draft` : ""}
+                        </span>
+                      </>
+                    )}
+                  </div>
                 </div>
+              </button>
+
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0 pl-7 md:pl-0">
+                {isDraftOnly && totalM > 0 && (
+                  <button
+                    type="button"
+                    disabled={actionBusyId === `pub-${cfg.id}`}
+                    onClick={() => handleQuickPublishConfig(cfg)}
+                    className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold rounded-lg flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  >
+                    <Send className="w-3 h-3" /> Publish
+                  </button>
+                )}
+                {isReadyToStart && (
+                  <button
+                    type="button"
+                    disabled={actionBusyId === `start-${cfg.id}`}
+                    onClick={() => handleQuickStartEvent(cfg)}
+                    className="px-2.5 py-1 bg-cyan-600 hover:bg-cyan-700 text-white text-[11px] font-bold rounded-lg flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  >
+                    <Play className="w-3 h-3 fill-white" /> Start Event
+                  </button>
+                )}
+                {isRunning && cfg.eventId && (
+                  <button
+                    type="button"
+                    disabled={actionBusyId === `comp-${cfg.id}`}
+                    onClick={() => handleQuickCompleteEvent(cfg)}
+                    className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-bold rounded-lg flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  >
+                    <CheckCircle2 className="w-3 h-3" /> Complete
+                  </button>
+                )}
+                <Link
+                  to={cfg.eventId ? `/sports/schedule?configId=${cfg.id}&eventId=${cfg.eventId}&tab=setup` : `/sports/schedule?configId=${cfg.id}&tab=setup`}
+                  className="px-2 py-1 text-[11px] font-semibold text-slate-600 hover:text-indigo-700 bg-slate-100 hover:bg-indigo-50 rounded-lg border border-slate-200 transition-colors"
+                >
+                  Edit
+                </Link>
               </div>
-              <div className="flex-shrink-0 text-right">
-                <div className="text-xs text-slate-400 uppercase tracking-wide">Event #{cfg.eventId}</div>
-              </div>
-            </button>
+            </div>
 
             {isExpanded && (
               <div className="border-t border-slate-100 bg-slate-50/40">
