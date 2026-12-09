@@ -46,6 +46,56 @@ export interface CreatePostRequest {
   mediaAttachments?: { mediaUrl: string; mediaType: string; thumbnailUrl?: string; altText?: string; sortOrder?: number; mediaObjectId?: string }[];
 }
 
+export interface FeedTickerEventItem {
+  id: number;
+  title: string;
+  type?: string;
+  category?: string;
+  status?: string;
+  startDate: string;
+  endDate?: string;
+  startTime?: string;
+  endTime?: string;
+  venue?: string;
+  location?: string;
+  priceType?: string;
+}
+
+export interface FeedTickerTournamentItem {
+  id: number;
+  name: string;
+  registrationStatus?: string;
+  eventDateStart?: string;
+  eventDateEnd?: string;
+  registrationDateStart?: string;
+  registrationDateEnd?: string;
+  startTime?: string;
+  dueTime?: string;
+  venueName?: string;
+  updatedAt?: string;
+}
+
+export interface FeedTickerResponse {
+  events: FeedTickerEventItem[];
+  tournaments: FeedTickerTournamentItem[];
+  notices: import("../notices/notificationService").NotificationItem[];
+}
+
+const SUMMARY_CACHE_TTL_MS = 10_000;
+let summaryCache: { data: FeedSummaryCountsResponse; ts: number } | null = null;
+let summaryInFlight: Promise<FeedSummaryCountsResponse> | null = null;
+
+const TICKER_CACHE_TTL_MS = 15_000;
+const tickerCache = new Map<string, { data: FeedTickerResponse; ts: number }>();
+const tickerInFlight = new Map<string, Promise<FeedTickerResponse>>();
+
+export function clearFeedBootstrapCache(): void {
+  summaryCache = null;
+  summaryInFlight = null;
+  tickerCache.clear();
+  tickerInFlight.clear();
+}
+
 export const feedService = {
   async getFeed(page = 0, size = 10, type?: string): Promise<PaginatedResponse<PostResponse>> {
     let url = `/posts?page=${page}&size=${size}`;
@@ -164,8 +214,65 @@ export const feedService = {
   },
 
   /** Fast summary counts for sidebar accordion badges on initial page load */
-  async getSidebarSummary(): Promise<FeedSummaryCountsResponse> {
-    return apiClient.get<FeedSummaryCountsResponse>("/posts/summary-counts");
+  async getSidebarSummary(forceRefresh = false): Promise<FeedSummaryCountsResponse> {
+    const now = Date.now();
+    if (!forceRefresh && summaryCache && now - summaryCache.ts < SUMMARY_CACHE_TTL_MS) {
+      return summaryCache.data;
+    }
+    if (!forceRefresh && summaryInFlight) {
+      return summaryInFlight;
+    }
+    summaryInFlight = apiClient
+      .get<FeedSummaryCountsResponse>("/posts/summary-counts")
+      .then((data) => {
+        summaryCache = { data, ts: Date.now() };
+        return data;
+      })
+      .finally(() => {
+        summaryInFlight = null;
+      });
+    return summaryInFlight;
+  },
+
+  /** Consolidated lightweight feed alert ticker payload */
+  async getTicker(
+    options: { includeEvents?: boolean; includeSports?: boolean; includeNotices?: boolean; forceRefresh?: boolean } = {}
+  ): Promise<FeedTickerResponse> {
+    const includeEvents = options.includeEvents !== false;
+    const includeSports = options.includeSports !== false;
+    const includeNotices = options.includeNotices !== false;
+    const key = `${includeEvents}:${includeSports}:${includeNotices}`;
+    const now = Date.now();
+
+    if (!options.forceRefresh) {
+      const cached = tickerCache.get(key);
+      if (cached && now - cached.ts < TICKER_CACHE_TTL_MS) {
+        return cached.data;
+      }
+      const pending = tickerInFlight.get(key);
+      if (pending) {
+        return pending;
+      }
+    }
+
+    const qs = `includeEvents=${includeEvents}&includeSports=${includeSports}&includeNotices=${includeNotices}`;
+    const req = apiClient
+      .get<FeedTickerResponse>(`/posts/ticker?${qs}`)
+      .then((data) => {
+        const normalized: FeedTickerResponse = {
+          events: Array.isArray(data?.events) ? data.events : [],
+          tournaments: Array.isArray(data?.tournaments) ? data.tournaments : [],
+          notices: Array.isArray(data?.notices) ? data.notices : [],
+        };
+        tickerCache.set(key, { data: normalized, ts: Date.now() });
+        return normalized;
+      })
+      .finally(() => {
+        tickerInFlight.delete(key);
+      });
+
+    tickerInFlight.set(key, req);
+    return req;
   },
 
   /** Page-cursor feed backed directly by /posts/stream */
