@@ -35,7 +35,17 @@ export function hoursCsv(rows: ContractorHours[]) {
 }
 
 const emptyAgency = { agencyName: "", contactPerson: "", phone: "", billingRatePerHour: "", maxHeadcountQuota: "" };
-const emptyWorker = { agencyId: "", fullName: "", workerCode: "", phone: "", category: "", shiftName: "" };
+const emptyWorker = {
+  agencyId: "",
+  fullName: "",
+  workerCode: "",
+  phone: "",
+  category: "",
+  shiftName: "",
+  kycVerified: false,
+  dpdpConsentSigned: false,
+  safetyTrainingPassed: false,
+};
 
 /** Contractor agencies and their workers. Entry and exit are recorded by the guard in the mobile app. */
 export function ContractorWorkforceManagement() {
@@ -113,7 +123,10 @@ export function ContractorWorkforceManagement() {
 
   const addWorker = () =>
     save(async () => {
-      await hrmService.createContractorWorker(orgId, { ...workerForm, agencyId: Number(workerForm.agencyId) });
+      await hrmService.createContractorWorker(orgId, {
+        ...workerForm,
+        agencyId: Number(workerForm.agencyId),
+      });
       setWorkerForm({ ...emptyWorker, agencyId: workerForm.agencyId });
     }, "Worker added.");
 
@@ -223,6 +236,30 @@ export function ContractorWorkforceManagement() {
             {input(workerForm, setWorkerForm, "phone", "Phone (optional)", "tel")}
             {input(workerForm, setWorkerForm, "category", "Job (optional)")}
             {input(workerForm, setWorkerForm, "shiftName", "Shift (optional)")}
+            <label className="inline-flex items-center gap-1.5 text-xs text-slate-700 px-2">
+              <input
+                type="checkbox"
+                checked={workerForm.kycVerified}
+                onChange={(e) => setWorkerForm({ ...workerForm, kycVerified: e.target.checked })}
+              />
+              KYC Verified
+            </label>
+            <label className="inline-flex items-center gap-1.5 text-xs text-slate-700 px-2">
+              <input
+                type="checkbox"
+                checked={workerForm.dpdpConsentSigned}
+                onChange={(e) => setWorkerForm({ ...workerForm, dpdpConsentSigned: e.target.checked })}
+              />
+              DPDP s.6 Consent
+            </label>
+            <label className="inline-flex items-center gap-1.5 text-xs text-slate-700 px-2">
+              <input
+                type="checkbox"
+                checked={workerForm.safetyTrainingPassed}
+                onChange={(e) => setWorkerForm({ ...workerForm, safetyTrainingPassed: e.target.checked })}
+              />
+              Safety Trained
+            </label>
             <button type="button" className={button} disabled={saving || !workerForm.agencyId || !workerForm.fullName.trim()} onClick={addWorker}>
               Add worker
             </button>
@@ -232,7 +269,7 @@ export function ContractorWorkforceManagement() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-xs text-slate-500">
-                  <th className="py-1 pr-3">Worker</th><th className="pr-3">Agency</th><th className="pr-3">Job and shift</th><th className="pr-3">Now</th><th>Last record</th>
+                  <th className="py-1 pr-3">Worker</th><th className="pr-3">Agency</th><th className="pr-3">Job and shift</th><th className="pr-3">Compliance</th><th className="pr-3">Face Kiosk</th><th className="pr-3">Now</th><th>Last record</th>
                 </tr>
               </thead>
               <tbody>
@@ -241,6 +278,38 @@ export function ContractorWorkforceManagement() {
                     <td className="py-1 pr-3">{w.fullName}<span className="block text-xs text-slate-500">{w.workerCode}</span></td>
                     <td className="pr-3">{w.agencyName}</td>
                     <td className="pr-3">{[w.category, w.shiftName].filter(Boolean).join(" · ") || "—"}</td>
+                    <td className="pr-3 text-xs">
+                      {[w.kycVerified && "KYC", w.dpdpConsentSigned && "DPDP", w.safetyTrainingPassed && "Safety"].filter(Boolean).join(" · ") || "Pending"}
+                    </td>
+                    <td className="pr-3 text-xs">
+                      {w.biometricEnrolled ? (
+                        <span className="inline-block rounded-full bg-emerald-100 text-emerald-700 px-2 py-0.5 font-semibold">Enrolled</span>
+                      ) : (
+                        <label className="inline-block cursor-pointer rounded-md border border-indigo-300 bg-indigo-50 px-2 py-0.5 text-indigo-700 font-medium hover:bg-indigo-100">
+                          Enrol Face
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              const reader = new FileReader();
+                              reader.onload = () => {
+                                if (typeof reader.result === "string") {
+                                  const b64 = reader.result;
+                                  void save(
+                                    () => hrmService.enrollContractorWorkerFace(orgId, w.id, b64, true),
+                                    `Enrolled ${w.fullName} with DPDP s.6 consent.`
+                                  );
+                                }
+                              };
+                              reader.readAsDataURL(file);
+                            }}
+                          />
+                        </label>
+                      )}
+                    </td>
                     <td className="pr-3">{w.onDuty ? "Inside" : "Out"}</td>
                     <td>{w.lastPunchTime ? new Date(w.lastPunchTime).toLocaleString("en-IN") : "—"}</td>
                   </tr>

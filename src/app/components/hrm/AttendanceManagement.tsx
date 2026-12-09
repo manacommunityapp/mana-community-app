@@ -15,7 +15,9 @@ import {
   ShieldAlert,
   ListOrdered,
   FileSpreadsheet,
-  Download,
+  MapPin,
+  Trash2,
+  Plus,
 } from "lucide-react";
 import { Card, CardContent } from "../ui/card";
 import { Button } from "../ui/button";
@@ -35,8 +37,8 @@ import {
 } from "../ui/table";
 import { hrmService } from "../../../services/hrm/hrmService";
 import { showError, showSuccess } from "../../../utils/ToastUtils";
-import type { AttendanceSummary, AttendanceCorrectionRequest } from "../../../types/hrm";
-import { format } from "date-fns";
+import type { AttendanceSummary, AttendanceCorrectionRequest, AttendanceZone } from "../../../types/hrm";
+import { format, startOfMonth, endOfMonth } from "date-fns";
 import { AiTimeGuardDashboard } from "./AiTimeGuardDashboard";
 
 interface AttendanceRow {
@@ -77,6 +79,19 @@ export function AttendanceManagement() {
   const [correctingId, setCorrectingId] = useState<number | null>(null);
   const [correction, setCorrection] = useState<AttendanceCorrectionRequest>({ reason: "" });
   const [savingCorrection, setSavingCorrection] = useState(false);
+
+  // Geofence Zone Manager (Circle + Polygon)
+  const [zonesOpen, setZonesOpen] = useState(false);
+  const [zones, setZones] = useState<AttendanceZone[]>([]);
+  const [zoneForm, setZoneForm] = useState({
+    zoneName: "",
+    zoneType: "CIRCLE" as "CIRCLE" | "POLYGON",
+    latitude: "",
+    longitude: "",
+    radiusMeters: "250",
+    polygonText: "",
+  });
+  const [savingZone, setSavingZone] = useState(false);
 
   useEffect(() => {
     if (orgId) loadData();
@@ -121,54 +136,88 @@ export function AttendanceManagement() {
     }
   }
 
-  const downloadBlob = (content: string, filename: string) => {
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([content], { type: "text/csv;charset=utf-8;" }));
-    a.download = filename;
-    a.click();
+  const handleExportPayroll = async (formatType: string) => {
+    if (!orgId) return;
+    const selectedDate = new Date(date + "T00:00:00");
+    const from = format(startOfMonth(selectedDate), "yyyy-MM-dd");
+    const to = format(endOfMonth(selectedDate), "yyyy-MM-dd");
+    const formatParam = (
+      formatType === "KEKA" || formatType === "GREYTHR" || formatType === "TALLY"
+        ? formatType
+        : "MUSTER_ROLL_FORM_D"
+    ) as "KEKA" | "GREYTHR" | "TALLY" | "MUSTER_ROLL_FORM_D";
+
+    try {
+      const blob = await hrmService.exportAttendanceCsv(orgId, from, to, formatParam);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `attendance_${formatParam.toLowerCase()}_${from}_to_${to}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showSuccess(`Exported full-month ${formatParam.replace(/_/g, " ")} report (${from} to ${to}).`);
+    } catch (err: any) {
+      showError(err?.message || "Failed to export attendance report.");
+    }
   };
 
-  const handleExportPayroll = (formatType: string) => {
-    if (rows.length === 0) {
-      showError("No attendance rows to export for selected date.");
-      return;
+  async function openZonesModal() {
+    if (!orgId) return;
+    setZonesOpen(true);
+    try {
+      setZones(await hrmService.getAttendanceZones(orgId));
+    } catch {
+      setZones([]);
     }
-    if (formatType === "KEKA") {
-      const headers = "Employee Code,Attendance Date,First In,Last Out,Total Hours,Shift Code";
-      const csvRows = rows.map((r) =>
-        `"${r.employeeCode || r.employeeId}","${r.attendanceDate}","${r.firstCheckIn || ""}","${r.lastCheckOut || ""}","${(r.totalWorkMinutes / 60).toFixed(2)}","GEN"`
-      );
-      downloadBlob([headers, ...csvRows].join("\n"), `keka_attendance_${date}.csv`);
-      showSuccess("Exported Keka-formatted attendance CSV.");
-    } else if (formatType === "GREYTHR") {
-      const headers = "Emp_No,Swipe_Date,Swipe_Time,Direction,Door_Name";
-      const csvRows: string[] = [];
-      rows.forEach((r) => {
-        if (r.firstCheckIn) {
-          csvRows.push(`"${r.employeeCode || r.employeeId}","${r.attendanceDate}","${r.firstCheckIn}","IN","Main Gate Turnstile"`);
-        }
-        if (r.lastCheckOut) {
-          csvRows.push(`"${r.employeeCode || r.employeeId}","${r.attendanceDate}","${r.lastCheckOut}","OUT","Main Gate Turnstile"`);
-        }
-      });
-      downloadBlob([headers, ...csvRows].join("\n"), `greythr_swipes_${date}.csv`);
-      showSuccess("Exported greytHR swipe format CSV.");
-    } else if (formatType === "TALLY") {
-      const headers = "EmpId,AttendanceDate,PresentStatus,PayableHours,OvertimeMinutes";
-      const csvRows = rows.map((r) =>
-        `"${r.employeeCode || r.employeeId}","${r.attendanceDate}","${r.attendanceStatus}","${(r.totalWorkMinutes / 60).toFixed(2)}","${r.overtimeMinutes || 0}"`
-      );
-      downloadBlob([headers, ...csvRows].join("\n"), `tally_payroll_${date}.csv`);
-      showSuccess("Exported Tally/Darwinbox payroll CSV.");
-    } else if (formatType === "MUSTER_ROLL") {
-      const headers = "Sl No,Employee Code,Employee Name,Designation,Shift,In Time,Out Time,Total Hours,Overtime Hours,Status,Statutory Compliance";
-      const csvRows = rows.map((r, idx) =>
-        `"${idx + 1}","${r.employeeCode || r.employeeId}","${r.employeeName || 'Staff Member'}","${(r as any).department || 'Operations'}","General (09:00-18:00)","${r.firstCheckIn || '-'}","${r.lastCheckOut || '-'}","${(r.totalWorkMinutes / 60).toFixed(2)}","${((r.overtimeMinutes || 0) / 60).toFixed(2)}","${r.attendanceStatus}","COMPLIANT"`
-      );
-      downloadBlob([headers, ...csvRows].join("\n"), `indian_muster_roll_form_d_${date}.csv`);
-      showSuccess("Exported Indian Statutory Muster Roll (Form D) CSV.");
+  }
+
+  async function handleAddZone() {
+    if (!orgId || !zoneForm.zoneName.trim()) return;
+    setSavingZone(true);
+    try {
+      if (zoneForm.zoneType === "POLYGON") {
+        const vertices = zoneForm.polygonText
+          .split("\n")
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .map((line) => line.split(",").map((v) => Number(v.trim())))
+          .filter((pair) => pair.length >= 2 && !Number.isNaN(pair[0]) && !Number.isNaN(pair[1]));
+        await hrmService.createAttendanceZone({
+          organizationId: orgId,
+          zoneName: zoneForm.zoneName,
+          zoneType: "POLYGON",
+          polygonVertices: vertices,
+        });
+      } else {
+        await hrmService.createAttendanceZone({
+          organizationId: orgId,
+          zoneName: zoneForm.zoneName,
+          zoneType: "CIRCLE",
+          latitude: Number(zoneForm.latitude),
+          longitude: Number(zoneForm.longitude),
+          radiusMeters: Number(zoneForm.radiusMeters) || 250,
+        });
+      }
+      showSuccess("Geofence zone added.");
+      setZoneForm({ zoneName: "", zoneType: "CIRCLE", latitude: "", longitude: "", radiusMeters: "250", polygonText: "" });
+      setZones(await hrmService.getAttendanceZones(orgId));
+    } catch (err: any) {
+      showError(err?.message || "Could not create geofence zone.");
+    } finally {
+      setSavingZone(false);
     }
-  };
+  }
+
+  async function handleDeleteZone(zoneId: number) {
+    if (!orgId) return;
+    try {
+      await hrmService.deleteAttendanceZone(zoneId);
+      setZones(await hrmService.getAttendanceZones(orgId));
+      showSuccess("Geofence zone removed.");
+    } catch (err: any) {
+      showError(err?.message || "Failed to remove zone.");
+    }
+  }
 
   return (
     <div className="space-y-4">
@@ -195,6 +244,10 @@ export function AttendanceManagement() {
 
           {viewTab === "roster" && (
             <>
+              <Button size="sm" variant="outline" onClick={openZonesModal} className="h-9 text-xs">
+                <MapPin className="w-3.5 h-3.5 mr-1.5 text-indigo-600" />
+                Geofence Zones
+              </Button>
               <Input
                 id="attendance-date"
                 type="date"
@@ -203,15 +256,15 @@ export function AttendanceManagement() {
                 className="w-auto h-9"
               />
               <Select onValueChange={handleExportPayroll}>
-                <SelectTrigger className="w-44 h-9 text-xs bg-background">
+                <SelectTrigger className="w-48 h-9 text-xs bg-background">
                   <FileSpreadsheet className="w-3.5 h-3.5 mr-1.5 text-emerald-600" />
-                  <SelectValue placeholder="Export Payroll" />
+                  <SelectValue placeholder="Export Month CSV" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="KEKA">Keka Format (.csv)</SelectItem>
+                  <SelectItem value="KEKA">Keka Full Month (.csv)</SelectItem>
                   <SelectItem value="GREYTHR">greytHR Swipes (.csv)</SelectItem>
                   <SelectItem value="TALLY">Tally / Darwinbox (.csv)</SelectItem>
-                  <SelectItem value="MUSTER_ROLL">Govt Form D Muster Roll (.csv)</SelectItem>
+                  <SelectItem value="MUSTER_ROLL_FORM_D">Govt Form D Muster Roll (.csv)</SelectItem>
                 </SelectContent>
               </Select>
             </>
@@ -436,6 +489,81 @@ export function AttendanceManagement() {
               Save Correction
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={zonesOpen} onOpenChange={setZonesOpen}>
+        <DialogContent className="sm:max-w-xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <MapPin className="w-4 h-4 text-indigo-600" />
+              <span>Multi-Site Geofence Zones (Circle &amp; Polygon)</span>
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 text-xs">
+            <div className="space-y-2 p-3 rounded-lg border bg-muted/30">
+              <div className="grid grid-cols-2 gap-2">
+                <Input
+                  placeholder="Zone Name (e.g. Gate A Campus)"
+                  value={zoneForm.zoneName}
+                  onChange={(e) => setZoneForm({ ...zoneForm, zoneName: e.target.value })}
+                />
+                <Select
+                  value={zoneForm.zoneType}
+                  onValueChange={(v: "CIRCLE" | "POLYGON") => setZoneForm({ ...zoneForm, zoneType: v })}
+                >
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="CIRCLE">Circle Radius</SelectItem>
+                    <SelectItem value="POLYGON">Custom Polygon</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              {zoneForm.zoneType === "CIRCLE" ? (
+                <div className="grid grid-cols-3 gap-2">
+                  <Input placeholder="Latitude" type="number" step="any" value={zoneForm.latitude} onChange={(e) => setZoneForm({ ...zoneForm, latitude: e.target.value })} />
+                  <Input placeholder="Longitude" type="number" step="any" value={zoneForm.longitude} onChange={(e) => setZoneForm({ ...zoneForm, longitude: e.target.value })} />
+                  <Input placeholder="Radius (m)" type="number" value={zoneForm.radiusMeters} onChange={(e) => setZoneForm({ ...zoneForm, radiusMeters: e.target.value })} />
+                </div>
+              ) : (
+                <Textarea
+                  rows={3}
+                  placeholder={"One lat,lng vertex per line (min 3), e.g.\n12.9700, 77.5900\n12.9750, 77.5900\n12.9750, 77.5980"}
+                  value={zoneForm.polygonText}
+                  onChange={(e) => setZoneForm({ ...zoneForm, polygonText: e.target.value })}
+                />
+              )}
+              <Button size="sm" onClick={handleAddZone} disabled={savingZone || !zoneForm.zoneName.trim()}>
+                <Plus className="w-3.5 h-3.5 mr-1" />
+                {savingZone ? "Adding..." : "Add Geofence Zone"}
+              </Button>
+            </div>
+
+            <div className="space-y-2">
+              {zones.length === 0 ? (
+                <p className="text-muted-foreground text-center py-4">
+                  No custom zones defined yet (default society circular boundary applies if configured).
+                </p>
+              ) : (
+                zones.map((z) => (
+                  <div key={z.id} className="flex items-center justify-between p-2.5 rounded-lg border">
+                    <div>
+                      <span className="font-semibold text-sm">{z.zoneName}</span>
+                      <Badge variant="outline" className="ml-2 text-[10px]">{z.zoneType}</Badge>
+                      <div className="text-muted-foreground mt-0.5">
+                        {z.zoneType === "CIRCLE"
+                          ? `${z.latitude}, ${z.longitude} (${z.radiusMeters}m)`
+                          : `Polygon vertices configured`}
+                      </div>
+                    </div>
+                    <Button size="sm" variant="ghost" onClick={() => handleDeleteZone(z.id)}>
+                      <Trash2 className="w-3.5 h-3.5 text-rose-500" />
+                    </Button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

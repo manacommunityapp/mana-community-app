@@ -24,9 +24,14 @@ export interface BiometricTurnstileDto {
 
 export interface VerifyFaceRequest {
   turnstileIdentifier: string;
-  faceEmbeddingHash: string;
-  confidenceScore: number;
+  faceImageBase64?: string;
+  faceEmbeddingHash?: string;
+  confidenceScore?: number;
+  livenessScore?: number;
   snapshotUrl?: string;
+  deviceId?: string;
+  deviceSignature?: string;
+  deviceTimestamp?: string;
 }
 
 export interface VerifyFaceResult {
@@ -69,7 +74,8 @@ export interface EnrollBiometricRequest {
   personType: BiometricPersonType;
   personName: string;
   unitNumber?: string;
-  faceEmbeddingHash: string;
+  faceImageBase64?: string;
+  faceEmbeddingHash?: string;
   faceFeatureVersion?: string;
   timeWindowStart?: string;
   timeWindowEnd?: string;
@@ -82,14 +88,19 @@ export interface OfflinePunchRecord {
   id: string;
   turnstileIdentifier: string;
   timestamp: string;
-  faceEmbeddingHash: string;
-  confidenceScore: number;
+  faceImageBase64?: string;
+  faceEmbeddingHash?: string;
+  confidenceScore?: number;
   snapshotUrl?: string;
   punchType: KioskPunchType;
   personName?: string;
   personType?: BiometricPersonType;
   unitOrDept?: string;
-  isLivenessVerified: boolean;
+  isLivenessVerified?: boolean;
+  deviceId?: string;
+  deviceSignature?: string;
+  latitude?: number;
+  longitude?: number;
   synced: boolean;
   syncedAt?: string;
   decision?: AccessDecision;
@@ -108,14 +119,30 @@ export interface KioskConfig {
   adminPin: string;
 }
 
+export interface KioskAttestationCredentials {
+  deviceId: string;
+  turnstileIdentifier: string;
+  deviceName: string;
+  communityId: number;
+  hmacSecret: string;
+}
+
+export interface VerifierStatus {
+  configured: boolean;
+  engine: string;
+}
+
 export interface KioskAttendancePunchRequest {
   turnstileIdentifier: string;
-  faceEmbeddingHash: string;
-  confidenceScore: number;
+  faceImageBase64: string;
   punchType: KioskPunchType;
   snapshotUrl?: string;
-  isLivenessVerified: boolean;
-  deviceTimestamp: string;
+  deviceTimestamp?: string;
+  deviceTimestampRaw?: string;
+  latitude?: number;
+  longitude?: number;
+  deviceId?: string;
+  deviceSignature?: string;
 }
 
 export interface KioskAttendancePunchResult extends VerifyFaceResult {
@@ -125,11 +152,82 @@ export interface KioskAttendancePunchResult extends VerifyFaceResult {
   punchType: KioskPunchType;
   contractorAgencyName?: string;
   autoAssignedShift?: boolean;
+  maskDetected?: boolean;
+  live?: boolean;
 }
 
 const OFFLINE_STORAGE_KEY = "mana_kiosk_offline_punches";
+const KIOSK_ATTESTATION_KEY = "mana_kiosk_device_credentials";
+
+async function sha256Hex(input: string): Promise<string> {
+  const data = new TextEncoder().encode(input);
+  const hash = await crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(hash))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function hmacSha256Hex(secret: string, message: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(message));
+  return Array.from(new Uint8Array(sig))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
 
 export const turnstileService = {
+  async getVerifierStatus(): Promise<VerifierStatus> {
+    return apiClient.get<VerifierStatus>("/v1/access/turnstiles/verifier-status");
+  },
+
+  async attestKioskDevice(turnstileIdentifier: string, deviceName: string): Promise<KioskAttestationCredentials> {
+    const creds = await apiClient.post<KioskAttestationCredentials>(
+      `/v1/access/turnstiles/${encodeURIComponent(turnstileIdentifier)}/attest-device`,
+      { deviceName }
+    );
+    localStorage.setItem(KIOSK_ATTESTATION_KEY, JSON.stringify(creds));
+    return creds;
+  },
+
+  getStoredAttestation(): KioskAttestationCredentials | null {
+    try {
+      const raw = localStorage.getItem(KIOSK_ATTESTATION_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  },
+
+  clearStoredAttestation(): void {
+    localStorage.removeItem(KIOSK_ATTESTATION_KEY);
+  },
+
+  async signImageCapture(
+    creds: KioskAttestationCredentials,
+    turnstileIdentifier: string,
+    timestampRaw: string,
+    faceImageBase64: string
+  ): Promise<string> {
+    const imgHash = await sha256Hex(faceImageBase64);
+    return hmacSha256Hex(creds.hmacSecret, `${turnstileIdentifier}|${timestampRaw}|${imgHash}`);
+  },
+
+  async signOfflineRecord(
+    creds: KioskAttestationCredentials,
+    turnstileIdentifier: string,
+    punchId: string,
+    timestampRaw: string,
+    faceImageBase64: string
+  ): Promise<string> {
+    const imgHash = await sha256Hex(faceImageBase64);
+    return hmacSha256Hex(creds.hmacSecret, `${turnstileIdentifier}|${punchId}|${timestampRaw}|${imgHash}`);
+  },
   async getTurnstiles(communityId: number): Promise<BiometricTurnstileDto[]> {
     return apiClient.get<BiometricTurnstileDto[]>(`/v1/access/turnstiles/community/${communityId}`);
   },
@@ -191,7 +289,7 @@ export const turnstileService = {
     let failed = 0;
 
     try {
-      // Send batch to backend sync endpoint
+      // Send HMAC-signed batch to backend sync endpoint
       const result = await apiClient.post<{ syncedCount: number; failedCount: number }>(
         "/v1/access/turnstiles/sync-offline-punches",
         { punches }
@@ -199,35 +297,13 @@ export const turnstileService = {
       synced = result.syncedCount ?? 0;
       failed = result.failedCount ?? Math.max(0, punches.length - synced);
     } catch {
-      // The batch endpoint may be unavailable; replay each item and trust only a grant.
-      for (const p of punches) {
-        try {
-          const result = await this.verifyFace({
-            turnstileIdentifier: p.turnstileIdentifier,
-            faceEmbeddingHash: p.faceEmbeddingHash,
-            confidenceScore: p.confidenceScore,
-            snapshotUrl: p.snapshotUrl,
-          });
-          if (result.decision === "GRANTED_OPEN" && result.relayUnlock) {
-            p.synced = true;
-            p.syncedAt = new Date().toISOString();
-            synced++;
-          } else {
-            failed++;
-          }
-        } catch {
-          failed++;
-        }
-      }
+      return { synced: 0, failed: punches.length };
     }
 
-    // Update stored records
-    const all = this.getOfflinePunches();
-    const updated = all.map((item) => {
-      const match = punches.find((p) => p.id === item.id);
-      return match && match.synced ? { ...item, synced: true, syncedAt: match.syncedAt } : item;
-    });
-    localStorage.setItem(OFFLINE_STORAGE_KEY, JSON.stringify(updated.filter((p) => !p.synced)));
+    if (synced === punches.length && failed === 0) {
+      const remaining = this.getOfflinePunches().filter((item) => !punches.some((p) => p.id === item.id));
+      localStorage.setItem(OFFLINE_STORAGE_KEY, JSON.stringify(remaining));
+    }
 
     return { synced, failed };
   },
