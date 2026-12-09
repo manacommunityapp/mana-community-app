@@ -130,6 +130,9 @@ export function GenericLiveScoringPanel({
   const [showConfetti, setShowConfetti] = useState<boolean>(false);
   const [completingMatch, setCompletingMatch] = useState<boolean>(false);
   const fencingTokenRef = useRef<number | undefined>(undefined);
+  const activeLeaseRef = useRef(false);
+  const [leaseStatus, setLeaseStatus] = useState<"claiming" | "active" | "conflict" | "unavailable">("claiming");
+  const [leaseMessage, setLeaseMessage] = useState<string | null>(null);
   const pendingAckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingSnapshotRef = useRef<GenericMatchState | null>(null);
 
@@ -183,26 +186,57 @@ export function GenericLiveScoringPanel({
     }
   }, [matchId]);
 
+  const claimLease = useCallback(async (takeover = false) => {
+    setLeaseStatus("claiming");
+    setLeaseMessage(null);
+    try {
+      const lease = await tournamentService.claimScorerLease(matchId, takeover);
+      activeLeaseRef.current = true;
+      fencingTokenRef.current = lease.fencingToken;
+      setLeaseStatus("active");
+      if (takeover) {
+        toast.success("Scorer lease claimed. You now have active control.");
+      }
+    } catch (err: any) {
+      const status = err?.status ?? err?.response?.status;
+      activeLeaseRef.current = false;
+      fencingTokenRef.current = undefined;
+      if (status === 409 || status === 423) {
+        const msg = err?.message || "Another scorer currently holds an active lease on this match.";
+        setLeaseStatus("conflict");
+        setLeaseMessage(msg);
+        toast.warning(msg);
+      } else {
+        const msg = err?.message || "Unable to verify scorer lease. Retry claiming lease before scoring.";
+        setLeaseStatus("unavailable");
+        setLeaseMessage(msg);
+      }
+    }
+  }, [matchId]);
+
   useEffect(() => {
     fetchState().finally(() => setLoading(false));
-
-    let leased = false;
-    tournamentService.claimScorerLease(matchId, false)
-      .then((lease) => {
-        leased = true;
-        fencingTokenRef.current = lease.fencingToken;
-      })
-      .catch((err: any) => {
-        if (err?.status === 409) {
-          toast.warning("Another scorer currently holds an active lease on this match.");
-        }
-      });
+    void claimLease(false);
 
     const leaseHeartbeat = setInterval(() => {
-      if (leased) {
-        void tournamentService.heartbeatScorerLease(matchId, fencingTokenRef.current).catch(() => {});
+      if (activeLeaseRef.current) {
+        void tournamentService.heartbeatScorerLease(matchId, fencingTokenRef.current)
+          .catch((err: any) => {
+            const status = err?.status ?? err?.response?.status;
+            if (status === 409 || status === 423) {
+              activeLeaseRef.current = false;
+              fencingTokenRef.current = undefined;
+              setLeaseStatus("conflict");
+              setLeaseMessage(err?.message || "Scorer lease was taken over by another user.");
+            } else if (status === 401 || status === 403 || status === 404) {
+              activeLeaseRef.current = false;
+              fencingTokenRef.current = undefined;
+              setLeaseStatus("unavailable");
+              setLeaseMessage(err?.message || "Scorer lease expired or unavailable.");
+            }
+          });
       }
-    }, 180000);
+    }, 120000);
 
     const unsub = stompClient.subscribe(
       `/topic/match/${matchId}/generic-state`,
@@ -223,13 +257,16 @@ export function GenericLiveScoringPanel({
     return () => {
       clearPendingAck();
       clearInterval(leaseHeartbeat);
-      if (leased) {
-        void tournamentService.releaseScorerLease(matchId, fencingTokenRef.current).catch(() => {});
+      if (activeLeaseRef.current) {
+        const token = fencingTokenRef.current;
+        activeLeaseRef.current = false;
+        fencingTokenRef.current = undefined;
+        void tournamentService.releaseScorerLease(matchId, token).catch(() => {});
       }
       unsub();
       clearInterval(interval);
     };
-  }, [fetchState, matchId, clearPendingAck]);
+  }, [fetchState, matchId, clearPendingAck, claimLease]);
 
   const isIndividual = isIndividualSport(sportType);
   const defaultSideAName = isIndividual ? "Player 1" : "Team A";
@@ -291,13 +328,18 @@ export function GenericLiveScoringPanel({
       playerId?: number
     ) => {
       if (!state || saving || state.status === "COMPLETED") return;
+      if (leaseStatus !== "active" || fencingTokenRef.current == null) {
+        toast.error(leaseMessage || "Active scorer lease required before recording scores.");
+        return;
+      }
       if (isUnassigned) {
         toast.error(`Both ${isIndividual ? "players" : "teams"} must be assigned to this match before scoring.`);
         return;
       }
       const currentSet = state.periods?.find((p) => p.periodNumber === state.currentPeriod);
+      const activePeriodLabel = periodLabels[state.currentPeriod - 1] || `Period ${state.currentPeriod}`;
       if (isSetBased(sportType) && currentSet && checkSetWon(currentSet.scoreTeamA, currentSet.scoreTeamB, sportType, state.scoringConfig)) {
-        toast.error(`${currentPeriodLabel} is already won! Click "End ${currentPeriodLabel}" to proceed.`);
+        toast.error(`${activePeriodLabel} is already won! Click "End ${activePeriodLabel}" to proceed.`);
         return;
       }
       const targetTeamId = teamId || (teamA.name === state?.teamAName ? teamA.id : teamB.id) || 1;
@@ -340,7 +382,7 @@ export function GenericLiveScoringPanel({
         matchMinute: isTimedSport(sportType) ? matchMinute : undefined,
         commandId: crypto.randomUUID(),
         expectedVersion: state?.matchVersion,
-        fencingToken: fencingTokenRef.current ?? state?.scorerFencingToken,
+        fencingToken: fencingTokenRef.current,
       };
 
       try {
@@ -385,18 +427,26 @@ export function GenericLiveScoringPanel({
         setSaving(false);
       }
     },
-    [state, saving, matchId, sportType, matchMinute, fetchState, isUnassigned, teamA, teamB, clearPendingAck]
+    [state, saving, matchId, sportType, matchMinute, fetchState, isUnassigned, teamA, teamB, clearPendingAck, periodLabels, isIndividual, leaseStatus, leaseMessage]
   );
 
   const handleUndo = useCallback(async () => {
     if (!state || saving) return;
+    if (leaseStatus !== "active" || fencingTokenRef.current == null) {
+      toast.error(leaseMessage || "Active scorer lease required before undoing events.");
+      return;
+    }
     setSaving(true);
     const prevState = state;
+    const concurrency = {
+      expectedVersion: state.matchVersion,
+      fencingToken: fencingTokenRef.current,
+    };
     try {
       if (stompClient.connected) {
         clearPendingAck();
         pendingSnapshotRef.current = prevState;
-        stompClient.publish(`/app/generic-match/${matchId}/undo`, {});
+        stompClient.publish(`/app/generic-match/${matchId}/undo`, concurrency);
         const expectedPrevVersion = prevState.matchVersion;
         pendingAckTimerRef.current = setTimeout(() => {
           pendingAckTimerRef.current = null;
@@ -415,7 +465,7 @@ export function GenericLiveScoringPanel({
           })();
         }, 3000);
       } else {
-        await tournamentService.undoGenericEvent(matchId);
+        await tournamentService.undoGenericEvent(matchId, concurrency);
         await fetchState();
       }
       toast.success("Last event undo requested");
@@ -425,7 +475,7 @@ export function GenericLiveScoringPanel({
     } finally {
       setSaving(false);
     }
-  }, [state, saving, matchId, fetchState, clearPendingAck]);
+  }, [state, saving, matchId, fetchState, clearPendingAck, leaseStatus, leaseMessage]);
 
   const declareMatchCompleted = async () => {
     if (!state || saving || completingMatch) return;
@@ -470,9 +520,16 @@ export function GenericLiveScoringPanel({
 
   const handleCompletePeriod = useCallback(async () => {
     if (!state || saving) return;
+    if (leaseStatus !== "active" || fencingTokenRef.current == null) {
+      toast.error(leaseMessage || "Active scorer lease required before completing a period.");
+      return;
+    }
     setSaving(true);
     try {
-      await tournamentService.completePeriod(matchId, state.currentPeriod);
+      await tournamentService.completePeriod(matchId, state.currentPeriod, {
+        expectedVersion: state.matchVersion,
+        fencingToken: fencingTokenRef.current,
+      });
       await fetchState();
       toast.success(`${periodLabels[state.currentPeriod - 1] || `Period ${state.currentPeriod}`} completed`);
     } catch (err: any) {
@@ -480,7 +537,7 @@ export function GenericLiveScoringPanel({
     } finally {
       setSaving(false);
     }
-  }, [state, saving, matchId, fetchState, periodLabels]);
+  }, [state, saving, matchId, fetchState, periodLabels, leaseStatus, leaseMessage]);
 
   const playersA = players?.filter((p) => p.teamId === teamA.id) || [];
   const playersB = players?.filter((p) => p.teamId === teamB.id) || [];
@@ -576,6 +633,10 @@ export function GenericLiveScoringPanel({
 
   const handleCarromBoardFinish = async () => {
     if (!state || saving || isCompleted) return;
+    if (leaseStatus !== "active" || fencingTokenRef.current == null) {
+      toast.error(leaseMessage || "Active scorer lease required before recording board score.");
+      return;
+    }
     if (isUnassigned) {
       toast.error(`Both ${isIndividual ? "players" : "teams"} must be assigned before recording score.`);
       return;
@@ -584,9 +645,13 @@ export function GenericLiveScoringPanel({
     const scoreA = carromWinner === "A" ? carromBoardPoints : 0;
     const scoreB = carromWinner === "B" ? carromBoardPoints : 0;
     const winnerName = carromWinner === "A" ? teamA.name : teamB.name;
+    const concurrency = {
+      expectedVersion: state.matchVersion,
+      fencingToken: fencingTokenRef.current,
+    };
     try {
-      await tournamentService.recordPeriodScore(matchId, state.currentPeriod, scoreA, scoreB);
-      await tournamentService.completePeriod(matchId, state.currentPeriod);
+      await tournamentService.recordPeriodScore(matchId, state.currentPeriod, scoreA, scoreB, concurrency);
+      await tournamentService.completePeriod(matchId, state.currentPeriod, concurrency);
       await fetchState();
       toast.success(`${currentPeriodLabel} saved: ${winnerName} awarded +${carromBoardPoints} pts!`);
       setCarromOpponentMen(3);
@@ -779,8 +844,31 @@ export function GenericLiveScoringPanel({
           </div>
         </div>
 
+        {/* Scorer Lease Enforcement Banner */}
+        {leaseStatus !== "active" && (
+          <div className="mx-4 mt-3 flex items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
+              <span className="truncate font-semibold">
+                {leaseStatus === "claiming"
+                  ? "Claiming official scorer lease..."
+                  : leaseMessage || "Scorer lease not active. Scoring controls are locked."}
+              </span>
+            </div>
+            {leaseStatus !== "claiming" && (
+              <button
+                type="button"
+                onClick={() => void claimLease(leaseStatus === "conflict")}
+                className="shrink-0 rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-700 transition cursor-pointer"
+              >
+                {leaseStatus === "conflict" ? "Take Over" : "Retry Lease"}
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Scoreboard */}
-        <div className="px-4 py-4">
+        <div className={`px-4 py-4${leaseStatus !== "active" ? " pointer-events-none opacity-60 select-none" : ""}`}>
           {/* Pre-Match / Match Format Rules Banner */}
           {state.scoringConfig && (
             <div className="flex items-center justify-between text-[11px] px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-700/50 text-slate-600 dark:text-slate-300 mb-3 border border-slate-200/60 dark:border-slate-700">
