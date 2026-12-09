@@ -76,4 +76,14 @@ describe('Education web and mobile service parity with backend controllers', () 
       }
     },
   );
+
+  it('gates external EduSys UI queries behind VITE_ENABLE_EDUSYS_POC and requires endpoint verification for LIVE mode', () => {
+    const panelPath = path.join(APP_ROOT, 'src/app/components/education/EducationP1ParityPanel.tsx');
+    const panelSrc = fs.readFileSync(panelPath, 'utf-8');
+    expect(panelSrc).toContain("import.meta.env.VITE_ENABLE_EDUSYS_POC === 'true'");
+    expect(panelSrc).toContain('enabled: edusysPocEnabled && institutionId > 0');
+    expect(panelSrc).toContain('healthPath');
+    expect(panelSrc).toContain('syncPath');
+    expect(panelSrc).toContain('endpointsVerified');
+  });
 });

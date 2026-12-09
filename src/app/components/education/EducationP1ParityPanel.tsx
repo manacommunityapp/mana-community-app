@@ -64,10 +64,14 @@ export function EducationP1ParityPanel({
   const [qrStudentId, setQrStudentId] = useState('');
   const [boardForm, setBoardForm] = useState({ vehicleId: '', qrPayload: '', studentId: '', eventType: 'BOARDED', stopName: '' });
 
-  // EDU-015: External EduSys API & Webhook Connector POC
+  // EDU-015: External EduSys API & Webhook Connector POC (disabled unless VITE_ENABLE_EDUSYS_POC=true)
+  const edusysPocEnabled = import.meta.env.VITE_ENABLE_EDUSYS_POC === 'true';
   const [edusysForm, setEdusysForm] = useState({
     tenantCode: '',
     baseUrl: 'sandbox://edusys.local',
+    healthPath: '/health',
+    syncPath: '/api/v1/sync',
+    endpointsVerified: false,
     apiKey: '',
     syncMode: 'DRY_RUN' as 'DRY_RUN' | 'LIVE',
     enabledScopes: 'STUDENTS,ATTENDANCE,FEES,MARKS',
@@ -101,13 +105,13 @@ export function EducationP1ParityPanel({
   const edusysConnQ = useQuery({
     queryKey: ['education', institutionId, 'edusys-connector'],
     queryFn: () => educationService.edusysConnector(institutionId),
-    enabled: institutionId > 0 && mode === 'students',
+    enabled: edusysPocEnabled && institutionId > 0 && mode === 'students',
     retry: false,
   });
   const edusysRunsQ = useQuery({
     queryKey: ['education', institutionId, 'edusys-runs'],
     queryFn: () => educationService.edusysSyncRuns(institutionId),
-    enabled: institutionId > 0 && mode === 'students',
+    enabled: edusysPocEnabled && institutionId > 0 && mode === 'students',
     retry: false,
   });
 
@@ -204,11 +208,14 @@ export function EducationP1ParityPanel({
       educationService.saveEdusysConnector(institutionId, {
         tenantCode: edusysForm.tenantCode || `INST-${institutionId}`,
         baseUrl: edusysForm.baseUrl || 'sandbox://edusys.local',
+        healthPath: edusysForm.healthPath || '/health',
+        syncPath: edusysForm.syncPath || '/api/v1/sync',
+        endpointsVerified: edusysForm.endpointsVerified,
         ...(edusysForm.apiKey ? { apiKey: edusysForm.apiKey } : {}),
         syncMode: edusysForm.syncMode,
         enabledScopes: edusysForm.enabledScopes,
       }),
-    (r) => `EduSys connector saved (${val(r, 'status')} Â· ${val(r, 'sync_mode', 'syncMode')}).`,
+    (r) => `EduSys connector saved (${val(r, 'status')} · ${val(r, 'sync_mode', 'syncMode')}).`,
   );
   const testEdusys = useEducationMutation(
     () => educationService.testEdusysConnection(institutionId),
@@ -370,104 +377,145 @@ export function EducationP1ParityPanel({
           </div>
 
           <div className="rounded-xl border bg-white p-4 space-y-3 lg:col-span-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h4 className="font-bold">External EduSys API &amp; Webhook Sync POC (EDU-015)</h4>
-                <p className="text-xs text-slate-500">
-                  Bidirectional connector for syncing Students, Attendance, Fee Dues, &amp; Marks with external EduSys instances or Sandbox Dry-Run.
-                </p>
+            {!edusysPocEnabled || edusysConnQ.isError ? (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="font-bold">External EduSys API &amp; Webhook Sync (Gated Proof of Concept)</h4>
+                  <p className="text-xs text-slate-600 mt-1">
+                    External EduSys synchronization is currently disabled on this deployment
+                    (<code className="rounded bg-slate-100 px-1">app.education.edusys.enabled=false</code> /{' '}
+                    <code className="rounded bg-slate-100 px-1">VITE_ENABLE_EDUSYS_POC=false</code>). Deferred
+                    connector schema provisioning (<code className="rounded bg-slate-100 px-1">V636</code>–<code className="rounded bg-slate-100 px-1">V637</code>),
+                    official vendor EduSys API documentation review, and valid credentials are required before enabling live sync.
+                    Internal Mana Education workflows operate standalone without EduSys.
+                  </p>
+                </div>
+                <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 border border-amber-200">
+                  POC Disabled (Internal ERP Active)
+                </span>
               </div>
-              <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700">
-                Status: {val(edusysConnQ.data, 'status')} Â· Key: {val(edusysConnQ.data, 'api_key_masked')}
-              </span>
-            </div>
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-              <input
-                placeholder={`Tenant Code (INST-${institutionId})`}
-                value={edusysForm.tenantCode}
-                onChange={(e) => setEdusysForm((p) => ({ ...p, tenantCode: e.target.value }))}
-                className="rounded-lg border px-2.5 py-2 text-xs"
-              />
-              <input
-                placeholder="Base URL (sandbox://edusys.local)"
-                value={edusysForm.baseUrl}
-                onChange={(e) => setEdusysForm((p) => ({ ...p, baseUrl: e.target.value }))}
-                className="rounded-lg border px-2.5 py-2 text-xs"
-              />
-              <input
-                type="password"
-                placeholder="API Key (optional in Sandbox)"
-                value={edusysForm.apiKey}
-                onChange={(e) => setEdusysForm((p) => ({ ...p, apiKey: e.target.value }))}
-                className="rounded-lg border px-2.5 py-2 text-xs"
-              />
-              <select
-                value={edusysForm.syncMode}
-                onChange={(e) => setEdusysForm((p) => ({ ...p, syncMode: e.target.value as 'DRY_RUN' | 'LIVE' }))}
-                className="rounded-lg border px-2.5 py-2 text-xs"
-              >
-                <option value="DRY_RUN">DRY_RUN (Sandbox Preview)</option>
-                <option value="LIVE">LIVE (HTTP Sync)</option>
-              </select>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                disabled={saveEdusys.isPending}
-                onClick={() => saveEdusys.mutate()}
-                className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white"
-              >
-                Save Connector
-              </button>
-              <button
-                disabled={testEdusys.isPending}
-                onClick={() => testEdusys.mutate()}
-                className="rounded-lg border px-3 py-1.5 text-xs font-semibold"
-              >
-                Test Connection
-              </button>
-              <select
-                value={edusysDirection}
-                onChange={(e) => setEdusysDirection(e.target.value as 'EXPORT_TO_EDUSYS' | 'IMPORT_FROM_EDUSYS')}
-                className="rounded-lg border px-2 py-1.5 text-xs"
-              >
-                <option value="EXPORT_TO_EDUSYS">Export Mana â†’ EduSys</option>
-                <option value="IMPORT_FROM_EDUSYS">Import EduSys â†’ Mana</option>
-              </select>
-              <label className="flex items-center gap-1.5 text-xs">
-                <input
-                  type="checkbox"
-                  checked={edusysDryRun}
-                  onChange={(e) => setEdusysDryRun(e.target.checked)}
-                />
-                Dry Run
-              </label>
-              <button
-                disabled={syncEdusys.isPending}
-                onClick={() => syncEdusys.mutate()}
-                className="rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-semibold text-white"
-              >
-                Run Sync POC
-              </button>
-              <button
-                disabled={simEdusysWebhook.isPending}
-                onClick={() => simEdusysWebhook.mutate()}
-                className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white"
-              >
-                Simulate Signed Webhook
-              </button>
-            </div>
-            <div className="max-h-32 overflow-auto divide-y text-xs">
-              {(edusysRunsQ.data ?? []).slice(0, 6).map((run) => (
-                <div key={run.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
-                  <span>
-                    <strong>{val(run, 'direction')}</strong> ({val(run, 'entity_scope')}) Â· {run.dry_run ? 'DRY RUN' : 'COMMITTED'}
-                  </span>
-                  <span className="text-slate-600">
-                    {val(run, 'records_succeeded')}/{val(run, 'records_processed')} Â· <strong>{val(run, 'status')}</strong>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="font-bold">External EduSys API &amp; Webhook Sync POC (EDU-015)</h4>
+                    <p className="text-xs text-slate-500">
+                      Bidirectional connector for syncing Students, Attendance, Fee Dues, &amp; Marks with external EduSys instances or Sandbox Dry-Run.
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700">
+                    Status: {val(edusysConnQ.data, 'status')} · Key: {val(edusysConnQ.data, 'api_key_masked')}
                   </span>
                 </div>
-              ))}
-            </div>
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                  <input
+                    placeholder={`Tenant Code (INST-${institutionId})`}
+                    value={edusysForm.tenantCode}
+                    onChange={(e) => setEdusysForm((p) => ({ ...p, tenantCode: e.target.value }))}
+                    className="rounded-lg border px-2.5 py-2 text-xs"
+                  />
+                  <input
+                    placeholder="Base URL (sandbox://edusys.local)"
+                    value={edusysForm.baseUrl}
+                    onChange={(e) => setEdusysForm((p) => ({ ...p, baseUrl: e.target.value }))}
+                    className="rounded-lg border px-2.5 py-2 text-xs"
+                  />
+                  <input
+                    type="password"
+                    placeholder="API Key (optional in Sandbox)"
+                    value={edusysForm.apiKey}
+                    onChange={(e) => setEdusysForm((p) => ({ ...p, apiKey: e.target.value }))}
+                    className="rounded-lg border px-2.5 py-2 text-xs"
+                  />
+                  <select
+                    value={edusysForm.syncMode}
+                    onChange={(e) => setEdusysForm((p) => ({ ...p, syncMode: e.target.value as 'DRY_RUN' | 'LIVE' }))}
+                    className="rounded-lg border px-2.5 py-2 text-xs"
+                  >
+                    <option value="DRY_RUN">DRY_RUN (Sandbox Preview)</option>
+                    <option value="LIVE">LIVE (HTTP Sync)</option>
+                  </select>
+                  <input
+                    placeholder="Health Path (/health)"
+                    value={edusysForm.healthPath}
+                    onChange={(e) => setEdusysForm((p) => ({ ...p, healthPath: e.target.value }))}
+                    className="rounded-lg border px-2.5 py-2 text-xs"
+                  />
+                  <input
+                    placeholder="Sync Path (/api/v1/sync)"
+                    value={edusysForm.syncPath}
+                    onChange={(e) => setEdusysForm((p) => ({ ...p, syncPath: e.target.value }))}
+                    className="rounded-lg border px-2.5 py-2 text-xs"
+                  />
+                  <label className="flex items-center gap-1.5 text-xs sm:col-span-2">
+                    <input
+                      type="checkbox"
+                      checked={edusysForm.endpointsVerified}
+                      onChange={(e) => setEdusysForm((p) => ({ ...p, endpointsVerified: e.target.checked }))}
+                    />
+                    Confirmed healthPath &amp; syncPath against official vendor EduSys API docs
+                  </label>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    disabled={saveEdusys.isPending || (edusysForm.syncMode === 'LIVE' && !edusysForm.baseUrl.startsWith('sandbox://') && !edusysForm.endpointsVerified)}
+                    onClick={() => saveEdusys.mutate()}
+                    className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                  >
+                    Save Connector
+                  </button>
+                  <button
+                    disabled={testEdusys.isPending}
+                    onClick={() => testEdusys.mutate()}
+                    className="rounded-lg border px-3 py-1.5 text-xs font-semibold"
+                  >
+                    Test Connection
+                  </button>
+                  <select
+                    value={edusysDirection}
+                    onChange={(e) => setEdusysDirection(e.target.value as 'EXPORT_TO_EDUSYS' | 'IMPORT_FROM_EDUSYS')}
+                    className="rounded-lg border px-2 py-1.5 text-xs"
+                  >
+                    <option value="EXPORT_TO_EDUSYS">Export Mana → EduSys</option>
+                    <option value="IMPORT_FROM_EDUSYS">Import EduSys → Mana</option>
+                  </select>
+                  <label className="flex items-center gap-1.5 text-xs">
+                    <input
+                      type="checkbox"
+                      checked={edusysDryRun}
+                      onChange={(e) => setEdusysDryRun(e.target.checked)}
+                    />
+                    Dry Run
+                  </label>
+                  <button
+                    disabled={syncEdusys.isPending}
+                    onClick={() => syncEdusys.mutate()}
+                    className="rounded-lg bg-indigo-700 px-3 py-1.5 text-xs font-semibold text-white"
+                  >
+                    Run Sync POC
+                  </button>
+                  <button
+                    disabled={simEdusysWebhook.isPending}
+                    onClick={() => simEdusysWebhook.mutate()}
+                    className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white"
+                  >
+                    Simulate Signed Webhook
+                  </button>
+                </div>
+                <div className="max-h-32 overflow-auto divide-y text-xs">
+                  {(edusysRunsQ.data ?? []).slice(0, 6).map((run) => (
+                    <div key={run.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+                      <span>
+                        <strong>{val(run, 'direction')}</strong> ({val(run, 'entity_scope')}) · {run.dry_run ? 'DRY RUN' : 'COMMITTED'}
+                      </span>
+                      <span className="text-slate-600">
+                        {val(run, 'records_succeeded')}/{val(run, 'records_processed')} · <strong>{val(run, 'status')}</strong>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}
