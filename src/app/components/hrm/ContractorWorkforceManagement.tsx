@@ -138,10 +138,10 @@ export function ContractorWorkforceManagement() {
     URL.revokeObjectURL(link.href);
   };
 
-  const input = <T extends Record<string, string>>(
+  const input = <K extends string, T extends Record<K, string>>(
     form: T,
     set: (next: T) => void,
-    key: keyof T & string,
+    key: K,
     label: string,
     type = "text",
   ) => (
