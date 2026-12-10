@@ -41,6 +41,16 @@ const RESOURCE_STATUSES: ResourceStatus[] = ["ACTIVE", "INACTIVE", "MAINTENANCE"
 const BOOKING_TYPES: BookingType[] = ["SLOT_BASED", "HOURLY", "DAILY", "WEEKLY", "MONTHLY"];
 const PRICING_TYPES: PricingType[] = ["BASE_HOURLY", "WEEKEND", "FESTIVAL", "MEMBER", "GUEST", "PEAK_HOUR", "DISCOUNT", "SECURITY_DEPOSIT", "LATE_CHARGE", "TAX"];
 const RULE_TYPES: RuleType[] = ["MAX_BOOKINGS", "MEMBERS_ONLY", "GUESTS_ALLOWED", "AGE_RESTRICTION", "GENDER_RESTRICTION", "DEPOSIT_REQUIRED", "SECURITY_APPROVAL", "COMMITTEE_APPROVAL", "WEEKDAY_RULE", "WEEKEND_RULE", "FESTIVAL_RULE", "RECURRING_RULE", "TIME_RESTRICTION", "CAPACITY_LIMIT"];
+/** What to type in "Value" for the rules where it is not obvious. */
+const RULE_HELP: Partial<Record<RuleType, string>> = {
+  DEPOSIT_REQUIRED: "The deposit in rupees. The booking waits until the office has collected it and approved.",
+  SECURITY_APPROVAL: "Type true. Every booking waits for approval.",
+  COMMITTEE_APPROVAL: "Type true. Every booking waits for approval.",
+  WEEKDAY_RULE: "Type closed, or the most hours one booking can last.",
+  WEEKEND_RULE: "Type closed, or the most hours one booking can last.",
+  FESTIVAL_RULE: "Set Valid From and Valid To to the festival dates. Type closed, or the most hours one booking can last.",
+  RECURRING_RULE: "Type closed to stop repeat bookings, or the most dates one repeat booking can cover.",
+};
 const MAINTENANCE_TYPES: MaintenanceType[] = ["SCHEDULED", "EMERGENCY", "CLEANING", "REPAIR", "UPGRADE"];
 const DISCOUNT_TYPES: DiscountType[] = ["PERCENTAGE", "FIXED"];
 
@@ -923,7 +933,11 @@ function RulesTab() {
               <div><label className={labelCls}>Key</label><input className={inputCls} value={form.ruleKey} onChange={(e) => setField("ruleKey", e.target.value)} /></div>
               <div><label className={labelCls}>Operator</label><input className={inputCls} value={form.ruleOperator ?? ""} onChange={(e) => setField("ruleOperator", e.target.value)} placeholder="e.g. EQ, GT, LT" /></div>
             </div>
-            <div><label className={labelCls}>Value</label><input className={inputCls} value={form.ruleValue} onChange={(e) => setField("ruleValue", e.target.value)} /></div>
+            <div>
+              <label className={labelCls}>Value</label>
+              <input className={inputCls} value={form.ruleValue} onChange={(e) => setField("ruleValue", e.target.value)} />
+              {RULE_HELP[form.ruleType as RuleType] && <p className="mt-1 text-xs text-muted-foreground">{RULE_HELP[form.ruleType as RuleType]}</p>}
+            </div>
             <div><label className={labelCls}>Description</label><textarea className={cn(inputCls, "min-h-[60px]")} value={form.description ?? ""} onChange={(e) => setField("description", e.target.value)} /></div>
             <div className="grid grid-cols-2 gap-3">
               <div><label className={labelCls}>Priority</label><input type="number" className={inputCls} value={form.priority ?? 0} onChange={(e) => setField("priority", Number(e.target.value))} /></div>
