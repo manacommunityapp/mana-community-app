@@ -6,9 +6,10 @@ import { BankStatementImport, StandardStatementImport } from "./BankStatementImp
 import { Advances, BulkCredits, Discounts, GstRates } from "./BillingRules";
 import { LocalOffersAdmin } from "./LocalOffersAdmin";
 import { AccountPosting, Unreconciled } from "./AccountPosting";
+import { BudgetVsActual, EmailReports } from "./FinanceReports";
 import { BillingPlans, ChequeRegister, CreditNoteReport, Defaulters, FlatStatementView, PositionReport, SocietyDeposits } from "./FinanceAutomation";
 
-type Tab = "queue" | "settings" | "late" | "plans" | "refundable" | "position" | "defaulters" | "cheques" | "statement" | "credits" | "deposits" | "cash" | "contra" | "bulk" | "heads" | "count" | "cod" | "bills" | "bank" | "gst" | "discounts" | "advances" | "bulkcredits" | "offers" | "posting" | "unreconciled";
+type Tab = "queue" | "settings" | "late" | "plans" | "refundable" | "position" | "defaulters" | "cheques" | "statement" | "credits" | "deposits" | "cash" | "contra" | "bulk" | "heads" | "count" | "cod" | "bills" | "bank" | "gst" | "discounts" | "advances" | "bulkcredits" | "offers" | "posting" | "unreconciled" | "budget" | "emails";
 
 const card = "bg-white rounded-2xl border border-slate-200 p-5 space-y-3 text-slate-800";
 const field = "rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-800";
@@ -50,6 +51,8 @@ export default function FinanceOffice() {
     { id: "cash", name: "Petty cash" },
     { id: "posting", name: "Post to accounts" },
     { id: "unreconciled", name: "Unreconciled" },
+    { id: "budget", name: "Budget vs actual" },
+    { id: "emails", name: "Email reports" },
   ];
   return (
     <div className="space-y-4 p-4 sm:p-6 max-w-5xl mx-auto">
@@ -92,6 +95,8 @@ export default function FinanceOffice() {
       {tab === "cash" && <PettyCash />}
       {tab === "posting" && <AccountPosting />}
       {tab === "unreconciled" && <Unreconciled />}
+      {tab === "budget" && <BudgetVsActual />}
+      {tab === "emails" && <EmailReports />}
     </div>
   );
 }
