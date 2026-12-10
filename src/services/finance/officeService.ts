@@ -33,6 +33,9 @@ export interface BillingSettings {
   societyName: string | null;
   address: string | null;
   gstin: string | null;
+  gstRegistered: boolean | null;
+  annualTurnover: number | null;
+  gstTurnoverThreshold: number | null;
   footerText: string | null;
   upiId: string | null;
   showUpiQr: boolean;
