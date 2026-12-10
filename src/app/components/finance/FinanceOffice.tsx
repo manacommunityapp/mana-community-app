@@ -3,9 +3,11 @@ import { officeService, type BillingSettings, type CodSummary, type LateFee, typ
 import { FixedDeposits, PettyCash } from "./FinanceBooks";
 import { BulkUpload, CashCountView, ContraTransfer, DuesByHeadView, OpenBillsView } from "./LedgerTools";
 import { BankStatementImport, StandardStatementImport } from "./BankStatementImport";
+import { Advances, BulkCredits, Discounts, GstRates } from "./BillingRules";
+import { LocalOffersAdmin } from "./LocalOffersAdmin";
 import { BillingPlans, ChequeRegister, CreditNoteReport, Defaulters, FlatStatementView, PositionReport, SocietyDeposits } from "./FinanceAutomation";
 
-type Tab = "queue" | "settings" | "late" | "plans" | "refundable" | "position" | "defaulters" | "cheques" | "statement" | "credits" | "deposits" | "cash" | "contra" | "bulk" | "heads" | "count" | "cod" | "bills" | "bank";
+type Tab = "queue" | "settings" | "late" | "plans" | "refundable" | "position" | "defaulters" | "cheques" | "statement" | "credits" | "deposits" | "cash" | "contra" | "bulk" | "heads" | "count" | "cod" | "bills" | "bank" | "gst" | "discounts" | "advances" | "bulkcredits" | "offers";
 
 const card = "bg-white rounded-2xl border border-slate-200 p-5 space-y-3 text-slate-800";
 const field = "rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-800";
@@ -38,6 +40,11 @@ export default function FinanceOffice() {
     { id: "cod", name: "COD cash" },
     { id: "bills", name: "Unpaid bills" },
     { id: "bank", name: "Bank statement" },
+    { id: "gst", name: "GST rates" },
+    { id: "discounts", name: "Discounts" },
+    { id: "advances", name: "Advances" },
+    { id: "bulkcredits", name: "Bulk credits" },
+    { id: "offers", name: "Local offers" },
     { id: "deposits", name: "Fixed deposits" },
     { id: "cash", name: "Petty cash" },
   ];
@@ -67,6 +74,11 @@ export default function FinanceOffice() {
       {tab === "count" && <CashCountView />}
       {tab === "cod" && <CodCashRegister />}
       {tab === "bills" && <OpenBillsView />}
+      {tab === "gst" && <GstRates />}
+      {tab === "discounts" && <Discounts />}
+      {tab === "advances" && <Advances />}
+      {tab === "bulkcredits" && <BulkCredits />}
+      {tab === "offers" && <LocalOffersAdmin />}
       {tab === "bank" && (
         <div className="space-y-4">
           <BankStatementImport />

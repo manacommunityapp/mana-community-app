@@ -68,64 +68,7 @@ interface EventItem {
 }
 
 /* ─── Mock Data ─── */
-const MOCK_EVENTS: EventItem[] = [
-  {
-    id: "EVT-001", title: "Ganesh Chaturthi Grand Festival 2026", type: "Festival", category: "Religious",
-    startDate: "2026-08-22", endDate: "2026-08-31", startTime: "08:00", endTime: "22:00",
-    venue: "Society Ground & Community Hall", city: "Mumbai",
-    status: "upcoming", visibility: "public", registrations: 342, capacity: 500,
-    coverImage: "", createdAt: "2026-07-15",
-  },
-  {
-    id: "EVT-002", title: "Annual Sports Day 2026", type: "Sports", category: "Community",
-    startDate: "2026-09-15", endDate: "2026-09-15", startTime: "07:00", endTime: "18:00",
-    venue: "Community Sports Ground", city: "Mumbai",
-    status: "upcoming", visibility: "community", registrations: 87, capacity: 200,
-    coverImage: "", createdAt: "2026-07-28",
-  },
-  {
-    id: "EVT-003", title: "Blood Donation Camp", type: "Health", category: "Social",
-    startDate: "2026-09-20", endDate: "2026-09-20", startTime: "09:00", endTime: "16:00",
-    venue: "Community Center Hall A", city: "Mumbai",
-    status: "upcoming", visibility: "public", registrations: 56, capacity: 150,
-    coverImage: "", createdAt: "2026-08-01",
-  },
-  {
-    id: "EVT-004", title: "Navratri Garba Night 2026", type: "Cultural", category: "Festival",
-    startDate: "2026-10-02", endDate: "2026-10-11", startTime: "19:00", endTime: "23:00",
-    venue: "Open Ground — Andheri East", city: "Mumbai",
-    status: "draft", visibility: "community", registrations: 0, capacity: 300,
-    coverImage: "", createdAt: "2026-08-05",
-  },
-  {
-    id: "EVT-005", title: "Republic Day Cultural Festival", type: "Cultural", category: "National",
-    startDate: "2026-01-26", endDate: "2026-01-26", startTime: "10:00", endTime: "18:00",
-    venue: "Society Amphitheatre", city: "Mumbai",
-    status: "completed", visibility: "public", registrations: 189, capacity: 200,
-    coverImage: "", createdAt: "2025-12-20",
-  },
-  {
-    id: "EVT-006", title: "Diwali Grand Celebration 2025", type: "Festival", category: "Religious",
-    startDate: "2025-10-20", endDate: "2025-10-24", startTime: "17:00", endTime: "23:00",
-    venue: "Community Hall & Garden", city: "Mumbai",
-    status: "completed", visibility: "public", registrations: 456, capacity: 500,
-    coverImage: "", createdAt: "2025-09-10",
-  },
-  {
-    id: "EVT-007", title: "Kids Summer Camp 2026", type: "Workshop", category: "Education",
-    startDate: "2026-05-01", endDate: "2026-05-31", startTime: "09:00", endTime: "13:00",
-    venue: "Community Learning Center", city: "Mumbai",
-    status: "completed", visibility: "community", registrations: 124, capacity: 150,
-    coverImage: "", createdAt: "2026-03-15",
-  },
-  {
-    id: "EVT-008", title: "Yoga & Wellness Workshop", type: "Health", category: "Wellness",
-    startDate: "2026-10-05", endDate: "2026-10-05", startTime: "06:00", endTime: "08:00",
-    venue: "Terrace Garden", city: "Mumbai",
-    status: "draft", visibility: "private", registrations: 0, capacity: 40,
-    coverImage: "", createdAt: "2026-08-06",
-  },
-];
+const MOCK_EVENTS: EventItem[] = [];
 
 const STATUS_CONFIG: Record<string, { label: string; icon: any; bg: string; text: string; dot: string }> = {
   upcoming:  { label: "Upcoming",  icon: Clock,        bg: "bg-blue-50",    text: "text-blue-700",    dot: "bg-blue-500"    },
@@ -176,28 +119,7 @@ interface ScheduledNotification {
   message?: string;
 }
 
-const MOCK_SCHEDULED: ScheduledNotification[] = [
-  {
-    id: "SN-001", eventId: "EVT-001", type: "reminder", typeLabel: "Event Reminder",
-    channels: ["Email", "WhatsApp", "Push"], scheduledAt: "2026-08-20T09:00",
-    repeat: "none", repeatLabel: "One-time", recipients: 342, status: "scheduled",
-  },
-  {
-    id: "SN-002", eventId: "EVT-001", type: "reminder", typeLabel: "Event Reminder",
-    channels: ["Email", "Push"], scheduledAt: "2026-08-21T18:00",
-    repeat: "none", repeatLabel: "One-time", recipients: 342, status: "scheduled",
-  },
-  {
-    id: "SN-003", eventId: "EVT-001", type: "update", typeLabel: "Event Update",
-    channels: ["Email", "WhatsApp", "In-App"], scheduledAt: "2026-08-15T10:00",
-    repeat: "none", repeatLabel: "One-time", recipients: 342, status: "sent",
-  },
-  {
-    id: "SN-004", eventId: "EVT-002", type: "reminder", typeLabel: "Event Reminder",
-    channels: ["Email"], scheduledAt: "2026-09-14T08:00",
-    repeat: "daily", repeatLabel: "Daily until event", recipients: 87, status: "scheduled",
-  },
-];
+const MOCK_SCHEDULED: ScheduledNotification[] = [];
 
 const SCHEDULE_STATUS_CONFIG: Record<ScheduleStatus, { label: string; bg: string; text: string; dot: string }> = {
   scheduled: { label: "Scheduled", bg: "bg-blue-50",    text: "text-blue-700",    dot: "bg-blue-500"    },
