@@ -18,6 +18,7 @@ import { canAccessModule } from "../../../../utils/permissionUtils";
 import { safeStorage, STORAGE_KEYS } from "../../../../utils/storage";
 import { isSafeRedirectUrl } from "../../../../utils/sanitize";
 import { showSuccess, showError } from "../../../../utils/ToastUtils";
+import { stompClient } from "../../../../services/chat/stompClient";
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -668,6 +669,17 @@ export function NotificationBell() {
       window.removeEventListener("mana_activities_updated", handleNewNotif);
     };
   }, [fetchLiveNotifications, triggerBlink]);
+
+  // The server announces new notifications on the user's own channels.
+  useEffect(() => {
+    if (!user?.userId) return;
+    const announce = () => window.dispatchEvent(new CustomEvent("mana_notification_received"));
+    const unsubscribe = [
+      stompClient.subscribe(`/topic/user/${user.userId}/notifications`, announce),
+      stompClient.subscribe(`/topic/notifications/${user.userId}`, announce),
+    ];
+    return () => unsubscribe.forEach((stop) => stop());
+  }, [user?.userId]);
 
   useEffect(() => {
     if (open) {
