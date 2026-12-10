@@ -677,6 +677,17 @@ export const hrmService = {
   async createContractorWorker(orgId: number, data: Partial<ContractorWorker>): Promise<ContractorWorker> {
     return apiClient.post(`${BASE}/contractors/${orgId}/workers`, data);
   },
+  async enrollContractorWorkerFace(
+    orgId: number,
+    workerId: number,
+    faceImageBase64: string,
+    dpdpConsentSigned: boolean
+  ): Promise<ContractorWorker> {
+    return apiClient.post(`${BASE}/contractors/${orgId}/workers/${workerId}/enroll-face`, {
+      faceImageBase64,
+      dpdpConsentSigned,
+    });
+  },
   async getContractorHours(orgId: number, month: string): Promise<ContractorHours[]> {
     return apiClient.get(`${BASE}/contractors/${orgId}/billing?month=${encodeURIComponent(month)}`);
   },
@@ -697,9 +708,43 @@ export const hrmService = {
       description: r.forensicDetails,
       status: r.status,
       actionTaken: r.actionTaken ?? undefined,
+      estimatedLossAmount: r.estimatedLossAmount ?? 0,
     }));
+  },
+  async getAiTimeGuardStats(orgId: number): Promise<import("../../types/hrm").TimeGuardStats> {
+    return apiClient.get(`${BASE}/timeguard/${orgId}/stats`);
   },
   async resolveTimeGuardAnomaly(orgId: number, anomalyId: string, status: string, actionTaken?: string): Promise<void> {
     return apiClient.post(`${BASE}/timeguard/${orgId}/anomalies/${anomalyId}/resolve`, { status, actionTaken });
+  },
+
+  // ── Multi-Site Circle & Polygon Geofence Zones & Full-Month Export ───────────
+  async getAttendanceZones(orgId: number): Promise<import("../../types/hrm").AttendanceZone[]> {
+    return apiClient.get(`${BASE}/attendance/zone/zones?orgId=${orgId}`);
+  },
+  async createAttendanceZone(data: {
+    organizationId: number;
+    zoneName: string;
+    zoneType: "CIRCLE" | "POLYGON";
+    latitude?: number;
+    longitude?: number;
+    radiusMeters?: number;
+    polygonVertices?: number[][];
+  }): Promise<import("../../types/hrm").AttendanceZone> {
+    return apiClient.post(`${BASE}/attendance/zone/zones`, data);
+  },
+  async deleteAttendanceZone(zoneId: number): Promise<void> {
+    return apiClient.delete(`${BASE}/attendance/zone/zones/${zoneId}`);
+  },
+  async exportAttendanceCsv(
+    orgId: number,
+    from: string,
+    to: string,
+    format: "KEKA" | "GREYTHR" | "TALLY" | "MUSTER_ROLL_FORM_D"
+  ): Promise<Blob> {
+    return apiClient.get(
+      `${BASE}/attendance/organizations/${orgId}/export?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&format=${encodeURIComponent(format)}`,
+      { responseType: "blob" }
+    );
   },
 };

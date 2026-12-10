@@ -144,7 +144,8 @@ function OfflineQueue() {
 }
 
 const blankSettings: BillingSettings = {
-  societyName: "", address: "", gstin: "", footerText: "", upiId: "", showUpiQr: false, autoUseAdvance: false,
+  societyName: "", address: "", gstin: "", gstRegistered: null, annualTurnover: null, gstTurnoverThreshold: 2000000,
+  footerText: "", upiId: "", showUpiQr: false, autoUseAdvance: false,
   lateFeeType: "NONE", lateFeeValue: 0, lateFeeGraceDays: 0, lateFeeCap: null, lateFeeDueDays: 15,
 };
 
@@ -196,6 +197,53 @@ function SettingsPanel() {
         <div className="grid gap-3 sm:grid-cols-2">
           {text("societyName", "Society name on invoices")}
           {text("gstin", "GSTIN")}
+          <label className="block text-xs font-semibold text-slate-600">
+            GST registration status
+            <select
+              className={`${field} mt-1 w-full`}
+              value={form.gstRegistered === null ? "" : String(form.gstRegistered)}
+              onChange={(e) => setForm({
+                ...form,
+                gstRegistered: e.target.value === "" ? null : e.target.value === "true",
+              })}
+            >
+              <option value="">Auto (from GSTIN or turnover above threshold)</option>
+              <option value="true">Registered for GST</option>
+              <option value="false">Not registered</option>
+            </select>
+          </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-xs font-semibold text-slate-600">
+              Annual turnover (₹)
+              <input
+                type="number"
+                min={0}
+                step="1000"
+                placeholder="e.g. 1500000"
+                className={`${field} mt-1 w-full`}
+                value={form.annualTurnover ?? ""}
+                onChange={(e) => setForm({
+                  ...form,
+                  annualTurnover: e.target.value === "" ? null : Number(e.target.value),
+                })}
+              />
+            </label>
+            <label className="block text-xs font-semibold text-slate-600">
+              GST turnover threshold (₹)
+              <input
+                type="number"
+                min={1}
+                step="1000"
+                placeholder="2000000"
+                className={`${field} mt-1 w-full`}
+                value={form.gstTurnoverThreshold ?? ""}
+                onChange={(e) => setForm({
+                  ...form,
+                  gstTurnoverThreshold: e.target.value === "" ? null : Number(e.target.value),
+                })}
+              />
+            </label>
+          </div>
           {text("address", "Address", true)}
           {text("footerText", "Footer line", true)}
           {text("upiId", "Society UPI ID (name@bank)")}

@@ -1,13 +1,13 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
-  Search, SlidersHorizontal, Users, GraduationCap, Briefcase,
-  Star, MessageSquare, CheckCircle, Award, Sparkles,
-  ExternalLink, Building2, BookOpen, Send, Calendar, Globe, Filter
+  Search, GraduationCap, MessageSquare, CheckCircle, Sparkles, Calendar
 } from "lucide-react";
 import { toast } from "react-toastify";
+import { cpnService, type CpnMemberProfile } from "../../../services/cpnService";
 
 interface DiscoverableNeighbor {
   id: string;
+  profileId: number;
   fullName: string;
   profession: string;
   company: string;
@@ -19,123 +19,67 @@ interface DiscoverableNeighbor {
   lookingFor: string;
   skills: string[];
   isMentor: boolean;
+  isAlumni: boolean;
   isFreelancer: boolean;
   teachesInAcademy: boolean;
-  academyCourses?: string;
   reputationScore: number;
   contactPreference: string;
   avatar: string;
 }
 
-const MOCK_NEIGHBORS: DiscoverableNeighbor[] = [
-  {
-    id: "1",
-    fullName: "Sandeep Kumar",
-    profession: "Staff Software Engineer",
-    company: "Google Cloud",
-    experienceYears: 8,
-    location: "Block B · 402",
-    communityName: "Mana Residency",
-    headline: "Staff Software Engineer · Distributed Systems & Cloud",
-    canHelpWith: "System Design, AWS / GCP, Spring Boot, Architecture Teardowns",
-    lookingFor: "Startups, AI Agents, Angel Opportunities",
-    skills: ["Java", "Spring Boot", "AWS", "Kubernetes", "PostgreSQL", "System Design"],
-    isMentor: true,
-    isFreelancer: true,
-    teachesInAcademy: true,
-    academyCourses: "System Design for Scalable Microservices",
-    reputationScore: 98,
-    contactPreference: "IN_APP_MESSAGE",
-    avatar: "SK",
-  },
-  {
-    id: "2",
-    fullName: "Pooja Ramanathan",
-    profession: "Lead Chartered Accountant (CA)",
-    company: "Ramanathan & Co.",
-    experienceYears: 10,
-    location: "Villa 14",
-    communityName: "Mana Residency",
-    headline: "Senior Partner · Corporate Tax, GST & Startup Audits",
-    canHelpWith: "Income Tax filing, Startup Incorporation, GST Audits, NRI Property Tax",
-    lookingFor: "Tech entrepreneurs seeking audit & financial compliance",
-    skills: ["Corporate Tax", "GST", "Startup Audits", "NRI Investments", "Financial Modeling"],
-    isMentor: true,
-    isFreelancer: true,
-    teachesInAcademy: true,
-    academyCourses: "Personal Finance & Smart Tax Planning for Techies",
-    reputationScore: 96,
-    contactPreference: "IN_APP_MESSAGE",
-    avatar: "PR",
-  },
-  {
-    id: "3",
-    fullName: "Arjun Mehta",
-    profession: "Principal Product Manager",
-    company: "Razorpay",
-    experienceYears: 7,
-    location: "Block A · 101",
-    communityName: "Mana Residency",
-    headline: "Product Leader · Payments & Growth Architecture",
-    canHelpWith: "PM Interview Prep, PRD Reviews, GTM Strategy, Fintech API Design",
-    lookingFor: "Early-stage SaaS founders",
-    skills: ["Product Strategy", "Fintech", "GTM", "User Research", "Agile Roadmap"],
-    isMentor: true,
-    isFreelancer: false,
+function toNeighborCard(profile: CpnMemberProfile): DiscoverableNeighbor {
+  const parts = (profile.fullName || "R").trim().split(/\s+/);
+  const avatar = ((parts[0]?.[0] || "") + (parts[1]?.[0] || "")).toUpperCase() || "R";
+  const skills = profile.skills
+    ? profile.skills.split(",").map((s) => s.trim()).filter(Boolean)
+    : [];
+  return {
+    id: String(profile.id),
+    profileId: profile.id,
+    fullName: profile.fullName,
+    profession: profile.roleTitle || profile.domain || "Verified Resident",
+    company: profile.company || "Community Member",
+    experienceYears: profile.yearsExperience || 0,
+    location: profile.flatLabel || `Community #${profile.communityId}`,
+    communityName: `Community #${profile.communityId}`,
+    headline: profile.headline || profile.roleTitle || "Open to collaborate",
+    canHelpWith: profile.headline || (skills.length > 0 ? skills.join(", ") : "Community networking"),
+    lookingFor: profile.openToReferrals ? "Referrals & collaboration" : "Peer exchange",
+    skills,
+    isMentor: Boolean(profile.mentorshipAvailable),
+    isAlumni: Boolean(profile.isAlumni),
+    isFreelancer: Boolean(profile.openToReferrals),
     teachesInAcademy: false,
-    reputationScore: 94,
+    reputationScore: Number(profile.reputationScore ?? 50),
     contactPreference: "IN_APP_MESSAGE",
-    avatar: "AM",
-  },
-  {
-    id: "4",
-    fullName: "Sneha Nair",
-    profession: "Lead Product Designer",
-    company: "Swiggy",
-    experienceYears: 6,
-    location: "Block C · 304",
-    communityName: "Mana Residency",
-    headline: "Design Systems & Consumer Mobile UX Specialist",
-    canHelpWith: "Figma Portfolios, Mobile UX Audits, Design System Architecture",
-    lookingFor: "Freelance mobile app design projects",
-    skills: ["Figma", "Design Systems", "iOS / Android UX", "User Prototyping"],
-    isMentor: true,
-    isFreelancer: true,
-    teachesInAcademy: true,
-    academyCourses: "Figma Masterclass: Mobile UX in Practice",
-    reputationScore: 92,
-    contactPreference: "IN_APP_MESSAGE",
-    avatar: "SN",
-  },
-  {
-    id: "5",
-    fullName: "Adv. Rajesh Varma",
-    profession: "Senior Corporate & IP Lawyer",
-    company: "Varma Law Associates",
-    experienceYears: 12,
-    location: "Villa 22",
-    communityName: "Mana Residency",
-    headline: "Advocate · IP Trademarks, Contracts & Property Due Diligence",
-    canHelpWith: "Property document verification, Founder Agreements, Trademark Filings",
-    lookingFor: "Community consultation",
-    skills: ["Property Law", "Founder Agreements", "IP Trademarks", "Contract Review"],
-    isMentor: false,
-    isFreelancer: true,
-    teachesInAcademy: false,
-    reputationScore: 97,
-    contactPreference: "IN_APP_MESSAGE",
-    avatar: "RV",
-  },
-];
+    avatar,
+  };
+}
 
 export function ProfessionalDirectory() {
+  const [neighbors, setNeighbors] = useState<DiscoverableNeighbor[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
-  const [activeFilter, setActiveFilter] = useState<"ALL" | "MENTORS" | "FREELANCERS" | "ACADEMY" | "TECH" | "LEGAL_FINANCE">("ALL");
+  const [activeFilter, setActiveFilter] = useState<"ALL" | "MENTORS" | "ALUMNI" | "REFERRALS" | "TECH" | "LEGAL_FINANCE">("ALL");
   const [selectedNeighbor, setSelectedNeighbor] = useState<DiscoverableNeighbor | null>(null);
   const [bookingModalOpen, setBookingModalOpen] = useState(false);
-  const [bookingTopic, setBookingTopic] = useState("System Design / Career Advice");
+  const [bookingTopic, setBookingTopic] = useState("System Design / Architecture Review");
+  const [bookingSubmitting, setBookingSubmitting] = useState(false);
 
-  const filteredNeighbors = MOCK_NEIGHBORS.filter((n) => {
+  useEffect(() => {
+    let active = true;
+    cpnService.getDirectory()
+      .then((list) => {
+        if (active) setNeighbors(list.map(toNeighborCard));
+      })
+      .catch(() => {
+        if (active) setNeighbors([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const filteredNeighbors = neighbors.filter((n) => {
     const q = searchQuery.toLowerCase();
     const matchesSearch =
       !q ||
@@ -148,17 +92,26 @@ export function ProfessionalDirectory() {
     if (!matchesSearch) return false;
 
     if (activeFilter === "MENTORS") return n.isMentor;
-    if (activeFilter === "FREELANCERS") return n.isFreelancer;
-    if (activeFilter === "ACADEMY") return n.teachesInAcademy;
-    if (activeFilter === "TECH") return n.skills.some((s) => ["Java", "AWS", "Product Strategy", "Figma"].includes(s));
+    if (activeFilter === "ALUMNI") return n.isAlumni;
+    if (activeFilter === "REFERRALS") return n.isFreelancer;
+    if (activeFilter === "TECH") return n.skills.some((s) => ["Java", "AWS", "React", "TypeScript", "System Design"].includes(s));
     if (activeFilter === "LEGAL_FINANCE") return n.skills.some((s) => ["Corporate Tax", "Property Law", "GST"].includes(s));
 
     return true;
   });
 
-  const handleBookSession = () => {
-    toast.success(`Mentorship session requested with ${selectedNeighbor?.fullName}! Notification sent in-app.`);
-    setBookingModalOpen(false);
+  const handleBookSession = async () => {
+    if (!selectedNeighbor) return;
+    setBookingSubmitting(true);
+    try {
+      await cpnService.bookMentor(selectedNeighbor.profileId, { topic: bookingTopic });
+      toast.success(`Mentorship session requested with ${selectedNeighbor.fullName}!`);
+      setBookingModalOpen(false);
+    } catch {
+      toast.error("Could not send mentorship booking request");
+    } finally {
+      setBookingSubmitting(false);
+    }
   };
 
   const handleSendMessage = (neighbor: DiscoverableNeighbor) => {
@@ -182,8 +135,8 @@ export function ProfessionalDirectory() {
         </div>
 
         <div className="bg-white/10 backdrop-blur-md rounded-2xl p-4 border border-white/20 text-center min-w-[160px]">
-          <div className="text-2xl font-black">{MOCK_NEIGHBORS.length}</div>
-          <div className="text-[11px] text-indigo-200 font-bold">Verified Professionals in Community</div>
+          <div className="text-2xl font-black">{neighbors.length}</div>
+          <div className="text-[11px] text-indigo-200 font-bold">Verified Professionals in Network</div>
         </div>
       </div>
 
@@ -204,17 +157,19 @@ export function ProfessionalDirectory() {
 
         {/* Filter Pills */}
         <div className="flex gap-2 overflow-x-auto hide-scrollbar pb-1">
-          {[
-            { key: "ALL", label: "All Professionals" },
-            { key: "MENTORS", label: "🎓 Mentors & Guides" },
-            { key: "FREELANCERS", label: "💼 Freelance & Consultants" },
-            { key: "ACADEMY", label: "📚 Academy Instructors" },
-            { key: "TECH", label: "💻 Tech & Product" },
-            { key: "LEGAL_FINANCE", label: "⚖️ CA & Legal Counsel" },
-          ].map((f) => (
+          {(
+            [
+              { key: "ALL", label: "All Professionals" },
+              { key: "MENTORS", label: "Mentors & Guides" },
+              { key: "ALUMNI", label: "Alumni Network" },
+              { key: "REFERRALS", label: "Open to Referrals" },
+              { key: "TECH", label: "Tech & Product" },
+              { key: "LEGAL_FINANCE", label: "CA & Legal Counsel" },
+            ] as const
+          ).map((f) => (
             <button
               key={f.key}
-              onClick={() => setActiveFilter(f.key as any)}
+              onClick={() => setActiveFilter(f.key)}
               className={`px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
                 activeFilter === f.key
                   ? "bg-indigo-600 text-white shadow-md"
@@ -366,9 +321,10 @@ export function ProfessionalDirectory() {
               </button>
               <button
                 onClick={handleBookSession}
-                className="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black shadow-md cursor-pointer"
+                disabled={bookingSubmitting}
+                className="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl text-xs font-black shadow-md cursor-pointer"
               >
-                Confirm Request
+                {bookingSubmitting ? "Sending..." : "Confirm Request"}
               </button>
             </div>
           </div>

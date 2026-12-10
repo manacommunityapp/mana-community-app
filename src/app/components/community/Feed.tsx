@@ -53,7 +53,6 @@ import { feedService, type CreatePostRequest, type UpdatePostRequest, type FeedS
 import { engagementService, groupService } from "../../../services/community/engagementService";
 import { eventService, type EventResponse } from "../../../services/events/eventService";
 import { sportsDashboardService, type DashboardTournamentCard } from "../../../services/sports/sportsDashboardService";
-import { communityDirectoryService } from "../../../services/community/communityDirectoryService";
 import { mediaService } from "../../../services/files/mediaService";
 import { validateMediaFile } from "../../../utils/mediaValidator";
 import { sanitizeHref } from "../../../utils/sanitize";
@@ -804,25 +803,6 @@ export function Feed() {
   useEffect(() => {
     if (!user?.communityId) return;
     feedService.getSidebarSummary().then(setSummaryCounts).catch(() => {});
-
-    // Defer non-critical directory leadership fetch by 2s so feed posts load with full priority
-    const timer = setTimeout(() => {
-      communityDirectoryService.getDirectory()
-        .then((lList) => {
-          if (Array.isArray(lList) && lList.length > 0) {
-            const map: Record<number, string> = {};
-            lList.forEach((l) => {
-              if (l.userId && l.designation) {
-                map[l.userId] = l.designation;
-              }
-            });
-            setLeaderMap(map);
-          }
-        })
-        .catch(() => {});
-    }, 2000);
-
-    return () => clearTimeout(timer);
   }, [user?.communityId]);
 
   useEffect(() => {

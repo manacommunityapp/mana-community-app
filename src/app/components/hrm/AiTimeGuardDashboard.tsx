@@ -28,11 +28,12 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { hrmService } from "../../../services/hrm/hrmService";
 import { showError, showSuccess } from "../../../utils/ToastUtils";
-import type { AiTimeGuardAnomaly, AnomalySeverity, AnomalyType } from "../../../types/hrm";
+import type { AiTimeGuardAnomaly, TimeGuardStats } from "../../../types/hrm";
 
 export function AiTimeGuardDashboard() {
   const { activeOrgId: orgId } = useHrmOrg();
   const [anomalies, setAnomalies] = useState<AiTimeGuardAnomaly[]>([]);
+  const [stats, setStats] = useState<TimeGuardStats | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [filterType, setFilterType] = useState<string>("ALL");
   const [filterSeverity, setFilterSeverity] = useState<string>("ALL");
@@ -48,9 +49,20 @@ export function AiTimeGuardDashboard() {
   const loadAnomalies = async () => {
     setLoading(true);
     try {
-      setAnomalies(orgId ? await hrmService.getAiTimeGuardAnomalies(orgId) : []);
+      if (!orgId) {
+        setAnomalies([]);
+        setStats(null);
+      } else {
+        const [list, telemetry] = await Promise.all([
+          hrmService.getAiTimeGuardAnomalies(orgId),
+          hrmService.getAiTimeGuardStats(orgId).catch(() => null),
+        ]);
+        setAnomalies(list);
+        setStats(telemetry);
+      }
     } catch (e) {
       setAnomalies([]);
+      setStats(null);
       showError(e instanceof Error && e.message ? e.message : "Could not load attendance alerts.");
     } finally {
       setLoading(false);
@@ -106,12 +118,12 @@ export function AiTimeGuardDashboard() {
           <CardHeader className="pb-2">
             <CardDescription className="text-xs uppercase font-medium">Critical Fraud Alerts</CardDescription>
             <CardTitle className="text-2xl font-bold text-rose-600 flex items-center justify-between">
-              <span>{anomalies.filter((a) => a.severity === "CRITICAL" && a.status === "FLAGGED").length}</span>
+              <span>{stats?.criticalOpenCount ?? anomalies.filter((a) => a.severity === "CRITICAL" && a.status === "FLAGGED").length}</span>
               <ShieldAlert className="w-5 h-5 text-rose-600" />
             </CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground">
-            Buddy-punch & impossible geo-jump attempts
+            Open buddy-punch, spoof &amp; geo-jump alerts ({stats?.geoJumps ?? anomalies.filter((a) => a.type === "GEO_JUMP").length} geo-jumps)
           </CardContent>
         </Card>
 
@@ -119,12 +131,12 @@ export function AiTimeGuardDashboard() {
           <CardHeader className="pb-2">
             <CardDescription className="text-xs uppercase font-medium">Anti-Spoof Triggers</CardDescription>
             <CardTitle className="text-2xl font-bold text-amber-600 flex items-center justify-between">
-              <span>{anomalies.filter((a) => a.type === "FACE_LIVENESS_FAILED").length}</span>
+              <span>{stats?.livenessFailures ?? anomalies.filter((a) => a.type === "FACE_LIVENESS_FAILED").length}</span>
               <ScanFace className="w-5 h-5 text-amber-600" />
             </CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground">
-            Photo / screen playback rejection rate: 99.8%
+            Blocked photo prints &amp; screen replay attempts
           </CardContent>
         </Card>
 
@@ -132,12 +144,12 @@ export function AiTimeGuardDashboard() {
           <CardHeader className="pb-2">
             <CardDescription className="text-xs uppercase font-medium">Quota Exceeded Flags</CardDescription>
             <CardTitle className="text-2xl font-bold text-blue-600 flex items-center justify-between">
-              <span>{anomalies.filter((a) => a.type === "AGENCY_QUOTA_EXCEEDED").length}</span>
+              <span>{stats?.quotaExceededCount ?? anomalies.filter((a) => a.type === "AGENCY_QUOTA_EXCEEDED").length}</span>
               <SlidersHorizontal className="w-5 h-5 text-blue-600" />
             </CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground">
-            Prevented contractor over-deployment
+            Prevented contractor over-deployment ({stats?.offShiftAttempts ?? anomalies.filter((a) => a.type === "OFF_SHIFT_ATTEMPT").length} off-shift)
           </CardContent>
         </Card>
 
@@ -145,12 +157,12 @@ export function AiTimeGuardDashboard() {
           <CardHeader className="pb-2">
             <CardDescription className="text-xs uppercase font-medium">Payroll Loss Prevented</CardDescription>
             <CardTitle className="text-2xl font-bold text-emerald-600 flex items-center justify-between">
-              <span>₹42,800</span>
+              <span>₹{Number(stats?.estimatedLossPrevented ?? anomalies.filter((a) => a.status !== "APPROVED_EXCEPTION").reduce((sum, a) => sum + (a.estimatedLossAmount ?? 0), 0)).toLocaleString("en-IN", { maximumFractionDigits: 0 })}</span>
               <ShieldCheck className="w-5 h-5 text-emerald-600" />
             </CardTitle>
           </CardHeader>
           <CardContent className="text-xs text-muted-foreground">
-            Unverified ghost worker hours blocked
+            Computed from flagged violations &amp; blocked ghost shifts
           </CardContent>
         </Card>
       </div>

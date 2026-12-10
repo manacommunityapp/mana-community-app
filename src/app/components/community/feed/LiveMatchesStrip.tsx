@@ -576,33 +576,20 @@ export function LiveMatchesStrip() {
       const communityId = user?.communityId != null ? Number(user.communityId) : undefined;
       const combinedMap = new Map<number, FeedLiveMatch>();
 
-      // 1. Fetch from /sports/live-feed and /sports/upcoming-feed (single bulk feed endpoints)
-      try {
-        let feedMatches = await tournamentService.getLiveFeedMatches(communityId);
-        if ((!feedMatches || feedMatches.length === 0) && communityId) {
-          feedMatches = await tournamentService.getLiveFeedMatches(undefined);
-        }
-        if (Array.isArray(feedMatches)) {
-          feedMatches.forEach((m) => {
-            if (m && m.matchId) combinedMap.set(m.matchId, m);
-          });
-        }
-      } catch {
-        // Backend live-feed endpoint may be unavailable; continue
+      // 1. Fetch from /sports/live-feed and /sports/upcoming-feed in parallel, strictly scoped to community
+      const [feedMatches, upcomingFeed] = await Promise.all([
+        tournamentService.getLiveFeedMatches(communityId).catch(() => []),
+        tournamentService.getUpcomingFeedMatches(communityId).catch(() => []),
+      ]);
+      if (Array.isArray(feedMatches)) {
+        feedMatches.forEach((m) => {
+          if (m && m.matchId) combinedMap.set(m.matchId, m);
+        });
       }
-
-      try {
-        let upcomingFeed = await tournamentService.getUpcomingFeedMatches(communityId);
-        if ((!upcomingFeed || upcomingFeed.length === 0) && communityId) {
-          upcomingFeed = await tournamentService.getUpcomingFeedMatches(undefined);
-        }
-        if (Array.isArray(upcomingFeed)) {
-          upcomingFeed.forEach((m) => {
-            if (m && m.matchId && !combinedMap.has(m.matchId)) combinedMap.set(m.matchId, m);
-          });
-        }
-      } catch {
-        // Continue
+      if (Array.isArray(upcomingFeed)) {
+        upcomingFeed.forEach((m) => {
+          if (m && m.matchId && !combinedMap.has(m.matchId)) combinedMap.set(m.matchId, m);
+        });
       }
 
       // Resolve bracket feeder placeholders from the saved schedule so upcoming cards
@@ -667,78 +654,6 @@ export function LiveMatchesStrip() {
             } : {}),
           });
         });
-      }
-
-      // 2. Query tournament schedule configs ONLY if needed to fill MAX_CARDS, capped at top 2 configs
-      if (combinedMap.size < MAX_CARDS) {
-        try {
-          const configs = await tournamentService.getConfigs().catch(() => []);
-          const relevantConfigs = Array.isArray(configs)
-            ? configs
-                .filter((c) => {
-                  const st = String(c?.status || "").toUpperCase();
-                  return ["LIVE", "IN_PROGRESS", "ACTIVE"].includes(st);
-                })
-                .slice(0, 2)
-            : [];
-
-          if (relevantConfigs.length > 0) {
-            const matchPromises = relevantConfigs.map(async (cfg) => {
-              try {
-                const cfgMatches = await tournamentService.getMatchesByConfigId(cfg.id);
-                if (!Array.isArray(cfgMatches)) return [];
-                return cfgMatches
-                  .filter((m: any) => {
-                    if (!m || m.status === "BYE" || m.status === "AUTO_ADVANCED" || m.status === "CANCELLED") return false;
-                    if (m.showInFeed === false) return false;
-                    return true;
-                  })
-                  .slice(0, 3)
-                  .map((m: any): FeedLiveMatch => {
-                    const hasScores = Boolean(
-                      (m.scoreTeamA && m.scoreTeamA !== "0" && m.scoreTeamA !== "—") ||
-                      (m.scoreTeamB && m.scoreTeamB !== "0" && m.scoreTeamB !== "—") ||
-                      (m.score1 && m.score1 !== "0") ||
-                      (m.score2 && m.score2 !== "0")
-                    );
-                    const isLive = isLiveStatus(m.status, hasScores);
-                    const isCompleted = m.status === "COMPLETED";
-                    return {
-                      matchId: m.id || m.matchId,
-                      configId: cfg.id,
-                      eventId: cfg.eventId,
-                      sportName: cfg.sportName || cfg.eventName || "Sports",
-                      tournamentName: cfg.tournamentName || "Tournament",
-                      eventName: cfg.eventName,
-                      roundName: m.roundName || m.round,
-                      teamAName: m.teamAName || m.homeName || (/badminton|tennis|table|squash|chess|carrom/i.test(cfg.sportName || cfg.eventName || "") ? "Player 1" : "Team A"),
-                      teamBName: m.teamBName || m.awayName || (/badminton|tennis|table|squash|chess|carrom/i.test(cfg.sportName || cfg.eventName || "") ? "Player 2" : "Team B"),
-                      teamAId: m.teamAId || m.homeTeamId || m.teamA?.id || null,
-                      teamBId: m.teamBId || m.awayTeamId || m.teamB?.id || null,
-                      teamAFlat: m.teamAFlat || m.homeFlat,
-                      teamBFlat: m.teamBFlat || m.awayFlat,
-                      scoreTeamA: m.scoreTeamA ?? m.score1 ?? "",
-                      scoreTeamB: m.scoreTeamB ?? m.score2 ?? "",
-                      status: isLive ? "LIVE" : (isCompleted ? "COMPLETED" : (m.status || "SCHEDULED")),
-                      winnerName: m.winnerName,
-                      scheduledAt: m.scheduledAt,
-                      venueName: m.venueName || m.courtName,
-                    };
-                  });
-              } catch {
-                return [];
-              }
-            });
-            const nested = await Promise.all(matchPromises);
-            nested.flat().forEach((m) => {
-              if (m && m.matchId && !combinedMap.has(m.matchId)) {
-                combinedMap.set(m.matchId, m);
-              }
-            });
-          }
-        } catch {
-          // Keep current state on error
-        }
       }
 
       const finalMatches = Array.from(combinedMap.values());
@@ -971,10 +886,7 @@ export function LiveMatchesStrip() {
     try {
       const user = getStoredUser();
       const communityId = user?.communityId != null ? Number(user.communityId) : undefined;
-      let data = await tournamentService.getRecentCompletedMatches(communityId, 40).catch(() => []);
-      if ((!data || data.length === 0) && communityId) {
-        data = await tournamentService.getRecentCompletedMatches(undefined, 40).catch(() => []);
-      }
+      const data = await tournamentService.getRecentCompletedMatches(communityId, 40).catch(() => []);
       const combined = new Map<number, FeedLiveMatch>();
       if (Array.isArray(data)) {
         data.forEach((m) => {

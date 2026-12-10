@@ -23,6 +23,7 @@ import { ChartOfAccountsView } from "./accounting/ChartOfAccountsView";
 import { JournalLedgerView } from "./accounting/JournalLedgerView";
 import { TrialBalanceView } from "./accounting/TrialBalanceView";
 import { BankReconciliationView } from "./accounting/BankReconciliationView";
+import { CentralReconciliationView } from "./accounting/CentralReconciliationView";
 import { BusinessExpensesView } from "./expense/BusinessExpensesView";
 import { NewExpenseView } from "./expense/NewExpenseView";
 import { StockPurchasesView } from "./expense/StockPurchasesView";
@@ -38,7 +39,7 @@ import { UnifiedVendorsView } from "./vendor/UnifiedVendorsView";
 import { useAuth } from "../../../contexts/AuthContext";
 import { useMenuPermission } from "../../../hooks/useMenuPermission";
 
-type View = "dashboard" | "invoices" | "receipts" | "new-invoice" | "import-invoice" | "new-receipt" | "new-advance-receipt" | "new-other-income" | "estimates" | "new-estimate" | "sales-orders" | "new-sales-order" | "credit-notes" | "new-credit-note" | "customers" | "import-customers" | "business-expenses" | "new-expense" | "stock-purchases" | "new-purchase" | "purchase-orders" | "new-purchase-order" | "debit-notes" | "vendors" | "new-vendor" | "vendor-payments" | "new-vendor-payment" | "new-advance-payment" | "new-other-payment" | "placeholder" | "chart-of-accounts" | "journal-ledger" | "trial-balance" | "bank-reconciliation" | "unified-vendors";
+type View = "dashboard" | "invoices" | "receipts" | "new-invoice" | "import-invoice" | "new-receipt" | "new-advance-receipt" | "new-other-income" | "estimates" | "new-estimate" | "sales-orders" | "new-sales-order" | "credit-notes" | "new-credit-note" | "customers" | "import-customers" | "business-expenses" | "new-expense" | "stock-purchases" | "new-purchase" | "purchase-orders" | "new-purchase-order" | "debit-notes" | "vendors" | "new-vendor" | "vendor-payments" | "new-vendor-payment" | "new-advance-payment" | "new-other-payment" | "placeholder" | "chart-of-accounts" | "journal-ledger" | "trial-balance" | "bank-reconciliation" | "central-reconciliation" | "unified-vendors";
 
 export function LedgerFinance({ section = "invoice" }: { section?: "invoice" | "expense" | "accounting" }) {
   const { user } = useAuth();
@@ -151,6 +152,7 @@ export function LedgerFinance({ section = "invoice" }: { section?: "invoice" | "
                 {navPill("Journal Ledger", "journal-ledger", () => go("journal-ledger", "journal-ledger"))}
                 {navPill("Trial Balance", "trial-balance", () => go("trial-balance", "trial-balance"))}
                 {navPill("Bank Reconciliation (BRS)", "bank-reconciliation", () => go("bank-reconciliation", "bank-reconciliation"))}
+                {navPill("Central Reconciliation", "central-reconciliation", () => go("central-reconciliation", "central-reconciliation"))}
               </>
             )}
             {section === "expense" && (
@@ -347,6 +349,7 @@ export function LedgerFinance({ section = "invoice" }: { section?: "invoice" | "
             {view === "journal-ledger" && <JournalLedgerView />}
             {view === "trial-balance" && <TrialBalanceView />}
             {view === "bank-reconciliation" && <BankReconciliationView />}
+            {view === "central-reconciliation" && <CentralReconciliationView />}
             {view === "unified-vendors" && <UnifiedVendorsView communityId={user?.communityId ?? 0} />}
             {view === "placeholder" && <PlaceholderView title={placeholderTitle} />}
           </div>

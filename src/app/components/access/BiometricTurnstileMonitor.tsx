@@ -4,28 +4,25 @@ import {
   ScanFace,
   UserCheck,
   UserX,
-  ShieldAlert,
   ShieldCheck,
+  ShieldAlert,
   RefreshCw,
-  Unlock,
   Lock,
-  Camera,
-  Activity,
-  CheckCircle,
-  Clock,
-  Sparkles,
   Users,
-  UserPlus
+  UserPlus,
+  KeyRound,
+  AlertTriangle
 } from "lucide-react";
 import {
   turnstileService,
   type BiometricTurnstileDto,
   type BiometricAccessLogDto,
-  type VerifyFaceResult,
-  type AccessDecision
+  type AccessDecision,
+  type VerifierStatus
 } from "../../../services/access/turnstileService";
 import { BiometricEnrollModal } from "./BiometricEnrollModal";
 import { useAuth } from "../../../contexts/AuthContext";
+import { showError, showSuccess } from "../../../utils/ToastUtils";
 
 interface Props {
   communityId?: number;
@@ -36,138 +33,58 @@ export const BiometricTurnstileMonitor: React.FC<Props> = ({ communityId = 1 }) 
   const { user } = useAuth();
   const [turnstiles, setTurnstiles] = useState<BiometricTurnstileDto[]>([]);
   const [logs, setLogs] = useState<BiometricAccessLogDto[]>([]);
+  const [verifierStatus, setVerifierStatus] = useState<VerifierStatus | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
-  const [selectedTurnstile, setSelectedTurnstile] = useState<string>("TS-GATE-NORTH-01");
-  const [lastMatch, setLastMatch] = useState<VerifyFaceResult | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [selectedTurnstile, setSelectedTurnstile] = useState<string>("");
   const [showEnrollModal, setShowEnrollModal] = useState(false);
-
-  // Simulation state
-  const [simPersonName, setSimPersonName] = useState<string>("Sunita Devi (Maid)");
-  const [simPersonType, setSimPersonType] = useState<string>("DOMESTIC_STAFF");
-  const [simConfidence, setSimConfidence] = useState<number>(0.96);
-  const [simulating, setSimulating] = useState<boolean>(false);
-  const [unlocking, setUnlocking] = useState<boolean>(false);
+  const [provisioning, setProvisioning] = useState(false);
 
   useEffect(() => {
-    loadData();
+    void loadData();
   }, [communityId]);
 
   const loadData = async () => {
     setLoading(true);
+    setErrorMsg(null);
     try {
-      const turnstileList = await turnstileService.getTurnstiles(communityId);
-      if (turnstileList && turnstileList.length > 0) {
-        setTurnstiles(turnstileList);
-      } else {
-        // Fallback demo items
-        setTurnstiles([
-          {
-            id: 1,
-            turnstileIdentifier: "TS-GATE-NORTH-01",
-            turnstileName: "North Main Pedestrian Gate",
-            communityId,
-            gateLocation: "North Clubhouse Entrance",
-            direction: "BIDIRECTIONAL",
-            status: "ONLINE",
-            relayUnlockMs: 3000,
-            lastHeartbeat: new Date().toISOString(),
-          },
-          {
-            id: 2,
-            turnstileIdentifier: "TS-GATE-SOUTH-02",
-            turnstileName: "South Staff & Service Turnstile",
-            communityId,
-            gateLocation: "South Tower Service Alley",
-            direction: "ENTRY",
-            status: "ONLINE",
-            relayUnlockMs: 3000,
-            lastHeartbeat: new Date().toISOString(),
-          },
-        ]);
+      const [turnstileList, logData, status] = await Promise.all([
+        turnstileService.getTurnstiles(communityId),
+        turnstileService.getAccessLogs(communityId, 0, 20),
+        turnstileService.getVerifierStatus().catch(() => ({ configured: false, engine: "UNCONFIGURED" })),
+      ]);
+      setTurnstiles(turnstileList ?? []);
+      if (turnstileList && turnstileList.length > 0 && !selectedTurnstile) {
+        setSelectedTurnstile(turnstileList[0].turnstileIdentifier);
       }
-
-      const logData = await turnstileService.getAccessLogs(communityId, 0, 10);
-      if (logData && logData.content) {
-        setLogs(logData.content);
-      } else {
-        setLogs([
-          {
-            id: 101,
-            turnstileId: 1,
-            turnstileName: "North Main Pedestrian Gate",
-            personName: "Priya Sharma",
-            personType: "RESIDENT",
-            unitNumber: "A-402",
-            confidenceScore: 0.98,
-            accessDecision: "GRANTED_OPEN",
-            timestamp: new Date(Date.now() - 1000 * 60 * 5).toISOString(),
-          },
-          {
-            id: 102,
-            turnstileId: 2,
-            turnstileName: "South Staff & Service Turnstile",
-            personName: "Sunita Devi",
-            personType: "DOMESTIC_STAFF",
-            unitNumber: "B-201",
-            confidenceScore: 0.95,
-            accessDecision: "GRANTED_OPEN",
-            timestamp: new Date(Date.now() - 1000 * 60 * 12).toISOString(),
-          },
-          {
-            id: 103,
-            turnstileId: 1,
-            turnstileName: "North Main Pedestrian Gate",
-            personName: "Unknown Visitor",
-            personType: "VENDOR_WORKER",
-            confidenceScore: 0.64,
-            accessDecision: "DENIED_UNENROLLED",
-            failureReason: "Low match confidence: 0.64",
-            timestamp: new Date(Date.now() - 1000 * 60 * 35).toISOString(),
-          },
-        ]);
-      }
-    } catch (err) {
-      console.error("Failed to load turnstile data", err);
+      setLogs(logData?.content ?? []);
+      setVerifierStatus(status);
+    } catch (err: any) {
+      setTurnstiles([]);
+      setLogs([]);
+      setErrorMsg(err?.message || "Failed to load turnstile telemetry.");
     } finally {
       setLoading(false);
     }
   };
 
-  const handleManualUnlock = async (turnstileId: number) => {
-    setUnlocking(true);
-    try {
-      setLastMatch({
-        turnstileIdentifier: selectedTurnstile,
-        decision: "GRANTED_OPEN",
-        relayUnlock: true,
-        relayUnlockDurationMs: 3000,
-        personName: "Manual Guard Override",
-        personType: "SECURITY_GUARD",
-        unitNumber: "GUARD_DESK",
-        confidenceScore: 1.0,
-        message: "Manual gate pulse triggered by Security Guard",
-      });
-      setTimeout(() => setUnlocking(false), 3000);
-    } catch (err) {
-      console.error("Unlock failed", err);
-      setUnlocking(false);
+  const handleProvisionTablet = async () => {
+    if (!selectedTurnstile) {
+      showError("Select a turnstile first before issuing kiosk device credentials.");
+      return;
     }
-  };
-
-  const handleSimulateFaceScan = async () => {
-    setSimulating(true);
+    setProvisioning(true);
     try {
-      const res = await turnstileService.verifyFace({
-        turnstileIdentifier: selectedTurnstile,
-        faceEmbeddingHash: simPersonType === "DOMESTIC_STAFF" ? "hash_sunita_123" : "hash_resident_456",
-        confidenceScore: simConfidence,
-      });
-      setLastMatch(res);
-      loadData();
-    } catch (err) {
-      console.error("Face scan simulation failed", err);
+      const creds = await turnstileService.attestKioskDevice(
+        selectedTurnstile,
+        `Web Kiosk (${navigator.platform || "Browser"})`
+      );
+      showSuccess(`Kiosk attested: ${creds.deviceId}. Launching kiosk mode.`);
+      navigate("/access/kiosk");
+    } catch (err: any) {
+      showError(err?.message || "Could not provision kiosk attestation key.");
     } finally {
-      setSimulating(false);
+      setProvisioning(false);
     }
   };
 
@@ -188,6 +105,8 @@ export const BiometricTurnstileMonitor: React.FC<Props> = ({ communityId = 1 }) 
     );
   };
 
+  const activeTurnstile = turnstiles.find((t) => t.turnstileIdentifier === selectedTurnstile) ?? turnstiles[0];
+
   return (
     <div className="max-w-7xl mx-auto p-6 space-y-6">
       {/* Header */}
@@ -197,14 +116,25 @@ export const BiometricTurnstileMonitor: React.FC<Props> = ({ communityId = 1 }) 
             <span className="p-2.5 bg-indigo-50 text-indigo-600 rounded-xl">
               <ScanFace className="w-6 h-6" />
             </span>
-            <h1 className="text-2xl font-bold text-slate-800">Biometric & Facial Recognition Turnstiles</h1>
+            <h1 className="text-2xl font-bold text-slate-800">Biometric &amp; Facial Recognition Turnstiles</h1>
+            {verifierStatus?.configured ? (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                {verifierStatus.engine} Active
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                <ShieldAlert className="w-3.5 h-3.5" />
+                Verifier Unconfigured (Locked)
+              </span>
+            )}
           </div>
           <p className="text-slate-500 text-sm mt-1">
-            Real-time Edge AI face detection and automated relay pulse opening for residents, domestic staff, and guards.
+            Attested kiosk verification, DPDP Act 2023 s.6 consent enrolment, and real-time turnstile audit logs.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 flex-wrap">
           <button
             onClick={() => navigate("/access/kiosk")}
             className="flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-xl text-sm transition-colors shadow-sm"
@@ -214,7 +144,9 @@ export const BiometricTurnstileMonitor: React.FC<Props> = ({ communityId = 1 }) 
           </button>
           <button
             onClick={() => setShowEnrollModal(true)}
-            className="flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-xl text-sm transition-colors shadow-sm"
+            disabled={!verifierStatus?.configured}
+            className="flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-medium rounded-xl text-sm transition-colors shadow-sm"
+            title={verifierStatus?.configured ? "Enrol face biometric profile" : "Enable trusted vision verifier first"}
           >
             <UserPlus className="w-4 h-4" />
             Enrol Person
@@ -230,155 +162,93 @@ export const BiometricTurnstileMonitor: React.FC<Props> = ({ communityId = 1 }) 
         </div>
       </div>
 
-      {/* Main Grid: Live Camera Feed & Match Card */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Live Camera Viewport */}
-        <div className="lg:col-span-2 bg-slate-900 rounded-2xl overflow-hidden shadow-lg border border-slate-800 flex flex-col justify-between">
-          <div className="p-4 bg-slate-950/80 border-b border-slate-800 flex items-center justify-between text-white text-sm">
-            <div className="flex items-center gap-2">
-              <Camera className="w-4 h-4 text-emerald-400" />
-              <span className="font-semibold font-mono">{selectedTurnstile}</span>
-              <span className="px-2 py-0.5 bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs rounded-full font-bold">
-                1080p 30fps Live
-              </span>
-            </div>
+      {errorMsg && (
+        <div className="flex items-center gap-2 p-4 bg-rose-50 border border-rose-200 rounded-xl text-sm text-rose-700">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>{errorMsg}</span>
+        </div>
+      )}
 
-            <div className="flex items-center gap-2">
-              <select
-                value={selectedTurnstile}
-                onChange={(e) => setSelectedTurnstile(e.target.value)}
-                className="bg-slate-800 text-white text-xs rounded-lg px-2.5 py-1 border border-slate-700 focus:outline-none"
-              >
-                {turnstiles.map((t) => (
-                  <option key={t.id} value={t.turnstileIdentifier}>
-                    {t.turnstileName}
-                  </option>
-                ))}
-              </select>
-            </div>
+      {/* Turnstile Hardware & Attestation Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="lg:col-span-2 bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-bold text-slate-800">Registered Turnstile Terminals</h2>
+            <span className="text-xs text-slate-500">{turnstiles.length} terminals registered</span>
           </div>
 
-          {/* Simulated Camera Frame */}
-          <div className="relative h-72 md:h-80 bg-slate-950 flex items-center justify-center overflow-hidden">
-            <div className="absolute inset-0 bg-[radial-gradient(#1e293b_1px,transparent_1px)] [background-size:16px_16px] opacity-40"></div>
-
-            {/* Bounding Box Simulation */}
-            <div className="relative border-2 border-dashed border-emerald-400 w-44 h-56 rounded-2xl flex flex-col items-center justify-between p-3 bg-emerald-500/5 backdrop-blur-[1px] animate-pulse">
-              <div className="w-full flex items-center justify-between text-[11px] font-mono text-emerald-300 bg-slate-900/80 px-2 py-0.5 rounded">
-                <span>FACE DETECTED</span>
-                <span>{(simConfidence * 100).toFixed(0)}%</span>
-              </div>
-              <ScanFace className="w-16 h-16 text-emerald-400 opacity-60" />
-              <div className="text-[10px] text-emerald-200 font-mono text-center bg-slate-900/80 px-2 py-0.5 rounded w-full truncate">
-                {simPersonName}
-              </div>
+          {turnstiles.length === 0 ? (
+            <div className="p-8 text-center rounded-xl bg-slate-50 border border-dashed border-slate-200 text-slate-500 text-sm">
+              No biometric turnstiles registered for community #{communityId}.
             </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {turnstiles.map((t) => {
+                const selected = t.turnstileIdentifier === activeTurnstile?.turnstileIdentifier;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setSelectedTurnstile(t.turnstileIdentifier)}
+                    className={`text-left p-4 rounded-xl border transition-all ${
+                      selected
+                        ? "border-indigo-500 bg-indigo-50/40 ring-1 ring-indigo-500"
+                        : "border-slate-200 hover:border-slate-300 bg-white"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="font-mono text-xs font-bold text-indigo-700">{t.turnstileIdentifier}</span>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          t.status === "ONLINE"
+                            ? "bg-emerald-100 text-emerald-700"
+                            : t.status === "LOCKDOWN"
+                            ? "bg-rose-100 text-rose-700"
+                            : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {t.status}
+                      </span>
+                    </div>
+                    <div className="font-semibold text-sm text-slate-800">{t.turnstileName}</div>
+                    <div className="text-xs text-slate-500 mt-0.5">{t.gateLocation} · {t.direction}</div>
+                    <div className="text-[11px] text-slate-400 mt-2">
+                      Relay pulse: {t.relayUnlockMs}ms {t.lastHeartbeat ? `· Heartbeat ${new Date(t.lastHeartbeat).toLocaleTimeString()}` : ""}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
 
-            {/* Turnstile Relay Unlock Overlay */}
-            {lastMatch?.relayUnlock && (
-              <div className="absolute top-4 left-4 right-4 bg-emerald-600/90 text-white p-3 rounded-xl backdrop-blur-md flex items-center justify-between shadow-xl animate-fade-in">
-                <div className="flex items-center gap-2">
-                  <Unlock className="w-5 h-5 text-white animate-bounce" />
-                  <span className="font-bold text-sm">Turnstile Barrier UNLOCKED (3.0s Relay Pulse)</span>
-                </div>
-                <span className="font-mono text-xs bg-emerald-700 px-2 py-0.5 rounded">
-                  {lastMatch.personName}
-                </span>
+        {/* Kiosk Attestation Card */}
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 flex flex-col justify-between space-y-4">
+          <div className="space-y-3">
+            <h2 className="text-base font-bold text-slate-800 flex items-center gap-2">
+              <KeyRound className="w-5 h-5 text-indigo-600" />
+              Kiosk Hardware Attestation
+            </h2>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              Every face scan and offline punch requires an HMAC-SHA256 signature issued specifically for this turnstile terminal. Client-computed confidence scores are rejected.
+            </p>
+            {activeTurnstile && (
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+                <div className="text-slate-500">Target Turnstile</div>
+                <div className="font-mono font-bold text-slate-800">{activeTurnstile.turnstileIdentifier}</div>
               </div>
             )}
           </div>
 
-          {/* Controls Footer */}
-          <div className="p-4 bg-slate-950/80 border-t border-slate-800 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-2 text-xs text-slate-400">
-              <Activity className="w-3.5 h-3.5 text-emerald-400" />
-              <span>FaceNet-v2 Edge AI Engine Active</span>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <button
-                onClick={() => handleManualUnlock(1)}
-                disabled={unlocking}
-                className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-xs shadow-sm transition-colors disabled:opacity-50"
-              >
-                <Unlock className="w-4 h-4" />
-                {unlocking ? "Relay Active..." : "Manual Pulse Unlock"}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Live Match Card & Edge Simulator */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-5 flex flex-col justify-between">
-          <div>
-            <h2 className="text-base font-bold text-slate-800 flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-amber-500" />
-              Simulate Edge Facial Scan
-            </h2>
-            <p className="text-xs text-slate-500 mt-1">
-              Test facial biometric matching against domestic staff hours and resident rules.
-            </p>
-
-            <div className="space-y-3.5 mt-4 text-sm">
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Subject Type</label>
-                <select
-                  value={simPersonType}
-                  onChange={(e) => {
-                    setSimPersonType(e.target.value);
-                    if (e.target.value === "DOMESTIC_STAFF") setSimPersonName("Sunita Devi (Maid)");
-                    else if (e.target.value === "RESIDENT") setSimPersonName("Priya Sharma (A-402)");
-                    else setSimPersonName("Security Guard Vikram");
-                  }}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-slate-800 text-xs focus:outline-none focus:border-indigo-500"
-                >
-                  <option value="DOMESTIC_STAFF">Domestic Staff (Maid / Cook)</option>
-                  <option value="RESIDENT">Apartment Resident</option>
-                  <option value="SECURITY_GUARD">Security Guard</option>
-                  <option value="VENDOR_WORKER">Contractor / Vendor</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Match Confidence</label>
-                <div className="flex items-center gap-3">
-                  <input
-                    type="range"
-                    min="0.5"
-                    max="1.0"
-                    step="0.01"
-                    value={simConfidence}
-                    onChange={(e) => setSimConfidence(Number(e.target.value))}
-                    className="flex-1 accent-indigo-600"
-                  />
-                  <span className="text-xs font-mono font-bold text-indigo-600">
-                    {(simConfidence * 100).toFixed(0)}%
-                  </span>
-                </div>
-              </div>
-
-              <button
-                onClick={handleSimulateFaceScan}
-                disabled={simulating}
-                className="w-full flex items-center justify-center gap-2 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-xl text-xs shadow-sm transition-colors disabled:opacity-50"
-              >
-                {simulating ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ScanFace className="w-4 h-4" />}
-                Trigger Edge Face Recognition
-              </button>
-            </div>
-          </div>
-
-          {/* Last Match Summary Box */}
-          {lastMatch && (
-            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2 text-xs animate-fade-in">
-              <div className="flex items-center justify-between font-semibold text-slate-700">
-                <span>Verification Result</span>
-                {getDecisionBadge(lastMatch.decision)}
-              </div>
-              <div className="text-slate-800 font-bold text-sm">{lastMatch.personName}</div>
-              <div className="text-slate-500 text-[11px]">{lastMatch.message}</div>
-            </div>
-          )}
+          <button
+            type="button"
+            onClick={handleProvisionTablet}
+            disabled={provisioning || !activeTurnstile || !verifierStatus?.configured}
+            className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-semibold rounded-xl text-xs shadow-sm transition-colors"
+          >
+            {provisioning ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Lock className="w-4 h-4" />}
+            Provision This Device as Attested Kiosk
+          </button>
         </div>
       </div>
 
@@ -399,7 +269,7 @@ export const BiometricTurnstileMonitor: React.FC<Props> = ({ communityId = 1 }) 
             <Users className="w-5 h-5 text-indigo-600" />
             <h3 className="font-bold text-slate-800 text-base">Pedestrian Access Audit Trail</h3>
           </div>
-          <span className="text-xs text-slate-400 font-mono">Live WebSocket Ingestion</span>
+          <span className="text-xs text-slate-400 font-mono">{logs.length} records loaded</span>
         </div>
 
         <div className="overflow-x-auto">
@@ -415,31 +285,39 @@ export const BiometricTurnstileMonitor: React.FC<Props> = ({ communityId = 1 }) 
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
-              {logs.map((log) => (
-                <tr key={log.id} className="hover:bg-slate-50/50 transition-colors">
-                  <td className="py-3.5 px-6 font-mono text-xs text-slate-500">
-                    {new Date(log.timestamp).toLocaleTimeString()}
-                  </td>
-                  <td className="py-3.5 px-4 font-semibold text-slate-700 text-xs">
-                    {log.turnstileName}
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <div className="font-bold text-slate-800 text-sm">{log.personName}</div>
-                    <span className="text-[10px] uppercase font-semibold px-2 py-0.5 bg-slate-100 text-slate-600 rounded">
-                      {log.personType}
-                    </span>
-                  </td>
-                  <td className="py-3.5 px-4 font-mono text-xs text-slate-600">
-                    {log.unitNumber || "N/A"}
-                  </td>
-                  <td className="py-3.5 px-4 text-center font-mono text-xs font-bold text-indigo-600">
-                    {(Number(log.confidenceScore) * 100).toFixed(0)}%
-                  </td>
-                  <td className="py-3.5 px-6 text-center">
-                    {getDecisionBadge(log.accessDecision)}
+              {logs.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-10 text-center text-slate-500 text-sm">
+                    No biometric access logs recorded yet.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                logs.map((log) => (
+                  <tr key={log.id} className="hover:bg-slate-50/50 transition-colors">
+                    <td className="py-3.5 px-6 font-mono text-xs text-slate-500">
+                      {new Date(log.timestamp).toLocaleString()}
+                    </td>
+                    <td className="py-3.5 px-4 font-semibold text-slate-700 text-xs">
+                      {log.turnstileName}
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <div className="font-bold text-slate-800 text-sm">{log.personName}</div>
+                      <span className="text-[10px] uppercase font-semibold px-2 py-0.5 bg-slate-100 text-slate-600 rounded">
+                        {log.personType}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4 font-mono text-xs text-slate-600">
+                      {log.unitNumber || "N/A"}
+                    </td>
+                    <td className="py-3.5 px-4 text-center font-mono text-xs font-bold text-indigo-600">
+                      {(Number(log.confidenceScore) * 100).toFixed(0)}%
+                    </td>
+                    <td className="py-3.5 px-6 text-center">
+                      {getDecisionBadge(log.accessDecision)}
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

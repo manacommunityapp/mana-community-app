@@ -1,8 +1,15 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router";
-import { Award, Copy, CheckCircle2, Clock, Shield, TrendingUp, Users, ChevronLeft, Loader2, AlertCircle, RefreshCw } from "lucide-react";
+import { Award, Copy, CheckCircle2, Clock, Shield, TrendingUp, Users, ChevronLeft, Loader2, AlertCircle, RefreshCw, Globe, Link2 } from "lucide-react";
 import { toast } from "sonner";
-import { portabilityService, type ReputationScore, type PortabilityToken } from "../../../services/portabilityService";
+import { useAuth } from "../../../contexts/AuthContext";
+import {
+  portabilityService,
+  type ReputationScore,
+  type PortabilityToken,
+  type CommunityFederationLink,
+  type FederationLinkType,
+} from "../../../services/portabilityService";
 
 function ScoreGauge({ score }: { score: number }) {
   const radius = 54;
@@ -41,12 +48,18 @@ const BADGE_ICONS: Record<string, string> = {
 
 export default function ReputationPage() {
   const navigate = useNavigate();
+  const { user, isAdmin, isSuperAdmin } = useAuth();
   const [score, setScore] = useState<ReputationScore | null>(null);
   const [token, setToken] = useState<PortabilityToken | null | undefined>(undefined);
+  const [federations, setFederations] = useState<CommunityFederationLink[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [copied, setCopied] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
+  const [targetCommunityId, setTargetCommunityId] = useState("");
+  const [linkType, setLinkType] = useState<FederationLinkType>("FULL");
+  const [federationBusy, setFederationBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -57,16 +70,65 @@ export default function ReputationPage() {
     setLoading(true);
     setError(null);
     try {
-      const [s, t] = await Promise.all([
+      const [s, t, f] = await Promise.all([
         portabilityService.getMyScore(),
         portabilityService.getMyToken(),
+        portabilityService.getFederatedCommunities().catch(() => [] as CommunityFederationLink[]),
       ]);
       setScore(s);
       setToken(t);
+      setFederations(Array.isArray(f) ? f : []);
     } catch {
       setError("Could not load reputation data.");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleRefreshScore() {
+    setRefreshing(true);
+    try {
+      const updated = await portabilityService.getMyScore(true);
+      setScore(updated);
+      toast.success("Reputation score recomputed from latest billing & activity");
+    } catch {
+      toast.error("Failed to refresh reputation score");
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  async function handleInitiateFederation() {
+    const parsedId = Number(targetCommunityId);
+    if (!Number.isFinite(parsedId) || parsedId <= 0) {
+      toast.error("Enter a valid target community ID");
+      return;
+    }
+    setFederationBusy(true);
+    try {
+      await portabilityService.initiateFederation(parsedId, linkType);
+      setTargetCommunityId("");
+      const updated = await portabilityService.getFederatedCommunities();
+      setFederations(updated);
+      toast.success("Federation request sent to target community");
+    } catch {
+      toast.error("Could not send federation request");
+    } finally {
+      setFederationBusy(false);
+    }
+  }
+
+  async function handleApproveFederation(linkId: number) {
+    setFederationBusy(true);
+    try {
+      await portabilityService.approveFederation(linkId);
+      const updated = await portabilityService.getFederatedCommunities();
+      setFederations(updated);
+      toast.success("Federation link activated");
+    } catch {
+      toast.error("Only the counterparty admin can approve this request");
+    } finally {
+      setFederationBusy(false);
     }
   }
 
@@ -137,7 +199,17 @@ export default function ReputationPage() {
           <div className="flex flex-col sm:flex-row items-center gap-6">
             <ScoreGauge score={score.score} />
             <div className="flex-1 space-y-4 w-full">
-              <h2 className="font-semibold text-lg text-center sm:text-left">Community Score</h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-semibold text-lg text-center sm:text-left">Community Score</h2>
+                <button
+                  onClick={handleRefreshScore}
+                  disabled={refreshing}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`} />
+                  Recalculate
+                </button>
+              </div>
               <div className="grid grid-cols-3 gap-3">
                 <div className="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3 text-center">
                   <TrendingUp className="w-4 h-4 mx-auto mb-1 text-blue-500" />
@@ -233,6 +305,102 @@ export default function ReputationPage() {
               className="px-5 py-2.5 bg-primary text-primary-foreground rounded-xl font-medium text-sm hover:bg-primary/90 transition-colors"
             >
               Generate new token
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Federation network section */}
+      <div className="bg-card rounded-2xl border border-border p-6 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Globe className="w-5 h-5 text-primary" />
+            <h2 className="font-semibold">Federated Communities</h2>
+          </div>
+          <span className="text-xs text-muted-foreground">
+            {federations.filter((f) => f.status === "ACTIVE").length} active
+          </span>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          Partner communities share verified trust scores, vendor ratings, sports tournaments, and alumni networking.
+        </p>
+
+        {federations.length === 0 ? (
+          <p className="text-xs text-muted-foreground">No federation links configured yet for your community.</p>
+        ) : (
+          <div className="space-y-2">
+            {federations.map((f) => {
+              const partnerId =
+                user?.communityId && Number(user.communityId) === f.communityIdA
+                  ? f.communityIdB
+                  : f.communityIdA;
+              const canApprove =
+                f.status === "PENDING" &&
+                (isSuperAdmin || (isAdmin && f.initiatedByCommunityId !== Number(user?.communityId)));
+              return (
+                <div
+                  key={f.id}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-border px-3 py-2.5 text-sm"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Link2 className="w-4 h-4 text-primary" />
+                    <div>
+                      <div className="font-medium">Community #{partnerId}</div>
+                      <div className="text-xs text-muted-foreground">{f.linkType}</div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-xs font-medium ${
+                        f.status === "ACTIVE"
+                          ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300"
+                          : "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
+                      }`}
+                    >
+                      {f.status}
+                    </span>
+                    {canApprove && (
+                      <button
+                        onClick={() => handleApproveFederation(f.id)}
+                        disabled={federationBusy}
+                        className="px-3 py-1 rounded-lg bg-primary text-primary-foreground text-xs font-medium hover:bg-primary/90 disabled:opacity-50"
+                      >
+                        Approve
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {(isAdmin || isSuperAdmin) && (
+          <div className="pt-3 border-t border-border flex flex-col sm:flex-row gap-2">
+            <input
+              type="number"
+              min={1}
+              placeholder="Partner Community ID"
+              value={targetCommunityId}
+              onChange={(e) => setTargetCommunityId(e.target.value)}
+              className="flex-1 rounded-xl border border-border bg-background px-3 py-2 text-sm"
+            />
+            <select
+              value={linkType}
+              onChange={(e) => setLinkType(e.target.value as FederationLinkType)}
+              className="rounded-xl border border-border bg-background px-3 py-2 text-sm"
+            >
+              <option value="FULL">Full Federation</option>
+              <option value="IDENTITY_SHARE">Identity & Alumni</option>
+              <option value="VENDOR_RATINGS">Vendor Ratings</option>
+              <option value="SPORTS_LEAGUE">Sports League</option>
+            </select>
+            <button
+              onClick={handleInitiateFederation}
+              disabled={federationBusy}
+              className="px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 disabled:opacity-50"
+            >
+              Request Link
             </button>
           </div>
         )}

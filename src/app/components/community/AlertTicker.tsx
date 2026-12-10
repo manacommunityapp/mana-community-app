@@ -3,6 +3,7 @@ import { useNavigate } from "react-router";
 import { Megaphone, AlertTriangle, Info, Wrench, Shield, X, Trophy, RefreshCw, CalendarDays } from "lucide-react";
 import { notificationService } from "../../../services/notices/notificationService";
 import type { NotificationItem } from "../../../services/notices/notificationService";
+import { feedService } from "../../../services/community/feedService";
 import { eventService, type EventResponse } from "../../../services/events/eventService";
 import { sportsService } from "../../../services/sports/sportsService";
 import type { SportsTournament } from "../../../types/api";
@@ -491,85 +492,81 @@ export function AlertTicker({ speedPxPerSec = 55 }: Props) {
     async function loadAlerts() {
       try {
         const liveItems: AlertTickerItem[] = [];
-        let currentTournaments: SportsTournament[] = [];
+        let events: Partial<EventResponse>[] = [];
+        let fetchedTournaments: SportsTournament[] = [];
+        let noticeItems: NotificationItem[] = [];
 
-        // 1. Fetch live events from eventService (only if EVENTS module is enabled)
-        if (eventsEnabled) {
-          try {
-            const events = await eventService.getAllEvents().catch(() => []);
-            if (Array.isArray(events)) {
-              events.forEach((ev, idx) => {
-                if (ev.status === "CANCELLED" || ev.status === "COMPLETED") return;
-                const mapped = mapEventToAlert(ev, idx);
-                if (mapped) liveItems.push(mapped);
-              });
-            }
-          } catch (e) {
-            console.warn("Failed to fetch events for alert ticker:", e);
-          }
-        }
-
-        // 2. Fetch live sports tournaments (only if SPORTS module is enabled)
-        if (sportsEnabled) {
-          try {
-            const fetchedTournaments = await sportsService.getAllTournaments().catch(() => []);
-            if (Array.isArray(fetchedTournaments)) {
-              currentTournaments = fetchedTournaments;
-              fetchedTournaments.forEach((t, idx) => {
-                const mapped = mapTournamentToAlert(t, idx);
-                if (mapped) liveItems.push(mapped);
-              });
-            }
-          } catch (e) {
-            console.warn("Failed to fetch tournaments for alert ticker:", e);
-          }
-        }
-
-        // 3. Fetch notifications summary (skip notifications referencing past dates or completed tournaments)
         try {
-          const noticesRes = await notificationService.getNotificationsSummary(0, 5).catch(() => null);
-          if (noticesRes?.content && Array.isArray(noticesRes.content)) {
-            noticesRes.content.forEach((n, idx) => {
-              const text = (n.body ?? n.title ?? "");
-              if (isNotificationDatePast(text)) return; // Exclude notifications for past events!
-
-              // Tournament status alerts are generated from the current tournament
-              // record above. Old registration-open notifications can outlive a
-              // registration close, so never let a stale push notice override it.
-              if (isRegistrationStatusNotification(n)) {
-                const tournamentId = getNotificationTournamentId(n);
-                const linkedTournament = tournamentId == null
-                  ? currentTournaments.find(t => text.toLowerCase().includes(String(t.name || "").toLowerCase()))
-                  : currentTournaments.find(t => Number(t.id) === tournamentId);
-                if (!linkedTournament) return;
-                // The live tournament record controls both the current status and
-                // the 24-hour closed notice window, so stale notices are ignored.
-                return;
-              }
-
-              const isCompletedNotice =
-                (n.type || "").toUpperCase().includes("COMPLETED") ||
-                text.toLowerCase().includes("tournament completed") ||
-                text.toLowerCase().includes("event completed") ||
-                text.toLowerCase().includes("tournament ended");
-              if (isCompletedNotice) return;
-
-              const isEmergency = n.category === "EMERGENCY" || n.priority === "URGENT" || n.priority === "HIGH";
-              const isNotice = n.category === "NOTICE" || n.category === "SECURITY" || n.category === "MAINTENANCE";
-
-              // Only add if active emergency or notice, allowed by community module settings, and not duplicate message
-              if (isEmergency || (isNotice && liveItems.length < 5)) {
-                const alert = mapNotificationToAlert(n, 9000 + idx);
-                if (!isCategoryAllowed(alert.category)) return;
-                if (!liveItems.some(item => item.message.toLowerCase() === alert.message.toLowerCase())) {
-                  liveItems.push(alert);
-                }
-              }
-            });
-          }
-        } catch (e) {
-          console.warn("Failed to fetch notifications for alert ticker:", e);
+          const ticker = await feedService.getTicker({
+            includeEvents: eventsEnabled,
+            includeSports: sportsEnabled,
+            includeNotices: true,
+          });
+          events = ticker.events;
+          fetchedTournaments = ticker.tournaments as unknown as SportsTournament[];
+          noticeItems = ticker.notices;
+        } catch {
+          // Graceful fallback during rolling deploy — use lean scoped endpoints in parallel (never /events/all or /tournaments/all)
+          const [evRes, tourneyRes, noticesRes] = await Promise.all([
+            eventsEnabled ? eventService.getUpcomingEventsForDashboard().catch(() => []) : Promise.resolve([]),
+            sportsEnabled && user?.communityId
+              ? sportsService.getCommunityTournaments(user.communityId).catch(() => [])
+              : Promise.resolve([]),
+            notificationService.getNotificationsSummary(0, 5).catch(() => null),
+          ]);
+          events = Array.isArray(evRes) ? evRes : [];
+          fetchedTournaments = Array.isArray(tourneyRes) ? tourneyRes : [];
+          noticeItems = Array.isArray(noticesRes?.content) ? noticesRes.content : [];
         }
+
+        // 1. Map live events (only if EVENTS module is enabled)
+        if (eventsEnabled && Array.isArray(events)) {
+          events.forEach((ev, idx) => {
+            if (ev.status === "CANCELLED" || ev.status === "COMPLETED") return;
+            const mapped = mapEventToAlert(ev as EventResponse, idx);
+            if (mapped) liveItems.push(mapped);
+          });
+        }
+
+        // 2. Map live sports tournaments (only if SPORTS module is enabled)
+        const currentTournaments = sportsEnabled && Array.isArray(fetchedTournaments) ? fetchedTournaments : [];
+        currentTournaments.forEach((t, idx) => {
+          const mapped = mapTournamentToAlert(t, idx);
+          if (mapped) liveItems.push(mapped);
+        });
+
+        // 3. Filter notifications summary (skip past dates, completed notices, or stale registration notices)
+        noticeItems.forEach((n, idx) => {
+          const text = n.body ?? n.title ?? "";
+          if (isNotificationDatePast(text)) return;
+
+          if (isRegistrationStatusNotification(n)) {
+            const tournamentId = getNotificationTournamentId(n);
+            const linkedTournament = tournamentId == null
+              ? currentTournaments.find(t => text.toLowerCase().includes(String(t.name || "").toLowerCase()))
+              : currentTournaments.find(t => Number(t.id) === tournamentId);
+            if (!linkedTournament) return;
+            return;
+          }
+
+          const isCompletedNotice =
+            (n.type || "").toUpperCase().includes("COMPLETED") ||
+            text.toLowerCase().includes("tournament completed") ||
+            text.toLowerCase().includes("event completed") ||
+            text.toLowerCase().includes("tournament ended");
+          if (isCompletedNotice) return;
+
+          const isEmergency = n.category === "EMERGENCY" || n.priority === "URGENT" || n.priority === "HIGH";
+          const isNotice = n.category === "NOTICE" || n.category === "SECURITY" || n.category === "MAINTENANCE";
+
+          if (isEmergency || (isNotice && liveItems.length < 5)) {
+            const alert = mapNotificationToAlert(n, 9000 + idx);
+            if (!isCategoryAllowed(alert.category)) return;
+            if (!liveItems.some(item => item.message.toLowerCase() === alert.message.toLowerCase())) {
+              liveItems.push(alert);
+            }
+          }
+        });
 
         // 4. Fallback: only if no live items are present, show upcoming seed alerts that are allowed and not past
         if (liveItems.length === 0) {
@@ -582,7 +579,7 @@ export function AlertTicker({ speedPxPerSec = 55 }: Props) {
         } else {
           if (isMounted) setAlerts(liveItems);
         }
-      } catch (err) {
+      } catch {
         if (isMounted) {
           setAlerts([]);
         }
@@ -594,7 +591,7 @@ export function AlertTicker({ speedPxPerSec = 55 }: Props) {
     return () => {
       isMounted = false;
     };
-  }, [modulesReady, eventsEnabled, sportsEnabled, emergencyEnabled, securityEnabled]);
+  }, [modulesReady, eventsEnabled, sportsEnabled, emergencyEnabled, securityEnabled, user?.communityId]);
 
   const dominantCat = alerts.find(a => a.category === "EMERGENCY")?.category
                    ?? alerts.find(a => a.category === "EVENT")?.category

@@ -1083,6 +1083,7 @@ export interface ContractorWorker {
   kycVerified: boolean;
   dpdpConsentSigned: boolean;
   safetyTrainingPassed: boolean;
+  biometricEnrolled?: boolean;
   status: string;
   onDuty: boolean;
   lastPunchTime?: string | null;
@@ -1124,5 +1125,29 @@ export interface AiTimeGuardAnomaly {
   description: string;
   status: AnomalyStatus;
   actionTaken?: string;
+  estimatedLossAmount?: number;
+}
+
+export interface TimeGuardStats {
+  totalAnomalies: number;
+  criticalOpenCount: number;
+  livenessFailures: number;
+  quotaExceededCount: number;
+  geoJumps: number;
+  buddyPunches: number;
+  offShiftAttempts: number;
+  estimatedLossPrevented: number;
+}
+
+export interface AttendanceZone {
+  id: number;
+  organizationId: number;
+  communityId: number;
+  zoneName: string;
+  zoneType: "CIRCLE" | "POLYGON";
+  latitude?: number | null;
+  longitude?: number | null;
+  radiusMeters?: number | null;
+  polygonVerticesJson?: string | null;
 }
 
