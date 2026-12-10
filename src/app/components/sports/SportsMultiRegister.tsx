@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from "react";
 import { useParams, useNavigate, useSearchParams, useLocation } from "react-router";
 import {
   Loader2, ArrowLeft, CheckCircle2, Trophy,
@@ -12,7 +12,7 @@ import { sportsService } from "../../../services/sports/sportsService";
 import { sportsDashboardService, type DashboardTournamentCard, type DashboardMyRegistration } from "../../../services/sports/sportsDashboardService";
 import { auctionService } from "../../../services/sports/auctionService";
 import { isTeamSport } from "./utils/sportsConstants";
-import { SportsPartnerSelector, type SelectedPartnerInfo } from "./SportsPartnerSelector";
+import type { SelectedPartnerInfo } from "./SportsPartnerSelector";
 import { familyService, type FamilyMember, type FamilyMemberSlim } from "../../../services/common/familyService";
 import { userService } from "../../../services/common/userService";
 import { useAuth } from "../../../contexts/AuthContext";
@@ -21,10 +21,14 @@ import { format } from "date-fns";
 import { isValidEmail, isValidIndianPhone } from "./sportsValidation";
 import type { PlayerCategory, UserResponse } from "../../../types/api";
 import { TournamentSponsorBanner, mapDbSponsorToTournamentSponsor } from "./sponsors";
-import { inferGender, checkCategoryEligibility as checkDashboardEligibility } from "./SportsRegister";
+import { inferGender, checkCategoryEligibility as checkDashboardEligibility } from "./utils/sportsEligibilityHelpers";
 import { getFamilyMembersOnly, isRegistrationForMemberHelper } from "./utils/sportsMemberHelpers";
 import { formatFlatLabel } from "../../../utils/sportsValidationUtils";
 import { analyticsService } from "../../../services/analytics/analyticsService";
+
+const SportsPartnerSelector = lazy(() =>
+  import("./SportsPartnerSelector").then((m) => ({ default: m.SportsPartnerSelector }))
+);
 
 // ─── Sport Configs & Metadata ───────────────────────────────────────────────
 
@@ -1098,12 +1102,21 @@ function mergeSportsRegistrations(...lists: any[][]): any[] {
   return Array.from(merged.values());
 }
 
-async function getRegistrationsForEvents(eventIds: number[]): Promise<any[]> {
+async function getRegistrationsForEvents(
+  tournamentId: number,
+  eventIds: number[],
+  participantUserId?: number | string
+): Promise<any[]> {
   const uniqueEventIds = Array.from(new Set(eventIds.map(Number).filter(id => Number.isFinite(id) && id > 0)));
-  const registrationsByEvent = await Promise.all(
-    uniqueEventIds.map(eventId => sportsService.getTournamentRegistrations(eventId).catch(() => [] as any[]))
-  );
-  return mergeSportsRegistrations(...registrationsByEvent);
+  try {
+    const regs = await sportsService.getAllTournamentRegistrations(tournamentId, uniqueEventIds, {
+      participantUserId,
+      summary: true,
+    });
+    return mergeSportsRegistrations(regs || []);
+  } catch {
+    return [];
+  }
 }
 
 export function SportsMultiRegister() {
@@ -1152,6 +1165,9 @@ export function SportsMultiRegister() {
       ? `family:${familyMemberId ?? "unselected"}`
       : `self:${user?.userId ?? "current"}`;
   const lastRegistrationParticipantKey = useRef(selectedParticipantKey);
+  const registrationsCacheRef = useRef<Map<string, any[]>>(new Map());
+  const hasLoadedOwnProfileRef = useRef(false);
+  const hasLoadedOwnFamilyRef = useRef(false);
 
   const userProfileName = liveUser?.fullName || user?.fullName || "";
   const userProfileGender = normalizeGender(liveUser?.gender || (user as any)?.gender) || "";
@@ -1586,8 +1602,17 @@ export function SportsMultiRegister() {
 
   const currentAge = useMemo(() => calculateAge(dateOfBirth, explicitAge), [dateOfBirth, explicitAge]);
 
-  // Load user profile & family members
-  useEffect(() => {
+  const ensureOwnProfileLoaded = useCallback((force = false) => {
+    const hasCoreFields = Boolean(
+      (user as any)?.gender &&
+      ((user as any)?.dateOfBirth || (user as any)?.dob) &&
+      ((user as any)?.flatNo || (user as any)?.flatNumber || (user as any)?.unitNumber)
+    );
+    if (!force && (hasLoadedOwnProfileRef.current || hasCoreFields)) {
+      hasLoadedOwnProfileRef.current = true;
+      return;
+    }
+    hasLoadedOwnProfileRef.current = true;
     userService.getMe().then((me) => {
       setLiveUser(me);
       const userGenderVal = me.gender || "";
@@ -1602,7 +1627,7 @@ export function SportsMultiRegister() {
         });
       }
 
-      if (regType === "self") {
+      if (regType === "self" && queryFor !== "community" && !selectedCommunityResident) {
         if (userNameVal) setPlayerName(userNameVal);
         if (userGenderVal) setGender(userGenderVal);
         if (userDobVal) setDateOfBirth(userDobVal);
@@ -1612,19 +1637,32 @@ export function SportsMultiRegister() {
     }).catch((err) => {
       console.warn("Could not fetch latest user profile:", err);
     });
+  }, [updateUser, regType, queryFor, selectedCommunityResident, user]);
 
-    familyService.getFamilyMembers().then(setSavedFamilyMembers).catch(() => {});
+  const ensureOwnFamilyLoaded = useCallback((forceRefresh = false) => {
+    if (!forceRefresh && hasLoadedOwnFamilyRef.current) return;
+    hasLoadedOwnFamilyRef.current = true;
+    familyService.getFamilyMembers(forceRefresh).then(setSavedFamilyMembers).catch(() => {});
+  }, []);
+
+  // Load caller profile & family members only when actually needed (skip redundant calls in ?for=community mode)
+  useEffect(() => {
+    if (queryFor !== "community") {
+      ensureOwnProfileLoaded();
+      ensureOwnFamilyLoaded();
+    }
 
     const handleFamilyUpdated = (e: any) => {
       if (Array.isArray(e.detail)) {
+        hasLoadedOwnFamilyRef.current = true;
         setSavedFamilyMembers(e.detail);
       } else {
-        familyService.getFamilyMembers(true).then(setSavedFamilyMembers).catch(() => {});
+        ensureOwnFamilyLoaded(true);
       }
     };
     window.addEventListener("mana_family_updated", handleFamilyUpdated);
     return () => window.removeEventListener("mana_family_updated", handleFamilyUpdated);
-  }, [updateUser, regType]);
+  }, [queryFor, ensureOwnProfileLoaded, ensureOwnFamilyLoaded]);
 
   // Keep active family member form data in sync if savedFamilyMembers or communityFamilyMembers change
   useEffect(() => {
@@ -1701,38 +1739,51 @@ export function SportsMultiRegister() {
     }
   }, [queryFor, queryMemberId, familyMembersOnly, userProfileName, userProfileGender, userProfileDob, liveUser?.email, user?.email]);
 
-  // Load tournament, open events, and player categories directly from service repository
+  // Load tournament, metadata, and participant registrations directly without redundant fan-outs
   useEffect(() => {
     const fetchTournamentData = async () => {
       setLoading(true);
       try {
-        const [openTourneys, cats, metaList, directTourney, myRegs, tourneyRegs] = await Promise.all([
-          sportsDashboardService.getOpenTournaments().catch(() => [] as DashboardTournamentCard[]),
+        const numericTournamentId = Number(tournamentId);
+        const initialUserId = queryFor === "community" ? undefined : (user?.userId || (user as any)?.id);
+        const shouldPrefetchInitialRegs = Boolean(tournamentId) && queryFor !== "community";
+
+        const [cats, metaList, directTourney, initialRegs] = await Promise.all([
           sportsService.getCategories().catch(() => [] as PlayerCategory[]),
           sportsService.getSportsMeta().catch(() => [] as any[]),
-          tournamentId ? sportsService.getTournamentById(Number(tournamentId)).catch(() => null) : Promise.resolve(null),
-          sportsDashboardService.getMyRegistrations().catch(() => [] as DashboardMyRegistration[]),
-          tournamentId ? sportsService.getTournamentRegistrations(Number(tournamentId)).catch(() => [] as any[]) : Promise.resolve([] as any[]),
+          tournamentId ? sportsService.getTournamentById(numericTournamentId).catch(() => null) : Promise.resolve(null),
+          shouldPrefetchInitialRegs && initialUserId != null
+            ? sportsService.getAllTournamentRegistrations(numericTournamentId, undefined, {
+                participantUserId: initialUserId,
+                summary: true,
+              }).catch(() => [] as any[])
+            : Promise.resolve([] as any[]),
         ]);
         setCategories(cats);
 
-        const combinedRegs = mergeSportsRegistrations(myRegs || [], tourneyRegs || []);
-        setTournamentRegistrations(combinedRegs);
+        const seededRegs = mergeSportsRegistrations(initialRegs || []);
+        if (shouldPrefetchInitialRegs && initialUserId != null) {
+          registrationsCacheRef.current.set(`user:${initialUserId}`, seededRegs);
+        }
+        setTournamentRegistrations(seededRegs);
 
-        let targetTourney = openTourneys.find(t => String(t.id) === String(tournamentId));
+        let targetTourney: DashboardTournamentCard | undefined;
 
-        if (directTourney) {
+        if (!directTourney) {
+          const openTourneys = await sportsDashboardService.getOpenTournaments().catch(() => [] as DashboardTournamentCard[]);
+          targetTourney = openTourneys.find(t => String(t.id) === String(tournamentId));
+        } else {
           const rawTourney = directTourney;
           const childEvents = (rawTourney as any).childEvents || (rawTourney as any).events || (rawTourney as any).sportsEvents;
           targetTourney = {
             id: rawTourney.id,
             name: rawTourney.name,
-            bannerImage: (rawTourney as any).bannerImage || targetTourney?.bannerImage || null,
-            eventDateStart: rawTourney.eventDateStart || targetTourney?.eventDateStart || null,
-            eventDateEnd: rawTourney.eventDateEnd || targetTourney?.eventDateEnd || null,
-            registrationStatus: rawTourney.registrationStatus || (rawTourney as any).status || targetTourney?.registrationStatus || "REGISTRATION_OPEN",
-            communityId: (rawTourney as any).communityId || targetTourney?.communityId || null,
-            communityName: (rawTourney as any).community?.name || targetTourney?.communityName || null,
+            bannerImage: (rawTourney as any).bannerImage || null,
+            eventDateStart: rawTourney.eventDateStart || null,
+            eventDateEnd: rawTourney.eventDateEnd || null,
+            registrationStatus: rawTourney.registrationStatus || (rawTourney as any).status || "REGISTRATION_OPEN",
+            communityId: (rawTourney as any).communityId || null,
+            communityName: (rawTourney as any).community?.name || (rawTourney as any).communityName || null,
             events: childEvents && childEvents.length > 0
               ? childEvents
                   .filter((ce: any) => String(ce.registrationStatus || ce.status || "").toUpperCase().trim() !== "DRAFT")
@@ -1757,24 +1808,12 @@ export function SportsMultiRegister() {
                     maxAge: ce.maxAge != null && !isNaN(Number(ce.maxAge)) ? Number(ce.maxAge) : null,
                     gender: ce.gender || (ce as any).genderCategory || null,
                     allowedGenders: ce.allowedGenders || null,
-                    categories: ce.categories || ce.playerCategories || ce.eventCategories || ce.eligibleCategories || null,
+                    categories: Array.isArray(ce.categories)
+                      ? ce.categories
+                      : (ce.playerCategories || ce.eventCategories || ce.eligibleCategories || null),
                     categoryIds: ce.categoryIds || ce.playerCategoryIds || ce.allowedCategoryIds || (ce.categoryId != null ? [ce.categoryId] : null),
                   }))
-              : targetTourney?.events && targetTourney.events.length > 0
-                ? targetTourney.events
-                    .filter((te: any) => String(te.registrationStatus || te.status || "").toUpperCase().trim() !== "DRAFT")
-                    .map(te => ({
-                      ...te,
-                      format: (rawTourney as any).format || (rawTourney as any).formats || (te as any).format || (te as any).formats || null,
-                      formats: (rawTourney as any).formats || (rawTourney as any).format || (te as any).formats || (te as any).format || null,
-                      minAge: (te as any).minAge != null && !isNaN(Number((te as any).minAge)) ? Number((te as any).minAge) : null,
-                      maxAge: (te as any).maxAge != null && !isNaN(Number((te as any).maxAge)) ? Number((te as any).maxAge) : null,
-                      gender: (te as any).gender || (te as any).genderCategory || null,
-                      allowedGenders: (te as any).allowedGenders || null,
-                      categories: (te as any).categories || (te as any).playerCategories || (te as any).eventCategories || (te as any).eligibleCategories || null,
-                      categoryIds: (te as any).categoryIds || (te as any).playerCategoryIds || (te as any).allowedCategoryIds || ((te as any).categoryId != null ? [(te as any).categoryId] : null),
-                    }))
-                : [{
+              : [{
                     id: rawTourney.id,
                     uuid: (rawTourney as any).uuid || null,
                     name: rawTourney.name,
@@ -1795,28 +1834,27 @@ export function SportsMultiRegister() {
                     maxAge: (rawTourney as any).maxAge != null && !isNaN(Number((rawTourney as any).maxAge)) ? Number((rawTourney as any).maxAge) : null,
                     gender: (rawTourney as any).gender || (rawTourney as any).genderCategory || null,
                     allowedGenders: (rawTourney as any).allowedGenders || null,
-                    categories: (rawTourney as any).categories || (rawTourney as any).playerCategories || (rawTourney as any).eventCategories || null,
+                    categories: Array.isArray((rawTourney as any).categories)
+                      ? (rawTourney as any).categories
+                      : ((rawTourney as any).playerCategories || (rawTourney as any).eventCategories || (rawTourney as any).eligibleCategories || null),
                     categoryIds: (rawTourney as any).categoryIds || (rawTourney as any).playerCategoryIds || (rawTourney as any).allowedCategoryIds || ((rawTourney as any).categoryId != null ? [(rawTourney as any).categoryId] : null),
                   }],
           };
         }
 
         if (targetTourney) {
-          // Tournament summaries may omit the event's allowed categories. Hydrate those events
-          // from the same registration-details endpoint used by single-event registration.
+          // Only hydrate from registration-details when the tournament payload omitted categories completely
           const hydratedEvents = await Promise.all(targetTourney.events.map(async (event: any) => {
-            const hasCategoryLinks =
+            const hasCategoryPayload =
+              Array.isArray(event.categories) ||
+              Array.isArray(event.playerCategories) ||
+              Array.isArray(event.eventCategories) ||
               (Array.isArray(event.categoryIds) && event.categoryIds.length > 0) ||
               (Array.isArray(event.playerCategoryIds) && event.playerCategoryIds.length > 0) ||
-              (Array.isArray(event.categories) && event.categories.length > 0) ||
-              (Array.isArray(event.playerCategories) && event.playerCategories.length > 0) ||
-              (Array.isArray(event.eventCategories) && event.eventCategories.length > 0) ||
               event.categoryId != null || Boolean(event.category?.id || event.playerCategory?.id);
-            if (hasCategoryLinks || !(event.uuid || event.id)) return event;
+            if (hasCategoryPayload || !(event.uuid || event.id)) return event;
             try {
               const details = await sportsService.getRegistrationDetails(event.uuid || event.id);
-              // The registration-details endpoint can include category associations that are
-              // not part of the base SportsEvent interface.
               const detailedEvent = (details?.event || {}) as any;
               return {
                 ...event,
@@ -1840,10 +1878,16 @@ export function SportsMultiRegister() {
           const hydratedTourney = { ...targetTourney, events: hydratedEvents };
           targetTourney = hydratedTourney;
 
-          const eventIds = Array.from(new Set(hydratedTourney.events.map(event => Number(event.id)).filter(id => Number.isFinite(id) && id > 0)));
-          const eventRegs = await getRegistrationsForEvents(eventIds.length > 0 ? eventIds : [Number(tournamentId)]);
-          const combinedRegs = mergeSportsRegistrations(myRegs || [], tourneyRegs || [], eventRegs || []);
-          setTournamentRegistrations(combinedRegs);
+          let combinedRegs = seededRegs;
+          if (shouldPrefetchInitialRegs && initialUserId == null) {
+            const eventIds = Array.from(new Set(hydratedTourney.events.map(event => Number(event.id)).filter(id => Number.isFinite(id) && id > 0)));
+            const [fallbackMyRegs, fallbackEventRegs] = await Promise.all([
+              sportsDashboardService.getMyRegistrations().catch(() => [] as DashboardMyRegistration[]),
+              getRegistrationsForEvents(numericTournamentId, eventIds.length > 0 ? eventIds : [numericTournamentId]),
+            ]);
+            combinedRegs = mergeSportsRegistrations(fallbackMyRegs || [], fallbackEventRegs || []);
+            setTournamentRegistrations(combinedRegs);
+          }
           setTournament(hydratedTourney);
           const initialAge = calculateAge(dateOfBirth);
 
@@ -1979,31 +2023,45 @@ export function SportsMultiRegister() {
     }
   }, [tournamentId]);
 
-  // Query-driven family selection and community search resolve after the tournament loads.
-  // Refresh registrations when that active participant changes so their Register/Unregister state is current.
+  // Fetch active registrations once per user/resident using batched summary query + in-memory cache.
   useEffect(() => {
-    if (!tournamentId || lastRegistrationParticipantKey.current === selectedParticipantKey) return;
-    lastRegistrationParticipantKey.current = selectedParticipantKey;
-    let isActive = true;
+    if (!tournamentId || !tournament) return;
+    if (queryFor === "community" && !selectedCommunityResident) {
+      lastRegistrationParticipantKey.current = selectedParticipantKey;
+      setTournamentRegistrations([]);
+      return;
+    }
 
+    const targetUserId = selectedCommunityResident
+      ? Number(selectedCommunityResident.id)
+      : (user?.userId || (user as any)?.id);
+    const cacheKey = targetUserId != null ? `user:${targetUserId}` : selectedParticipantKey;
+
+    if (lastRegistrationParticipantKey.current === cacheKey && registrationsCacheRef.current.has(cacheKey)) {
+      return;
+    }
+    lastRegistrationParticipantKey.current = cacheKey;
+
+    if (registrationsCacheRef.current.has(cacheKey)) {
+      setTournamentRegistrations(registrationsCacheRef.current.get(cacheKey) || []);
+      return;
+    }
+
+    let isActive = true;
     const refreshParticipantRegistrations = async () => {
       const eventIds = tournament?.events
         ? Array.from(new Set(tournament.events.map(e => Number(e.id)).filter(id => Number.isFinite(id) && id > 0)))
-        : (tournamentId ? [Number(tournamentId)] : []);
-      const [myRegistrations, eventRegistrations, childEventRegistrations] = await Promise.all([
-        sportsDashboardService.getMyRegistrations().catch(() => [] as DashboardMyRegistration[]),
-        sportsService.getTournamentRegistrations(Number(tournamentId)).catch(() => [] as any[]),
-        eventIds.length > 0 ? getRegistrationsForEvents(eventIds) : Promise.resolve([] as any[]),
-      ]);
-
+        : [Number(tournamentId)];
+      const batchedRegs = await getRegistrationsForEvents(Number(tournamentId), eventIds, targetUserId);
+      registrationsCacheRef.current.set(cacheKey, batchedRegs);
       if (isActive) {
-        setTournamentRegistrations(mergeSportsRegistrations(myRegistrations || [], eventRegistrations || [], childEventRegistrations || []));
+        setTournamentRegistrations(batchedRegs);
       }
     };
 
     void refreshParticipantRegistrations();
     return () => { isActive = false; };
-  }, [tournamentId, selectedParticipantKey, tournament]);
+  }, [tournamentId, selectedParticipantKey, tournament, queryFor, selectedCommunityResident, user?.userId]);
 
   // Auto-adjust categories when age or gender changes to ensure participant is assigned to an eligible category
   useEffect(() => {
@@ -2104,6 +2162,8 @@ export function SportsMultiRegister() {
 
   // Handle registrant type switch
   const handleRegTypeChange = (type: "self" | "family") => {
+    ensureOwnProfileLoaded();
+    ensureOwnFamilyLoaded();
     setSelectedCommunityResident(null);
     setCommunityFamilyMembers([]);
     setCommunitySearch("");
@@ -2394,10 +2454,15 @@ export function SportsMultiRegister() {
       }
       toast.success(`Successfully unregistered from ${eventName}!`);
 
-      // Update local registrations list: mark as WITHDRAWN
-      setTournamentRegistrations(prev =>
-        prev.map(r => targetRegIds.includes(Number(r.id)) ? { ...r, status: "WITHDRAWN" } : r)
-      );
+      // Update local registrations list & cache: mark as WITHDRAWN
+      setTournamentRegistrations(prev => {
+        const next = prev.map(r => targetRegIds.includes(Number(r.id)) ? { ...r, status: "WITHDRAWN" } : r);
+        const activeUserId = selectedCommunityResident ? Number(selectedCommunityResident.id) : (user?.userId || (user as any)?.id);
+        if (activeUserId != null) {
+          registrationsCacheRef.current.set(`user:${activeUserId}`, next);
+        }
+        return next;
+      });
 
       // Update eventSelections: mark as not registered and re-enable selection if eligible
       setEventSelections(prev => prev.map(e => {
@@ -2549,7 +2614,14 @@ export function SportsMultiRegister() {
       }
 
       if (createdRegs.length > 0) {
-        setTournamentRegistrations(prev => [...createdRegs, ...prev]);
+        setTournamentRegistrations(prev => {
+          const next = [...createdRegs, ...prev];
+          const activeUserId = selectedCommunityResident ? Number(selectedCommunityResident.id) : (user?.userId || (user as any)?.id);
+          if (activeUserId != null) {
+            registrationsCacheRef.current.set(`user:${activeUserId}`, next);
+          }
+          return next;
+        });
       }
 
       const primaryRegId = createdRegs[0]?.id ? Number(createdRegs[0].id) : undefined;
@@ -2875,6 +2947,13 @@ export function SportsMultiRegister() {
     }
 
     setSubmitting(false);
+
+    if (successCount > 0) {
+      const activeUserId = selectedCommunityResident ? Number(selectedCommunityResident.id) : (user?.userId || (user as any)?.id);
+      if (activeUserId != null) {
+        registrationsCacheRef.current.delete(`user:${activeUserId}`);
+      }
+    }
 
     if (failedCount > 0) {
       setEventErrors(submissionErrors);
@@ -4013,37 +4092,39 @@ export function SportsMultiRegister() {
                                 {/* Doubles / Mixed Doubles Partner Selection */}
                                 {((ev.matchTypes && ev.matchTypes.length > 0 ? ev.matchTypes : [ev.matchType || (ev.availableFormats?.[0] || "SINGLES")]).some(f => f.toUpperCase().includes("DOUBLES"))) && (
                                   <div className="w-full mt-2 pt-2 border-t border-slate-100">
-                                    <SportsPartnerSelector
-                                      selectedPartner={ev.partnerInfo}
-                                      onChange={(partner) => {
-                                        setEventSelections(prev => prev.map(item => {
-                                          if (item.eventId === ev.eventId) {
-                                            return {
-                                              ...item,
-                                              partnerInfo: partner,
-                                              partnerUserId: partner?.userId || null,
-                                              partnerFamilyMemberId: partner?.familyMemberId ? Number(partner.familyMemberId) : null,
-                                            };
-                                          }
-                                          return item;
-                                        }));
-                                      }}
-                                      matchType={
-                                        (ev.matchTypes && ev.matchTypes.find(f => f.toUpperCase().includes("DOUBLES"))) ||
-                                        (ev.matchType && ev.matchType.toUpperCase().includes("DOUBLES") ? ev.matchType : "DOUBLES")
-                                      }
-                                      currentGender={gender}
-                                      currentUserId={selectedCommunityResident ? Number(selectedCommunityResident.id) : (user?.userId || (user as any)?.id)}
-                                      currentFamilyMemberId={selectedCommunityResident ? (familyMemberId ? Number(familyMemberId) : undefined) : (regType === "family" ? familyMemberId : undefined)}
-                                      currentUserName={playerName || selectedCommunityResident?.fullName || user?.fullName}
-                                      communityId={(selectedCommunityResident as any)?.communityId ?? liveUser?.communityId ?? user?.communityId ?? (tournament as any)?.communityId}
-                                      familyMembers={selectedCommunityResident ? communityFamilyMembers : savedFamilyMembers}
-                                      disabled={submitting || registeringEventId === ev.eventId}
-                                      eventId={ev.eventId}
-                                      minAge={ev.minAge}
-                                      maxAge={ev.maxAge}
-                                      allowHigherAgeCategory={ev.allowHigherAgeCategory ?? true}
-                                    />
+                                    <Suspense fallback={<div className="py-1.5 text-xs text-slate-400">Loading partner selector...</div>}>
+                                      <SportsPartnerSelector
+                                        selectedPartner={ev.partnerInfo}
+                                        onChange={(partner) => {
+                                          setEventSelections(prev => prev.map(item => {
+                                            if (item.eventId === ev.eventId) {
+                                              return {
+                                                ...item,
+                                                partnerInfo: partner,
+                                                partnerUserId: partner?.userId || null,
+                                                partnerFamilyMemberId: partner?.familyMemberId ? Number(partner.familyMemberId) : null,
+                                              };
+                                            }
+                                            return item;
+                                          }));
+                                        }}
+                                        matchType={
+                                          (ev.matchTypes && ev.matchTypes.find(f => f.toUpperCase().includes("DOUBLES"))) ||
+                                          (ev.matchType && ev.matchType.toUpperCase().includes("DOUBLES") ? ev.matchType : "DOUBLES")
+                                        }
+                                        currentGender={gender}
+                                        currentUserId={selectedCommunityResident ? Number(selectedCommunityResident.id) : (user?.userId || (user as any)?.id)}
+                                        currentFamilyMemberId={selectedCommunityResident ? (familyMemberId ? Number(familyMemberId) : undefined) : (regType === "family" ? familyMemberId : undefined)}
+                                        currentUserName={playerName || selectedCommunityResident?.fullName || user?.fullName}
+                                        communityId={(selectedCommunityResident as any)?.communityId ?? liveUser?.communityId ?? user?.communityId ?? (tournament as any)?.communityId}
+                                        familyMembers={selectedCommunityResident ? communityFamilyMembers : savedFamilyMembers}
+                                        disabled={submitting || registeringEventId === ev.eventId}
+                                        eventId={ev.eventId}
+                                        minAge={ev.minAge}
+                                        maxAge={ev.maxAge}
+                                        allowHigherAgeCategory={ev.allowHigherAgeCategory ?? true}
+                                      />
+                                    </Suspense>
                                   </div>
                                 )}
                                 {/* Team Captain Nomination (Cricket, Football, and other Team Sports) */}

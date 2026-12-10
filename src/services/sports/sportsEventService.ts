@@ -383,9 +383,23 @@ export const sportsEventService = {
     return this.getTournamentRegistrations(eventId, latestOnly);
   },
 
-  /** GET /api/sports/tournaments/{tournamentId}/all-registrations — batch load all registrations across all events in a tournament */
-  async getAllTournamentRegistrations(tournamentId: number, eventIds?: number[]): Promise<TournamentRegistration[]> {
-    const qs = eventIds && eventIds.length > 0 ? `?eventIds=${eventIds.join(",")}` : "";
+  /** GET /api/sports/tournaments/{tournamentId}/all-registrations — batch load registrations across events */
+  async getAllTournamentRegistrations(
+    tournamentId: number,
+    eventIds?: number[],
+    options?: { participantUserId?: number | string; summary?: boolean }
+  ): Promise<TournamentRegistration[]> {
+    const params = new URLSearchParams();
+    if (eventIds && eventIds.length > 0) {
+      params.set("eventIds", eventIds.join(","));
+    }
+    if (options?.participantUserId != null && String(options.participantUserId).trim() !== "") {
+      params.set("participantUserId", String(options.participantUserId));
+    }
+    if (options?.summary) {
+      params.set("summary", "true");
+    }
+    const qs = params.toString() ? `?${params.toString()}` : "";
     return apiClient.get<TournamentRegistration[]>(`/sports/tournaments/${tournamentId}/all-registrations${qs}`);
   },
 
