@@ -1484,7 +1484,7 @@ export function SportsSchedule() {
   const [selectedGenderFilter, setSelectedGenderFilter] = useState<string>(() => searchParams.get('gender') || "All");
   const [selectedFormatFilter, setSelectedFormatFilter] = useState<string>(() => searchParams.get('format') || "All");
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>(() => searchParams.get('category') || "All");
-  const [fixtureStatusFilter, setFixtureStatusFilter] = useState<string>(() => searchParams.get('status') || "LIVE");
+  const [fixtureStatusFilter, setFixtureStatusFilter] = useState<string>(() => searchParams.get('status') || "All");
   const [bracketRefreshSignal, setBracketRefreshSignal] = useState(0);
   const [leaderboardViewType, setLeaderboardViewType] = useState<"auto" | "cricket" | "generic">("auto");
 
@@ -1637,7 +1637,7 @@ export function SportsSchedule() {
       else next.delete('format');
       if (selectedCategoryFilter && selectedCategoryFilter !== 'All') next.set('category', selectedCategoryFilter);
       else next.delete('category');
-      if (fixtureStatusFilter && fixtureStatusFilter !== 'LIVE') next.set('status', fixtureStatusFilter);
+      if (fixtureStatusFilter && fixtureStatusFilter !== 'All') next.set('status', fixtureStatusFilter);
       else next.delete('status');
       if (next.toString() === prev.toString()) return prev;
       return next;
@@ -3649,11 +3649,13 @@ export function SportsSchedule() {
               return (
                 <button
                   key={status}
+                  type="button"
+                  aria-pressed={isActive}
                   onClick={() => setFixtureStatusFilter(status)}
                   className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all duration-150 cursor-pointer flex items-center gap-1.5 ${statusColors[status]}`}
                 >
                   {status === "LIVE" && <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" />}
-                  {status === "All" ? "All" : status.charAt(0) + status.slice(1).toLowerCase()}
+                  {status === "All" ? "All" : status === "SCHEDULED" ? "Scheduled · Pending" : status.charAt(0) + status.slice(1).toLowerCase()}
                   <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${isActive ? "bg-white/20" : "bg-slate-200/60 text-slate-500"}`}>
                     {count}
                   </span>
@@ -3663,7 +3665,7 @@ export function SportsSchedule() {
           </div>
 
           {/* Stage Filter Chips */}
-          {stageFilterPills.length > 2 && (
+          {stageFilterPills.length > 1 && (
             <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-hide">
               <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-500 shrink-0 mr-0.5">
                 <Layers className="w-3 h-3 text-indigo-500" />
@@ -3676,6 +3678,7 @@ export function SportsSchedule() {
                   <button
                     key={pill.key}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() => setFixtureStageFilter(pill.key)}
                     className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition cursor-pointer ${
                       isSelected
