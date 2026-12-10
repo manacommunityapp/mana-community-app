@@ -1105,6 +1105,11 @@ function BookingCard({
           {booking.purpose && (
             <p className="text-muted-foreground/60 text-[10px] mt-1 truncate">{booking.purpose}</p>
           )}
+          {booking.status === "PENDING" && !!booking.depositAmount && (
+            <p className="text-amber-700 dark:text-amber-400 text-xs mt-1">
+              Pay the ₹{booking.depositAmount.toLocaleString("en-IN")} deposit to the office. The booking is confirmed once they approve it.
+            </p>
+          )}
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
