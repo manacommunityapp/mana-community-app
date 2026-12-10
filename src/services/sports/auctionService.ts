@@ -40,6 +40,16 @@ export const auctionService = {
     return apiClient.post<{ requeuedCount: number }>(`/auction/live/${configId}/requeue-unsold`, {});
   },
 
+  /** POST /api/auction/live/{configId}/reset — reset player and budget state for testing */
+  async resetAuction(configId: number): Promise<{ configId: number; status: string; playersReset: number; bidsCleared: number; teamsReset: number }> {
+    return apiClient.post(`/auction/live/${configId}/reset`, {});
+  },
+
+  /** POST /api/auction/live/{playerId}/withdraw — remove a player and refund/release team funds */
+  async withdrawPlayer(playerId: number): Promise<void> {
+    await apiClient.post(`/auction/live/${playerId}/withdraw`, {});
+  },
+
   /** POST /api/auction/config/{configId}/players/upload — upload CSV/Excel of players */
   async uploadPlayers(configId: number, file: File): Promise<string> {
     const form = new FormData();
