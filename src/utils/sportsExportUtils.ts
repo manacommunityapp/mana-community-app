@@ -1874,6 +1874,14 @@ export function exportBracketToPDF(
 
   const numCols = roundIndices.length + (finalMatch ? 1 : 0);
   const totalBracketWidth = numCols * (colWidth + colGap);
+  // Print size is A4 landscape with 6mm margins, matching @page below.
+  // Scale against the paper dimensions rather than the browser viewport;
+  // window.innerWidth describes the screen and can leave the results column
+  // outside the printable page.
+  const printableWidthPx = ((297 - 12) * 96) / 25.4;
+  const printableHeightPx = ((210 - 12) * 96) / 25.4;
+  const printScale = Math.min(1, printableWidthPx / totalBracketWidth, printableHeightPx / bracketHeight);
+  const printedBracketHeight = Math.ceil(bracketHeight * printScale);
 
   let thirdPlaceHtml = "";
   if (thirdPlace.length > 0) {
@@ -1917,10 +1925,15 @@ export function exportBracketToPDF(
         box-shadow: none !important;
         padding: 0 !important;
         margin: 0 !important;
+        width: ${printableWidthPx}px !important;
+        height: ${printedBracketHeight}px !important;
+        overflow: visible !important;
         page-break-inside: avoid !important;
         break-inside: avoid !important;
       }
       .bracket-container {
+        transform: scale(${printScale}) !important;
+        transform-origin: top left !important;
         page-break-inside: avoid !important;
         break-inside: avoid !important;
       }
