@@ -29,7 +29,7 @@ import {
   checkCategoryEligibility,
   type CategoryEligibilityResult,
 } from "./utils/sportsEligibilityHelpers";
-export { inferGender, checkCategoryEligibility, type CategoryEligibilityResult };
+export { normalizeGender, inferGender, checkCategoryEligibility, type CategoryEligibilityResult };
 import { useCheckoutOptions } from "../../../hooks/payments/useCheckoutOptions";
 import { ManaPayCheckoutModal } from "../payments/unified/ManaPayCheckoutModal";
 import { unifiedPaymentService } from "../../../services/payments/unifiedPaymentService";
@@ -107,6 +107,35 @@ export function findBestMatchingCategory<T extends { name?: string | null; categ
 
   // Only return an item if it is actually eligible (score > -1)
   return bestScore > -1 ? bestItem : undefined;
+}
+
+function parseDobDate(dobString?: string | null): Date | null {
+  if (!dobString) return null;
+  const value = String(dobString).trim();
+  if (!value) return null;
+
+  const dmyMatch = value.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if (dmyMatch) {
+    const day = Number(dmyMatch[1]);
+    const month = Number(dmyMatch[2]) - 1;
+    const year = Number(dmyMatch[3]);
+    const date = new Date(year, month, day);
+    if (date.getFullYear() === year && date.getMonth() === month && date.getDate() === day) return date;
+    return null;
+  }
+
+  const ymdMatch = value.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})/);
+  if (ymdMatch) {
+    const year = Number(ymdMatch[1]);
+    const month = Number(ymdMatch[2]) - 1;
+    const day = Number(ymdMatch[3]);
+    const date = new Date(year, month, day);
+    if (date.getFullYear() === year && date.getMonth() === month && date.getDate() === day) return date;
+    return null;
+  }
+
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 export function calculateAge(dobString?: string | null): number | null {

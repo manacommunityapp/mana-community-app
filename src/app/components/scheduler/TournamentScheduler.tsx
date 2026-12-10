@@ -552,6 +552,24 @@ export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps
     return map[t] || t;
   };
 
+  const getConfigCategory = (config: ConfigInfo) => {
+    const event = events.find((item) => item.id === config.eventId);
+    const rawFormats = event?.formats || event?.format;
+    const formats = Array.isArray(rawFormats) ? rawFormats : rawFormats ? [rawFormats] : [];
+    const categoryValues = formats.length ? formats : [event?.name, config.eventName, config.tournamentName];
+    const categorySources = categoryValues.filter(Boolean).map((value) => String(value).toUpperCase().replace(/[_-]+/g, " "));
+    const labels = new Set<string>();
+
+    for (const value of categorySources) {
+      if (/\bMIXED\b/.test(value)) labels.add("Mixed Doubles");
+      else if (/\bDOUBLES?\b/.test(value)) labels.add("Doubles");
+      else if (/\bSINGLES?\b/.test(value)) labels.add("Singles");
+      else if (/\bTEAM\b/.test(value)) labels.add("Team");
+    }
+
+    return labels.size ? Array.from(labels).join(" / ") : "";
+  };
+
   const openScheduleDetails = async (config: ConfigInfo) => {
     setViewingConfig(config);
     setIsScheduleExpanded(false);
@@ -627,6 +645,7 @@ export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       <h4 className="text-sm font-bold text-slate-900 truncate">{c.tournamentName}</h4>
+                      {getConfigCategory(c) && <span className="mt-1 inline-flex rounded-full border border-indigo-100 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">{getConfigCategory(c)}</span>}
                       <p className="text-xs text-slate-500 truncate mt-0.5">{c.eventName || formatType(c.tournamentType)}</p>
                     </div>
                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider shrink-0
@@ -703,7 +722,7 @@ export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps
                   <tr className="border-b border-slate-200 bg-slate-50">
                     <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">Tournament</th>
                     <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">Type</th>
-                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">Event</th>
+                    <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">Event / Category</th>
                     <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">Teams</th>
                     <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">Start date</th>
                     <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">Status</th>
@@ -716,7 +735,12 @@ export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps
                     <tr key={c.id} className="transition-colors hover:bg-indigo-50/40">
                       <td className="max-w-[260px] truncate px-4 py-3 text-sm font-bold text-slate-900">{c.tournamentName}</td>
                       <td className="px-4 py-3 text-sm text-slate-600">{formatType(c.tournamentType)}</td>
-                      <td className="max-w-[220px] truncate px-4 py-3 text-sm text-slate-600">{c.eventName || "—"}</td>
+                      <td className="max-w-[260px] px-4 py-3 text-sm text-slate-600">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate">{c.eventName || "—"}</span>
+                          {getConfigCategory(c) && <span className="shrink-0 rounded-full border border-indigo-100 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">{getConfigCategory(c)}</span>}
+                        </div>
+                      </td>
                       <td className="px-4 py-3 text-sm font-semibold text-slate-700">{c.totalTeams || "—"}</td>
                       <td className="whitespace-nowrap px-4 py-3 text-sm text-slate-600">{c.startDate || "—"}</td>
                       <td className="px-4 py-3">
@@ -980,7 +1004,10 @@ export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700"><Calendar className="h-5 w-5" /></div>
                   <div className="min-w-0">
                     <p className="m-0 text-[10px] font-bold uppercase tracking-[0.14em] text-indigo-600">{event?.name || viewingConfig.eventName || "Tournament match schedule"}</p>
-                    <h2 id="schedule-details-title" className="mt-1 truncate text-base font-extrabold text-slate-900 sm:text-lg">{viewingConfig.tournamentName}</h2>
+                    <div className="mt-1 flex min-w-0 flex-wrap items-center gap-2">
+                      <h2 id="schedule-details-title" className="truncate text-base font-extrabold text-slate-900 sm:text-lg">{viewingConfig.tournamentName}</h2>
+                      {getConfigCategory(viewingConfig) && <span className="shrink-0 rounded-full border border-indigo-100 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">{getConfigCategory(viewingConfig)}</span>}
+                    </div>
                     {!isScheduleExpanded && <p className="mt-0.5 text-xs text-slate-500">{event ? `${event.sportName} · ${event.communityName}` : "Tournament configuration details"}</p>}
                   </div>
                 </div>
