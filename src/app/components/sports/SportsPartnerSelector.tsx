@@ -17,6 +17,8 @@ export interface SelectedPartnerInfo {
   mode: "community" | "family" | "open_pool";
 }
 
+const EMPTY_FAMILY_MEMBERS: (FamilyMember | FamilyMemberSlim)[] = [];
+
 interface SportsPartnerSelectorProps {
   selectedPartner?: SelectedPartnerInfo | null;
   onChange: (partner: SelectedPartnerInfo | null) => void;
@@ -47,7 +49,7 @@ export function SportsPartnerSelector({
   currentFamilyMemberId,
   currentUserName,
   communityId,
-  familyMembers = [],
+  familyMembers = EMPTY_FAMILY_MEMBERS,
   disabled = false,
   eventId,
   minAge,
@@ -157,18 +159,21 @@ export function SportsPartnerSelector({
 
   // ── Debounced unified partner search ─────────────────────────────────────
   useEffect(() => {
-    if (partnerMode !== "community" || !searchQuery.trim()) {
+    let isCurrent = true;
+    const query = searchQuery.trim();
+    if (partnerMode !== "community" || query.length < 2) {
       setSearchResults([]);
       setSearching(false);
-      return;
+      return () => { isCurrent = false; };
     }
 
     const timer = setTimeout(async () => {
+      if (!isCurrent) return;
       setSearching(true);
       try {
         const results = await userService.searchPartners({
           communityId: communityId ?? null,
-          query: searchQuery.trim(),
+          query,
           eventId: eventId ?? null,
           matchType,
           callerGender: currentGender,
@@ -185,16 +190,19 @@ export function SportsPartnerSelector({
           currentFamilyMemberId,
           effectiveUserName
         );
-        setSearchResults(deduplicated);
+        if (isCurrent) setSearchResults(deduplicated);
       } catch (err) {
         console.warn("Failed to search partners:", err);
-        setSearchResults([]);
+        if (isCurrent) setSearchResults([]);
       } finally {
-        setSearching(false);
+        if (isCurrent) setSearching(false);
       }
     }, 300);
 
-    return () => clearTimeout(timer);
+    return () => {
+      isCurrent = false;
+      clearTimeout(timer);
+    };
   }, [searchQuery, partnerMode, communityId, currentUserId, currentFamilyMemberId, currentUserName, familyMembers, eventId, matchType, currentGender]);
 
   // ── Close dropdown on outside click ──────────────────────────────────────
@@ -425,6 +433,10 @@ export function SportsPartnerSelector({
                   {searching ? (
                     <div className="p-3 text-center text-xs text-slate-500 dark:text-slate-400 flex items-center justify-center gap-2">
                       <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-500" /> Searching community members…
+                    </div>
+                  ) : searchQuery.trim().length < 2 ? (
+                    <div className="p-3 text-center text-xs text-slate-500 dark:text-slate-400">
+                      Type at least 2 characters to search.
                     </div>
                   ) : searchResults.length === 0 ? (
                     <div className="p-3 text-center text-xs text-slate-500 dark:text-slate-400">

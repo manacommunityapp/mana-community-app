@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import {
   X,
   Users,
@@ -159,17 +160,21 @@ export function ViewPlayersModal({
 
   const modalRef = useRef<HTMLDivElement>(null);
 
-  // Close on Escape key
+  // Close the partner picker first on Escape; keep the player list open beneath it.
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (partnerModalState.open) {
+          setPartnerModalState({ open: false, registration: null, selectedPartner: null, autoConfirm: true, saving: false });
+          return;
+        }
         onClose();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, partnerModalState.open]);
 
   // Group all registrations
   const allGrouped = useMemo(() => {
@@ -1168,9 +1173,12 @@ export function ViewPlayersModal({
         </div>
 
         {/* Admin Partner Assignment Modal */}
-        {partnerModalState.open && partnerModalState.registration && (
-          <div className="fixed inset-0 z-[110] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
-            <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full p-4 sm:p-5 space-y-4 max-h-[90vh] flex flex-col text-left">
+        {partnerModalState.open && partnerModalState.registration && typeof document !== "undefined" && createPortal(
+          <div
+            className="fixed inset-0 z-[120] flex items-center justify-center overflow-y-auto overscroll-contain p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200"
+            onClick={() => setPartnerModalState({ open: false, registration: null, selectedPartner: null, autoConfirm: true, saving: false })}
+          >
+            <div onClick={(event) => event.stopPropagation()} className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full p-4 sm:p-5 space-y-4 max-h-[90vh] flex flex-col text-left">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div className="flex items-center gap-2">
                   <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold shrink-0">
@@ -1254,7 +1262,8 @@ export function ViewPlayersModal({
                 </button>
               </div>
             </div>
-          </div>
+          </div>,
+          document.body
         )}
       </div>
     </div>
