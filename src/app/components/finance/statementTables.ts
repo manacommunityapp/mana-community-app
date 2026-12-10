@@ -1,4 +1,4 @@
-import type { Advances, CashBook, Collections, DayBook, Figures } from "../../../services/finance/statementsService";
+import type { Advances, CashBook, CashFlow, Collections, DayBook, Figures } from "../../../services/finance/statementsService";
 
 export interface Table {
   columns: string[];
@@ -51,6 +51,18 @@ export function cashBookTable(book: CashBook): Table {
     columns: ["Date", "Voucher", "Account", "Description", "Receipt", "Payment", "Balance"],
     rows: book.entries.map((e) => [e.date, e.voucherNumber ?? "", e.accountName ?? "", e.description ?? "", e.receipt, e.payment, e.runningBalance]),
     totals: [["Receipts", book.totalReceipts], ["Payments", book.totalPayments], ["Movement in period", book.closingBalance]],
+  };
+}
+
+/** Money in is positive and money out negative; each group ends with its own total. */
+export function cashFlowTable(report: CashFlow): Table {
+  return {
+    columns: ["Group", "Account", "Money in or out"],
+    rows: report.sections.flatMap((section) => [
+      ...section.lines.map((line) => [section.name, line.account, line.amount]),
+      [section.name, "Total", section.total],
+    ]),
+    totals: [["Cash and bank at the start", report.opening], ["Change", report.netChange], ["At the end", report.closing]],
   };
 }
 

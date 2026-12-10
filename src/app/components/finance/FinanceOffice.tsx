@@ -166,7 +166,7 @@ function OfflineQueue() {
 }
 
 const blankSettings: BillingSettings = {
-  societyName: "", address: "", gstin: "", gstRegistered: null, annualTurnover: null, gstTurnoverThreshold: 2000000,
+  vacantFlatsPayerEmail: "", societyName: "", address: "", gstin: "", gstRegistered: null, annualTurnover: null, gstTurnoverThreshold: 2000000,
   footerText: "", upiId: "", showUpiQr: false, autoUseAdvance: false,
   lateFeeType: "NONE", lateFeeValue: 0, lateFeeGraceDays: 0, lateFeeCap: null, lateFeeDueDays: 15,
 };
@@ -180,7 +180,7 @@ function SettingsPanel() {
     officeService.settings().then((s) => setForm({ ...blankSettings, ...s })).catch((e) => setMessage(reason(e, "Could not load settings.")));
   }, []);
 
-  const text = (key: "societyName" | "address" | "gstin" | "footerText" | "upiId", label: string, wide = false) => (
+  const text = (key: "societyName" | "address" | "gstin" | "footerText" | "upiId" | "vacantFlatsPayerEmail", label: string, wide = false) => (
     <label className={`block text-xs font-semibold text-slate-600 ${wide ? "w-full" : ""}`}>
       {label}
       <input className={`${field} mt-1 w-full`} value={form[key] ?? ""} onChange={(e) => setForm({ ...form, [key]: e.target.value })} />
@@ -274,6 +274,15 @@ function SettingsPanel() {
           <input type="checkbox" checked={form.showUpiQr} onChange={(e) => setForm({ ...form, showUpiQr: e.target.checked })} />
           Print a UPI payment QR for the amount due on each invoice
         </label>
+      </section>
+
+      <section className={card}>
+        <h2 className="text-sm font-bold">Flats with no owner</h2>
+        <p className="text-xs text-slate-500">
+          When a bill run includes vacant flats, a flat with no owner on record is billed to this account, such as the
+          builder's. Left empty, those flats are listed as not billed.
+        </p>
+        {text("vacantFlatsPayerEmail", "Email of the account to bill")}
       </section>
 
       <section className={card}>
