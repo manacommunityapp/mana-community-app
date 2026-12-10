@@ -209,13 +209,7 @@ const DEFAULT_WAITLIST_CONFIG: WaitlistConfig = {
   showPositionToUser: true,
 };
 
-const MOCK_WAITLIST = [
-  { id: 1, name: "Sneha Patil", position: 1, joinedAt: "2h ago", email: "sneha@email.com", status: "waiting" as const },
-  { id: 2, name: "Rohan Gupta", position: 2, joinedAt: "3h ago", email: "rohan@email.com", status: "waiting" as const },
-  { id: 3, name: "Meera Joshi", position: 3, joinedAt: "5h ago", email: "meera@email.com", status: "notified" as const },
-  { id: 4, name: "Arun Nair", position: 4, joinedAt: "6h ago", email: "arun@email.com", status: "waiting" as const },
-  { id: 5, name: "Divya Shah", position: 5, joinedAt: "8h ago", email: "divya@email.com", status: "expired" as const },
-];
+const MOCK_WAITLIST: any[] = [];
 
 export function WaitlistSettings({ config: initial, onChange }: {
   config?: WaitlistConfig;
@@ -580,11 +574,7 @@ const DEFAULT_APPROVAL_CONFIG: ApprovalConfig = {
   approvalDeadlineHours: 48,
 };
 
-const MOCK_PENDING = [
-  { id: 1, name: "Amit Sharma", category: "VIP", submittedAt: "1h ago", documents: true },
-  { id: 2, name: "Priya Iyer", category: "Family", submittedAt: "2h ago", documents: true },
-  { id: 3, name: "Karan Mehta", category: "Individual", submittedAt: "4h ago", documents: false },
-];
+const MOCK_PENDING: any[] = [];
 
 export function ApprovalWorkflowSettings({ config: initial, onChange }: {
   config?: ApprovalConfig;
@@ -1066,43 +1056,24 @@ export function CustomBrandingSettings({ config: initial, onChange }: {
    7. ANALYTICS DASHBOARD
    ════════════════════════════════════════════════════════ */
 
+/** No form analytics are collected yet, so every figure is zero. */
 const MOCK_ANALYTICS = {
-  views: 2847,
-  starts: 1420,
-  completions: 1198,
-  dropOffs: 222,
-  conversionRate: 84.4,
-  avgTime: "3m 42s",
-  peakHour: "6:00 PM",
-  topSource: "WhatsApp",
-  daily: [
-    { day: "Mon", views: 380, regs: 42 },
-    { day: "Tue", views: 420, regs: 58 },
-    { day: "Wed", views: 350, regs: 38 },
-    { day: "Thu", views: 510, regs: 72 },
-    { day: "Fri", views: 480, regs: 65 },
-    { day: "Sat", views: 390, regs: 48 },
-    { day: "Sun", views: 317, regs: 35 },
-  ],
+  views: 0,
+  starts: 0,
+  completions: 0,
+  dropOffs: 0,
+  conversionRate: 0,
+  avgTime: "—",
+  peakHour: "—",
+  topSource: "—",
+  daily: [] as { day: string; views: number; regs: number }[],
   demographics: {
-    gender: [{ label: "Male", value: 58 }, { label: "Female", value: 38 }, { label: "Other", value: 4 }],
-    age: [{ label: "0-17", value: 15 }, { label: "18-30", value: 32 }, { label: "31-50", value: 35 }, { label: "51+", value: 18 }],
-    type: [{ label: "Individual", value: 62 }, { label: "Family", value: 38 }],
+    gender: [] as { label: string; value: number }[],
+    age: [] as { label: string; value: number }[],
+    type: [] as { label: string; value: number }[],
   },
-  dropOffSteps: [
-    { step: "Type Selection", rate: 5 },
-    { step: "Personal Details", rate: 8 },
-    { step: "Family Members", rate: 12 },
-    { step: "Additional Info", rate: 18 },
-    { step: "Review & Submit", rate: 3 },
-  ],
-  sources: [
-    { name: "WhatsApp", count: 480, pct: 40 },
-    { name: "Direct Link", count: 312, pct: 26 },
-    { name: "Society App", count: 216, pct: 18 },
-    { name: "Email", count: 120, pct: 10 },
-    { name: "Poster QR", count: 70, pct: 6 },
-  ],
+  dropOffSteps: [] as { step: string; rate: number }[],
+  sources: [] as { name: string; count: number; pct: number }[],
 };
 
 export function AnalyticsDashboard() {

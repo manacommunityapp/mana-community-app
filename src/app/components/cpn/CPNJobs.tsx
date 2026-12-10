@@ -29,44 +29,7 @@ interface Job {
   description: string;
 }
 
-const MOCK_JOBS: Job[] = [
-  {
-    id: 1, title: "Senior React Developer", company: "TechNova India", logo: "TN",
-    location: "Hybrid · Bangalore", type: "Full-Time", salary: "₹22L – ₹32L",
-    experience: "4–7 yrs", skills: ["React", "TypeScript", "Node.js", "AWS"],
-    postedBy: "Vikram Rao · Villa 8", postedAt: "2 days ago",
-    isReferral: true, isCommunity: true, isEasyApply: true, isHot: true,
-    applicants: 34, matchScore: 91, saved: false, applied: false,
-    description: "We're looking for a Senior React Developer to join our fast-growing product team. You'll architect scalable front-end systems and mentor junior developers.",
-  },
-  {
-    id: 2, title: "Product Marketing Manager", company: "GrowthX", logo: "GX",
-    location: "Remote", type: "Full-Time", salary: "₹18L – ₹24L",
-    experience: "3–6 yrs", skills: ["Product Marketing", "GTM", "SaaS", "Analytics"],
-    postedBy: "Neha Singh · A-201", postedAt: "4 days ago",
-    isReferral: true, isCommunity: true, isEasyApply: false, isHot: false,
-    applicants: 19, matchScore: 74, saved: true, applied: false,
-    description: "Lead product marketing strategy for our B2B SaaS platform. Own GTM execution, competitor analysis, and work closely with sales.",
-  },
-  {
-    id: 3, title: "Data Scientist", company: "Flipkart", logo: "FK",
-    location: "On-site · Bangalore", type: "Full-Time", salary: "₹30L – ₹45L",
-    experience: "2–5 yrs", skills: ["Python", "ML", "TensorFlow", "SQL"],
-    postedBy: "Community Admin", postedAt: "1 week ago",
-    isReferral: false, isCommunity: false, isEasyApply: true, isHot: true,
-    applicants: 127, matchScore: 62, saved: false, applied: true,
-    description: "Join Flipkart's data science team to build recommendation systems that serve 300M+ customers across India.",
-  },
-  {
-    id: 4, title: "UI/UX Designer", company: "Razorpay", logo: "RP",
-    location: "Hybrid · Bangalore", type: "Full-Time", salary: "₹15L – ₹22L",
-    experience: "2–4 yrs", skills: ["Figma", "User Research", "Design Systems", "Prototyping"],
-    postedBy: "Ananya K · B-102", postedAt: "3 days ago",
-    isReferral: true, isCommunity: true, isEasyApply: true, isHot: false,
-    applicants: 52, matchScore: 55, saved: false, applied: false,
-    description: "Shape the future of fintech payments with beautiful, intuitive designs.",
-  },
-];
+const MOCK_JOBS: Job[] = [];
 
 function MatchBadge({ score }: { score: number }) {
   const color = score >= 80 ? "text-emerald-700 bg-emerald-50 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800"

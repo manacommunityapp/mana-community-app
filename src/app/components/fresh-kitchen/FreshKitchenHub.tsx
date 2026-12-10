@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
+import { showError } from "../../../utils/ToastUtils";
 import {
   Snowflake,
   Thermometer,
@@ -24,7 +25,6 @@ import {
 } from "lucide-react";
 import {
   freshKitchenService,
-  MOCK_FRESH_PRODUCTS,
 } from "../../../services/fresh-kitchen/freshKitchenService";
 import type {
   FreshFoodProduct,
@@ -67,7 +67,7 @@ export function FreshKitchenHub() {
   const [activeCategory, setActiveCategory] = useState<FreshFoodProductCategory>("ALL");
   const [selectedDietary, setSelectedDietary] = useState<DietaryFlag | "ALL">("ALL");
   const [searchQuery, setSearchQuery] = useState("");
-  const [products, setProducts] = useState<FreshFoodProduct[]>(MOCK_FRESH_PRODUCTS);
+  const [products, setProducts] = useState<FreshFoodProduct[]>([]);
   const [loading, setLoading] = useState(false);
   const [quantities, setQuantities] = useState<Record<string, number>>({});
 
@@ -98,7 +98,8 @@ export function FreshKitchenHub() {
       const data = await freshKitchenService.getProducts(activeCategory);
       setProducts(data);
     } catch {
-      // Fallback already returned by service
+      setProducts([]);
+      showError("Could not load the fresh kitchen products.");
     } finally {
       setLoading(false);
     }

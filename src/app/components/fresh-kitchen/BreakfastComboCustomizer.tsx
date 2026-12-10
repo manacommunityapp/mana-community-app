@@ -20,8 +20,6 @@ import {
 } from "lucide-react";
 import {
   freshKitchenService,
-  MOCK_BREAKFAST_COMBOS,
-  MOCK_FRESH_PRODUCTS,
 } from "../../../services/fresh-kitchen/freshKitchenService";
 import type {
   BreakfastCombo,
@@ -44,11 +42,25 @@ const ALL_DAYS: { code: DayOfWeek; label: string }[] = [
   { code: "SUN", label: "Su" },
 ];
 
+/** Loads the combos first, so the customiser below always has real ones to work with. */
 export function BreakfastComboCustomizer({ onNavigateToBasket }: Props) {
-  const [combos, setCombos] = useState<BreakfastCombo[]>(MOCK_BREAKFAST_COMBOS);
-  const [selectedComboId, setSelectedComboId] = useState<string>(
-    MOCK_BREAKFAST_COMBOS[0]?.id || "combo-royal-idli-dosa"
-  );
+  const [data, setData] = useState<{ combos: BreakfastCombo[]; products: FreshFoodProduct[] } | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    Promise.all([freshKitchenService.getBreakfastCombos(), freshKitchenService.getProducts()])
+      .then(([combos, products]) => setData({ combos, products }))
+      .catch(() => setFailed(true));
+  }, []);
+
+  if (failed) return <p role="alert" className="p-6 text-sm text-rose-600">Could not load the breakfast combos.</p>;
+  if (!data) return <p className="p-6 text-sm text-slate-500">Loading breakfast combos…</p>;
+  if (data.combos.length === 0) return <p className="p-6 text-sm text-slate-500">No breakfast combos are offered yet.</p>;
+  return <ComboCustomizer onNavigateToBasket={onNavigateToBasket} combos={data.combos} products={data.products} />;
+}
+
+function ComboCustomizer({ onNavigateToBasket, combos, products }: Props & { combos: BreakfastCombo[]; products: FreshFoodProduct[] }) {
+  const [selectedComboId, setSelectedComboId] = useState<string>(combos[0].id);
 
   // Selected combo
   const currentCombo = useMemo(() => {
@@ -86,13 +98,13 @@ export function BreakfastComboCustomizer({ onNavigateToBasket }: Props) {
 
   // Available Batters to swap into BOM
   const availableBatterOptions = useMemo(() => {
-    return MOCK_FRESH_PRODUCTS.filter(
+    return products.filter(
       (p) =>
         p.category === "STANDARD_BATTER" ||
         p.category === "SPECIALTY_BATTER" ||
         p.category === "MILLET_BATTER"
     );
-  }, []);
+  }, [products]);
 
   // Update selections when combo changes
   useEffect(() => {
@@ -108,16 +120,14 @@ export function BreakfastComboCustomizer({ onNavigateToBasket }: Props) {
   const activeBatter = useMemo(() => {
     return (
       availableBatterOptions.find((b) => b.id === selectedBatterId) ||
-      currentCombo?.mainProduct ||
-      MOCK_FRESH_PRODUCTS[0]
+      currentCombo.mainProduct
     );
   }, [availableBatterOptions, selectedBatterId, currentCombo]);
 
   const activeChutney = useMemo(() => {
     return (
       currentCombo?.mandatoryChutneyOptions.find((c) => c.id === selectedChutneyId) ||
-      currentCombo?.mandatoryChutneyOptions[0] ||
-      MOCK_FRESH_PRODUCTS[6]
+      currentCombo.mandatoryChutneyOptions[0]
     );
   }, [currentCombo, selectedChutneyId]);
 
