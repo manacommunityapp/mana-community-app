@@ -1663,7 +1663,9 @@ export function exportBracketToPDF(
   });
 
   const firstRoundMatches = roundIndices.length > 0 ? (roundsMatches[roundIndices[0]] || []) : [];
-  const baseSpacing = firstRoundMatches.length <= 4 ? 120 : firstRoundMatches.length <= 8 ? 74 : 54;
+  // Participant labels now occupy two lines, so reserve enough vertical room
+  // for each match card and keep adjacent first-round matches from overlapping.
+  const baseSpacing = firstRoundMatches.length <= 4 ? 128 : 104;
   const matchTops: Record<string, number> = {};
 
   function findParentMatchId(participantId: string | undefined, prevMatches: ExportableBracketMatch[]): string | undefined {
@@ -1730,7 +1732,7 @@ export function exportBracketToPDF(
   const colGap = 32;
   const cardWidth = 195;
   const cardLeft = 10;
-  const cardCenterYOffset = 38;
+  const cardCenterYOffset = 51;
 
   const svgPaths: string[] = [];
 
@@ -1804,13 +1806,17 @@ export function exportBracketToPDF(
           <div class="match-box">
             <div class="participant-row ${isHomeBye ? 'bye-row' : ''}">
               <span class="p-accent ${isHomeBye ? 'bye-accent' : ''}"></span>
-              <span class="p-name ${isHomeBye ? 'bye-name' : ''}">${escapeHtml(m.home?.name || "TBD")}</span>
-              ${m.home?.flatNumber ? `<span class="p-flat">${escapeHtml(m.home.flatNumber)}</span>` : ""}
+              <span class="p-details">
+                <span class="p-name ${isHomeBye ? 'bye-name' : ''}">${escapeHtml(m.home?.name || "TBD")}</span>
+                ${m.home?.flatNumber ? `<span class="p-flat">Flat: ${escapeHtml(m.home.flatNumber)}</span>` : ""}
+              </span>
             </div>
             <div class="participant-row ${isAwayBye ? 'bye-row' : ''}">
               <span class="p-accent ${isAwayBye ? 'bye-accent' : ''}"></span>
-              <span class="p-name ${isAwayBye ? 'bye-name' : ''}">${escapeHtml(m.away?.name || "TBD")}</span>
-              ${m.away?.flatNumber ? `<span class="p-flat">${escapeHtml(m.away.flatNumber)}</span>` : ""}
+              <span class="p-details">
+                <span class="p-name ${isAwayBye ? 'bye-name' : ''}">${escapeHtml(m.away?.name || "TBD")}</span>
+                ${m.away?.flatNumber ? `<span class="p-flat">Flat: ${escapeHtml(m.away.flatNumber)}</span>` : ""}
+              </span>
             </div>
           </div>
           ${!isByeMatch && !isPendingSlot ? `<div class="court-tag">📍 ${escapeHtml(venueCourt)}</div>` : ""}
@@ -2025,13 +2031,13 @@ export function exportBracketToPDF(
     }
     .participant-row {
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       gap: 5px;
-      padding: 3px 6px;
+      padding: 4px 6px 4px 7px;
       background: #f8fafc;
       border-radius: 4px;
       font-size: 10.5px;
-      height: 20px;
+      min-height: 31px;
       box-sizing: border-box;
       position: relative;
     }
@@ -2048,23 +2054,36 @@ export function exportBracketToPDF(
       font-style: italic;
     }
     .p-accent {
+      position: absolute;
+      left: 5px;
+      top: 5px;
+      bottom: 5px;
       width: 3px;
-      height: 12px;
+      min-height: 20px;
       background: #10b981;
       border-radius: 2px;
-      flex-shrink: 0;
+    }
+    .p-details {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-width: 0;
+      gap: 2px;
+      line-height: 1.15;
     }
     .p-name {
+      display: block;
       font-weight: 700;
       color: #1e293b;
-      flex: 1;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      white-space: normal;
+      overflow-wrap: anywhere;
     }
     .p-flat {
+      display: block;
       font-size: 8.5px;
       color: #64748b;
+      white-space: normal;
+      overflow-wrap: anywhere;
     }
     .court-tag {
       font-size: 8.5px;
