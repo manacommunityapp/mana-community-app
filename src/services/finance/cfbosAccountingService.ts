@@ -69,6 +69,48 @@ export interface TrialBalance {
   lines: TrialBalanceLine[];
 }
 
+export interface LedgerIntegritySummary {
+  totalPostedEntries: number;
+  totalDebits: number;
+  totalCredits: number;
+  debitCreditVariance: number;
+  unbalancedEntryCount: number;
+  missingSourceReferenceCount: number;
+  duplicateSourceReferenceCount: number;
+  balanced: boolean;
+}
+
+export interface ModuleReconciliationLine {
+  moduleKey: string;
+  label: string;
+  sourceRecords: number;
+  sourceAmount: number;
+  canonicalEntriesMatched: number;
+  canonicalAmountMatched: number;
+  unpostedRecords: number;
+  unpostedAmount: number;
+  issueCount: number;
+  status: "RECONCILED" | "UNPOSTED" | "DISCREPANCY";
+  sampleIssues: string[];
+}
+
+export interface CentralReconciliationReport {
+  communityId: number;
+  generatedAt: string;
+  overallStatus: "RECONCILED" | "UNPOSTED_PENDING" | "DISCREPANCY";
+  ledgerIntegrity: LedgerIntegritySummary;
+  modules: ModuleReconciliationLine[];
+  totalUnpostedRecords: number;
+  totalIssues: number;
+}
+
+export interface CentralReconcileResult {
+  communityId: number;
+  entriesPosted: number;
+  skippedOrFailed: number;
+  reportAfter: CentralReconciliationReport;
+}
+
 export interface FiscalYear {
   id: number;
   name: string;
@@ -114,5 +156,13 @@ export const cfbosAccountingService = {
     return apiClient.get<TrialBalance>(
       `/cfbos/v1/accounting/trial-balance?fiscalYearId=${fiscalYearId}`
     );
+  },
+
+  async getReconciliationReport(): Promise<CentralReconciliationReport> {
+    return apiClient.get<CentralReconciliationReport>("/cfbos/v1/accounting/reconciliation-report");
+  },
+
+  async reconcileCentralAccounting(): Promise<CentralReconcileResult> {
+    return apiClient.post<CentralReconcileResult>("/cfbos/v1/accounting/reconcile");
   },
 };
