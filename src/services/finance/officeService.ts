@@ -30,6 +30,8 @@ export interface OfflinePaymentInput {
 }
 
 export interface BillingSettings {
+  /** Account billed for registered flats that have no owner on record. */
+  vacantFlatsPayerEmail?: string | null;
   societyName: string | null;
   address: string | null;
   gstin: string | null;

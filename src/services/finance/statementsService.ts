@@ -31,6 +31,15 @@ export interface CashBook {
   entries: { date: string; voucherNumber: string | null; accountName: string | null; description: string | null; receipt: Money; payment: Money; runningBalance: Money }[];
 }
 
+export interface CashFlow {
+  from: string;
+  to: string;
+  opening: Money;
+  netChange: Money;
+  closing: Money;
+  sections: { name: string; total: Money; lines: { account: string; amount: Money }[] }[];
+}
+
 export type Figures = Record<string, string | number | null>;
 
 const range = (from: string, to: string) => `from=${from}&to=${to}`;
@@ -38,6 +47,7 @@ const range = (from: string, to: string) => `from=${from}&to=${to}`;
 export const statementsService = {
   incomeExpenditure: (year: string) => apiClient.get<Figures>(`/finance/reports/income-expenditure?year=${encodeURIComponent(year)}`),
   balanceSheet: () => apiClient.get<Figures>("/finance/reports/balance-sheet"),
+  cashFlow: (from: string, to: string) => apiClient.get<CashFlow>(`/finance/reports/cash-flow?${range(from, to)}`),
   gstSummary: (month: string) => apiClient.get<Figures>(`/finance/reports/gst-summary?month=${month}`),
   cashBook: (from: string, to: string) => apiClient.get<CashBook>(`/finance/reports/cash-book?${range(from, to)}`),
   bankBook: (from: string, to: string) => apiClient.get<CashBook>(`/finance/reports/bank-book?${range(from, to)}`),
