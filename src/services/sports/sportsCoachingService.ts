@@ -263,7 +263,7 @@ export const sportsCoachingService = {
   // ── Coaches ──
   async getCoaches(vendorId?: string): Promise<SportsCoach[]> {
     try {
-      const url = vendorId ? `/sports-vendor/coaches?vendorId=${vendorId}` : "/sports-vendor/coaches";
+      const url = vendorId ? `/sports/vendor/coaching/coaches?vendorId=${vendorId}` : "/sports/vendor/coaching/coaches";
       const res = await apiClient.get<SportsCoach[]>(url);
       if (res && res.length > 0) return res;
     } catch {}
@@ -316,7 +316,8 @@ export const sportsCoachingService = {
       const params = new URLSearchParams();
       if (vendorId) params.append("vendorId", vendorId);
       if (coachId) params.append("coachId", coachId);
-      const res = await apiClient.get<AcademyBatch[]>(`/sports-vendor/batches?${params.toString()}`);
+      const url = params.toString() ? `/sports/vendor/coaching/batches?${params.toString()}` : "/sports/vendor/coaching/batches";
+      const res = await apiClient.get<AcademyBatch[]>(url);
       if (res && res.length > 0) return res;
     } catch {}
 

@@ -27,7 +27,7 @@ export const kycService = {
   },
 
   uploadDocument(formData: FormData): Promise<KycRequest> {
-    return apiClient.post<KycRequest>("/kyc/document/upload", formData);
+    return apiClient.postForm<KycRequest>("/kyc/document/upload", formData);
   },
 
   getPendingReviews(communityId: number): Promise<KycRequest[]> {

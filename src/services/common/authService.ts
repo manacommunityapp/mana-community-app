@@ -203,14 +203,30 @@ export const authService = {
   },
 
   /**
-   * POST /api/auth/verify-kyc
-   * Requires a valid JWT (user must be logged in).
-   * The KycRequest includes govtIdType, govtIdNumber, docType, s3Key,
-   * and consentGiven. Since no file-upload endpoint exists yet we store
-   * a placeholder s3Key derived from the filename.
+   * POST /api/users/me/kyc
+   * Requires a valid authenticated session; hashes govtIdNumber client-side so raw ID numbers
+   * never leave the device.
    */
   async verifyKyc(data: KycRequest): Promise<string> {
-    return apiClient.post<string>("/auth/verify-kyc", data);
+    const cleanNumber = (data.govtIdNumber || "").replace(/[\s-]+/g, "").toUpperCase();
+    const encoded = new TextEncoder().encode(cleanNumber);
+    const digest = await crypto.subtle.digest("SHA-256", encoded);
+    const govtIdNumberHash = Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+    const govtIdLast4 = cleanNumber.slice(-4);
+    const normalizedType =
+      data.govtIdType === "DRIVING_LICENCE" ? "DRIVING_LICENSE" : data.govtIdType;
+
+    await apiClient.post("/users/me/kyc", {
+      govtIdType: normalizedType,
+      govtIdNumberHash,
+      govtIdLast4,
+      documentFrontUrl: data.s3Key,
+      documentBackUrl: data.s3KeyBack,
+      consentGiven: data.consentGiven,
+    });
+    return "KYC submitted for verification";
   },
 
   /** POST /api/auth/refresh — exchange HttpOnly refresh cookie (or optional explicit token) for a fresh token pair. */

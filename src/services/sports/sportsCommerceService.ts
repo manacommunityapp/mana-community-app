@@ -324,7 +324,7 @@ export const sportsCommerceService = {
   // ── Sports Officials ──
   async getOfficials(sport?: string): Promise<SportsOfficial[]> {
     try {
-      const url = sport ? `/sports-vendor/officials?sport=${sport}` : "/sports-vendor/officials";
+      const url = sport ? `/sports/vendor/officials?sport=${sport}` : "/sports/vendor/officials";
       const res = await apiClient.get<SportsOfficial[]>(url);
       if (res && res.length > 0) return res;
     } catch {}
