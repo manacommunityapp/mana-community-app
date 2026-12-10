@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { statementsService } from "../../../services/finance/statementsService";
-import { advancesTable, cashBookTable, collectionsTable, dayBookTable, figureTable, toCsv, type Table } from "./statementTables";
+import { advancesTable, cashBookTable, cashFlowTable, collectionsTable, dayBookTable, figureTable, toCsv, type Table } from "./statementTables";
 
 type Period = "year" | "month" | "range" | "none";
 
 const REPORTS: { id: string; label: string; period: Period }[] = [
   { id: "income", label: "Income and expenditure", period: "year" },
   { id: "balance", label: "Balance sheet", period: "none" },
+  { id: "flow", label: "Cash flow", period: "range" },
   { id: "gst", label: "GST and TDS", period: "month" },
   { id: "day", label: "Day book", period: "range" },
   { id: "cash", label: "Cash book", period: "range" },
@@ -42,6 +43,7 @@ export function StatementsPanel() {
     const load: Record<string, () => Promise<Table>> = {
       income: () => statementsService.incomeExpenditure(year).then(figureTable),
       balance: () => statementsService.balanceSheet().then(figureTable),
+      flow: () => statementsService.cashFlow(from, to).then(cashFlowTable),
       gst: () => statementsService.gstSummary(month).then(figureTable),
       day: () => statementsService.dayBook(from, to).then(dayBookTable),
       cash: () => statementsService.cashBook(from, to).then(cashBookTable),
