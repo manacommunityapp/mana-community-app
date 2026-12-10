@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import type { FreshFoodProduct } from "../../../../types/freshKitchen";
 import {
   Boxes,
   CheckCircle2,
@@ -23,7 +24,6 @@ import {
 } from "lucide-react";
 import {
   freshKitchenService,
-  MOCK_FRESH_PRODUCTS,
 } from "../../../../services/fresh-kitchen/freshKitchenService";
 import type {
   VendorCapacity,
@@ -49,10 +49,11 @@ export function VendorProductionCapacityView() {
 
   // QA Batch Release Submission Modal
   const [showQaModal, setShowQaModal] = useState(false);
+  const [products, setProducts] = useState<FreshFoodProduct[]>([]);
   const [batchForm, setBatchForm] = useState<CreateBatchReleaseRequest>({
     batchNumber: `BAT-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`,
-    productId: MOCK_FRESH_PRODUCTS[0].id,
-    productName: MOCK_FRESH_PRODUCTS[0].name,
+    productId: "",
+    productName: "",
     quantityProduced: 200,
     unit: "Litres",
     phLevel: 4.4,
@@ -73,14 +74,18 @@ export function VendorProductionCapacityView() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [cap, bList] = await Promise.all([
+      const [cap, bList, items] = await Promise.all([
         freshKitchenService.getVendorCapacity(),
         freshKitchenService.getProductionBatches(),
+        freshKitchenService.getProducts(),
       ]);
+      setProducts(items);
       setCapacity(cap);
       setBatches(bList);
       setNewMaxCapacity(cap.maxDailyCapacityLitres);
       setNewCutOffTime(cap.cutOffTime || "20:00");
+    } catch {
+      showToast("Could not load your production details. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -123,7 +128,7 @@ export function VendorProductionCapacityView() {
   };
 
   const handleProductSelectChange = (productId: string) => {
-    const p = MOCK_FRESH_PRODUCTS.find((item) => item.id === productId);
+    const p = products.find((item) => item.id === productId);
     if (p) {
       setBatchForm((prev) => ({
         ...prev,
@@ -590,7 +595,8 @@ export function VendorProductionCapacityView() {
                     onChange={(e) => handleProductSelectChange(e.target.value)}
                     className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl"
                   >
-                    {MOCK_FRESH_PRODUCTS.map((p) => (
+                    <option value="">Choose a product…</option>
+                    {products.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
                       </option>

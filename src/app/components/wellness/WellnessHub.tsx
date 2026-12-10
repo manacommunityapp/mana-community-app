@@ -29,19 +29,15 @@ import type {
 } from "../../../types/wellnessBasket";
 import {
   wellnessBasketService,
-  MOCK_WELLNESS_PLANS,
-  MOCK_CLUSTERS,
-  MOCK_SUBSCRIBER,
-  MOCK_WEEK_MENU,
 } from "../../../services/wellness-basket/wellnessBasketService";
 import { SubscriptionPlanBuilder } from "./SubscriptionPlanBuilder";
 import { WeeklyMenuCalendar } from "./WeeklyMenuCalendar";
 
 export const WellnessHub: React.FC = () => {
-  const [plans, setPlans] = useState<WellnessPlan[]>(MOCK_WELLNESS_PLANS);
-  const [subscriber, setSubscriber] = useState<WellnessSubscriber | null>(MOCK_SUBSCRIBER);
-  const [menuWeek, setMenuWeek] = useState<WellnessMenuWeek>(MOCK_WEEK_MENU);
-  const [clusters, setClusters] = useState<WellnessCluster[]>(MOCK_CLUSTERS);
+  const [plans, setPlans] = useState<WellnessPlan[]>([]);
+  const [subscriber, setSubscriber] = useState<WellnessSubscriber | null>(null);
+  const [menuWeek, setMenuWeek] = useState<WellnessMenuWeek | null>(null);
+  const [clusters, setClusters] = useState<WellnessCluster[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [showBuilder, setShowBuilder] = useState<boolean>(false);
   const [builderInitialPlan, setBuilderInitialPlan] = useState<"BASIC" | "PREMIUM">("PREMIUM");
@@ -57,18 +53,20 @@ export const WellnessHub: React.FC = () => {
   const loadData = async () => {
     setIsLoading(true);
     try {
-      const [fetchedPlans, fetchedSub, fetchedMenu, fetchedClusters] = await Promise.all([
+      // Each part is shown if it loads; a resident with no subscription yet must still see the plans.
+      const [p, s, m, c] = await Promise.allSettled([
         wellnessBasketService.getPlans(),
         wellnessBasketService.getSubscription(),
         wellnessBasketService.getMenuForWeek(),
         wellnessBasketService.getClusters(),
       ]);
-      setPlans(fetchedPlans);
-      setSubscriber(fetchedSub);
-      setMenuWeek(fetchedMenu);
-      setClusters(fetchedClusters);
-    } catch (err) {
-      console.warn("Using resilient offline fallback for WellnessHub", err);
+      if (p.status === "fulfilled") setPlans(p.value);
+      if (s.status === "fulfilled") setSubscriber(s.value);
+      if (m.status === "fulfilled") setMenuWeek(m.value);
+      if (c.status === "fulfilled") setClusters(c.value);
+      if (p.status === "rejected") {
+        setFeedbackMsg({ type: "error", text: "Could not load the wellness plans. Please try again." });
+      }
     } finally {
       setIsLoading(false);
     }
@@ -405,11 +403,13 @@ export const WellnessHub: React.FC = () => {
 
       {/* WEEKLY MENU CALENDAR ROTATION */}
       <div className="space-y-4">
-        <WeeklyMenuCalendar
-          menuWeek={menuWeek}
-          onSwapItem={handleSwapItem}
-          isSubscriber={isSubscriber}
-        />
+        {menuWeek && (
+          <WeeklyMenuCalendar
+            menuWeek={menuWeek}
+            onSwapItem={handleSwapItem}
+            isSubscriber={isSubscriber}
+          />
+        )}
       </div>
 
       {/* FOOD SAFETY & TRUST BADGES */}

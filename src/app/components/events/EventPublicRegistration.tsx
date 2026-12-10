@@ -48,19 +48,20 @@ const AGE_CATEGORIES = [
 ] as const;
 
 /* ─── Mock event for demo ─── */
+/** Placeholder with nothing in it, used only while there is no event to show. */
 const MOCK_EVENT = {
-  id: 1,
-  title: "Ganesh Chaturthi Grand Festival 2026",
-  description: "Join us for 10 days of devotion, culture, and celebration! Featuring live performances, cultural programs, food courts, competitions, and the grand visarjan procession.",
-  startDate: "2026-08-22",
-  endDate: "2026-08-31",
-  startTime: "08:00 AM",
-  endTime: "10:00 PM",
-  location: "Society Ground & Community Hall, Andheri East, Mumbai",
-  organizerName: "Mana Community",
-  organizerContact: "+91 98765 43210",
-  capacity: 500,
-  attendees: 187,
+  id: 0,
+  title: "",
+  description: "",
+  startDate: "",
+  endDate: "",
+  startTime: "",
+  endTime: "",
+  location: "",
+  organizerName: "",
+  organizerContact: "",
+  capacity: 0,
+  attendees: 0,
 };
 
 /* ─── Types ─── */
@@ -1342,6 +1343,10 @@ export function EventPublicRegistration() {
         </div>
       </div>
     );
+  }
+
+  if (!event) {
+    return <p role="alert" className="p-10 text-center text-sm text-slate-600">This event could not be found.</p>;
   }
 
   return (
