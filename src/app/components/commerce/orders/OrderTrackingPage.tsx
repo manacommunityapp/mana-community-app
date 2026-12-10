@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useParams, useNavigate } from "react-router";
 import { ArrowLeft, CheckCircle2, Circle, Loader2, Truck, XCircle } from "lucide-react";
 import { fulfillmentService, type FulfillmentEvent, type FulfillmentEventType, type DeliveryAssignment } from "../../../../services/fulfillmentService";
@@ -41,7 +41,6 @@ export default function OrderTrackingPage() {
   const [delivery, setDelivery] = useState<DeliveryAssignment | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const load = useCallback(async () => {
     if (!orderId) return;
@@ -66,24 +65,17 @@ export default function OrderTrackingPage() {
     load();
   }, [load]);
 
-  // Real-time via WebSocket; fall back to polling
+  // A live message only says that the order changed, so reload it. Poll while the socket is down.
   useEffect(() => {
     if (!orderId) return;
-
-    if (stompClient.connected) {
-      const unsub = stompClient.subscribe(`/topic/orders/${orderId}/status`, (body: unknown) => {
-        const data = body as { status?: FulfillmentEventType; event?: FulfillmentEvent };
-        if (data.status) setCurrentStatus(data.status);
-        if (data.event) setTimeline((prev) => [...prev, data.event!]);
-        if (data.status === "OUT_FOR_DELIVERY" || data.status === "DELIVERED") {
-          fulfillmentService.getDeliveryAssignment(orderId).then(setDelivery).catch(() => {});
-        }
-      });
-      return unsub;
-    } else {
-      pollRef.current = setInterval(load, 15_000);
-      return () => { if (pollRef.current) clearInterval(pollRef.current); };
-    }
+    const unsubscribe = stompClient.subscribe(`/topic/orders/${orderId}/status`, () => void load());
+    const poll = setInterval(() => {
+      if (!stompClient.connected) void load();
+    }, 15_000);
+    return () => {
+      unsubscribe();
+      clearInterval(poll);
+    };
   }, [orderId, load]);
 
   const isCancelled = currentStatus === "CANCELLED";
