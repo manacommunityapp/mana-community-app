@@ -586,9 +586,20 @@ export interface AuctionBidResponse {
 }
 
 export interface AuctionEvent {
-  type: 'BID_PLACED' | 'PLAYER_PICKED' | 'PLAYER_SOLD' | 'PLAYER_PASSED' | 'PLAYER_WITHDRAWN' | 'AUCTION_RESET' | 'STATUS_CHANGED';
+  type: 'BID_PLACED' | 'PLAYER_PICKED' | 'PLAYER_SOLD' | 'PLAYER_PASSED' | 'PLAYER_WITHDRAWN' | 'PLAYER_UNDONE' | 'AUCTION_RESET' | 'STATUS_CHANGED';
   payload: any;
   timestamp: string;
+}
+
+export interface AuctionUndoResponse {
+  undoLogId: number;
+  undoneLogId: number;
+  undoneAction: 'BID_PLACED' | 'PLAYER_SOLD' | 'PLAYER_PASSED';
+  playerId: number;
+  playerName: string;
+  rtmTeamId?: number | null;
+  rtmCardRestored: boolean;
+  currentPlayer: PlayerWithBidResponse;
 }
 
 export interface AuctionTeamSummary {
