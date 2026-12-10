@@ -54,7 +54,8 @@ function mapTeam(team: AuctionTeam, config: AuctionConfigResponse, index: number
   }>;
   const name = team.teamName || team.name || `Team ${index + 1}`;
   const squad: SquadMember[] = players
-    .filter((player) => (player.name || player.playerName)?.trim())
+    .filter((player) => String(player.status ?? '').toUpperCase() !== 'WITHDRAWN'
+      && (player.name || player.playerName)?.trim())
     .map((player, playerIndex) => ({
       id: player.id ?? player.playerId ?? player.userId ?? `${team.id}-${playerIndex}`,
       name: (player.name || player.playerName || '').trim(),
