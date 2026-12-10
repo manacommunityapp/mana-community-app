@@ -15,7 +15,8 @@ export interface DemographicsData { gender: { name: string; value: number; count
 export interface VenueUtilizationEntry { name: string; eventsCount: number; percentage: number; city?: string }
 export interface SportLeaderEntry { rank: number; name: string; category: string; metricLabel: string; metricValue: string | number; subMetric?: string; sport: string; avatar: string; color: string }
 export interface StandingRow { rank: number; team: string; w: number; l: number; d: number; pts: number; pct: number; form?: ("W" | "L" | "D")[] }
-export interface SportsAnalyticsEventRow { id: number; tournament: string; name: string; sport: string; date: string; venue: string; status: string; capacity: number | null; registered: number; confirmed: number; pending: number }
+export interface SportsAnalyticsFilterEvent { id: number; tournamentId: number | null; tournament: string; name: string; sport: string; gender: string; formats: string[] }
+export interface SportsAnalyticsEventRow { id: number; tournament: string; name: string; sport: string; gender: string; formats: string[]; date: string; venue: string; status: string; capacity: number | null; registered: number; confirmed: number; pending: number }
 export interface SportsAnalyticsTournamentRow { id: number; name: string; status: string; startDate: string | null; endDate: string | null; sports: string[]; eventCount: number; registrations: number; registeredUsers: number }
 export interface SportsAnalyticsPaymentRow { id: number | string; tournamentId: number; tournament: string; playerKey: string; playerName: string; flatNumber: string; paymentStatus: "PAID" | "WAIVED"; amount: number; paymentMode: string; transactionRef: string; paidAt: string; markedBy: string; source: TournamentPaymentsSource }
 export interface SportsAnalyticsRegistrationRow { id: number; participant: string; relation: string; event: string; tournament: string; sport: string; category: string; status: string; flat: string; registeredAt: string }
@@ -26,7 +27,7 @@ export interface AnalyticsData {
   kpis: AnalyticsKPI; monthlyEvents: MonthlyEventRow[]; sportShare: SportShareEntry[]; participationTrend: ParticipationTrendRow[];
   demographics: DemographicsData; venueUtilization: VenueUtilizationEntry[]; sportLeaders: Record<string, SportLeaderEntry[]>;
   standings: Record<string, StandingRow[]>; sportNames: string[]; sportColorMap: Record<string, string>;
-  tournamentOptions: { id: number; name: string }[]; availableYears: number[];
+  tournamentOptions: { id: number; name: string }[]; eventOptions: SportsAnalyticsFilterEvent[]; availableYears: number[];
   eventInventory: SportsAnalyticsEventRow[]; tournamentInventory: SportsAnalyticsTournamentRow[]; paymentInventory: SportsAnalyticsPaymentRow[];
   registrationInventory: SportsAnalyticsRegistrationRow[]; matchInventory: SportsAnalyticsMatchRow[]; teamInventory: SportsAnalyticsTeamRow[];
   dataWarnings: string[];
@@ -80,7 +81,7 @@ function makeStandings(configs: ConfigInfo[], matchesByConfig: Map<number, any[]
 }
 
 export const analyticsService = {
-  async getAnalyticsData(filter?: { timeRange?: string; sport?: string; tournamentId?: number | string; year?: number | string }): Promise<AnalyticsData> {
+  async getAnalyticsData(filter?: { timeRange?: string; sport?: string; tournamentId?: number | string; gender?: string; format?: string; eventId?: number | string; year?: number | string }): Promise<AnalyticsData> {
     const [overview, configResult, auctionResult, eventPageResult] = await Promise.all([
       sportsAdminService.getOverview(),
       tournamentService.getConfigsForAnalytics().then((configs) => ({ configs, available: true })).catch(() => ({ configs: [] as ConfigInfo[], available: false })),
@@ -187,8 +188,29 @@ export const analyticsService = {
       .filter((year): year is number => year != null);
     const availableYears = [...new Set(sourceYears)].sort((a, b) => b - a);
     const tournamentOptions = (overview.tournaments || []).map((tournament) => ({ id: Number(tournament.id), name: tournament.name }));
+    const normalizeFilterValue = (value: unknown) => String(value ?? "").trim().toUpperCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
+    const selectedGender = normalizeFilterValue(filter?.gender);
+    const selectedFormat = normalizeFilterValue(filter?.format);
+    const selectedEventId = filter?.eventId && filter.eventId !== "ALL" ? Number(filter.eventId) : null;
+    const hasGenderFilter = selectedGender !== "" && selectedGender !== "ALL";
+    const hasFormatFilter = selectedFormat !== "" && selectedFormat !== "ALL";
+    const hasEventFilter = selectedEventId != null && Number.isFinite(selectedEventId);
+    const hasEventScopeFilter = hasGenderFilter || hasFormatFilter || hasEventFilter;
+    const eventFormats = (event: AdminEventRow) => (event.format || []).map(normalizeFilterValue).filter(Boolean);
+    const eventOptions: SportsAnalyticsFilterEvent[] = sourceEvents.map((event) => ({
+        id: Number(event.id),
+        tournamentId: tournamentIdByEventId.get(Number(event.id)) ?? null,
+        tournament: getTournamentName(Number(event.id)),
+        name: event.name,
+        sport: label(event.sport?.name),
+        gender: normalizeFilterValue(event.gender),
+        formats: eventFormats(event),
+      }));
     const events = sourceEvents.filter((event) => matchesSport(event.sport?.name)
       && (selectedTournamentId == null || tournamentIdByEventId.get(Number(event.id)) === selectedTournamentId)
+      && (!hasGenderFilter || normalizeFilterValue(event.gender) === selectedGender)
+      && (!hasFormatFilter || eventFormats(event).includes(selectedFormat))
+      && (!hasEventFilter || Number(event.id) === selectedEventId)
       && (selectedYear == null || eventYear(event.eventDateStart) === selectedYear)
       && inDateRange(event.eventDateStart, filter?.timeRange, now));
     const eventIds = new Set(events.map((event) => Number(event.id)));
@@ -214,8 +236,11 @@ export const analyticsService = {
     const registrationsByEvent = new Map<number, EventRegistration[]>();
     allRegistrations.forEach((row) => { const id = Number(row.event?.id); registrationsByEvent.set(id, [...(registrationsByEvent.get(id) || []), row]); });
     const tournaments = (overview.tournaments || []).filter((tournament) => (selectedTournamentId == null || Number(tournament.id) === selectedTournamentId)
-      && (events.some((event) => tournamentIdByEventId.get(Number(event.id)) === Number(tournament.id)) || (!filter?.sport || filter.sport === "ALL") && (!filter?.timeRange || filter.timeRange === "ALL") && selectedYear == null));
-    const paymentTournaments = (overview.tournaments || []).filter((tournament) =>
+      && (events.some((event) => tournamentIdByEventId.get(Number(event.id)) === Number(tournament.id)) || !hasEventScopeFilter && (!filter?.sport || filter.sport === "ALL") && (!filter?.timeRange || filter.timeRange === "ALL") && selectedYear == null));
+    if (hasEventScopeFilter) {
+      dataWarnings.push("Payments are tracked at tournament level, so payment totals are unavailable for gender, format, or individual event filters.");
+    }
+    const paymentTournaments = (hasEventScopeFilter ? [] : overview.tournaments || []).filter((tournament) =>
       (selectedTournamentId == null || Number(tournament.id) === selectedTournamentId)
       && ((!filter?.sport || filter.sport === "ALL")
         || tournament.events?.some((event) => matchesSport(event.sport?.name))
@@ -266,7 +291,7 @@ export const analyticsService = {
       const entries = registrationsByEvent.get(Number(event.id)) || [];
       return { id: event.id, tournament: tournaments.find((tournament) => eventBelongsToTournament(event, tournament.id))?.name || "—", name: event.name,
         sport: label(event.sport?.name), date: label(event.eventDateStart), venue: label(event.venue?.name), status: label(event.registrationStatus), capacity: event.maxParticipants,
-        registered: entries.length, confirmed: entries.filter((row) => statusIs(row.status, "REGISTERED", "CONFIRMED")).length, pending: entries.filter((row) => statusIs(row.status, "PENDING")).length };
+        gender: label(event.gender), formats: eventFormats(event), registered: entries.length, confirmed: entries.filter((row) => statusIs(row.status, "REGISTERED", "CONFIRMED")).length, pending: entries.filter((row) => statusIs(row.status, "PENDING")).length };
     });
     const registrationInventory: SportsAnalyticsRegistrationRow[] = registrations.map((registration) => {
       const event = eventMap.get(Number(registration.event?.id));
@@ -276,7 +301,7 @@ export const analyticsService = {
     });
 
     const relatedConfigs = configs.filter((config) => matchesSport(config.sportName || eventMap.get(Number(config.eventId))?.sport?.name) &&
-      (eventIds.has(Number(config.eventId)) || (!filter?.sport || filter.sport === "ALL") && (!filter?.timeRange || filter.timeRange === "ALL") && selectedTournamentId == null && selectedYear == null));
+      (eventIds.has(Number(config.eventId)) || !hasEventScopeFilter && (!filter?.sport || filter.sport === "ALL") && (!filter?.timeRange || filter.timeRange === "ALL") && selectedTournamentId == null && selectedYear == null));
     const matchResults = await Promise.all(relatedConfigs.map(async (config) => {
       try { return { configId: config.id, matches: await tournamentService.getMatchesByConfigIdForAnalytics(config.id), loaded: true }; }
       catch { return { configId: config.id, matches: [] as any[], loaded: false }; }
@@ -317,7 +342,7 @@ export const analyticsService = {
         winner: explicitWinner || scoreWinner, scheduledAt: label(match.scheduledAt || match.startTime || match.matchDate), venue: label(match.venueName || match.venue?.name || detail?.venueName), status: label(match.status),
         isFinal: isFinalMatch(match), isCompleted: isCompletedMatch(match) };
     });
-    const relatedAuctions = auctionConfigs.filter((config) => matchesSport(config.sportName) && (eventIds.has(Number(config.eventId)) || (!filter?.sport || filter.sport === "ALL") && (!filter?.timeRange || filter.timeRange === "ALL") && selectedTournamentId == null && selectedYear == null));
+    const relatedAuctions = auctionConfigs.filter((config) => matchesSport(config.sportName) && (eventIds.has(Number(config.eventId)) || !hasEventScopeFilter && (!filter?.sport || filter.sport === "ALL") && (!filter?.timeRange || filter.timeRange === "ALL") && selectedTournamentId == null && selectedYear == null));
     const teamResults = await Promise.all(relatedAuctions.map(async (config) => {
       try { return { config, teams: await auctionService.getTeamsSummary(config.id), loaded: true }; }
       catch { return { config, teams: [] as AuctionTeam[], loaded: false }; }
@@ -382,7 +407,7 @@ export const analyticsService = {
         paymentCollectedAmount, paidTournamentPlayers, waivedTournamentPlayers,
         matchCompletionRate: totalGames ? Math.round(completed / totalGames * 100) : 0, capacityFillRate, capacityTracked: capacity > 0, totalMatches: totalGames },
       monthlyEvents, sportShare, participationTrend, demographics, venueUtilization, sportLeaders: leaders,
-      standings: makeStandings(relatedConfigs, matchesByConfig, getTournamentName), sportNames, sportColorMap: colorMap, tournamentOptions, availableYears, eventInventory, tournamentInventory, paymentInventory, registrationInventory, matchInventory, teamInventory, dataWarnings,
+      standings: makeStandings(relatedConfigs, matchesByConfig, getTournamentName), sportNames, sportColorMap: colorMap, tournamentOptions, eventOptions, availableYears, eventInventory, tournamentInventory, paymentInventory, registrationInventory, matchInventory, teamInventory, dataWarnings,
     };
   },
 };

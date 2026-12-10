@@ -56,6 +56,8 @@ const TOOLTIP_STYLE = {
 const TOOLTIP_LABEL = { color: "#e8eaf6", fontWeight: 700, marginBottom: "4px" };
 const AXIS_TICK = { fill: "#8b8fc8", fontSize: 11, fontWeight: 500 };
 const formatINR = (amount: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(amount || 0);
+const normalizeAnalyticsFilterValue = (value: unknown) => String(value ?? "").trim().toUpperCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
+const formatAnalyticsFilterLabel = (value: string) => value.toLowerCase().replace(/\b\w/g, character => character.toUpperCase());
 
 // ── Skeleton components for loading state ───────────────────────────────────
 function SkeletonCard({ className = "" }: { className?: string }) {
@@ -92,6 +94,9 @@ export function SportsAnalytics() {
   const [timeRange, setTimeRange] = useState<"ALL" | "THIS_YEAR" | "LAST_30_DAYS">("ALL");
   const [selectedSport, setSelectedSport] = useState<string>("ALL");
   const [selectedTournament, setSelectedTournament] = useState<string>("ALL");
+  const [selectedGender, setSelectedGender] = useState<string>("ALL");
+  const [selectedFormat, setSelectedFormat] = useState<string>("ALL");
+  const [selectedEventId, setSelectedEventId] = useState<string>("ALL");
   const [selectedYear, setSelectedYear] = useState<string>("ALL");
   const [standingsTab, setStandingsTab] = useState<string>("");
   const [leaderboardTab, setLeaderboardTab] = useState<string>("Cricket");
@@ -115,6 +120,9 @@ export function SportsAnalytics() {
         timeRange,
         sport: selectedSport,
         tournamentId: selectedTournament,
+        gender: selectedGender,
+        format: selectedFormat,
+        eventId: selectedEventId,
         year: selectedYear,
       });
       setData(result);
@@ -131,7 +139,7 @@ export function SportsAnalytics() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [timeRange, selectedSport, selectedTournament, selectedYear, canAccess]);
+  }, [timeRange, selectedSport, selectedTournament, selectedGender, selectedFormat, selectedEventId, selectedYear, canAccess]);
 
   useEffect(() => {
     fetchData();
@@ -248,6 +256,7 @@ export function SportsAnalytics() {
     sportColorMap,
     eventInventory,
     tournamentInventory,
+    eventOptions,
     paymentInventory,
     registrationInventory,
     matchInventory,
@@ -255,13 +264,34 @@ export function SportsAnalytics() {
     dataWarnings,
   } = data;
 
+  const tournamentScopedEvents = eventOptions.filter((event) => selectedTournament === "ALL" || String(event.tournamentId ?? "") === selectedTournament);
+  const availableSports = [...new Set(tournamentScopedEvents.map((event) => event.sport).filter((sport) => sport && sport !== "—"))].sort((a, b) => a.localeCompare(b));
+  const sportScopedEvents = tournamentScopedEvents.filter((event) => selectedSport === "ALL" || normalizeAnalyticsFilterValue(event.sport) === normalizeAnalyticsFilterValue(selectedSport));
+  const availableGenders = [...new Set(sportScopedEvents.map((event) => event.gender).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const genderScopedEvents = sportScopedEvents.filter((event) => selectedGender === "ALL" || normalizeAnalyticsFilterValue(event.gender) === normalizeAnalyticsFilterValue(selectedGender));
+  const availableFormats = [...new Set(genderScopedEvents.flatMap((event) => event.formats))].sort((a, b) => a.localeCompare(b));
+  const formatScopedEvents = genderScopedEvents.filter((event) => selectedFormat === "ALL" || event.formats.includes(normalizeAnalyticsFilterValue(selectedFormat)));
+  const availableEvents = formatScopedEvents;
+  const paymentScopeUnavailable = selectedGender !== "ALL" || selectedFormat !== "ALL" || selectedEventId !== "ALL";
+  const hasActiveFilters = selectedTournament !== "ALL" || selectedSport !== "ALL" || selectedGender !== "ALL" || selectedFormat !== "ALL" || selectedEventId !== "ALL" || timeRange !== "ALL" || selectedYear !== "ALL";
+
+  const resetFilters = () => {
+    setSelectedTournament("ALL");
+    setSelectedSport("ALL");
+    setSelectedGender("ALL");
+    setSelectedFormat("ALL");
+    setSelectedEventId("ALL");
+    setTimeRange("ALL");
+    setSelectedYear("ALL");
+  };
+
   const standingsKeys = Object.keys(standings);
   const currentStandings = standingsTab && standings[standingsTab] ? standings[standingsTab] : [];
   const leaderSportKeys = Object.keys(sportLeaders);
   const currentSportLeaders = leaderboardTab && sportLeaders[leaderboardTab] ? sportLeaders[leaderboardTab] : [];
   const searchMatches = (value: unknown) => !inventorySearch.trim() || JSON.stringify(value).toLowerCase().includes(inventorySearch.trim().toLowerCase());
   const visibleTournaments = tournamentInventory.filter(searchMatches);
-  const visibleEvents = eventInventory.filter(searchMatches);
+  const visibleEvents = eventInventory.filter((event) => searchMatches(event));
   const visibleRegistrations = registrationInventory.filter(searchMatches);
   const visibleMatches = matchInventory.filter(searchMatches);
   const completedMatchResults = matchInventory
@@ -306,120 +336,108 @@ export function SportsAnalytics() {
 
   return (
     <div className="space-y-6 pb-14 animate-fade-in text-left">
-      {/* ── 1. Top Header & Control Filter Bar ──────────────────────────────── */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-card/80 backdrop-blur-md border border-border/80 p-4 sm:p-5 rounded-2xl shadow-sm">
-        <div className="flex items-center gap-3.5">
-          <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-indigo-500 to-primary flex items-center justify-center text-white shadow-md shadow-primary/20">
-            <Activity className="h-6 w-6" />
+      {/* ── 1. Page heading and analytics controls ─────────────────────────── */}
+      <section className="overflow-hidden rounded-2xl border border-border/80 bg-card/80 shadow-sm backdrop-blur-md">
+        <div className="flex flex-col gap-3 border-b border-border/70 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <div className="flex min-w-0 items-center gap-3.5">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-primary text-white shadow-md shadow-primary/20">
+              <Activity className="h-6 w-6" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="flex flex-wrap items-center gap-2 text-sm font-extrabold tracking-tight text-foreground">
+                Sports Analytics
+                <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${loading ? "bg-amber-500/10 text-amber-700 dark:text-amber-300" : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"}`}>
+                  <span className={`h-1.5 w-1.5 rounded-full ${loading ? "bg-amber-500 animate-pulse" : "bg-emerald-500"}`} />
+                  {loading ? "Updating" : "Live data"}
+                </span>
+              </h1>
+              <p className="mt-0.5 text-xs text-muted-foreground">Community sports activity, event operations, registrations and fixtures</p>
+            </div>
           </div>
-          <div>
-            <h4 className="text-xs font-extrabold text-foreground tracking-tight flex items-center gap-2">
-              Analytics & Performance Hub
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-primary/10 text-primary uppercase tracking-wider">
-                Live Data
+          <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
+            {loading && data && <span role="status" className="text-xs text-muted-foreground">Updating results…</span>}
+            <button type="button" onClick={() => fetchData(true)} disabled={refreshing || loading} aria-label="Refresh analytics data" title="Refresh analytics data" className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground disabled:cursor-wait disabled:opacity-50">
+              <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin text-primary" : ""}`} />
+            </button>
+            <button type="button" onClick={handleExportCSV} disabled={!data} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-primary to-indigo-600 px-3.5 text-xs font-bold text-white shadow-md shadow-primary/20 transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50">
+              <Download className="h-3.5 w-3.5" /> Export CSV
+            </button>
+          </div>
+        </div>
+
+        <div className="space-y-3 p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-xs font-bold text-foreground">Filter results</h2>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">Choose a tournament first, then narrow by sport, gender, format and event.</p>
+            </div>
+            {hasActiveFilters && <button type="button" onClick={resetFilters} className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/10">Reset filters</button>}
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-5">
+            {/* Cascading analytics filters: Tournament → Sports → Gender → Format → Sports Event */}
+            <label className="min-w-0 text-[10px] font-semibold text-muted-foreground">Tournament
+              <span className="relative mt-1 block">
+                <select value={selectedTournament} onChange={(event) => { setSelectedTournament(event.target.value); setSelectedSport("ALL"); setSelectedGender("ALL"); setSelectedFormat("ALL"); setSelectedEventId("ALL"); }} aria-label="Filter analytics by tournament" className="h-10 w-full appearance-none rounded-xl border border-border bg-background px-3 pr-9 text-xs font-semibold text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15">
+                  <option value="ALL">All Tournaments</option>
+                  {data.tournamentOptions.map((tournament) => <option key={tournament.id} value={String(tournament.id)}>{tournament.name}</option>)}
+                </select><Trophy className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
               </span>
-            </h4>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Community sports activity, event operations, registrations and saved fixtures
-            </p>
+            </label>
+            <label className="min-w-0 text-[10px] font-semibold text-muted-foreground">Sport
+              <span className="relative mt-1 block">
+                <select value={selectedSport} onChange={(event) => { setSelectedSport(event.target.value); setSelectedGender("ALL"); setSelectedFormat("ALL"); setSelectedEventId("ALL"); }} aria-label="Filter analytics by sport" className="h-10 w-full appearance-none rounded-xl border border-border bg-background px-3 pr-9 text-xs font-semibold text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15">
+                  <option value="ALL">All Sports</option>{availableSports.map((sport) => <option key={sport} value={sport}>{sport}</option>)}
+                </select><Filter className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              </span>
+            </label>
+            <label className="min-w-0 text-[10px] font-semibold text-muted-foreground">Gender
+              <span className="relative mt-1 block">
+                <select value={selectedGender} onChange={(event) => { setSelectedGender(event.target.value); setSelectedFormat("ALL"); setSelectedEventId("ALL"); }} aria-label="Filter analytics by gender" className="h-10 w-full appearance-none rounded-xl border border-border bg-background px-3 pr-9 text-xs font-semibold text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15">
+                  <option value="ALL">All Genders</option>{availableGenders.map((gender) => <option key={gender} value={gender}>{formatAnalyticsFilterLabel(gender)}</option>)}
+                </select><Users className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              </span>
+            </label>
+            <label className="min-w-0 text-[10px] font-semibold text-muted-foreground">Format
+              <span className="relative mt-1 block">
+                <select value={selectedFormat} onChange={(event) => { setSelectedFormat(event.target.value); setSelectedEventId("ALL"); }} aria-label="Filter analytics by format" className="h-10 w-full appearance-none rounded-xl border border-border bg-background px-3 pr-9 text-xs font-semibold text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15">
+                  <option value="ALL">All Formats</option>{availableFormats.map((format) => <option key={format} value={format}>{formatAnalyticsFilterLabel(format)}</option>)}
+                </select><Filter className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              </span>
+            </label>
+            <label className="min-w-0 text-[10px] font-semibold text-muted-foreground">Sports event
+              <span className="relative mt-1 block">
+                <select value={selectedEventId} onChange={(event) => setSelectedEventId(event.target.value)} aria-label="Filter analytics by sports event" className="h-10 w-full appearance-none rounded-xl border border-border bg-background px-3 pr-9 text-xs font-semibold text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15">
+                  <option value="ALL">All Sports Events</option>{availableEvents.map((event) => <option key={event.id} value={String(event.id)}>{event.name}</option>)}
+                </select><Calendar className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              </span>
+            </label>
+          </div>
+
+          <div className="flex flex-col gap-2 border-t border-border/60 pt-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Date range</span>
+              <div className="flex items-center rounded-xl border border-border/60 bg-muted/60 p-1">
+                {[{ key: "ALL", label: "All time" }, { key: "THIS_YEAR", label: `${new Date().getFullYear()}` }, { key: "LAST_30_DAYS", label: "Past 30 days" }].map((t) => (
+                  <button key={t.key} type="button" aria-pressed={timeRange === t.key} onClick={() => setTimeRange(t.key as "ALL" | "THIS_YEAR" | "LAST_30_DAYS")} className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${timeRange === t.key ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+              <label className="sr-only" htmlFor="sports-analytics-year">Year</label>
+              <select id="sports-analytics-year" value={selectedYear} onChange={(event) => setSelectedYear(event.target.value)} aria-label="Filter analytics by year" className="h-9 rounded-xl border border-border bg-background px-3 text-xs font-semibold text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/15">
+                <option value="ALL">All years</option>{data.availableYears.map((year) => <option key={year} value={String(year)}>{year}</option>)}
+              </select>
+            </div>
+            <p className="text-[10px] text-muted-foreground">Filters update the dashboard automatically.</p>
           </div>
         </div>
+      </section>
 
-        {/* Global Filters & Action Buttons */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Time Range Filter */}
-          <div className="flex items-center rounded-xl bg-muted/60 p-1 border border-border/60">
-            {[
-              { key: "ALL", label: "All Time" },
-              { key: "THIS_YEAR", label: `${new Date().getFullYear()}` },
-              { key: "LAST_30_DAYS", label: "Past 30 days" },
-            ].map((t) => (
-              <button
-                key={t.key}
-                type="button"
-                onClick={() => setTimeRange(t.key as any)}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-                  timeRange === t.key
-                    ? "bg-card text-foreground shadow-sm font-bold"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Sport Filter Dropdown */}
-          <div className="relative">
-            <select
-              value={selectedSport}
-              onChange={(e) => setSelectedSport(e.target.value)}
-              className="bg-card border border-border rounded-xl px-3 py-1.5 text-xs font-semibold text-foreground focus:ring-2 focus:ring-primary/20 outline-none cursor-pointer shadow-sm pr-7"
-            >
-              <option value="ALL">All Sports</option>
-              {sportNames.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-            <Filter className="w-3.5 h-3.5 text-muted-foreground pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
-          </div>
-
-          {/* Tournament Filter Dropdown */}
-          <div className="relative">
-            <select
-              value={selectedTournament}
-              onChange={(e) => setSelectedTournament(e.target.value)}
-              aria-label="Filter analytics by tournament"
-              className="max-w-52 bg-card border border-border rounded-xl px-3 py-1.5 text-xs font-semibold text-foreground focus:ring-2 focus:ring-primary/20 outline-none cursor-pointer shadow-sm pr-7"
-            >
-              <option value="ALL">All Tournaments</option>
-              {data.tournamentOptions.map((tournament) => (
-                <option key={tournament.id} value={String(tournament.id)}>{tournament.name}</option>
-              ))}
-            </select>
-            <Trophy className="w-3.5 h-3.5 text-muted-foreground pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
-          </div>
-
-          {/* Year Filter Dropdown */}
-          <div className="relative">
-            <select
-              value={selectedYear}
-              onChange={(e) => setSelectedYear(e.target.value)}
-              aria-label="Filter analytics by year"
-              className="bg-card border border-border rounded-xl px-3 py-1.5 text-xs font-semibold text-foreground focus:ring-2 focus:ring-primary/20 outline-none cursor-pointer shadow-sm pr-7"
-            >
-              <option value="ALL">All Years</option>
-              {data.availableYears.map((year) => (
-                <option key={year} value={String(year)}>{year}</option>
-              ))}
-            </select>
-            <Calendar className="w-3.5 h-3.5 text-muted-foreground pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
-          </div>
-
-          {/* Refresh Action */}
-          <button
-            type="button"
-            onClick={() => fetchData(true)}
-            disabled={refreshing}
-            className="p-2 rounded-xl bg-card border border-border text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer shadow-sm disabled:opacity-50"
-            title="Refresh analytics data"
-          >
-            <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin text-primary" : ""}`} />
-          </button>
-
-          {/* Export Action */}
-          <button
-            type="button"
-            onClick={handleExportCSV}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-primary to-indigo-600 text-white text-xs font-bold shadow-md shadow-primary/25 hover:opacity-95 transition-all cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Export CSV</span>
-          </button>
-        </div>
-      </div>
+      {error && data && <div role="alert" className="flex flex-col gap-2 rounded-xl border border-rose-300/60 bg-rose-500/5 px-3.5 py-3 text-xs text-rose-900 dark:text-rose-100 sm:flex-row sm:items-center sm:justify-between">
+        <p className="m-0 flex items-start gap-2"><AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />Could not refresh analytics. Showing the last successfully loaded results. {error}</p>
+        <button type="button" onClick={() => fetchData(true)} disabled={refreshing} className="shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-bold text-rose-800 hover:bg-rose-500/10 dark:text-rose-100 disabled:opacity-50">Try again</button>
+      </div>}
 
       {dataWarnings.length > 0 && <div role="status" className="space-y-1 rounded-xl border border-amber-300/60 bg-amber-500/5 px-3.5 py-3 text-xs text-amber-900 dark:text-amber-100">
         {dataWarnings.map((warning) => <p key={warning} className="m-0 flex items-start gap-2"><AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{warning}</p>)}
@@ -515,17 +533,17 @@ export function SportsAnalytics() {
         </button>
 
         {/* Collected payments include paid records only; waived entries are excluded. */}
-        <button type="button" onClick={() => setShowPaymentDetails(true)} aria-label={`View ${formatINR(kpis.paymentCollectedAmount)} collected in tournament payments`} aria-haspopup="dialog" className="w-full cursor-pointer rounded-xl border border-emerald-200/80 bg-card p-2.5 text-left shadow-xs transition-all hover:border-emerald-400 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 sm:p-3">
+        <button type="button" onClick={() => setShowPaymentDetails(true)} aria-label={paymentScopeUnavailable ? "Tournament payment totals are unavailable for event-level filters" : `View ${formatINR(kpis.paymentCollectedAmount)} collected in tournament payments`} aria-haspopup="dialog" className="w-full cursor-pointer rounded-xl border border-emerald-200/80 bg-card p-2.5 text-left shadow-xs transition-all hover:border-emerald-400 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 sm:p-3">
           <div className="flex items-center justify-between mb-1.5">
             <div className="h-7 w-7 rounded-lg bg-emerald-500/10 text-emerald-600 flex items-center justify-center">
               <IndianRupee className="h-3.5 w-3.5" />
             </div>
             <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
-              {kpis.paidTournamentPlayers} paid
+              {paymentScopeUnavailable ? "Tournament-only data" : `${kpis.paidTournamentPlayers} paid`}
             </span>
           </div>
-          <p className="text-base sm:text-xl font-extrabold text-foreground">{formatINR(kpis.paymentCollectedAmount)}</p>
-          <p className="text-xs font-medium text-muted-foreground mt-0.5">Payment Collected · View details</p>
+          <p className="text-base sm:text-xl font-extrabold text-foreground">{paymentScopeUnavailable ? "—" : formatINR(kpis.paymentCollectedAmount)}</p>
+          <p className="text-xs font-medium text-muted-foreground mt-0.5">{paymentScopeUnavailable ? "Payments not tracked by event" : "Payment Collected · View details"}</p>
         </button>
 
         {/* Open Registrations */}
@@ -598,7 +616,7 @@ export function SportsAnalytics() {
         </div>
         <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
           {(inventoryFocus === "all" || inventoryFocus === "tournaments") && renderInventoryTable("Tournaments", ["Tournament", "Status", "Dates", "Events", "Registered users", "Event entries", "Sports"], visibleTournaments.map((row) => [row.name, row.status, `${row.startDate || "—"} – ${row.endDate || "—"}`, row.eventCount, row.registeredUsers, row.registrations, row.sports.join(", ")]))}
-          {(inventoryFocus === "all" || inventoryFocus === "events" || inventoryFocus === "capacity" || inventoryFocus === "open-events") && renderInventoryTable(inventoryFocus === "open-events" ? "Events open for registration" : inventoryFocus === "capacity" ? "Events with configured capacity" : "Events", ["Event", "Sport", "Tournament", "Date", "Venue", "Status", "Registered / Capacity", "Confirmed", "Pending"], visibleEvents.filter((row) => inventoryFocus === "capacity" ? Number(row.capacity) > 0 : inventoryFocus === "open-events" ? ["OPEN", "REGISTRATION_OPEN"].includes(row.status.toUpperCase()) : true).map((row) => [row.name, row.sport, row.tournament, row.date, row.venue, row.status, `${row.registered} / ${row.capacity ?? "—"}`, row.confirmed, row.pending]))}
+          {(inventoryFocus === "all" || inventoryFocus === "events" || inventoryFocus === "capacity" || inventoryFocus === "open-events") && renderInventoryTable(inventoryFocus === "open-events" ? "Events open for registration" : inventoryFocus === "capacity" ? "Events with configured capacity" : "Events", ["Event", "Sport", "Gender", "Format", "Tournament", "Date", "Venue", "Status", "Registered / Capacity", "Confirmed", "Pending"], visibleEvents.filter((row) => inventoryFocus === "capacity" ? Number(row.capacity) > 0 : inventoryFocus === "open-events" ? ["OPEN", "REGISTRATION_OPEN"].includes(row.status.toUpperCase()) : true).map((row) => [row.name, row.sport, row.gender, row.formats.join(", "), row.tournament, row.date, row.venue, row.status, `${row.registered} / ${row.capacity ?? "—"}`, row.confirmed, row.pending]))}
           {(inventoryFocus === "all" || inventoryFocus === "matches") && renderInventoryTable("Match schedule and results", ["Tournament", "Event", "Stage", "Fixture", "Score", "Winner", "Scheduled", "Venue", "Status"], visibleMatches.map((row) => [row.tournament, row.event, row.stage, `${row.homeTeam} vs ${row.awayTeam}`, row.score, row.winner || "—", row.scheduledAt, row.venue, row.status]))}
           {inventoryFocus === "all" && renderInventoryTable("Teams and squads", ["Team", "Tournament / auction", "Event", "Sport", "Captain", "Players"], visibleTeams.map((row) => [row.team, row.tournament, row.event, row.sport, row.captain, row.players.length ? row.players.join(", ") : `${row.playerCount} players`]))}
         </div>
@@ -1110,25 +1128,25 @@ export function SportsAnalytics() {
           <div className="grid grid-cols-2 gap-2 border-b border-border/60 bg-muted/20 p-3 sm:grid-cols-3 sm:px-6">
             <div className="rounded-xl border border-emerald-200/70 bg-emerald-500/5 p-3">
               <p className="m-0 text-[10px] font-bold uppercase tracking-wide text-emerald-700">Collected</p>
-              <p className="mt-1 text-lg font-extrabold text-foreground">{formatINR(kpis.paymentCollectedAmount)}</p>
+              <p className="mt-1 text-lg font-extrabold text-foreground">{paymentScopeUnavailable ? "—" : formatINR(kpis.paymentCollectedAmount)}</p>
             </div>
             <div className="rounded-xl border border-border/70 bg-card p-3">
               <p className="m-0 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Paid players</p>
-              <p className="mt-1 text-lg font-extrabold text-foreground">{kpis.paidTournamentPlayers}</p>
+              <p className="mt-1 text-lg font-extrabold text-foreground">{paymentScopeUnavailable ? "—" : kpis.paidTournamentPlayers}</p>
             </div>
             <div className="col-span-2 rounded-xl border border-border/70 bg-card p-3 sm:col-span-1">
               <p className="m-0 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Waived</p>
-              <p className="mt-1 text-lg font-extrabold text-foreground">{kpis.waivedTournamentPlayers}</p>
+              <p className="mt-1 text-lg font-extrabold text-foreground">{paymentScopeUnavailable ? "—" : kpis.waivedTournamentPlayers}</p>
             </div>
           </div>
           <div className="flex flex-col gap-3 border-b border-border/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-            <p className="m-0 text-xs font-semibold text-muted-foreground">{paymentInventory.length} payment record{paymentInventory.length === 1 ? "" : "s"} · current dashboard filters</p>
+            <p className="m-0 text-xs font-semibold text-muted-foreground">{paymentScopeUnavailable ? "Payment records are tournament-scoped and cannot be filtered by gender, format, or event." : `${paymentInventory.length} payment record${paymentInventory.length === 1 ? "" : "s"} · current dashboard filters`}</p>
             <label className="relative block w-full sm:w-72">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
               <input value={paymentSearch} onChange={(event) => setPaymentSearch(event.target.value)} placeholder="Search player, tournament, reference" aria-label="Search payment details" className="w-full rounded-lg border border-border bg-background py-2 pl-8 pr-3 text-xs text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/15" />
             </label>
           </div>
-          {visiblePaymentRows.length ? <div className="min-h-0 flex-1 overflow-auto">
+          {paymentScopeUnavailable ? <div className="px-5 py-12 text-center text-xs text-muted-foreground">Choose All Genders, All Formats, and All Sports Events to view tournament-level payment totals.</div> : visiblePaymentRows.length ? <div className="min-h-0 flex-1 overflow-auto">
             <table className="w-full min-w-[850px] text-left text-xs">
               <thead className="sticky top-0 z-[1] bg-muted/90 text-[10px] uppercase tracking-wide text-muted-foreground"><tr>
                 {["Player", "Tournament", "Mode / reference", "Paid date", "Amount", "Status"].map((heading) => <th key={heading} className="px-4 py-3 font-bold">{heading}</th>)}
