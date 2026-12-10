@@ -194,12 +194,17 @@ export function enrichSportsEvents(
       normalizeLabel(communityEvent?.sportName) ||
       normalizeLabel(communityEvent?.sport?.name) ||
       normalizeLabel(configsForEvent[0]?.sportName);
+    const rawFormats = event.formats || event.format || communityEvent?.format;
+    const formats = Array.isArray(rawFormats) ? rawFormats.map(String) : rawFormats ? [String(rawFormats)] : [];
     const categories = extractEventCategories(event, communityEvent, configsForEvent);
     return {
       ...event,
       tournamentId,
       tournamentName: communityEvent?.tournament?.name || tournament?.name || event.tournamentName,
       sportName: resolvedSport,
+      gender: event.gender || communityEvent?.gender || "",
+      format: event.format || communityEvent?.format,
+      formats,
       categoryName: categories[0] || event.categoryName || communityEvent?.categoryName || "",
       categories,
       categoriesLabel: categories.join(", "),
