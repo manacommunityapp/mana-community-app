@@ -95,6 +95,20 @@ interface SearchablePickerOption {
   searchValue: string;
 }
 
+const normalizeScheduleFilterValue = (value: unknown) =>
+  String(value ?? "").trim().toUpperCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
+
+const formatScheduleFilterLabel = (value: string) =>
+  value.toLowerCase().replace(/\b\w/g, character => character.toUpperCase());
+
+const getEventFormatValues = (event: EnrichedSportsEvent) => {
+  const raw = event.formats || event.format;
+  const values = Array.isArray(raw) ? raw : raw ? [raw] : [];
+  return Array.from(new Set(values.map(normalizeScheduleFilterValue).filter(Boolean)));
+};
+
+const getEventGenderValue = (event: EnrichedSportsEvent) => normalizeScheduleFilterValue(event.gender);
+
 function SearchableSchedulePicker({
   id,
   label,
@@ -1467,6 +1481,8 @@ export function SportsSchedule() {
   });
   const [selectedTournamentName, setSelectedTournamentName] = useState<string | null>(null);
   const [selectedSportFilter, setSelectedSportFilter] = useState<string>(() => searchParams.get('sport') || "All");
+  const [selectedGenderFilter, setSelectedGenderFilter] = useState<string>(() => searchParams.get('gender') || "All");
+  const [selectedFormatFilter, setSelectedFormatFilter] = useState<string>(() => searchParams.get('format') || "All");
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>(() => searchParams.get('category') || "All");
   const [fixtureStatusFilter, setFixtureStatusFilter] = useState<string>(() => searchParams.get('status') || "LIVE");
   const [bracketRefreshSignal, setBracketRefreshSignal] = useState(0);
@@ -1516,6 +1532,59 @@ export function SportsSchedule() {
     [actualTournaments, rawDropdownEvents, communityEventsMeta, tournamentConfigs]
   );
 
+  const allEventsTournamentScoped = useMemo(() => {
+    const tournament = actualTournaments.find(item => Number(item.id) === selectedActualTournamentId);
+    const tournamentName = String(tournament?.name || "").trim().toLowerCase();
+    return sportsEvents.filter(event => {
+      if (String(event.status || "").toUpperCase() === "CANCELLED") return false;
+      if (selectedActualTournamentId === null) return true;
+      return Number(event.tournamentId) === selectedActualTournamentId ||
+        (tournamentName !== "" && String(event.tournamentName || "").trim().toLowerCase() === tournamentName);
+    });
+  }, [sportsEvents, actualTournaments, selectedActualTournamentId]);
+
+  const allEventsSportOptions = useMemo(() => Array.from(new Set(
+    allEventsTournamentScoped.map(event => String(event.sportName || "").trim()).filter(Boolean)
+  )).sort((a, b) => a.localeCompare(b)), [allEventsTournamentScoped]);
+
+  const allEventsSportScoped = useMemo(() => allEventsTournamentScoped.filter(event =>
+    selectedSportFilter === "All" || normalizeScheduleFilterValue(event.sportName) === normalizeScheduleFilterValue(selectedSportFilter)
+  ), [allEventsTournamentScoped, selectedSportFilter]);
+
+  const allEventsGenderOptions = useMemo(() => Array.from(new Set(
+    allEventsSportScoped.map(getEventGenderValue).filter(Boolean)
+  )).sort((a, b) => a.localeCompare(b)), [allEventsSportScoped]);
+
+  const allEventsGenderScoped = useMemo(() => allEventsSportScoped.filter(event =>
+    selectedGenderFilter === "All" || getEventGenderValue(event) === normalizeScheduleFilterValue(selectedGenderFilter)
+  ), [allEventsSportScoped, selectedGenderFilter]);
+
+  const allEventsFormatOptions = useMemo(() => Array.from(new Set(
+    allEventsGenderScoped.flatMap(getEventFormatValues)
+  )).sort((a, b) => a.localeCompare(b)), [allEventsGenderScoped]);
+
+  const allEventsFilteredEvents = useMemo(() => allEventsGenderScoped.filter(event =>
+    selectedFormatFilter === "All" || getEventFormatValues(event).includes(normalizeScheduleFilterValue(selectedFormatFilter))
+  ), [allEventsGenderScoped, selectedFormatFilter]);
+
+  const allEventsPickerOptions = useMemo(() => allEventsFilteredEvents.map(event => {
+    const config = tournamentConfigs.find(item => Number(item.eventId) === Number(event.id));
+    const matchCount = config ? fixturesList.filter(fixture => fixture.configId === config.id).length : 0;
+    const detail = [
+      getEventGenderValue(event) ? formatScheduleFilterLabel(getEventGenderValue(event)) : "",
+      getEventFormatValues(event).map(formatScheduleFilterLabel).join(" / "),
+      event.categoriesLabel,
+      `${matchCount} match${matchCount === 1 ? "" : "es"}`,
+    ].filter(Boolean).join(" · ");
+    return {
+      event,
+      config,
+      matchCount,
+      detail,
+      searchValue: [event.name, event.sportName, event.gender, ...getEventFormatValues(event), event.categoriesLabel, event.tournamentName].filter(Boolean).join(" "),
+    };
+  }).sort((a, b) => (b.matchCount - a.matchCount) || a.event.name.localeCompare(b.event.name)), [allEventsFilteredEvents, tournamentConfigs, fixturesList]);
+
   const {
     allTournamentOptions: tournamentOptions,
     selectableTournaments,
@@ -1562,6 +1631,10 @@ export function SportsSchedule() {
       else next.delete('configId');
       if (selectedSportFilter && selectedSportFilter !== 'All') next.set('sport', selectedSportFilter);
       else next.delete('sport');
+      if (selectedGenderFilter && selectedGenderFilter !== 'All') next.set('gender', selectedGenderFilter);
+      else next.delete('gender');
+      if (selectedFormatFilter && selectedFormatFilter !== 'All') next.set('format', selectedFormatFilter);
+      else next.delete('format');
       if (selectedCategoryFilter && selectedCategoryFilter !== 'All') next.set('category', selectedCategoryFilter);
       else next.delete('category');
       if (fixtureStatusFilter && fixtureStatusFilter !== 'LIVE') next.set('status', fixtureStatusFilter);
@@ -1575,6 +1648,8 @@ export function SportsSchedule() {
     selectedSportsEventId,
     selectedTournamentId,
     selectedSportFilter,
+    selectedGenderFilter,
+    selectedFormatFilter,
     selectedCategoryFilter,
     fixtureStatusFilter,
     setSearchParams,
@@ -1683,6 +1758,15 @@ export function SportsSchedule() {
     const ev = matchedOpt?.event || sportsEvents.find(item => Number(item.id) === nextEventId);
     const cfg = matchedOpt?.config || tournamentConfigs.find(c => Number(c.eventId) === nextEventId);
     setSelectedTournamentId(cfg?.id ?? null);
+    if (ev?.sportName) {
+      setSelectedSportFilter(ev.sportName);
+      setFixtureSportFilter(ev.sportName);
+    }
+    if (ev) {
+      setSelectedGenderFilter(getEventGenderValue(ev) || "All");
+      const formats = getEventFormatValues(ev);
+      setSelectedFormatFilter(formats.length === 1 ? formats[0] : "All");
+    }
     if (ev?.tournamentId && selectedActualTournamentId === null) {
       const tOpt = tournamentOptions.find(t => t.id === Number(ev.tournamentId));
       if (tOpt) {
@@ -1692,6 +1776,40 @@ export function SportsSchedule() {
     }
   }, [selectableEvents, sportsEvents, tournamentConfigs, selectedActualTournamentId, tournamentOptions]);
 
+  const handleAllEventsTournamentFilter = useCallback((rawId: string) => {
+    setSelectedSportFilter("All");
+    setFixtureSportFilter("All");
+    setSelectedGenderFilter("All");
+    setSelectedFormatFilter("All");
+    setSelectedCategoryFilter("All");
+    setSelectedSportsEventId(null);
+    handleSelectTournamentFilter(rawId);
+  }, [handleSelectTournamentFilter]);
+
+  const handleAllEventsSportFilter = useCallback((nextSport: string) => {
+    setSelectedGenderFilter("All");
+    setSelectedFormatFilter("All");
+    setSelectedCategoryFilter("All");
+    setSelectedSportsEventId(null);
+    setSelectedTournamentId(null);
+    handleSelectSportFilter(nextSport || "All");
+  }, [handleSelectSportFilter]);
+
+  const handleAllEventsGenderFilter = useCallback((nextGender: string) => {
+    setSelectedGenderFilter(nextGender || "All");
+    setSelectedFormatFilter("All");
+    setSelectedSportsEventId(null);
+    setSelectedTournamentId(null);
+    setSelectedCategoryFilter("All");
+  }, []);
+
+  const handleAllEventsFormatFilter = useCallback((nextFormat: string) => {
+    setSelectedFormatFilter(nextFormat || "All");
+    setSelectedSportsEventId(null);
+    setSelectedTournamentId(null);
+    setSelectedCategoryFilter("All");
+  }, []);
+
   const clearAllScheduleFilters = useCallback(() => {
     setSelectedActualTournamentId(null);
     setSelectedTournamentName(null);
@@ -1699,6 +1817,8 @@ export function SportsSchedule() {
     setSelectedTournamentId(null);
     setSelectedSportFilter("All");
     setFixtureSportFilter("All");
+    setSelectedGenderFilter("All");
+    setSelectedFormatFilter("All");
     setSelectedCategoryFilter("All");
     setFixtureStageFilter("ALL");
     setFixtureDateFilter(null);
@@ -2205,6 +2325,8 @@ export function SportsSchedule() {
 
   const overviewFixtures = useMemo(() => {
     const activeTournamentConfigIds = new Set(configsForActiveTournament.map(config => config.id));
+    const configEventIds = new Map<number, number>(tournamentConfigs.map(config => [config.id, Number(config.eventId)] as const));
+    const sportsEventsById = new Map<number, EnrichedSportsEvent>(sportsEvents.map(event => [Number(event.id), event] as const));
     const selectedEventConfigIds = selectedSportsEventId === null
       ? null
       : new Set(tournamentConfigs.filter(config => Number(config.eventId) === selectedSportsEventId).map(config => config.id));
@@ -2212,6 +2334,10 @@ export function SportsSchedule() {
     const hasCategoryFilter = normalizedCategory !== "" && normalizedCategory !== "all";
     const normalizedSport = selectedSportFilter.trim().toLowerCase();
     const hasSportFilter = normalizedSport !== "" && normalizedSport !== "all";
+    const normalizedGender = normalizeScheduleFilterValue(selectedGenderFilter);
+    const hasGenderFilter = normalizedGender !== "" && normalizedGender !== "ALL";
+    const normalizedFormat = normalizeScheduleFilterValue(selectedFormatFilter);
+    const hasFormatFilter = normalizedFormat !== "" && normalizedFormat !== "ALL";
     return fixturesList.filter(f => {
       if (isByeMatch({ ...f, teamAName: f.team1, teamBName: f.team2 })) return false;
       const matchesTournament = selectedTournamentId !== null
@@ -2219,10 +2345,14 @@ export function SportsSchedule() {
         : selectedActualTournamentId === null || activeTournamentConfigIds.has(f.configId ?? -1);
       const matchesEvent = selectedEventConfigIds === null || selectedEventConfigIds.has(f.configId ?? -1);
       const matchesSport = !hasSportFilter || f.sport.toLowerCase().includes(normalizedSport);
-      const matchesCategory = !hasCategoryFilter || (categoriesByConfigId.get(f.configId ?? -1) || []).includes(normalizedCategory);
-      return matchesTournament && matchesEvent && matchesSport && matchesCategory;
+      const matchesCategory = activeTab === "All Events" || !hasCategoryFilter || (categoriesByConfigId.get(f.configId ?? -1) || []).includes(normalizedCategory);
+      const eventId = configEventIds.get(f.configId ?? -1);
+      const event = eventId === undefined ? undefined : sportsEventsById.get(eventId);
+      const matchesGender = !hasGenderFilter || (event ? getEventGenderValue(event) === normalizedGender : false);
+      const matchesFormat = !hasFormatFilter || (event ? getEventFormatValues(event).includes(normalizedFormat) : false);
+      return matchesTournament && matchesEvent && matchesSport && matchesCategory && matchesGender && matchesFormat;
     });
-  }, [fixturesList, selectedTournamentId, selectedActualTournamentId, selectedSportsEventId, selectedSportFilter, selectedCategoryFilter, configsForActiveTournament, tournamentConfigs, categoriesByConfigId]);
+  }, [fixturesList, selectedTournamentId, selectedActualTournamentId, selectedSportsEventId, selectedSportFilter, selectedGenderFilter, selectedFormatFilter, selectedCategoryFilter, configsForActiveTournament, tournamentConfigs, categoriesByConfigId, sportsEvents, activeTab]);
 
   const upcomingFixtures = useMemo(() => {
     const now = Date.now();
@@ -3362,17 +3492,18 @@ export function SportsSchedule() {
             </div>
           )}
 
-          {/* Tournament, Sports Event, Sport & Category Searchable Selectors */}
+          {/* Cascading Tournament → Sport → Gender → Format → Sports Event filters */}
           <div className="bg-white rounded-2xl p-3 sm:p-4 border border-slate-200/80 shadow-sm space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
                 <Filter className="w-3.5 h-3.5 text-indigo-600" />
-                Select Tournament, Event, Sport & Category
+                Select Tournament, Sports, Gender, Format & Sports Event
               </div>
               {(selectedActualTournamentId !== null ||
                 selectedSportsEventId !== null ||
                 selectedSportFilter !== "All" ||
-                selectedCategoryFilter !== "All") && (
+                selectedGenderFilter !== "All" ||
+                selectedFormatFilter !== "All") && (
                 <button
                   type="button"
                   onClick={clearAllScheduleFilters}
@@ -3382,7 +3513,7 @@ export function SportsSchedule() {
                 </button>
               )}
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-2.5">
               <SearchableSchedulePicker
                 id="allEventsTournamentFilter"
                 label="Tournament"
@@ -3391,7 +3522,7 @@ export function SportsSchedule() {
                 allLabel="All Tournaments"
                 allSubtitle="Show matches from all tournaments"
                 value={selectedActualTournamentId !== null ? String(selectedActualTournamentId) : ""}
-                options={selectableTournaments.map(option => ({
+                options={tournamentOptions.map(option => ({
                   key: String(option.id),
                   value: String(option.id),
                   label: option.name,
@@ -3399,9 +3530,66 @@ export function SportsSchedule() {
                   subtitle: `${option.eventCount} event${option.eventCount === 1 ? "" : "s"} · ${option.savedMatchCount} match${option.savedMatchCount === 1 ? "" : "es"}`,
                   searchValue: option.searchValue,
                 }))}
-                onSelect={handleSelectTournamentFilter}
+                onSelect={handleAllEventsTournamentFilter}
                 searchPlaceholder="Search tournaments..."
-                onClear={() => handleSelectTournamentFilter("")}
+                onClear={() => handleAllEventsTournamentFilter("")}
+              />
+              <SearchableSchedulePicker
+                id="allEventsSportFilter"
+                label="Sports"
+                icon={<Activity className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
+                placeholder="All Sports"
+                allLabel="All Sports"
+                allSubtitle="Show matches across all sports"
+                accent="emerald"
+                value={selectedSportFilter !== "All" ? selectedSportFilter : ""}
+                options={allEventsSportOptions.map(sport => ({
+                  key: sport,
+                  value: sport,
+                  label: sport,
+                  searchValue: sport,
+                }))}
+                onSelect={handleAllEventsSportFilter}
+                searchPlaceholder="Search sports..."
+                onClear={() => handleAllEventsSportFilter("All")}
+              />
+              <SearchableSchedulePicker
+                id="allEventsGenderFilter"
+                label="Gender"
+                icon={<Users className="w-3.5 h-3.5 text-amber-600 shrink-0" />}
+                placeholder="All Genders"
+                allLabel="All Genders"
+                allSubtitle="Show every gender category"
+                accent="amber"
+                value={selectedGenderFilter !== "All" ? selectedGenderFilter : ""}
+                options={allEventsGenderOptions.map(gender => ({
+                  key: gender,
+                  value: gender,
+                  label: formatScheduleFilterLabel(gender),
+                  searchValue: gender,
+                }))}
+                onSelect={handleAllEventsGenderFilter}
+                searchPlaceholder="Search genders..."
+                onClear={() => handleAllEventsGenderFilter("All")}
+              />
+              <SearchableSchedulePicker
+                id="allEventsFormatFilter"
+                label="Format"
+                icon={<Layers className="w-3.5 h-3.5 text-violet-600 shrink-0" />}
+                placeholder="All Formats"
+                allLabel="All Formats"
+                allSubtitle="Show every match format"
+                accent="indigo"
+                value={selectedFormatFilter !== "All" ? selectedFormatFilter : ""}
+                options={allEventsFormatOptions.map(format => ({
+                  key: format,
+                  value: format,
+                  label: formatScheduleFilterLabel(format),
+                  searchValue: format,
+                }))}
+                onSelect={handleAllEventsFormatFilter}
+                searchPlaceholder="Search formats..."
+                onClear={() => handleAllEventsFormatFilter("All")}
               />
               <SearchableSchedulePicker
                 id="allEventsSportsEventFilter"
@@ -3412,58 +3600,20 @@ export function SportsSchedule() {
                 allSubtitle="Show every event in scope"
                 accent="sky"
                 value={selectedSportsEventId !== null ? String(selectedSportsEventId) : ""}
-                options={selectableEvents.map(item => ({
+                options={allEventsPickerOptions.map(item => ({
                   key: String(item.event.id),
                   value: String(item.event.id),
                   label: item.event.name,
-                  badge: item.sport || undefined,
-                  subtitle: [item.categoriesLabel, `${item.matchCount} match${item.matchCount === 1 ? "" : "es"}`].filter(Boolean).join(" · "),
+                  badge: item.event.sportName || undefined,
+                  subtitle: item.detail,
                   searchValue: item.searchValue,
                 }))}
-                onSelect={handleSelectSportsEventFilter}
+                onSelect={(eventId) => {
+                  setSelectedCategoryFilter("All");
+                  handleSelectSportsEventFilter(eventId);
+                }}
                 searchPlaceholder="Search sports events..."
                 onClear={() => handleSelectSportsEventFilter("")}
-              />
-              <SearchableSchedulePicker
-                id="allEventsSportFilter"
-                label="Sport"
-                icon={<Activity className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
-                placeholder="All Sports"
-                allLabel="All Sports"
-                allSubtitle="Show matches across all sports"
-                accent="emerald"
-                value={selectedSportFilter !== "All" ? selectedSportFilter : ""}
-                options={selectableSports.map(s => ({
-                  key: s.name,
-                  value: s.name,
-                  label: s.name,
-                  badge: s.matchCount > 0 ? `${s.matchCount} matches` : undefined,
-                  subtitle: s.eventCount > 0 ? `${s.eventCount} event${s.eventCount === 1 ? "" : "s"}` : undefined,
-                  searchValue: s.name,
-                }))}
-                onSelect={(val) => handleSelectSportFilter(val || "All")}
-                searchPlaceholder="Search sports..."
-                onClear={() => handleSelectSportFilter("All")}
-              />
-              <SearchableSchedulePicker
-                id="allEventsCategoryFilter"
-                label="Category"
-                icon={<Layers className="w-3.5 h-3.5 text-amber-600 shrink-0" />}
-                placeholder="All Categories"
-                allLabel="All Categories"
-                allSubtitle="Show all divisions & categories"
-                accent="amber"
-                value={selectedCategoryFilter !== "All" ? selectedCategoryFilter : ""}
-                options={selectableCategories.map(cat => ({
-                  key: cat.name,
-                  value: cat.name,
-                  label: cat.name,
-                  subtitle: `${cat.eventCount} event${cat.eventCount === 1 ? "" : "s"} · ${cat.matchCount} match${cat.matchCount === 1 ? "" : "es"}`,
-                  searchValue: cat.name,
-                }))}
-                onSelect={(val) => handleSelectCategoryFilter(val || "All")}
-                searchPlaceholder="Search categories..."
-                onClear={() => handleSelectCategoryFilter("All")}
               />
             </div>
           </div>
