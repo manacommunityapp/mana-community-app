@@ -7,6 +7,7 @@ import { freshVendorService } from '../../../../services/freshVendorService';
 
 interface DeliveryItem {
   id: number;
+  orderId?: number;
   customerName: string;
   tower: string;
   flatNo: string;
@@ -118,6 +119,17 @@ export const FreshDispatchRoutingHub: React.FC = () => {
   const [batches, setBatches] = useState<DeliveryBatch[]>(INITIAL_BATCHES);
   const [selectedBatchId, setSelectedBatchId] = useState<number>(INITIAL_BATCHES[0].id);
   const [syncing, setSyncing] = useState(false);
+  const [otpTarget, setOtpTarget] = useState<DeliveryItem | null>(null);
+  const [otpInput, setOtpInput] = useState('');
+  const [submittingOtp, setSubmittingOtp] = useState(false);
+  const [failTarget, setFailTarget] = useState<DeliveryItem | null>(null);
+  const [failOrderId, setFailOrderId] = useState<string>('');
+  const [failIsPerishable, setFailIsPerishable] = useState(true);
+  const [failCalls, setFailCalls] = useState(2);
+  const [failWait, setFailWait] = useState(15);
+  const [failReason, setFailReason] = useState('Resident unreachable');
+  const [submittingFail, setSubmittingFail] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const loadRoutes = async () => {
     setSyncing(true);
@@ -144,6 +156,7 @@ export const FreshDispatchRoutingHub: React.FC = () => {
             handlingClass: 'CHILLED_COLD_CHAIN',
             items: stops.map((s: any, idx: number) => ({
               id: Number(s.fulfilmentGroupId || idx + 1),
+              orderId: s.orderId ? Number(s.orderId) : undefined,
               customerName: s.residentName || 'Resident',
               tower: s.address?.split('-')[0]?.trim() || `Stop #${s.sequence || idx + 1}`,
               flatNo: s.address || '',
@@ -180,29 +193,75 @@ export const FreshDispatchRoutingHub: React.FC = () => {
 
   const selectedBatch = batches.find(b => b.id === selectedBatchId) || batches[0];
 
-  const handleMarkDelivered = (itemId: number) => {
-    setBatches(batches.map(b => {
-      if (b.id === selectedBatchId) {
-        const updatedItems = b.items.map(it => {
-          if (it.id === itemId) {
-            return {
-              ...it,
-              status: 'DELIVERED' as const,
-              deliveredAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-            };
-          }
-          return it;
-        });
-        const completed = updatedItems.filter(i => i.status === 'DELIVERED').length;
-        return {
-          ...b,
-          items: updatedItems,
-          completedDrops: completed,
-          status: completed === b.totalDrops ? 'COMPLETED' : 'IN_TRANSIT'
-        };
-      }
-      return b;
-    }));
+  const submitOtpHandover = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!otpTarget || !otpInput.trim()) return;
+    setSubmittingOtp(true);
+    setActionError(null);
+    try {
+      await freshVendorService.verifyFulfilmentHandover(otpTarget.id, otpInput.trim());
+      setBatches(batches.map(b => {
+        if (b.id === selectedBatchId) {
+          const updatedItems = b.items.map(it =>
+            it.id === otpTarget.id
+              ? {
+                  ...it,
+                  status: 'DELIVERED' as const,
+                  deliveredAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                }
+              : it
+          );
+          const completed = updatedItems.filter(i => i.status === 'DELIVERED').length;
+          return {
+            ...b,
+            items: updatedItems,
+            completedDrops: completed,
+            status: completed === b.totalDrops ? 'COMPLETED' : 'IN_TRANSIT'
+          };
+        }
+        return b;
+      }));
+      setOtpTarget(null);
+      setOtpInput('');
+    } catch (err: any) {
+      setActionError(err?.message || 'OTP verification failed.');
+    } finally {
+      setSubmittingOtp(false);
+    }
+  };
+
+  const submitFailedDelivery = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!failTarget) return;
+    const oid = Number(failOrderId || failTarget.orderId);
+    if (!oid) {
+      setActionError('Numeric Order ID is required to log a failed delivery.');
+      return;
+    }
+    setSubmittingFail(true);
+    setActionError(null);
+    try {
+      await freshVendorService.markDeliveryFailed(oid, {
+        fulfilmentGroupId: failTarget.id,
+        isPerishable: failIsPerishable,
+        callAttempts: failCalls,
+        doorWaitMinutes: failWait,
+        reason: failReason,
+      });
+      setBatches(batches.map(b =>
+        b.id === selectedBatchId
+          ? {
+              ...b,
+              items: b.items.map(it => it.id === failTarget.id ? { ...it, status: 'RESCHEDULED' as const } : it)
+            }
+          : b
+      ));
+      setFailTarget(null);
+    } catch (err: any) {
+      setActionError(err?.message || 'Could not record failed delivery.');
+    } finally {
+      setSubmittingFail(false);
+    }
   };
 
   return (
@@ -324,13 +383,29 @@ export const FreshDispatchRoutingHub: React.FC = () => {
                       <span className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-100 px-3 py-1.5 rounded-xl">
                         <CheckCheck className="w-4 h-4" /> Delivered at {item.deliveredAt}
                       </span>
+                    ) : item.status === 'RESCHEDULED' ? (
+                      <span className="flex items-center gap-1.5 text-xs font-semibold text-amber-700 bg-amber-100 px-3 py-1.5 rounded-xl">
+                        <AlertTriangle className="w-4 h-4" /> Delivery Failed / Logged
+                      </span>
                     ) : (
-                      <button
-                        onClick={() => handleMarkDelivered(item.id)}
-                        className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-sm transition"
-                      >
-                        <CheckCircle className="w-3.5 h-3.5" /> Mark Delivered
-                      </button>
+                      <>
+                        <button
+                          onClick={() => { setActionError(null); setOtpTarget(item); setOtpInput(''); }}
+                          className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-sm transition"
+                        >
+                          <CheckCircle className="w-3.5 h-3.5" /> Verify OTP & Deliver
+                        </button>
+                        <button
+                          onClick={() => {
+                            setActionError(null);
+                            setFailTarget(item);
+                            setFailOrderId(item.orderId ? String(item.orderId) : '');
+                          }}
+                          className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-xs font-semibold transition"
+                        >
+                          <AlertTriangle className="w-3.5 h-3.5" /> Mark Failed
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>
@@ -339,6 +414,116 @@ export const FreshDispatchRoutingHub: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* OTP Handover Modal */}
+      {otpTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60">
+          <form onSubmit={submitOtpHandover} className="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-xl">
+            <h3 className="font-bold text-gray-900 text-base">Verify Resident Handover OTP</h3>
+            <p className="text-xs text-gray-500">
+              {otpTarget.customerName} ({otpTarget.orderNumber})
+            </p>
+            {actionError && <div className="text-xs text-rose-600 bg-rose-50 p-2 rounded-lg">{actionError}</div>}
+            <input
+              type="text"
+              required
+              value={otpInput}
+              onChange={e => setOtpInput(e.target.value)}
+              placeholder="Enter 6-digit Handover OTP"
+              className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm font-mono"
+            />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setOtpTarget(null)} className="px-3 py-1.5 text-xs font-semibold text-gray-600">
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submittingOtp}
+                className="px-4 py-1.5 bg-emerald-600 text-white rounded-xl text-xs font-semibold disabled:opacity-50"
+              >
+                {submittingOtp ? 'Verifying...' : 'Confirm Delivery'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Failed Delivery Modal */}
+      {failTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60">
+          <form onSubmit={submitFailedDelivery} className="bg-white rounded-2xl max-w-md w-full p-5 space-y-3 shadow-xl">
+            <h3 className="font-bold text-gray-900 text-base">Log Failed Delivery Attempt</h3>
+            <p className="text-xs text-gray-500">
+              {failTarget.customerName} ({failTarget.orderNumber})
+            </p>
+            {actionError && <div className="text-xs text-rose-600 bg-rose-50 p-2 rounded-lg">{actionError}</div>}
+            {!failTarget.orderId && (
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">Order ID *</label>
+                <input
+                  type="number"
+                  required
+                  value={failOrderId}
+                  onChange={e => setFailOrderId(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-xl text-xs"
+                />
+              </div>
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">Perishable?</label>
+                <select
+                  value={failIsPerishable ? 'YES' : 'NO'}
+                  onChange={e => setFailIsPerishable(e.target.value === 'YES')}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-xl text-xs"
+                >
+                  <option value="YES">Perishable (Auto-Refund)</option>
+                  <option value="NO">Non-Perishable (Retry 24h)</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">Call Attempts</label>
+                <input
+                  type="number"
+                  value={failCalls}
+                  onChange={e => setFailCalls(Number(e.target.value))}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-xl text-xs"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">Door Wait (minutes)</label>
+              <input
+                type="number"
+                value={failWait}
+                onChange={e => setFailWait(Number(e.target.value))}
+                className="w-full px-3 py-2 border border-gray-300 rounded-xl text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">Failure Reason</label>
+              <input
+                type="text"
+                value={failReason}
+                onChange={e => setFailReason(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-xl text-xs"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setFailTarget(null)} className="px-3 py-1.5 text-xs font-semibold text-gray-600">
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submittingFail}
+                className="px-4 py-1.5 bg-amber-600 text-white rounded-xl text-xs font-semibold disabled:opacity-50"
+              >
+                {submittingFail ? 'Logging...' : 'Submit Failed Attempt'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

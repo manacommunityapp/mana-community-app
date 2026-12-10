@@ -1032,8 +1032,15 @@ export const tournamentService = {
   },
 
   /** POST /api/tournament/match/{matchId}/undo — undo last ball (REST fallback) */
-  async undoLastBall(matchId: number, inningsNumber: number = 1): Promise<BallEventData> {
-    return apiClient.post<BallEventData>(`/tournament/match/${matchId}/undo?inningsNumber=${inningsNumber}`, {});
+  async undoLastBall(
+    matchId: number,
+    inningsNumber: number = 1,
+    concurrency?: { expectedVersion?: number; fencingToken?: number }
+  ): Promise<BallEventData> {
+    const params = new URLSearchParams({ inningsNumber: String(inningsNumber) });
+    if (concurrency?.expectedVersion != null) params.set("expectedVersion", String(concurrency.expectedVersion));
+    if (concurrency?.fencingToken != null) params.set("fencingToken", String(concurrency.fencingToken));
+    return apiClient.post<BallEventData>(`/tournament/match/${matchId}/undo?${params.toString()}`, {});
   },
 
   // ─── Generic Scoring API Methods ────────────────────────────────────────────
@@ -1044,8 +1051,15 @@ export const tournamentService = {
   },
 
   /** POST /api/tournament/match/generic/{matchId}/undo — undo last event */
-  async undoGenericEvent(matchId: number): Promise<GenericScoreEvent> {
-    return apiClient.post<GenericScoreEvent>(`/tournament/match/generic/${matchId}/undo`, {});
+  async undoGenericEvent(
+    matchId: number,
+    concurrency?: { expectedVersion?: number; fencingToken?: number }
+  ): Promise<GenericScoreEvent> {
+    const params = new URLSearchParams();
+    if (concurrency?.expectedVersion != null) params.set("expectedVersion", String(concurrency.expectedVersion));
+    if (concurrency?.fencingToken != null) params.set("fencingToken", String(concurrency.fencingToken));
+    const qs = params.toString() ? `?${params.toString()}` : "";
+    return apiClient.post<GenericScoreEvent>(`/tournament/match/generic/${matchId}/undo${qs}`, {});
   },
 
   /** GET /api/tournament/match/generic/{matchId}/state — get generic match state */
@@ -1054,13 +1068,32 @@ export const tournamentService = {
   },
 
   /** POST /api/tournament/match/generic/{matchId}/period/{periodNumber}/complete */
-  async completePeriod(matchId: number, periodNumber: number): Promise<void> {
-    return apiClient.post<void>(`/tournament/match/generic/${matchId}/period/${periodNumber}/complete`, {});
+  async completePeriod(
+    matchId: number,
+    periodNumber: number,
+    concurrency?: { expectedVersion?: number; fencingToken?: number }
+  ): Promise<void> {
+    const params = new URLSearchParams();
+    if (concurrency?.expectedVersion != null) params.set("expectedVersion", String(concurrency.expectedVersion));
+    if (concurrency?.fencingToken != null) params.set("fencingToken", String(concurrency.fencingToken));
+    const qs = params.toString() ? `?${params.toString()}` : "";
+    return apiClient.post<void>(`/tournament/match/generic/${matchId}/period/${periodNumber}/complete${qs}`, {});
   },
 
   /** POST /api/tournament/match/generic/{matchId}/period/{periodNumber}/score */
-  async recordPeriodScore(matchId: number, periodNumber: number, scoreA: number, scoreB: number): Promise<void> {
-    return apiClient.post<void>(`/tournament/match/generic/${matchId}/period/${periodNumber}/score`, { scoreA, scoreB });
+  async recordPeriodScore(
+    matchId: number,
+    periodNumber: number,
+    scoreA: number,
+    scoreB: number,
+    concurrency?: { expectedVersion?: number; fencingToken?: number }
+  ): Promise<void> {
+    return apiClient.post<void>(`/tournament/match/generic/${matchId}/period/${periodNumber}/score`, {
+      scoreA,
+      scoreB,
+      ...(concurrency?.expectedVersion != null ? { expectedVersion: concurrency.expectedVersion } : {}),
+      ...(concurrency?.fencingToken != null ? { fencingToken: concurrency.fencingToken } : {}),
+    });
   },
 
   /** PUT /api/tournament/match/generic/{matchId}/periods */

@@ -22,6 +22,21 @@ import {
 import { toast } from "sonner";
 import { freshVendorService } from "../../../services/freshVendorService";
 import { apiClient } from "../../../services/common/apiClient";
+import { commercePaymentService } from "../../../services/commerce/commercePaymentService";
+import type { RazorpayCheckoutOptions, RazorpaySuccessPayload } from "../../../types/payment";
+
+const RAZORPAY_SCRIPT_URL = "https://checkout.razorpay.com/v1/checkout.js";
+
+function loadRazorpayCheckoutScript(): Promise<boolean> {
+  if (typeof window !== "undefined" && (window as any).Razorpay) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const s = document.createElement("script");
+    s.src = RAZORPAY_SCRIPT_URL;
+    s.onload = () => resolve(true);
+    s.onerror = () => resolve(false);
+    document.body.appendChild(s);
+  });
+}
 
 interface CatalogVariant {
   variantId: number;
@@ -297,6 +312,51 @@ export function ManaFreshPage() {
     }
   };
 
+  const openRazorpayForOrder = async (orderNumber: string) => {
+    try {
+      const scriptOk = await loadRazorpayCheckoutScript();
+      if (!scriptOk || !(window as any).Razorpay) {
+        toast.error("Unable to load Razorpay checkout script. You can retry payment from My Fresh Orders.");
+        return;
+      }
+      const initData = await commercePaymentService.initiatePayment(orderNumber);
+      const options: RazorpayCheckoutOptions = {
+        key: initData.keyId,
+        amount: Math.round(initData.amount * 100),
+        currency: initData.currency,
+        name: "Mana Fresh",
+        description: initData.description || `Fresh Order ${orderNumber}`,
+        order_id: initData.razorpayOrderId,
+        theme: { color: "#059669" },
+        handler: async (payload: RazorpaySuccessPayload) => {
+          try {
+            await commercePaymentService.verifyPayment(orderNumber, {
+              razorpayOrderId: payload.razorpay_order_id,
+              razorpayPaymentId: payload.razorpay_payment_id,
+              razorpaySignature: payload.razorpay_signature,
+            });
+            toast.success(`Payment verified! Order ${orderNumber} is confirmed.`);
+            await loadOrdersAndSubscriptions();
+            await loadData();
+          } catch (err: any) {
+            toast.error(err?.message || "Payment signature verification failed.");
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            toast.info(`Payment dismissed for ${orderNumber}. Complete it anytime under My Fresh Orders.`);
+          },
+        },
+      };
+      new (window as any).Razorpay(options).open();
+    } catch (err: any) {
+      toast.error(
+        err?.message ||
+          `Gateway unavailable for ${orderNumber}. Order is reserved as PENDING until Razorpay keys are configured.`
+      );
+    }
+  };
+
   const handleCheckout = async () => {
     if (cartList.length === 0) return;
     if (!address.trim()) {
@@ -321,9 +381,8 @@ export function ManaFreshPage() {
       });
       setCart({});
       if (res.paymentRequired) {
-        toast.info(
-          `Order ${res.orderNumber} reserved (Payment Pending). Complete Razorpay/UPI checkout to confirm.`
-        );
+        toast.info(`Order ${res.orderNumber} reserved — opening Razorpay checkout...`);
+        await openRazorpayForOrder(res.orderNumber);
       } else {
         toast.success(
           `Order ${res.orderNumber} (${res.paymentStatus}) placed! Handover OTP: ${res.handoverOtp}`
@@ -803,14 +862,24 @@ export function ManaFreshPage() {
                         </span>
                       )}
                     </div>
-                    {(o.status === "PENDING" || o.status === "CONFIRMED") && (
-                      <button
-                        onClick={() => handleCancelOrder(o.orderId)}
-                        className="px-3 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg font-semibold"
-                      >
-                        Cancel Order
-                      </button>
-                    )}
+                    <div className="flex items-center gap-2">
+                      {o.status === "PENDING" && o.paymentStatus === "PENDING" && o.paymentMethod !== "COD" && (
+                        <button
+                          onClick={() => openRazorpayForOrder(o.orderNumber)}
+                          className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-semibold"
+                        >
+                          Complete Payment
+                        </button>
+                      )}
+                      {(o.status === "PENDING" || o.status === "CONFIRMED") && (
+                        <button
+                          onClick={() => handleCancelOrder(o.orderId)}
+                          className="px-3 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg font-semibold"
+                        >
+                          Cancel Order
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               ))}

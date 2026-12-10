@@ -60,6 +60,9 @@ export function LiveScoringPanel({ matchId, configId, teamAName, teamBName, roun
   const [extrasRuns, setExtrasRuns] = useState<number>(1);
   const [wsConnected, setWsConnected] = useState(() => stompClient.connected);
   const fencingTokenRef = useRef<number | undefined>(undefined);
+  const activeLeaseRef = useRef(false);
+  const [leaseStatus, setLeaseStatus] = useState<"claiming" | "active" | "conflict" | "unavailable">("claiming");
+  const [leaseMessage, setLeaseMessage] = useState<string | null>(null);
   const [showNewBatsman, setShowNewBatsman] = useState(false);
   const [showCloseConfirm, setShowCloseConfirm] = useState(false);
   const [showDisputeModal, setShowDisputeModal] = useState(false);
@@ -127,27 +130,57 @@ export function LiveScoringPanel({ matchId, configId, teamAName, teamBName, roun
     }
   }, [matchId]);
 
+  const claimLease = useCallback(async (takeover = false) => {
+    setLeaseStatus("claiming");
+    setLeaseMessage(null);
+    try {
+      const lease = await tournamentService.claimScorerLease(matchId, takeover);
+      activeLeaseRef.current = true;
+      fencingTokenRef.current = lease.fencingToken;
+      setLeaseStatus("active");
+      if (takeover) {
+        toast.success("Scorer lease claimed. You now have active control.");
+      }
+    } catch (err: any) {
+      const status = err?.status ?? err?.response?.status;
+      activeLeaseRef.current = false;
+      fencingTokenRef.current = undefined;
+      if (status === 409 || status === 423) {
+        const msg = err?.message || "Another scorer currently holds an active lease on this match.";
+        setLeaseStatus("conflict");
+        setLeaseMessage(msg);
+        toast.warning(msg);
+      } else {
+        const msg = err?.message || "Unable to verify scorer lease. Retry claiming lease before scoring.";
+        setLeaseStatus("unavailable");
+        setLeaseMessage(msg);
+      }
+    }
+  }, [matchId]);
+
   useEffect(() => {
     fetchState();
-
-    // Claim or resume scorer lease to obtain fencing token
-    let leased = false;
-    tournamentService.claimScorerLease(matchId, false)
-      .then((lease) => {
-        leased = true;
-        fencingTokenRef.current = lease.fencingToken;
-      })
-      .catch((err: any) => {
-        if (err?.status === 409) {
-          toast.warning("Another scorer currently holds an active lease on this match.");
-        }
-      });
+    void claimLease(false);
 
     const leaseHeartbeat = setInterval(() => {
-      if (leased) {
-        void tournamentService.heartbeatScorerLease(matchId, fencingTokenRef.current).catch(() => {});
+      if (activeLeaseRef.current) {
+        void tournamentService.heartbeatScorerLease(matchId, fencingTokenRef.current)
+          .catch((err: any) => {
+            const status = err?.status ?? err?.response?.status;
+            if (status === 409 || status === 423) {
+              activeLeaseRef.current = false;
+              fencingTokenRef.current = undefined;
+              setLeaseStatus("conflict");
+              setLeaseMessage(err?.message || "Scorer lease was taken over by another user.");
+            } else if (status === 401 || status === 403 || status === 404) {
+              activeLeaseRef.current = false;
+              fencingTokenRef.current = undefined;
+              setLeaseStatus("unavailable");
+              setLeaseMessage(err?.message || "Scorer lease expired or unavailable.");
+            }
+          });
       }
-    }, 180000);
+    }, 120000);
 
     setWsConnected(stompClient.connected);
     const unsubConnect = stompClient.onConnect(() => setWsConnected(true));
@@ -167,14 +200,17 @@ export function LiveScoringPanel({ matchId, configId, teamAName, teamBName, roun
 
     return () => {
       clearInterval(leaseHeartbeat);
-      if (leased) {
-        void tournamentService.releaseScorerLease(matchId, fencingTokenRef.current).catch(() => {});
+      if (activeLeaseRef.current) {
+        const token = fencingTokenRef.current;
+        activeLeaseRef.current = false;
+        fencingTokenRef.current = undefined;
+        void tournamentService.releaseScorerLease(matchId, token).catch(() => {});
       }
       unsub();
       unsubConnect();
       unsubDisconnect();
     };
-  }, [matchId, configId, fetchState]);
+  }, [matchId, configId, fetchState, claimLease]);
 
   useEffect(() => {
     if (!state) return;
@@ -307,6 +343,10 @@ export function LiveScoringPanel({ matchId, configId, teamAName, teamBName, roun
     dismissedPlayerId?: number;
     fielderId?: number;
   }) => {
+    if (leaseStatus !== "active" || fencingTokenRef.current == null) {
+      toast.error(leaseMessage || "Active scorer lease required before recording scores.");
+      return;
+    }
     if (inningsNumber === 1 && state && !state.tossWinnerTeamId
       && state.innings1.totalOvers === "0.0"
       && state.innings1.totalRuns === 0
@@ -366,7 +406,7 @@ export function LiveScoringPanel({ matchId, configId, teamAName, teamBName, roun
         fielderId: opts?.fielderId,
         commandId: crypto.randomUUID(),
         expectedVersion: state?.matchVersion,
-        fencingToken: fencingTokenRef.current ?? state?.scorerFencingToken,
+        fencingToken: fencingTokenRef.current,
       };
 
       // Optimistic runs / wickets visual increment for scorer
@@ -477,15 +517,23 @@ export function LiveScoringPanel({ matchId, configId, teamAName, teamBName, roun
     } finally {
       setSaving(false);
     }
-  }, [matchId, inningsNumber, batsmanId, nonStrikerId, bowlerId, wsConnected, state, fastMode, players, playSound]);
+  }, [matchId, inningsNumber, batsmanId, nonStrikerId, bowlerId, wsConnected, state, fastMode, players, playSound, leaseStatus, leaseMessage]);
 
   const handleUndo = async () => {
+    if (leaseStatus !== "active" || fencingTokenRef.current == null) {
+      toast.error(leaseMessage || "Active scorer lease required before undoing deliveries.");
+      return;
+    }
     setSaving(true);
     try {
+      const concurrency = {
+        expectedVersion: state?.matchVersion,
+        fencingToken: fencingTokenRef.current,
+      };
       if (wsConnected) {
-        stompClient.publish(`/app/match/${matchId}/undo`, { inningsNumber });
+        stompClient.publish(`/app/match/${matchId}/undo`, { inningsNumber, ...concurrency });
       } else {
-        await tournamentService.undoLastBall(matchId, inningsNumber);
+        await tournamentService.undoLastBall(matchId, inningsNumber, concurrency);
         const s = await tournamentService.getLiveMatchState(matchId);
         setState(s);
       }
@@ -628,9 +676,16 @@ export function LiveScoringPanel({ matchId, configId, teamAName, teamBName, roun
   };
 
   const handleFixInnings1Error = async () => {
+    if (leaseStatus !== "active" || fencingTokenRef.current == null) {
+      toast.error(leaseMessage || "Active scorer lease required before undoing deliveries.");
+      return;
+    }
     setSaving(true);
     try {
-      await tournamentService.undoLastBall(matchId, 1);
+      await tournamentService.undoLastBall(matchId, 1, {
+        expectedVersion: state?.matchVersion,
+        fencingToken: fencingTokenRef.current,
+      });
       const s = await tournamentService.getLiveMatchState(matchId);
       setState(s);
       setInningsNumber(1);
@@ -757,7 +812,7 @@ export function LiveScoringPanel({ matchId, configId, teamAName, teamBName, roun
     (state.innings1?.totalRuns ?? 0) > 0 &&
     (state.innings2?.totalRuns ?? 0) >= targetRuns
   );
-  const isScoringDisabled = saving || isTargetAchieved || (!fastMode && battingTeamPlayers.length > 0 && (!batsmanId || !bowlerId));
+  const isScoringDisabled = saving || isTargetAchieved || leaseStatus !== "active" || (!fastMode && battingTeamPlayers.length > 0 && (!batsmanId || !bowlerId));
   const scorerTeamAName = state?.teamAName || teamAName || "Team A";
   const scorerTeamBName = state?.teamBName || teamBName || "Team B";
 
@@ -854,6 +909,29 @@ export function LiveScoringPanel({ matchId, configId, teamAName, teamBName, roun
             <X className="h-4 w-4 sm:h-5 sm:w-5" />
           </button>
         </div>
+
+        {/* Scorer Lease Enforcement Banner */}
+        {leaseStatus !== "active" && (
+          <div className="mx-3 mt-3 flex items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 sm:mx-5">
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+              <span className="truncate font-semibold">
+                {leaseStatus === "claiming"
+                  ? "Claiming official scorer lease..."
+                  : leaseMessage || "Scorer lease not active. Scoring is locked."}
+              </span>
+            </div>
+            {leaseStatus !== "claiming" && (
+              <button
+                type="button"
+                onClick={() => void claimLease(leaseStatus === "conflict")}
+                className="shrink-0 rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-700 transition cursor-pointer"
+              >
+                {leaseStatus === "conflict" ? "Take Over" : "Retry Lease"}
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Toss Section */}
         {state && canEditToss && (
@@ -1458,7 +1536,7 @@ export function LiveScoringPanel({ matchId, configId, teamAName, teamBName, roun
                   <button
                     type="button"
                     onClick={handleUndo}
-                    disabled={saving}
+                    disabled={saving || leaseStatus !== "active"}
                     className="flex min-h-10 items-center justify-center gap-1 rounded-xl border border-slate-200 bg-slate-100 py-2.5 text-xs font-bold text-slate-600 transition hover:bg-slate-200 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <Undo2 className="h-3.5 w-3.5" /> Undo Last Ball
