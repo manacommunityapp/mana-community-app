@@ -339,6 +339,10 @@ export class FakeAuction {
       this.log(`STATUS_${this.config.status}`);
       return ok(this.config);
     }
+    if (key === "POST /auction/config") {
+      // A new configuration; the fake keeps serving the existing one.
+      return ok({ ...this.config, ...body, id: CONFIG_ID + 1, status: "DRAFT" });
+    }
     if (key === `PUT ${c}`) {
       Object.assign(this.config, body);
       return ok(this.config);

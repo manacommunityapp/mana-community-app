@@ -124,6 +124,102 @@ test.describe("Squad limit", () => {
     expect(auction.sent("PUT /auction/config/1")[0].body).toMatchObject({ squadLimit: 2 });
   });
 
+  test("shows the saved limit when the rules are opened again", async ({ page }) => {
+    await openAuction(page, { config: { status: "ACTIVE", squadLimit: 3 } });
+
+    await button(page, /Edit Rules/).click();
+
+    await expect(limitField(page)).toHaveValue("3");
+  });
+
+  test("emptying the field turns the limit off", async ({ page }) => {
+    const auction = await openAuction(page, { config: { status: "ACTIVE", squadLimit: 3 } });
+
+    await button(page, /Edit Rules/).click();
+    await limitField(page).fill("");
+    await expect(message(page, /Leave empty to let any team keep bidding/)).toBeVisible();
+    await button(page, /Save Changes/).click();
+
+    await expect(message(page, /updated successfully/)).toBeVisible();
+    expect(auction.sent("PUT /auction/config/1")[0].body).toMatchObject({ squadLimit: 0 });
+  });
+
+  test("is sent when a new auction is created", async ({ page }) => {
+    const auction = await openAuction(page, {}, "config");
+
+    await button(page, /New Auction Configuration/).first().click();
+    await page.getByPlaceholder("e.g. LEPL Season 2 (2026)").fill("Season 2027");
+    await page.locator('input[type="number"][max="500"]').fill("40"); // players in the pool; 8 teams, so up to 5 each
+    await limitField(page).fill("4");
+    await button(page, /Create Configuration/).click();
+
+    await expect(message(page, /created successfully/)).toBeVisible();
+    expect(auction.sent("POST /auction/config")[0].body).toMatchObject({ seasonName: "Season 2027", squadLimit: 4 });
+  });
+
+  test("a new auction defaults to no limit", async ({ page }) => {
+    const auction = await openAuction(page, {}, "config");
+
+    await button(page, /New Auction Configuration/).first().click();
+    await page.getByPlaceholder("e.g. LEPL Season 2 (2026)").fill("Season 2027");
+    await expect(limitField(page)).toHaveValue("");
+    await button(page, /Create Configuration/).click();
+
+    await expect(message(page, /created successfully/)).toBeVisible();
+    expect(auction.sent("POST /auction/config")[0].body).toMatchObject({ squadLimit: 0 });
+  });
+
+  test("shows no banner and no waiting teams when there is no limit", async ({ page }) => {
+    await openAuction(page);
+    await expect(message(page, "Squad Limit: None")).toBeVisible();
+    await startAuction(page);
+    await bid(page, "Alpha Strikers");
+    await sell(page);
+
+    await expect(page.getByTestId("squad-limit-banner")).toHaveCount(0);
+    await expect(page.getByText("Waiting for other teams")).toHaveCount(0);
+  });
+
+  test("undoing a sale lets the team bid again", async ({ page }) => {
+    await openAuction(page, { config: { squadLimit: 1 } });
+    await startAuction(page);
+    await bid(page, "Alpha Strikers");
+    await sell(page);
+    await expect(teamCard(page, "Alpha Strikers")).toContainText("Waiting for other teams");
+
+    acceptNextDialog(page);
+    await button(page, "Undo last action").click();
+
+    await expect(onTheBlock(page)).toHaveText("Rohit Verma");
+    await expect(page.getByTestId("squad-limit-banner")).toContainText("0 of 2 teams are full");
+    await expect(teamCard(page, "Alpha Strikers")).not.toContainText("Waiting for other teams");
+  });
+
+  test("only a team still below the limit can bid", async ({ page }) => {
+    // Beta still has nobody, so only Beta may bid until it has the limit.
+    const auction = await openAuction(page, { config: { squadLimit: 1 } });
+    await startAuction(page);
+    await bid(page, "Alpha Strikers");
+    await sell(page);
+    await expect(onTheBlock(page)).toHaveText("Imran Sheikh");
+
+    await bid(page, "Beta Blasters");
+    await expect(teamCard(page, "Alpha Strikers")).toContainText("Waiting for other teams");
+    expect(auction.sent("POST /auction/live/bid").map((c) => c.body.teamId)).toEqual([1, 2]);
+  });
+
+  test("a resident watching sees the limit but cannot act", async ({ page }) => {
+    const auction = new FakeAuction({ viewer: true, config: { status: "LIVE", squadLimit: 2 } });
+    auction.player(101).status = "SELLING";
+    await auction.install(page);
+    await page.goto("/sports/auction?configId=1&tab=live");
+
+    await expect(onTheBlock(page)).toHaveText("Rohit Verma");
+    await expect(page.getByTestId("squad-limit-banner")).toContainText("0 of 2 teams are full");
+    await expect(soldButton(page)).toHaveCount(0);
+    expect(auction.calls).toHaveLength(0);
+  });
+
   test("cannot be more than a team can hold", async ({ page }) => {
     const auction = await openAuction(page, { config: { status: "ACTIVE" } }); // 20 players / 4 teams = 5
 
