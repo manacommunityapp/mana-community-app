@@ -1,0 +1,574 @@
+import { readFileSync } from "node:fs";
+import { test, expect, type Page } from "@playwright/test";
+import { FakeAuction, defaultPlayers, defaultTeams, type FakeAuctionOptions } from "../fixtures/auction-backend";
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Sports Auction — full lifecycle against a stateful fake API
+// setup → start → bid → sold / pass / undo / RTM → pause / stop / reset → results
+// ═══════════════════════════════════════════════════════════════════════════════
+
+async function openAuction(page: Page, options: FakeAuctionOptions = {}, tab = "live") {
+  const auction = new FakeAuction(options);
+  await auction.install(page);
+  await page.goto(`/sports/auction?configId=1&tab=${tab}`);
+  return auction;
+}
+
+const onTheBlock = (page: Page) => page.locator(".player-spotlight .player-name-big");
+const price = (page: Page) => page.locator(".bid-amount");
+const leader = (page: Page) => page.locator(".bid-team");
+const teamCard = (page: Page, name: string) => page.locator(".team-bid-card").filter({ hasText: name });
+const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
+const soldButton = (page: Page) => page.getByRole("button", { name: "SOLD!", exact: true });
+const passButton = (page: Page) => page.getByRole("button", { name: "PASS", exact: true });
+const message = (page: Page, text: string | RegExp) => page.getByText(text).first();
+
+async function startAuction(page: Page) {
+  await button(page, /Start Auction/).click();
+  await expect(onTheBlock(page)).toHaveText("Rohit Verma");
+}
+
+async function bid(page: Page, team: string) {
+  await teamCard(page, team).click();
+  await expect(teamCard(page, team)).toContainText("Holding Bid");
+}
+
+const soldBanner = (page: Page) => page.getByText("HAMMER DOWN • SOLD!");
+
+/** Sells to the leading team and dismisses the celebration banner. */
+async function sell(page: Page) {
+  await soldButton(page).click();
+  await expect(soldBanner(page)).toBeVisible();
+  await page.mouse.click(10, 10); // the backdrop, outside the card
+  await expect(soldBanner(page)).toBeHidden();
+}
+
+const acceptNextDialog = (page: Page) => page.once("dialog", (d) => d.accept());
+const dismissNextDialog = (page: Page) => page.once("dialog", (d) => d.dismiss());
+
+// ── Setup ─────────────────────────────────────────────────────────────────────
+
+test.describe("Auction setup", () => {
+  test("says what is missing when there are fewer than two teams", async ({ page }) => {
+    const auction = await openAuction(page, { teams: [defaultTeams()[0]] });
+
+    await expect(message(page, "Setup Incomplete")).toBeVisible();
+    await expect(message(page, /minimum 2 required/)).toBeVisible();
+
+    await button(page, "▶ Start").click();
+    await expect(message(page, "At least 2 teams must be configured")).toBeVisible();
+    expect(auction.calls).toHaveLength(0);
+  });
+
+  test("will not start with an empty player pool", async ({ page }) => {
+    const auction = await openAuction(page, { players: [] });
+
+    await button(page, "▶ Start").click();
+
+    await expect(message(page, "Player pool is empty")).toBeVisible();
+    expect(auction.calls).toHaveLength(0);
+  });
+
+  test("creates a team with a captain and budget", async ({ page }) => {
+    const auction = await openAuction(page, {}, "teams");
+
+    await button(page, "+ Create Team").click();
+    await page.getByPlaceholder("e.g. Royal Challengers").fill("Gamma Giants");
+    await page.locator("select").filter({ hasText: "Select Captain..." }).selectOption({ label: "Sana Iyer" });
+    await page.locator(".create-team-grid input[type=number]").fill("12000");
+    await button(page, "Confirm Team").click();
+
+    await expect(message(page, "Team created successfully!")).toBeVisible();
+    await expect(message(page, "Gamma Giants")).toBeVisible();
+    expect(auction.sent("POST /auction/teams")[0].body).toMatchObject({
+      configId: 1,
+      teamName: "Gamma Giants",
+      ownerName: "Sana Iyer",
+      ownerUserId: 7,
+      totalBudget: 12000,
+    });
+  });
+
+  test("adds a player to the pool", async ({ page }) => {
+    const auction = await openAuction(page, {}, "cricket");
+
+    await page.getByPlaceholder("e.g. Virat K.").fill("Dev Nair");
+    await button(page, "Add Player ↗").click();
+
+    await expect(message(page, "Player added to pool!")).toBeVisible();
+    expect(auction.sent("POST /auction/config/1/players")[0].body).toMatchObject({ playerName: "Dev Nair" });
+  });
+
+  test("uploads players from a CSV file", async ({ page }) => {
+    const auction = await openAuction(page, {}, "players");
+    await expect(message(page, "Auction Player Pool (3)")).toBeVisible();
+
+    await page.locator('input[type="file"][accept=".csv"]').setInputFiles({
+      name: "players.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from("playerName,category\nUploaded Player,Batsmen\n"),
+    });
+
+    await expect(message(page, "Players uploaded from players.csv")).toBeVisible();
+    await expect(message(page, "Auction Player Pool (4)")).toBeVisible();
+    expect(auction.sent("POST /auction/config/1/players/upload")).toHaveLength(1);
+  });
+
+  for (const [action, buttonName, confirm] of [
+    ["confirms", "✓ Confirm", "true"],
+    ["rejects", "✕ Reject", "false"],
+  ] as const) {
+    test(`${action} a captain nomination`, async ({ page }) => {
+      const teams = defaultTeams();
+      teams[0].captainNomination = true;
+      const auction = await openAuction(page, { teams }, "teams");
+
+      await button(page, buttonName).click();
+
+      await expect(button(page, buttonName)).toBeHidden();
+      expect(auction.sent("PUT /auction/teams/1/confirm-captain")).toHaveLength(1);
+      expect(auction.team(1).captainConfirmation).toBe(confirm === "true");
+    });
+  }
+
+  test("edits the rules while the auction is paused", async ({ page }) => {
+    const auction = await openAuction(page, { config: { status: "ACTIVE" } });
+
+    await button(page, /Edit Rules/).click();
+    await page.getByPlaceholder("e.g. LEPL Season 2 (2026)").fill("Season 2027");
+    await button(page, /Save Changes/).click();
+
+    await expect(message(page, /updated successfully/)).toBeVisible();
+    expect(auction.sent("PUT /auction/config/1")[0].body).toMatchObject({ seasonName: "Season 2027" });
+  });
+});
+
+// ── Live bidding ──────────────────────────────────────────────────────────────
+
+test.describe("Live bidding", () => {
+  test("starting goes live and puts the first player up at base price", async ({ page }) => {
+    const auction = await openAuction(page);
+
+    await startAuction(page);
+
+    await expect(price(page)).toHaveText("₹500");
+    await expect(leader(page)).toContainText("No bids yet");
+    await expect(message(page, "● Auction Live")).toBeVisible();
+    expect(auction.config.status).toBe("LIVE");
+  });
+
+  test("the bid timer uses the configured number of seconds", async ({ page }) => {
+    await openAuction(page, { config: { bidTimerSeconds: 15 } });
+
+    await startAuction(page);
+
+    const timer = page.getByText(/^\d+s$/);
+    await expect(timer).toBeVisible();
+    expect(parseInt(await timer.innerText(), 10)).toBeLessThanOrEqual(15);
+  });
+
+  test("teams outbid each other using the configured increments", async ({ page }) => {
+    const auction = await openAuction(page);
+    await startAuction(page);
+
+    // +500 below ₹2,000, then +1,000.
+    for (const [team, amount] of [
+      ["Alpha Strikers", "₹500"],
+      ["Beta Blasters", "₹1,000"],
+      ["Alpha Strikers", "₹1,500"],
+      ["Beta Blasters", "₹2,000"],
+      ["Alpha Strikers", "₹3,000"],
+    ]) {
+      await bid(page, team);
+      await expect(price(page)).toHaveText(amount);
+      await expect(leader(page)).toHaveText(team);
+    }
+
+    expect(auction.sent("POST /auction/live/bid").map((c) => c.body.bidAmount)).toEqual([500, 1000, 1500, 2000, 3000]);
+    await expect(page.locator(".bid-entry").first()).toContainText("₹3,000");
+  });
+
+  test("the leading team cannot outbid itself", async ({ page }) => {
+    const auction = await openAuction(page);
+    await startAuction(page);
+    await bid(page, "Alpha Strikers");
+
+    await teamCard(page, "Alpha Strikers").click();
+
+    await expect(price(page)).toHaveText("₹500");
+    expect(auction.sent("POST /auction/live/bid")).toHaveLength(1);
+  });
+
+  test("a team without enough budget cannot bid", async ({ page }) => {
+    const teams = defaultTeams();
+    teams[1].totalBudget = 400;
+    const auction = await openAuction(page, { teams });
+    await startAuction(page);
+
+    await expect(teamCard(page, "Beta Blasters")).toContainText("No Budget");
+    await teamCard(page, "Beta Blasters").click();
+
+    expect(auction.sent("POST /auction/live/bid")).toHaveLength(0);
+  });
+
+  test("a team with a full squad cannot bid", async ({ page }) => {
+    const teams = defaultTeams();
+    teams[1].playerCount = 5; // 20 players / 4 teams
+    const auction = await openAuction(page, { teams });
+    await startAuction(page);
+
+    await expect(teamCard(page, "Beta Blasters")).toContainText("Squad Full");
+    await teamCard(page, "Beta Blasters").click();
+
+    expect(auction.sent("POST /auction/live/bid")).toHaveLength(0);
+  });
+
+  test("a rejected bid shows the server's reason and changes nothing", async ({ page }) => {
+    const auction = await openAuction(page);
+    await startAuction(page);
+    auction.failNext("POST /auction/live/bid", "Bidding window has closed");
+
+    await teamCard(page, "Alpha Strikers").click();
+
+    await expect(message(page, "Bidding window has closed")).toBeVisible();
+    await expect(price(page)).toHaveText("₹500");
+    await expect(leader(page)).toContainText("No bids yet");
+  });
+
+  test("a reload mid-auction restores the player, price and leading team", async ({ page }) => {
+    await openAuction(page);
+    await startAuction(page);
+    await bid(page, "Alpha Strikers");
+    await bid(page, "Beta Blasters");
+
+    await page.reload();
+
+    await expect(onTheBlock(page)).toHaveText("Rohit Verma");
+    await expect(price(page)).toHaveText("₹1,000");
+    await expect(leader(page)).toHaveText("Beta Blasters");
+    await expect(teamCard(page, "Beta Blasters")).toContainText("Holding Bid");
+  });
+
+  test("a resident can watch but not run the auction", async ({ page }) => {
+    const auction = new FakeAuction({ viewer: true, config: { status: "LIVE" } });
+    auction.player(101).status = "SELLING";
+    await auction.install(page);
+    await page.goto("/sports/auction?configId=1&tab=live");
+
+    await expect(onTheBlock(page)).toHaveText("Rohit Verma");
+    await expect(message(page, "VIEW ONLY MODE")).toBeVisible();
+    await expect(soldButton(page)).toHaveCount(0);
+    await expect(button(page, /Pause/)).toHaveCount(0);
+    await expect(button(page, /Stop/)).toHaveCount(0);
+    await teamCard(page, "Alpha Strikers").click();
+    expect(auction.calls).toHaveLength(0);
+  });
+});
+
+// ── Sold, unsold, undo ────────────────────────────────────────────────────────
+
+test.describe("Sold, unsold and undo", () => {
+  test("SOLD is disabled until a team bids", async ({ page }) => {
+    await openAuction(page);
+    await startAuction(page);
+
+    await expect(soldButton(page)).toBeDisabled();
+    await bid(page, "Alpha Strikers");
+    await expect(soldButton(page)).toBeEnabled();
+  });
+
+  test("SOLD charges the winning team and brings up the next player", async ({ page }) => {
+    const auction = await openAuction(page);
+    await startAuction(page);
+    await bid(page, "Alpha Strikers");
+
+    await sell(page);
+
+    await expect(onTheBlock(page)).toHaveText("Imran Sheikh");
+    await expect(teamCard(page, "Alpha Strikers")).toContainText("Spent: ₹500");
+    await expect(teamCard(page, "Alpha Strikers")).toContainText("Available: ₹9,500");
+    expect(auction.sent("POST /auction/live/sold")[0].body).toEqual({ playerId: 101, teamId: 1, rtmUsed: false });
+  });
+
+  for (const control of ["PASS", "NEXT ↻"]) {
+    test(`${control} marks the player unsold and moves on`, async ({ page }) => {
+      const auction = await openAuction(page);
+      await startAuction(page);
+
+      await page.getByRole("button", { name: control, exact: true }).click();
+
+      await expect(onTheBlock(page)).toHaveText("Imran Sheikh");
+      expect(auction.player(101).status).toBe("PASSED");
+      expect(auction.sent("POST /auction/live/101/pass")).toHaveLength(1);
+    });
+  }
+
+  test("undo reverses the last bid", async ({ page }) => {
+    await openAuction(page);
+    await startAuction(page);
+    await bid(page, "Alpha Strikers");
+    await bid(page, "Beta Blasters");
+
+    acceptNextDialog(page);
+    await button(page, "Undo last action").click();
+
+    await expect(message(page, /Undid Rohit Verma's last auction bid/)).toBeVisible();
+    await expect(price(page)).toHaveText("₹500");
+    await expect(leader(page)).toHaveText("Alpha Strikers");
+  });
+
+  test("undo reverses a sale and refunds the team", async ({ page }) => {
+    const auction = await openAuction(page);
+    await startAuction(page);
+    await bid(page, "Alpha Strikers");
+    await sell(page);
+    await expect(onTheBlock(page)).toHaveText("Imran Sheikh");
+
+    acceptNextDialog(page);
+    await button(page, "Undo last action").click();
+
+    await expect(message(page, /Undid Rohit Verma's last auction sale/)).toBeVisible();
+    await expect(onTheBlock(page)).toHaveText("Rohit Verma");
+    await expect(teamCard(page, "Alpha Strikers")).toContainText("Spent: ₹0");
+    expect(auction.player(101).status).toBe("SELLING");
+  });
+
+  test("cancelling the undo prompt changes nothing", async ({ page }) => {
+    const auction = await openAuction(page);
+    await startAuction(page);
+    await bid(page, "Alpha Strikers");
+
+    dismissNextDialog(page);
+    await button(page, "Undo last action").click();
+
+    await expect(price(page)).toHaveText("₹500");
+    expect(auction.sent("POST /auction/live/1/undo")).toHaveLength(0);
+  });
+
+  test("the SOLD banner closes by itself", async ({ page }) => {
+    await openAuction(page);
+    await startAuction(page);
+    await bid(page, "Alpha Strikers");
+
+    await soldButton(page).click();
+
+    await expect(soldBanner(page)).toBeVisible();
+    await expect(soldBanner(page)).toBeHidden({ timeout: 8_000 });
+  });
+
+  test("the action history lists bids and sales", async ({ page }) => {
+    await openAuction(page);
+    await startAuction(page);
+    await bid(page, "Alpha Strikers");
+    await sell(page);
+
+    const history = page.getByRole("region", { name: "Recent auction actions" });
+    await expect(history).toContainText("BID PLACED · Rohit Verma · Alpha Strikers · ₹500");
+    await expect(history).toContainText("PLAYER SOLD · Rohit Verma · Alpha Strikers · ₹500");
+  });
+});
+
+// ── Right To Match ────────────────────────────────────────────────────────────
+
+test.describe("Right To Match", () => {
+  async function reachRtmPrompt(page: Page) {
+    const players = defaultPlayers();
+    players[0].previousTeamId = 2;
+    const auction = await openAuction(page, { players, config: { rtmEnabled: true } });
+    await startAuction(page);
+    await bid(page, "Alpha Strikers");
+    await soldButton(page).click();
+    await expect(message(page, "Exercise RTM for Rohit Verma?")).toBeVisible();
+    return auction;
+  }
+
+  test("matching sells the player to the previous team", async ({ page }) => {
+    const auction = await reachRtmPrompt(page);
+
+    await button(page, /Exercise RTM \(Match/).click();
+
+    await expect(soldBanner(page)).toBeVisible();
+    expect(auction.sent("POST /auction/live/sold")[0].body).toEqual({ playerId: 101, teamId: 2, rtmUsed: true });
+  });
+
+  test("declining sells the player to the highest bidder", async ({ page }) => {
+    const auction = await reachRtmPrompt(page);
+
+    await button(page, /Decline RTM/).click();
+
+    await expect(soldBanner(page)).toBeVisible();
+    expect(auction.sent("POST /auction/live/sold")[0].body).toEqual({ playerId: 101, teamId: 1, rtmUsed: false });
+  });
+});
+
+// ── Pause, stop, reset, withdraw ──────────────────────────────────────────────
+
+test.describe("Organiser controls", () => {
+  test("pause and resume keeps the same player on the block", async ({ page }) => {
+    const auction = await openAuction(page);
+    await startAuction(page);
+    await bid(page, "Alpha Strikers");
+
+    await button(page, /Pause/).click();
+    await expect(message(page, "⏸ Paused")).toBeVisible();
+    expect(auction.config.status).toBe("ACTIVE");
+
+    await button(page, "▶ Start").click();
+    await expect(message(page, "● Auction Live")).toBeVisible();
+    await expect(onTheBlock(page)).toHaveText("Rohit Verma");
+    await expect(price(page)).toHaveText("₹500");
+  });
+
+  test("stop completes the auction after confirmation", async ({ page }) => {
+    const auction = await openAuction(page);
+    await startAuction(page);
+
+    acceptNextDialog(page);
+    await button(page, /Stop/).click();
+
+    await expect(message(page, "Auction Complete!")).toBeVisible();
+    expect(auction.config.status).toBe("COMPLETED");
+  });
+
+  test("cancelling the stop prompt leaves the auction live", async ({ page }) => {
+    const auction = await openAuction(page);
+    await startAuction(page);
+
+    dismissNextDialog(page);
+    await button(page, /Stop/).click();
+
+    await expect(onTheBlock(page)).toHaveText("Rohit Verma");
+    expect(auction.config.status).toBe("LIVE");
+  });
+
+  test("reset returns every player to the queue and restores budgets", async ({ page }) => {
+    const auction = await openAuction(page);
+    await startAuction(page);
+    await bid(page, "Alpha Strikers");
+    await sell(page);
+    await button(page, /Pause/).click();
+
+    acceptNextDialog(page);
+    await button(page, /Reset for testing/).click();
+
+    await expect(message(page, /Reset complete: 3 players/)).toBeVisible();
+    await expect(message(page, "Ready to Start?")).toBeVisible();
+    expect(auction.team(1).spent).toBe(0);
+    expect(auction.players.map((p) => p.status)).toEqual(["QUEUED", "QUEUED", "QUEUED"]);
+  });
+
+  test("withdrawing a sold player refunds the team", async ({ page }) => {
+    const players = defaultPlayers();
+    Object.assign(players[0], { status: "SOLD", soldPrice: 1500, assignedTeamId: 1 });
+    const teams = defaultTeams();
+    teams[0].spent = 1500;
+    const auction = await openAuction(page, { players, teams }, "players");
+
+    acceptNextDialog(page);
+    await button(page, "Withdraw & refund ₹1,500").click();
+
+    await expect(message(page, /Rohit Verma withdrawn; ₹1,500 refunded to Alpha Strikers/)).toBeVisible();
+    expect(auction.team(1).spent).toBe(0);
+  });
+});
+
+// ── Finishing and reporting ───────────────────────────────────────────────────
+
+test.describe("Finishing and results", () => {
+  test("runs a whole auction from start to exported results", async ({ page }) => {
+    test.setTimeout(120_000);
+    const auction = await openAuction(page);
+    await startAuction(page);
+
+    // 1. Rohit → Alpha for ₹500
+    await bid(page, "Alpha Strikers");
+    await sell(page);
+
+    // 2. Imran → Beta for ₹1,000 after a bidding war
+    await expect(onTheBlock(page)).toHaveText("Imran Sheikh");
+    await bid(page, "Alpha Strikers");
+    await bid(page, "Beta Blasters");
+    await sell(page);
+
+    // 3. Kiran goes unsold, then comes back and sells
+    await expect(onTheBlock(page)).toHaveText("Kiran Rao");
+    await passButton(page).click();
+    await expect(message(page, "Auction Queue Empty")).toBeVisible();
+    await button(page, /Bring Unsold Players Back \(1\)/).click();
+    await expect(onTheBlock(page)).toHaveText("Kiran Rao");
+    await bid(page, "Beta Blasters");
+    await sell(page);
+
+    // 4. Close and report
+    await expect(message(page, "Auction Queue Empty")).toBeVisible();
+    await page.getByRole("button", { name: "Close Auction", exact: true }).click();
+    await expect(message(page, "Auction Complete!")).toBeVisible();
+    await button(page, /View Full Results/).click();
+    await expect(message(page, "Final Team Rosters & Budgets")).toBeVisible();
+
+    const [download] = await Promise.all([page.waitForEvent("download"), button(page, "Export CSV").click()]);
+    const csv = readFileSync(await download.path(), "utf-8");
+    expect(csv).toContain('"Alpha Strikers","Rohit Verma","Batter","500","Batsmen"');
+    expect(csv).toContain('"Beta Blasters","Imran Sheikh","Bowler","1000","Bowlers"');
+    expect(csv).toContain('"Beta Blasters","Kiran Rao","All-rounder","500","All-rounders"');
+    expect(auction.team(1).spent).toBe(500);
+    expect(auction.team(2).spent).toBe(1500);
+  });
+
+  test("results stay hidden until the auction is completed", async ({ page }) => {
+    await openAuction(page, {}, "results");
+
+    await expect(message(page, "Auction In Progress")).toBeVisible();
+    await expect(button(page, "Export CSV")).toHaveCount(0);
+  });
+
+  test("exports the team budgets as CSV", async ({ page }) => {
+    await openAuction(page, {}, "teams");
+    await expect(message(page, "Alpha Strikers")).toBeVisible();
+
+    const [download] = await Promise.all([page.waitForEvent("download"), button(page, "Export CSV ↗").click()]);
+    const csv = readFileSync(await download.path(), "utf-8");
+
+    expect(csv).toContain('"1","Alpha Strikers","Ravi Kumar","10000","0","10000"');
+    expect(csv).toContain('"2","Beta Blasters","Suresh Patel","10000","0","10000"');
+  });
+
+  test("filters the player pool by status and name", async ({ page }) => {
+    const players = defaultPlayers();
+    Object.assign(players[0], { status: "SOLD", soldPrice: 500, assignedTeamId: 1 });
+    await openAuction(page, { players }, "players");
+    const withdraw = page.getByRole("button", { name: /^Withdraw/ });
+    await expect(withdraw).toHaveCount(3);
+
+    await page.getByRole("button", { name: "SOLD", exact: true }).click();
+    await expect(withdraw).toHaveCount(1);
+
+    await page.getByRole("button", { name: "ALL", exact: true }).click();
+    await page.getByPlaceholder("Search registered players...").fill("imran");
+    await expect(withdraw).toHaveCount(1);
+  });
+
+  test("lists and searches event registrations", async ({ page }) => {
+    await openAuction(page, {}, "registrations");
+    const rows = page.locator("tbody tr");
+    await expect(rows).toHaveCount(3);
+    await expect(rows.first()).toContainText("Rohit Verma");
+    await expect(rows.first()).toContainText("CONFIRMED");
+
+    await page.getByPlaceholder("Search by name, role, flat...").fill("kiran");
+
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText("Kiran Rao");
+
+    // Re-picking the event reloads the list without breaking the player pool.
+    const eventPicker = page.locator("select").filter({ hasText: "Select Sports Event..." });
+    await eventPicker.selectOption("");
+    await expect(rows).toHaveCount(0);
+    await eventPicker.selectOption({ label: "Cricket Premier League" });
+    await page.getByPlaceholder("Search by name, role, flat...").fill("");
+    await expect(rows).toHaveCount(3);
+    await button(page, "Player Pool").click();
+    await expect(message(page, "3 Confirmed Participants from Registration")).toBeVisible();
+    await expect(message(page, "Role: Bowler")).toBeVisible();
+  });
+});
