@@ -2536,7 +2536,7 @@ export function SportsAuction() {
                       </div>
                     </div>
                     <div className="player-spotlight">
-                      <PlayerAvatar className="player-ring" imageUrl={livePlayer.profilePicUrl} name={livePlayer.playerName}>{(livePlayer.playerName.match(/\b\w/g) || []).join('').substring(0, 2).toUpperCase()}</PlayerAvatar>
+                      <PlayerAvatar className="player-ring" portrait imageUrl={livePlayer.profilePicUrl} name={livePlayer.playerName}>{(livePlayer.playerName.match(/\b\w/g) || []).join('').substring(0, 2).toUpperCase()}</PlayerAvatar>
                       <div className="player-name-big">{livePlayer.playerName}</div>
                       <div className="player-role">{livePlayer.playerRole || livePlayer.category}</div>
                       {livePlayer.flatNumber && (

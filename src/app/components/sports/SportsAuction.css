@@ -428,6 +428,16 @@
   position: relative;
   box-shadow: 0 4px 16px rgba(99, 102, 241, 0.35);
 }
+/* A picture is shown as a tall portrait; initials stay a circle. */
+.auction-hub-wrapper .player-ring.player-ring--portrait {
+  width: 220px;
+  height: 290px;
+  border-radius: 20px;
+  margin-bottom: 16px;
+}
+.auction-hub-wrapper .player-ring.player-ring--portrait::after {
+  border-radius: 24px;
+}
 .auction-hub-wrapper .player-ring::after {
   content: '';
   position: absolute;
@@ -831,6 +841,7 @@
 
   /* Player ring smaller on mobile */
   .auction-hub-wrapper .player-ring { width: 96px; height: 96px; font-size: 32px; }
+  .auction-hub-wrapper .player-ring.player-ring--portrait { width: 190px; height: 250px; border-radius: 18px; }
   .auction-hub-wrapper .player-name-big { font-size: 22px; }
 
   /* Create team form stacks */

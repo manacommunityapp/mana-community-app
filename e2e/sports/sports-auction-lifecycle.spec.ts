@@ -138,19 +138,64 @@ test.describe("Player on the block", () => {
     await expect(page.getByText(/CricHeroes/)).toHaveCount(0);
   });
 
-  test("shows the player's picture large", async ({ page }) => {
+  /** The stage animates in, so wait for the frame to reach its full size. */
+  const settledFrame = async (page: Page) => {
+    let last = "";
+    await expect.poll(async () => {
+      const box = (await page.locator(".player-ring").boundingBox())!;
+      const now = `${Math.round(box.width)}x${Math.round(box.height)}`;
+      const settled = now === last;
+      last = now;
+      return settled;
+    }).toBe(true);
+    return (await page.locator(".player-ring").boundingBox())!;
+  };
+
+  test("shows the player's picture as a large portrait", async ({ page }) => {
     await servePhotos(page);
     await openAuction(page, { players: playersWithPhoto() });
     await startAuction(page);
 
-    // The stage animates in, so wait for the circle to reach its full size.
-    await expect.poll(async () => (await page.locator(".player-ring").boundingBox())!.width).toBeGreaterThanOrEqual(120);
-    await expect.poll(async () => {
-      const ring = (await page.locator(".player-ring").boundingBox())!;
-      const picture = (await page.locator(".player-ring img").boundingBox())!;
-      // The picture fills the whole circle.
-      return Math.abs(picture.width - ring.width) < 2 && Math.abs(picture.height - ring.height) < 2;
-    }).toBe(true);
+    const frame = await settledFrame(page);
+    expect(frame.width).toBeGreaterThanOrEqual(200);
+    expect(frame.height).toBeGreaterThanOrEqual(270);
+    expect(frame.height).toBeGreaterThan(frame.width * 1.2); // taller than wide
+    // The picture fills the whole frame.
+    const picture = (await page.locator(".player-ring img").boundingBox())!;
+    expect(Math.abs(picture.width - frame.width)).toBeLessThan(2);
+    expect(Math.abs(picture.height - frame.height)).toBeLessThan(2);
+  });
+
+  test("the portrait is still large on a phone held upright", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await servePhotos(page);
+    await openAuction(page, { players: playersWithPhoto() });
+    await startAuction(page);
+
+    const frame = await settledFrame(page);
+    expect(frame.width).toBeGreaterThanOrEqual(170);
+    expect(frame.height).toBeGreaterThanOrEqual(230);
+    expect(frame.height).toBeGreaterThan(frame.width);
+  });
+
+  test("a player without a picture keeps the round initials", async ({ page }) => {
+    await openAuction(page);
+    await startAuction(page);
+
+    const frame = await settledFrame(page);
+    expect(Math.abs(frame.width - frame.height)).toBeLessThan(2);
+    await expect(page.locator(".player-ring")).toContainText("RV");
+    await expect(page.locator('[data-testid="player-avatar"][data-portrait="true"]')).toHaveCount(0);
+  });
+
+  test("a picture that cannot be loaded goes back to the round initials", async ({ page }) => {
+    await servePhotos(page, 404);
+    await openAuction(page, { players: playersWithPhoto() });
+    await startAuction(page);
+
+    await expect(page.locator('[data-testid="player-avatar"][data-portrait="true"]')).toHaveCount(0);
+    const frame = await settledFrame(page);
+    expect(Math.abs(frame.width - frame.height)).toBeLessThan(2);
   });
 });
 
