@@ -675,6 +675,7 @@ export interface AuctionPlayerRequest {
   avgScore?: number;
   bestBowling?: string;
   cricHeroesUrl?: string;
+  notes?: string;
 }
 
 export interface AuctionTeamRequest {
