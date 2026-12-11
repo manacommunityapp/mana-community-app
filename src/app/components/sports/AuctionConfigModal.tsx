@@ -101,7 +101,7 @@ export function validateAuctionConfigForm(form: {
   if (form.bidIncrementDefault < 100) return "Default bid increment must be at least ₹100.";
   if (form.bidIncrementThreshold < 0) return "Increment threshold cannot be negative.";
   if (form.bidIncrementAbove < 100) return "Increment above threshold must be at least ₹100.";
-  if (form.bidTimerSeconds < 10 || form.bidTimerSeconds > 120) return "Bid timer must be between 10 and 120 seconds.";
+  if (form.bidTimerSeconds < 10 || form.bidTimerSeconds > 600) return "Bid timer must be between 10 and 600 seconds.";
   if (!form.categories || form.categories.length === 0) return "At least one player category must be defined.";
   return null;
 }
@@ -1144,7 +1144,7 @@ export const AuctionConfigModal: React.FC<AuctionConfigModalProps> = ({
                     <Clock size={14} className="text-amber-600" /> Real-Time Countdown Timer (seconds)
                   </label>
                   <div className="flex items-center gap-1.5">
-                    {[15, 30, 45, 60].map((sec) => (
+                    {[15, 30, 45, 60, 600].map((sec) => (
                       <button
                         key={sec}
                         type="button"
@@ -1164,7 +1164,7 @@ export const AuctionConfigModal: React.FC<AuctionConfigModalProps> = ({
                   <input
                     type="number"
                     min={10}
-                    max={120}
+                    max={600}
                     className="w-28 px-3 py-1.5 text-xs bg-slate-50/50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none font-bold"
                     value={bidTimerSeconds}
                     onChange={(e) => setBidTimerSeconds(Number(e.target.value))}
