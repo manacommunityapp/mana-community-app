@@ -199,6 +199,35 @@ test.describe("Player on the block", () => {
   });
 });
 
+// ── Age is not shown ──────────────────────────────────────────────────────────
+
+test.describe("Player age", () => {
+  test("is not shown on the live player", async ({ page }) => {
+    const players = defaultPlayers(); // every player is 28
+    await openAuction(page, { players });
+    await startAuction(page);
+
+    await expect(page.locator(".player-spotlight")).not.toContainText("Age");
+    await expect(page.locator(".player-spotlight")).not.toContainText("28");
+    await expect(page.locator(".player-spotlight .pstat")).toContainText("Batter"); // the role is still there
+  });
+
+  test("is not shown in the player pool", async ({ page }) => {
+    await openAuction(page, {}, "players");
+    await expect(page.getByText("Rohit Verma").first()).toBeVisible();
+
+    await expect(page.getByText(/\bAge\b/)).toHaveCount(0);
+  });
+
+  test("is not shown on the registrations tab", async ({ page }) => {
+    await openAuction(page, {}, "registrations");
+    await expect(page.locator("tbody tr")).toHaveCount(3);
+
+    await expect(page.locator("tbody")).not.toContainText("Age");
+    await expect(page.locator("tbody tr").first()).toContainText("Flat 101"); // the flat is
+  });
+});
+
 // ── Team squads on the live page ──────────────────────────────────────────────
 
 const squadOf = (page: Page, team: string) => page.locator(`[data-testid="team-squad"][data-team="${team}"]`);

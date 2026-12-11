@@ -161,7 +161,6 @@ export function SportsPlayerProfileCard({
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 3, flexWrap: "wrap" }}>
             <span style={{ fontSize: 11, color: "var(--muted)" }}>{playerRole}</span>
-            {player.age && <span style={{ fontSize: 10, color: "var(--muted)" }}>· Age {player.age}</span>}
             {familyRelation && (
               <span style={{ fontSize: 9, padding: "1px 5px", borderRadius: 4, background: "rgba(139,92,246,0.1)", color: "#8b5cf6", fontWeight: 600, display: "flex", alignItems: "center", gap: 2 }}>
                 <Users size={8} /> {familyRelation}

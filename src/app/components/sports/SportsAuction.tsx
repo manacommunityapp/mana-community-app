@@ -2612,7 +2612,6 @@ export function SportsAuction() {
                           try { stats = livePlayer.statsJson ? JSON.parse(livePlayer.statsJson) : {}; } catch { }
                           return (
                             <div className="stats-row">
-                              <div className="pstat"><div className="pstat-val">{livePlayer.age || '-'}</div><div className="pstat-lbl">Age</div></div>
                               {Object.keys(stats).length > 0 ? (
                                 Object.entries(stats).slice(0, 3).map(([key, val]) => (
                                   <div className="pstat" key={key}><div className="pstat-val">{String(val) || '-'}</div><div className="pstat-lbl">{key.replace(/([A-Z])/g, ' $1').replace(/^./, s => s.toUpperCase())}</div></div>
@@ -3269,7 +3268,7 @@ export function SportsAuction() {
                         <tr key={reg.id} className="border-b border-white/5">
                           <td className="py-2.5 sm:py-3 px-3 sm:px-4">
                             <div className="font-semibold text-[13px]">{reg.playerName || reg.user?.name}</div>
-                            <div className="text-xs text-[var(--muted)]">Age: {reg.age || 'N/A'} · {cleanFlat || 'External'}</div>
+                            <div className="text-xs text-[var(--muted)]">{cleanFlat || 'External'}</div>
                           </td>
                           <td className="py-2.5 sm:py-3 px-3 sm:px-4 text-[13px] hidden sm:table-cell">
                             {reg.role || 'All-rounder'}
@@ -3281,7 +3280,7 @@ export function SportsAuction() {
                             </span>
                           </td>
                           <td className="py-2.5 sm:py-3 px-3 sm:px-4">
-                            <button className="btn btn-outline btn-sm py-1 px-2.5 text-xs min-h-[36px] sm:min-h-0" onClick={() => toast.info(`${reg.playerName || reg.user?.name || 'Player'} · Age: ${reg.age || 'N/A'} · Role: ${reg.role || 'All-rounder'} · ${cleanFlat || 'External'} · Status: ${reg.status}`)}>
+                            <button className="btn btn-outline btn-sm py-1 px-2.5 text-xs min-h-[36px] sm:min-h-0" onClick={() => toast.info(`${reg.playerName || reg.user?.name || 'Player'} · Role: ${reg.role || 'All-rounder'} · ${cleanFlat || 'External'} · Status: ${reg.status}`)}>
                               View Profile
                             </button>
                           </td>
