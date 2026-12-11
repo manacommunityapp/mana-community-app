@@ -36,6 +36,7 @@ const BASE_CONFIG = {
   bidIncrementThreshold: 2000,
   bidIncrementAbove: 1000,
   bidTimerSeconds: 30,
+  squadLimit: 0,
   rtmEnabled: false,
   unsoldRule: "RESERVE_POOL",
   status: "DRAFT",
@@ -223,6 +224,17 @@ export class FakeAuction {
     };
   }
 
+  /** Like the server: a team at the squad limit waits until every other team has reached it. */
+  private squadLimitMessage(teamId: number): string | null {
+    const limit = this.config.squadLimit;
+    if (!limit) return null;
+    const count = (id: number) => this.players.filter((p) => p.status === "SOLD" && p.assignedTeamId === id).length;
+    const below = this.teams.filter((t) => t.id !== teamId && count(t.id) < limit).length;
+    return count(teamId) >= limit && below > 0
+      ? `Squad limit reached: every team must have ${limit} players before extra players can be auctioned (${below} still below ${limit}).`
+      : null;
+  }
+
   private remember(action: string, playerId: number) {
     this.undoStack.push({
       action,
@@ -332,6 +344,8 @@ export class FakeAuction {
       return ok(this.config);
     }
     if (key === "POST /auction/live/bid") {
+      const blocked = this.squadLimitMessage(body.teamId);
+      if (blocked) return fail(blocked, 409);
       this.remember("BID_PLACED", body.playerId);
       this.bids.push({ playerId: body.playerId, teamId: body.teamId, amount: body.bidAmount });
       this.log("BID_PLACED", body.playerId, body.teamId, body.bidAmount);
@@ -340,6 +354,8 @@ export class FakeAuction {
     if (key === "POST /auction/live/sold") {
       const lead = this.leadingBid(body.playerId);
       if (!lead) return fail("No bid has been placed");
+      const blocked = this.squadLimitMessage(body.teamId);
+      if (blocked) return fail(blocked, 409);
       this.remember("PLAYER_SOLD", body.playerId);
       const sold = this.player(body.playerId);
       Object.assign(sold, { status: "SOLD", soldPrice: lead.amount, assignedTeamId: body.teamId });

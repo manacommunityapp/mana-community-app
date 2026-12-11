@@ -192,6 +192,7 @@ export function SportsAuction() {
   const [seasonName, setSeasonName] = useState("Season 2026");
   const [auctionFormat, setAuctionFormat] = useState("OPEN_AUCTION");
   const [bidTimerSeconds, setBidTimerSeconds] = useState(30);
+  const [squadLimitConfig, setSquadLimitConfig] = useState(0);
   const [rtmEnabledConfig, setRtmEnabledConfig] = useState(true);
 
   // Event Selection & Config Management State
@@ -365,6 +366,7 @@ export function SportsAuction() {
     setBidIncrementThreshold(savedConfig.bidIncrementThreshold);
     setBidIncrementAbove(savedConfig.bidIncrementAbove);
     setBidTimerSeconds(savedConfig.bidTimerSeconds || 30);
+    setSquadLimitConfig(savedConfig.squadLimit || 0);
     setRtmEnabledConfig(Boolean(savedConfig.rtmEnabled));
     setUnsoldRule(savedConfig.unsoldRule);
     if (savedConfig.categories?.length) setCategories(savedConfig.categories);
@@ -434,6 +436,7 @@ export function SportsAuction() {
         setBidIncrementThreshold(config.bidIncrementThreshold);
         setBidIncrementAbove(config.bidIncrementAbove);
         setBidTimerSeconds(config.bidTimerSeconds || 30);
+        setSquadLimitConfig(config.squadLimit || 0);
         setRtmEnabledConfig(Boolean(config.rtmEnabled));
         setTotalTeamsConfig(config.totalTeams);
         setTotalPlayersConfig(config.totalPlayers);
@@ -915,6 +918,7 @@ export function SportsAuction() {
       bidIncrementThreshold,
       bidIncrementAbove,
       bidTimerSeconds,
+      squadLimit: squadLimitConfig,
       rtmEnabled: rtmEnabledConfig,
       unsoldRule,
       categories,
@@ -1106,8 +1110,19 @@ export function SportsAuction() {
     }
   }, [configId, startBidTimer]);
 
+  // Squad limit: a team that has reached it waits until every other team has too.
+  const squadSize = (t: AuctionTeam) => (t as any).playerCount ?? t.players?.length ?? 0;
+  const teamsBelowSquadLimit = squadLimitConfig > 0 ? teams.filter(t => squadSize(t) < squadLimitConfig).length : 0;
+  const mustWaitForSquadLimit = (team: AuctionTeam) =>
+    squadLimitConfig > 0 && squadSize(team) >= squadLimitConfig && teams.some(t => t.id !== team.id && squadSize(t) < squadLimitConfig);
+
   const handleTeamBid = async (team: AuctionTeam) => {
     if (!livePlayer) return;
+
+    if (mustWaitForSquadLimit(team)) {
+      toast.error(`${team.name} has ${squadLimitConfig} players. Every team needs ${squadLimitConfig} before extra players are auctioned.`);
+      return;
+    }
 
     // Negativity Guard 1: Prevent self-bidding against own team
     const selfBidCheck = validateSelfBidding(biddingTeamId, team.id);
@@ -2269,6 +2284,7 @@ export function SportsAuction() {
                 <span><strong>Base:</strong> ₹{basePrice.toLocaleString('en-IN')}</span>
                 <span><strong>Increment:</strong> +₹{bidIncrementDefault.toLocaleString('en-IN')} (≥ ₹{bidIncrementThreshold.toLocaleString('en-IN')} → +₹{bidIncrementAbove.toLocaleString('en-IN')})</span>
                 <span><strong>Timer:</strong> {bidTimerSeconds}s</span>
+                <span><strong>Squad Limit:</strong> {squadLimitConfig > 0 ? `${squadLimitConfig} each, then extras` : 'None'}</span>
                 <span><strong>Teams:</strong> {teams.length}/{totalTeamsConfig}</span>
                 <span><strong>Max Squad:</strong> {totalTeamsConfig > 0 && totalPlayersConfig > 0 ? Math.ceil(totalPlayersConfig / totalTeamsConfig) : 15}</span>
                 <span><strong>RTM:</strong> {rtmEnabledConfig ? 'Enabled' : 'Disabled'}</span>
@@ -2598,6 +2614,13 @@ export function SportsAuction() {
                 </div>
                 <div>
                   <div className="mb-3"><div className="sec-title !m-0">🏆 Click a team to place their bid</div></div>
+                  {squadLimitConfig > 0 && (
+                    <div className="mb-3 px-3 py-2 rounded-lg bg-violet-50 border border-violet-200 text-[11px] text-violet-900" data-testid="squad-limit-banner">
+                      {teamsBelowSquadLimit > 0
+                        ? <>Squad limit <strong>{squadLimitConfig}</strong>: {teams.length - teamsBelowSquadLimit} of {teams.length} teams are full. Extra players are auctioned once every team has {squadLimitConfig}.</>
+                        : <>All teams have {squadLimitConfig} players. <strong>Extra players are open</strong> to every team.</>}
+                    </div>
+                  )}
                   <div className="team-bid-grid grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {(() => {
                       const maxSquadSize = totalTeamsConfig > 0 && totalPlayersConfig > 0 ? Math.ceil(totalPlayersConfig / totalTeamsConfig) : 15;
@@ -2607,7 +2630,8 @@ export function SportsAuction() {
                       const currentSquad = (team as any).playerCount ?? team.players?.length ?? 0;
                       const isSquadFull = currentSquad >= maxSquadSize;
                       const isBidding = team.id === biddingTeamId;
-                      const canBid = !isBidding && !isSquadFull && remaining >= livePlayer.nextBid;
+                      const waitsForOthers = mustWaitForSquadLimit(team);
+                      const canBid = !isBidding && !isSquadFull && !waitsForOthers && remaining >= livePlayer.nextBid;
                       const pct = Math.round((remaining / (team.budget || 1)) * 100) || 0;
                       return (
                         <div key={team.id} className={`team-bid-card ${isBidding ? 'highest' : ''} ${(!canBid || !isAuctionAdmin) ? 'disabled' : ''} ${(isAuctionAdmin && canBid) ? 'cursor-pointer' : 'cursor-not-allowed'}`} onClick={() => isAuctionAdmin && canBid && handleTeamBid(team)}>
@@ -2674,6 +2698,8 @@ export function SportsAuction() {
                                 <span className="tag tag-green text-[10px]">Holding Bid</span>
                               ) : isSquadFull ? (
                                 <span className="tag tag-red text-[10px]">Squad Full</span>
+                              ) : waitsForOthers ? (
+                                <span className="tag tag-amber text-[10px]" title={`Every team needs ${squadLimitConfig} players before extras are auctioned`}>⏳ Waiting for other teams</span>
                               ) : canBid ? (
                                 <span className="tag tag-gold text-[10px]">BID ₹{livePlayer.nextBid.toLocaleString('en-IN')}</span>
                               ) : (

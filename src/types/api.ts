@@ -707,6 +707,8 @@ export interface AuctionConfigRequest {
   unsoldRule?: string;
   categories?: string[];
   committeeMembers?: string[];
+  /** Players every team must have before any team may buy more. 0 turns it off. */
+  squadLimit?: number;
 }
 
 export interface AuctionConfigResponse {
@@ -731,6 +733,8 @@ export interface AuctionConfigResponse {
   status: string;
   categories: string[];
   committeeMembers: string[];
+  /** Players every team must have before any team may buy more; 0 or absent means no limit. */
+  squadLimit?: number;
   createdAt?: string;
   updatedAt?: string;
 }

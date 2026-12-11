@@ -107,6 +107,81 @@ test.describe("Player photos", () => {
   });
 });
 
+// ── Squad limit ───────────────────────────────────────────────────────────────
+
+test.describe("Squad limit", () => {
+  const limitField = (page: Page) => page.getByLabel("Players Limit Per Team");
+
+  test("is saved from the auction rules", async ({ page }) => {
+    const auction = await openAuction(page, { config: { status: "ACTIVE" } });
+
+    await button(page, /Edit Rules/).click();
+    await limitField(page).fill("2");
+    await expect(message(page, /A team that reaches 2 players stops bidding until every team has 2/)).toBeVisible();
+    await button(page, /Save Changes/).click();
+
+    await expect(message(page, /updated successfully/)).toBeVisible();
+    expect(auction.sent("PUT /auction/config/1")[0].body).toMatchObject({ squadLimit: 2 });
+  });
+
+  test("cannot be more than a team can hold", async ({ page }) => {
+    const auction = await openAuction(page, { config: { status: "ACTIVE" } }); // 20 players / 4 teams = 5
+
+    await button(page, /Edit Rules/).click();
+    await limitField(page).fill("6");
+    await button(page, /Save Changes/).click();
+
+    await expect(message(page, /cannot be more than a team can hold \(5 for 4 teams and 20 players\)/)).toBeVisible();
+    expect(auction.sent("PUT /auction/config/1")).toHaveLength(0);
+  });
+
+  test("a full team waits for the others, then extras open to everyone", async ({ page }) => {
+    const auction = await openAuction(page, { config: { squadLimit: 1 } });
+    await expect(message(page, "Squad Limit: 1 each, then extras")).toBeVisible();
+    await startAuction(page);
+    const banner = page.getByTestId("squad-limit-banner");
+    await expect(banner).toContainText("0 of 2 teams are full");
+
+    // Alpha takes Rohit and reaches the limit.
+    await bid(page, "Alpha Strikers");
+    await sell(page);
+    await expect(onTheBlock(page)).toHaveText("Imran Sheikh");
+    await expect(banner).toContainText("1 of 2 teams are full");
+    await expect(teamCard(page, "Alpha Strikers")).toContainText("Waiting for other teams");
+
+    // Alpha cannot bid while Beta has nobody.
+    await teamCard(page, "Alpha Strikers").click();
+    expect(auction.sent("POST /auction/live/bid")).toHaveLength(1);
+    await expect(leader(page)).toContainText("No bids yet");
+
+    // Beta takes Imran: every team now has the limit.
+    await bid(page, "Beta Blasters");
+    await sell(page);
+    await expect(onTheBlock(page)).toHaveText("Kiran Rao");
+    await expect(banner).toContainText("Extra players are open");
+    await expect(teamCard(page, "Alpha Strikers")).not.toContainText("Waiting for other teams");
+
+    // Extras can go to any team, including one already at the limit.
+    await bid(page, "Alpha Strikers");
+    await sell(page);
+    expect(auction.player(103)).toMatchObject({ status: "SOLD", assignedTeamId: 1 });
+  });
+
+  test("the server's refusal is shown if a bid still gets through", async ({ page }) => {
+    const auction = await openAuction(page);
+    await startAuction(page);
+    auction.failNext(
+      "POST /auction/live/bid",
+      "Squad limit reached: every team must have 5 players before extra players can be auctioned (1 team is still below 5)."
+    );
+
+    await teamCard(page, "Alpha Strikers").click();
+
+    await expect(message(page, /Squad limit reached: every team must have 5 players/)).toBeVisible();
+    await expect(price(page)).toHaveText("₹500");
+  });
+});
+
 // ── Setup ─────────────────────────────────────────────────────────────────────
 
 test.describe("Auction setup", () => {
