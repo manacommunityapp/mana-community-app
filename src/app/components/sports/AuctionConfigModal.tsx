@@ -188,12 +188,10 @@ export function extractEventMetrics(ev: any): EventSyncMetrics {
   }
 
   // 2. Extract Total Players
-  // Priority: explicit totalPlayers -> maxParticipants -> registeredCount -> spots string -> registrations array -> maxPlayers
+  // Priority: explicit totalPlayers -> actual registrations -> spots string -> maxPlayers -> maxParticipants (capacity, last resort)
   let players: number | undefined = undefined;
   if (typeof ev.totalPlayers === "number" && ev.totalPlayers > 0) {
     players = ev.totalPlayers;
-  } else if (typeof ev.maxParticipants === "number" && ev.maxParticipants > 0) {
-    players = ev.maxParticipants;
   } else if (typeof ev.registeredCount === "number" && ev.registeredCount > 0) {
     players = ev.registeredCount;
   } else if (typeof ev.registrationCount === "number" && ev.registrationCount > 0) {
@@ -209,6 +207,9 @@ export function extractEventMetrics(ev: any): EventSyncMetrics {
     }
   } else if (typeof ev.maxPlayers === "number" && ev.maxPlayers > 0) {
     players = ev.maxPlayers;
+  } else if (typeof ev.maxParticipants === "number" && ev.maxParticipants > 0) {
+    // maxParticipants is the event capacity (not actual registrations) — use only as last resort
+    players = ev.maxParticipants;
   }
 
   if (players !== undefined) {
@@ -362,27 +363,31 @@ export const AuctionConfigModal: React.FC<AuctionConfigModalProps> = ({
       if (eventDetails.status === "fulfilled" && eventDetails.value) {
         const fullMetrics = extractEventMetrics(eventDetails.value);
         if (fullMetrics.eventName) eventName = fullMetrics.eventName;
-        if (fullMetrics.totalTeams && !enrichedTeams) enrichedTeams = fullMetrics.totalTeams;
-        if (fullMetrics.totalPlayers && !enrichedPlayers) enrichedPlayers = fullMetrics.totalPlayers;
+        // Only use event metadata for teams/players if we have no live count yet
+        if (fullMetrics.totalTeams && enrichedTeams == null) enrichedTeams = fullMetrics.totalTeams;
+        if (fullMetrics.totalPlayers && enrichedPlayers == null) enrichedPlayers = fullMetrics.totalPlayers;
       }
 
-      if (nominatedCaptains.status === "fulfilled" && Array.isArray(nominatedCaptains.value) && nominatedCaptains.value.length >= 2) {
-        enrichedTeams = Math.min(20, Math.max(2, nominatedCaptains.value.length));
+      // Nominated captains = actual teams registered — always takes precedence over metadata
+      if (nominatedCaptains.status === "fulfilled" && Array.isArray(nominatedCaptains.value) && nominatedCaptains.value.length >= 1) {
+        enrichedTeams = Math.min(20, Math.max(1, nominatedCaptains.value.length));
       }
 
       if (registrations.status === "fulfilled" && Array.isArray(registrations.value)) {
         const activeRegs = registrations.value.filter(
           (r: any) => r.status !== "CANCELLED" && r.status !== "REJECTED" && r.status !== "WITHDRAWN"
         );
-        if (activeRegs.length >= 1 && (!enrichedPlayers || activeRegs.length > enrichedPlayers)) {
+        // Always prefer actual registration count — it is the real DB value, not a capacity ceiling
+        if (activeRegs.length >= 1) {
           enrichedPlayers = Math.min(500, activeRegs.length);
         }
       }
 
-      if (enrichedTeams && enrichedTeams !== appliedTeams) {
+      // Always apply enriched values when real API data is available
+      if (enrichedTeams != null) {
         setTotalTeams(enrichedTeams);
       }
-      if (enrichedPlayers && enrichedPlayers !== appliedPlayers) {
+      if (enrichedPlayers != null) {
         setTotalPlayers(enrichedPlayers);
       }
 
