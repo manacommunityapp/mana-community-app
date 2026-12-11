@@ -1104,12 +1104,12 @@ export const AuctionConfigModal: React.FC<AuctionConfigModalProps> = ({
                   <input
                     type="number"
                     min={100}
-                    step={500}
+                    step={100}
                     className="w-full px-3 py-2 text-xs bg-slate-50/50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none font-bold"
                     value={bidIncrementAbove}
                     onChange={(e) => setBidIncrementAbove(Number(e.target.value))}
                   />
-                  <span className="text-[10px] text-slate-400 block">Higher tier increment.</span>
+                  <span className="text-[10px] text-slate-400 block">Higher tier increment; use ₹100 steps (for example, ₹5,000).</span>
                 </div>
               </div>
 

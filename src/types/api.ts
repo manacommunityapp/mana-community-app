@@ -486,7 +486,7 @@ export type SportsEventRegistration = EventRegistration;
 
 // ─── Auction ─────────────────────────────────────────────────────────────────
 
-export type PlayerStatus = "UNSOLD" | "SOLD" | "RETAINED" | "QUEUE" | "active" | "next" | "queue" | "SELLING" | "PASSED" | "QUEUED";
+export type PlayerStatus = "UNSOLD" | "SOLD" | "RETAINED" | "QUEUE" | "active" | "next" | "queue" | "SELLING" | "PASSED" | "QUEUED" | "WITHDRAWN";
 
 export interface CricHeroesStats {
   batting?: { innings: number; runs: number; average: number; strikeRate: number; highestScore: string; fifties: number; hundreds: number; fours: number; sixes: number };
@@ -586,9 +586,20 @@ export interface AuctionBidResponse {
 }
 
 export interface AuctionEvent {
-  type: 'BID_PLACED' | 'PLAYER_PICKED' | 'PLAYER_SOLD' | 'PLAYER_PASSED' | 'STATUS_CHANGED';
+  type: 'BID_PLACED' | 'PLAYER_PICKED' | 'PLAYER_SOLD' | 'PLAYER_PASSED' | 'PLAYER_WITHDRAWN' | 'PLAYER_UNDONE' | 'AUCTION_RESET' | 'STATUS_CHANGED';
   payload: any;
   timestamp: string;
+}
+
+export interface AuctionUndoResponse {
+  undoLogId: number;
+  undoneLogId: number;
+  undoneAction: 'BID_PLACED' | 'PLAYER_SOLD' | 'PLAYER_PASSED';
+  playerId: number;
+  playerName: string;
+  rtmTeamId?: number | null;
+  rtmCardRestored: boolean;
+  currentPlayer: PlayerWithBidResponse;
 }
 
 export interface AuctionTeamSummary {
