@@ -10,6 +10,7 @@ import type { CricHeroesPlayerProfile } from "../../../types/sportsCricheroes";
 import { TIER_CONFIG, BADGE_CONFIG } from "../../../types/sportsCricheroes";
 import { computeLocalRating } from "../../../hooks/useSportsCricHeroesProfile";
 import { sanitizeHref } from "../../../utils/sanitize";
+import { PlayerAvatar } from "./auction/PlayerAvatar";
 
 interface SportsPlayerProfileCardProps {
   player: AuctionPlayer;
@@ -97,10 +98,10 @@ export function SportsPlayerProfileCard({
         background: isSold ? "rgba(34,197,94,0.05)" : "rgba(99,102,241,0.03)",
         border: `1px solid ${isSold ? "rgba(34,197,94,0.15)" : "rgba(99,102,241,0.1)"}`,
       }}>
-        <div style={{
+        <PlayerAvatar imageUrl={player.profilePicUrl} name={playerName} style={{
           width: 36, height: 36, borderRadius: "50%", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center",
           background: tierCfg?.color || (isSold ? "var(--green)" : "var(--gold)"), color: "#fff", fontSize: 13, fontWeight: 700,
-        }}>{initials}</div>
+        }}>{initials}</PlayerAvatar>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
             <span style={{ fontSize: 13, fontWeight: 600 }}>{playerName}</span>
@@ -141,11 +142,11 @@ export function SportsPlayerProfileCard({
         style={{ padding: "14px 16px", cursor: "pointer", display: "flex", alignItems: "center", gap: 12 }}
         onClick={() => setExpanded(!expanded)}
       >
-        <div style={{
+        <PlayerAvatar imageUrl={player.profilePicUrl} name={playerName} style={{
           width: 48, height: 48, borderRadius: "50%", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center",
           background: tierCfg?.color || (isSold ? "var(--green)" : "var(--gold)"), color: "#fff", fontSize: 17, fontWeight: 700,
           boxShadow: isSold ? `0 0 0 3px ${teamColor}30` : "none",
-        }}>{initials}</div>
+        }}>{initials}</PlayerAvatar>
 
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>

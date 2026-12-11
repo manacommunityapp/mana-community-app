@@ -38,6 +38,7 @@ import {
   auctionAudio,
   PlayerSkillRadarChart,
   AuctionSoldCelebrationModal,
+  PlayerAvatar,
   AuctionRtmModal,
   type RtmPromptData,
 } from "./auction";
@@ -2448,7 +2449,7 @@ export function SportsAuction() {
                       </div>
                     </div>
                     <div className="player-spotlight">
-                      <div className="player-ring">{(livePlayer.playerName.match(/\b\w/g) || []).join('').substring(0, 2).toUpperCase()}</div>
+                      <PlayerAvatar className="player-ring" imageUrl={livePlayer.profilePicUrl} name={livePlayer.playerName}>{(livePlayer.playerName.match(/\b\w/g) || []).join('').substring(0, 2).toUpperCase()}</PlayerAvatar>
                       <div className="player-name-big">{livePlayer.playerName}</div>
                       <div className="player-role">{livePlayer.playerRole || livePlayer.category}</div>
                       {spotlightViewMode === "radar" ? (

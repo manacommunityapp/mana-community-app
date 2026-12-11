@@ -46,6 +46,67 @@ async function sell(page: Page) {
 const acceptNextDialog = (page: Page) => page.once("dialog", (d) => d.accept());
 const dismissNextDialog = (page: Page) => page.once("dialog", (d) => d.dismiss());
 
+// ── Player photos ─────────────────────────────────────────────────────────────
+
+const ONE_PIXEL_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64"
+);
+
+async function servePhotos(page: Page, status = 200) {
+  await page.route("https://photos.test/**", (route) =>
+    status === 200
+      ? route.fulfill({ status, contentType: "image/png", body: ONE_PIXEL_PNG })
+      : route.fulfill({ status })
+  );
+}
+
+function playersWithPhoto() {
+  const players = defaultPlayers();
+  players[0].profilePicUrl = "https://photos.test/rohit.png";
+  return players;
+}
+
+const photoOf = (page: Page, name: string) => page.locator(`[data-testid="player-avatar"] img[alt="${name}"]`);
+const photoLoaded = (img: ReturnType<typeof photoOf>) =>
+  expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
+
+test.describe("Player photos", () => {
+  test("the player pool shows a picture where there is one and initials otherwise", async ({ page }) => {
+    await servePhotos(page);
+    await openAuction(page, { players: playersWithPhoto() }, "players");
+
+    await expect(photoOf(page, "Rohit Verma")).toHaveCount(1);
+    await photoLoaded(photoOf(page, "Rohit Verma"));
+    await expect(page.locator('[data-testid="player-avatar"] img')).toHaveCount(1);
+    await expect(page.locator('[data-testid="player-avatar"]').filter({ hasText: "IS" })).toBeVisible(); // Imran Sheikh
+  });
+
+  test("the live auction shows the player on the block with their picture", async ({ page }) => {
+    await servePhotos(page);
+    await openAuction(page, { players: playersWithPhoto() });
+    await startAuction(page);
+
+    await expect(page.locator(".player-ring img")).toHaveAttribute("alt", "Rohit Verma");
+    await photoLoaded(page.locator(".player-ring img"));
+
+    // The next player has no picture: the ring goes back to initials.
+    await passButton(page).click();
+    await expect(onTheBlock(page)).toHaveText("Imran Sheikh");
+    await expect(page.locator(".player-ring img")).toHaveCount(0);
+    await expect(page.locator(".player-ring")).toContainText("IS");
+  });
+
+  test("a picture that fails to load falls back to initials", async ({ page }) => {
+    await servePhotos(page, 404);
+    await openAuction(page, { players: playersWithPhoto() });
+    await startAuction(page);
+
+    await expect(page.locator(".player-ring")).toContainText("RV");
+    await expect(page.locator(".player-ring img")).toHaveCount(0);
+  });
+});
+
 // ── Setup ─────────────────────────────────────────────────────────────────────
 
 test.describe("Auction setup", () => {

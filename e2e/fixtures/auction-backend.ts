@@ -67,6 +67,7 @@ export interface FakePlayer {
   soldPrice?: number;
   assignedTeamId?: number;
   previousTeamId?: number;
+  profilePicUrl?: string;
 }
 
 interface Bid {
@@ -207,6 +208,7 @@ export class FakeAuction {
       queueOrder: 1,
       status: p.status,
       previousTeamId: p.previousTeamId,
+      profilePicUrl: p.profilePicUrl ?? null,
     };
   }
 

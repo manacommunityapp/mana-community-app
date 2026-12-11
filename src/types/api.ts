@@ -518,6 +518,8 @@ export interface AuctionPlayer {
   cricHeroesId?: string;
   cricHeroesUrl?: string;
   verifiedAt?: string;
+  /** Link to the player's profile picture; absent when initials are shown. */
+  profilePicUrl?: string | null;
 }
 
 export interface AuctionTeam {
@@ -643,6 +645,7 @@ export interface PlayerWithBidResponse {
   currentBidTeamName: string;
   queueOrder: number;
   status: string;
+  profilePicUrl?: string | null;
 }
 
 export interface AuctionStatsResponse {
