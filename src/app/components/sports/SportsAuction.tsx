@@ -2146,7 +2146,23 @@ export function SportsAuction() {
                 )}
                 {canEditLiveAuction && (auctionStatus === 'LIVE' || auctionStatus === 'ACTIVE') && (<button className="btn btn-outline btn-sm text-[var(--red)] border-[var(--red)] min-h-[36px] sm:min-h-0" onClick={() => { if (window.confirm("Are you sure you want to stop the auction? This cannot be undone.")) { handleStatusChange('COMPLETED'); } }}>⏹ Stop</button>)}
                 {canEditLiveAuction && selectedConfigId && auctionStatus !== 'LIVE' && (<button className="btn btn-outline btn-sm text-[var(--red)] border-[var(--red)]" onClick={handleResetAuction} disabled={isResettingAuction}>{isResettingAuction ? 'Resetting…' : '↺ Reset for testing'}</button>)}
-                {canEditAuctionConfig && (<button className="btn btn-outline btn-sm" onClick={() => nav('config')}>Edit Rules</button>)}
+                {canEditAuctionConfig && (
+                  <button
+                    className={`btn btn-sm inline-flex items-center gap-1.5 ${auctionStatus === 'ACTIVE' ? 'btn-gold' : 'btn-outline'} ${auctionStatus === 'LIVE' ? 'opacity-40 cursor-not-allowed' : ''}`}
+                    disabled={auctionStatus === 'LIVE'}
+                    title={auctionStatus === 'LIVE' ? 'Pause the auction to edit rules' : 'Edit auction rules'}
+                    onClick={() => {
+                      if (auctionStatus === 'ACTIVE' && selectedConfigId) {
+                        const cfg = availableConfigs.find(c => c.id === selectedConfigId);
+                        if (cfg) { setEditingAuctionConfig(cfg); setIsConfigModalOpen(true); }
+                      } else {
+                        nav('config');
+                      }
+                    }}
+                  >
+                    <Edit3 size={13} /> Edit Rules
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setIsLiveExpanded(v => !v)}
