@@ -7,9 +7,10 @@ import { Advances, BulkCredits, Discounts, GstRates } from "./BillingRules";
 import { LocalOffersAdmin } from "./LocalOffersAdmin";
 import { AccountPosting, Unreconciled } from "./AccountPosting";
 import { BudgetVsActual, EmailReports } from "./FinanceReports";
+import { LedgerComparison } from "./LedgerComparison";
 import { BillingPlans, ChequeRegister, CreditNoteReport, Defaulters, FlatStatementView, PositionReport, SocietyDeposits } from "./FinanceAutomation";
 
-type Tab = "queue" | "settings" | "late" | "plans" | "refundable" | "position" | "defaulters" | "cheques" | "statement" | "credits" | "deposits" | "cash" | "contra" | "bulk" | "heads" | "count" | "cod" | "bills" | "bank" | "gst" | "discounts" | "advances" | "bulkcredits" | "offers" | "posting" | "unreconciled" | "budget" | "emails";
+type Tab = "queue" | "settings" | "late" | "plans" | "refundable" | "position" | "defaulters" | "cheques" | "statement" | "credits" | "deposits" | "cash" | "contra" | "bulk" | "heads" | "count" | "cod" | "bills" | "bank" | "gst" | "discounts" | "advances" | "bulkcredits" | "offers" | "posting" | "unreconciled" | "budget" | "emails" | "ledgers";
 
 const card = "bg-white rounded-2xl border border-slate-200 p-5 space-y-3 text-slate-800";
 const field = "rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-800";
@@ -53,6 +54,7 @@ export default function FinanceOffice() {
     { id: "unreconciled", name: "Unreconciled" },
     { id: "budget", name: "Budget vs actual" },
     { id: "emails", name: "Email reports" },
+    { id: "ledgers", name: "Old vs new ledger" },
   ];
   return (
     <div className="space-y-4 p-4 sm:p-6 max-w-5xl mx-auto">
@@ -97,6 +99,7 @@ export default function FinanceOffice() {
       {tab === "unreconciled" && <Unreconciled />}
       {tab === "budget" && <BudgetVsActual />}
       {tab === "emails" && <EmailReports />}
+      {tab === "ledgers" && <LedgerComparison />}
     </div>
   );
 }
