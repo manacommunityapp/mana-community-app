@@ -504,6 +504,18 @@ export function SportsAuction() {
       .catch(() => setCricHeroesProfiles({}));
   }, [selectedConfigId]);
 
+  // When switching to a sport-specific setup tab (cricket/badminton/football/volleyball),
+  // make sure the selected config actually belongs to that sport instead of leaving
+  // whichever config happened to be selected before.
+  const SPORT_TABS = ['cricket', 'badminton', 'football', 'volleyball'];
+  useEffect(() => {
+    if (!SPORT_TABS.includes(activeTab) || availableConfigs.length === 0) return;
+    const current = availableConfigs.find(c => c.id === selectedConfigId);
+    if (current?.sportName?.toLowerCase().includes(activeTab)) return;
+    const match = availableConfigs.find(c => c.sportName?.toLowerCase().includes(activeTab));
+    if (match) setSelectedConfigId(match.id);
+  }, [activeTab, availableConfigs, selectedConfigId]);
+
   // Fetch community events and event map only when a tab that needs them is active
   const eventsLoadedRef = useRef(false);
   const needsEvents = activeTab === 'overview' || activeTab === 'config' || activeTab === 'live' || activeTab === 'registrations' || activeTab === 'results';
@@ -1346,6 +1358,40 @@ export function SportsAuction() {
       };
       setPlayers([...players, newPObj]);
       setNewPlayer({ ...newPlayer, name: "", matches: 0, runs: 0, wickets: 0, cricHeroesUrl: "" });
+    } catch (err) {
+      toast.error('Failed to create player');
+    }
+  };
+
+  // Add-player form for non-cricket sports: category comes from the config's own
+  // categories (set when the auction was configured) instead of a cricket preset,
+  // and stats are a single free-text field instead of cricket-only numbers.
+  const [newGenericPlayer, setNewGenericPlayer] = useState({
+    name: "", category: "", role: "", age: 25, basePrice: 1000, notes: ""
+  });
+
+  const handleCreateGenericPlayer = async () => {
+    if (!canAccessSportsMenu) {
+      toast.error("Access denied: Only administrators and sports administrators can manage sports setup.");
+      return;
+    }
+    if (!newGenericPlayer.name) { toast.error("Player name is required"); return; }
+    if (!selectedConfigId) { toast.error("Please select an auction configuration first."); return; }
+    const category = newGenericPlayer.category || categories[0] || "General";
+    try {
+      const created = await auctionService.createPlayer(selectedConfigId, {
+        playerName: newGenericPlayer.name, category, playerRole: newGenericPlayer.role,
+        age: newGenericPlayer.age, basePrice: newGenericPlayer.basePrice,
+        notes: newGenericPlayer.notes || undefined
+      });
+      toast.success('Player added to pool!');
+      const newPObj: AuctionPlayer = {
+        id: created.id, name: created.name || newGenericPlayer.name,
+        initials: (newGenericPlayer.name.match(/\b\w/g) || []).join('').substring(0, 2).toUpperCase(),
+        role: newGenericPlayer.role, age: newGenericPlayer.age, basePrice: newGenericPlayer.basePrice, status: "QUEUED"
+      };
+      setPlayers([...players, newPObj]);
+      setNewGenericPlayer({ ...newGenericPlayer, name: "", notes: "" });
     } catch (err) {
       toast.error('Failed to create player');
     }
@@ -3479,13 +3525,93 @@ export function SportsAuction() {
               <div><div className="page-title capitalize">{activeTab}</div><div className="page-sub">Auction for {activeTab}</div></div>
               {canEditAuctionConfig && <button className="btn btn-outline min-h-[44px] sm:min-h-0" onClick={() => nav('config')}>Setup Auction ↗</button>}
             </div>
-            <div className="card">
-              <div className="text-center py-6 sm:py-[30px] text-[var(--muted)]">
-                <div style={{ fontSize: 32, marginBottom: 8 }}>{activeTab === 'badminton' ? '🏸' : activeTab === 'football' ? '⚽' : '🏐'}</div>
-                <div style={{ fontWeight: 600, marginBottom: 4 }}>No auction configured for {activeTab} yet</div>
-                {canEditAuctionConfig && <div style={{ fontSize: 12 }}>Use "Setup Auction" above to create one</div>}
+            {!availableConfigs.some(c => c.sportName?.toLowerCase().includes(activeTab)) ? (
+              <div className="card">
+                <div className="text-center py-6 sm:py-[30px] text-[var(--muted)]">
+                  <div style={{ fontSize: 32, marginBottom: 8 }}>{activeTab === 'badminton' ? '🏸' : activeTab === 'football' ? '⚽' : '🏐'}</div>
+                  <div style={{ fontWeight: 600, marginBottom: 4 }}>No auction configured for {activeTab} yet</div>
+                  {canEditAuctionConfig && <div style={{ fontSize: 12 }}>Use "Setup Auction" above to create one</div>}
+                </div>
               </div>
+            ) : (
+            <div className="grid2">
+              {canEditTeams && (
+                <div className="card card-gold">
+                  <div className="sec-title">Add / Edit Team</div>
+                  <div className="fgrp mb-2.5">
+                    <div className="flabel">Team Name</div>
+                    <input className="finput" placeholder="e.g. Team Warriors"
+                      value={newTeamName} onChange={e => setNewTeamName(e.target.value)} />
+                  </div>
+                  <div className="fgrp mb-2.5">
+                    <div className="flabel">Captain / Owner</div>
+                    <select className="fselect" value={selectedOwnerId || ''} onChange={e => setSelectedOwnerId(Number(e.target.value))}>
+                      <option value="">Select Captain...</option>
+                      {communityUsers.map(u => (
+                        <option key={u.id} value={u.id}>{u.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="fgrp mb-2.5">
+                    <div className="flabel">Starting Budget (₹) <span className="text-[10px] font-normal text-[var(--muted)]">(Config: ₹{budgetPerTeamConfig.toLocaleString('en-IN')})</span></div>
+                    <input className="finput" type="number"
+                      value={newTeamBudget} onChange={e => setNewTeamBudget(Number(e.target.value))} />
+                  </div>
+                  <button className="btn btn-gold w-full min-h-[44px] sm:min-h-0" onClick={handleCreateTeam} disabled={isCreatingTeam}>
+                    {isCreatingTeam ? 'Saving...' : 'Save Team ↗'}
+                  </button>
+                </div>
+              )}
+
+              {canEditPlayerPool && (
+                <div className="card card-gold">
+                  <div className="sec-title">Add New Player</div>
+                  <div className="form-row">
+                    <div className="fgrp mb-2.5 flex-[2]">
+                      <div className="flabel">Player Name</div>
+                      <input className="finput" placeholder="e.g. Jane D."
+                        value={newGenericPlayer.name} onChange={e => setNewGenericPlayer({ ...newGenericPlayer, name: e.target.value })} />
+                    </div>
+                    <div className="fgrp mb-2.5 flex-1">
+                      <div className="flabel">Age</div>
+                      <input className="finput" type="number"
+                        value={newGenericPlayer.age} onChange={e => setNewGenericPlayer({ ...newGenericPlayer, age: Number(e.target.value) })} />
+                    </div>
+                  </div>
+
+                  <div className="form-row">
+                    <div className="fgrp mb-2.5">
+                      <div className="flabel">Category</div>
+                      <select className="fselect" value={newGenericPlayer.category || categories[0] || ''} onChange={e => setNewGenericPlayer({ ...newGenericPlayer, category: e.target.value })}>
+                        {(categories.length > 0 ? categories : ["General"]).map(cat => (
+                          <option key={cat} value={cat}>{cat}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="fgrp mb-2.5">
+                      <div className="flabel">Role</div>
+                      <input className="finput" placeholder="e.g. Setter"
+                        value={newGenericPlayer.role} onChange={e => setNewGenericPlayer({ ...newGenericPlayer, role: e.target.value })} />
+                    </div>
+                  </div>
+
+                  <div className="fgrp mb-3.5">
+                    <div className="flabel">Base Price (₹) <span className="text-[10px] font-normal text-[var(--muted)]">(Config: ₹{basePrice.toLocaleString('en-IN')})</span></div>
+                    <input className="finput" type="number"
+                      value={newGenericPlayer.basePrice} onChange={e => setNewGenericPlayer({ ...newGenericPlayer, basePrice: Number(e.target.value) })} />
+                  </div>
+
+                  <div className="fgrp mb-3.5">
+                    <div className="flabel">Stats / Notes <span style={{ fontSize: 10, color: 'var(--muted)', fontWeight: 400 }}>(optional, free text)</span></div>
+                    <input className="finput" placeholder="e.g. Spikes: 45, Blocks: 12"
+                      value={newGenericPlayer.notes} onChange={e => setNewGenericPlayer({ ...newGenericPlayer, notes: e.target.value })} />
+                  </div>
+
+                  <button className="btn btn-gold w-full mt-2.5 min-h-[44px] sm:min-h-0" onClick={handleCreateGenericPlayer}>Add Player ↗</button>
+                </div>
+              )}
             </div>
+            )}
           </div>
           )
         )}
