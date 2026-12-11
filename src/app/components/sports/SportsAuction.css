@@ -414,17 +414,17 @@
 }
 .auction-hub-wrapper .player-spotlight { display: flex; flex-direction: column; align-items: center; text-align: center; }
 .auction-hub-wrapper .player-ring {
-  width: 80px;
-  height: 80px;
+  width: 128px;
+  height: 128px;
   border-radius: 50%;
   background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
   display: flex;
   align-items: center;
   justify-content: center;
   font-weight: 800;
-  font-size: 24px;
+  font-size: 40px;
   color: #fff;
-  margin: 0 auto 12px;
+  margin: 0 auto 14px;
   position: relative;
   box-shadow: 0 4px 16px rgba(99, 102, 241, 0.35);
 }
@@ -442,6 +442,12 @@
   font-size: 24px;
   color: #0f172a;
   letter-spacing: -0.02em;
+}
+.auction-hub-wrapper .player-flat {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  margin: -4px 0 10px;
 }
 .auction-hub-wrapper .player-role {
   font-size: 11px;
@@ -824,7 +830,7 @@
   .auction-hub-wrapper .team-bid-grid { grid-template-columns: 1fr !important; }
 
   /* Player ring smaller on mobile */
-  .auction-hub-wrapper .player-ring { width: 60px; height: 60px; font-size: 22px; }
+  .auction-hub-wrapper .player-ring { width: 96px; height: 96px; font-size: 32px; }
   .auction-hub-wrapper .player-name-big { font-size: 22px; }
 
   /* Create team form stacks */

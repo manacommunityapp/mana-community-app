@@ -107,6 +107,431 @@ test.describe("Player photos", () => {
   });
 });
 
+// ── The player on the block ───────────────────────────────────────────────────
+
+test.describe("Player on the block", () => {
+  test("shows the player's flat, and nothing when there is none", async ({ page }) => {
+    const players = defaultPlayers();
+    players[0].flatNumber = "Block B, Flat 1008";
+    await openAuction(page, { players });
+    await startAuction(page);
+
+    await expect(page.getByTestId("player-flat")).toHaveText("🏠 Block B, Flat 1008");
+
+    await passButton(page).click();
+    await expect(onTheBlock(page)).toHaveText("Imran Sheikh");
+    await expect(page.getByTestId("player-flat")).toHaveCount(0);
+  });
+
+  test("offers the CricHeroes profile link for cricket", async ({ page }) => {
+    await openAuction(page);
+    await startAuction(page);
+
+    await expect(button(page, /Link CricHeroes Profile/)).toBeVisible();
+  });
+
+  test("does not offer the CricHeroes profile link for other sports", async ({ page }) => {
+    await openAuction(page, { config: { sportName: "Volleyball" }, players: volleyballPlayers() });
+    await button(page, /Start Auction/).click();
+    await expect(onTheBlock(page)).toHaveText("Meera Nair");
+
+    await expect(page.getByText(/CricHeroes/)).toHaveCount(0);
+  });
+
+  test("shows the player's picture large", async ({ page }) => {
+    await servePhotos(page);
+    await openAuction(page, { players: playersWithPhoto() });
+    await startAuction(page);
+
+    // The stage animates in, so wait for the circle to reach its full size.
+    await expect.poll(async () => (await page.locator(".player-ring").boundingBox())!.width).toBeGreaterThanOrEqual(120);
+    await expect.poll(async () => {
+      const ring = (await page.locator(".player-ring").boundingBox())!;
+      const picture = (await page.locator(".player-ring img").boundingBox())!;
+      // The picture fills the whole circle.
+      return Math.abs(picture.width - ring.width) < 2 && Math.abs(picture.height - ring.height) < 2;
+    }).toBe(true);
+  });
+});
+
+// ── Team squads on the live page ──────────────────────────────────────────────
+
+const squadOf = (page: Page, team: string) => page.locator(`[data-testid="team-squad"][data-team="${team}"]`);
+
+const volleyballPlayers = () => [
+  { ...defaultPlayers()[0], name: "Meera Nair", role: "Setter", category: "Open" },
+  { ...defaultPlayers()[1], name: "Arjun Das", role: "Spiker", category: "Open" },
+  { ...defaultPlayers()[2], name: "Isha Rao", role: "Libero", category: "Open" },
+];
+
+test.describe("Team squads on the live page", () => {
+  test("a bought player appears in the team's squad with role and price", async ({ page }) => {
+    await openAuction(page);
+    await startAuction(page);
+    await expect(squadOf(page, "Alpha Strikers")).toContainText("No players bought yet");
+    await expect(squadOf(page, "Alpha Strikers")).toContainText("0 players");
+
+    await bid(page, "Alpha Strikers");
+    await bid(page, "Beta Blasters");
+    await bid(page, "Alpha Strikers");
+    await sell(page);
+
+    const alpha = squadOf(page, "Alpha Strikers");
+    await expect(alpha.getByTestId("squad-player")).toHaveCount(1);
+    await expect(alpha.getByTestId("squad-player")).toContainText("Rohit Verma");
+    await expect(alpha.getByTestId("squad-player")).toContainText("Batter");
+    await expect(alpha.getByTestId("squad-player")).toContainText("₹1,500");
+    await expect(alpha).toContainText("1 player");
+    await expect(alpha).not.toContainText("1 players");
+    await expect(squadOf(page, "Beta Blasters")).toContainText("No players bought yet");
+  });
+
+  test("cricket keeps the role counts", async ({ page }) => {
+    await openAuction(page);
+    await startAuction(page);
+    await bid(page, "Alpha Strikers");
+    await sell(page);
+
+    const alpha = squadOf(page, "Alpha Strikers");
+    await expect(page.getByText("Squad Role Quotas")).toBeVisible();
+    await expect(alpha).toContainText("1 Batter");
+    await expect(alpha).toContainText("0 Bowlers");
+    await expect(alpha).toContainText("0 All-Rounders");
+    await expect(alpha).toContainText("0 W. Keepers");
+  });
+
+  test("volleyball does not show cricket roles", async ({ page }) => {
+    await openAuction(page, { config: { sportName: "Volleyball" }, players: volleyballPlayers() });
+    await button(page, /Start Auction/).click();
+    await expect(onTheBlock(page)).toHaveText("Meera Nair");
+
+    await bid(page, "Alpha Strikers");
+    await sell(page);
+
+    await expect(page.getByText("Team Squads")).toBeVisible();
+    await expect(page.getByText("Squad Role Quotas")).toHaveCount(0);
+    for (const cricketRole of [/Batters?\b/, /Bowlers?\b/, /All-Rounders?\b/, /W\. Keepers?\b/]) {
+      await expect(page.getByTestId("team-squad").filter({ hasText: cricketRole })).toHaveCount(0);
+    }
+    const alpha = squadOf(page, "Alpha Strikers");
+    await expect(alpha.getByTestId("squad-player")).toContainText("Meera Nair");
+    await expect(alpha.getByTestId("squad-player")).toContainText("Setter");
+    await expect(alpha.getByTestId("squad-player")).toContainText("₹500");
+    await expect(alpha).toContainText("1 player");
+  });
+
+  test("a player moves out of the squad when the sale is undone", async ({ page }) => {
+    await openAuction(page);
+    await startAuction(page);
+    await bid(page, "Alpha Strikers");
+    await sell(page);
+    await expect(squadOf(page, "Alpha Strikers").getByTestId("squad-player")).toHaveCount(1);
+
+    acceptNextDialog(page);
+    await button(page, "Undo last action").click();
+
+    await expect(squadOf(page, "Alpha Strikers").getByTestId("squad-player")).toHaveCount(0);
+    await expect(squadOf(page, "Alpha Strikers")).toContainText("No players bought yet");
+  });
+
+  test("a player stays in the squad after a reload", async ({ page }) => {
+    await openAuction(page);
+    await startAuction(page);
+    await bid(page, "Beta Blasters");
+    await sell(page);
+
+    await page.reload();
+
+    await expect(squadOf(page, "Beta Blasters").getByTestId("squad-player")).toContainText("Rohit Verma");
+  });
+});
+
+// ── Back (undo), assign to team, reset code ───────────────────────────────────
+
+test.describe("Back", () => {
+  test("is next to SOLD and PASS and takes back the last bid", async ({ page }) => {
+    const auction = await openAuction(page);
+    await startAuction(page);
+    await bid(page, "Alpha Strikers");
+    await bid(page, "Beta Blasters");
+
+    acceptNextDialog(page);
+    await button(page, "↩ Back").click();
+
+    await expect(leader(page)).toHaveText("Alpha Strikers");
+    await expect(price(page)).toHaveText("₹500");
+    expect(auction.sent("POST /auction/live/1/undo")).toHaveLength(1);
+  });
+
+  test("steps back through a sale and then the bid before it", async ({ page }) => {
+    await openAuction(page);
+    await startAuction(page);
+    await bid(page, "Alpha Strikers");
+    await sell(page);
+    await expect(onTheBlock(page)).toHaveText("Imran Sheikh");
+
+    acceptNextDialog(page);
+    await button(page, "↩ Back").click();
+    await expect(onTheBlock(page)).toHaveText("Rohit Verma");
+    await expect(leader(page)).toHaveText("Alpha Strikers"); // bidding resumes where the sale left it
+    await expect(soldButton(page)).toBeEnabled();
+
+    acceptNextDialog(page);
+    await button(page, "↩ Back").click();
+    await expect(leader(page)).toContainText("No bids yet");
+    await expect(price(page)).toHaveText("₹500");
+  });
+
+  test("brings back a player who was passed", async ({ page }) => {
+    await openAuction(page);
+    await startAuction(page);
+    await passButton(page).click();
+    await expect(onTheBlock(page)).toHaveText("Imran Sheikh");
+
+    acceptNextDialog(page);
+    await button(page, "↩ Back").click();
+
+    await expect(onTheBlock(page)).toHaveText("Rohit Verma");
+  });
+
+  test("is also there when the queue is empty", async ({ page }) => {
+    await openAuction(page, { players: defaultPlayers().slice(0, 1) });
+    await startAuction(page);
+    await bid(page, "Alpha Strikers");
+    await sell(page);
+    await expect(message(page, "Auction Queue Empty")).toBeVisible();
+
+    acceptNextDialog(page);
+    await button(page, "↩ Back").click();
+
+    await expect(onTheBlock(page)).toHaveText("Rohit Verma");
+    await expect(teamCard(page, "Alpha Strikers")).toContainText("Spent: ₹0");
+  });
+
+  test("an admin without the explicit live-auction permission still has Back and Undo", async ({ page }) => {
+    await openAuction(page, { adminWithoutLivePermission: true });
+    await startAuction(page);
+
+    await expect(button(page, "↩ Back")).toBeVisible();
+    await expect(button(page, "Undo last action")).toBeVisible();
+  });
+
+  test("is not offered to a resident who is only watching", async ({ page }) => {
+    const auction = new FakeAuction({ viewer: true, config: { status: "LIVE" } });
+    auction.player(101).status = "SELLING";
+    await auction.install(page);
+    await page.goto("/sports/auction?configId=1&tab=live");
+    await expect(onTheBlock(page)).toHaveText("Rohit Verma");
+
+    await expect(button(page, "↩ Back")).toHaveCount(0);
+    await expect(button(page, "Assign to team")).toHaveCount(0);
+  });
+});
+
+test.describe("Assign to team", () => {
+  const dialog = (page: Page) => page.getByRole("dialog", { name: "Assign player to a team" });
+
+  async function openDialog(page: Page, options: FakeAuctionOptions = {}) {
+    const auction = await openAuction(page, options);
+    await startAuction(page);
+    await button(page, "Assign to team").click();
+    await expect(dialog(page)).toBeVisible();
+    return auction;
+  }
+
+  const pickTeam = async (page: Page, name: string) => {
+    const option = dialog(page).locator("option").filter({ hasText: name });
+    await dialog(page).getByLabel("Team").selectOption(await option.getAttribute("value"));
+  };
+
+  test("gives the player to the chosen team at the entered amount", async ({ page }) => {
+    const auction = await openDialog(page);
+    await expect(dialog(page).getByLabel(/Amount/)).toHaveValue("500"); // base price
+
+    await pickTeam(page, "Alpha Strikers");
+    await dialog(page).getByLabel(/Amount/).fill("1250");
+    await dialog(page).getByRole("button", { name: "Assign player" }).click();
+
+    await expect(soldBanner(page)).toBeVisible();
+    await page.mouse.click(10, 10);
+    await expect(onTheBlock(page)).toHaveText("Imran Sheikh");
+    expect(auction.sent("POST /auction/live/assign")[0].body).toEqual({ playerId: 101, teamId: 1, amount: 1250 });
+    const alpha = squadOf(page, "Alpha Strikers");
+    await expect(alpha.getByTestId("squad-player")).toContainText("Rohit Verma");
+    await expect(alpha.getByTestId("squad-player")).toContainText("₹1,250");
+    await expect(teamCard(page, "Alpha Strikers")).toContainText("Spent: ₹1,250");
+  });
+
+  test("starts from the leading bid and its team", async ({ page }) => {
+    const auction = await openAuction(page);
+    await startAuction(page);
+    await bid(page, "Beta Blasters");
+    await bid(page, "Alpha Strikers");
+    await button(page, "Assign to team").click();
+
+    await expect(dialog(page).getByLabel("Team")).toHaveValue("1");
+    await expect(dialog(page).getByLabel(/Amount/)).toHaveValue("1000");
+    await dialog(page).getByRole("button", { name: "Assign player" }).click();
+    await expect(soldBanner(page)).toBeVisible();
+    expect(auction.sent("POST /auction/live/assign")[0].body).toEqual({ playerId: 101, teamId: 1, amount: 1000 });
+  });
+
+  test("the budget held by the leading bid counts for that team", async ({ page }) => {
+    const teams = defaultTeams();
+    teams[0].totalBudget = 1000;
+    await openAuction(page, { teams });
+    await startAuction(page);
+    await bid(page, "Alpha Strikers"); // holds ₹500 of its ₹1,000
+    await button(page, "Assign to team").click();
+
+    await dialog(page).getByLabel(/Amount/).fill("1000");
+    await dialog(page).getByRole("button", { name: "Assign player" }).click();
+
+    await expect(soldBanner(page)).toBeVisible();
+  });
+
+  test("asks for a team and for an amount that fits", async ({ page }) => {
+    const auction = await openDialog(page);
+
+    await dialog(page).getByRole("button", { name: "Assign player" }).click();
+    await expect(dialog(page).getByRole("alert")).toHaveText("Choose a team.");
+
+    await pickTeam(page, "Alpha Strikers");
+    await dialog(page).getByLabel(/Amount/).fill("499");
+    await dialog(page).getByRole("button", { name: "Assign player" }).click();
+    await expect(dialog(page).getByRole("alert")).toContainText("at least the base price of ₹500");
+
+    await dialog(page).getByLabel(/Amount/).fill("10001");
+    await dialog(page).getByRole("button", { name: "Assign player" }).click();
+    await expect(dialog(page).getByRole("alert")).toContainText("Alpha Strikers has only ₹10,000 available");
+
+    await dialog(page).getByLabel(/Amount/).fill("");
+    await dialog(page).getByRole("button", { name: "Assign player" }).click();
+    await expect(dialog(page).getByRole("alert")).toContainText("whole number");
+    expect(auction.sent("POST /auction/live/assign")).toHaveLength(0);
+  });
+
+  test("teams that cannot take the player are listed but cannot be chosen", async ({ page }) => {
+    const teams = defaultTeams();
+    teams[0].playerCount = 5; // 20 players / 4 teams
+    await openDialog(page, { teams, config: { squadLimit: 0 } });
+
+    await expect(dialog(page).locator("option").filter({ hasText: "Alpha Strikers" })).toBeDisabled();
+    await expect(dialog(page).locator("option").filter({ hasText: "Alpha Strikers" })).toContainText("squad full");
+    await expect(dialog(page).locator("option").filter({ hasText: "Beta Blasters" })).toBeEnabled();
+  });
+
+  test("a team waiting for the squad limit cannot be chosen", async ({ page }) => {
+    const players = defaultPlayers();
+    Object.assign(players[1], { status: "SOLD", soldPrice: 500, assignedTeamId: 1 });
+    await openDialog(page, { players, config: { squadLimit: 1 } });
+
+    await expect(dialog(page).locator("option").filter({ hasText: "Alpha Strikers" })).toBeDisabled();
+    await expect(dialog(page).locator("option").filter({ hasText: "Alpha Strikers" })).toContainText("waiting for other teams");
+  });
+
+  test("the server's refusal is shown and the dialog stays open", async ({ page }) => {
+    const auction = await openDialog(page);
+    auction.failNext("POST /auction/live/assign", "Team budget insufficient. Available: ₹100");
+
+    await pickTeam(page, "Alpha Strikers");
+    await dialog(page).getByRole("button", { name: "Assign player" }).click();
+
+    await expect(message(page, "Team budget insufficient. Available: ₹100")).toBeVisible();
+    await expect(dialog(page)).toBeVisible();
+    await expect(onTheBlock(page)).toHaveText("Rohit Verma");
+  });
+
+  test("cancel closes the dialog without assigning", async ({ page }) => {
+    const auction = await openDialog(page);
+
+    await dialog(page).getByRole("button", { name: "Cancel" }).click();
+
+    await expect(dialog(page)).toHaveCount(0);
+    expect(auction.sent("POST /auction/live/assign")).toHaveLength(0);
+  });
+
+  test("an assignment can be taken back", async ({ page }) => {
+    await openDialog(page);
+    await pickTeam(page, "Beta Blasters");
+    await dialog(page).getByLabel(/Amount/).fill("900");
+    await dialog(page).getByRole("button", { name: "Assign player" }).click();
+    await expect(soldBanner(page)).toBeVisible();
+    await page.mouse.click(10, 10);
+
+    acceptNextDialog(page);
+    await button(page, "↩ Back").click();
+
+    await expect(onTheBlock(page)).toHaveText("Rohit Verma");
+    await expect(teamCard(page, "Beta Blasters")).toContainText("Spent: ₹0");
+  });
+});
+
+test.describe("Reset for testing", () => {
+  const resetDialog = (page: Page) => page.getByRole("dialog", { name: "Reset for testing" });
+
+  async function pausedAuction(page: Page) {
+    const auction = await openAuction(page, { config: { status: "ACTIVE" } });
+    await button(page, /Reset for testing/).click();
+    await expect(resetDialog(page)).toBeVisible();
+    return auction;
+  }
+
+  test("asks for a code and resets when it is right", async ({ page }) => {
+    const auction = await pausedAuction(page);
+
+    await resetDialog(page).getByLabel("Enter the code to continue").fill("1234");
+    await button(page, "Reset auction").click();
+
+    await expect(message(page, /Reset complete/)).toBeVisible();
+    expect(auction.sent("POST /auction/live/1/reset")).toHaveLength(1);
+  });
+
+  test("a wrong code does not reset", async ({ page }) => {
+    const auction = await pausedAuction(page);
+
+    await resetDialog(page).getByLabel("Enter the code to continue").fill("1111");
+    await button(page, "Reset auction").click();
+
+    await expect(resetDialog(page).getByRole("alert")).toHaveText("Incorrect code. The auction was not reset.");
+    expect(auction.sent("POST /auction/live/1/reset")).toHaveLength(0);
+
+    // Correcting the code works from the same dialog.
+    await resetDialog(page).getByLabel("Enter the code to continue").fill("1234");
+    await expect(resetDialog(page).getByRole("alert")).toHaveCount(0);
+    await button(page, "Reset auction").click();
+    await expect(message(page, /Reset complete/)).toBeVisible();
+  });
+
+  test("an empty code does not reset", async ({ page }) => {
+    const auction = await pausedAuction(page);
+
+    await button(page, "Reset auction").click();
+
+    await expect(resetDialog(page).getByRole("alert")).toBeVisible();
+    expect(auction.sent("POST /auction/live/1/reset")).toHaveLength(0);
+  });
+
+  test("pressing Enter submits the code", async ({ page }) => {
+    const auction = await pausedAuction(page);
+
+    await resetDialog(page).getByLabel("Enter the code to continue").fill("1234");
+    await resetDialog(page).getByLabel("Enter the code to continue").press("Enter");
+
+    await expect(message(page, /Reset complete/)).toBeVisible();
+    expect(auction.sent("POST /auction/live/1/reset")).toHaveLength(1);
+  });
+
+  test("cancel leaves the auction alone", async ({ page }) => {
+    const auction = await pausedAuction(page);
+
+    await resetDialog(page).getByRole("button", { name: "Cancel" }).click();
+
+    await expect(resetDialog(page)).toHaveCount(0);
+    expect(auction.sent("POST /auction/live/1/reset")).toHaveLength(0);
+  });
+});
+
 // ── Squad limit ───────────────────────────────────────────────────────────────
 
 test.describe("Squad limit", () => {
@@ -680,8 +1105,9 @@ test.describe("Organiser controls", () => {
     await sell(page);
     await button(page, /Pause/).click();
 
-    acceptNextDialog(page);
     await button(page, /Reset for testing/).click();
+    await page.getByLabel("Enter the code to continue").fill("1234");
+    await button(page, "Reset auction").click();
 
     await expect(message(page, /Reset complete: 3 players/)).toBeVisible();
     await expect(message(page, "Ready to Start?")).toBeVisible();

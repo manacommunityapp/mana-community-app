@@ -143,8 +143,8 @@ export function SportsPlayerProfileCard({
         onClick={() => setExpanded(!expanded)}
       >
         <PlayerAvatar imageUrl={player.profilePicUrl} name={playerName} style={{
-          width: 48, height: 48, borderRadius: "50%", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center",
-          background: tierCfg?.color || (isSold ? "var(--green)" : "var(--gold)"), color: "#fff", fontSize: 17, fontWeight: 700,
+          width: 64, height: 64, borderRadius: "50%", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center",
+          background: tierCfg?.color || (isSold ? "var(--green)" : "var(--gold)"), color: "#fff", fontSize: 22, fontWeight: 700,
           boxShadow: isSold ? `0 0 0 3px ${teamColor}30` : "none",
         }}>{initials}</PlayerAvatar>
 

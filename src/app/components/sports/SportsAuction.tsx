@@ -247,6 +247,15 @@ export function SportsAuction() {
   const [isResettingAuction, setIsResettingAuction] = useState(false);
   const [isUndoingAuctionAction, setIsUndoingAuctionAction] = useState(false);
   const [isSettlingPlayer, setIsSettlingPlayer] = useState(false);
+  // Assign the player on the block straight to a team at an entered amount
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [assignTeamId, setAssignTeamId] = useState<number | ''>('');
+  const [assignAmount, setAssignAmount] = useState('');
+  const [assignError, setAssignError] = useState('');
+  // "Reset for testing" asks for a code first
+  const [showResetModal, setShowResetModal] = useState(false);
+  const [resetCode, setResetCode] = useState('');
+  const [resetCodeError, setResetCodeError] = useState('');
   const [withdrawingPlayerId, setWithdrawingPlayerId] = useState<number | null>(null);
   const [registrationSearchQuery, setRegistrationSearchQuery] = useState("");
 
@@ -1022,10 +1031,26 @@ export function SportsAuction() {
     }
   };
 
+  const RESET_CODE = '1234';
+
+  const requestReset = () => {
+    if (!selectedConfigId || isResettingAuction || auctionStatus === 'LIVE') return;
+    setResetCode('');
+    setResetCodeError('');
+    setShowResetModal(true);
+  };
+
+  const confirmReset = async () => {
+    if (resetCode.trim() !== RESET_CODE) {
+      setResetCodeError('Incorrect code. The auction was not reset.');
+      return;
+    }
+    setShowResetModal(false);
+    await handleResetAuction();
+  };
+
   const handleResetAuction = async () => {
     if (!selectedConfigId || isResettingAuction || auctionStatus === 'LIVE') return;
-    const accepted = window.confirm('Reset this auction for testing? All players will return to the queue, bid history will be cleared, team budgets restored, and the auction will return to Draft. This cannot be undone.');
-    if (!accepted) return;
     setIsResettingAuction(true);
     try {
       const result = await auctionService.resetAuction(selectedConfigId);
@@ -1227,24 +1252,29 @@ export function SportsAuction() {
     toast.success('Auction results CSV downloaded');
   };
 
-  const finalizeSold = async (targetTeamId: number, isRtmMatch: boolean = false) => {
-    if (!livePlayer || isSettlingPlayer) return;
+  const finalizeSold = async (targetTeamId: number, isRtmMatch: boolean = false, assignAmount?: number): Promise<boolean> => {
+    if (!livePlayer || isSettlingPlayer) return false;
     const soldTeam = teams.find(t => t.id === targetTeamId);
+    const soldFor = assignAmount ?? livePlayer.currentBid;
     setIsSettlingPlayer(true);
     try {
-      await auctionService.soldPlayer(livePlayer.playerId, targetTeamId, isRtmMatch);
+      if (assignAmount != null) {
+        await auctionService.assignPlayer(livePlayer.playerId, targetTeamId, assignAmount);
+      } else {
+        await auctionService.soldPlayer(livePlayer.playerId, targetTeamId, isRtmMatch);
+      }
       auctionService.getActionHistory(configId).then(setAuctionHistory).catch(() => {});
       // Trigger celebration modal + audio effects
       setSoldCelebration({
         playerName: livePlayer.playerName,
         playerRole: (isRtmMatch ? '⚡ RTM MATCHED • ' : '') + (livePlayer.playerRole || livePlayer.category || 'Player'),
         category: livePlayer.category,
-        soldPrice: livePlayer.currentBid,
+        soldPrice: soldFor,
         teamName: soldTeam?.name || soldTeam?.teamName || 'Team',
         teamEmoji: soldTeam?.emoji || '🏆',
         teamColor: soldTeam?.colorHex || soldTeam?.color || '#f59e0b',
       });
-      toast.success(`🎉 ${livePlayer.playerName} ${isRtmMatch ? 'RTM MATCHED &' : ''} SOLD to ${soldTeam?.name} for ₹${livePlayer.currentBid.toLocaleString('en-IN')}!`);
+      toast.success(`🎉 ${livePlayer.playerName} ${isRtmMatch ? 'RTM MATCHED &' : ''} SOLD to ${soldTeam?.name} for ₹${soldFor.toLocaleString('en-IN')}!`);
       setBiddingTeamId(null);
       stopBidTimer();
       // Sync authoritative team purse/reservations, players, and live stats from server
@@ -1272,11 +1302,51 @@ export function SportsAuction() {
       if (freshQueuedCount > 0) {
         await fetchNextPlayer();
       }
+      return true;
     } catch (err: any) {
       toast.error(err?.message || 'Failed to mark player as sold');
+      return false;
     } finally {
       setIsSettlingPlayer(false);
     }
+  };
+
+  const openAssign = () => {
+    if (!livePlayer) return;
+    setAssignTeamId(biddingTeamId ?? '');
+    setAssignAmount(String(livePlayer.currentBid > 0 ? livePlayer.currentBid : livePlayer.basePrice));
+    setAssignError('');
+    setAssignOpen(true);
+  };
+
+  const largestSquad = totalTeamsConfig > 0 && totalPlayersConfig > 0 ? Math.ceil(totalPlayersConfig / totalTeamsConfig) : 15;
+
+  // What a team can spend on the assigned player: the budget the leading bid is holding is released.
+  const assignBudgetOf = (team: AuctionTeam) => {
+    const remaining = team.availableBudget ?? Math.max(0, (team.remainingBudget ?? (team.budget - team.spent)) - (team.reservedBudget ?? 0));
+    return remaining + (livePlayer && team.id === biddingTeamId ? livePlayer.currentBid : 0);
+  };
+
+  // Why a team cannot be given the player, if it cannot.
+  const assignBlockedReason = (team: AuctionTeam): string => {
+    if (squadSize(team) >= largestSquad) return 'squad full';
+    if (mustWaitForSquadLimit(team)) return `waiting for other teams (limit ${squadLimitConfig})`;
+    return '';
+  };
+
+  const submitAssign = async () => {
+    if (!livePlayer) return;
+    const team = teams.find(t => t.id === Number(assignTeamId));
+    const amount = Number(assignAmount);
+    if (!team) { setAssignError('Choose a team.'); return; }
+    if (!Number.isFinite(amount) || amount <= 0 || !Number.isInteger(amount)) { setAssignError('Enter the amount as a whole number.'); return; }
+    if (amount < livePlayer.basePrice) { setAssignError(`The amount must be at least the base price of ₹${livePlayer.basePrice.toLocaleString('en-IN')}.`); return; }
+    const blocked = assignBlockedReason(team);
+    if (blocked) { setAssignError(`${team.name} cannot take the player: ${blocked}.`); return; }
+    const budget = assignBudgetOf(team);
+    if (amount > budget) { setAssignError(`${team.name} has only ₹${budget.toLocaleString('en-IN')} available.`); return; }
+    setAssignError('');
+    if (await finalizeSold(team.id, false, amount)) setAssignOpen(false);
   };
 
   const handleSoldPlayer = async () => {
@@ -2244,7 +2314,7 @@ export function SportsAuction() {
                   </button>
                 )}
                 {canEditLiveAuction && (auctionStatus === 'LIVE' || auctionStatus === 'ACTIVE') && (<button className="btn btn-outline btn-sm text-[var(--red)] border-[var(--red)] min-h-[36px] sm:min-h-0" onClick={() => { if (window.confirm("Are you sure you want to stop the auction? This cannot be undone.")) { handleStatusChange('COMPLETED'); } }}>⏹ Stop</button>)}
-                {canEditLiveAuction && selectedConfigId && auctionStatus !== 'LIVE' && (<button className="btn btn-outline btn-sm text-[var(--red)] border-[var(--red)]" onClick={handleResetAuction} disabled={isResettingAuction}>{isResettingAuction ? 'Resetting…' : '↺ Reset for testing'}</button>)}
+                {canEditLiveAuction && selectedConfigId && auctionStatus !== 'LIVE' && (<button className="btn btn-outline btn-sm text-[var(--red)] border-[var(--red)]" onClick={requestReset} disabled={isResettingAuction}>{isResettingAuction ? 'Resetting…' : '↺ Reset for testing'}</button>)}
                 {canEditAuctionConfig && (
                   <button
                     className={`btn btn-sm inline-flex items-center gap-1.5 ${auctionStatus === 'ACTIVE' ? 'btn-gold' : 'btn-outline'} ${auctionStatus === 'LIVE' ? 'opacity-40 cursor-not-allowed' : ''}`}
@@ -2387,6 +2457,7 @@ export function SportsAuction() {
                 <div className="text-[12px] sm:text-[13px] text-[var(--muted)] mb-5 sm:mb-6">{queuedCount > 0 ? 'Players are waiting in the queue. Pick one to continue the live auction.' : 'All players from the queue have been auctioned. Re-queue unsold players or close the auction.'}</div>
                 {canEditLiveAuction && (
                   <div className="flex flex-wrap gap-3 justify-center">
+                    <button className="btn btn-outline py-3 sm:py-3.5 px-6 sm:px-8 text-sm sm:text-base min-h-[48px] sm:min-h-0" onClick={handleUndoLastAuctionAction} disabled={isUndoingAuctionAction} title="Go back one step: undo the latest bid, sale or pass">↩ Back</button>
                     {players.some(p => p.status === 'PASSED') && (
                       <button
                         className="btn btn-outline py-3 sm:py-3.5 px-6 sm:px-8 text-sm sm:text-base min-h-[48px] sm:min-h-0"
@@ -2468,6 +2539,9 @@ export function SportsAuction() {
                       <PlayerAvatar className="player-ring" imageUrl={livePlayer.profilePicUrl} name={livePlayer.playerName}>{(livePlayer.playerName.match(/\b\w/g) || []).join('').substring(0, 2).toUpperCase()}</PlayerAvatar>
                       <div className="player-name-big">{livePlayer.playerName}</div>
                       <div className="player-role">{livePlayer.playerRole || livePlayer.category}</div>
+                      {livePlayer.flatNumber && (
+                        <div className="player-flat" data-testid="player-flat">🏠 {livePlayer.flatNumber}</div>
+                      )}
                       {spotlightViewMode === "radar" ? (
                         <div className="my-2 py-1 flex justify-center bg-slate-950/40 rounded-xl border border-indigo-500/10">
                           <PlayerSkillRadarChart
@@ -2550,15 +2624,17 @@ export function SportsAuction() {
                           );
                         })()
                       )}
-                      {/* CricHeroes Profile Card (link/unlink + expandable details) */}
-                      <SportsCricHeroesProfileCard
-                        playerId={livePlayer.playerId}
-                        playerName={livePlayer.playerName}
-                        canEdit={isAuctionAdmin}
-                        onProfileLinked={(profile) => {
-                          setCricHeroesProfiles(prev => ({ ...prev, [livePlayer.playerId]: profile }));
-                        }}
-                      />
+                      {/* CricHeroes Profile Card (link/unlink + expandable details): cricket only */}
+                      {sport.includes('cricket') && (
+                        <SportsCricHeroesProfileCard
+                          playerId={livePlayer.playerId}
+                          playerName={livePlayer.playerName}
+                          canEdit={isAuctionAdmin}
+                          onProfileLinked={(profile) => {
+                            setCricHeroesProfiles(prev => ({ ...prev, [livePlayer.playerId]: profile }));
+                          }}
+                        />
+                      )}
                       <div className="bid-box">
                         <div className="bid-lbl">{livePlayer.currentBid > 0 ? 'Current Bid' : 'Base Price'}</div>
                         <div className="bid-amount">₹{(livePlayer.currentBid > 0 ? livePlayer.currentBid : livePlayer.basePrice).toLocaleString('en-IN')}</div>
@@ -2577,6 +2653,7 @@ export function SportsAuction() {
                       )}
                       <div className="text-xs text-[var(--muted)] mb-2.5">Next bid: ₹{livePlayer.nextBid.toLocaleString('en-IN')} (increment: ₹{livePlayer.nextIncrement.toLocaleString('en-IN')})</div>
                       {isAuctionAdmin ? (
+                      <>
                         <div className="bid-actions">
                           <button className="bid-sold" onClick={handleSoldPlayer} disabled={!biddingTeamId || isSettlingPlayer}>SOLD!</button>
                           <button className="bid-pass" onClick={handlePassPlayer} disabled={isSettlingPlayer}>PASS</button>
@@ -2586,6 +2663,11 @@ export function SportsAuction() {
                             <button className="btn btn-gold btn-sm flex-[0.8] min-h-[44px] sm:min-h-0 !bg-[var(--green)] !border-[var(--green)] text-white" onClick={() => handleStatusChange('COMPLETED')} disabled={isSettlingPlayer}>Close Auction</button>
                           )}
                         </div>
+                        <div className="flex gap-2 mt-2 justify-center flex-wrap">
+                          <button className="btn btn-outline btn-sm min-h-[40px] sm:min-h-0" onClick={handleUndoLastAuctionAction} disabled={isSettlingPlayer || isUndoingAuctionAction} title="Go back one step: undo the latest bid, sale or pass">↩ Back</button>
+                          <button className="btn btn-outline btn-sm min-h-[40px] sm:min-h-0" onClick={openAssign} disabled={isSettlingPlayer} title="Give this player to a team at an amount you enter, without bidding">Assign to team</button>
+                        </div>
+                      </>
                       ) : (
                         <div className="mt-5"><span className="tag tag-blue py-2 px-5 tracking-wider">VIEW ONLY MODE</span></div>
                       )}
@@ -2713,10 +2795,10 @@ export function SportsAuction() {
                     })()}
                   </div>
 
-                  {/* ── Live Squad Role Quotas ── */}
+                  {/* ── Live squads: players bought so far, with role counts for cricket ── */}
                   <div className="card mt-3 sm:mt-3.5">
                     <div className="sec-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <Users size={14} style={{ color: 'var(--gold)' }} /> Squad Role Quotas
+                      <Users size={14} style={{ color: 'var(--gold)' }} /> {sport.includes('cricket') ? 'Squad Role Quotas' : 'Team Squads'}
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                       {teams.map(team => {
@@ -2732,13 +2814,29 @@ export function SportsAuction() {
                           roleMap[normalized] = (roleMap[normalized] || 0) + 1;
                         }
                         const roleColors: Record<string, string> = { 'Batter': '#3b82f6', 'Bowler': '#ef4444', 'All-Rounder': '#8b5cf6', 'W. Keeper': '#f59e0b' };
-                        const allRoles = ['Batter', 'Bowler', 'All-Rounder', 'W. Keeper'];
+                        // Batters, bowlers and keepers only mean something in cricket.
+                        const allRoles = sport.includes('cricket') ? ['Batter', 'Bowler', 'All-Rounder', 'W. Keeper'] : [];
                         return (
-                          <div key={team.id} style={{ padding: '8px 10px', borderRadius: 8, background: 'rgba(148,163,184,0.04)', border: '1px solid rgba(148,163,184,0.08)' }}>
+                          <div key={team.id} data-testid="team-squad" data-team={team.name} style={{ padding: '8px 10px', borderRadius: 8, background: 'rgba(148,163,184,0.04)', border: '1px solid rgba(148,163,184,0.08)' }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                               <span style={{ fontSize: 11, fontWeight: 700 }}>{team.emoji} {team.name}</span>
-                              <span style={{ fontSize: 10, color: 'var(--muted)' }}>{teamPlayers.length} players</span>
+                              <span style={{ fontSize: 10, color: 'var(--muted)' }}>{teamPlayers.length} {teamPlayers.length === 1 ? 'player' : 'players'}</span>
                             </div>
+                            {teamPlayers.length > 0 ? (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginBottom: allRoles.length > 0 ? 6 : 0 }}>
+                                {teamPlayers.map(p => (
+                                  <div key={p.id} data-testid="squad-player" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, fontSize: 11 }}>
+                                    <span style={{ fontWeight: 600, minWidth: 0 }}>
+                                      {(p as any).playerName || p.name}
+                                      {((p as any).playerRole || p.role) && <span style={{ fontWeight: 400, color: 'var(--muted)' }}> · {(p as any).playerRole || p.role}</span>}
+                                    </span>
+                                    <span style={{ color: 'var(--gold)', fontWeight: 700, flexShrink: 0 }}>₹{(p.soldPrice || 0).toLocaleString('en-IN')}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <div style={{ fontSize: 10, color: 'var(--muted)', marginBottom: allRoles.length > 0 ? 6 : 0 }}>No players bought yet</div>
+                            )}
                             <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
                               {allRoles.map(role => {
                                 const count = roleMap[role] || 0;
@@ -3735,6 +3833,59 @@ export function SportsAuction() {
           onClose={() => setRtmModalData(null)}
         />
       )}
+
+      {/* ── Assign to team, and reset-for-testing code ── */}
+        {assignOpen && livePlayer && (
+          <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/60 p-4" onClick={() => !isSettlingPlayer && setAssignOpen(false)}>
+            <div role="dialog" aria-label="Assign player to a team" className="card w-full max-w-md space-y-3 p-5" onClick={e => e.stopPropagation()}>
+              <div className="sec-title">Assign {livePlayer.playerName} to a team</div>
+              <div className="text-[11px] text-[var(--muted)]">The player goes straight to the team at this amount. No bidding.</div>
+              <div className="fgrp">
+                <label className="flabel" htmlFor="assign-team">Team</label>
+                <select id="assign-team" className="fselect" value={assignTeamId} onChange={e => setAssignTeamId(e.target.value ? Number(e.target.value) : '')}>
+                  <option value="">Select team…</option>
+                  {teams.map(t => {
+                    const reason = assignBlockedReason(t);
+                    return (
+                      <option key={t.id} value={t.id} disabled={Boolean(reason)}>
+                        {t.name} · ₹{assignBudgetOf(t).toLocaleString('en-IN')} left · {squadSize(t)}/{largestSquad}{reason ? ` · ${reason}` : ''}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+              <div className="fgrp">
+                <label className="flabel" htmlFor="assign-amount">Amount (₹) · base ₹{livePlayer.basePrice.toLocaleString('en-IN')}</label>
+                <input id="assign-amount" className="finput" type="number" min={livePlayer.basePrice} step={1} value={assignAmount} onChange={e => setAssignAmount(e.target.value)} />
+              </div>
+              {assignError && <div role="alert" className="text-xs text-[var(--red)]">{assignError}</div>}
+              <div className="flex justify-end gap-2 pt-1">
+                <button className="btn btn-outline btn-sm" onClick={() => setAssignOpen(false)} disabled={isSettlingPlayer}>Cancel</button>
+                <button className="btn btn-gold btn-sm" onClick={submitAssign} disabled={isSettlingPlayer}>{isSettlingPlayer ? 'Assigning…' : 'Assign player'}</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {showResetModal && (
+          <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/60 p-4" onClick={() => setShowResetModal(false)}>
+            <div role="dialog" aria-label="Reset for testing" className="card w-full max-w-sm space-y-3 p-5" onClick={e => e.stopPropagation()}>
+              <div className="sec-title">Reset this auction for testing?</div>
+              <div className="text-[12px] text-[var(--muted)]">All players return to the queue, bid history is cleared, team budgets are restored and the auction goes back to Draft. This cannot be undone.</div>
+              <div className="fgrp">
+                <label className="flabel" htmlFor="reset-code">Enter the code to continue</label>
+                <input id="reset-code" className="finput" inputMode="numeric" autoComplete="off" autoFocus value={resetCode}
+                  onChange={e => { setResetCode(e.target.value); setResetCodeError(''); }}
+                  onKeyDown={e => { if (e.key === 'Enter') void confirmReset(); }} />
+              </div>
+              {resetCodeError && <div role="alert" className="text-xs text-[var(--red)]">{resetCodeError}</div>}
+              <div className="flex justify-end gap-2 pt-1">
+                <button className="btn btn-outline btn-sm" onClick={() => setShowResetModal(false)}>Cancel</button>
+                <button className="btn btn-outline btn-sm text-[var(--red)] border-[var(--red)]" onClick={() => void confirmReset()}>Reset auction</button>
+              </div>
+            </div>
+          </div>
+        )}
 
       {/* ── Sold Celebration Modal Overlay ── */}
       {soldCelebration && (

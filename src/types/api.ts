@@ -520,6 +520,8 @@ export interface AuctionPlayer {
   verifiedAt?: string;
   /** Link to the player's profile picture; absent when initials are shown. */
   profilePicUrl?: string | null;
+  /** Block and flat of the player's household, e.g. "Block B, Flat 1008". */
+  flatNumber?: string | null;
 }
 
 export interface AuctionTeam {
@@ -646,6 +648,8 @@ export interface PlayerWithBidResponse {
   queueOrder: number;
   status: string;
   profilePicUrl?: string | null;
+  /** Block and flat of the player's household, e.g. "Block B, Flat 1008". */
+  flatNumber?: string | null;
 }
 
 export interface AuctionStatsResponse {

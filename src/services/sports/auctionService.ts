@@ -39,6 +39,11 @@ export const auctionService = {
     return apiClient.post<AuctionPlayer>("/auction/live/sold", data);
   },
 
+  /** POST /api/auction/live/assign — give a player to a team at an entered amount, without bidding */
+  async assignPlayer(playerId: number, teamId: number, amount: number): Promise<AuctionPlayer> {
+    return apiClient.post<AuctionPlayer>("/auction/live/assign", { playerId, teamId, amount });
+  },
+
   /** POST /api/auction/live/{configId}/requeue-unsold — bring PASSED players back to queue */
   async requeueUnsold(configId: number): Promise<{ requeuedCount: number }> {
     return apiClient.post<{ requeuedCount: number }>(`/auction/live/${configId}/requeue-unsold`, {});

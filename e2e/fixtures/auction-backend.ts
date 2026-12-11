@@ -69,6 +69,7 @@ export interface FakePlayer {
   assignedTeamId?: number;
   previousTeamId?: number;
   profilePicUrl?: string;
+  flatNumber?: string;
 }
 
 interface Bid {
@@ -109,6 +110,14 @@ export const defaultPlayers = () => [
   player(103, "Kiran Rao", "All-rounder", "All-rounders"),
 ];
 
+/** An admin by role who has not been given the explicit live-auction permission. */
+const ADMIN_WITHOUT_LIVE_PERMISSION = {
+  ...MOCK_USER_WITH_PROFILE,
+  role: "ADMIN",
+  roles: ["ADMIN"],
+  enabledModules: ["SPORTS"],
+};
+
 /** A resident who may watch the live auction but not run it. */
 const VIEWER = {
   ...MOCK_USER_WITH_PROFILE,
@@ -123,6 +132,7 @@ export interface FakeAuctionOptions {
   teams?: FakeTeam[];
   players?: FakePlayer[];
   viewer?: boolean;
+  adminWithoutLivePermission?: boolean;
 }
 
 export class FakeAuction {
@@ -139,7 +149,7 @@ export class FakeAuction {
   private user: typeof ADMIN;
 
   constructor(options: FakeAuctionOptions = {}) {
-    this.user = options.viewer ? VIEWER : ADMIN;
+    this.user = options.viewer ? VIEWER : options.adminWithoutLivePermission ? ADMIN_WITHOUT_LIVE_PERMISSION : ADMIN;
     this.config = { ...BASE_CONFIG, ...options.config };
     this.teams = options.teams ?? defaultTeams();
     this.players = options.players ?? defaultPlayers();
@@ -210,6 +220,7 @@ export class FakeAuction {
       status: p.status,
       previousTeamId: p.previousTeamId,
       profilePicUrl: p.profilePicUrl ?? null,
+      flatNumber: p.flatNumber ?? null,
     };
   }
 
@@ -367,6 +378,30 @@ export class FakeAuction {
       if (body.rtmUsed) this.team(body.teamId).rtmCardsRemaining -= 1;
       this.log("PLAYER_SOLD", body.playerId, body.teamId, lead.amount);
       return ok(this.playerView(sold));
+    }
+    if (key === "POST /auction/live/assign") {
+      // Like the server: any team with room and budget, at an amount the organiser enters.
+      if (this.config.status !== "LIVE") return fail("Auction is not LIVE", 409);
+      const target = this.player(body.playerId);
+      if (!["SELLING", "QUEUED", "PASSED"].includes(target.status)) {
+        return fail(`Player ${target.name} cannot be assigned in status ${target.status}`, 409);
+      }
+      if (body.amount < target.basePrice) return fail(`The amount must be at least the base price of ₹${target.basePrice}`, 409);
+      const buyer = this.team(body.teamId);
+      const largestSquad = Math.ceil(this.config.totalPlayers / this.config.totalTeams);
+      const squad = this.players.filter((p) => p.status === "SOLD" && p.assignedTeamId === buyer.id).length;
+      if (squad >= largestSquad) return fail(`Team squad is full (maximum ${largestSquad} players)`, 409);
+      const waiting = this.squadLimitMessage(buyer.id);
+      if (waiting) return fail(waiting, 409);
+      // The budget a leading bid was holding is released.
+      if (body.amount > buyer.totalBudget - buyer.spent) {
+        return fail(`Team budget insufficient. Available: ₹${buyer.totalBudget - buyer.spent}`, 409);
+      }
+      this.remember("PLAYER_SOLD", target.id);
+      Object.assign(target, { status: "SOLD", soldPrice: body.amount, assignedTeamId: buyer.id });
+      buyer.spent += body.amount;
+      this.log("PLAYER_SOLD", target.id, buyer.id, body.amount);
+      return ok(this.playerView(target));
     }
     if ((m = key.match(/^POST \/auction\/live\/(\d+)\/pass$/))) {
       const id = Number(m[1]);
