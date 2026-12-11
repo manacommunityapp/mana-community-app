@@ -1,4 +1,4 @@
-import { apiClient, getToken } from "../common/apiClient";
+import { apiClient, authenticatedFetch } from "../common/apiClient";
 
 export interface EventDonationResponse {
   id: number;
@@ -49,10 +49,7 @@ export const eventDonationService = {
   },
 
   async downloadTemplate(): Promise<void> {
-    const token = getToken();
-    const res = await fetch("/api/events/donations/bulk-upload/template", {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
+    const res = await authenticatedFetch("/api/events/donations/bulk-upload/template");
     if (!res.ok) throw new Error("Failed to download template");
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
@@ -68,12 +65,10 @@ export const eventDonationService = {
       throw new Error("Invalid file type. Only Excel (.xlsx) files are accepted. Please use the provided template.");
     }
 
-    const token = getToken();
     const formData = new FormData();
     formData.append("file", file);
-    const res = await fetch("/api/events/donations/bulk-upload", {
+    const res = await authenticatedFetch("/api/events/donations/bulk-upload", {
       method: "POST",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
       body: formData,
     });
     if (!res.ok) {

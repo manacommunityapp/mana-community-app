@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo, type ComponentType } from "react";
-import { useSearchParams } from "react-router";
+import { useSearchParams, Link } from "react-router";
 import {
   UserCircle,
   ShieldCheck,
@@ -60,6 +60,7 @@ import {
   Palette,
   Flame,
   Share2,
+  Car,
 } from "lucide-react";
 import { toast, Toaster } from "sonner";
 import { clsx, type ClassValue } from "clsx";
@@ -70,13 +71,15 @@ import { authService } from "../../../services/common/authService";
 import { sessionMonitorService } from "../../../services/common/sessionMonitorService";
 import { fileUploadService } from "../../../services/files/fileUploadService";
 import { familyService, type FamilyMember } from "../../../services/common/familyService";
+import { householdService, type HouseholdVehicle, type HouseholdVehicleRequest } from "../../../services/household/householdService";
 import { useAuth } from "../../../contexts/AuthContext";
 import { evaluatePassword, generateStrongPassword } from "../../../utils/passwordStrength";
 import { PasswordStrengthMeter } from "../commons/PasswordStrengthMeter";
-import { DatePicker } from "../ui/date-picker";
+import { DatePicker, formatToDateString } from "../ui/date-picker";
 import type { UserProfileResponse, UserActivityItem } from "../../../types/api";
 import { resolveUserAvatar } from "../../../utils/imageUrlUtils";
 import { ProfileImageModal } from "../commons/ProfileImageModal";
+import { AuthenticatedImage } from "../commons/AuthenticatedImage";
 import { PrivacySettingsTab } from "../privacy/PrivacySettingsTab";
 import { canAccessModule } from "../../../utils/permissionUtils";
 import { safeStorage, STORAGE_KEYS } from "../../../utils/storage";
@@ -191,6 +194,41 @@ const sessions = [
   { id: 2, device: "Mobile App - iOS", location: "Bangalore, IN", lastActive: "2 hours ago", isCurrent: false },
   { id: 3, device: "Firefox on Windows", location: "Hyderabad, IN", lastActive: "3 days ago", isCurrent: false },
 ];
+
+export const isAvatarUrl = (val?: string): boolean => {
+  if (!val || typeof val !== "string") return false;
+  return (
+    val.startsWith("http://") ||
+    val.startsWith("https://") ||
+    val.startsWith("data:image/") ||
+    val.startsWith("/api/files/") ||
+    val.startsWith("/") ||
+    val.includes("amazonaws.com")
+  );
+};
+
+export const renderFamilyAvatar = (member: FamilyMember, defaultInitial?: string) => {
+  const avatarVal = (member as any).avatar || member.photoUrl;
+  if (isAvatarUrl(avatarVal)) {
+    return (
+      <img
+        src={avatarVal}
+        alt={member.name}
+        className="w-full h-full object-cover"
+        onError={(e) => {
+          e.currentTarget.style.display = "none";
+          if (e.currentTarget.parentElement) {
+            e.currentTarget.parentElement.innerText = (defaultInitial || member.name?.charAt(0) || "?").toUpperCase();
+          }
+        }}
+      />
+    );
+  }
+  if (avatarVal && avatarVal.length <= 4) {
+    return avatarVal;
+  }
+  return (defaultInitial || member.name?.charAt(0) || "?").toUpperCase();
+};
 
 export function ProfileDashboard() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -424,14 +462,22 @@ export function ProfileDashboard() {
     }
   }, []);
 
+  const loadVehicles = useCallback(async () => {
+    setLoadingVehicles(true);
+    try { setVehicles(await householdService.getMyVehicles()); }
+    finally { setLoadingVehicles(false); }
+  }, []);
+
   useEffect(() => {
     if (activeTab === "security") {
       loadSessions();
       loadSecurityAuditLogs(auditPage, auditPageSize);
     } else if (activeTab === "activity") {
       loadUserActivities();
+    } else if (activeTab === "family") {
+      loadVehicles();
     }
-  }, [activeTab, loadSessions, loadSecurityAuditLogs, loadUserActivities, auditPage, auditPageSize]);
+  }, [activeTab, loadSessions, loadSecurityAuditLogs, loadUserActivities, loadVehicles, auditPage, auditPageSize]);
 
   const [securitySettings, setSecuritySettings] = useState<{
     twoFactorEnabled: boolean;
@@ -581,6 +627,35 @@ export function ProfileDashboard() {
   }, [updateUser]);
 
   // ── Family Members State ──
+  const [vehicles, setVehicles] = useState<HouseholdVehicle[]>([]);
+  const [loadingVehicles, setLoadingVehicles] = useState(false);
+  const [showVehicleForm, setShowVehicleForm] = useState(false);
+  const [vehicleForm, setVehicleForm] = useState<HouseholdVehicleRequest>({ vehicleNumber: "", vehicleType: "CAR", isActive: true });
+  const [savingVehicle, setSavingVehicle] = useState(false);
+
+
+
+  const handleAddVehicle = async () => {
+    if (!vehicleForm.vehicleNumber.trim()) { toast.error("Vehicle number is required."); return; }
+    setSavingVehicle(true);
+    try {
+      await householdService.addVehicle(vehicleForm);
+      toast.success("Vehicle registered!");
+      setVehicleForm({ vehicleNumber: "", vehicleType: "CAR", isActive: true });
+      setShowVehicleForm(false);
+      loadVehicles();
+    } catch { toast.error("Failed to register vehicle."); }
+    finally { setSavingVehicle(false); }
+  };
+
+  const handleRemoveVehicle = async (id: number) => {
+    try {
+      await householdService.removeVehicle(id);
+      toast.success("Vehicle removed.");
+      setVehicles(prev => prev.filter(v => v.id !== id));
+    } catch { toast.error("Failed to remove vehicle."); }
+  };
+
   const [familyMembers, setFamilyMembers] = useState<FamilyMember[]>([]);
   const [loadingFamily, setLoadingFamily] = useState(false);
   const [familySearch, setFamilySearch] = useState("");
@@ -649,13 +724,17 @@ export function ProfileDashboard() {
 
   const handleOpenEditFamily = (member: FamilyMember) => {
     setEditingMember(member);
+    const rawAvatar = (member as any).avatar || member.avatar || (member as any).photoUrl;
+    const isUrl = isAvatarUrl(rawAvatar);
+    const rawDob = member.dob || (member as any).dateOfBirth || (member as any).birthDate || "";
+    const cleanDob = formatToDateString(rawDob);
     setMemberForm({
       name: member.name || "",
       relation: member.relation || "Spouse",
       age: member.age,
-      dob: member.dob || (member as any).dateOfBirth || "",
+      dob: cleanDob || "",
       gender: member.gender || "Male",
-      avatar: (member as any).avatar || member.avatar || (member as any).photoUrl || (member.gender === "Female" ? "👩" : "👨"),
+      avatar: !isUrl && rawAvatar && rawAvatar.length <= 4 ? rawAvatar : (member.gender === "Female" ? "👩" : "👨"),
       phone: member.phone || (member as any).mobile || "",
       email: member.email || "",
       bloodGroup: member.bloodGroup || (member as any).blood || "",
@@ -673,7 +752,10 @@ export function ProfileDashboard() {
       toast.error("Please enter a name for the family member");
       return;
     }
-
+    if (!editingMember && !memberForm.dob?.trim()) {
+      toast.error("Please select a date of birth for the family member");
+      return;
+    }
     setIsSavingMember(true);
     try {
       // Derive age from dob so age-based stats remain accurate
@@ -694,21 +776,18 @@ export function ProfileDashboard() {
       );
 
       if (editingMember) {
-        await familyService.updateFamilyMember(editingMember.id, payload);
+        const saved = await familyService.updateFamilyMember(editingMember.id, payload);
+        setFamilyMembers((prev) =>
+          prev.map((m) =>
+            String(m.id) === String(editingMember.id) ||
+            String(m.id) === String(saved.id)
+              ? { ...m, ...saved, ...payload, dob: payload.dob }
+              : m
+          )
+        );
 
         if (isSelf) {
-          // Synchronize Self changes to User Profile on backend and AuthContext
-          try {
-            await profileService.updateProfile({
-              fullName: payload.name?.trim(),
-              phone: payload.phone?.trim(),
-              dob: payload.dob,
-              gender: payload.gender,
-            });
-          } catch (syncErr) {
-            console.warn("Failed to sync Self family member update to profile API:", syncErr);
-          }
-
+          // familyService persists Self through /profile before syncing the local profile state.
           updateUser({
             fullName: payload.name?.trim(),
             phone: payload.phone?.trim(),
@@ -739,7 +818,13 @@ export function ProfileDashboard() {
 
         toast.success(`Updated ${memberForm.name}'s details`);
       } else {
-        await familyService.addFamilyMember(payload);
+        const saved = await familyService.addFamilyMember(payload);
+        setFamilyMembers((prev) => [
+          saved,
+          ...prev.filter(
+            (m) => !payload.name || m.name.trim().toLowerCase() !== payload.name.trim().toLowerCase()
+          ),
+        ]);
         toast.success(`Added ${memberForm.name} to your family list`);
       }
       setIsFamilyModalOpen(false);
@@ -1136,21 +1221,11 @@ export function ProfileDashboard() {
                 title={userAvatar && !imageError ? "Click to view full photo" : undefined}
               >
                 {userAvatar && !imageError ? (
-                  <img
+                  <AuthenticatedImage
                     src={userAvatar}
                     alt={profile.fullName}
                     className="w-full h-full object-cover"
-                    onError={(e) => {
-                      const currentSrc = e.currentTarget.src;
-                      if (currentSrc && !currentSrc.includes("/api/files/")) {
-                        const s3Match = currentSrc.match(/users\/\d+\/gallery\/.+/);
-                        if (s3Match) {
-                          e.currentTarget.src = `/api/files/${s3Match[0].split("?")[0]}`;
-                          return;
-                        }
-                      }
-                      setImageError(true);
-                    }}
+                    onExhausted={() => setImageError(true)}
                   />
                 ) : (
                   <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 text-white font-black select-none">
@@ -1310,6 +1385,16 @@ export function ProfileDashboard() {
                 </button>
               );
             })}
+            <Link
+              to="/my-dashboard"
+              className="flex-1 min-w-[54px] flex flex-col items-center justify-center gap-0.5 py-1.5 sm:py-2 sm:flex-row sm:gap-1.5 sm:px-3 border-b-2 border-transparent text-muted-foreground hover:text-foreground hover:bg-muted/40 font-medium transition-all shrink-0 sm:shrink"
+            >
+              <Home className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              <span className="text-[8.5px] sm:text-[11.5px] leading-none">
+                <span className="sm:hidden">Home</span>
+                <span className="hidden sm:inline">My Dashboard</span>
+              </span>
+            </Link>
           </div>
         </div>
       </div>
@@ -1529,10 +1614,10 @@ export function ProfileDashboard() {
                       <div key={member.id} className="flex items-center justify-between px-2 py-1.5 rounded-lg bg-muted/25 border border-border/40 text-xs">
                         <div className="flex items-center gap-1.5 min-w-0">
                           <div className={cn(
-                            "w-5 h-5 rounded-md font-bold flex items-center justify-center text-[9.5px] shrink-0",
+                            "w-5 h-5 rounded-md font-bold flex items-center justify-center text-[9.5px] shrink-0 overflow-hidden",
                             member.gender === "Female" ? "bg-pink-100 text-pink-700 dark:bg-pink-950/40 dark:text-pink-300" : "bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300"
                           )}>
-                            {(member as any).avatar || member.name.charAt(0)}
+                            {renderFamilyAvatar(member)}
                           </div>
                           <div className="min-w-0">
                             <p className="font-semibold text-foreground text-[11px] truncate">{member.name}</p>
@@ -1734,14 +1819,14 @@ export function ProfileDashboard() {
                               <div className="flex items-start justify-between gap-1.5">
                                 <div className="flex items-start gap-2 min-w-0">
                                   <div className={cn(
-                                    "w-7 h-7 sm:w-8 sm:h-8 rounded-lg font-bold flex items-center justify-center text-xs sm:text-sm shrink-0 shadow-2xs",
+                                    "w-7 h-7 sm:w-8 sm:h-8 rounded-lg font-bold flex items-center justify-center text-xs sm:text-sm shrink-0 shadow-2xs overflow-hidden",
                                     isSelf
                                       ? "bg-gradient-to-br from-indigo-500 to-indigo-700 text-white"
                                       : isFemale
                                       ? "bg-gradient-to-br from-pink-400 to-rose-600 text-white"
                                       : "bg-gradient-to-br from-blue-500 to-cyan-600 text-white"
                                   )}>
-                                    {(member as any).avatar || member.name.charAt(0)}
+                                    {renderFamilyAvatar(member)}
                                   </div>
 
                                   <div className="min-w-0">
@@ -1882,8 +1967,8 @@ export function ProfileDashboard() {
 
           {/* Add / Edit Family Member Modal */}
           {isFamilyModalOpen && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-black/60 backdrop-blur-xs overflow-y-auto animate-fadeIn">
-              <div className="bg-card rounded-xl border border-border shadow-2xl max-w-sm sm:max-w-md w-full p-3.5 sm:p-4 relative overflow-hidden animate-scaleUp max-h-[92vh] flex flex-col justify-between overflow-y-auto">
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-1.5 sm:p-4 bg-black/60 backdrop-blur-xs overflow-y-auto animate-fadeIn">
+              <div className="bg-card rounded-xl border border-border shadow-2xl max-w-[98vw] sm:max-w-md w-full p-4 sm:p-4 relative overflow-hidden animate-scaleUp max-h-[96vh] flex flex-col justify-between overflow-y-auto">
                 <div>
                   <div className="flex items-center justify-between pb-2 border-b border-border mb-2.5">
                     <div className="flex items-center gap-2">
@@ -1974,15 +2059,17 @@ export function ProfileDashboard() {
                     <div className="grid grid-cols-2 gap-2">
                       <div>
                         <label className="block text-[9.5px] font-bold text-muted-foreground uppercase tracking-wider mb-0.5">
-                          Date of Birth
+                          Date of Birth {!editingMember && "*"}
                         </label>
                         <DatePicker
                           value={memberForm.dob || ""}
-                          onChange={(val) => setMemberForm({ ...memberForm, dob: val || undefined })}
+                          onChange={(val) => setMemberForm((prev) => ({ ...prev, dob: val || undefined }))}
                           max={new Date().toISOString().split("T")[0]}
                           placeholder="Select DOB..."
                           className="w-full"
                           presets={false}
+                          commitOnDone
+                          required={!editingMember}
                         />
                       </div>
 
@@ -2115,6 +2202,95 @@ export function ProfileDashboard() {
                   </form>
                 </div>
               </div>
+            </div>
+          )}
+
+          {/* VEHICLES SECTION — shown inside family tab below family list */}
+          {activeTab === "family" && (
+            <div className="bg-card rounded-xl border border-border/80 p-3 sm:p-3.5 shadow-2xs space-y-3 mt-2.5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500 to-blue-600 text-white flex items-center justify-center shadow-xs shrink-0">
+                    <Car className="w-3.5 h-3.5" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-foreground text-xs sm:text-[13px]">Registered Vehicles</h3>
+                    <p className="text-[9.5px] text-muted-foreground">Vehicles linked to your household for gate & parking</p>
+                  </div>
+                </div>
+                <div className="flex gap-1.5">
+                  <button onClick={loadVehicles} className="p-1.5 hover:bg-accent rounded-lg transition-all cursor-pointer">
+                    <RefreshCw className={`w-3.5 h-3.5 text-muted-foreground ${loadingVehicles ? "animate-spin" : ""}`} />
+                  </button>
+                  <button onClick={() => setShowVehicleForm(v => !v)}
+                    className="flex items-center gap-1 px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-bold transition-all cursor-pointer">
+                    <Plus className="w-3 h-3" /> Add
+                  </button>
+                </div>
+              </div>
+
+              {showVehicleForm && (
+                <div className="p-3 bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-200/60 dark:border-indigo-800/40 rounded-lg space-y-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[10px] font-bold text-muted-foreground block mb-0.5">Vehicle Number *</label>
+                      <input value={vehicleForm.vehicleNumber}
+                        onChange={e => setVehicleForm(f => ({ ...f, vehicleNumber: e.target.value.toUpperCase() }))}
+                        placeholder="KA01AB1234" className="w-full text-xs rounded-lg border border-input bg-background p-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-500 uppercase" />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-muted-foreground block mb-0.5">Type</label>
+                      <select value={vehicleForm.vehicleType}
+                        onChange={e => setVehicleForm(f => ({ ...f, vehicleType: e.target.value as HouseholdVehicleRequest["vehicleType"] }))}
+                        className="w-full text-xs rounded-lg border border-input bg-background p-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                        {["CAR","MOTORCYCLE","SCOOTER","SUV","TRUCK","OTHER"].map(t => <option key={t} value={t}>{t.charAt(0)+t.slice(1).toLowerCase()}</option>)}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input value={vehicleForm.brandModel ?? ""}
+                      onChange={e => setVehicleForm(f => ({ ...f, brandModel: e.target.value }))}
+                      placeholder="Brand / Model (e.g. Maruti Swift)" className="text-xs rounded-lg border border-input bg-background p-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-500" />
+                    <input value={vehicleForm.color ?? ""}
+                      onChange={e => setVehicleForm(f => ({ ...f, color: e.target.value }))}
+                      placeholder="Color" className="text-xs rounded-lg border border-input bg-background p-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-500" />
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <button onClick={() => setShowVehicleForm(false)} className="px-3 py-1 text-xs text-muted-foreground hover:text-foreground transition-all cursor-pointer">Cancel</button>
+                    <button onClick={handleAddVehicle} disabled={savingVehicle}
+                      className="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg disabled:opacity-50 flex items-center gap-1 cursor-pointer">
+                      {savingVehicle ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />} Save
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {loadingVehicles ? (
+                <div className="text-center py-4"><Loader2 className="w-5 h-5 text-indigo-400 mx-auto animate-spin" /></div>
+              ) : vehicles.length === 0 ? (
+                <div className="text-center py-5 text-[11px] text-muted-foreground">No vehicles registered yet.</div>
+              ) : (
+                <div className="space-y-2">
+                  {vehicles.map(v => (
+                    <div key={v.id} className="flex items-center justify-between p-2.5 bg-accent/40 rounded-lg border border-border/60">
+                      <div className="flex items-center gap-2">
+                        <Car className="w-4 h-4 text-indigo-500 shrink-0" />
+                        <div>
+                          <div className="text-xs font-bold text-foreground">{v.vehicleNumber}</div>
+                          <div className="text-[10px] text-muted-foreground">
+                            {v.vehicleType.charAt(0)+v.vehicleType.slice(1).toLowerCase()}
+                            {v.brandModel ? ` · ${v.brandModel}` : ""}
+                            {v.color ? ` · ${v.color}` : ""}
+                          </div>
+                        </div>
+                      </div>
+                      <button onClick={() => handleRemoveVehicle(v.id)} className="p-1 hover:bg-rose-50 dark:hover:bg-rose-950/30 hover:text-rose-600 text-muted-foreground rounded transition-all cursor-pointer">
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 

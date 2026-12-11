@@ -4653,8 +4653,7 @@ export function EventCreateWizard({
   const [publishError, setPublishError] = useState("");
   const [loadingEvent, setLoadingEvent] = useState(false);
 
-  let useMock = false;
-  try { useMock = useEventMock().useMock; } catch {}
+  const { useMock } = useEventMock();
 
   const [formData, setFormData] = useState<FormData>(() => {
     if (initialData) return fromEventToFormData(initialData);

@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { PetHealthPanel } from "./PetHealthPanel";
 import {
   Heart,
   Search,
@@ -10,6 +11,7 @@ import {
   MapPin,
   CheckCircle2,
   Sparkles,
+  Loader2,
   Award,
   Stethoscope,
   Scissors,
@@ -34,14 +36,77 @@ import type {
 } from "../../../services/pets/petService";
 import { useAuth } from "../../../contexts/AuthContext";
 import { toast } from "sonner";
+import {
+  automationService,
+  type PetRegistryAssistResponse,
+  type LostPetAlertResponse,
+} from "../../../services/automation/automationService";
+
 
 export function PetRegistryDashboard() {
+  // AI Pet Automation States
+  const [isAuditingPet, setIsAuditingPet] = useState(false);
+  const [petAuditResult, setPetAuditResult] = useState<PetRegistryAssistResponse | null>(null);
+  const [showPetAuditModal, setShowPetAuditModal] = useState(false);
+
+  const [isBroadcastingAlert, setIsBroadcastingAlert] = useState(false);
+  const [lostPetResult, setLostPetResult] = useState<LostPetAlertResponse | null>(null);
+  const [showLostPetModal, setShowLostPetModal] = useState(false);
+
+  const handleAiPetPassportAudit = async (pet?: Pet) => {
+    try {
+      setIsAuditingPet(true);
+      const targetPet = pet || pets[0];
+      const res = await automationService.auditPetRegistry({
+        petId: targetPet ? `PET-${targetPet.id}` : 'PET-2026-001',
+        petName: targetPet?.name || 'Bruno',
+        species: targetPet?.species || 'DOG',
+        breed: targetPet?.breed || 'Golden Retriever',
+        ownerFlat: targetPet ? `${targetPet.tower} - ${targetPet.flatNumber}` : 'Tower A - 402',
+        ownerName: targetPet?.ownerName || user?.fullName || 'Resident Owner',
+        vaccinationStatus: targetPet?.isVaccinated ? 'UP_TO_DATE' : 'EXPIRING_SOON',
+      });
+      setPetAuditResult(res);
+      setShowPetAuditModal(true);
+      toast.success("AI Pet Passport & Vaccination Audit complete!");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to audit pet passport");
+    } finally {
+      setIsAuditingPet(false);
+    }
+  };
+
+  const handleAiLostPetAlert = async () => {
+    try {
+      setIsBroadcastingAlert(true);
+      const res = await automationService.broadcastLostPetAlert({
+        petName: 'Milo',
+        species: 'Cat',
+        breed: 'Persian Longhair',
+        colorAndMarkings: 'White with ginger ears, green eyes, wears blue bell collar',
+        lastSeenLocation: 'Podium Garden near Tower B Gazebo',
+        ownerFlat: 'Tower B - 604',
+        contactMaskedPhone: '+91 98450 XXXXX',
+        rewardOfferedInr: 5000,
+      });
+      setLostPetResult(res);
+      setShowLostPetModal(true);
+      toast.success("AI Lost Pet Emergency Alert drafted & sanitized!");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to draft lost pet broadcast");
+    } finally {
+      setIsBroadcastingAlert(false);
+    }
+  };
+
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<"directory" | "services" | "register" | "my-pets">("directory");
 
   const [pets, setPets] = useState<Pet[]>([]);
   const [providers, setProviders] = useState<PetServiceProvider[]>([]);
   const [myBookings, setMyBookings] = useState<PetBooking[]>([]);
+  const [providersUnavailable, setProvidersUnavailable] = useState(false);
+  const [bookingsUnavailable, setBookingsUnavailable] = useState(false);
   const [loading, setLoading] = useState(true);
 
   // Filters
@@ -93,14 +158,17 @@ export function PetRegistryDashboard() {
   async function loadData() {
     setLoading(true);
     try {
-      const [fetchedPets, fetchedProviders, fetchedBookings] = await Promise.all([
+      const [petResult, providerResult, bookingResult] = await Promise.allSettled([
         petService.getPets(selectedSpecies, searchQuery),
         petService.getPetServices(selectedServiceType),
         petService.getMyBookings(),
       ]);
-      setPets(fetchedPets);
-      setProviders(fetchedProviders);
-      setMyBookings(fetchedBookings);
+      if (petResult.status === "rejected") throw petResult.reason;
+      setPets(petResult.value);
+      setProviders(providerResult.status === "fulfilled" ? providerResult.value : []);
+      setMyBookings(bookingResult.status === "fulfilled" ? bookingResult.value : []);
+      setProvidersUnavailable(providerResult.status === "rejected");
+      setBookingsUnavailable(bookingResult.status === "rejected");
     } catch (e) {
       console.error(e);
       toast.error("Failed to load pet registry data");
@@ -214,7 +282,7 @@ export function PetRegistryDashboard() {
               Paws, Whiskers &amp; Care Network
             </h4>
             <p className="text-white/80 text-sm sm:text-base leading-relaxed">
-              Register community pets, ensure vaccination compliance, find society pet buddies, and book certified veterinary doctors, dog walkers, and pet groomers.
+              Browse account-backed community pet records and register a pet with its vaccination expiry and microchip details.
             </p>
           </div>
 
@@ -385,12 +453,12 @@ export function PetRegistryDashboard() {
                       </div>
 
                       <p className="text-xs text-slate-500 truncate mt-0.5">
-                        {pet.breed || "Purebred"} • {pet.ageYears ? `${pet.ageYears} yrs` : "Young"} • {pet.gender || "Pet"}
+                        {pet.breed || "Breed not listed"}{pet.ageYears != null ? " • " + pet.ageYears + " yrs" : ""}
                       </p>
 
                       <div className="flex items-center gap-1.5 mt-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
                         <MapPin className="h-3.5 w-3.5 text-teal-500 shrink-0" />
-                        <span className="truncate">{pet.tower}, Flat {pet.flatNumber}</span>
+                        <span className="truncate">{pet.ownerFlat || pet.flatNumber || "Community resident"}</span>
                       </div>
 
                       <p className="text-[11px] text-slate-400 truncate mt-0.5">
@@ -402,11 +470,6 @@ export function PetRegistryDashboard() {
                   {/* Temperament Tags & Microchip */}
                   <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-[11px]">
                     <div className="flex items-center gap-1.5">
-                      {pet.isFriendlyWithKids && (
-                        <span className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 font-medium text-[10px]">
-                          Friendly
-                        </span>
-                      )}
                       {pet.microchipNumber && (
                         <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 font-mono text-[9px]">
                           Chip: {pet.microchipNumber}
@@ -522,6 +585,13 @@ export function PetRegistryDashboard() {
                 </div>
               </div>
             ))}
+            {providers.length === 0 && (
+              <div className="md:col-span-2 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-6 text-center text-sm text-slate-500">
+                {providersUnavailable
+                  ? "Pet service listings are not connected to the account-backed service yet. No sample providers are displayed."
+                  : "No pet service providers are listed for this community yet."}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -587,10 +657,26 @@ export function PetRegistryDashboard() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Age (Years) &amp; Gender
+                <label htmlFor="pet-gender" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Gender
                 </label>
-                <div className="grid grid-cols-2 gap-2">
+                <select
+                  id="pet-gender"
+                  value={regForm.gender ?? "UNKNOWN"}
+                  onChange={e => setRegForm({ ...regForm, gender: e.target.value })}
+                  className="w-full px-3.5 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 focus:ring-2 focus:ring-teal-500 focus:outline-none"
+                >
+                  <option value="MALE">Male</option>
+                  <option value="FEMALE">Female</option>
+                  <option value="UNKNOWN">Not sure</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Age (Years)
+                </label>
+                <div>
                   <input
                     type="number"
                     min="0"
@@ -599,43 +685,11 @@ export function PetRegistryDashboard() {
                     onChange={e => setRegForm({ ...regForm, ageYears: parseInt(e.target.value) || 0 })}
                     className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 focus:ring-2 focus:ring-teal-500 focus:outline-none"
                   />
-                  <select
-                    value={regForm.gender}
-                    onChange={e => setRegForm({ ...regForm, gender: e.target.value })}
-                    className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 focus:ring-2 focus:ring-teal-500 focus:outline-none"
-                  >
-                    <option value="MALE">Male</option>
-                    <option value="FEMALE">Female</option>
-                  </select>
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Tower / Block *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Tower B"
-                  value={regForm.tower}
-                  onChange={e => setRegForm({ ...regForm, tower: e.target.value })}
-                  className="w-full px-3.5 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 focus:ring-2 focus:ring-teal-500 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Flat Number *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. 402"
-                  value={regForm.flatNumber}
-                  onChange={e => setRegForm({ ...regForm, flatNumber: e.target.value })}
-                  className="w-full px-3.5 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 focus:ring-2 focus:ring-teal-500 focus:outline-none"
-                />
+              <div className="sm:col-span-2 rounded-xl border border-teal-100 bg-teal-50/60 px-3.5 py-3 text-xs text-teal-900 dark:border-teal-900 dark:bg-teal-950/30 dark:text-teal-100">
+                Owner and unit are linked to your signed-in Mana account so the directory shows the verified community record.
               </div>
 
               <div>
@@ -653,7 +707,7 @@ export function PetRegistryDashboard() {
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Last Vaccination Date
+                  Vaccination Expiry Date
                 </label>
                 <input
                   type="date"
@@ -678,30 +732,6 @@ export function PetRegistryDashboard() {
                 </span>
               </label>
 
-              <label className="flex items-center gap-2 p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={regForm.isFriendlyWithKids}
-                  onChange={e => setRegForm({ ...regForm, isFriendlyWithKids: e.target.checked })}
-                  className="rounded text-teal-600 focus:ring-teal-500 h-4 w-4"
-                />
-                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Friendly with children
-                </span>
-              </label>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Special Care Notes &amp; Routine
-              </label>
-              <textarea
-                rows={3}
-                placeholder="Walk timings, food allergies, temperament when meeting other dogs..."
-                value={regForm.specialNotes}
-                onChange={e => setRegForm({ ...regForm, specialNotes: e.target.value })}
-                className="w-full px-3.5 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 focus:ring-2 focus:ring-teal-500 focus:outline-none"
-              />
             </div>
 
             <button
@@ -718,6 +748,7 @@ export function PetRegistryDashboard() {
       {/* ─── TAB 4: MY PETS & APPOINTMENTS ─── */}
       {activeTab === "my-pets" && (
         <div className="space-y-6">
+          <PetHealthPanel />
           <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 space-y-4">
             <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <Calendar className="h-5 w-5 text-teal-600" />
@@ -726,7 +757,7 @@ export function PetRegistryDashboard() {
 
             {myBookings.length === 0 ? (
               <div className="p-8 text-center text-slate-400 space-y-2">
-                <p className="text-xs">No active bookings yet.</p>
+                <p className="text-xs">{bookingsUnavailable ? "Pet service appointments are not connected to an account-backed booking workflow yet. No local-only appointments are displayed." : "No active pet service appointments."}</p>
                 <button
                   onClick={() => setActiveTab("services")}
                   className="px-4 py-2 rounded-xl bg-teal-600 text-white font-bold text-xs cursor-pointer"
@@ -803,11 +834,11 @@ export function PetRegistryDashboard() {
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  {selectedPet.breed} • {selectedPet.ageYears} Years Old • {selectedPet.gender}
+                  {selectedPet.breed || "Breed not listed"}{selectedPet.ageYears != null ? " • " + selectedPet.ageYears + " Years Old" : ""}
                 </p>
                 <div className="flex items-center gap-1 text-xs font-semibold text-slate-700 dark:text-slate-300 mt-1.5">
                   <MapPin className="h-3.5 w-3.5 text-teal-600" />
-                  <span>{selectedPet.tower}, Flat {selectedPet.flatNumber}</span>
+                  <span>{selectedPet.ownerFlat || selectedPet.flatNumber || "Unit not listed"}</span>
                 </div>
               </div>
             </div>
@@ -817,9 +848,9 @@ export function PetRegistryDashboard() {
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
                 <span className="text-[10px] text-slate-400 block">Vaccination</span>
                 <span className="font-bold text-emerald-600 flex items-center gap-1 mt-0.5">
-                  <ShieldCheck className="h-3.5 w-3.5" /> Up to Date
+                  <ShieldCheck className="h-3.5 w-3.5" /> {selectedPet.isVaccinated ? "Marked up to date" : "Not marked current"}
                 </span>
-                <span className="text-[10px] text-slate-400">Last: {selectedPet.lastVaccinationDate || "Recent"}</span>
+                <span className="text-[10px] text-slate-400">Expiry: {selectedPet.vaccineExpiryDate || "Not recorded"}</span>
               </div>
 
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
@@ -843,12 +874,6 @@ export function PetRegistryDashboard() {
                   <a href={`tel:${selectedPet.ownerPhone}`} className="font-semibold text-teal-600 hover:underline">
                     {selectedPet.ownerPhone}
                   </a>
-                </div>
-              )}
-              {selectedPet.vetName && (
-                <div className="flex items-center justify-between pt-1 border-t border-teal-100/60 dark:border-teal-900/30">
-                  <span className="text-slate-500">Assigned Vet:</span>
-                  <span className="font-medium text-slate-700 dark:text-slate-300">{selectedPet.vetName}</span>
                 </div>
               )}
             </div>

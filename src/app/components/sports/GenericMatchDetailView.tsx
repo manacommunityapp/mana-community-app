@@ -6,9 +6,13 @@ import {
   type PlayerMatchStats,
 } from "../../../services/sports/tournamentService";
 import { PERIOD_LABELS } from "./utils/sportScoringConstants";
+import { formatRoundStageLabel, getMatchStage, getStageMeta } from "../../../utils/sportsStageUtils";
 
 interface GenericMatchDetailViewProps {
   matchId: number;
+  roundName?: string;
+  tournamentName?: string;
+  eventName?: string;
   onClose: () => void;
 }
 
@@ -37,6 +41,9 @@ const isSetBased = (sport: string) =>
 
 export function GenericMatchDetailView({
   matchId,
+  roundName,
+  tournamentName,
+  eventName,
   onClose,
 }: GenericMatchDetailViewProps) {
   const [state, setState] = useState<GenericMatchState | null>(null);
@@ -97,14 +104,77 @@ export function GenericMatchDetailView({
   const winnerB = state.scoreTeamB > state.scoreTeamA;
   const isDraw = state.scoreTeamA === state.scoreTeamB;
 
+  const isCompleted = state.status === "COMPLETED";
+
+  // Check whether individual periods/sets are completed
+  const checkSetWon = (
+    scoreA: number,
+    scoreB: number,
+    sport: string,
+    config?: typeof state.scoringConfig
+  ) => {
+    const target =
+      config?.pointsToWinPeriod ??
+      (sport === "TENNIS" ? 6 : sport === "TABLE_TENNIS" || sport === "SQUASH" ? 11 : 21);
+    const mustWinByTwo = config?.mustWinByTwo ?? (sport !== "TENNIS");
+    const maxCap =
+      config?.tiebreakPointsToWin ??
+      (sport === "BADMINTON" ? 30 : sport === "PICKLEBALL" ? 15 : undefined);
+
+    if (maxCap && (scoreA >= maxCap || scoreB >= maxCap)) return true;
+    if (sport === "TENNIS") {
+      if ((scoreA >= target || scoreB >= target) && Math.abs(scoreA - scoreB) >= 2) return true;
+      if ((scoreA === 7 && scoreB === 6) || (scoreB === 7 && scoreA === 6)) return true;
+      return false;
+    }
+    if (mustWinByTwo) {
+      return (scoreA >= target || scoreB >= target) && Math.abs(scoreA - scoreB) >= 2;
+    }
+    return scoreA >= target || scoreB >= target;
+  };
+
+  let computedSetsWonA = 0;
+  let computedSetsWonB = 0;
+  let hasAnySetCompleted = false;
+
+  if (isSetBased(sportType)) {
+    for (const p of state.periods) {
+      const isPast = p.periodNumber < state.currentPeriod;
+      const isSetDone =
+        isPast ||
+        (p.periodNumber === state.currentPeriod && isCompleted) ||
+        checkSetWon(p.scoreTeamA, p.scoreTeamB, sportType, state.scoringConfig);
+
+      if (isSetDone) {
+        hasAnySetCompleted = true;
+        if (p.scoreTeamA > p.scoreTeamB) computedSetsWonA++;
+        else if (p.scoreTeamB > p.scoreTeamA) computedSetsWonB++;
+      }
+    }
+  } else {
+    computedSetsWonA = state.periodsWonA;
+    computedSetsWonB = state.periodsWonB;
+  }
+
+  // Sort events from last point of time (most recent first)
+  const sortedEvents = [...state.recentEvents].reverse().sort((a, b) => {
+    if (a.timestamp && b.timestamp) {
+      const timeA = new Date(a.timestamp).getTime();
+      const timeB = new Date(b.timestamp).getTime();
+      if (!isNaN(timeA) && !isNaN(timeB) && timeA !== timeB) return timeB - timeA;
+    }
+    if (a.id != null && b.id != null && a.id !== b.id) return b.id - a.id;
+    return 0;
+  });
+
   // For football-like sports, separate goals from cards
-  const goalEvents = state.recentEvents.filter(
+  const goalEvents = sortedEvents.filter(
     (e) =>
       e.eventType === "GOAL" ||
       e.eventType === "PENALTY_GOAL" ||
       e.eventType === "OWN_GOAL"
   );
-  const cardEvents = state.recentEvents.filter(
+  const cardEvents = sortedEvents.filter(
     (e) => e.eventType === "YELLOW_CARD" || e.eventType === "RED_CARD"
   );
 
@@ -119,7 +189,7 @@ export function GenericMatchDetailView({
       >
         {/* Header */}
         <div className="sticky top-0 z-10 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 px-4 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <Trophy className="w-4 h-4 text-amber-500" />
             <h2 className="text-xs font-bold text-slate-800 dark:text-slate-100">
               Match Details
@@ -127,6 +197,21 @@ export function GenericMatchDetailView({
             <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400 font-semibold">
               {sportType.replace(/_/g, " ")}
             </span>
+            {(roundName || state.roundName) && (() => {
+              const effectiveRound = roundName || state.roundName;
+              const stageKey = getMatchStage({ roundName: effectiveRound });
+              const meta = getStageMeta(stageKey);
+              return (
+                <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold ${meta.badgeClass}`}>
+                  {formatRoundStageLabel(effectiveRound, undefined, stageKey)}
+                </span>
+              );
+            })()}
+            {(tournamentName || state.tournamentName || eventName || state.eventName) && (
+              <span className="text-[10px] text-slate-500 font-medium truncate max-w-[200px]">
+                {[tournamentName || state.tournamentName, eventName || state.eventName].filter(Boolean).join(" · ")}
+              </span>
+            )}
           </div>
           <button
             onClick={onClose}
@@ -174,9 +259,9 @@ export function GenericMatchDetailView({
                 </span>
                 {state.scoreTeamB}
               </div>
-              {isSetBased(sportType) && (
+              {isSetBased(sportType) && (hasAnySetCompleted || isCompleted) && (
                 <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  Sets: {state.periodsWonA} - {state.periodsWonB}
+                  Sets: {computedSetsWonA} - {computedSetsWonB}
                 </div>
               )}
               <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">
@@ -412,7 +497,7 @@ export function GenericMatchDetailView({
                   No events recorded
                 </p>
               )}
-              {state.recentEvents.map((evt) => (
+              {sortedEvents.map((evt) => (
                 <div
                   key={evt.id}
                   className="flex items-center gap-2.5 px-3 py-2 bg-slate-50 dark:bg-slate-800 rounded-lg"

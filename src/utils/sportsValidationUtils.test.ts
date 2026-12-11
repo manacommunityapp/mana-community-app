@@ -8,6 +8,13 @@ import {
   validateAuctionBid,
   calculateRemainingPurse,
   evaluateRegistrationStatus,
+  formatFlatLabel,
+  formatUnitDisplay,
+  isByeMatch,
+  isExplicitTime,
+  isPlaceholderOrTbd,
+  propagateByeAdvancements,
+  propagateMatchAdvancements,
 } from "./sportsValidationUtils";
 import { checkCategoryEligibility } from "../app/components/sports/SportsRegister";
 
@@ -288,8 +295,8 @@ describe("sportsValidationUtils Test Suite", () => {
       };
       const result = checkCategoryEligibility(event, 0, "Male");
       expect(result.eligible).toBe(false);
-      expect(result.isUnderAge).toBe(true);
-      expect(result.warningMsg).toContain("Participant age/DOB is required");
+      expect(result.isAgeUnknown).toBe(true);
+      expect(result.warningMsg).toContain("Age not set in profile");
     });
 
     it("blocks participant over maximum age limit (e.g. 25yo on Under 16 event)", () => {
@@ -334,6 +341,449 @@ describe("sportsValidationUtils Test Suite", () => {
       expect(result.eligible).toBe(false);
       expect(result.isGenderMismatch).toBe(true);
       expect(result.warningMsg).toContain("Category requires Male participant, but selected profile is Female");
+    });
+  });
+
+  describe("6. Standardized Block & Flat Address Formatting", () => {
+    it("formats block and flat into standard 'Block B, Flat 1008'", () => {
+      expect(formatFlatLabel("1008", "Block B")).toBe("Block B, Flat 1008");
+      expect(formatFlatLabel("1008", "B")).toBe("Block B, Flat 1008");
+      expect(formatFlatLabel("401", "Tower 2")).toBe("Tower 2, Flat 401");
+      expect(formatFlatLabel("102", "Wing A")).toBe("Wing A, Flat 102");
+    });
+
+    it("preserves already formatted addresses without duplicate prefixes", () => {
+      expect(formatFlatLabel("Block B, Flat 1008")).toBe("Block B, Flat 1008");
+      expect(formatFlatLabel("Block B, Flat 1008", "Block B")).toBe("Block B, Flat 1008");
+      expect(formatFlatLabel("Villa 42")).toBe("Villa 42");
+      expect(formatFlatLabel("Row House 7")).toBe("Row House 7");
+    });
+
+    it("normalizes hyphenated and spaced unit strings", () => {
+      expect(formatFlatLabel("B-1008")).toBe("Block B, Flat 1008");
+      expect(formatFlatLabel("Tower 1-302")).toBe("Tower 1, Flat 302");
+      expect(formatFlatLabel("Block B 1008")).toBe("Block B, Flat 1008");
+    });
+
+    it("handles single-attribute cases cleanly", () => {
+      expect(formatFlatLabel("1008")).toBe("Flat 1008");
+      expect(formatFlatLabel("Flat 1008")).toBe("Flat 1008");
+      expect(formatFlatLabel(null, "Block B")).toBe("Block B");
+      expect(formatFlatLabel("", "")).toBe("");
+      expect(formatFlatLabel(null, null)).toBe("");
+    });
+
+    it("formatUnitDisplay eliminates double prefixes", () => {
+      expect(formatUnitDisplay("Flat Block B, Flat 1008")).toBe("Block B, Flat 1008");
+      expect(formatUnitDisplay("Flat Flat 1008")).toBe("Flat 1008");
+      expect(formatUnitDisplay("Flat Tower 2, Flat 401")).toBe("Tower 2, Flat 401");
+      expect(formatUnitDisplay("Flat 1008")).toBe("Flat 1008");
+    });
+  });
+
+  describe("7. BYE Match Detection & Explicit Time Checks", () => {
+    it("identifies BYE matches by status", () => {
+      expect(isByeMatch({ status: "BYE" })).toBe(true);
+      expect(isByeMatch({ status: "AUTO_ADVANCED" })).toBe(true);
+      expect(isByeMatch({ status: "auto_advanced" })).toBe(true);
+      expect(isByeMatch({ status: "SCHEDULED" })).toBe(false);
+      expect(isByeMatch(null)).toBe(false);
+    });
+
+    it("identifies BYE matches by opponent name", () => {
+      expect(isByeMatch({ teamAName: "Player 1", teamBName: "BYE" })).toBe(true);
+      expect(isByeMatch({ homeName: "BYE", awayName: "Player 2" })).toBe(true);
+      expect(isByeMatch({ team1: "Player 1", team2: "bye" })).toBe(true);
+      expect(isByeMatch({ home: { name: "Player 1" }, away: { name: "BYE" } })).toBe(true);
+      expect(isByeMatch({ teamAName: "Player 1", teamBName: "Player 2" })).toBe(false);
+    });
+
+    it("identifies BYE matches by opponent ID or isBye flag", () => {
+      expect(isByeMatch({ teamBId: "bye" })).toBe(true);
+      expect(isByeMatch({ away: { id: "bye", name: "BYE" } })).toBe(true);
+      expect(isByeMatch({ isBye: true })).toBe(true);
+      expect(isByeMatch({ teamAId: 10, teamBId: 20 })).toBe(false);
+    });
+
+    it("validates whether a match has an explicitly scheduled time", () => {
+      expect(isExplicitTime("10:00 AM")).toBe(true);
+      expect(isExplicitTime("14:30")).toBe(true);
+      expect(isExplicitTime("")).toBe(false);
+      expect(isExplicitTime(null)).toBe(false);
+      expect(isExplicitTime("00:00")).toBe(false);
+      expect(isExplicitTime("00:00:00")).toBe(false);
+      expect(isExplicitTime("12:00 AM")).toBe(false);
+    });
+
+    it("validates datetime ISO strings for explicit time versus midnight default", () => {
+      expect(isExplicitTime(undefined, "2026-11-20T10:00:00")).toBe(true);
+      expect(isExplicitTime(undefined, "2026-11-20T14:30:00Z")).toBe(true);
+      expect(isExplicitTime(undefined, "2026-11-20T00:00:00")).toBe(false);
+      expect(isExplicitTime(undefined, "2026-11-20T00:00:00Z")).toBe(false);
+      expect(isExplicitTime(undefined, "2026-11-20")).toBe(false);
+      expect(isExplicitTime(undefined, "")).toBe(false);
+    });
+  });
+
+  describe("8. Placeholder Detection & BYE Advancement Propagation", () => {
+    it("identifies placeholder and TBD participant names", () => {
+      expect(isPlaceholderOrTbd("")).toBe(true);
+      expect(isPlaceholderOrTbd(null)).toBe(true);
+      expect(isPlaceholderOrTbd("—")).toBe(true);
+      expect(isPlaceholderOrTbd("TBD")).toBe(true);
+      expect(isPlaceholderOrTbd("TBA")).toBe(true);
+      expect(isPlaceholderOrTbd("BYE")).toBe(true);
+      expect(isPlaceholderOrTbd("Winner of Match 1")).toBe(true);
+      expect(isPlaceholderOrTbd("Winner of QF 2")).toBe(true);
+      expect(isPlaceholderOrTbd("Match 1 Winner")).toBe(true);
+      expect(isPlaceholderOrTbd("Loser of Match 3")).toBe(true);
+      expect(isPlaceholderOrTbd("John Doe")).toBe(false);
+      expect(isPlaceholderOrTbd("Warriors FC")).toBe(false);
+      expect(isPlaceholderOrTbd("Alice Smith")).toBe(false);
+    });
+
+    it("propagates a BYE player into downstream match using winnerAdvancesToMatchId", () => {
+      const matches = [
+        {
+          id: 101,
+          roundIndex: 0,
+          matchNumber: 1,
+          teamAName: "Roger Federer",
+          teamAId: 5,
+          teamAFlat: "Tower A-101",
+          teamBName: "BYE",
+          teamBId: "bye",
+          status: "BYE",
+          winnerAdvancesToMatchId: 201,
+        },
+        {
+          id: 102,
+          roundIndex: 0,
+          matchNumber: 2,
+          teamAName: "Novak Djokovic",
+          teamAId: 6,
+          teamBName: "Andy Murray",
+          teamBId: 7,
+          status: "SCHEDULED",
+          winnerAdvancesToMatchId: 201,
+        },
+        {
+          id: 201,
+          roundIndex: 1,
+          matchNumber: 3,
+          teamAName: "Winner of Match 1",
+          teamBName: "Winner of Match 2",
+          winnerFeedFromMatchA: 101,
+          winnerFeedFromMatchB: 102,
+          status: "SCHEDULED",
+          scheduledAt: "2026-11-22T10:00:00",
+        },
+      ];
+
+      const result = propagateByeAdvancements(matches);
+
+      // Downstream match 201 should have Team A populated with Roger Federer
+      const nextMatch = result.find(m => m.id === 201);
+      expect(nextMatch).toBeDefined();
+      expect(nextMatch?.teamAName).toBe("Roger Federer");
+      expect(nextMatch?.teamAId).toBe(5);
+      expect(nextMatch?.teamAFlat).toBe("Tower A-101");
+
+      // Team B in match 201 should still be un-advanced (Match 102 is not a BYE match)
+      expect(nextMatch?.teamBName).toBe("Winner of Match 2");
+    });
+
+    it("propagates a BYE player when player is on side B (teamBName) of BYE match", () => {
+      const matches = [
+        {
+          id: 101,
+          roundIndex: 0,
+          matchNumber: 1,
+          teamAName: "BYE",
+          teamAId: "bye",
+          teamBName: "Serena Williams",
+          teamBId: 99,
+          status: "BYE",
+          winnerAdvancesToMatchId: 201,
+        },
+        {
+          id: 201,
+          roundIndex: 1,
+          matchNumber: 2,
+          teamAName: "TBD",
+          teamBName: "Venus Williams",
+          teamBId: 100,
+          winnerFeedFromMatchA: 101,
+          status: "SCHEDULED",
+        },
+      ];
+
+      const result = propagateByeAdvancements(matches);
+      const nextMatch = result.find(m => m.id === 201);
+      expect(nextMatch).toBeDefined();
+      expect(nextMatch?.teamAName).toBe("Serena Williams");
+      expect(nextMatch?.teamAId).toBe(99);
+      expect(nextMatch?.teamBName).toBe("Venus Williams");
+    });
+
+    it("propagates a BYE player into downstream match using knockout round position", () => {
+      // 4 matches in R1, 2 matches in R2
+      const matches = [
+        {
+          id: 1,
+          roundIndex: 0,
+          matchNumber: 1,
+          teamAName: "Player 1",
+          teamBName: "BYE",
+          status: "BYE",
+        },
+        {
+          id: 2,
+          roundIndex: 0,
+          matchNumber: 2,
+          teamAName: "Player 2",
+          teamBName: "Player 3",
+          status: "SCHEDULED",
+        },
+        {
+          id: 3,
+          roundIndex: 0,
+          matchNumber: 3,
+          teamAName: "Player 4",
+          teamBName: "Player 5",
+          status: "SCHEDULED",
+        },
+        {
+          id: 4,
+          roundIndex: 0,
+          matchNumber: 4,
+          teamAName: "BYE",
+          teamBName: "Player 6",
+          status: "AUTO_ADVANCED",
+        },
+        // Round 2
+        {
+          id: 5,
+          roundIndex: 1,
+          matchNumber: 5,
+          teamAName: "Winner of Match 1",
+          teamBName: "Winner of Match 2",
+          status: "SCHEDULED",
+        },
+        {
+          id: 6,
+          roundIndex: 1,
+          matchNumber: 6,
+          teamAName: "Winner of Match 3",
+          teamBName: "Winner of Match 4",
+          status: "SCHEDULED",
+        },
+      ];
+
+      const result = propagateByeAdvancements(matches);
+
+      // Match 5: Team A should be Player 1, Team B should still be Winner of Match 2
+      const m5 = result.find(m => m.id === 5);
+      expect(m5).toBeDefined();
+      expect(m5?.teamAName).toBe("Player 1");
+      expect(m5?.teamBName).toBe("Winner of Match 2");
+
+      // Match 6: Team A should still be Winner of Match 3, Team B should be Player 6
+      const m6 = result.find(m => m.id === 6);
+      expect(m6).toBeDefined();
+      expect(m6?.teamAName).toBe("Winner of Match 3");
+      expect(m6?.teamBName).toBe("Player 6");
+    });
+
+    it("handles cascading multi-round BYEs", () => {
+      // Player 1 has a BYE in R1 and also a BYE in R2, advancing to R3 Final
+      const matches = [
+        {
+          id: 1,
+          roundIndex: 0,
+          matchNumber: 1,
+          teamAName: "Top Seed",
+          teamBName: "BYE",
+          status: "BYE",
+          winnerAdvancesToMatchId: 2,
+        },
+        {
+          id: 2,
+          roundIndex: 1,
+          matchNumber: 2,
+          teamAName: "TBD",
+          teamBName: "BYE",
+          status: "BYE",
+          winnerAdvancesToMatchId: 3,
+        },
+        {
+          id: 3,
+          roundIndex: 2,
+          matchNumber: 3,
+          teamAName: "TBD",
+          teamBName: "Challenger",
+          status: "SCHEDULED",
+        },
+      ];
+
+      const result = propagateByeAdvancements(matches);
+      const finalMatch = result.find(m => m.id === 3);
+      expect(finalMatch).toBeDefined();
+      expect(finalMatch?.teamAName).toBe("Top Seed");
+      expect(finalMatch?.teamBName).toBe("Challenger");
+    });
+
+    it("propagates completed match winner into downstream match with Round of 32 Match 6 (Winner) placeholder", () => {
+      const matches = [
+        {
+          id: 106,
+          matchId: 106,
+          roundName: "ROUND_OF_32",
+          roundIndex: 0,
+          matchNumber: 6,
+          teamAName: "Player Six A",
+          teamAId: 61,
+          teamAFlat: "Tower A-601",
+          teamBName: "Player Six B",
+          teamBId: 62,
+          teamBFlat: "Tower B-602",
+          status: "COMPLETED",
+          winnerTeamId: 61,
+          winnerName: "Player Six A",
+          winnerSide: "A",
+          scoreTeamA: "2",
+          scoreTeamB: "1",
+          winnerAdvancesToMatchId: 203,
+        },
+        {
+          id: 107,
+          matchId: 107,
+          roundName: "ROUND_OF_32",
+          roundIndex: 0,
+          matchNumber: 7,
+          teamAName: "Player Seven A",
+          teamAId: 71,
+          teamAFlat: "Tower A-701",
+          teamBName: "Player Seven B",
+          teamBId: 72,
+          teamBFlat: "Tower B-702",
+          status: "COMPLETED",
+          winnerTeamId: 72,
+          winnerName: "Player Seven B",
+          winnerSide: "B",
+          scoreTeamA: "0",
+          scoreTeamB: "2",
+          winnerAdvancesToMatchId: 203,
+        },
+        {
+          id: 203,
+          matchId: 203,
+          roundName: "ROUND_OF_16",
+          roundIndex: 1,
+          matchNumber: 3,
+          teamAName: "Round of 32 Match 6 (Winner)",
+          teamBName: "Round of 32 Match 7 (Winner)",
+          placeholderTeamA: "Round of 32 Match 6 (Winner)",
+          placeholderTeamB: "Round of 32 Match 7 (Winner)",
+          status: "SCHEDULED",
+          winnerFeedFromMatchA: 106,
+          winnerFeedFromMatchB: 107,
+        },
+      ];
+
+      const result = propagateByeAdvancements(matches);
+      const r16Match = result.find(m => m.id === 203);
+
+      expect(r16Match).toBeDefined();
+      expect(r16Match?.teamAName).toBe("Player Six A");
+      expect(r16Match?.teamAId).toBe(61);
+      expect(r16Match?.teamAFlat).toBe("Tower A-601");
+      expect(r16Match?.placeholderTeamA).toBe("Player Six A");
+
+      expect(r16Match?.teamBName).toBe("Player Seven B");
+      expect(r16Match?.teamBId).toBe(72);
+      expect(r16Match?.teamBFlat).toBe("Tower B-702");
+      expect(r16Match?.placeholderTeamB).toBe("Player Seven B");
+    });
+
+    it("resolves downstream matches when only feeder placeholder text matches (no explicit feed IDs)", () => {
+      const matches = [
+        {
+          id: 106,
+          matchId: 106,
+          roundName: "ROUND_OF_32",
+          roundIndex: 0,
+          matchNumber: 6,
+          teamAName: "Carlos Alcaraz",
+          teamAId: 10,
+          teamBName: "Alexander Zverev",
+          teamBId: 20,
+          status: "COMPLETED",
+          winnerName: "Carlos Alcaraz",
+          winnerSide: "A",
+        },
+        {
+          id: 203,
+          matchId: 203,
+          roundName: "ROUND_OF_16",
+          roundIndex: 1,
+          matchNumber: 3,
+          teamAName: "Round of 32 Match 6 (Winner)",
+          teamBName: "TBD",
+          placeholderTeamA: "Round of 32 Match 6 (Winner)",
+          status: "SCHEDULED",
+        },
+      ];
+
+      const result = propagateMatchAdvancements(matches);
+      const targetMatch = result.find(m => m.id === 203);
+      expect(targetMatch).toBeDefined();
+      expect(targetMatch?.teamAName).toBe("Carlos Alcaraz");
+      expect(targetMatch?.teamAId).toBe(10);
+      expect(targetMatch?.placeholderTeamA).toBe("Carlos Alcaraz");
+    });
+
+    it("handles cascading advancements across multiple completed rounds", () => {
+      const matches = [
+        {
+          id: 1,
+          roundName: "ROUND_OF_32",
+          roundIndex: 0,
+          matchNumber: 1,
+          teamAName: "Champion",
+          teamBName: "Contender 1",
+          status: "COMPLETED",
+          winnerName: "Champion",
+          winnerSide: "A",
+          winnerAdvancesToMatchId: 2,
+        },
+        {
+          id: 2,
+          roundName: "ROUND_OF_16",
+          roundIndex: 1,
+          matchNumber: 1,
+          teamAName: "Round of 32 Match 1 (Winner)",
+          teamBName: "Contender 2",
+          status: "COMPLETED",
+          winnerName: "Champion",
+          winnerSide: "A",
+          winnerAdvancesToMatchId: 3,
+        },
+        {
+          id: 3,
+          roundName: "QUARTER_FINAL",
+          roundIndex: 2,
+          matchNumber: 1,
+          teamAName: "Round of 16 Match 1 (Winner)",
+          teamBName: "Contender 3",
+          status: "SCHEDULED",
+        },
+      ];
+
+      const result = propagateMatchAdvancements(matches);
+      const qf = result.find(m => m.id === 3);
+      expect(qf).toBeDefined();
+      expect(qf?.teamAName).toBe("Champion");
     });
   });
 });

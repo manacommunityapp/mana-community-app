@@ -1,4 +1,3 @@
-import DOMPurify from "dompurify";
 import {
   MessageSquare,
   Heart,
@@ -64,6 +63,7 @@ import {
   type VideoThumbnailCandidate,
 } from "../../../utils/videoThumbnailHelper";
 import { useAuth } from "../../../contexts/AuthContext";
+import { isModuleEnabledForUser } from "../../../constants/modules";
 import type {
   PostResponse,
   CommentResponse,
@@ -78,10 +78,13 @@ import type {
 import { toast } from "sonner";
 import { CommunityDirectory } from "./CommunityDirectory";
 import { AlertTicker } from "./AlertTicker";
+import { LiveMatchesStrip } from "./feed/LiveMatchesStrip";
+import { CommunityPinsFeed } from "./pins/CommunityPinsFeed";
 import { SportsNotificationCard } from "./SportsNotificationCard";
 import { EventsNotificationCard } from "./EventsNotificationCard";
 import { resolveImageUrl } from "../../../utils/imageUrlUtils";
 import { ProfileImageModal } from "../commons/ProfileImageModal";
+import { AuthenticatedImage } from "../commons/AuthenticatedImage";
 
 type FeedMediaAttachment = {
   mediaUrl: string;
@@ -115,36 +118,36 @@ const COMMENT_REACTION_CONFIG: { type: string; emoji: string; label: string; act
 ];
 
 
-const POST_TYPE_CONFIG: { id: PostTypeEnum; label: string; icon: string; color: string }[] = [
+const POST_TYPE_CONFIG: { id: PostTypeEnum; label: string; icon: string; color: string; moduleKey?: string | string[] }[] = [
   { id: "GENERAL", label: "General", icon: "💬", color: "bg-slate-100 text-slate-700" },
-  { id: "SPORTS", label: "Sports", icon: "🏆", color: "bg-emerald-100 text-emerald-700" },
+  { id: "SPORTS", label: "Sports", icon: "🏆", color: "bg-emerald-100 text-emerald-700", moduleKey: "SPORTS" },
   { id: "ANNOUNCEMENT", label: "Announcement", icon: "📢", color: "bg-amber-100 text-amber-700" },
   { id: "QUESTION", label: "Question", icon: "❓", color: "bg-blue-100 text-blue-700" },
-  { id: "POLL", label: "Poll", icon: "📊", color: "bg-violet-100 text-violet-700" },
-  { id: "EVENT", label: "Event", icon: "📅", color: "bg-pink-100 text-pink-700" },
-  { id: "CLASSIFIED", label: "Classified", icon: "🏷️", color: "bg-emerald-100 text-emerald-700" },
+  { id: "POLL", label: "Poll", icon: "📊", color: "bg-violet-100 text-violet-700", moduleKey: "POLLS" },
+  { id: "EVENT", label: "Event", icon: "📅", color: "bg-pink-100 text-pink-700", moduleKey: "EVENTS" },
+  { id: "CLASSIFIED", label: "Classified", icon: "🏷️", color: "bg-emerald-100 text-emerald-700", moduleKey: ["MARKETPLACE", "COMMERCE"] },
   { id: "APPRECIATION", label: "Appreciation", icon: "🙏", color: "bg-rose-100 text-rose-700" },
   { id: "SUGGESTION", label: "Suggestion", icon: "💡", color: "bg-cyan-100 text-cyan-700" },
   { id: "COMPLAINT", label: "Complaint", icon: "⚠️", color: "bg-orange-100 text-orange-700" },
   { id: "LOST_FOUND", label: "Lost & Found", icon: "🔍", color: "bg-red-100 text-red-700" },
   { id: "ARTICLE", label: "Article", icon: "📝", color: "bg-indigo-100 text-indigo-700" },
-  { id: "MAINTENANCE", label: "Maintenance", icon: "🔧", color: "bg-gray-100 text-gray-700" },
-  { id: "EMERGENCY", label: "Emergency", icon: "🚨", color: "bg-red-200 text-red-800" },
+  { id: "MAINTENANCE", label: "Maintenance", icon: "🔧", color: "bg-gray-100 text-gray-700", moduleKey: ["HELPDESK", "HELPDESK_MGMT", "FINANCE_MGMT"] },
+  { id: "EMERGENCY", label: "Emergency", icon: "🚨", color: "bg-red-200 text-red-800", moduleKey: ["EMERGENCY", "SAFETY"] },
   { id: "COMMUNITY_NEWS", label: "News", icon: "📰", color: "bg-teal-100 text-teal-700" },
   { id: "MEETING", label: "Meeting", icon: "🤝", color: "bg-purple-100 text-purple-700" },
   { id: "COMMITTEE_NOTICE", label: "Committee", icon: "🏛️", color: "bg-sky-100 text-sky-700" },
 ];
 
-const FEED_FILTERS = [
+const FEED_FILTERS: { id: string; label: string; shortLabel: string; moduleKey?: string | string[] }[] = [
   { id: "ALL", label: "All", shortLabel: "All" },
   { id: "OFFICIAL", label: "Official", shortLabel: "Official" },
-  { id: "SPORTS", label: "Sports", shortLabel: "Sports" },
+  { id: "SPORTS", label: "Sports", shortLabel: "Sports", moduleKey: "SPORTS" },
   { id: "ANNOUNCEMENT", label: "Announcements", shortLabel: "Announce" },
-  { id: "POLL", label: "Polls", shortLabel: "Polls" },
-  { id: "EVENT", label: "Events", shortLabel: "Events" },
-  { id: "CLASSIFIED", label: "Classifieds", shortLabel: "Classifieds" },
+  { id: "POLL", label: "Polls", shortLabel: "Polls", moduleKey: "POLLS" },
+  { id: "EVENT", label: "Events", shortLabel: "Events", moduleKey: "EVENTS" },
+  { id: "CLASSIFIED", label: "Classifieds", shortLabel: "Classifieds", moduleKey: ["MARKETPLACE", "COMMERCE"] },
   { id: "LOST_FOUND", label: "Lost & Found", shortLabel: "Lost/Found" },
-  { id: "EMERGENCY", label: "Emergency", shortLabel: "Emergency" },
+  { id: "EMERGENCY", label: "Emergency", shortLabel: "Emergency", moduleKey: ["EMERGENCY", "SAFETY"] },
   { id: "BOOKMARKED", label: "Bookmarked", shortLabel: "Saved" },
 ];
 
@@ -297,8 +300,46 @@ const getCommunityRole = (authorRole?: string, authorId?: number, leaderMap?: Re
   return authorRole;
 };
 
-const renderHashtags = (content: string) => {
-  return content.replace(/#(\w+)/g, '<span class="text-indigo-600 font-semibold cursor-pointer hover:underline">#$1</span>');
+/**
+ * Renders post text with #hashtags and @mentions highlighted.
+ *
+ * Returns React nodes instead of an HTML string. The previous implementation ran
+ * regex replacements over already-sanitized HTML (string surgery *after*
+ * DOMPurify), which mangled markup when a "#fragment" appeared inside a
+ * surviving href and would have turned into an injection point the moment the
+ * capture group was loosened. React escapes every text segment, so no HTML is
+ * constructed and nothing needs re-sanitizing.
+ */
+const renderPostContent = (content?: string | null): React.ReactNode[] => {
+  const text = content ?? "";
+  const nodes: React.ReactNode[] = [];
+  const pattern = /([#@])(\w+)/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      nodes.push(text.slice(lastIndex, match.index));
+    }
+    const [token, sigil, label] = match;
+    nodes.push(
+      <span
+        key={`${sigil}${label}-${match.index}`}
+        className={
+          sigil === "#"
+            ? "text-indigo-600 font-semibold cursor-pointer hover:underline"
+            : "text-blue-600 font-semibold"
+        }
+      >
+        {sigil}
+        {label}
+      </span>
+    );
+    lastIndex = match.index + token.length;
+  }
+  if (lastIndex < text.length) {
+    nodes.push(text.slice(lastIndex));
+  }
+  return nodes;
 };
 
 interface FeedVideoPlayerProps {
@@ -339,7 +380,7 @@ function FeedVideoPlayer({ mediaUrl, thumbnailUrl, altText, isSingle = false }: 
         }}
         className={cn(
           "relative w-full overflow-hidden bg-slate-950 group cursor-pointer select-none flex items-center justify-center",
-          isSingle ? "max-h-96 min-h-56" : "h-full min-h-40"
+          isSingle ? "max-h-72 min-h-44" : "h-full min-h-40"
         )}
         title="Play video"
       >
@@ -389,7 +430,7 @@ function FeedVideoPlayer({ mediaUrl, thumbnailUrl, altText, isSingle = false }: 
       controls
       playsInline
       preload="auto"
-      className={isSingle ? "w-full max-h-96 object-contain bg-black" : "w-full h-full object-cover bg-black"}
+      className={isSingle ? "w-full max-h-72 object-contain bg-black" : "w-full h-full object-cover bg-black"}
     />
   );
 }
@@ -663,6 +704,8 @@ function VideoCoverPickerModal({
 
 export function Feed() {
   const { user, isAdmin, isEventsAdmin, isSportsAdmin, isSuperAdmin } = useAuth();
+  const isFeedModuleEnabled = (keys?: string | string[]) =>
+    !keys || (isSuperAdmin && !user?.communityId) || isModuleEnabledForUser(user?.enabledModules, keys);
   const canPost = isAdmin || isEventsAdmin || isSuperAdmin;
   const canEdit = isAdmin || isEventsAdmin || isSportsAdmin || isSuperAdmin;
   const [posts, setPosts] = useState<PostResponse[]>([]);
@@ -699,8 +742,8 @@ export function Feed() {
   const [selectedSportsTournamentId, setSelectedSportsTournamentId] = useState("");
   const [sportsDate, setSportsDate] = useState("");
   const [sportsVenue, setSportsVenue] = useState("");
-  const [sportsCategory, setSportsCategory] = useState("Cricket");
-  const [sportsUpdateType, setSportsUpdateType] = useState("Match Fixture");
+  const [sportsCategory, setSportsCategory] = useState("");
+  const [sportsUpdateType, setSportsUpdateType] = useState("");
   const [sportsTeamsOrScore, setSportsTeamsOrScore] = useState("");
   const [activeCoverPickerMediaIndex, setActiveCoverPickerMediaIndex] = useState<number | null>(null);
 
@@ -764,6 +807,7 @@ export function Feed() {
 
   useEffect(() => {
     if (!user?.communityId || !canPost || !isCreateModalOpen) return;
+    if (!isFeedModuleEnabled("EVENTS")) return;
     if (createdEvents.length > 0) return;
 
     let active = true;
@@ -782,10 +826,11 @@ export function Feed() {
       });
 
     return () => { active = false; };
-  }, [user?.communityId, canPost, isCreateModalOpen, createdEvents.length]);
+  }, [user?.communityId, user?.enabledModules, canPost, isCreateModalOpen, createdEvents.length]);
 
   useEffect(() => {
     if (!user?.communityId || !canPost || !isCreateModalOpen) return;
+    if (!isFeedModuleEnabled("SPORTS")) return;
     if (sportsTournaments.length > 0) return;
 
     let active = true;
@@ -803,7 +848,7 @@ export function Feed() {
       });
 
     return () => { active = false; };
-  }, [user?.communityId, canPost, isCreateModalOpen, sportsTournaments.length]);
+  }, [user?.communityId, user?.enabledModules, canPost, isCreateModalOpen, sportsTournaments.length]);
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
@@ -993,15 +1038,15 @@ export function Feed() {
       request.eventDate = sportsDate || undefined;
       request.eventVenue = sportsVenue || undefined;
 
-      const parts = [
-        sportsCategory,
-        sportsUpdateType,
-        sportsTeamsOrScore ? `(${sportsTeamsOrScore})` : null,
-      ].filter(Boolean);
-      if (parts.length > 0) {
-        request.location = parts.join(" • ");
+      const categoryPrefix = [sportsCategory, sportsUpdateType].filter(Boolean).join(" • ");
+      if (categoryPrefix && sportsTeamsOrScore) {
+        request.location = `${categoryPrefix} (${sportsTeamsOrScore})`;
+      } else if (categoryPrefix) {
+        request.location = categoryPrefix;
+      } else if (sportsTeamsOrScore) {
+        request.location = sportsTeamsOrScore;
       }
-      request.linkUrl = selectedSportsTournamentId ? `/sports/tournaments` : `/sports`;
+      request.linkUrl = "/sports";
       const linkedTourn = sportsTournaments.find((t) => String(t.id) === selectedSportsTournamentId);
       request.linkTitle = linkedTourn?.name || (sportsCategory ? `${sportsCategory} Sports` : "Community Sports");
     } else if (composerType === "EMERGENCY") {
@@ -1032,8 +1077,8 @@ export function Feed() {
       setSelectedSportsTournamentId("");
       setSportsDate("");
       setSportsVenue("");
-      setSportsCategory("Cricket");
-      setSportsUpdateType("Match Fixture");
+      setSportsCategory("");
+      setSportsUpdateType("");
       setSportsTeamsOrScore("");
       setShowComposerTypes(false);
       setIsCreateModalOpen(false);
@@ -1059,7 +1104,29 @@ export function Feed() {
   const handleUpdatePost = useCallback(async (postId: number, updates: UpdatePostRequest) => {
     try {
       const updated = await feedService.updatePost(postId, updates);
-      setPosts((prev) => prev.map((p) => (p.id === postId ? updated : p)));
+      setPosts((prev) =>
+        prev.map((p) => {
+          if (p.id !== postId) return p;
+          const mappedMedia = updates.mediaAttachments !== undefined
+            ? updates.mediaAttachments.map((m, idx) => ({
+                id: (m as any).id || p.media?.[idx]?.id || -(idx + 1),
+                mediaUrl: m.mediaUrl,
+                mediaType: m.mediaType,
+                thumbnailUrl: m.thumbnailUrl,
+                altText: m.altText,
+                sortOrder: m.sortOrder ?? idx,
+                mediaObjectId: m.mediaObjectId,
+              }))
+            : (updated?.media ?? p.media);
+
+          return {
+            ...p,
+            ...updated,
+            media: mappedMedia,
+            imageUrl: updates.imageUrl !== undefined ? updates.imageUrl : (updated?.imageUrl ?? p.imageUrl),
+          };
+        })
+      );
       toast.success("Post updated.");
     } catch (error: any) {
       toast.error("Failed to update post: " + error.message);
@@ -1311,14 +1378,18 @@ export function Feed() {
   const composerTypeConfig = getPostTypeConfig(composerType);
 
   return (
-    <div className="w-full">
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-2 sm:gap-3 items-start">
-        <div className="lg:col-span-3 space-y-2 sm:space-y-2.5">
+    <div className="w-full max-w-[1080px] xl:max-w-[1120px] mx-auto px-1 sm:px-2">
+      <div className="flex flex-col lg:flex-row justify-center gap-3 sm:gap-4 lg:gap-5 items-start">
+        <div className="w-full max-w-[740px] xl:max-w-[760px] mx-auto lg:mx-0 flex-1 space-y-2 sm:space-y-2.5 min-w-0">
           <AlertTicker />
+          {/* Live Now Strip: Top-of-page Live Sports Widget (NOT inside post stream) */}
+          {isFeedModuleEnabled("SPORTS") && <LiveMatchesStrip />}
+          {/* Community Pins: Ephemeral 24h Micro-Broadcasts */}
+          {isFeedModuleEnabled("COMMUNITY_PINS") && <CommunityPinsFeed />}
 
           {/* Filter Tabs */}
           <div className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar pb-1">
-            {FEED_FILTERS.map((tab) => {
+            {FEED_FILTERS.filter((tab) => isFeedModuleEnabled(tab.moduleKey)).map((tab) => {
               const isActive = activeFilter === tab.id;
               return (
                 <button
@@ -1407,37 +1478,41 @@ export function Feed() {
                   <ImageIcon className="w-3.5 h-3.5" />
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!canPost) { toast.info("Posting is restricted to community administrators."); return; }
-                    setComposerType("POLL");
-                    setIsCreateModalOpen(true);
-                  }}
-                  className={cn(
-                    "p-1.5 rounded-lg transition-colors",
-                    canPost ? "text-indigo-500 hover:bg-indigo-50 cursor-pointer" : "text-slate-400 opacity-50 cursor-not-allowed"
-                  )}
-                  title={canPost ? "Poll" : "Only admins can post"}
-                >
-                  <BarChart3 className="w-3.5 h-3.5" />
-                </button>
+                {isFeedModuleEnabled("POLLS") && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!canPost) { toast.info("Posting is restricted to community administrators."); return; }
+                      setComposerType("POLL");
+                      setIsCreateModalOpen(true);
+                    }}
+                    className={cn(
+                      "p-1.5 rounded-lg transition-colors",
+                      canPost ? "text-indigo-500 hover:bg-indigo-50 cursor-pointer" : "text-slate-400 opacity-50 cursor-not-allowed"
+                    )}
+                    title={canPost ? "Poll" : "Only admins can post"}
+                  >
+                    <BarChart3 className="w-3.5 h-3.5" />
+                  </button>
+                )}
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!canPost) { toast.info("Posting is restricted to community administrators."); return; }
-                    setComposerType("EVENT");
-                    setIsCreateModalOpen(true);
-                  }}
-                  className={cn(
-                    "p-1.5 rounded-lg transition-colors",
-                    canPost ? "text-amber-500 hover:bg-amber-50 cursor-pointer" : "text-slate-400 opacity-50 cursor-not-allowed"
-                  )}
-                  title={canPost ? "Event" : "Only admins can post"}
-                >
-                  <Calendar className="w-3.5 h-3.5" />
-                </button>
+                {isFeedModuleEnabled("EVENTS") && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!canPost) { toast.info("Posting is restricted to community administrators."); return; }
+                      setComposerType("EVENT");
+                      setIsCreateModalOpen(true);
+                    }}
+                    className={cn(
+                      "p-1.5 rounded-lg transition-colors",
+                      canPost ? "text-amber-500 hover:bg-amber-50 cursor-pointer" : "text-slate-400 opacity-50 cursor-not-allowed"
+                    )}
+                    title={canPost ? "Event" : "Only admins can post"}
+                  >
+                    <Calendar className="w-3.5 h-3.5" />
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -1709,12 +1784,13 @@ export function Feed() {
                       {/* Extended Sports Details: Sport, Category, Teams / Matchup / Score */}
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 border-t border-emerald-100">
                         <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-slate-600 uppercase">Sport</label>
+                          <label className="text-[10px] font-bold text-slate-600 uppercase">Sport (Optional)</label>
                           <select
                             className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
                             value={sportsCategory}
                             onChange={(e) => setSportsCategory(e.target.value)}
                           >
+                            <option value="">Select sport (optional)</option>
                             <option value="Cricket">🏏 Cricket</option>
                             <option value="Badminton">🏸 Badminton</option>
                             <option value="Football">⚽ Football</option>
@@ -1733,12 +1809,13 @@ export function Feed() {
                         </div>
 
                         <div className="space-y-1">
-                          <label className="text-[10px] font-bold text-slate-600 uppercase">Update Category</label>
+                          <label className="text-[10px] font-bold text-slate-600 uppercase">Update Category (Optional)</label>
                           <select
                             className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
                             value={sportsUpdateType}
                             onChange={(e) => setSportsUpdateType(e.target.value)}
                           >
+                            <option value="">Select category (optional)</option>
                             <option value="Tournament">🏆 Tournament Announcement</option>
                             <option value="Match Fixture">⚔️ Match Fixture / Schedule</option>
                             <option value="Match Result">📊 Match Result & Scores</option>
@@ -1957,7 +2034,7 @@ export function Feed() {
 
                 {/* Grid of types */}
                 <div className="p-3 sm:p-4 grid grid-cols-2 gap-2 max-h-[65vh] overflow-y-auto">
-                  {POST_TYPE_CONFIG.map((type) => {
+                  {POST_TYPE_CONFIG.filter((type) => isFeedModuleEnabled(type.moduleKey)).map((type) => {
                     const isSelected = composerType === type.id;
                     return (
                       <button
@@ -2087,16 +2164,20 @@ export function Feed() {
         </div>
 
         {/* Sidebar */}
-        <div className="hidden lg:block sticky top-20 space-y-4">
-          <SportsNotificationCard badgeCount={summaryCounts?.sportsEventsCount} />
-          <EventsNotificationCard badgeCount={summaryCounts?.upcomingEventsCount} passCount={summaryCounts?.myPassCount} />
-          <TrendingCard badgeCount={summaryCounts?.trendingCount} onHashtagClick={(tag) => { setSearchQuery(tag); handleSearch(); }} />
-          <MyGroupsCard badgeCount={summaryCounts?.myGroupsCount} />
-          <LeaderboardCard badgeCount={summaryCounts?.topContributorsCount} getInitials={getInitials} />
-          <CommunityDirectory badgeCount={summaryCounts?.directoryCount} onDirectoryLoaded={setLeaderMap} />
-          <EngagementScoreCard summaryScore={summaryCounts ? { totalPoints: summaryCounts.myEngagementPoints, level: summaryCounts.myEngagementLevel } : undefined} />
-          <SidebarAnnouncements posts={posts} />
-          <QuickLinksCard />
+        <div className="hidden lg:block w-72 xl:w-80 shrink-0 sticky top-20 space-y-4">
+          {isFeedModuleEnabled("SPORTS") && <SportsNotificationCard badgeCount={summaryCounts?.sportsEventsCount} />}
+          {isFeedModuleEnabled("EVENTS") && <EventsNotificationCard badgeCount={summaryCounts?.upcomingEventsCount} passCount={summaryCounts?.myPassCount} />}
+          {isAdmin && (
+            <>
+              <TrendingCard badgeCount={summaryCounts?.trendingCount} onHashtagClick={(tag) => { setSearchQuery(tag); handleSearch(); }} />
+              <MyGroupsCard badgeCount={summaryCounts?.myGroupsCount} />
+              <LeaderboardCard badgeCount={summaryCounts?.topContributorsCount} getInitials={getInitials} />
+              <CommunityDirectory badgeCount={summaryCounts?.directoryCount} onDirectoryLoaded={setLeaderMap} />
+              <EngagementScoreCard summaryScore={summaryCounts ? { totalPoints: summaryCounts.myEngagementPoints, level: summaryCounts.myEngagementLevel } : undefined} />
+              <SidebarAnnouncements posts={posts} />
+              <QuickLinksCard isModuleEnabled={isFeedModuleEnabled} />
+            </>
+          )}
         </div>
       </div>
 
@@ -2145,7 +2226,11 @@ export function Feed() {
                         <div className="relative">
                           <div className="w-9 h-9 rounded-full bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-600 overflow-hidden shrink-0">
                             {liker.profilePicUrl ? (
-                              <img src={resolveImageUrl(liker.profilePicUrl)} alt="" className="w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLElement).style.display = "none"; const fb = e.currentTarget.nextElementSibling as HTMLElement; if (fb) fb.style.display = "flex"; }} />
+                              <AuthenticatedImage src={resolveImageUrl(liker.profilePicUrl)} alt="" className="w-full h-full object-cover" renderFallback={() => (
+                                <span className="flex" style={{ width: "100%", height: "100%", alignItems: "center", justifyContent: "center" }}>
+                                  {getInitials(liker.fullName)}
+                                </span>
+                              )} />
                             ) : null}
                             <span className={liker.profilePicUrl ? "hidden" : "flex"} style={{ width: "100%", height: "100%", alignItems: "center", justifyContent: "center" }}>
                               {getInitials(liker.fullName)}
@@ -2225,7 +2310,11 @@ export function Feed() {
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
                       <div className="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-600 overflow-hidden shrink-0">
                         {liker.profilePicUrl ? (
-                          <img src={resolveImageUrl(liker.profilePicUrl)} alt="" className="w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLElement).style.display = "none"; const fb = e.currentTarget.nextElementSibling as HTMLElement; if (fb) fb.style.display = "flex"; }} />
+                          <AuthenticatedImage src={resolveImageUrl(liker.profilePicUrl)} alt="" className="w-full h-full object-cover" renderFallback={() => (
+                            <span className="flex" style={{ width: "100%", height: "100%", alignItems: "center", justifyContent: "center" }}>
+                              {getInitials(liker.fullName)}
+                            </span>
+                          )} />
                         ) : null}
                         <span className={liker.profilePicUrl ? "hidden" : "flex"} style={{ width: "100%", height: "100%", alignItems: "center", justifyContent: "center" }}>
                           {getInitials(liker.fullName)}
@@ -2292,8 +2381,61 @@ const PostCard = React.memo(function PostCard({
   const [isUploadingEditImage, setIsUploadingEditImage] = useState(false);
   const [isLinkCopied, setIsLinkCopied] = useState(false);
   const [activeEditCoverPickerIndex, setActiveEditCoverPickerIndex] = useState<number | null>(null);
+  const [isDeletingMedia, setIsDeletingMedia] = useState(false);
 
   const canEditThisPost = canEdit || (user?.userId === String(post.authorId));
+
+  const handleDeleteMediaItem = async (indexToRemove: number) => {
+    if (!window.confirm("Are you sure you want to remove this media from the post?")) return;
+    setIsDeletingMedia(true);
+    try {
+      const currentMedia = post.media && post.media.length > 0 ? post.media : postMediaToAttachments(post);
+      const remaining = currentMedia.filter((_: any, idx: number) => idx !== indexToRemove);
+      const remainingAttachments: FeedMediaAttachment[] = remaining.map((m: any, sortOrder: number) => ({
+        mediaUrl: m.mediaUrl,
+        mediaType: m.mediaType,
+        thumbnailUrl: m.thumbnailUrl,
+        altText: m.altText,
+        sortOrder,
+        mediaObjectId: m.mediaObjectId,
+      }));
+      const nextImageUrl = remainingAttachments.find((m) => m.mediaType === "IMAGE")?.mediaUrl || "";
+
+      await onUpdatePost(post.id, {
+        content: post.content,
+        title: post.title,
+        imageUrl: nextImageUrl,
+        mediaAttachments: remainingAttachments,
+      });
+      setEditMedia(remainingAttachments);
+      setEditImageUrl(nextImageUrl);
+      toast.success("Media removed.");
+    } catch (err: any) {
+      toast.error("Failed to remove media: " + (err.message || "Please try again."));
+    } finally {
+      setIsDeletingMedia(false);
+    }
+  };
+
+  const handleDeleteImageUrl = async () => {
+    if (!window.confirm("Are you sure you want to remove this media from the post?")) return;
+    setIsDeletingMedia(true);
+    try {
+      await onUpdatePost(post.id, {
+        content: post.content,
+        title: post.title,
+        imageUrl: "",
+        mediaAttachments: [],
+      });
+      setEditMedia([]);
+      setEditImageUrl("");
+      toast.success("Media removed.");
+    } catch (err: any) {
+      toast.error("Failed to remove media: " + (err.message || "Please try again."));
+    } finally {
+      setIsDeletingMedia(false);
+    }
+  };
 
   const handleEditImageSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
@@ -2341,18 +2483,21 @@ const PostCard = React.memo(function PostCard({
     if (!editContent.trim()) { toast.error("Content cannot be empty."); return; }
     setIsSavingEdit(true);
     try {
+      const finalMedia = editMedia.map(({ mediaUrl, mediaType, thumbnailUrl, altText, sortOrder, mediaObjectId }) => ({
+        mediaUrl,
+        mediaType,
+        thumbnailUrl,
+        altText,
+        sortOrder,
+        mediaObjectId,
+      }));
+      const finalImageUrl = editImageUrl.trim() || finalMedia.find((item) => item.mediaType === "IMAGE")?.mediaUrl || "";
+
       await onUpdatePost(post.id, {
         content: editContent.trim(),
         title: editTitle.trim() || undefined,
-        imageUrl: editImageUrl.trim() || editMedia.find((item) => item.mediaType === "IMAGE")?.mediaUrl || undefined,
-        mediaAttachments: editMedia.length > 0 ? editMedia.map(({ mediaUrl, mediaType, thumbnailUrl, altText, sortOrder, mediaObjectId }) => ({
-          mediaUrl,
-          mediaType,
-          thumbnailUrl,
-          altText,
-          sortOrder,
-          mediaObjectId,
-        })) : undefined,
+        imageUrl: finalImageUrl,
+        mediaAttachments: finalMedia,
         eventDate: editEventDate || undefined,
         eventVenue: editEventVenue.trim() || undefined,
         location: editLocation.trim() || undefined,
@@ -2405,15 +2550,15 @@ const PostCard = React.memo(function PostCard({
                 title="Click to view full photo"
               >
                 {authorPic ? (
-                  <img
+                  <AuthenticatedImage
                     src={authorPic}
                     alt=""
                     className="w-full h-full object-cover"
-                    onError={(e) => {
-                      (e.currentTarget as HTMLElement).style.display = "none";
-                      const fallback = e.currentTarget.nextElementSibling as HTMLElement;
-                      if (fallback) fallback.style.display = "flex";
-                    }}
+                    renderFallback={() => (
+                      <span className="flex" style={{ width: "100%", height: "100%", alignItems: "center", justifyContent: "center" }}>
+                        {initials}
+                      </span>
+                    )}
                   />
                 ) : null}
                 <span className={authorPic ? "hidden" : "flex"} style={{ width: "100%", height: "100%", alignItems: "center", justifyContent: "center" }}>
@@ -2641,7 +2786,11 @@ const PostCard = React.memo(function PostCard({
 
       {!isEditing && post.title && <h3 className="text-base font-bold text-slate-900 mb-2 text-left">{post.title}</h3>}
 
-      {!isEditing && <p className="text-slate-800 text-[0.9375rem] mb-2 whitespace-pre-line leading-relaxed text-left" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(post.content).replace(/#(\w+)/g, '<span class="text-indigo-600 font-semibold cursor-pointer hover:underline">#$1</span>').replace(/@(\w+)/g, '<span class="text-blue-600 font-semibold">@$1</span>') }} />}
+      {!isEditing && (
+        <p className="text-slate-800 text-[0.9375rem] mb-2 whitespace-pre-line leading-relaxed text-left">
+          {renderPostContent(post.content)}
+        </p>
+      )}
 
       {/* Hashtags display */}
       {post.hashtags && (
@@ -2679,10 +2828,10 @@ const PostCard = React.memo(function PostCard({
         </button>
       )}
 
-      {/* Sports tournament & match details – click to go to sports module */}
+      {/* Sports tournament & match details – click to go to sports dashboard */}
       {post.postType === "SPORTS" && (
         <button
-          onClick={() => navigate(post.linkUrl || "/sports")}
+          onClick={() => navigate("/sports")}
           className="w-full mb-3 text-left bg-gradient-to-r from-emerald-50/70 via-white to-teal-50/70 border border-emerald-200/80 rounded-xl p-3 hover:border-emerald-300 hover:shadow-xs transition-all cursor-pointer group"
         >
           <div className="flex flex-wrap items-center gap-2">
@@ -2785,7 +2934,7 @@ const PostCard = React.memo(function PostCard({
       {post.media && post.media.length > 0 && (
         <div className={`mb-3 gap-1 rounded-xl overflow-hidden ${post.media.length === 1 ? "" : "grid grid-cols-2"}`}>
           {post.media.slice(0, 4).map((m: any, idx: number) => (
-            <div key={m.id || `${m.mediaUrl}-${idx}`} className={`overflow-hidden bg-slate-100 ${post.media.length === 1 ? "max-h-96" : "aspect-video max-h-48"} ${idx === 0 && post.media.length === 3 ? "row-span-2" : ""}`}>
+            <div key={m.id || `${m.mediaUrl}-${idx}`} className={`relative group/media overflow-hidden bg-slate-100 ${post.media.length === 1 ? "max-h-72" : "aspect-video max-h-48"} ${idx === 0 && post.media.length === 3 ? "row-span-2" : ""}`}>
               {isVideoMedia(m.mediaType, m.mediaUrl) ? (
                 <FeedVideoPlayer
                   mediaUrl={m.mediaUrl}
@@ -2796,13 +2945,28 @@ const PostCard = React.memo(function PostCard({
               ) : (
                 <img src={m.mediaUrl} alt={m.altText || ""} className="w-full h-full object-cover" />
               )}
+              {canEditThisPost && (
+                <button
+                  type="button"
+                  disabled={isDeletingMedia}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleDeleteMediaItem(idx);
+                  }}
+                  className="absolute top-2 right-2 p-1.5 rounded-full bg-black/60 hover:bg-red-600 text-white z-20 opacity-80 sm:opacity-0 sm:group-hover/media:opacity-100 focus:opacity-100 transition-all shadow-md cursor-pointer hover:scale-110 active:scale-95 disabled:opacity-50"
+                  title="Remove media from post"
+                  aria-label="Remove media from post"
+                >
+                  {isDeletingMedia ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                </button>
+              )}
             </div>
           ))}
         </div>
       )}
 
       {post.imageUrl && (!post.media || post.media.length === 0) && (
-        <div className="mb-3 overflow-hidden rounded-xl border border-slate-100 max-h-96 bg-slate-50 flex items-center justify-center">
+        <div className="relative group/media mb-3 overflow-hidden rounded-xl border border-slate-100 max-h-72 bg-slate-50 flex items-center justify-center">
           {isVideoMedia(undefined, post.imageUrl) ? (
             <FeedVideoPlayer mediaUrl={post.imageUrl} isSingle />
           ) : (
@@ -2819,12 +2983,41 @@ const PostCard = React.memo(function PostCard({
               }}
             />
           )}
+          {canEditThisPost && (
+            <button
+              type="button"
+              disabled={isDeletingMedia}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleDeleteImageUrl();
+              }}
+              className="absolute top-2 right-2 p-1.5 rounded-full bg-black/60 hover:bg-red-600 text-white z-20 opacity-80 sm:opacity-0 sm:group-hover/media:opacity-100 focus:opacity-100 transition-all shadow-md cursor-pointer hover:scale-110 active:scale-95 disabled:opacity-50"
+              title="Remove image from post"
+              aria-label="Remove image from post"
+            >
+              {isDeletingMedia ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+            </button>
+          )}
         </div>
       )}
 
       {/* Link preview */}
       {post.linkUrl && post.linkTitle && (
-        <a href={sanitizeHref(post.linkUrl)} target="_blank" rel="noopener noreferrer" className="block mb-3 border border-slate-200 rounded-lg overflow-hidden hover:shadow-sm transition-all">
+        <a
+          href={post.linkUrl.startsWith("/sports") || post.postType === "SPORTS" ? "/sports" : sanitizeHref(post.linkUrl)}
+          target={post.linkUrl.startsWith("/") || post.postType === "SPORTS" ? undefined : "_blank"}
+          rel={post.linkUrl.startsWith("/") || post.postType === "SPORTS" ? undefined : "noopener noreferrer"}
+          onClick={(e) => {
+            if (post.linkUrl.startsWith("/sports") || post.postType === "SPORTS") {
+              e.preventDefault();
+              navigate("/sports");
+            } else if (post.linkUrl.startsWith("/")) {
+              e.preventDefault();
+              navigate(post.linkUrl);
+            }
+          }}
+          className="block mb-3 border border-slate-200 rounded-lg overflow-hidden hover:shadow-sm transition-all"
+        >
           {post.linkImage && <img src={post.linkImage} alt="" className="w-full h-32 object-cover" />}
           <div className="p-3">
             <h5 className="text-xs font-bold text-slate-800 line-clamp-1">{post.linkTitle}</h5>
@@ -3085,15 +3278,15 @@ function CommentItem({
               title="Click to view full photo"
             >
               {commentPic ? (
-                <img
+                <AuthenticatedImage
                   src={commentPic}
                   alt=""
                   className="w-full h-full object-cover"
-                  onError={(e) => {
-                    (e.currentTarget as HTMLElement).style.display = "none";
-                    const fallback = e.currentTarget.nextElementSibling as HTMLElement;
-                    if (fallback) fallback.style.display = "flex";
-                  }}
+                  renderFallback={() => (
+                    <span className="flex" style={{ width: "100%", height: "100%", alignItems: "center", justifyContent: "center" }}>
+                      {initials}
+                    </span>
+                  )}
                 />
               ) : null}
               <span className={commentPic ? "hidden" : "flex"} style={{ width: "100%", height: "100%", alignItems: "center", justifyContent: "center" }}>
@@ -3566,7 +3759,11 @@ function LeaderboardCard({ badgeCount, getInitials }: { badgeCount?: number; get
                   <span className="text-xs w-5 text-center">{medals[i] || `${i + 1}`}</span>
                   <div className="w-7 h-7 rounded-full bg-slate-200 flex items-center justify-center text-[10px] font-bold text-slate-600 overflow-hidden shrink-0">
                     {entry.profilePicUrl ? (
-                      <img src={resolveImageUrl(entry.profilePicUrl)} alt="" className="w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLElement).style.display = "none"; const fb = e.currentTarget.nextElementSibling as HTMLElement; if (fb) fb.style.display = "flex"; }} />
+                      <AuthenticatedImage src={resolveImageUrl(entry.profilePicUrl)} alt="" className="w-full h-full object-cover" renderFallback={() => (
+                        <span className="flex" style={{ width: "100%", height: "100%", alignItems: "center", justifyContent: "center" }}>
+                          {getInitials(entry.userName)}
+                        </span>
+                      )} />
                     ) : null}
                     <span className={entry.profilePicUrl ? "hidden" : "flex"} style={{ width: "100%", height: "100%", alignItems: "center", justifyContent: "center" }}>
                       {getInitials(entry.userName)}
@@ -3610,7 +3807,16 @@ function SidebarAnnouncements({ posts }: { posts: PostResponse[] }) {
   );
 }
 
-function QuickLinksCard() {
+function QuickLinksCard({ isModuleEnabled }: { isModuleEnabled: (keys?: string | string[]) => boolean }) {
+  const quickLinks = [
+    { href: "/profile", icon: "👤", label: "Profile" },
+    { href: "/finance/ledger", icon: "💸", label: "Payments", moduleKey: ["PAYMENTS", "FINANCE_MGMT"] },
+    { href: "/helpdesk", icon: "🔧", label: "Helpdesk", moduleKey: ["HELPDESK", "HELPDESK_MGMT"] },
+    { href: "/marketplace", icon: "🛒", label: "Marketplace", moduleKey: ["MARKETPLACE", "COMMERCE"] },
+    { href: "/events", icon: "📅", label: "Events", moduleKey: "EVENTS" },
+    { href: "/jobs", icon: "💼", label: "Jobs", moduleKey: "JOBS" },
+  ].filter((link) => isModuleEnabled(link.moduleKey));
+
   return (
     <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-3">
       <div className="flex items-center gap-2 pb-2.5 border-b border-slate-100">
@@ -3618,14 +3824,7 @@ function QuickLinksCard() {
         <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">Quick Links</h4>
       </div>
       <div className="grid grid-cols-2 gap-2 text-xs">
-        {[
-          { href: "/profile", icon: "👤", label: "Profile" },
-          { href: "/finance/ledger", icon: "💸", label: "Payments" },
-          { href: "/helpdesk", icon: "🔧", label: "Helpdesk" },
-          { href: "/marketplace", icon: "🛒", label: "Marketplace" },
-          { href: "/events", icon: "📅", label: "Events" },
-          { href: "/jobs", icon: "💼", label: "Jobs" },
-        ].map((link) => (
+        {quickLinks.map((link) => (
           <a key={link.href} href={link.href} className="flex items-center gap-1.5 p-2 rounded-lg bg-slate-50 hover:bg-indigo-50 hover:text-indigo-600 transition-all font-semibold border border-slate-100 text-slate-700">
             {link.icon} {link.label}
           </a>

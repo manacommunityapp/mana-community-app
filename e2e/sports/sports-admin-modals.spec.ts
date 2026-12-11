@@ -5,7 +5,6 @@ import {
   mockSportsDashboardRoutes,
   mockSportsAdminRoutes,
   mockAdminModalsRoutes,
-  mockTournamentScheduleRoutes,
 } from "../fixtures/auth";
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -1,6 +1,6 @@
-import React, { useState } from "react";
-import { FileText, CheckCircle2, Loader2, AlertTriangle } from "lucide-react";
-import { apiClient } from "../../../../services/common/apiClient";
+import React, { useEffect, useState } from "react";
+import { FileText, CheckCircle2, Loader2, AlertTriangle, Clock } from "lucide-react";
+import { privacyService, type RightsRequest, type RightsRequestType } from "../../../../services/privacy/privacyService";
 
 const RIGHT_TYPES = [
   {
@@ -46,6 +46,24 @@ export function DataRightsForm() {
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState<{ id: string | number; dueBy: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [requests, setRequests] = useState<RightsRequest[]>([]);
+  const [loadingRequests, setLoadingRequests] = useState(true);
+
+  async function loadMyRequests() {
+    setLoadingRequests(true);
+    try {
+      const list = await privacyService.getRightsRequests();
+      setRequests(list);
+    } catch {
+      // Non-fatal: history list can be empty on transient error or unauthenticated render
+    } finally {
+      setLoadingRequests(false);
+    }
+  }
+
+  useEffect(() => {
+    void loadMyRequests();
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -56,27 +74,29 @@ export function DataRightsForm() {
     setSubmitting(true);
     setError(null);
     try {
-      const res = await apiClient.post<{ id?: string; dueBy?: string; data?: { id?: string; dueBy?: string } }>("/api/privacy/data-rights", {
-        rightType,
+      const res = await privacyService.submitRightsRequest(
+        rightType as RightsRequestType,
         description,
-        correctionDetails: rightType === "CORRECTION" ? correctionDetails : undefined,
-      });
-      setSubmitted({ id: res?.id || res?.data?.id || "REQ-SUBMITTED", dueBy: res?.dueBy || res?.data?.dueBy || "30 days" });
+        rightType === "CORRECTION" ? correctionDetails : undefined,
+      );
+      setSubmitted({ id: res?.id || "REQ-SUBMITTED", dueBy: res?.dueBy || "" });
+      await loadMyRequests();
     } catch (err: any) {
-      setError(err?.response?.data?.error || "Failed to submit request. Please try again.");
+      setError(err?.data?.error || err?.response?.data?.error || err?.message || "Failed to submit request. Please try again.");
     } finally {
       setSubmitting(false);
     }
   }
 
   if (submitted) {
+    const dueLabel = submitted.dueBy ? new Date(submitted.dueBy).toLocaleDateString("en-IN") : "30 days";
     return (
       <div className="p-6 rounded-2xl bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 flex flex-col items-center gap-3 text-center">
         <CheckCircle2 className="w-10 h-10 text-emerald-500" />
         <h3 className="text-base font-extrabold text-foreground">Request Submitted</h3>
         <p className="text-sm text-muted-foreground">
           Your data-rights request <strong>#{submitted.id}</strong> has been received.
-          We will respond within <strong>30 days</strong> (by {new Date(submitted.dueBy).toLocaleDateString("en-IN")})
+          We will respond within <strong>30 days</strong> (by {dueLabel})
           as required by the DPDP Act 2023.
         </p>
         <button
@@ -196,6 +216,52 @@ export function DataRightsForm() {
           </p>
         </div>
       </form>
+
+      {/* Submitted Rights Requests History */}
+      <div className="pt-4 border-t border-border space-y-3">
+        <div className="flex items-center justify-between">
+          <h4 className="text-xs font-extrabold text-foreground uppercase tracking-wider flex items-center gap-1.5">
+            <Clock className="w-3.5 h-3.5 text-muted-foreground" />
+            My Submitted Requests ({requests.length})
+          </h4>
+        </div>
+        {loadingRequests ? (
+          <p className="text-xs text-muted-foreground">Loading your submitted requests...</p>
+        ) : requests.length === 0 ? (
+          <p className="text-xs text-muted-foreground">No data-rights requests submitted yet.</p>
+        ) : (
+          <div className="space-y-2">
+            {requests.map((req) => (
+              <div key={req.id} className="p-3 rounded-xl border border-border bg-card text-xs space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-foreground">
+                    #{req.id} · {req.rightType || req.type}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-muted text-foreground">
+                    {req.status}
+                  </span>
+                </div>
+                {(req.description || req.details) && (
+                  <p className="text-muted-foreground">{req.description || req.details}</p>
+                )}
+                <div className="flex flex-wrap gap-3 text-[11px] text-muted-foreground">
+                  {req.createdAt && (
+                    <span>Submitted: {new Date(req.createdAt).toLocaleDateString("en-IN")}</span>
+                  )}
+                  {req.dueBy && (
+                    <span>Target review: {new Date(req.dueBy).toLocaleDateString("en-IN")}</span>
+                  )}
+                </div>
+                {req.adminNotes && (
+                  <p className="text-[11px] text-emerald-700 dark:text-emerald-300 pt-1">
+                    Resolution note: {req.adminNotes}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

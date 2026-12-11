@@ -5,8 +5,6 @@ import {
   mockSportsDashboardRoutes,
   mockSportsRegistrationRoutes,
   mockSportsPartnerRoutes,
-  MOCK_SEARCH_USERS,
-  MOCK_FAMILY_MEMBERS,
   MOCK_DOUBLES_EVENT,
 } from "../fixtures/auth";
 

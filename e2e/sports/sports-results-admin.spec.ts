@@ -7,7 +7,6 @@ import {
   mockTournamentResultsRoutes,
   MOCK_TOURNAMENT_CONFIGS,
   MOCK_TOURNAMENT_MATCHES,
-  MOCK_MATCH_DETAIL,
 } from "../fixtures/auth";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -353,8 +352,6 @@ test.describe("Results Admin Tab — Match Detail Modal", () => {
     if (await viewBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
       await viewBtn.click();
       await page.waitForTimeout(600);
-      // Find close button inside modal
-      const closeBtn = page.locator('[role="dialog"] button, .fixed.inset-0 button').filter({ hasText: "" }).first();
       const xBtn = page.locator('button[title="Close"], button:has(svg.lucide-x)').first();
       if (await xBtn.isVisible({ timeout: 1500 }).catch(() => false)) {
         await xBtn.click();

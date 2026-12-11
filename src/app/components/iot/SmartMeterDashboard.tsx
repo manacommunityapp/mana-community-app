@@ -1,6 +1,11 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
+import { NavLink } from "react-router";
+import { useTenantContext } from "../../../contexts/TenantContext";
+import { automationService, type IotMeterHealthSummaryResponse } from "../../../services/automation/automationService";
 import {
   Droplets,
+  Sparkles,
+  Loader2,
   Zap,
   Flame,
   Activity,
@@ -10,27 +15,67 @@ import {
   Database,
   Radio,
   Clock,
-  ShieldCheck,
   Send,
   Battery,
-  Layers
+  Layers,
+  Download
 } from "lucide-react";
 import {
   meteringService,
   type SmartMeterDto,
   type MeterType,
-  type IngestTelemetryResult
+  type IngestTelemetryResult,
+  type UtilityConsumptionSummary
 } from "../../../services/iot/meteringService";
 
 interface Props {
   communityId?: number;
 }
 
-export const SmartMeterDashboard: React.FC<Props> = ({ communityId = 1 }) => {
+export const SmartMeterDashboard: React.FC<Props> = ({ communityId: requestedCommunityId }) => {
+  const { communityId: tenantCommunityId } = useTenantContext();
+  const communityId = requestedCommunityId ?? tenantCommunityId;
+  // AI IoT Fleet Health State
+  const [isAuditingFleet, setIsAuditingFleet] = useState(false);
+  const [fleetAuditResult, setFleetAuditResult] = useState<IotMeterHealthSummaryResponse | null>(null);
+  const [showFleetModal, setShowFleetModal] = useState(false);
+
+  const handleAiFleetAudit = async () => {
+    if (!communityId) return;
+    try {
+      setIsAuditingFleet(true);
+      const res = await automationService.summarizeIotMeterHealth({
+        communityId: String(communityId),
+        meters: meters.map(m => ({
+          meterSerialNumber: m.meterSerialNumber,
+          meterType: m.meterType,
+          unitNumber: m.unitNumber || 'Common',
+          blockName: m.blockName || 'Main',
+          status: m.status,
+          lastReading: m.lastReading,
+          batteryLevel: m.batteryLevel,
+        })),
+      });
+      setFleetAuditResult(res);
+      setShowFleetModal(true);
+    } catch (err: any) {
+      alert(err.message || 'Failed to audit IoT meter fleet');
+    } finally {
+      setIsAuditingFleet(false);
+    }
+  };
+
   const [meters, setMeters] = useState<SmartMeterDto[]>([]);
-  const [loading, setLoading] = useState<boolean>(false);
+  const [consumption, setConsumption] = useState<UtilityConsumptionSummary[]>([]);
+  const [consumptionError, setConsumptionError] = useState<string | null>(null);
+  const [loadingConsumption, setLoadingConsumption] = useState(false);
+  const [meterLoadError, setMeterLoadError] = useState<string | null>(null);
+  const [loadingMeters, setLoadingMeters] = useState(false);
   const [selectedType, setSelectedType] = useState<string>("ALL");
-  const [billingMonth, setBillingMonth] = useState<string>("2026-10");
+  const [billingMonth, setBillingMonth] = useState<string>(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  });
   const [syncingCfbos, setSyncingCfbos] = useState<boolean>(false);
   const [syncSuccessMsg, setSyncSuccessMsg] = useState<string | null>(null);
 
@@ -42,89 +87,57 @@ export const SmartMeterDashboard: React.FC<Props> = ({ communityId = 1 }) => {
   const [simResult, setSimResult] = useState<IngestTelemetryResult | null>(null);
   const [simulating, setSimulating] = useState<boolean>(false);
 
-  useEffect(() => {
-    loadMeters();
-  }, [communityId]);
-
-  const loadMeters = async () => {
-    setLoading(true);
+  const loadMeters = useCallback(async () => {
+    if (!communityId) {
+      setMeters([]);
+      setMeterLoadError("Community scope is unavailable. Sign in to a community to view its meters.");
+      return;
+    }
+    setLoadingMeters(true);
     try {
       const data = await meteringService.getCommunityMeters(communityId);
-      if (data && data.length > 0) {
-        setMeters(data);
-      } else {
-        // Mock fallback for UI demo
-        setMeters([
-          {
-            id: 1,
-            meterSerialNumber: "WM-T1-102",
-            meterType: "WATER_METER",
-            communityId,
-            unitNumber: "A-102",
-            blockName: "Tower A",
-            protocol: "MQTT",
-            pulseMultiplier: 1.0,
-            lastReading: 14250.0,
-            lastTelemetryTime: new Date().toISOString(),
-            status: "ACTIVE",
-            batteryLevel: 94,
-            leakDetected: false,
-          },
-          {
-            id: 2,
-            meterSerialNumber: "WM-T1-103",
-            meterType: "WATER_METER",
-            communityId,
-            unitNumber: "A-103",
-            blockName: "Tower A",
-            protocol: "MODBUS_TCP",
-            pulseMultiplier: 1.0,
-            lastReading: 38400.0,
-            lastTelemetryTime: new Date().toISOString(),
-            status: "ACTIVE",
-            batteryLevel: 88,
-            leakDetected: true,
-          },
-          {
-            id: 3,
-            meterSerialNumber: "EM-T1-102",
-            meterType: "ELECTRICITY_METER",
-            communityId,
-            unitNumber: "A-102",
-            blockName: "Tower A",
-            protocol: "MQTT",
-            pulseMultiplier: 0.5,
-            lastReading: 312.5,
-            lastTelemetryTime: new Date().toISOString(),
-            status: "ACTIVE",
-            batteryLevel: 100,
-            leakDetected: false,
-          },
-          {
-            id: 4,
-            meterSerialNumber: "DG-BACKUP-01",
-            meterType: "DIESEL_GENERATOR",
-            communityId,
-            unitNumber: "COMMON",
-            blockName: "Clubhouse",
-            protocol: "MODBUS_TCP",
-            pulseMultiplier: 1.0,
-            lastReading: 1845.0,
-            lastTelemetryTime: new Date().toISOString(),
-            status: "ACTIVE",
-            batteryLevel: 100,
-            leakDetected: false,
-          },
-        ]);
-      }
+      setMeters(data ?? []);
+      setMeterLoadError(null);
     } catch (err) {
       console.error("Failed to load meters", err);
+      setMeters([]);
+      setMeterLoadError("Live meter data could not be loaded. Check the connection and refresh.");
     } finally {
-      setLoading(false);
+      setLoadingMeters(false);
     }
-  };
+  }, [communityId]);
+
+  useEffect(() => {
+    setMeters([]);
+    setMeterLoadError(null);
+    void loadMeters();
+  }, [loadMeters]);
+
+  useEffect(() => {
+    if (!communityId || !/^\d{4}-\d{2}$/.test(billingMonth)) {
+      setConsumption([]);
+      setConsumptionError(null);
+      return;
+    }
+    let active = true;
+    const [year, month] = billingMonth.split("-").map(Number);
+    const from = `${billingMonth}-01`;
+    const to = `${billingMonth}-${String(new Date(year, month, 0).getDate()).padStart(2, "0")}`;
+    setConsumption([]);
+    setLoadingConsumption(true);
+    setConsumptionError(null);
+    meteringService.getConsumptionSummary(communityId, from, to)
+      .then((rows) => { if (active) setConsumption(rows); })
+      .catch(() => { if (active) { setConsumption([]); setConsumptionError("Recorded utility consumption could not be loaded for this month."); } })
+      .finally(() => { if (active) setLoadingConsumption(false); });
+    return () => { active = false; };
+  }, [communityId, billingMonth]);
 
   const handleSyncToCfbos = async () => {
+    if (!communityId) {
+      setMeterLoadError("Community scope is unavailable. Sign in to a community before syncing utility data.");
+      return;
+    }
     setSyncingCfbos(true);
     setSyncSuccessMsg(null);
     try {
@@ -136,6 +149,23 @@ export const SmartMeterDashboard: React.FC<Props> = ({ communityId = 1 }) => {
     } finally {
       setSyncingCfbos(false);
     }
+  };
+
+  const exportConsumption = () => {
+    const [year, month] = billingMonth.split("-").map(Number);
+    const from = `${billingMonth}-01`;
+    const to = `${billingMonth}-${String(new Date(year, month, 0).getDate()).padStart(2, "0")}`;
+    const escape = (value: unknown) => `"${String(value ?? "").replaceAll('"', '""')}"`;
+    const rows = [
+      ["Community", "Period from", "Period to", "Utility", "Total units", "Meters", "Readings"],
+      ...consumption.map((row) => [communityId, from, to, row.meterType, row.totalUnits, row.meterCount, row.readingCount]),
+    ];
+    const url = URL.createObjectURL(new Blob([`\uFEFF${rows.map((row) => row.map(escape).join(",")).join("\r\n")}`], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `utility-consumption-${billingMonth}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
   };
 
   const handleSimulatePulse = async () => {
@@ -171,15 +201,21 @@ export const SmartMeterDashboard: React.FC<Props> = ({ communityId = 1 }) => {
 
   const filteredMeters = selectedType === "ALL" ? meters : meters.filter((m) => m.meterType === selectedType);
 
-  const totalWaterConsumption = meters
-    .filter((m) => m.meterType === "WATER_METER")
-    .reduce((acc, m) => acc + m.lastReading, 0);
+  const totalWaterConsumption = consumption.find((row) => row.meterType === "WATER_METER")?.totalUnits ?? 0;
+  const totalElectricityConsumption = consumption.find((row) => row.meterType === "ELECTRICITY_METER")?.totalUnits ?? 0;
 
-  const totalElectricityConsumption = meters
-    .filter((m) => m.meterType === "ELECTRICITY_METER")
-    .reduce((acc, m) => acc + m.lastReading, 0);
-
-  const leakAlertsCount = meters.filter((m) => m.leakDetected).length;
+  const leakAlertsCount = meters.filter((m) => m.leakDetected || m.status === "TAMPERED" || m.status === "FAULT").length;
+  const activeMetersCount = meters.filter((m) => m.status === "ACTIVE").length;
+  const telemetryAge = (timestamp?: string) => {
+    if (!timestamp) return "No telemetry received";
+    const minutes = Math.max(0, Math.floor((Date.now() - new Date(timestamp).getTime()) / 60000));
+    if (minutes < 1) return "Reported just now";
+    if (minutes < 60) return `Reported ${minutes} min ago`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `Reported ${hours} hr${hours === 1 ? "" : "s"} ago`;
+    const days = Math.floor(hours / 24);
+    return `Reported ${days} day${days === 1 ? "" : "s"} ago`;
+  };
 
   return (
     <div className="max-w-7xl mx-auto p-6 space-y-6">
@@ -199,6 +235,14 @@ export const SmartMeterDashboard: React.FC<Props> = ({ communityId = 1 }) => {
 
         <div className="flex items-center gap-3">
           <button
+            onClick={exportConsumption}
+            disabled={loadingConsumption || consumption.length === 0}
+            className="flex items-center gap-2 px-4 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium rounded-xl text-sm transition-colors disabled:opacity-50"
+          >
+            <Download className="w-4 h-4" />
+            Export usage
+          </button>
+          {import.meta.env.DEV && <button
             onClick={() => {
               setSimResult(null);
               setSimMeterSerial(meters[0]?.meterSerialNumber || "");
@@ -208,6 +252,15 @@ export const SmartMeterDashboard: React.FC<Props> = ({ communityId = 1 }) => {
           >
             <Radio className="w-4 h-4 text-indigo-600" />
             Simulate Pulse Telemetry
+          </button>}
+
+          <button
+            onClick={() => void loadMeters()}
+            disabled={loadingMeters}
+            className="flex items-center gap-2 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium rounded-xl text-sm transition-colors disabled:opacity-50"
+          >
+            <RefreshCw className={`w-4 h-4 ${loadingMeters ? "animate-spin" : ""}`} />
+            Refresh live readings
           </button>
 
           <button
@@ -228,6 +281,13 @@ export const SmartMeterDashboard: React.FC<Props> = ({ communityId = 1 }) => {
         </div>
       )}
 
+      {meterLoadError && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{meterLoadError}</div>}
+      {!loadingMeters && !meterLoadError && meters.length === 0 && (
+        <div className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-sm text-slate-600">
+          No live meters are registered for this community yet. Readings will appear after meters are provisioned and connected.
+        </div>
+      )}
+
       {/* KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center gap-4">
@@ -235,9 +295,9 @@ export const SmartMeterDashboard: React.FC<Props> = ({ communityId = 1 }) => {
             <Droplets className="w-6 h-6" />
           </div>
           <div>
-            <div className="text-xs text-slate-400 font-medium uppercase tracking-wider">Water Consumption</div>
+            <div className="text-xs text-slate-400 font-medium uppercase tracking-wider">Water used in {billingMonth}</div>
             <div className="text-xl font-bold text-slate-800 mt-0.5">
-              {(totalWaterConsumption / 1000).toFixed(1)} <span className="text-xs font-normal text-slate-500">kL</span>
+              {loadingConsumption || consumptionError ? "—" : (totalWaterConsumption / 1000).toFixed(1)} <span className="text-xs font-normal text-slate-500">kL</span>
             </div>
           </div>
         </div>
@@ -247,9 +307,9 @@ export const SmartMeterDashboard: React.FC<Props> = ({ communityId = 1 }) => {
             <Zap className="w-6 h-6" />
           </div>
           <div>
-            <div className="text-xs text-slate-400 font-medium uppercase tracking-wider">Power Consumption</div>
+            <div className="text-xs text-slate-400 font-medium uppercase tracking-wider">Power used in {billingMonth}</div>
             <div className="text-xl font-bold text-slate-800 mt-0.5">
-              {totalElectricityConsumption.toFixed(1)} <span className="text-xs font-normal text-slate-500">kWh</span>
+              {loadingConsumption || consumptionError ? "—" : totalElectricityConsumption.toFixed(1)} <span className="text-xs font-normal text-slate-500">kWh</span>
             </div>
           </div>
         </div>
@@ -260,7 +320,8 @@ export const SmartMeterDashboard: React.FC<Props> = ({ communityId = 1 }) => {
           </div>
           <div>
             <div className="text-xs text-slate-400 font-medium uppercase tracking-wider">Connected Meters</div>
-            <div className="text-xl font-bold text-slate-800 mt-0.5">{meters.length} Active</div>
+            <div className="text-xl font-bold text-slate-800 mt-0.5">{activeMetersCount} Active</div>
+            <div className="text-xs text-slate-500">of {meters.length} registered</div>
           </div>
         </div>
 
@@ -276,6 +337,19 @@ export const SmartMeterDashboard: React.FC<Props> = ({ communityId = 1 }) => {
           </div>
         </div>
       </div>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold text-slate-800">Recorded utility consumption</h2>
+            <p className="mt-1 text-xs text-slate-500">Sum of stored meter deltas for {billingMonth}. This report excludes unmetered utilities and does not estimate savings or emissions.</p>
+          </div>
+          {loadingConsumption && <span className="flex items-center gap-2 text-xs text-slate-500"><Loader2 className="h-4 w-4 animate-spin" />Loading readings</span>}
+        </div>
+        {consumptionError && <p role="alert" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{consumptionError}</p>}
+        {!loadingConsumption && !consumptionError && consumption.length === 0 && <p className="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-600">No recorded meter deltas for the selected month.</p>}
+        {consumption.length > 0 && <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[520px] text-left text-sm"><thead className="border-b text-xs text-slate-500"><tr><th className="py-2">Utility meter</th><th>Recorded units</th><th>Telemetry records</th><th>Meters reporting</th></tr></thead><tbody>{consumption.map((row) => <tr key={row.meterType} className="border-b last:border-0"><td className="py-3 font-semibold">{row.meterType.replaceAll("_", " ")}</td><td>{row.totalUnits.toLocaleString(undefined, { maximumFractionDigits: 3 })}</td><td>{row.readingCount.toLocaleString()}</td><td>{row.meterCount.toLocaleString()}</td></tr>)}</tbody></table></div>}
+      </section>
 
       {/* Filter Bar */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-4 rounded-xl border border-slate-200 shadow-sm text-sm">
@@ -347,12 +421,14 @@ export const SmartMeterDashboard: React.FC<Props> = ({ communityId = 1 }) => {
 
               <span
                 className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-                  meter.status === "ACTIVE"
+                  meter.status === "ACTIVE" && meter.lastTelemetryTime
                     ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                    : "bg-red-50 text-red-700 border border-red-200"
+                    : meter.status === "TAMPERED" || meter.status === "FAULT" || meter.status === "OFFLINE"
+                      ? "bg-red-50 text-red-700 border border-red-200"
+                      : "bg-slate-100 text-slate-600 border border-slate-200"
                 }`}
               >
-                {meter.status}
+                {meter.lastTelemetryTime ? meter.status : "NO DATA"}
               </span>
             </div>
 
@@ -376,11 +452,37 @@ export const SmartMeterDashboard: React.FC<Props> = ({ communityId = 1 }) => {
               </div>
             </div>
 
-            {meter.leakDetected && (
+            {(meter.leakDetected || meter.status === "TAMPERED" || meter.status === "FAULT") && (
               <div className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-xl flex items-center gap-2 text-xs font-semibold animate-pulse">
                 <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
-                <span>Continuous Water Leak Anomaly Detected!</span>
+                <span>{meter.leakDetected ? "Water leak reported by meter" : `${meter.status} status reported by meter`}</span>
               </div>
+            )}
+
+            {meter.meterType === "DIESEL_GENERATOR" && (
+              <NavLink
+                to="/maintenance/generator"
+                className="p-2.5 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 rounded-xl flex items-center justify-between text-xs font-semibold transition"
+              >
+                <span className="flex items-center gap-1.5">
+                  <Flame className="w-4 h-4 text-rose-600" />
+                  Generator Maintenance & Logbook
+                </span>
+                <span className="text-[11px] underline">Open →</span>
+              </NavLink>
+            )}
+
+            {meter.meterType === "WATER_METER" && (
+              <NavLink
+                to="/maintenance/water"
+                className="p-2.5 bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 text-cyan-800 rounded-xl flex items-center justify-between text-xs font-semibold transition"
+              >
+                <span className="flex items-center gap-1.5">
+                  <Droplets className="w-4 h-4 text-cyan-600" />
+                  Water Sump Telemetry & Tankers
+                </span>
+                <span className="text-[11px] underline">Open →</span>
+              </NavLink>
             )}
 
             <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
@@ -390,7 +492,7 @@ export const SmartMeterDashboard: React.FC<Props> = ({ communityId = 1 }) => {
               </div>
               <div className="flex items-center gap-1">
                 <Clock className="w-3.5 h-3.5" />
-                <span>{meter.lastTelemetryTime ? new Date(meter.lastTelemetryTime).toLocaleTimeString() : "Live"}</span>
+                <span title={meter.lastTelemetryTime ? new Date(meter.lastTelemetryTime).toLocaleString() : undefined}>{telemetryAge(meter.lastTelemetryTime)}</span>
               </div>
             </div>
           </div>
@@ -398,7 +500,7 @@ export const SmartMeterDashboard: React.FC<Props> = ({ communityId = 1 }) => {
       </div>
 
       {/* Pulse Simulator Modal */}
-      {simModalOpen && (
+      {import.meta.env.DEV && simModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-6 space-y-4 animate-scale-in">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">

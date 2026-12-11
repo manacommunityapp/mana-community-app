@@ -1,4 +1,4 @@
-import { apiClient, getToken } from "../common/apiClient";
+import { apiClient, authenticatedFetch } from "../common/apiClient";
 import { EMAIL_TEMPLATES_COLLECTION, renderSampleHtml, type SystemEmailTemplate } from "./emailTemplatesData";
 
 export interface EmailTemplateInfo {
@@ -179,23 +179,17 @@ export const emailAdminService = {
 
     const query = communityId != null ? `?communityId=${communityId}` : "";
     const url = `/api/admin/email/preview/${encodeURIComponent(cleanKey)}${query}`;
-    const token = getToken() || "";
 
     try {
       let res;
       if (customVars) {
-        res = await fetch(url, {
+        res = await authenticatedFetch(url, {
           method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(customVars),
         });
       } else {
-        res = await fetch(url, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        res = await authenticatedFetch(url);
       }
       if (res.ok) {
         const text = await res.text();

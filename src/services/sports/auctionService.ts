@@ -6,9 +6,13 @@ import type {
   BidRequest,
   PlayerWithBidResponse,
   SoldPlayerRequest,
+  AuctionUndoResponse,
 } from "../../types/api";
 
 export const auctionService = {
+  async getActionHistory(configId: number): Promise<import("../../types/api").AuctionActionHistoryEntry[]> {
+    return apiClient.get(`/auction/live/${configId}/history`);
+  },
   /** GET /api/auction/live/{configId}/current-player */
   async getCurrentPlayer(configId: number): Promise<PlayerWithBidResponse> {
     return apiClient.get<PlayerWithBidResponse>(`/auction/live/${configId}/current-player`);
@@ -30,9 +34,29 @@ export const auctionService = {
   },
 
   /** POST /api/auction/live/sold — mark a player as sold to a team */
-  async soldPlayer(playerId: number, teamId: number): Promise<AuctionPlayer> {
-    const data: SoldPlayerRequest = { playerId, teamId };
+  async soldPlayer(playerId: number, teamId: number, rtmUsed?: boolean): Promise<AuctionPlayer> {
+    const data: SoldPlayerRequest = { playerId, teamId, rtmUsed: Boolean(rtmUsed) };
     return apiClient.post<AuctionPlayer>("/auction/live/sold", data);
+  },
+
+  /** POST /api/auction/live/{configId}/requeue-unsold — bring PASSED players back to queue */
+  async requeueUnsold(configId: number): Promise<{ requeuedCount: number }> {
+    return apiClient.post<{ requeuedCount: number }>(`/auction/live/${configId}/requeue-unsold`, {});
+  },
+
+  /** POST /api/auction/live/{configId}/reset — reset player and budget state for testing */
+  async resetAuction(configId: number): Promise<{ configId: number; status: string; playersReset: number; bidsCleared: number; teamsReset: number }> {
+    return apiClient.post(`/auction/live/${configId}/reset`, {});
+  },
+
+  /** POST /api/auction/live/{playerId}/withdraw — remove a player and refund/release team funds */
+  async withdrawPlayer(playerId: number): Promise<void> {
+    await apiClient.post(`/auction/live/${playerId}/withdraw`, {});
+  },
+
+  /** POST /api/auction/live/{configId}/undo — revert the latest live bid/result */
+  async undoLastAction(configId: number): Promise<AuctionUndoResponse> {
+    return apiClient.post<AuctionUndoResponse>(`/auction/live/${configId}/undo`, {});
   },
 
   /** POST /api/auction/config/{configId}/players/upload — upload CSV/Excel of players */

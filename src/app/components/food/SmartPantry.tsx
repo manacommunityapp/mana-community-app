@@ -1,7 +1,7 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import {
-  Refrigerator, Plus, AlertTriangle, ShoppingCart, Trash2,
-  Search, Filter, Package, BarChart3, Apple, Clock, CheckCircle2
+  Refrigerator, Plus, AlertTriangle, ShoppingCart,
+  Search, Package, BarChart3, Apple, Clock, CheckCircle2
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../ui/card";
 import { Button } from "../ui/button";
@@ -13,36 +13,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Label } from "../ui/label";
 import { Progress } from "../ui/progress";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
-import type { PantryItem, ShoppingList, ShoppingListItem, PantryAlert } from "../../../types/food";
-
-const mockPantryItems: PantryItem[] = [
-  { id: 1, userId: 1, itemName: "Toor Dal", category: "Pulses", quantity: 2, unit: "kg", purchaseDate: "2026-07-15", expiryDate: "2027-01-15", storageLocation: "PANTRY", status: "GOOD", daysUntilExpiry: 175, createdAt: "2026-07-15T10:00:00Z" },
-  { id: 2, userId: 1, itemName: "Paneer", category: "Dairy", quantity: 1, unit: "pack", purchaseDate: "2026-07-22", expiryDate: "2026-07-28", storageLocation: "FRIDGE", status: "EXPIRING_SOON", daysUntilExpiry: 4, createdAt: "2026-07-22T10:00:00Z" },
-  { id: 3, userId: 1, itemName: "Curd", category: "Dairy", quantity: 2, unit: "cups", purchaseDate: "2026-07-23", expiryDate: "2026-07-26", storageLocation: "FRIDGE", status: "EXPIRING_SOON", daysUntilExpiry: 2, createdAt: "2026-07-23T10:00:00Z" },
-  { id: 4, userId: 1, itemName: "Brown Rice", category: "Grains", quantity: 5, unit: "kg", purchaseDate: "2026-07-01", expiryDate: "2026-12-01", storageLocation: "PANTRY", status: "GOOD", daysUntilExpiry: 130, createdAt: "2026-07-01T10:00:00Z" },
-  { id: 5, userId: 1, itemName: "Milk", category: "Dairy", quantity: 1, unit: "litre", purchaseDate: "2026-07-24", expiryDate: "2026-07-25", storageLocation: "FRIDGE", status: "EXPIRED", daysUntilExpiry: -1, createdAt: "2026-07-24T10:00:00Z" },
-  { id: 6, userId: 1, itemName: "Green Chillies", category: "Vegetables", quantity: 100, unit: "g", purchaseDate: "2026-07-22", expiryDate: "2026-07-30", storageLocation: "FRIDGE", status: "GOOD", daysUntilExpiry: 6, createdAt: "2026-07-22T10:00:00Z" },
-  { id: 7, userId: 1, itemName: "Ghee", category: "Cooking Oil", quantity: 1, unit: "litre", purchaseDate: "2026-07-10", expiryDate: "2027-07-10", storageLocation: "PANTRY", status: "GOOD", daysUntilExpiry: 351, createdAt: "2026-07-10T10:00:00Z" },
-  { id: 8, userId: 1, itemName: "Frozen Parathas", category: "Frozen", quantity: 1, unit: "pack", purchaseDate: "2026-07-18", expiryDate: "2026-09-18", storageLocation: "FREEZER", status: "GOOD", daysUntilExpiry: 56, createdAt: "2026-07-18T10:00:00Z" },
-];
-
-const mockShoppingList: ShoppingList = {
-  id: 1, name: "Weekly Groceries", status: "ACTIVE",
-  items: [
-    { id: 1, itemName: "Milk", category: "Dairy", quantity: 2, unit: "litre", estimatedPrice: 100, isPurchased: false },
-    { id: 2, itemName: "Atta (Whole Wheat)", category: "Grains", quantity: 5, unit: "kg", estimatedPrice: 250, isPurchased: false },
-    { id: 3, itemName: "Onions", category: "Vegetables", quantity: 2, unit: "kg", estimatedPrice: 80, isPurchased: true, purchasedPrice: 76 },
-    { id: 4, itemName: "Tomatoes", category: "Vegetables", quantity: 1, unit: "kg", estimatedPrice: 40, isPurchased: true, purchasedPrice: 45 },
-    { id: 5, itemName: "Coriander Leaves", category: "Herbs", quantity: 2, unit: "bunch", estimatedPrice: 20, isPurchased: false },
-  ],
-  createdAt: "2026-07-24T08:00:00Z",
-};
-
-const mockAlerts: PantryAlert[] = [
-  { id: 1, pantryItemId: 5, itemName: "Milk", alertType: "EXPIRED", message: "Milk expired yesterday. Consider discarding.", isRead: false, createdAt: "2026-07-25T06:00:00Z" },
-  { id: 2, pantryItemId: 3, itemName: "Curd", alertType: "EXPIRING_SOON", message: "Curd expires in 2 days. Use it soon!", isRead: false, createdAt: "2026-07-24T06:00:00Z" },
-  { id: 3, pantryItemId: 2, itemName: "Paneer", alertType: "EXPIRING_SOON", message: "Paneer expires in 4 days.", isRead: true, createdAt: "2026-07-24T06:00:00Z" },
-];
+import type { PantryItem, PantryAlert, ShoppingList } from "../../../types/food";
+import { foodPantryService } from "../../../services/food/foodPantryService";
+import { toast } from "sonner";
 
 function freshnessColor(days?: number): string {
   if (days === undefined) return "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400";
@@ -69,25 +42,71 @@ const locationIcons: Record<string, string> = {
 
 export function SmartPantry() {
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [items, setItems] = useState<PantryItem[]>([]);
+  const [shoppingLists, setShoppingLists] = useState<ShoppingList[]>([]);
+  const [alerts, setAlerts] = useState<PantryAlert[]>([]);
   const [activeTab, setActiveTab] = useState("inventory");
   const [searchQuery, setSearchQuery] = useState("");
   const [filterLocation, setFilterLocation] = useState("ALL");
   const [addItemOpen, setAddItemOpen] = useState(false);
+  const [newListName, setNewListName] = useState("");
+  const [shoppingDraft, setShoppingDraft] = useState({ name: "", quantity: "1", unit: "pcs" });
+  const [form, setForm] = useState({ itemName: "", category: "", quantity: "1", unit: "pcs", purchaseDate: "", expiryDate: "", storageLocation: "PANTRY" });
 
-  useEffect(() => {
-    const timer = setTimeout(() => setLoading(false), 600);
-    return () => clearTimeout(timer);
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [nextItems, nextLists, nextAlerts] = await Promise.all([
+        foodPantryService.getItems(), foodPantryService.getShoppingLists(), foodPantryService.getAlerts(),
+      ]);
+      setItems(nextItems ?? []);
+      setShoppingLists(nextLists ?? []);
+      setAlerts(nextAlerts ?? []);
+      setLoadError(null);
+    } catch {
+      setLoadError("Pantry data could not be loaded. Check your connection and try again.");
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const filteredItems = mockPantryItems.filter((item) => {
+  useEffect(() => { void loadData(); }, [loadData]);
+
+  const runAction = async (action: () => Promise<unknown>, successMessage: string) => {
+    try { await action(); toast.success(successMessage); await loadData(); }
+    catch { toast.error("The pantry update failed. Please try again."); }
+  };
+
+  const submitItem = async () => {
+    if (!form.itemName.trim() || Number(form.quantity) <= 0) return;
+    await runAction(() => foodPantryService.addItem({ ...form, itemName: form.itemName.trim(), category: form.category || undefined, quantity: Number(form.quantity), purchaseDate: form.purchaseDate || undefined, expiryDate: form.expiryDate || undefined }), "Pantry item added");
+    setAddItemOpen(false);
+    setForm({ itemName: "", category: "", quantity: "1", unit: "pcs", purchaseDate: "", expiryDate: "", storageLocation: "PANTRY" });
+  };
+
+  const createList = async () => {
+    if (!newListName.trim()) return;
+    await runAction(() => foodPantryService.createShoppingList({ name: newListName.trim() }), "Shopping list created");
+    setNewListName("");
+  };
+
+  const addShoppingItem = async (listId: number) => {
+    if (!shoppingDraft.name.trim() || Number(shoppingDraft.quantity) <= 0) return;
+    await runAction(() => foodPantryService.addShoppingListItem(listId, { itemName: shoppingDraft.name.trim(), quantity: Number(shoppingDraft.quantity), unit: shoppingDraft.unit, isPurchased: false }), "Shopping item added");
+    setShoppingDraft({ name: "", quantity: "1", unit: "pcs" });
+  };
+
+  const filteredItems = items.filter((item) => {
     const matchesSearch = item.itemName.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesLocation = filterLocation === "ALL" || item.storageLocation === filterLocation;
     return matchesSearch && matchesLocation;
   });
 
-  const expiredCount = mockPantryItems.filter((i) => (i.daysUntilExpiry ?? 999) < 0).length;
-  const expiringSoonCount = mockPantryItems.filter((i) => (i.daysUntilExpiry ?? 999) >= 0 && (i.daysUntilExpiry ?? 999) <= 3).length;
-  const totalItems = mockPantryItems.length;
+  const itemsWithExpiry = items.filter((item) => item.daysUntilExpiry !== undefined && item.daysUntilExpiry !== null);
+  const expiredCount = itemsWithExpiry.filter((i) => (i.daysUntilExpiry ?? 0) < 0).length;
+  const expiringSoonCount = itemsWithExpiry.filter((i) => (i.daysUntilExpiry ?? 0) >= 0 && (i.daysUntilExpiry ?? 0) <= 3).length;
+  const activeShoppingCount = shoppingLists.flatMap((list) => list.items ?? []).filter((item) => !item.isPurchased).length;
 
   if (loading) {
     return (
@@ -116,10 +135,10 @@ export function SmartPantry() {
       {/* Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {[
-          { label: "Total Items", value: totalItems, icon: Package, color: "text-blue-600", bg: "bg-blue-50 dark:bg-blue-950/30" },
+          { label: "Total Items", value: items.length, icon: Package, color: "text-blue-600", bg: "bg-blue-50 dark:bg-blue-950/30" },
           { label: "Expiring Soon", value: expiringSoonCount, icon: Clock, color: "text-yellow-600", bg: "bg-yellow-50 dark:bg-yellow-950/30" },
           { label: "Expired", value: expiredCount, icon: AlertTriangle, color: "text-red-600", bg: "bg-red-50 dark:bg-red-950/30" },
-          { label: "Shopping List", value: mockShoppingList.items?.filter((i) => !i.isPurchased).length ?? 0, icon: ShoppingCart, color: "text-emerald-600", bg: "bg-emerald-50 dark:bg-emerald-950/30" },
+          { label: "Shopping List", value: activeShoppingCount, icon: ShoppingCart, color: "text-emerald-600", bg: "bg-emerald-50 dark:bg-emerald-950/30" },
         ].map((s) => {
           const Icon = s.icon;
           return (
@@ -137,14 +156,15 @@ export function SmartPantry() {
       </div>
 
       {/* Alerts */}
-      {mockAlerts.filter((a) => !a.isRead).length > 0 && (
+      {loadError && <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{loadError}<Button variant="link" onClick={() => void loadData()}>Retry</Button></div>}
+      {alerts.filter((a) => !a.isRead).length > 0 && (
         <Card className="border-0 shadow-sm border-l-4 border-l-amber-500">
           <CardContent className="p-4 space-y-2">
-            {mockAlerts.filter((a) => !a.isRead).map((alert) => (
+            {alerts.filter((a) => !a.isRead).map((alert) => (
               <div key={alert.id} className="flex items-center gap-3 p-2 rounded-lg bg-amber-50 dark:bg-amber-950/20">
                 <AlertTriangle className={`w-4 h-4 flex-shrink-0 ${alert.alertType === "EXPIRED" ? "text-red-500" : "text-amber-500"}`} />
                 <span className="text-sm flex-1">{alert.message}</span>
-                <Button variant="ghost" size="sm" className="text-xs">Dismiss</Button>
+                <Button variant="ghost" size="sm" className="text-xs" onClick={() => void runAction(() => foodPantryService.markAlertRead(alert.id), "Alert dismissed")}>Dismiss</Button>
               </div>
             ))}
           </CardContent>
@@ -196,8 +216,8 @@ export function SmartPantry() {
                   <Badge className={`text-[10px] ${freshnessColor(item.daysUntilExpiry)}`}>
                     {freshnessLabel(item.daysUntilExpiry)}
                   </Badge>
-                  <Button variant="ghost" size="icon" className="w-8 h-8 text-slate-400 hover:text-red-500">
-                    <Trash2 className="w-4 h-4" />
+                  <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={() => void runAction(() => foodPantryService.consumeItem(item.id, item.quantity), "Item marked consumed")}>
+                    <CheckCircle2 className="mr-1 h-4 w-4" /> Consume
                   </Button>
                 </div>
               </div>
@@ -209,14 +229,14 @@ export function SmartPantry() {
           <Card className="border-0 shadow-sm">
             <CardHeader className="pb-3 flex flex-row items-center justify-between">
               <div>
-                <CardTitle className="text-base">{mockShoppingList.name}</CardTitle>
-                <CardDescription>{mockShoppingList.items?.filter((i) => i.isPurchased).length}/{mockShoppingList.items?.length} purchased</CardDescription>
+              <CardTitle className="text-base">Shopping lists</CardTitle>
+              <CardDescription>Lists and item purchase status from your account</CardDescription>
               </div>
-              <Button variant="outline" size="sm" className="gap-2"><Plus className="w-3 h-3" /> Add Item</Button>
+              <div className="flex gap-2"><Input aria-label="New shopping list name" placeholder="List name" value={newListName} onChange={(event) => setNewListName(event.target.value)} className="h-8 w-36" /><Button variant="outline" size="sm" className="gap-2" onClick={() => void createList()}><Plus className="w-3 h-3" /> Create</Button></div>
             </CardHeader>
             <CardContent className="space-y-2">
-              {mockShoppingList.items?.map((item) => (
-                <div key={item.id} className={`flex items-center justify-between p-3 rounded-lg ${item.isPurchased ? "bg-green-50 dark:bg-green-950/10 opacity-70" : "bg-slate-50 dark:bg-slate-800/50"}`}>
+              {shoppingLists.map((list) => <section key={list.id} className="rounded-lg border p-3"><h3 className="font-semibold">{list.name}</h3>{(list.items ?? []).map((item) => (
+                <div key={item.id} className={`mt-2 flex items-center justify-between p-3 rounded-lg ${item.isPurchased ? "bg-green-50 dark:bg-green-950/10 opacity-70" : "bg-slate-50 dark:bg-slate-800/50"}`}>
                   <div className="flex items-center gap-3">
                     <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center ${item.isPurchased ? "border-green-500 bg-green-500" : "border-slate-300 dark:border-slate-600"}`}>
                       {item.isPurchased && <CheckCircle2 className="w-4 h-4 text-white" />}
@@ -226,9 +246,10 @@ export function SmartPantry() {
                       <p className="text-xs text-slate-400">{item.quantity} {item.unit} - {item.category}</p>
                     </div>
                   </div>
-                  <span className="text-sm font-semibold">{item.isPurchased && item.purchasedPrice ? `Rs ${item.purchasedPrice}` : `~Rs ${item.estimatedPrice}`}</span>
+                  {item.isPurchased ? <Badge variant="outline">Purchased</Badge> : <Button size="sm" variant="outline" onClick={() => void runAction(() => foodPantryService.markPurchased(list.id, item.id), "Item marked purchased")}>Mark purchased</Button>}
                 </div>
-              ))}
+              ))}<div className="mt-3 flex flex-wrap gap-2"><Input aria-label={`Add an item to ${list.name}`} placeholder="Item name" value={shoppingDraft.name} onChange={(event) => setShoppingDraft({ ...shoppingDraft, name: event.target.value })} className="h-8 min-w-36 flex-1" /><Input aria-label="Item quantity" type="number" min="0.01" step="any" value={shoppingDraft.quantity} onChange={(event) => setShoppingDraft({ ...shoppingDraft, quantity: event.target.value })} className="h-8 w-20" /><Input aria-label="Item unit" value={shoppingDraft.unit} onChange={(event) => setShoppingDraft({ ...shoppingDraft, unit: event.target.value })} className="h-8 w-20" /><Button size="sm" variant="outline" onClick={() => void addShoppingItem(list.id)}>Add item</Button></div></section>)}
+              {!shoppingLists.length && <p className="py-6 text-center text-sm text-slate-500">No shopping lists yet.</p>}
             </CardContent>
           </Card>
         </TabsContent>
@@ -238,20 +259,20 @@ export function SmartPantry() {
             <Card className="border-0 shadow-sm">
               <CardHeader className="pb-3">
                 <CardTitle className="text-base flex items-center gap-2">
-                  <BarChart3 className="w-4 h-4 text-emerald-500" /> Consumption Stats
+                  <BarChart3 className="w-4 h-4 text-emerald-500" /> Expiry &amp; Stock Risk
                 </CardTitle>
-                <CardDescription>Last 30 days</CardDescription>
+                <CardDescription>Current inventory and recorded expiry dates</CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
                 {[
-                  { label: "Items Consumed", value: 42, total: 50, color: "bg-green-500" },
-                  { label: "Items Wasted", value: 3, total: 50, color: "bg-red-500" },
-                  { label: "Items Donated", value: 5, total: 50, color: "bg-blue-500" },
+                  { label: "Items tracked", value: items.length, total: Math.max(1, items.length), color: "bg-blue-500" },
+                  { label: "Expired items", value: expiredCount, total: Math.max(1, itemsWithExpiry.length), color: "bg-red-500" },
+                  { label: "Expiring in 3 days", value: expiringSoonCount, total: Math.max(1, itemsWithExpiry.length), color: "bg-amber-500" },
                 ].map((stat) => (
                   <div key={stat.label}>
                     <div className="flex items-center justify-between mb-1">
                       <span className="text-sm font-medium">{stat.label}</span>
-                      <span className="text-sm font-bold">{stat.value}</span>
+                    <span className="text-sm font-bold">{stat.value}</span>
                     </div>
                     <Progress value={(stat.value / stat.total) * 100} className="h-2" />
                   </div>
@@ -267,15 +288,15 @@ export function SmartPantry() {
               </CardHeader>
               <CardContent>
                 <div className="text-center py-4">
-                  <div className="inline-flex items-center justify-center w-24 h-24 rounded-full bg-green-50 dark:bg-green-950/20 mb-3">
-                    <span className="text-3xl font-bold text-green-600 dark:text-green-400">94%</span>
+                  <div className="inline-flex items-center justify-center w-24 h-24 rounded-full bg-amber-50 dark:bg-amber-950/20 mb-3">
+                    <span className="text-3xl font-bold text-amber-700 dark:text-amber-400">{itemsWithExpiry.length ? Math.round(((itemsWithExpiry.length - expiredCount) / itemsWithExpiry.length) * 100) : "—"}{itemsWithExpiry.length ? "%" : ""}</span>
                   </div>
-                  <p className="text-sm font-semibold text-green-600 dark:text-green-400">Excellent</p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Only 6% waste this month</p>
+                  <p className="text-sm font-semibold">Not expired</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Share of items with an expiry date that are not past it</p>
                 </div>
-                <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/20 text-center mt-2">
-                  <p className="text-xs text-slate-500 dark:text-slate-400">Estimated savings</p>
-                  <p className="text-lg font-bold text-emerald-600 dark:text-emerald-400">Rs 1,240</p>
+                <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800 text-center mt-2">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Waste analytics</p>
+                  <p className="text-sm font-semibold">No verified waste or savings data is available yet.</p>
                 </div>
               </CardContent>
             </Card>
@@ -292,38 +313,38 @@ export function SmartPantry() {
           <div className="space-y-4">
             <div className="space-y-2">
               <Label className="text-sm">Item Name</Label>
-              <Input placeholder="e.g., Basmati Rice" className="text-sm" />
+              <Input placeholder="e.g., Basmati Rice" className="text-sm" value={form.itemName} onChange={(event) => setForm({ ...form, itemName: event.target.value })} />
+            </div>
+            <div className="space-y-2">
+              <Label className="text-sm">Category (optional)</Label>
+              <Input placeholder="e.g., Grains" className="text-sm" value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} />
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label className="text-sm">Quantity</Label>
-                <Input type="number" placeholder="1" className="text-sm" />
+                <Input type="number" min="0.01" step="any" placeholder="1" className="text-sm" value={form.quantity} onChange={(event) => setForm({ ...form, quantity: event.target.value })} />
               </div>
               <div className="space-y-2">
                 <Label className="text-sm">Unit</Label>
-                <Select>
-                  <SelectTrigger><SelectValue placeholder="Select" /></SelectTrigger>
-                  <SelectContent>
-                    {["kg", "g", "litre", "ml", "pack", "pcs", "bunch", "dozen"].map((u) => (
-                      <SelectItem key={u} value={u}>{u}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  <Select value={form.unit} onValueChange={(unit) => setForm({ ...form, unit })}>
+                    <SelectTrigger><SelectValue placeholder="Select" /></SelectTrigger>
+                    <SelectContent>{["kg", "g", "litre", "ml", "pack", "pcs", "bunch", "dozen"].map((u) => <SelectItem key={u} value={u}>{u}</SelectItem>)}</SelectContent>
+                  </Select>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label className="text-sm">Purchase Date</Label>
-                <Input type="date" className="text-sm" />
+                <Input type="date" className="text-sm" value={form.purchaseDate} onChange={(event) => setForm({ ...form, purchaseDate: event.target.value })} />
               </div>
               <div className="space-y-2">
                 <Label className="text-sm">Expiry Date</Label>
-                <Input type="date" className="text-sm" />
+                <Input type="date" className="text-sm" value={form.expiryDate} onChange={(event) => setForm({ ...form, expiryDate: event.target.value })} />
               </div>
             </div>
             <div className="space-y-2">
               <Label className="text-sm">Storage Location</Label>
-              <Select>
+              <Select value={form.storageLocation} onValueChange={(storageLocation) => setForm({ ...form, storageLocation })}>
                 <SelectTrigger><SelectValue placeholder="Select location" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="FRIDGE">Fridge</SelectItem>
@@ -333,7 +354,7 @@ export function SmartPantry() {
                 </SelectContent>
               </Select>
             </div>
-            <Button className="w-full bg-orange-600 hover:bg-orange-700 text-white">Add to Pantry</Button>
+            <Button className="w-full bg-orange-600 hover:bg-orange-700 text-white" disabled={!form.itemName.trim()} onClick={() => void submitItem()}>Add to Pantry</Button>
           </div>
         </DialogContent>
       </Dialog>

@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { X, ScanFace, ShieldAlert, CheckCircle2, Loader2, AlertTriangle } from "lucide-react";
+import React, { useState, useRef } from "react";
+import { X, ScanFace, ShieldAlert, CheckCircle2, Loader2, AlertTriangle, Camera, Upload } from "lucide-react";
 import { apiClient } from "../../../services/common/apiClient";
 import { turnstileService, type BiometricPersonType, type EnrollBiometricRequest } from "../../../services/access/turnstileService";
 
@@ -33,11 +33,56 @@ export const BiometricEnrollModal: React.FC<Props> = ({ communityId, currentUser
   const [personName, setPersonName] = useState("");
   const [personType, setPersonType] = useState<BiometricPersonType>("RESIDENT");
   const [unitNumber, setUnitNumber] = useState("");
-  const [faceEmbeddingHash, setFaceEmbeddingHash] = useState("");
+  const [faceImageBase64, setFaceImageBase64] = useState("");
+  const [cameraActive, setCameraActive] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const [biometricConsent, setBiometricConsent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+
+  const startCamera = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
+      streamRef.current = stream;
+      setCameraActive(true);
+      setTimeout(() => {
+        if (videoRef.current) videoRef.current.srcObject = stream;
+      }, 50);
+    } catch {
+      setError("Camera access denied. Upload a clear frontal face photo instead.");
+    }
+  };
+
+  const stopCamera = () => {
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    setCameraActive(false);
+  };
+
+  const captureFrame = () => {
+    if (!videoRef.current) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = videoRef.current.videoWidth || 480;
+    canvas.height = videoRef.current.videoHeight || 360;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
+      setFaceImageBase64(canvas.toDataURL("image/jpeg", 0.9));
+      stopCamera();
+    }
+  };
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") setFaceImageBase64(reader.result);
+    };
+    reader.readAsDataURL(file);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -45,6 +90,10 @@ export const BiometricEnrollModal: React.FC<Props> = ({ communityId, currentUser
 
     if (!biometricConsent) {
       setError("You must grant explicit consent for biometric data processing before enrolment.");
+      return;
+    }
+    if (!faceImageBase64) {
+      setError("Capture or upload a clear frontal face photo for server-side template extraction.");
       return;
     }
 
@@ -57,14 +106,14 @@ export const BiometricEnrollModal: React.FC<Props> = ({ communityId, currentUser
         collectionPoint: "BIOMETRIC_ENROLMENT",
       });
 
-      // 2. Enrol the person — backend ConsentGuard also verifies consent (defence in depth)
+      // 2. Enrol the person — server extracts L2-normalized embedding + verifies liveness
       const req: EnrollBiometricRequest = {
         userId: currentUserId,
         communityId,
         personType,
         personName: personName.trim(),
         unitNumber: unitNumber.trim() || undefined,
-        faceEmbeddingHash: faceEmbeddingHash.trim(),
+        faceImageBase64,
       };
       await turnstileService.enrollUser(req);
       setDone(true);
@@ -154,18 +203,42 @@ export const BiometricEnrollModal: React.FC<Props> = ({ communityId, currentUser
               />
             </div>
 
-            {/* Face embedding hash */}
+            {/* Face Photo Capture / Upload */}
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">Face Embedding Hash</label>
-              <input
-                type="text"
-                value={faceEmbeddingHash}
-                onChange={(e) => setFaceEmbeddingHash(e.target.value)}
-                placeholder="Captured by edge device — paste hash here"
-                className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm text-slate-800 font-mono placeholder-slate-400 focus:outline-none focus:border-indigo-500"
-                required
-              />
-              <p className="text-[11px] text-slate-400 mt-1">In production this is captured automatically by the turnstile edge device.</p>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">Frontal Face Capture (Server Liveness Check)</label>
+              {cameraActive ? (
+                <div className="space-y-2">
+                  <video ref={videoRef} autoPlay playsInline className="w-full h-48 object-cover rounded-xl bg-black" />
+                  <div className="flex gap-2">
+                    <button type="button" onClick={captureFrame} className="flex-1 py-2 bg-emerald-600 text-white rounded-lg text-xs font-semibold">
+                      Capture Snapshot
+                    </button>
+                    <button type="button" onClick={stopCamera} className="px-4 py-2 border border-slate-300 rounded-lg text-xs">
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={startCamera}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 border border-slate-200 bg-slate-50 hover:bg-slate-100 rounded-xl text-xs font-medium text-slate-700"
+                  >
+                    <Camera className="w-4 h-4 text-indigo-600" />
+                    Capture from Camera
+                  </button>
+                  <label className="inline-flex items-center gap-1.5 px-3 py-2 border border-slate-200 bg-slate-50 hover:bg-slate-100 rounded-xl text-xs font-medium text-slate-700 cursor-pointer">
+                    <Upload className="w-4 h-4 text-indigo-600" />
+                    Upload Photo
+                    <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
+                  </label>
+                  {faceImageBase64 && (
+                    <span className="text-xs font-semibold text-emerald-600">Face snapshot ready</span>
+                  )}
+                </div>
+              )}
+              <p className="text-[11px] text-slate-400 mt-1">Raw photos are converted server-side into an irreversible 256-d facial embedding.</p>
             </div>
 
             {/* DPDP s.6 explicit biometric consent checkbox */}

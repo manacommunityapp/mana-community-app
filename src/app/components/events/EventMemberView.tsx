@@ -58,10 +58,13 @@ import { EventCompleteDetailsModal } from "./EventCompleteDetailsModal";
 import { isRegistrationClosed } from "../../../utils/eventDeadlineUtils";
 import { formatIndianTime } from "../../../utils/indianDateTimeUtils";
 import { showError, showSuccess, showWarning } from "../../../utils/ToastUtils";
+import { analyticsService } from "../../../services/analytics/analyticsService";
 import { resolveEventImage, resolveUserAvatar, resolveImageUrl } from "../../../utils/imageUrlUtils";
+import { AuthenticatedImage } from "../commons/AuthenticatedImage";
 import { useEscapeKey } from "../../../hooks/useEscapeKey";
 import { DatePicker } from "../ui/date-picker";
 import { escapeHtml } from "../../../utils/sanitize";
+import { PaymentStatusBadge } from "../payments/PaymentStatusBadge";
 
 interface FamilyMember {
   id: string;
@@ -1928,6 +1931,8 @@ export function EventMemberView() {
       };
 
       let createdId = "pass-" + Date.now();
+      // The server decides the fee and whether anything has been paid.
+      let recorded: { bookingFee?: number; paymentStatus?: string } = {};
 
       try {
         const isPooja = selectedActivity.category?.toLowerCase().includes("pooja");
@@ -1936,6 +1941,7 @@ export function EventMemberView() {
           : await eventService.createRegistration(passPayload);
         if (saved && saved.id) {
           createdId = String(saved.id);
+          recorded = saved;
         }
       } catch (err: any) {
         showError(err?.response?.data?.message || err?.message || "Registration failed. The activity capacity has been reached.");
@@ -1953,14 +1959,21 @@ export function EventMemberView() {
         venue: passPayload.venue,
         status: "CONFIRMED",
         qrCodeUrl: passPayload.qrCodeUrl,
-        bookingFee: passPayload.bookingFee,
-        paymentStatus: passPayload.paymentStatus,
+        bookingFee: recorded.bookingFee ?? passPayload.bookingFee,
+        paymentStatus: recorded.paymentStatus ?? passPayload.paymentStatus,
         paymentReceiptUrl: passPayload.paymentReceiptUrl,
         transactionId: passPayload.transactionId,
         paymentMethod: passPayload.paymentMethod,
       };
 
       setPassesList((prev) => [newPass, ...prev]);
+      analyticsService.track("event_ticket_booked", {
+        activityId: selectedActivity.id,
+        category: selectedActivity.category,
+        isPaid,
+        bookingFee: recorded.bookingFee ?? passPayload.bookingFee,
+        devoteeCount: passPayload.devoteeCount,
+      });
       showSuccess(`Registered for ${selectedActivity.title}. E-Pass issued to ${attendeeLabel}!`);
       setSelectedActivity(null);
       setPaymentReceiptUrl("");
@@ -2201,13 +2214,10 @@ export function EventMemberView() {
                         <div className="relative w-11 h-11 sm:w-14 sm:h-14 rounded-xl bg-amber-400/20 border border-amber-300/30 flex items-center justify-center text-lg shrink-0 shadow-xs overflow-hidden">
                           <span>🕉️</span>
                           {eventImg && (
-                            <img
+                            <AuthenticatedImage
                               src={eventImg}
                               alt={activeMainEvent?.title || "Event Image"}
                               className="absolute inset-0 w-full h-full object-cover"
-                              onError={(e) => {
-                                e.currentTarget.style.display = "none";
-                              }}
                             />
                           )}
                         </div>
@@ -2589,7 +2599,13 @@ export function EventMemberView() {
                           >
                             <div className="flex items-start justify-between gap-2">
                               <div className="flex items-center gap-2.5 min-w-0">
-                                <span className="text-2xl shrink-0 p-1 bg-background/80 rounded-xl border border-border shadow-2xs">{member.avatar || (member.gender === "Female" ? "👩" : "👨")}</span>
+                                <span className="text-2xl shrink-0 p-1 bg-background/80 rounded-xl border border-border shadow-2xs w-9 h-9 flex items-center justify-center overflow-hidden">
+                                  {member.avatar && (member.avatar.startsWith("http") || member.avatar.startsWith("/")) ? (
+                                    <img src={member.avatar} alt={member.name} className="w-full h-full object-cover rounded-lg" />
+                                  ) : (
+                                    (member.avatar && member.avatar.length <= 4 ? member.avatar : (member.gender === "Female" ? "👩" : "👨"))
+                                  )}
+                                </span>
                                 <div className="min-w-0">
                                   <div className="flex items-center gap-1.5 flex-wrap">
                                     <p className="text-xs font-black text-foreground truncate">{member.name}</p>
@@ -3167,7 +3183,7 @@ export function EventMemberView() {
 
                             {p.bookingFee && p.bookingFee > 0 ? (
                               <span className="px-1.5 py-0.5 rounded text-[8.5px] font-bold bg-indigo-500/10 text-indigo-600 border border-indigo-500/20">
-                                ₹{p.bookingFee} ({p.paymentStatus || "PAID"})
+                                ₹{p.bookingFee} · <PaymentStatusBadge status={p.paymentStatus || "PAID"} size="sm" />
                               </span>
                             ) : (
                               <span className="px-1.5 py-0.5 rounded text-[8.5px] font-bold bg-slate-500/10 text-slate-600 border border-slate-500/20">
@@ -3304,7 +3320,18 @@ export function EventMemberView() {
               </button>
             </div>
             <div className="bg-muted rounded-xl p-2 max-h-[70vh] overflow-auto flex items-center justify-center">
-              <img src={viewReceiptModal} alt="Payment Receipt" className="max-h-[60vh] max-w-full rounded-lg object-contain" />
+              {/* The receipt is stored as /api/files/{id}, which now requires auth,
+                  so a bare <img> renders broken. */}
+              <AuthenticatedImage
+                src={viewReceiptModal}
+                alt="Payment Receipt"
+                className="max-h-[60vh] max-w-full rounded-lg object-contain"
+                renderFallback={() => (
+                  <p className="text-xs text-muted-foreground py-8 px-4 text-center">
+                    This receipt could not be loaded. You may not have access to it, or it may have been removed.
+                  </p>
+                )}
+              />
             </div>
             <div className="flex justify-end">
               <button
@@ -4016,8 +4043,12 @@ export function EventMemberView() {
                       className="p-3 rounded-2xl bg-muted/30 border border-border flex items-center justify-between gap-2.5"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary font-bold flex items-center justify-center text-sm shrink-0">
-                          {member.avatar || (member.gender === "Female" ? "👩" : "👨")}
+                        <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary font-bold flex items-center justify-center text-sm shrink-0 overflow-hidden">
+                          {member.avatar && (member.avatar.startsWith("http") || member.avatar.startsWith("/")) ? (
+                            <img src={member.avatar} alt={member.name} className="w-full h-full object-cover rounded-xl" />
+                          ) : (
+                            (member.avatar && member.avatar.length <= 4 ? member.avatar : (member.gender === "Female" ? "👩" : "👨"))
+                          )}
                         </div>
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
@@ -5311,7 +5342,7 @@ export function EventMemberView() {
                     <div className="col-span-2">
                       <span className="text-muted-foreground">Booking Fee</span>
                       <p className="font-bold text-foreground text-[11px] mt-0.5">
-                        ₹{managePassModal.bookingFee} · {managePassModal.paymentStatus || "PAID"}
+                        ₹{managePassModal.bookingFee} · <PaymentStatusBadge status={managePassModal.paymentStatus || "PAID"} size="sm" />
                       </p>
                     </div>
                   )}

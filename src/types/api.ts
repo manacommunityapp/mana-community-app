@@ -3,8 +3,10 @@
 export interface LoginRequest {
   /** Email address or 10-digit mobile number. */
   identifier: string;
-  password: string;
+  password?: string;
+  encryptedPassword?: string;
 }
+
 
 export interface RegisterRequest {
   fullName: string;
@@ -58,7 +60,14 @@ export interface AuthResponse {
   email?: string;
   gender?: string;
   role?: string;
+  roles?: string[];
+  permissions?: string[];
   communityId?: number;
+  towerId?: number;
+  flatId?: number;
+  tower?: string;
+  block?: string;
+  flatNo?: string;
   dateOfBirth?: string;
   enabledModules?: string[];
   occupancyStatus?: string;
@@ -100,10 +109,12 @@ export interface SportMeta {
   tournamentType?: string;
 }
 
+export type PlayerCategoryType = "MENS" | "WOMENS" | "BOYS" | "GIRLS" | "KIDS" | "SENIORS" | "MIXED";
+
 export interface PlayerCategory {
   id: number;
   name: string;
-  categoryType: string;       // MENS, WOMENS, BOYS, GIRLS, KIDS, SENIORS
+  categoryType: string;       // MENS, WOMENS, BOYS, GIRLS, KIDS, SENIORS, MIXED
   description?: string;
   minAge: number;
   maxAge: number;
@@ -146,7 +157,7 @@ export interface CommunityResponse {
   blockConfigs?: BlockConfigResponse[];
 }
 
-export interface Community extends CommunityResponse { }
+export type Community = CommunityResponse;
 
 export interface AppUser {
   id: number;
@@ -155,6 +166,9 @@ export interface AppUser {
   phone: string;
   role: string;
   kycStatus: string;
+  flatNumber?: string;
+  flatNo?: string;
+  gender?: string;
   community?: Community;
 }
 
@@ -228,6 +242,8 @@ export interface SportsEvent {
   community?: Community;
   eventDateStart: string; // LocalDate → string
   eventDateEnd: string;
+  registrationDateEnd?: string;
+  isRegistrationOpen?: boolean;
   venue?: Venue;
   maxParticipants?: number;
   registeredCount?: number;
@@ -242,6 +258,7 @@ export interface SportsEvent {
   updatedAt?: string;
   auctionStatus?: string;
   auctionEnabled?: boolean;
+  captainNominationOpen?: boolean;
   contactName?: string;
   contactNumber?: string;
   contactEmail?: string;
@@ -259,12 +276,27 @@ export interface SportsEvent {
   maxPlayers?: number;
   gender?: string;
   playersBorn?: string;
-  disputeCommitteeIds?: string;
+  disputeCommitteeIds?: string | number[] | (string | number)[];
   status?: string;
   /** When true, self-registrations require organiser confirmation (land PENDING). */
   adminApprovalRequired?: boolean;
   /** When true, mixed doubles events enforce complementary genders (1 Male + 1 Female). */
   mandatoryMixedDoubles?: boolean;
+  minAge?: number | null;
+  maxAge?: number | null;
+  allowHigherAgeCategory?: boolean;
+  scheduleSummary?: {
+    scheduleConfigured?: boolean;
+    configId?: number | null;
+    configStatus?: string | null;
+    totalMatches?: number;
+    draftMatches?: number;
+    scheduledMatches?: number;
+    liveMatches?: number;
+    completedMatches?: number;
+    nextMatchAt?: string | null;
+  };
+  operationalPhase?: string;
 }
 
 export interface SportsEventRequest {
@@ -283,6 +315,7 @@ export interface SportsEventRequest {
   contactEmail?: string;
   otherContacts?: { title: string; name: string; detail: string; }[];
   auctionEnabled?: boolean;
+  captainNominationOpen?: boolean;
   bannerImage?: string;
   tournamentLevel?: "Standard" | "Professional" | "Premium";
   description?: string;
@@ -339,6 +372,8 @@ export interface RegistrationRequest {
   relation?: string;
   flatNumber?: string;
   familyMemberId?: number | string | null;
+  /** Community resident selected as the participant for Register Others. */
+  participantUserId?: number;
   cricHeroesUrl?: string;
   /** Google reCAPTCHA token (only verified when the backend feature is enabled). */
   recaptchaToken?: string;
@@ -355,6 +390,7 @@ export interface EventRegistration {
   relation?: string;
   flatNumber?: string;
   age?: number;
+  gender?: string;
   role?: string;
   cricHeroesUrl?: string;
   verifiedAt?: string;
@@ -371,8 +407,20 @@ export interface EventRegistration {
   externalFormId?: number;
   isExternalGuest?: boolean;
   matchFormat?: string;
+  matchType?: string;
+  partner?: { id?: number; fullName?: string; name?: string; email?: string; phone?: string; flatNo?: string };
+  partnerFamilyMember?: { id?: number; name?: string; relation?: string; gender?: string; age?: number; user?: { flatNo?: string; phone?: string; id?: number; fullName?: string } };
+  partnerUserId?: number | null;
+  partnerFamilyMemberId?: number | string | null;
   partnerName?: string;
   partnerPhone?: string;
+  partnerFlatNumber?: string;
+  partnerStatus?: string;
+  partnerConfirmationStatus?: string;
+  partnerDeclineReason?: string;
+  familyMember?: { id?: number; name?: string; relation?: string; gender?: string; age?: number };
+  familyMemberId?: number | string | null;
+  notes?: string;
 }
 
 export interface SportsPlayerRanking {
@@ -438,7 +486,7 @@ export type SportsEventRegistration = EventRegistration;
 
 // ─── Auction ─────────────────────────────────────────────────────────────────
 
-export type PlayerStatus = "UNSOLD" | "SOLD" | "RETAINED" | "QUEUE" | "active" | "next" | "queue" | "SELLING" | "PASSED" | "QUEUED";
+export type PlayerStatus = "UNSOLD" | "SOLD" | "RETAINED" | "QUEUE" | "active" | "next" | "queue" | "SELLING" | "PASSED" | "QUEUED" | "WITHDRAWN";
 
 export interface CricHeroesStats {
   batting?: { innings: number; runs: number; average: number; strikeRate: number; highestScore: string; fifties: number; hundreds: number; fours: number; sixes: number };
@@ -485,12 +533,28 @@ export interface AuctionTeam {
   totalBudget: number;
   budget: number;
   remainingBudget: number;
+  reservedBudget?: number;
+  availableBudget?: number;
   spent: number;
+  rtmCardsRemaining?: number;
   captainNomination: boolean;
   captainConfirmation: boolean;
   eventId: number;
   configId?: number;
-  players?: Array<{ name: string; soldPrice: number; category?: string }>;
+  players?: Array<{
+    id?: number | string;
+    playerId?: number | string;
+    userId?: number | string;
+    name?: string;
+    playerName?: string;
+    role?: string;
+    playerRole?: string;
+    soldPrice?: number;
+    category?: string;
+    status?: string;
+    jerseyNumber?: number | string;
+    flatNumber?: string;
+  }>;
 }
 
 export interface BidRequest {
@@ -523,9 +587,33 @@ export interface AuctionBidResponse {
 }
 
 export interface AuctionEvent {
-  type: 'BID_PLACED' | 'PLAYER_PICKED' | 'PLAYER_SOLD' | 'PLAYER_PASSED' | 'STATUS_CHANGED';
+  type: 'BID_PLACED' | 'PLAYER_PICKED' | 'PLAYER_SOLD' | 'PLAYER_PASSED' | 'PLAYER_WITHDRAWN' | 'PLAYER_UNDONE' | 'AUCTION_RESET' | 'STATUS_CHANGED';
   payload: any;
   timestamp: string;
+}
+
+export interface AuctionUndoResponse {
+  undoLogId: number;
+  undoneLogId: number;
+  undoneAction: 'BID_PLACED' | 'PLAYER_SOLD' | 'PLAYER_PASSED';
+  playerId: number;
+  playerName: string;
+  rtmTeamId?: number | null;
+  rtmCardRestored: boolean;
+  currentPlayer: PlayerWithBidResponse;
+}
+
+export interface AuctionActionHistoryEntry {
+  id: number;
+  action: string;
+  playerId?: number | null;
+  playerName?: string | null;
+  teamId?: number | null;
+  teamName?: string | null;
+  amount?: number | null;
+  performedBy?: string | null;
+  notes?: string | null;
+  loggedAt: string;
 }
 
 export interface AuctionTeamSummary {
@@ -569,6 +657,7 @@ export interface AuctionStatsResponse {
 export interface SoldPlayerRequest {
   playerId: number;
   teamId: number;
+  rtmUsed?: boolean;
 }
 
 export interface AuctionPlayerRequest {
@@ -652,9 +741,13 @@ export interface UserResponse {
   profilePicUrl?: string;
   gender?: string;
   dateOfBirth?: string;
+  createdAt?: string;
+  createdDate?: string;
   flatNo?: string;
   block?: string;
   tower?: string;
+  flatId?: number;
+  towerId?: number;
   employeeId?: string;
   govtIdType?: string;
   govtIdNumber?: string;
@@ -670,8 +763,6 @@ export interface UserResponse {
   userType?: string;
   bio?: string;
   skills?: string[] | string;
-  createdAt?: string;
-  createdDate?: string;
   updatedAt?: string;
 }
 
@@ -708,6 +799,7 @@ export interface SportFormEvent {
   contacts?: EventContact[];
   otherContacts?: { title: string; name: string; detail: string; }[];
   auctionEnabled?: boolean;
+  captainNominationOpen?: boolean;
   adminApprovalRequired?: boolean;
   mandatoryMixedDoubles?: boolean;
   tournamentId?: number;
@@ -1240,7 +1332,7 @@ export interface MenuRolePermissionResponse {
 // ─── Vendor Management System ───────────────────────────────────────────────
 
 export type VendorStatus = "PENDING" | "ACTIVE" | "INACTIVE" | "SUSPENDED" | "REJECTED" | "BLACKLISTED";
-export type VendorRegistrationStatus = "PENDING" | "UNDER_REVIEW" | "APPROVED" | "REJECTED" | "INCOMPLETE";
+export type VendorRegistrationStatus = "PENDING" | "APPROVED" | "REJECTED" | "CONVERTED";
 export type BookingStatus = "PENDING" | "CONFIRMED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED" | "NO_SHOW" | "RESCHEDULED";
 export type WorkOrderStatus = "DRAFT" | "OPEN" | "ASSIGNED" | "IN_PROGRESS" | "ON_HOLD" | "COMPLETED" | "CLOSED" | "CANCELLED";
 export type WorkOrderPriority = "LOW" | "MEDIUM" | "HIGH" | "URGENT" | "CRITICAL";
@@ -1289,6 +1381,7 @@ export interface VendorDocument {
   fileSize?: number;
   expiryDate?: string;
   verified: boolean;
+  status?: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | string;
   verifiedAt?: string;
   verifiedBy?: string;
   uploadedAt: string;
@@ -1364,33 +1457,46 @@ export interface VendorRequest {
 export interface VendorRegistrationResponse {
   id: number;
   businessName: string;
-  ownerName: string;
-  ownerEmail: string;
-  ownerPhone: string;
-  categoryName: string;
-  categoryId: number;
+  contactName: string;
+  contactEmail: string;
+  contactPhone: string;
+  categoryName?: string;
+  categoryId?: number;
+  businessType?: string;
   status: VendorRegistrationStatus;
   description?: string;
   address?: string;
-  documents?: VendorDocument[];
-  submittedAt: string;
+  city?: string;
+  state?: string;
+  pincode?: string;
+  gstNumber?: string;
+  panNumber?: string;
+  applicantUserId?: number;
+  applicantUserName?: string;
+  applicantUserEmail?: string;
+  vendorId?: number;
+  communityId?: number;
+  createdAt: string;
+  updatedAt?: string;
   reviewedAt?: string;
-  reviewedBy?: string;
+  reviewedByName?: string;
+  reviewedById?: number;
   rejectionReason?: string;
   notes?: string;
 }
 
 export interface VendorRegistrationRequest {
   businessName: string;
-  ownerName: string;
-  ownerEmail: string;
-  ownerPhone: string;
+  contactName: string;
+  contactEmail: string;
+  contactPhone: string;
   categoryId: number;
+  businessType?: "INDIVIDUAL" | "COMPANY" | "PARTNERSHIP" | "PROPRIETORSHIP";
   description?: string;
   address?: string;
   city?: string;
   state?: string;
-  pinCode?: string;
+  pincode?: string;
   gstNumber?: string;
   panNumber?: string;
 }
@@ -1829,8 +1935,8 @@ export interface VendorDashboardStats {
   totalRevenue: number;
   monthlyRevenue: number;
   avgRating: number;
-  totalWorkOrders: number;
-  openWorkOrders: number;
+  totalWorkOrders?: number;
+  openWorkOrders?: number;
   overdueInvoices: number;
   expiringContracts: number;
   categoryDistribution: { category: string; count: number }[];
@@ -1881,7 +1987,7 @@ export interface VendorPortalStats {
   pendingPayments: number;
   avgRating: number;
   totalReviews: number;
-  openWorkOrders: number;
+  openWorkOrders?: number;
   upcomingBookings: VendorBookingResponse[];
   recentPayments: VendorPaymentResponse[];
   ratingBreakdown: { stars: number; count: number }[];
@@ -1946,6 +2052,7 @@ export interface ServiceProviderResponse {
   totalJobsCompleted: number | null;
   serviceAreas: string | null;
   certifications: string | null;
+  portfolio?: string | null;
   offerings: ServiceOfferingResponse[];
   createdAt: string;
   updatedAt: string;
@@ -2070,6 +2177,7 @@ export interface RegisterProviderRequest {
   profileImageUrl?: string;
   serviceAreas?: string;
   certifications?: string;
+  portfolio?: string;
   vendorId?: number;
 }
 
@@ -2111,4 +2219,14 @@ export interface UpdateWorkOrderStatusRequest {
   materialsUsed?: string;
   beforePhotos?: string;
   afterPhotos?: string;
+}
+
+export interface UpdateWorkOrderProgressRequest {
+  notes?: string;
+  checklistItems?: string;
+  materialsUsed?: string;
+  beforePhotos?: string;
+  afterPhotos?: string;
+  scheduledStart?: string;
+  scheduledEnd?: string;
 }

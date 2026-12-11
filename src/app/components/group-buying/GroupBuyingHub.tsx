@@ -4,6 +4,10 @@ import {
   ShoppingBag, TrendingUp, Clock, Zap, Gift, RotateCcw, Users, BarChart3,
   Search, Sparkles, ShoppingCart, Star, ChevronRight, Package, CalendarHeart,
 } from "lucide-react";
+import {
+  automationService,
+  type GroupBuyingDealAuditResponse,
+} from "../../../services/automation/automationService";
 import { groupBuyingService, type GroupDeal } from "../../../services/group-buying/groupBuyingService";
 
 const HUB_TILES = [
@@ -49,6 +53,43 @@ function DealMiniCard({ deal, onClick }: { deal: GroupDeal; onClick: () => void 
 }
 
 export function GroupBuyingHub() {
+  // AI Deal Audit State
+  const [isAuditingDeal, setIsAuditingDeal] = useState(false);
+  const [dealAuditResult, setDealAuditResult] = useState<GroupBuyingDealAuditResponse | null>(null);
+  const [showDealModal, setShowDealModal] = useState(false);
+
+  const handleAiDealAudit = async () => {
+    try {
+      setIsAuditingDeal(true);
+      const target = trending[0] || {
+        id: 'DEAL-ALPHONSO-MANGO',
+        title: 'Premium Ratnagiri Alphonso Mangoes (A-Grade, 3 Dozen Box)',
+        description: 'Direct farm-to-door organic carbide-free mangoes directly from certified Konkan orchards.',
+        mrp: 3200,
+        tiers: [
+          { minQty: 1, maxQty: 10, pricePerUnit: 2600, label: 'Individual Order' },
+          { minQty: 11, maxQty: 30, pricePerUnit: 2200, label: 'Floor Group Tier' },
+          { minQty: 31, maxQty: null, pricePerUnit: 1950, label: 'Society Bulk Mega Tier' },
+        ],
+      };
+      const res = await automationService.auditGroupBuyingDeal({
+        deal: {
+          id: target.id,
+          title: target.title,
+          description: target.description,
+          mrp: target.mrp || 3200,
+          tiers: target.tiers || [],
+        },
+      });
+      setDealAuditResult(res);
+      setShowDealModal(true);
+    } catch (err: any) {
+      alert(err.message || 'Failed to audit deal quality');
+    } finally {
+      setIsAuditingDeal(false);
+    }
+  };
+
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [trending, setTrending] = useState<GroupDeal[]>([]);
@@ -86,6 +127,10 @@ export function GroupBuyingHub() {
               style={{ width: "100%", padding: "10px 12px 10px 36px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.2)", background: "rgba(255,255,255,0.15)", color: "#fff", fontSize: 13, boxSizing: "border-box" }} />
           </div>
           <button onClick={handleSearch} style={{ padding: "10px 18px", borderRadius: 10, background: "#fff", color: "#059669", border: "none", cursor: "pointer", fontWeight: 700, fontSize: 12 }}>Search</button>
+          <button onClick={handleAiDealAudit} disabled={isAuditingDeal} style={{ padding: "10px 16px", borderRadius: 10, background: "rgba(255,255,255,0.2)", color: "#fff", border: "1px solid rgba(255,255,255,0.3)", cursor: "pointer", fontWeight: 700, fontSize: 12, display: "flex", alignItems: "center", gap: 6 }}>
+            <Sparkles size={14} />
+            {isAuditingDeal ? "Auditing..." : "AI Deal Screener"}
+          </button>
         </div>
         {/* Stats ribbon */}
         <div style={{ display: "flex", gap: 16, marginTop: 14, flexWrap: "wrap" }}>
@@ -161,6 +206,19 @@ export function GroupBuyingHub() {
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: 10 }}>
             {almostUnlocked.map(d => <DealMiniCard key={d.id} deal={d} onClick={() => navigate(`/group-buying/deal/${d.id}`)} />)}
           </div>
+        </div>
+      )}
+
+      {trending.length === 0 && endingSoon.length === 0 && almostUnlocked.length === 0 && (
+        <div style={{ textAlign: "center", padding: "48px 20px", background: "var(--card)", borderRadius: 16, border: "1px solid rgba(148,163,184,0.12)", marginBottom: 24 }}>
+          <ShoppingBag size={36} style={{ color: "var(--muted)", marginBottom: 12, display: "inline-block" }} />
+          <div style={{ fontSize: 16, fontWeight: 700, color: "var(--text)", marginBottom: 6 }}>No Active Group Deals Right Now</div>
+          <div style={{ fontSize: 12, color: "var(--muted)", maxWidth: 440, margin: "0 auto 16px" }}>
+            New bulk buying campaigns from verified community vendors will appear here. You can also request deals on the Demand Board!
+          </div>
+          <button onClick={() => navigate("/group-buying/demand")} style={{ padding: "8px 18px", borderRadius: 10, background: "#059669", color: "#fff", border: "none", cursor: "pointer", fontWeight: 700, fontSize: 12 }}>
+            Go to Demand Board
+          </button>
         </div>
       )}
     </div>

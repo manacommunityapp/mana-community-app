@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { CheckCircle2, XCircle, Dumbbell, Loader2, ChevronDown, ChevronUp } from "lucide-react";
 import { toast } from "sonner";
-import { academyApi } from "../../../../services/academy/academyApi";
+import { sportsTrainerApi } from "../../../../services/sports/sportsTrainerService";
 import type { AcademyInstructor } from "../../../../types/academy";
 
 export function TrainersAdminTab() {
@@ -11,7 +11,7 @@ export function TrainersAdminTab() {
   const [processing, setProcessing] = useState<string | null>(null);
 
   useEffect(() => {
-    academyApi.getSportsTrainers()
+    sportsTrainerApi.listAdmin()
       .then(setTrainers)
       .catch(() => toast.error("Could not load trainers"))
       .finally(() => setLoading(false));
@@ -20,7 +20,7 @@ export function TrainersAdminTab() {
   async function updateStatus(id: string, status: "APPROVED" | "REJECTED") {
     setProcessing(id);
     try {
-      await academyApi.updateInstructorStatus(id, status);
+      await sportsTrainerApi.updateStatus(id, status);
       setTrainers((prev) => prev.map((t) => t.id === id ? { ...t, status } : t));
       toast.success(`Trainer ${status === "APPROVED" ? "approved" : "rejected"}`);
     } catch {

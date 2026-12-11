@@ -1,4 +1,5 @@
 import { apiClient } from "../common/apiClient";
+import { familyService } from "../common/familyService";
 import type {
   SportsEvent,
   PlayerCategory,
@@ -7,6 +8,7 @@ import type {
   EventRegistration,
   SportsTournamentRequest,
   TournamentRegistration,
+  PaginatedResponse,
 } from "../../types/api";
 
 export interface EventRegistrationDetailsResponse {
@@ -14,6 +16,18 @@ export interface EventRegistrationDetailsResponse {
   categories?: PlayerCategory[];
   siblingCategories?: any[];
 }
+
+export interface SportsCommunityFamilyMember {
+  id: number;
+  name: string;
+  relation?: string;
+  age?: number;
+  gender?: string;
+  dob?: string;
+}
+
+// Deduplicate concurrent in-flight requests for event/tournament registrations
+const registrationsInFlight = new Map<string, Promise<TournamentRegistration[]>>();
 
 export const sportsEventService = {
   mapEvent(e: SportsEvent): SportsEvent {
@@ -66,6 +80,22 @@ export const sportsEventService = {
     return Promise.resolve([]);
   },
 
+  /** GET /api/sports/events/all — fetch all admin-visible sports events across server pages. */
+  async getAllSportsEventsPaged(): Promise<SportsEvent[]> {
+    const pageSize = 200;
+    const events: SportsEvent[] = [];
+    let page = 0;
+    let hasMore = true;
+    while (hasMore) {
+      const response = await apiClient.get<PaginatedResponse<SportsEvent>>(`/sports/events/all?page=${page}&size=${pageSize}`);
+      const currentPage = Array.isArray(response?.content) ? response.content : [];
+      events.push(...currentPage.map((event) => this.mapEvent(event)));
+      hasMore = Boolean(currentPage.length && !response.last);
+      page += 1;
+    }
+    return events;
+  },
+
   /** GET /api/sports/events/community?communityId= — all events for a specific community (via SportsController) */
   async getCommunityEvents(communityId: number): Promise<SportsEvent[]> {
     return apiClient.get<SportsEvent[]>(`/sports/events/community?communityId=${communityId}`)
@@ -78,13 +108,49 @@ export const sportsEventService = {
       .then((x: any) => this.mapEvent(x));
   },
   async getEventById(id: number): Promise<SportsEvent> {
-    return this.getTournamentById(id);
+    return apiClient.get<SportsEvent>(`/sports/events/${id}`)
+      .then((x: any) => this.mapEvent(x));
   },
 
   /** GET /api/sports/events/by-uuid/{uuid} — public lookup for shareable registration links */
   async getEventByUuid(uuid: string): Promise<SportsEvent> {
     return apiClient.get<SportsEvent>(`/sports/events/by-uuid/${uuid}`)
       .then((x: any) => this.mapEvent(x));
+  },
+
+  /** GET /api/sports/community-residents/{userId}/family-members — safe family choices for community registration */
+  async getCommunityResidentFamilyMembers(userId: number): Promise<SportsCommunityFamilyMember[]> {
+    const normalize = (raw: any): SportsCommunityFamilyMember[] => {
+      const list = Array.isArray(raw)
+        ? raw
+        : Array.isArray(raw?.data) ? raw.data
+        : Array.isArray(raw?.content) ? raw.content
+        : Array.isArray(raw?.familyMembers) ? raw.familyMembers
+        : Array.isArray(raw?.members) ? raw.members
+        : [];
+      return list
+        .filter((m: any) => m && m.id != null)
+        .map((m: any) => ({
+          ...m,
+          id: m.id,
+          name: m.name || m.fullName || [m.firstName, m.lastName].filter(Boolean).join(" ") || "Family Member",
+          relation: m.relation || m.relationship,
+          dob: m.dob || m.dateOfBirth || m.birthDate,
+          age: m.age ?? m.approxAge,
+        }));
+    };
+
+    try {
+      const primary = normalize(await apiClient.get<any>(`/sports/community-residents/${userId}/family-members`, { bypassCache: true } as any));
+      if (primary.length > 0) return primary;
+    } catch (err) {
+      console.warn("Sports family-members endpoint failed, using generic family endpoints:", err);
+    }
+    try {
+      return normalize(await familyService.getAdminFamilyMembers(userId));
+    } catch {
+      return [];
+    }
   },
 
   /** GET /api/sports/tournament-list-map — lightweight list of tournament ID and Name */
@@ -169,15 +235,67 @@ export const sportsEventService = {
     return apiClient.put<SportsEvent>(`/sports/events/${id}/status?status=${status}`)
       .then((x: any) => this.mapEvent(x));
   },
+  async setCaptainNominationOpen(id: number, open: boolean): Promise<SportsEvent> {
+    return apiClient.put<SportsEvent>(`/sports/events/${id}/captain-nominations?open=${open}`)
+      .then((x: any) => this.mapEvent(x));
+  },
 
   /** Close tournament registration: set status to REGISTRATION_CLOSED */
   async closeTournament(id: number): Promise<any> {
     return this.updateTournamentStatus(id, "REGISTRATION_CLOSED");
   },
 
+  /** Complete tournament: set status to COMPLETED (completely closed) */
+  async completeTournament(id: number): Promise<any> {
+    return this.updateTournamentStatus(id, "COMPLETED");
+  },
+
   /** Close sports event registration: set status to REGISTRATION_CLOSED */
   async closeSportsEvent(id: number): Promise<SportsEvent> {
     return this.updateEventStatus(id, "REGISTRATION_CLOSED");
+  },
+
+  /** Start / open sports event registration: set status to REGISTRATION_OPEN */
+  async openSportsEvent(id: number): Promise<SportsEvent> {
+    return this.updateEventStatus(id, "REGISTRATION_OPEN");
+  },
+
+  /** Batch update event status (PUT /api/sports/events/batch/status) */
+  async batchUpdateEventStatus(eventIds: number[], status: string): Promise<SportsEvent[]> {
+    if (!eventIds || eventIds.length === 0) return [];
+    return apiClient.put<SportsEvent[]>("/sports/events/batch/status", { eventIds, status })
+      .then((res: any) => (Array.isArray(res) ? res.map((x: any) => this.mapEvent(x)) : []))
+      .catch(async (err: any) => {
+        // Fallback to sequential/concurrent single updates if batch endpoint is not available
+        if (err?.response?.status === 404 || err?.status === 404) {
+          const results = await Promise.all(eventIds.map((id) => this.updateEventStatus(id, status)));
+          return results;
+        }
+        throw err;
+      });
+  },
+
+  /** Batch open sports events registration */
+  async batchOpenSportsEvents(eventIds: number[]): Promise<SportsEvent[]> {
+    return this.batchUpdateEventStatus(eventIds, "REGISTRATION_OPEN");
+  },
+
+  /** Batch close sports events registration */
+  async batchCloseSportsEvents(eventIds: number[]): Promise<SportsEvent[]> {
+    return this.batchUpdateEventStatus(eventIds, "REGISTRATION_CLOSED");
+  },
+
+  /** Batch delete sports events (POST /api/sports/events/batch/delete) */
+  async batchDeleteSportsEvents(eventIds: number[]): Promise<void> {
+    if (!eventIds || eventIds.length === 0) return;
+    return apiClient.post<void>("/sports/events/batch/delete", { eventIds })
+      .catch(async (err: any) => {
+        if (err?.response?.status === 404 || err?.status === 404) {
+          await Promise.all(eventIds.map((id) => this.deleteEvent(id)));
+          return;
+        }
+        throw err;
+      });
   },
 
   /** GET /api/sports/tournaments/closed — all REGISTRATION_CLOSED tournaments */
@@ -187,6 +305,15 @@ export const sportsEventService = {
   },
   async getClosedEvents(): Promise<SportsEvent[]> {
     return this.getClosedTournaments();
+  },
+
+  /** GET /api/sports/tournaments/completed — all COMPLETED tournaments */
+  async getCompletedTournaments(): Promise<SportsEvent[]> {
+    return apiClient.get<SportsEvent[]>("/sports/tournaments/completed")
+      .then((res: any) => res.map((x: any) => this.mapEvent(x)));
+  },
+  async getCompletedEvents(): Promise<SportsEvent[]> {
+    return this.getCompletedTournaments();
   },
 
   /** POST /api/sports/register — register authenticated user for a tournament */
@@ -205,21 +332,80 @@ export const sportsEventService = {
     }
     return apiClient.post<TournamentRegistration>("/sports/register", data);
   },
+  /** POST /api/sports/register — register a saved family member for a tournament */
+  async registerForFamilyMember(data: RegistrationRequest): Promise<TournamentRegistration> {
+    if (data.familyMemberId == null || String(data.familyMemberId).trim() === "") {
+      throw new Error("Family member is required for family registration.");
+    }
+    return this.registerForTournament(data);
+  },
+  /** POST /api/sports/register-others — register a community resident or their family member */
+  async registerForOthers(data: RegistrationRequest): Promise<TournamentRegistration> {
+    if (!data.eventId) {
+      throw new Error("Event ID is mandatory for registration.");
+    }
+    if (data.participantUserId == null) {
+      throw new Error("Select a community resident before registering for someone else.");
+    }
+    return apiClient.post<TournamentRegistration>("/sports/register-others", data);
+  },
   async registerForEvent(data: RegistrationRequest): Promise<EventRegistration> {
     return this.registerForTournament(data);
   },
 
   /** DELETE /api/sports/register/{registrationId} — withdraw from a tournament */
-  async withdraw(registrationId: number): Promise<void> {
-    return apiClient.delete<void>(`/sports/register/${registrationId}`);
+  async withdraw(registrationId: number, reason?: string): Promise<void> {
+    const qs = reason ? `?reason=${encodeURIComponent(reason)}` : "";
+    return apiClient.delete<void>(`/sports/register/${registrationId}${qs}`);
   },
 
   /** GET /api/sports/tournaments/{eventId}/registrations — list all registrations for a tournament */
-  async getTournamentRegistrations(eventId: number): Promise<TournamentRegistration[]> {
-    return apiClient.get<TournamentRegistration[]>(`/sports/tournaments/${eventId}/registrations`);
+  async getTournamentRegistrations(eventId: number, latestOnly = false): Promise<TournamentRegistration[]> {
+    const qs = latestOnly ? "?latestOnly=true" : "";
+    const cacheKey = `${eventId}${qs}`;
+
+    const inFlight = registrationsInFlight.get(cacheKey);
+    if (inFlight) {
+      return inFlight;
+    }
+
+    const requestPromise = apiClient
+      .get<TournamentRegistration[]>(`/sports/tournaments/${eventId}/registrations${qs}`)
+      .finally(() => {
+        // Clear in-flight reference once settled so future calls fetch fresh data
+        registrationsInFlight.delete(cacheKey);
+      });
+
+    registrationsInFlight.set(cacheKey, requestPromise);
+    return requestPromise;
   },
-  async getEventRegistrations(eventId: number): Promise<EventRegistration[]> {
-    return this.getTournamentRegistrations(eventId);
+  async getEventRegistrations(eventId: number, latestOnly = false): Promise<EventRegistration[]> {
+    return this.getTournamentRegistrations(eventId, latestOnly);
+  },
+
+  /** GET /api/sports/tournaments/{tournamentId}/all-registrations — batch load registrations across events */
+  async getAllTournamentRegistrations(
+    tournamentId: number,
+    eventIds?: number[],
+    options?: { participantUserId?: number | string; summary?: boolean }
+  ): Promise<TournamentRegistration[]> {
+    const params = new URLSearchParams();
+    if (eventIds && eventIds.length > 0) {
+      params.set("eventIds", eventIds.join(","));
+    }
+    if (options?.participantUserId != null && String(options.participantUserId).trim() !== "") {
+      params.set("participantUserId", String(options.participantUserId));
+    }
+    if (options?.summary) {
+      params.set("summary", "true");
+    }
+    const qs = params.toString() ? `?${params.toString()}` : "";
+    return apiClient.get<TournamentRegistration[]>(`/sports/tournaments/${tournamentId}/all-registrations${qs}`);
+  },
+
+  /** GET /api/sports/tournaments/{eventId}/registrations/{registrationId}/history — lazy load player registration history */
+  async getRegistrationHistory(eventId: number, registrationId: number): Promise<TournamentRegistration[]> {
+    return apiClient.get<TournamentRegistration[]>(`/sports/tournaments/${eventId}/registrations/${registrationId}/history`);
   },
 
   /** GET /api/sports/registrations/mine — list all registrations for the current user */
@@ -268,11 +454,13 @@ export const sportsEventService = {
   async nominatePartner(
     registrationId: number,
     partnerUserId?: number | null,
-    partnerFamilyMemberId?: number | null
+    partnerFamilyMemberId?: number | null,
+    autoConfirm?: boolean | null
   ): Promise<EventRegistration> {
     const params = new URLSearchParams();
     if (partnerUserId != null) params.set("partnerUserId", String(partnerUserId));
     if (partnerFamilyMemberId != null) params.set("partnerFamilyMemberId", String(partnerFamilyMemberId));
+    if (autoConfirm != null) params.set("autoConfirm", String(autoConfirm));
     const qs = params.toString() ? `?${params.toString()}` : "";
     return apiClient.put<EventRegistration>(`/sports/registrations/${registrationId}/nominate-partner${qs}`);
   },
@@ -287,5 +475,26 @@ export const sportsEventService = {
     captainUserId?: number;
   }): Promise<EventRegistration[]> {
     return apiClient.post<EventRegistration[]>("/sports/register-team", data);
+  },
+
+  /** POST /api/sports/unregister-multi — batch withdraw registrations */
+  async batchWithdraw(registrationIds: number[], reason?: string): Promise<{
+    withdrawn: number[];
+    failed: Array<{ registrationId: number; reason: string }>;
+  }> {
+    return apiClient.post("/sports/unregister-multi", { registrationIds, reason });
+  },
+
+  /** POST /api/sports/register-multi — batch register players */
+  async batchRegister(registrations: RegistrationRequest[]): Promise<{
+    registered: Array<{ registrationId: number; playerName: string; status: string }>;
+    failed: Array<{ playerName: string; participantUserId?: number; familyMemberId?: number; reason: string }>;
+  }> {
+    return apiClient.post("/sports/register-multi", { registrations });
+  },
+
+  /** GET /api/sports/events/{eventId}/registration-status — get current user's registrations for an event */
+  async getMyRegistrationStatusForEvent(eventId: number): Promise<EventRegistration[]> {
+    return apiClient.get<EventRegistration[]>(`/sports/events/${eventId}/registration-status`);
   },
 };

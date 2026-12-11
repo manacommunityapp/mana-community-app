@@ -10,6 +10,15 @@ import type {
   BookingAnalyticsResponse, DashboardStatsResponse, PageResponse,
 } from "../../types/booking";
 
+/** One slot an amenity's manager set by hand; a blank day means every day. */
+export interface ResourceSlotSetting {
+  id?: number;
+  dayOfWeek: string | null;
+  startTime: string;
+  endTime: string;
+  label: string | null;
+}
+
 export const resourceBookingService = {
   // ── Resource Categories ──
   async getCategories(): Promise<ResourceCategoryResponse[]> {
@@ -23,6 +32,14 @@ export const resourceBookingService = {
   },
   async deleteCategory(id: number): Promise<void> {
     await apiClient.delete<void>(`/resource-booking/categories/${id}`);
+  },
+
+  // ── Hand-set slots ──
+  async getSlotSettings(resourceId: number): Promise<ResourceSlotSetting[]> {
+    return apiClient.get<ResourceSlotSetting[]>(`/resource-booking/resources/${resourceId}/slot-settings`);
+  },
+  async setSlotSettings(resourceId: number, slots: Omit<ResourceSlotSetting, "id">[]): Promise<ResourceSlotSetting[]> {
+    return apiClient.put<ResourceSlotSetting[]>(`/resource-booking/resources/${resourceId}/slot-settings`, slots);
   },
 
   // ── Resources ──
@@ -50,7 +67,7 @@ export const resourceBookingService = {
 
   // ── Bookings ──
   async createBooking(data: ResourceBookingRequest): Promise<ResourceBookingResponse> {
-    return apiClient.post<ResourceBookingResponse>("/resource-booking/bookings", data);
+    return apiClient.queuedPost<ResourceBookingResponse>("/resource-booking/bookings", data, ["booking"]);
   },
   async getMyBookings(status?: string): Promise<ResourceBookingResponse[]> {
     const params = status ? `?status=${status}` : "";
@@ -94,6 +111,9 @@ export const resourceBookingService = {
   },
   async getBookingsByResource(resourceId: number, date: string): Promise<ResourceBookingResponse[]> {
     return apiClient.get<ResourceBookingResponse[]>(`/resource-booking/resources/${resourceId}/bookings?date=${date}`);
+  },
+  async confirmBookingPayment(id: number, fee: number, note?: string): Promise<ResourceBookingResponse> {
+    return apiClient.post<ResourceBookingResponse>(`/resource-booking/bookings/${id}/confirm-payment`, { fee, note });
   },
 
   // ── Waitlist ──
@@ -175,4 +195,30 @@ export const resourceBookingService = {
     if (resourceId) params.set("resourceId", String(resourceId));
     return apiClient.get<BookingAnalyticsResponse[]>(`/resource-booking/analytics?${params}`);
   },
+
+  // ── Blackout Dates ──
+  async getBlackoutDates(resourceId?: number): Promise<BlackoutDateResponse[]> {
+    const params = resourceId ? `?resourceId=${resourceId}` : "";
+    return apiClient.get<BlackoutDateResponse[]>(`/resource-booking/blackout${params}`);
+  },
+  async createBlackoutDate(data: BlackoutDateRequest): Promise<BlackoutDateResponse> {
+    return apiClient.post<BlackoutDateResponse>("/resource-booking/blackout", data);
+  },
+  async deleteBlackoutDate(id: number): Promise<void> {
+    return apiClient.delete(`/resource-booking/blackout/${id}`);
+  },
 };
+
+export interface BlackoutDateRequest {
+  resourceId?: number;
+  date: string;
+  reason: string;
+}
+
+export interface BlackoutDateResponse {
+  id: number;
+  resourceId: number | null;
+  date: string;
+  reason: string;
+  createdAt: string;
+}

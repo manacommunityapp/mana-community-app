@@ -2,10 +2,19 @@ import React from "react";
 import { useDashboard } from "../../../hooks/useDashboard";
 import { useInfiniteFeed } from "../../../hooks/useInfiniteFeed";
 import { FeedCard } from "./FeedCard";
+import { AdBanner } from "../../../../components/adtech/AdBanner";
 import { SkeletonCard } from "./SkeletonCard";
+import { LiveMatchesStrip } from "./LiveMatchesStrip";
+import { CommunityPinsFeed } from "../pins/CommunityPinsFeed";
+import { feedService } from "../../../../services/community/feedService";
+import { useAuth } from "../../../../contexts/AuthContext";
+import { isModuleEnabledForUser } from "../../../../constants/modules";
 import { RefreshCw, AlertCircle, CheckCircle2, Sparkles } from "lucide-react";
 
 export function FeedPage() {
+  const { user, isSuperAdmin } = useAuth();
+  const isFeedModuleEnabled = (keys: string | string[]) =>
+    (isSuperAdmin && !user?.communityId) || isModuleEnabledForUser(user?.enabledModules, keys);
   const { stats, loading: statsLoading, error: statsError, retry: retryStats } = useDashboard();
   const {
     items,
@@ -45,6 +54,12 @@ export function FeedPage() {
             <span className="hidden sm:inline">Refresh</span>
           </button>
         </div>
+
+        {/* ── Live Now Strip: Top-of-page Live Sports Widget (NOT inside post stream) ── */}
+        {isFeedModuleEnabled("SPORTS") && <LiveMatchesStrip />}
+
+        {/* ── Community Pins: Ephemeral 24h Micro-Broadcasts ── */}
+        {isFeedModuleEnabled("COMMUNITY_PINS") && <CommunityPinsFeed />}
 
         {/* ── Dashboard Stats Panel ───────────────────────────────────────── */}
         <section aria-label="Community Dashboard Statistics">
@@ -114,9 +129,18 @@ export function FeedPage() {
             </div>
           ) : (
             <>
-              {items.map((item) => (
-                <FeedCard key={item.id} item={item} />
+              {items.map((item, index) => (
+                <React.Fragment key={item.id}>
+                  {index === 3 && <AdBanner placementId="community_feed" />}
+                  <FeedCard
+                    item={item}
+                    onLike={async (id) => {
+                      try { await feedService.toggleLike(Number(id)); } catch { /* non-critical */ }
+                    }}
+                  />
+                </React.Fragment>
               ))}
+              {items.length > 0 && items.length <= 3 && <AdBanner placementId="community_feed" />}
 
               {/* Incremental Page Loading Skeleton */}
               {loadingMore && (

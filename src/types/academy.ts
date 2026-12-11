@@ -183,6 +183,8 @@ export interface AcademyEnrollment {
   amountPaid: number;
   paymentId?: string;
   qrPassCode?: string;
+  signedQrToken?: string;
+  qrExpiresAt?: string;
   enrolledAt?: string;
   cancelledAt?: string;
   createdAt?: string;
@@ -221,11 +223,70 @@ export interface AcademyCertificate {
   id: string;
   certificateNumber: string;
   programId: string;
+  enrollmentId?: string;
   programTitle: string;
+  categoryName?: string;
   instructorName: string;
+  instructorDesignation?: string;
   userId: string;
   userName: string;
+  recipientName?: string;
+  recipientFlat?: string;
   issueDate: string;
+  gradeScore?: string;
+  skillsAcquired?: string[];
   verificationHash?: string;
+  verificationUrl?: string;
   certificateUrl?: string;
+  revoked?: boolean;
+}
+
+export interface AcademyRosterItem {
+  id: string;
+  enrollmentId: string;
+  programId: string;
+  programTitle?: string;
+  userId: string;
+  userName: string;
+  studentName: string;
+  tower?: string;
+  flatNumber?: string;
+  seatNumber: number;
+  status: EnrollmentStatus;
+  enrolledAt?: string;
+  attendedCount: number;
+  totalSessions: number;
+  paymentStatus: 'FREE' | 'PAID';
+  amount: number;
+  checkedInToday: boolean;
+  qrToken?: string;
+}
+
+export interface AcademyTeachingDashboard {
+  activeWorkshops: number;
+  totalStudents: number;
+  hostedPrograms: AcademyProgram[];
+  attendees: AcademyRosterItem[];
+  stats: {
+    totalGrossRevenue: number;
+    platformFeeAmount: number;
+    netPayoutAmount: number;
+    pendingPayout: number;
+    totalLearnersTaught: number;
+    activeWorkshopsCount: number;
+    completedWorkshopsCount: number;
+  };
+}
+
+export interface AcademyAdminStats {
+  totalPrograms: number;
+  activePrograms: number;
+  totalActiveWorkshops: number;
+  totalResidentFaculty: number;
+  totalEnrollments: number;
+  totalCertificatesIssued: number;
+  grossRevenueGmv: number;
+  communityFundContribution: number;
+  pendingInstructorApplications: number;
+  pendingProgramApprovals: number;
 }

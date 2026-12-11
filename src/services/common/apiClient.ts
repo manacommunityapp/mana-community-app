@@ -1,6 +1,10 @@
 import { safeStorage, STORAGE_KEYS, clearUserStorage } from "../../utils/storage";
-import { createLogger, setCorrelationId } from "../../utils/logger";
+import { createLogger, setCorrelationId, setTraceId } from "../../utils/logger";
 import { canAccessEndpoint } from "../../utils/permissionUtils";
+import { requestQueue } from "../../lib/requestQueue";
+import { ApiError, setLastCorrelationId, getLastCorrelationId, setLastTraceId, getLastTraceId, type ApiResponseEnvelope } from "./apiTypes";
+export type { PageResponse, ApiResponseEnvelope } from "./apiTypes";
+export { ApiError, isPageResponse, getLastCorrelationId, getLastTraceId } from "./apiTypes";
 
 const BASE_URL = "/api";
 const log = createLogger("ApiClient");
@@ -22,40 +26,152 @@ function generateId(): string {
   });
 }
 
+/**
+ * Generates a compliant W3C traceparent header value.
+ * Format: 00-{32 hex trace-id}-{16 hex parent-id}-01
+ */
+export function generateW3CTrace(): { traceparent: string; traceId: string; spanId: string } {
+  const hex = (bytes: number): string => {
+    if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+      const arr = new Uint8Array(bytes);
+      crypto.getRandomValues(arr);
+      return Array.from(arr, (b) => b.toString(16).padStart(2, "0")).join("");
+    }
+    let s = "";
+    for (let i = 0; i < bytes * 2; i++) {
+      s += Math.floor(Math.random() * 16).toString(16);
+    }
+    return s;
+  };
+
+  const traceId = hex(16);
+  const spanId = hex(8);
+  const traceparent = `00-${traceId}-${spanId}-01`;
+  return { traceparent, traceId, spanId };
+}
+
 const TOKEN_KEY = STORAGE_KEYS.TOKEN;
 const REFRESH_TOKEN_KEY = STORAGE_KEYS.REFRESH_TOKEN;
 const USER_KEY = STORAGE_KEYS.USER;
 
+function purgeLegacyStorageTokens(): void {
+  safeStorage.removeItem(TOKEN_KEY);
+  safeStorage.removeItem(REFRESH_TOKEN_KEY);
+}
+
+// Scrub any leftover browser-stored JWTs from earlier versions immediately on module load.
+purgeLegacyStorageTokens();
+
+/**
+ * Web authentication uses Secure, HttpOnly cookies managed by the browser; access tokens
+ * are intentionally inaccessible to JavaScript and never stored in localStorage.
+ */
 export function getToken(): string | null {
-  return safeStorage.getItem(TOKEN_KEY);
+  purgeLegacyStorageTokens();
+  return null;
 }
 
-export function setToken(token: string): void {
-  safeStorage.setItem(TOKEN_KEY, token);
+/** @deprecated Web auth uses HttpOnly cookies; tokens are never persisted in web storage. */
+export function setToken(_token: string): void {
+  purgeLegacyStorageTokens();
 }
 
+/** @deprecated Web auth uses HttpOnly cookies; refresh tokens are never readable from JS. */
 export function getRefreshToken(): string | null {
-  return safeStorage.getItem(REFRESH_TOKEN_KEY);
+  purgeLegacyStorageTokens();
+  return null;
 }
 
-export function setRefreshToken(token: string): void {
-  safeStorage.setItem(REFRESH_TOKEN_KEY, token);
+/** @deprecated Web auth uses HttpOnly cookies; refresh tokens are never persisted in web storage. */
+export function setRefreshToken(_token: string): void {
+  purgeLegacyStorageTokens();
 }
 
-/** Store both the access and (optional) refresh token in one call. */
-export function setTokens(token: string, refreshToken?: string | null): void {
-  setToken(token);
-  if (refreshToken) setRefreshToken(refreshToken);
+/** @deprecated Web auth uses HttpOnly cookies; no-op that ensures legacy token keys stay cleared. */
+export function setTokens(_token: string, _refreshToken?: string | null): void {
+  purgeLegacyStorageTokens();
+}
+
+/** Returns true when a user session profile hint is active on this browser. */
+export function hasAuthenticatedSession(): boolean {
+  return Boolean(getStoredUser()?.userId);
+}
+
+/** Builds standardized X-Platform and double-submit X-XSRF-TOKEN headers for cookie-authed fetch calls. */
+export function buildCookieAuthHeaders(
+  method = "GET",
+  extraHeaders: Record<string, string> = {},
+): Record<string, string> {
+  const headers: Record<string, string> = {
+    [PLATFORM_HEADER]: PLATFORM_VALUE,
+    ...extraHeaders,
+  };
+  const upperMethod = method.toUpperCase();
+  if (!["GET", "HEAD", "OPTIONS", "TRACE"].includes(upperMethod)) {
+    const csrf = typeof document !== "undefined" ? getCsrfToken() : null;
+    if (csrf && !headers[CSRF_HEADER]) {
+      headers[CSRF_HEADER] = csrf;
+    }
+  }
+  return headers;
+}
+
+/** Wrapper around fetch() that attaches HttpOnly credentials, X-Platform, and CSRF headers on mutations. */
+export function authenticatedFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const method = (init.method || "GET").toUpperCase();
+  const existingHeaders =
+    init.headers instanceof Headers
+      ? Object.fromEntries(init.headers.entries())
+      : Array.isArray(init.headers)
+      ? Object.fromEntries(init.headers)
+      : ((init.headers as Record<string, string> | undefined) ?? {});
+
+  return fetch(input, {
+    ...init,
+    credentials: "include",
+    headers: buildCookieAuthHeaders(method, existingHeaders),
+  });
 }
 
 export function removeToken(): void {
   clearUserStorage();
 }
 
+export interface CommunityRoleContext {
+  communityId: number;
+  communityName?: string;
+  roles: string[];
+  flatNumbers?: string[];
+  isDefault?: boolean;
+}
+
+export interface SwitchCommunityAuthResponse {
+  userId: string;
+  message: string;
+  token: string;
+  refreshToken?: string;
+  fullName?: string;
+  email?: string;
+  role?: string;
+  roles?: string[];
+  permissions?: string[];
+  communityId: number;
+  towerId?: number;
+  flatId?: number;
+  tower?: string;
+  block?: string;
+  flatNo?: string;
+  enabledModules?: string[];
+}
+
 export interface StoredUser {
   userId: string;
+  name?: string;
+  vendorId?: number;
   communityId?: number;
   communityName?: string;
+  towerId?: number;
+  flatId?: number;
   roleId?: number;
   role?: string;
   /** All assigned roles as an array (backend may return multi-role users). */
@@ -82,6 +198,110 @@ export interface StoredUser {
   skills?: string[];
 }
 
+export interface RequestContextIds {
+  communityId: number | null;
+  towerId: number | null;
+  flatId: number | null;
+  userId: string | null;
+}
+
+/** Returns the active tenant/unit/user IDs from the stored authenticated user. */
+export function getActiveContextIds(): RequestContextIds {
+  const stored = getStoredUser();
+  return {
+    communityId: stored?.communityId ?? null,
+    towerId: stored?.towerId ?? null,
+    flatId: stored?.flatId ?? null,
+    userId: stored?.userId ?? null,
+  };
+}
+
+/** Builds standardized tenant, unit, user, and distributed tracing headers for API requests. */
+export function buildTenantAndTraceHeaders(method?: string, idempotencyKey?: string): Record<string, string> {
+  const correlationId = generateId();
+  const requestId = generateId();
+  const { traceparent, traceId } = generateW3CTrace();
+  setCorrelationId(correlationId);
+  setLastTraceId(traceId);
+  setTraceId(traceId);
+
+  const headers: Record<string, string> = {
+    "X-Correlation-Id": correlationId,
+    "X-Correlation-ID": correlationId,
+    "X-Request-Id": requestId,
+    "traceparent": traceparent,
+    [PLATFORM_HEADER]: PLATFORM_VALUE,
+  };
+
+  const upperMethod = (method || "GET").toUpperCase();
+  if (upperMethod !== "GET" && upperMethod !== "HEAD") {
+    const csrf = typeof document !== "undefined" ? getCsrfToken() : null;
+    if (csrf) headers[CSRF_HEADER] = csrf;
+    headers["Idempotency-Key"] = idempotencyKey ?? generateId();
+  } else if (idempotencyKey) {
+    headers["Idempotency-Key"] = idempotencyKey;
+  }
+
+  const storedUser = getStoredUser();
+  if (storedUser?.communityId != null) {
+    headers["X-Community-ID"] = String(storedUser.communityId);
+  }
+  if (storedUser?.towerId != null) {
+    headers["X-Tower-Id"] = String(storedUser.towerId);
+  }
+  if (storedUser?.flatId != null) {
+    headers["X-Flat-Id"] = String(storedUser.flatId);
+  }
+  if (storedUser?.userId != null && storedUser.userId !== "") {
+    headers["X-User-Id"] = String(storedUser.userId);
+  }
+
+  return headers;
+}
+
+const INTERCEPTED_FLAG = "__manaContextInterceptorInstalled";
+
+/** Installs the shared HttpOnly cookie, CSRF, tenant, user, and trace interceptors on Axios clients. */
+export function installAxiosContextInterceptor(axiosLike: any): void {
+  if (!axiosLike?.interceptors?.request?.use || axiosLike[INTERCEPTED_FLAG]) {
+    return;
+  }
+  axiosLike[INTERCEPTED_FLAG] = true;
+  if (axiosLike.defaults) {
+    axiosLike.defaults.withCredentials = true;
+  }
+  axiosLike.interceptors.request.use((config: any) => {
+    config.withCredentials = true;
+    const contextHeaders = buildTenantAndTraceHeaders(config?.method);
+    config.headers = config.headers || {};
+    Object.entries(contextHeaders).forEach(([key, val]) => {
+      if (config.headers[key] == null) {
+        config.headers[key] = val;
+      }
+    });
+    return config;
+  });
+  if (typeof axiosLike.interceptors?.response?.use === "function") {
+    axiosLike.interceptors.response.use(
+      (response: any) => response,
+      async (error: any) => {
+        const originalConfig = error?.config;
+        const url = String(originalConfig?.url || "");
+        const isAuthRoute = url.includes("/auth/");
+        if (error?.response?.status === 401 && originalConfig && !originalConfig._manaRetried && !isAuthRoute) {
+          originalConfig._manaRetried = true;
+          const refreshed = await ensureRefreshed();
+          if (refreshed && typeof axiosLike === "function") {
+            return axiosLike(originalConfig);
+          }
+          forceLogout();
+        }
+        return Promise.reject(error);
+      },
+    );
+  }
+}
+
 export function getStoredUser(): StoredUser | null {
   const raw = safeStorage.getItem(USER_KEY);
   if (!raw) return null;
@@ -97,20 +317,15 @@ export function storeUser(user: StoredUser): void {
 }
 
 function buildHeaders(contentType = "application/json"): HeadersInit {
-  const headers: Record<string, string> = {
+  return buildCookieAuthHeaders("POST", {
     "Content-Type": contentType,
-  };
-  const token = getToken();
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
-  }
-  return headers;
+  });
 }
 
 // ─── Stateless refresh-token handling ─────────────────────────────────────────
 // A single shared refresh is in flight at a time, so a burst of concurrent 401s
 // triggers exactly one /auth/refresh call. Subsequent callers await the same
-// promise and then retry their original request with the new access token.
+// promise and then retry their original request using the rotated HttpOnly cookies.
 
 let refreshPromise: Promise<boolean> | null = null;
 
@@ -124,26 +339,29 @@ function ensureRefreshed(): Promise<boolean> {
 }
 
 async function doRefresh(): Promise<boolean> {
-  const rt = getRefreshToken();
   try {
+    let csrf = typeof document !== "undefined" ? getCsrfToken() : null;
+    if (!csrf) {
+      await fetch(`${BASE_URL}/auth/csrf`, {
+        method: "GET",
+        headers: { [PLATFORM_HEADER]: PLATFORM_VALUE },
+        credentials: "include",
+      }).catch(() => {});
+      csrf = typeof document !== "undefined" ? getCsrfToken() : null;
+    }
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
       [PLATFORM_HEADER]: PLATFORM_VALUE,
     };
-    const csrf = getCsrfToken();
     if (csrf) headers[CSRF_HEADER] = csrf;
     const res = await fetch(`${BASE_URL}/auth/refresh`, {
       method: "POST",
       headers,
       credentials: "include",
-      body: rt ? JSON.stringify({ refreshToken: rt }) : "{}",
+      body: "{}",
     });
-    if (!res.ok) return false;
-    const data = (await res.json()) as { token?: string; refreshToken?: string };
-    if (data?.token) {
-      setTokens(data.token, data.refreshToken);
-    }
-    return true;
+    purgeLegacyStorageTokens();
+    return res.ok;
   } catch {
     return false;
   }
@@ -309,7 +527,41 @@ function sanitizeErrorMessage(status: number, rawText?: string): string {
   return `Request failed (${status}). Please try again later.`;
 }
 
-async function handleResponse<T>(res: Response): Promise<T> {
+export interface ApiErrorPayload {
+  status: number;
+  error: string;
+  message: string;
+  path?: string;
+  correlationId?: string;
+  fieldErrors?: Array<{ field: string; message: string }>;
+}
+
+export class ApiClientError extends ApiError implements ApiErrorPayload {
+  status: number;
+  error: string;
+  path?: string;
+  fieldErrors?: Array<{ field: string; message: string }>;
+
+  constructor(apiError: ApiErrorPayload & { traceId?: string }) {
+    super(apiError.message, apiError.correlationId, apiError.status, apiError.traceId);
+    this.name = "ApiClientError";
+    this.status = apiError.status;
+    this.error = apiError.error;
+    this.path = apiError.path;
+    this.fieldErrors = apiError.fieldErrors;
+  }
+}
+
+async function handleResponse<T>(res: Response, correlationId?: string, requestPath?: string): Promise<T> {
+  // Sync correlation and trace IDs from response headers if returned by server
+  const headerCid = res.headers.get("X-Correlation-Id") ?? res.headers.get("x-correlation-id");
+  if (headerCid) setLastCorrelationId(headerCid);
+  const headerTraceparent = res.headers.get("traceparent");
+  if (headerTraceparent?.startsWith("00-")) {
+    const parts = headerTraceparent.split("-");
+    if (parts[1]) setLastTraceId(parts[1]);
+  }
+
   if (!res.ok) {
     let rawText = "";
     try {
@@ -317,8 +569,31 @@ async function handleResponse<T>(res: Response): Promise<T> {
     } catch {
       // ignore
     }
+    // Try to extract correlationId from error envelope
+    let resolvedCid: string | undefined = correlationId ?? headerCid ?? getLastCorrelationId();
+    let parsedError: any = {};
+    if (rawText && (rawText.startsWith("{") || rawText.startsWith("["))) {
+      try {
+        parsedError = JSON.parse(rawText);
+        if (parsedError?.correlationId) {
+          resolvedCid = parsedError.correlationId;
+          setLastCorrelationId(resolvedCid);
+        }
+      } catch {
+        // ignore
+      }
+    }
     const message = sanitizeErrorMessage(res.status, rawText);
-    throw new Error(message);
+
+    throw new ApiClientError({
+      status: res.status,
+      error: parsedError?.error || `HTTP_${res.status}`,
+      message,
+      path: requestPath || parsedError?.path,
+      correlationId: resolvedCid,
+      traceId: getLastTraceId(),
+      fieldErrors: parsedError?.fieldErrors,
+    });
   }
   // 204 No Content
   if (res.status === 204) return undefined as T;
@@ -327,8 +602,30 @@ async function handleResponse<T>(res: Response): Promise<T> {
   if (!text) return undefined as T;
 
   try {
-    return JSON.parse(text) as T;
-  } catch {
+    const parsed = JSON.parse(text);
+    // Unwrap ApiResponse<T> envelope if present
+    if (
+      parsed !== null &&
+      typeof parsed === 'object' &&
+      'success' in parsed &&
+      typeof parsed.success === 'boolean'
+    ) {
+      const envelope = parsed as ApiResponseEnvelope<T>;
+      if (envelope.correlationId) setLastCorrelationId(envelope.correlationId);
+      if (!envelope.success) {
+        throw new ApiError(
+          envelope.message ?? 'Request failed',
+          envelope.correlationId ?? undefined,
+          res.status,
+          getLastTraceId(),
+        );
+      }
+      // Return .data if present, else the full envelope (backward compat for callers expecting raw body)
+      return (envelope.data !== undefined ? envelope.data : parsed) as T;
+    }
+    return parsed as T;
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
     // If it's not valid JSON (e.g., a plain string message), return the raw text
     return text as unknown as T;
   }
@@ -340,37 +637,42 @@ interface RequestInitLike {
   /** When true, skip the JSON Content-Type header (used for FormData uploads). */
   form?: boolean;
   headers?: Record<string, string>;
+  /** Caller-supplied idempotency key; generated automatically for mutations when absent. */
+  idempotencyKey?: string;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+  retries?: number;
 }
 
 /**
- * Core request runner with transparent access-token refresh.
- *
- * On a 401 the access token has (probably) expired: we attempt a single refresh
- * and retry the request once with the new token. A 403 (authorized endpoint,
- * insufficient role) or a failed refresh ends the session and redirects to login.
+ * Core request runner with transparent access-token refresh, request cancellation,
+ * per-request IDs, and configurable timeouts.
  */
 async function request<T>(path: string, init: RequestInitLike, isRetry = false): Promise<T> {
-  const correlationId = generateId();
-  setCorrelationId(correlationId);
+  const baseHeaders = buildTenantAndTraceHeaders(init.method, init.idempotencyKey);
+  const correlationId = baseHeaders["X-Correlation-Id"];
+  const traceId = getLastTraceId() || "";
 
   // Pre-flight permission and module access check before sending the request
   const access = canAccessEndpoint(path, init.method, getStoredUser());
   if (!access.allowed) {
-    log.warn(`Pre-flight Access Check blocked ${init.method} ${path}: ${access.reason} - ${access.message}`, { correlationId });
-    throw new Error(access.message || "You do not have permission to perform this action.");
+    log.warn(`Pre-flight Access Check blocked ${init.method} ${path}: ${access.reason} - ${access.message}`, { correlationId, traceId });
+    throw new ApiClientError({
+      status: 403,
+      error: "ACCESS_DENIED",
+      message: access.message || "You do not have permission to perform this action.",
+      correlationId,
+      traceId,
+      path,
+    });
   }
 
   const headers: Record<string, string> = {
-    "X-Correlation-Id": correlationId,
-    [PLATFORM_HEADER]: PLATFORM_VALUE,
+    ...baseHeaders,
     ...(init.headers || {}),
   };
-  const token = getToken();
-  if (token) headers["Authorization"] = `Bearer ${token}`;
-  if (!init.form) headers["Content-Type"] = "application/json";
-  if (init.method !== "GET") {
-    const csrf = getCsrfToken();
-    if (csrf) headers[CSRF_HEADER] = csrf;
+  if (!init.form && !headers["Content-Type"]) {
+    headers["Content-Type"] = "application/json";
   }
 
   // Normalize path to prevent double /api prefix if path begins with /api
@@ -384,6 +686,22 @@ async function request<T>(path: string, init: RequestInitLike, isRetry = false):
     ? path
     : '/' + path;
 
+  // Setup abort controller for timeout & external cancellation
+  const timeoutMs = init.timeoutMs ?? (init.form ? 60000 : 15000);
+  const timeoutController = new AbortController();
+  const timeoutTimer = setTimeout(() => {
+    timeoutController.abort(new Error(`Request timed out after ${timeoutMs}ms`));
+  }, timeoutMs);
+
+  let activeSignal = timeoutController.signal;
+  if (init.signal) {
+    if (typeof AbortSignal !== "undefined" && "any" in AbortSignal) {
+      activeSignal = (AbortSignal as any).any([init.signal, timeoutController.signal]);
+    } else {
+      init.signal.addEventListener("abort", () => timeoutController.abort(init.signal?.reason));
+    }
+  }
+
   const start = performance.now();
   let res: Response;
   try {
@@ -392,10 +710,33 @@ async function request<T>(path: string, init: RequestInitLike, isRetry = false):
       headers,
       body: init.body,
       credentials: "include",
+      signal: activeSignal,
     });
-  } catch (err) {
+  } catch (err: any) {
+    clearTimeout(timeoutTimer);
+    if (err?.name === "AbortError" && init.signal?.aborted) {
+      log.debug(`Request aborted by caller: ${init.method} ${path}`);
+      throw err;
+    }
+
+    // Auto-retry transient GET failures
+    const retriesLeft = init.retries ?? (init.method === "GET" ? 1 : 0);
+    if (retriesLeft > 0 && init.method === "GET") {
+      log.warn(`Retrying network error for ${init.method} ${path} (${retriesLeft} left)...`);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      return request<T>(path, { ...init, retries: retriesLeft - 1 }, isRetry);
+    }
+
     log.error(`Network error: ${init.method} ${path}`, err, { correlationId });
-    throw new Error("Unable to connect to the server. Please check your internet connection or try again shortly.");
+    throw new ApiClientError({
+      status: 0,
+      error: "NETWORK_ERROR",
+      message: "Unable to connect to the server. Please check your internet connection or try again shortly.",
+      correlationId,
+      path,
+    });
+  } finally {
+    clearTimeout(timeoutTimer);
   }
 
   const duration = Math.round(performance.now() - start);
@@ -418,20 +759,31 @@ async function request<T>(path: string, init: RequestInitLike, isRetry = false):
       return request<T>(path, init, true);
     }
     forceLogout();
-    throw new Error("Session expired — please log in again.");
+    throw new ApiClientError({
+      status: 401,
+      error: "SESSION_EXPIRED",
+      message: "Session expired — please log in again.",
+      correlationId,
+      path,
+    });
   }
 
   if (res.status === 401 && !isAuthEndpoint) {
     forceLogout();
-    throw new Error("Unauthorized — please log in again.");
+    throw new ApiClientError({
+      status: 401,
+      error: "UNAUTHORIZED",
+      message: "Unauthorized — please log in again.",
+      correlationId,
+      path,
+    });
   }
 
-  return handleResponse<T>(res);
+  return handleResponse<T>(res, correlationId, path);
 }
 
 // Cached & In-flight GET requests, keyed by path. Coalesces concurrent and rapid repeated
-// requests for the same resource (e.g. React StrictMode's double effect invocation, multi-component
-// mounting, or rapid re-renders) into a single network call.
+// requests for the same resource into a single network call.
 interface GetCacheEntry {
   promise: Promise<unknown>;
   expiresAt: number;
@@ -443,6 +795,22 @@ const DEDUPE_TTL_MS = 1000; // 1 second coalescing window for identical GET requ
 export interface RequestOptions {
   bypassCache?: boolean;
   headers?: Record<string, string>;
+  params?: Record<string, any>;
+  responseType?: string;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+  idempotencyKey?: string;
+  retries?: number;
+}
+
+function appendQueryParams(path: string, params?: Record<string, any>): string {
+  if (!params) return path;
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null) sp.append(k, String(v));
+  }
+  const qs = sp.toString();
+  return qs ? `${path}${path.includes("?") ? "&" : "?"}${qs}` : path;
 }
 
 export const apiClient = {
@@ -451,20 +819,27 @@ export const apiClient = {
    * If `options.bypassCache` is true, forces a fresh network call.
    */
   async get<T>(path: string, options?: RequestOptions): Promise<T> {
+    const finalPath = appendQueryParams(path, options?.params);
     const now = Date.now();
-    const existing = getCache.get(path);
+    const existing = getCache.get(finalPath);
 
     if (!options?.bypassCache && existing && existing.expiresAt > now) {
       return existing.promise as Promise<T>;
     }
 
-    const promise = request<T>(path, { method: "GET", headers: options?.headers }).catch((err) => {
+    const promise = request<T>(finalPath, {
+      method: "GET",
+      headers: options?.headers,
+      signal: options?.signal,
+      timeoutMs: options?.timeoutMs,
+      retries: options?.retries,
+    }).catch((err) => {
       // Remove immediately on error so failed requests aren't cached or blocking retries
-      getCache.delete(path);
+      getCache.delete(finalPath);
       throw err;
     });
 
-    getCache.set(path, {
+    getCache.set(finalPath, {
       promise,
       expiresAt: now + DEDUPE_TTL_MS,
     });
@@ -477,39 +852,183 @@ export const apiClient = {
     getCache.clear();
   },
 
-  async post<T>(path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
+  async post<T>(
+    path: string,
+    body?: unknown,
+    optionsOrHeaders?: RequestOptions | Record<string, string>
+  ): Promise<T> {
+    getCache.clear();
+    const isOptions =
+      optionsOrHeaders &&
+      ("headers" in optionsOrHeaders ||
+        "params" in optionsOrHeaders ||
+        "signal" in optionsOrHeaders ||
+        "idempotencyKey" in optionsOrHeaders ||
+        "timeoutMs" in optionsOrHeaders);
+
+    const options: RequestOptions = isOptions
+      ? (optionsOrHeaders as RequestOptions)
+      : { headers: optionsOrHeaders as Record<string, string> };
+
+    return request<T>(appendQueryParams(path, options.params), {
+      method: "POST",
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      headers: options.headers,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+      idempotencyKey: options.idempotencyKey,
+    });
+  },
+
+  async put<T>(
+    path: string,
+    body?: unknown,
+    options?: RequestOptions
+  ): Promise<T> {
+    getCache.clear();
+    return request<T>(appendQueryParams(path, options?.params), {
+      method: "PUT",
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      headers: options?.headers,
+      signal: options?.signal,
+      timeoutMs: options?.timeoutMs,
+      idempotencyKey: options?.idempotencyKey,
+    });
+  },
+
+  async patch<T>(
+    path: string,
+    body?: unknown,
+    options?: RequestOptions
+  ): Promise<T> {
+    getCache.clear();
+    return request<T>(appendQueryParams(path, options?.params), {
+      method: "PATCH",
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      headers: options?.headers,
+      signal: options?.signal,
+      timeoutMs: options?.timeoutMs,
+      idempotencyKey: options?.idempotencyKey,
+    });
+  },
+
+  async delete<T>(path: string, options?: RequestOptions): Promise<T> {
+    getCache.clear();
+    return request<T>(appendQueryParams(path, options?.params), {
+      method: "DELETE",
+      headers: options?.headers,
+      signal: options?.signal,
+      timeoutMs: options?.timeoutMs,
+      idempotencyKey: options?.idempotencyKey,
+    });
+  },
+
+  async postForm<T>(
+    path: string,
+    formData: FormData,
+    options?: RequestOptions
+  ): Promise<T> {
     getCache.clear();
     return request<T>(path, {
       method: "POST",
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-      headers,
+      body: formData,
+      form: true,
+      headers: options?.headers,
+      signal: options?.signal,
+      timeoutMs: options?.timeoutMs,
+      idempotencyKey: options?.idempotencyKey,
     });
   },
 
-  async put<T>(path: string, body?: unknown): Promise<T> {
+  /**
+   * POST that enqueues the request on a network error so it retries on reconnect.
+   * Use for critical mutations (payments, bookings) that must not be silently lost.
+   */
+  async queuedPost<T>(path: string, body?: unknown, tags?: string[]): Promise<T> {
     getCache.clear();
-    return request<T>(path, {
-      method: "PUT",
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+    try {
+      return await request<T>(path, {
+        method: "POST",
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      });
+    } catch (err) {
+      const isNetworkError =
+        err instanceof Error &&
+        err.message.toLowerCase().includes("unable to connect");
+      if (isNetworkError) {
+        await requestQueue.enqueue({
+          url: path,
+          method: "POST",
+          body,
+          headers: {},
+          maxRetries: 3,
+          tags,
+        });
+        throw new Error("You're offline. This request has been saved and will be sent when you reconnect.");
+      }
+      throw err;
+    }
+  },
+
+  /**
+   * PUT that enqueues on network error.
+   */
+  async queuedPut<T>(path: string, body?: unknown, tags?: string[]): Promise<T> {
+    getCache.clear();
+    try {
+      return await request<T>(path, {
+        method: "PUT",
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      });
+    } catch (err) {
+      const isNetworkError =
+        err instanceof Error &&
+        err.message.toLowerCase().includes("unable to connect");
+      if (isNetworkError) {
+        await requestQueue.enqueue({
+          url: path,
+          method: "PUT",
+          body,
+          headers: {},
+          maxRetries: 3,
+          tags,
+        });
+        throw new Error("You're offline. This request has been saved and will be sent when you reconnect.");
+      }
+      throw err;
+    }
+  },
+
+  async getMyCommunities(): Promise<{ userId: number; activeCommunityId: number; communities: CommunityRoleContext[] }> {
+    return request<{ userId: number; activeCommunityId: number; communities: CommunityRoleContext[] }>("/api/auth/communities", {
+      method: "GET",
     });
   },
 
-  async patch<T>(path: string, body?: unknown): Promise<T> {
+  async switchCommunity(communityId: number): Promise<SwitchCommunityAuthResponse> {
     getCache.clear();
-    return request<T>(path, {
-      method: "PATCH",
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+    const res = await request<SwitchCommunityAuthResponse>("/api/auth/switch-community", {
+      method: "POST",
+      body: JSON.stringify({ communityId }),
     });
-  },
-
-  async delete<T>(path: string): Promise<T> {
-    getCache.clear();
-    return request<T>(path, { method: "DELETE" });
-  },
-
-  async postForm<T>(path: string, formData: FormData): Promise<T> {
-    getCache.clear();
-    return request<T>(path, { method: "POST", body: formData, form: true });
+    purgeLegacyStorageTokens();
+    const existingUser = getStoredUser();
+    if (existingUser) {
+      storeUser({
+        ...existingUser,
+        communityId: res.communityId ?? communityId,
+        towerId: res.towerId,
+        flatId: res.flatId,
+        tower: res.tower ?? existingUser.tower,
+        block: res.block ?? existingUser.block,
+        flatNo: res.flatNo ?? existingUser.flatNo,
+        role: res.role ?? existingUser.role,
+        roles: res.roles ?? existingUser.roles,
+        permissions: res.permissions ?? existingUser.permissions,
+        enabledModules: res.enabledModules ?? existingUser.enabledModules,
+      });
+    }
+    return res;
   },
 };
 

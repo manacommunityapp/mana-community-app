@@ -1,10 +1,17 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   ThumbsUp, MessageCircle, Share2, Bookmark,
   BookmarkCheck, Image as ImageIcon, Video, Link as LinkIcon,
   MoreHorizontal, Send, Sparkles, Hash, TrendingUp,
   Briefcase, UserPlus, Award
 } from "lucide-react";
+import { toast } from "sonner";
+import {
+  cpnService,
+  type CpnMemberProfile,
+  type CpnJobReferral,
+  type CpnAiCoachInsight,
+} from "../../../services/cpnService";
 
 interface Author {
   name: string;
@@ -29,58 +36,33 @@ interface Post {
   jobTag?: string;
 }
 
-const MOCK_POSTS: Post[] = [
-  {
-    id: 1,
-    author: { name: "Priya Sharma", role: "Senior Engineer @ Google", avatar: "PS", flat: "A-304", verified: true },
-    time: "2h ago",
-    type: "achievement",
-    content: "Thrilled to announce that I've just received an offer from Google as Senior Software Engineer! 🎉\n\nThis journey wasn't easy — 6 rounds of interviews, countless mock sessions, and incredible support from our community here at Mana Gardens. A huge thanks to Rahul (B-201) for the referral and to our CPN mentorship group!\n\n#CareerGrowth #GoogleHire #ManaGardens",
-    hashtags: ["CareerGrowth", "GoogleHire", "ManaGardens"],
-    reactions: { like: 84, celebrate: 42, insightful: 12 },
-    comments: 18,
+function getInitials(name?: string | null): string {
+  if (!name) return "ME";
+  const parts = name.trim().split(/\s+/);
+  return (parts[0]?.[0] || "") + (parts[1]?.[0] || "");
+}
+
+function mapJobToPost(job: CpnJobReferral): Post {
+  return {
+    id: job.id,
+    author: {
+      name: job.postedByName || "Verified Resident",
+      role: job.company,
+      avatar: getInitials(job.postedByName).toUpperCase() || "VR",
+      flat: `Community #${job.communityId}`,
+      verified: true,
+    },
+    time: job.createdAt ? new Date(job.createdAt).toLocaleDateString("en-IN") : "Recently",
+    type: "jobs",
+    content: job.description || `${job.title} opening at ${job.company}${job.location ? ` (${job.location})` : ""}`,
+    hashtags: [job.domain, job.jobType].filter(Boolean) as string[],
+    reactions: { like: job.referralCount || 0, celebrate: 0, insightful: 0 },
+    comments: 0,
     saved: false,
-    isAnnouncement: true,
-  },
-  {
-    id: 2,
-    author: { name: "Vikram Rao", role: "Founder @ BuildRight", avatar: "VR", flat: "Villa 8", verified: false },
-    time: "5h ago",
-    type: "job",
-    content: "🔥 We're hiring! BuildRight is looking for a Senior React Developer (Remote-friendly).\n\nAs a fellow resident here in our community, I'd love to give preference to our neighbors first!\n\n✅ 4+ years React experience\n✅ Strong TypeScript skills\n✅ Salary: ₹22L-₹32L\n\nDM me or click Apply. Community members get priority screening! 🏠",
-    hashtags: ["Hiring", "ReactJS", "CommunityJobs"],
-    reactions: { like: 47, celebrate: 5, insightful: 8 },
-    comments: 22,
-    saved: true,
     isJob: true,
-    jobTag: "React Developer • Remote • ₹22L-32L",
-  },
-  {
-    id: 3,
-    author: { name: "Ananya Krishnan", role: "AI/ML Engineer @ Infosys", avatar: "AK", flat: "B-102", verified: true },
-    time: "Yesterday",
-    type: "article",
-    content: "Just published my article: \"How I cracked System Design interviews in 3 weeks\" 📝\n\nKey areas I focused on:\n→ Distributed systems fundamentals\n→ Database design patterns\n→ Real-world case studies (Twitter, Uber, Netflix)\n→ Mock interviews with our community group\n\nLink in comments! Happy to mentor anyone preparing for FAANG interviews.",
-    hashtags: ["SystemDesign", "FAANG", "TechCareers"],
-    reactions: { like: 132, celebrate: 0, insightful: 67 },
-    comments: 34,
-    saved: false,
-  },
-];
-
-const TRENDING_TOPICS = [
-  { tag: "HiringNow", count: "142 posts" },
-  { tag: "SystemDesign", count: "89 posts" },
-  { tag: "StartupHiring", count: "76 posts" },
-  { tag: "AICareer", count: "54 posts" },
-  { tag: "RemoteJobs", count: "48 posts" },
-];
-
-const SUGGESTED_PEOPLE = [
-  { name: "Arjun Nair", role: "DevOps @ AWS", flat: "C-506", mutual: 8, avatar: "AN" },
-  { name: "Sneha Patel", role: "UX Designer @ Swiggy", flat: "A-201", mutual: 5, avatar: "SP" },
-  { name: "Kiran Reddy", role: "Product @ Zepto", flat: "Villa 3", mutual: 12, avatar: "KR" },
-];
+    jobTag: `${job.title} · ${job.company}`,
+  };
+}
 
 function Avatar({ initials, size = "md", color = "indigo" }: { initials: string; size?: "sm" | "md" | "lg"; color?: "indigo" | "violet" | "emerald" | "amber" }) {
   const sizes = { sm: "w-8 h-8 text-xs", md: "w-10 h-10 text-sm", lg: "w-12 h-12 text-base" };
@@ -231,17 +213,60 @@ function PostCard({ post, onReact, onSave }: { post: Post; onReact: (id: number,
   );
 }
 
-function PostComposer() {
+function PostComposer({ onJobPosted }: { onJobPosted: (job: CpnJobReferral) => void }) {
+  const [title, setTitle] = useState("");
+  const [company, setCompany] = useState("");
   const [text, setText] = useState("");
   const [focused, setFocused] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  const handlePublish = async () => {
+    if (!text.trim()) return;
+    setSubmitting(true);
+    try {
+      const created = await cpnService.createJob({
+        title: title.trim() || text.trim().slice(0, 60),
+        company: company.trim() || "Community Network",
+        description: text.trim(),
+      });
+      onJobPosted(created);
+      setTitle("");
+      setCompany("");
+      setText("");
+      setFocused(false);
+      toast.success("Job referral posted to your community & federated network");
+    } catch {
+      toast.error("Could not publish opportunity");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <div className="bg-white dark:bg-[#1E1E36] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 mb-4">
       <div className="flex gap-3">
         <Avatar initials="ME" color="indigo" />
-        <div className="flex-1">
+        <div className="flex-1 space-y-2">
+          {focused && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input
+                type="text"
+                placeholder="Role title (e.g. Senior React Engineer)"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className="px-3 py-1.5 bg-slate-50 dark:bg-[#262644] border border-slate-200 dark:border-slate-700 rounded-lg text-xs"
+              />
+              <input
+                type="text"
+                placeholder="Company name"
+                value={company}
+                onChange={(e) => setCompany(e.target.value)}
+                className="px-3 py-1.5 bg-slate-50 dark:bg-[#262644] border border-slate-200 dark:border-slate-700 rounded-lg text-xs"
+              />
+            </div>
+          )}
           <textarea
-            placeholder="Share an update, job opportunity, or achievement with your community..."
+            placeholder="Share a job referral or career opportunity across your community & alumni network..."
             value={text}
             onChange={(e) => setText(e.target.value)}
             onFocus={() => setFocused(true)}
@@ -257,18 +282,20 @@ function PostComposer() {
                   { icon: Briefcase, label: "Job" },
                   { icon: LinkIcon, label: "Link" },
                 ].map(({ icon: Icon, label }) => (
-                  <button key={label} className="flex items-center gap-1 px-2.5 py-1.5 text-[10px] text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-lg transition-colors font-bold cursor-pointer">
+                  <button key={label} type="button" className="flex items-center gap-1 px-2.5 py-1.5 text-[10px] text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-lg transition-colors font-bold cursor-pointer">
                     <Icon className="w-3.5 h-3.5" />
                     {label}
                   </button>
                 ))}
               </div>
               <button
-                disabled={!text.trim()}
+                type="button"
+                onClick={handlePublish}
+                disabled={!text.trim() || submitting}
                 className="flex items-center gap-1.5 px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl transition-colors cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" />
-                Post
+                {submitting ? "Posting..." : "Post"}
               </button>
             </div>
           )}
@@ -279,20 +306,55 @@ function PostComposer() {
 }
 
 export function CPNFeed() {
-  const [posts, setPosts] = useState(MOCK_POSTS);
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [people, setPeople] = useState<CpnMemberProfile[]>([]);
+  const [myProfile, setMyProfile] = useState<CpnMemberProfile | null>(null);
+  const [aiInsight, setAiInsight] = useState<CpnAiCoachInsight | null>(null);
   const [activeFilter, setActiveFilter] = useState("all");
 
-  const filters = ["all", "jobs", "achievements", "articles", "events"];
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      cpnService.getJobs().catch(() => [] as CpnJobReferral[]),
+      cpnService.getDirectory().catch(() => [] as CpnMemberProfile[]),
+      cpnService.getMyProfile().catch(() => null),
+      cpnService.getAiCoachInsights().catch(() => null),
+    ]).then(([jobs, directory, profile, coach]) => {
+      if (!active) return;
+      setPosts(jobs.map(mapJobToPost));
+      setPeople(directory.slice(0, 5));
+      setMyProfile(profile);
+      setAiInsight(coach);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  const handleReact = (postId: number, type: string) => {
-    setPosts(prev => prev.map(p =>
-      p.id === postId ? { ...p, reactions: { ...p.reactions, like: p.reactions.like + 1 } } : p
-    ));
+  const filters = ["all", "jobs"];
+
+  const handleReact = async (postId: number) => {
+    try {
+      const updated = await cpnService.referJob(postId);
+      setPosts((prev) => prev.map((p) => (p.id === postId ? mapJobToPost(updated) : p)));
+      toast.success("Referral interest recorded");
+    } catch {
+      toast.error("Failed to record referral");
+    }
   };
 
   const handleSave = (postId: number) => {
     setPosts(prev => prev.map(p => p.id === postId ? { ...p, saved: !p.saved } : p));
   };
+
+  const trendingDomains = Array.from(
+    posts.reduce((acc, p) => {
+      p.hashtags.forEach((h) => acc.set(h, (acc.get(h) || 0) + 1));
+      return acc;
+    }, new Map<string, number>()),
+  ).map(([tag, count]) => ({ tag, count: `${count} active` }));
+
+  const filteredPosts = activeFilter === "all" ? posts : posts.filter((p) => p.type === activeFilter);
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -321,19 +383,28 @@ export function CPNFeed() {
             <Sparkles className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
           </div>
           <div className="flex-1">
-            <p className="text-xs font-bold text-indigo-950 dark:text-indigo-350">AI Insight for you</p>
+            <p className="text-xs font-bold text-indigo-950 dark:text-indigo-350">Network & Alumni Insight</p>
             <p className="text-[10px] text-indigo-700 dark:text-indigo-400 mt-0.5 leading-relaxed font-semibold">
-              3 neighbors are hiring React developers this week. Your profile matches 85%+ of requirements.
+              {aiInsight?.summary || "Loading federated career, alumni & mentorship matches for your community..."}
             </p>
           </div>
-          <button className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 cursor-pointer">View →</button>
         </div>
 
-        <PostComposer />
+        <PostComposer onJobPosted={(job) => setPosts((prev) => [mapJobToPost(job), ...prev])} />
 
-        {posts.map((post) => (
-          <PostCard key={post.id} post={post} onReact={handleReact} onSave={handleSave} />
-        ))}
+        {filteredPosts.length === 0 ? (
+          <div className="py-16 text-center bg-white dark:bg-[#1E1E36] rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 p-8 shadow-xs">
+            <Briefcase className="w-12 h-12 text-slate-300 mx-auto mb-3" />
+            <h3 className="text-base font-bold text-slate-800 dark:text-white mb-1">No Professional Posts Yet</h3>
+            <p className="text-xs text-slate-500 max-w-sm mx-auto">
+              Share a career milestone, job opportunity, or tech discussion with your gated community & alumni network.
+            </p>
+          </div>
+        ) : (
+          filteredPosts.map((post) => (
+            <PostCard key={post.id} post={post} onReact={handleReact} onSave={handleSave} />
+          ))
+        )}
       </div>
 
       {/* Right: Sidebar */}
@@ -342,17 +413,26 @@ export function CPNFeed() {
         <div className="bg-white dark:bg-[#1E1E36] border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
           <div className="flex flex-col items-center text-center pb-4 border-b border-slate-100 dark:border-slate-800">
             <div className="w-14 h-14 bg-gradient-to-br from-indigo-500 to-violet-600 rounded-full flex items-center justify-center text-white font-black text-lg mb-2">
-              ME
+              {getInitials(myProfile?.fullName).toUpperCase() || "ME"}
             </div>
-            <p className="font-bold text-slate-900 dark:text-white text-xs">Alex Johnson</p>
-            <p className="text-[10px] text-slate-500 dark:text-slate-400">Software Engineer · Tower A</p>
+            <p className="font-bold text-slate-900 dark:text-white text-xs">{myProfile?.fullName || "Verified Resident"}</p>
+            <p className="text-[10px] text-slate-500 dark:text-slate-400">
+              {myProfile?.roleTitle || myProfile?.headline || "Community Member"}
+              {myProfile?.flatLabel ? ` · ${myProfile.flatLabel}` : ""}
+            </p>
             <div className="flex items-center gap-1 mt-1.5">
               <span className="w-1.5 h-1.5 bg-indigo-500 rounded-full" />
-              <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold">Profile 72% complete</span>
+              <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold">
+                Trust Score {myProfile?.reputationScore ?? aiInsight?.reputationScore ?? "—"}
+              </span>
             </div>
           </div>
           <div className="grid grid-cols-3 gap-2 pt-3">
-            {[["248", "Connections"], ["1.2K", "Views"], ["12", "Matches"]].map(([val, lbl]) => (
+            {[
+              [String(people.length), "Network"],
+              [String(aiInsight?.openReferralsInNetwork ?? posts.length), "Referrals"],
+              [String(aiInsight?.matchingMentorsInNetwork ?? 0), "Mentors"],
+            ].map(([val, lbl]) => (
               <div key={lbl} className="text-center">
                 <div className="font-black text-slate-900 dark:text-white text-xs">{val}</div>
                 <div className="text-[9px] text-slate-400">{lbl}</div>
@@ -365,43 +445,55 @@ export function CPNFeed() {
         <div className="bg-white dark:bg-[#1E1E36] border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
           <h3 className="font-bold text-slate-900 dark:text-white text-xs flex items-center gap-2 mb-3">
             <TrendingUp className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-            Trending in Your Community
+            Active Network Domains
           </h3>
-          <div className="space-y-2">
-            {TRENDING_TOPICS.map((t, i) => (
-              <button key={t.tag} className="w-full flex items-center justify-between py-1.5 text-slate-700 dark:text-slate-350 hover:text-indigo-600 transition-colors group cursor-pointer">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-slate-400 w-4">{i + 1}</span>
-                  <div className="flex items-center gap-1">
-                    <Hash className="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-500" />
-                    <span className="text-xs font-bold group-hover:text-indigo-600">{t.tag}</span>
+          {trendingDomains.length === 0 ? (
+            <p className="text-[11px] text-slate-400">Domains appear as members post job referrals.</p>
+          ) : (
+            <div className="space-y-2">
+              {trendingDomains.map((t, i) => (
+                <button key={t.tag} className="w-full flex items-center justify-between py-1.5 text-slate-700 dark:text-slate-350 hover:text-indigo-600 transition-colors group cursor-pointer">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-slate-400 w-4">{i + 1}</span>
+                    <div className="flex items-center gap-1">
+                      <Hash className="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-500" />
+                      <span className="text-xs font-bold group-hover:text-indigo-600">{t.tag}</span>
+                    </div>
                   </div>
-                </div>
-                <span className="text-[10px] text-slate-400">{t.count}</span>
-              </button>
-            ))}
-          </div>
+                  <span className="text-[10px] text-slate-400">{t.count}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
-        {/* People You May Know */}
+        {/* Federated & Alumni Directory Preview */}
         <div className="bg-white dark:bg-[#1E1E36] border border-slate-200 dark:border-slate-800 rounded-2xl p-4">
-          <h3 className="font-bold text-slate-900 dark:text-white text-xs mb-3">People You May Know</h3>
-          <div className="space-y-3">
-            {SUGGESTED_PEOPLE.map((p) => (
-              <div key={p.name} className="flex items-start gap-3 justify-between">
-                <Avatar initials={p.avatar} size="sm" color="violet" />
-                <div className="flex-1 min-w-0 ml-1.5">
-                  <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{p.name}</p>
-                  <p className="text-[9px] text-slate-500 dark:text-slate-400 truncate">{p.role}</p>
-                  <p className="text-[9px] text-slate-400">{p.flat} · {p.mutual} mutual</p>
+          <h3 className="font-bold text-slate-900 dark:text-white text-xs mb-3">Residents & Alumni Network</h3>
+          {people.length === 0 ? (
+            <p className="text-[11px] text-slate-400">No published profiles yet in your federated communities.</p>
+          ) : (
+            <div className="space-y-3">
+              {people.map((p) => (
+                <div key={p.id} className="flex items-start gap-3 justify-between">
+                  <Avatar initials={getInitials(p.fullName).toUpperCase() || "MN"} size="sm" color="violet" />
+                  <div className="flex-1 min-w-0 ml-1.5">
+                    <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{p.fullName}</p>
+                    <p className="text-[9px] text-slate-500 dark:text-slate-400 truncate">
+                      {p.roleTitle || p.headline || p.domain || "Community Member"}{p.company ? ` @ ${p.company}` : ""}
+                    </p>
+                    <p className="text-[9px] text-slate-400">
+                      {p.isAlumni ? "Alumni · " : ""}{p.flatLabel || `Community #${p.communityId}`}
+                    </p>
+                  </div>
+                  <span className="text-[10px] px-2 py-1 border border-indigo-200 text-indigo-600 font-bold rounded-lg flex items-center gap-1 whitespace-nowrap">
+                    <UserPlus className="w-3 h-3" />
+                    {p.reputationScore}
+                  </span>
                 </div>
-                <button className="text-[10px] px-2 py-1 border border-indigo-300 text-indigo-600 font-bold rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-all flex items-center gap-1 whitespace-nowrap cursor-pointer">
-                  <UserPlus className="w-3 h-3" />
-                  Connect
-                </button>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>

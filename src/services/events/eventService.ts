@@ -951,6 +951,14 @@ export const eventService = {
       apiClient.get<any[]>("/events/cultural/registrations/my"),
     ]);
 
+    if (
+      generalRegs.status === "rejected" &&
+      poojaRegs.status === "rejected" &&
+      culturalRegs.status === "rejected"
+    ) {
+      throw new Error("Unable to load your event registrations. Please try again.");
+    }
+
     const unwrap = (val: any): any[] => {
       if (Array.isArray(val)) return val;
       if (Array.isArray(val?.content)) return val.content;
@@ -1004,6 +1012,10 @@ export const eventService = {
       apiClient.get<any[]>("/events/registrations"),
       apiClient.get<any[]>("/events/pooja-registrations"),
     ]);
+
+    if (generalRegs.status === "rejected" && poojaRegs.status === "rejected") {
+      throw new Error("Unable to load event registrations. Please try again.");
+    }
 
     const unwrap = (val: any): any[] => {
       if (Array.isArray(val)) return val;
@@ -1223,4 +1235,5 @@ export const eventService = {
     const qs = eventId ? `?eventId=${eventId}` : "";
     return apiClient.get<EventAuctionStatsResponse>(`/events/auction-items/stats${qs}`);
   },
+
 };

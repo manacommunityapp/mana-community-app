@@ -11,6 +11,7 @@ import {
   Tag,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useAuth } from "../../../contexts/AuthContext";
 import { academyApi } from "../../../services/academy/academyApi";
 import type { AcademyInstructor } from "../../../types/academy";
 
@@ -25,15 +26,14 @@ export function BecomeInstructorModal({
   onClose,
   onSuccess,
 }: BecomeInstructorModalProps) {
-  const [fullName, setFullName] = useState("Sandesh Patil");
-  const [profession, setProfession] = useState("Principal Software Engineer");
-  const [tower, setTower] = useState("Tower A");
-  const [flatNumber, setFlatNumber] = useState("A-204");
-  const [skills, setSkills] = useState("Java, Spring Boot, AWS, Docker, Microservices");
-  const [experienceYears, setExperienceYears] = useState(10);
-  const [bio, setBio] = useState(
-    "Senior technologist passionate about hands-on community workshops in modern backend engineering, cloud architecture, and system design."
-  );
+  const { user } = useAuth();
+  const [fullName, setFullName] = useState(user?.fullName || "");
+  const [profession, setProfession] = useState("");
+  const [tower, setTower] = useState(user?.tower || "");
+  const [flatNumber, setFlatNumber] = useState(user?.flatNumber || "");
+  const [skills, setSkills] = useState("");
+  const [experienceYears, setExperienceYears] = useState(3);
+  const [bio, setBio] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   if (!isOpen) return null;
@@ -62,18 +62,24 @@ export function BecomeInstructorModal({
     setSubmitting(true);
     try {
       const created = await academyApi.applyAsInstructor({
-        communityId: "comm-mana-1",
-        residentUserId: "user-current",
+        communityId: user?.communityId ? String(user.communityId) : undefined,
+        residentUserId: user?.userId ? String(user.userId) : undefined,
         fullName: fullName.trim(),
+        email: user?.email,
+        phone: user?.phone,
         profession: profession.trim(),
-        tower,
-        flatNumber,
+        tower: tower.trim() || undefined,
+        flatNumber: flatNumber.trim() || undefined,
         skills: skills.trim(),
         experienceYears,
         bio: bio.trim(),
       });
 
-      toast.success("🎉 Congratulations! Your Instructor Profile is active on Mana Academy.");
+      toast.success(
+        created.status === "APPROVED"
+          ? "Your Instructor Profile is active on Mana Academy!"
+          : "Instructor application submitted for community admin approval!"
+      );
       onSuccess?.(created);
       onClose();
     } catch (err: any) {

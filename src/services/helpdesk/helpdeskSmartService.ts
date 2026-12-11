@@ -1,7 +1,7 @@
-import { apiClient } from "../common/apiClient";
+import { ticketService, type TicketResponse } from "./ticketService";
 
 export type TicketPriority = "EMERGENCY" | "HIGH" | "MEDIUM" | "LOW";
-export type TicketStatus = "OPEN" | "ASSIGNED" | "IN_PROGRESS" | "RESOLVED" | "CLOSED" | "REOPENED";
+export type TicketStatus = "OPEN" | "ASSIGNED" | "IN_PROGRESS" | "ON_HOLD" | "RESOLVED" | "CLOSED" | "REOPENED";
 
 export interface TicketTimelineEntry {
   id: string;
@@ -28,6 +28,7 @@ export interface SmartTicket {
   createdAt: string;
   updatedAt: string;
   assignedTo?: string;
+  assignedToId?: number;
   assignedPhone?: string;
   workStarted?: string;
   workCompleted?: string;
@@ -35,6 +36,14 @@ export interface SmartTicket {
   timeline: TicketTimelineEntry[];
   residentRating?: number;
   residentComment?: string;
+  closureOtp?: string;
+  scheduledAt?: string;
+  resolutionProofUrl?: string;
+  raisedById?: number;
+  residentSignoff?: boolean;
+  reopened?: boolean;
+  department?: string;
+  holdReason?: string;
 }
 
 export interface ClassificationResult {
@@ -79,108 +88,6 @@ function getSLAHours(priority: TicketPriority): number {
   }
 }
 
-const SAMPLE_TICKETS: SmartTicket[] = [
-  {
-    id: "tk-001",
-    ticketNumber: "TKT-2024-0101",
-    title: "Water leaking from bathroom ceiling",
-    description: "There is a continuous water drip from the bathroom ceiling, possibly from the flat above.",
-    category: "Plumbing",
-    subCategory: "Leak/Seepage",
-    location: "Tower A, Flat 302, Bathroom",
-    tower: "A",
-    flatNumber: "302",
-    priority: "HIGH",
-    status: "IN_PROGRESS",
-    slaHours: 8,
-    slaDeadline: new Date(Date.now() + 3 * 3600000).toISOString(),
-    createdAt: new Date(Date.now() - 5 * 3600000).toISOString(),
-    updatedAt: new Date(Date.now() - 1 * 3600000).toISOString(),
-    assignedTo: "Raju Plumber",
-    assignedPhone: "+91 90001 23456",
-    workStarted: new Date(Date.now() - 1 * 3600000).toISOString(),
-    photos: [],
-    timeline: [
-      { id: "t1", action: "CREATED", note: "Ticket created", author: "Resident", timestamp: new Date(Date.now() - 5 * 3600000).toISOString() },
-      { id: "t2", action: "ASSIGNED", note: "Assigned to Raju Plumber", author: "Helpdesk", timestamp: new Date(Date.now() - 3 * 3600000).toISOString() },
-      { id: "t3", action: "STARTED", note: "Work started - inspecting pipe in flat above", author: "Raju Plumber", timestamp: new Date(Date.now() - 1 * 3600000).toISOString() },
-    ],
-  },
-  {
-    id: "tk-002",
-    ticketNumber: "TKT-2024-0102",
-    title: "Lift B intermittent failure",
-    description: "Lift B in Tower B is stopping between floors randomly. Has happened 3 times this week.",
-    category: "Lift",
-    subCategory: "Lift Malfunction",
-    location: "Tower B, Lift B",
-    tower: "B",
-    flatNumber: "Common Area",
-    priority: "HIGH",
-    status: "ASSIGNED",
-    slaHours: 8,
-    slaDeadline: new Date(Date.now() + 6 * 3600000).toISOString(),
-    createdAt: new Date(Date.now() - 2 * 3600000).toISOString(),
-    updatedAt: new Date(Date.now() - 1 * 3600000).toISOString(),
-    assignedTo: "OtisLift Technician",
-    assignedPhone: "+91 80009 87654",
-    photos: [],
-    timeline: [
-      { id: "t1", action: "CREATED", note: "Ticket created", author: "Resident", timestamp: new Date(Date.now() - 2 * 3600000).toISOString() },
-      { id: "t2", action: "ASSIGNED", note: "Escalated to Otis lift team", author: "Helpdesk", timestamp: new Date(Date.now() - 1 * 3600000).toISOString() },
-    ],
-  },
-  {
-    id: "tk-003",
-    ticketNumber: "TKT-2024-0103",
-    title: "Street light out near parking",
-    description: "The street light near P-Block parking entrance has been non-functional for 4 days causing safety concern.",
-    category: "Electrical",
-    subCategory: "Lighting",
-    location: "P-Block Parking Entrance",
-    tower: "Common",
-    flatNumber: "N/A",
-    priority: "MEDIUM",
-    status: "OPEN",
-    slaHours: 24,
-    slaDeadline: new Date(Date.now() + 18 * 3600000).toISOString(),
-    createdAt: new Date(Date.now() - 6 * 3600000).toISOString(),
-    updatedAt: new Date(Date.now() - 6 * 3600000).toISOString(),
-    photos: [],
-    timeline: [
-      { id: "t1", action: "CREATED", note: "Ticket raised", author: "Resident", timestamp: new Date(Date.now() - 6 * 3600000).toISOString() },
-    ],
-  },
-  {
-    id: "tk-004",
-    ticketNumber: "TKT-2024-0104",
-    title: "Gym treadmill making noise",
-    description: "Treadmill #2 in the gym is making loud grinding noise. Belt seems to be misaligned.",
-    category: "Amenities",
-    subCategory: "Gym Equipment",
-    location: "Clubhouse Gym",
-    tower: "Common",
-    flatNumber: "N/A",
-    priority: "LOW",
-    status: "RESOLVED",
-    slaHours: 72,
-    slaDeadline: new Date(Date.now() - 24 * 3600000).toISOString(),
-    createdAt: new Date(Date.now() - 48 * 3600000).toISOString(),
-    updatedAt: new Date(Date.now() - 2 * 3600000).toISOString(),
-    workStarted: new Date(Date.now() - 24 * 3600000).toISOString(),
-    workCompleted: new Date(Date.now() - 2 * 3600000).toISOString(),
-    assignedTo: "Fitness Equipment Care",
-    photos: [],
-    timeline: [
-      { id: "t1", action: "CREATED", note: "Ticket raised", author: "Resident", timestamp: new Date(Date.now() - 48 * 3600000).toISOString() },
-      { id: "t2", action: "ASSIGNED", note: "Assigned to maintenance team", author: "Helpdesk", timestamp: new Date(Date.now() - 36 * 3600000).toISOString() },
-      { id: "t3", action: "RESOLVED", note: "Belt realigned and lubricated. Treadmill functional.", author: "Fitness Equipment Care", timestamp: new Date(Date.now() - 2 * 3600000).toISOString() },
-    ],
-    residentRating: 4,
-    residentComment: "Fixed quickly, good work!",
-  },
-];
-
 const TICKETS_KEY = "mana_smart_tickets";
 
 function loadTickets(): SmartTicket[] {
@@ -188,7 +95,7 @@ function loadTickets(): SmartTicket[] {
     const raw = localStorage.getItem(TICKETS_KEY);
     if (raw) return JSON.parse(raw);
   } catch {}
-  return SAMPLE_TICKETS;
+  return [];
 }
 
 function saveTickets(tickets: SmartTicket[]) {
@@ -269,57 +176,98 @@ export const helpdeskSmartService = {
     return true;
   },
 
-  // ──── BACKEND HELPDESK MICROSERVICE API METHODS ────
+  // ──── BACKEND HELPDESK API METHODS ────
 
-  /** Fetch tickets from backend Helpdesk service */
-  async fetchTicketsApi(): Promise<SmartTicket[]> {
-    try {
-      const response = await apiClient.get<any>("/helpdesk/tickets");
-      const list = Array.isArray(response) ? response : (response?.content || []);
-      if (list && list.length > 0) {
-        return list;
-      }
-    } catch (e) {
-      console.warn("Backend tickets API unreachable, using local storage:", e);
-    }
-    return loadTickets();
+  /** Read backend tickets and normalize them to this dashboard's view model. */
+  async fetchTicketsApi(canManage = false): Promise<SmartTicket[]> {
+    const records = canManage ? await ticketService.getTickets() : await ticketService.getMyTickets();
+    return records.map(toSmartTicket);
   },
 
-  /** Create ticket on backend */
+  /** Create only through the persistent Helpdesk API. */
   async createTicketApi(payload: any): Promise<SmartTicket> {
-    try {
-      const result = await apiClient.post<any>("/helpdesk/tickets", payload);
-      if (result && (result.id || result.ticketNumber)) {
-        return result;
-      }
-    } catch (e) {
-      console.warn("Backend create ticket failed, saving locally:", e);
-    }
-    return this.createTicket(payload);
+    const categoryMap: Record<string, string> = {
+      PLUMBING: "PLUMBING", ELECTRICAL: "ELECTRICAL", CARPENTRY: "CARPENTRY",
+      SECURITY: "SECURITY", PARKING: "PARKING", LIFT: "ELEVATOR", ELEVATOR: "ELEVATOR",
+      CLEANLINESS: "CLEANLINESS", HOUSEKEEPING: "CLEANLINESS", GENERAL: "GENERAL", SAFETY: "SECURITY",
+    };
+    const category = String(payload.category || "GENERAL").toUpperCase();
+    const priority = String(payload.priority || "MEDIUM").toUpperCase();
+    const created = await ticketService.create({
+      subject: String(payload.title || payload.subject || "").trim(),
+      description: String(payload.description || "").trim(),
+      category: payload.categoryId ? undefined : categoryMap[category] || "GENERAL",
+      categoryId: payload.categoryId,
+      priority: priority === "EMERGENCY" ? "CRITICAL" : priority,
+      locationArea: payload.location || [payload.tower, payload.flatNumber].filter(Boolean).join(", ") || undefined,
+      subCategory: payload.subCategory,
+      preferredTimeSlot: payload.preferredTimeSlot,
+      attachments: payload.attachments,
+    });
+    return toSmartTicket(created, payload);
   },
 
-  /** Fetch SLA policies configured in backend */
-  async getSlaPoliciesApi(): Promise<any[]> {
-    try {
-      const result = await apiClient.get<any[]>("/helpdesk/sla-policies");
-      if (result && Array.isArray(result)) return result;
-    } catch (e) {
-      console.warn("Backend SLA policies API unreachable:", e);
-    }
-    return [];
+  async updateTicketStatusApi(id: string, status: "IN_PROGRESS" | "ON_HOLD", remarks?: string): Promise<SmartTicket> {
+    return toSmartTicket(await ticketService.updateStatus(Number(id), status, remarks));
   },
 
-  /** Submit feedback / rating to backend */
-  async submitRatingApi(ticketId: string, rating: number, comment: string): Promise<boolean> {
-    try {
-      await apiClient.post<any>(`/helpdesk/tickets/${ticketId}/feedback`, {
-        rating,
-        comments: comment,
-      });
-      return true;
-    } catch (e) {
-      console.warn("Backend submit rating failed, saving locally:", e);
-    }
-    return this.submitRating(ticketId, rating, comment);
+  async resolveTicketApi(id: string, notes: string, proofAttachmentUrl: string, resolutionCode: string): Promise<SmartTicket> {
+    return toSmartTicket(await ticketService.resolveTicket(Number(id), { notes, proofAttachmentUrl, resolutionCode }));
+  },
+
+  async assignTicketApi(id: string, assigneeId: number): Promise<SmartTicket> {
+    return toSmartTicket(await ticketService.assign(Number(id), assigneeId));
+  },
+
+  async scheduleTicketApi(id: string, scheduledAt: string): Promise<SmartTicket> {
+    return toSmartTicket(await ticketService.schedule(Number(id), scheduledAt));
+  },
+
+  async submitRatingApi(ticketId: string, rating: number, comment: string, _closureOtp: string, signOffConfirmed = true): Promise<SmartTicket> {
+    const result = await ticketService.submitFeedback(Number(ticketId), {
+      satisfactionRating: rating,
+      feedbackRemarks: comment,
+      signOffConfirmed,
+    });
+    return toSmartTicket(result);
   },
 };
+
+function parsePhotos(value?: string | null): string[] {
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value);
+    if (Array.isArray(parsed)) return parsed.filter((url): url is string => typeof url === "string");
+  } catch { /* accept legacy comma-separated attachment lists */ }
+  return value.split(",").map(url => url.trim()).filter(Boolean);
+}
+
+function toSmartTicket(ticket: TicketResponse, fallback: any = {}): SmartTicket {
+  const category = String(ticket.category || "GENERAL").toUpperCase();
+  const status = ticket.status === "REJECTED" ? "OPEN" : ticket.status;
+  const timeline = (ticket.comments || []).map(comment => ({
+    id: String(comment.id), action: "Comment", note: comment.message,
+    author: comment.authorName || "Resident", timestamp: comment.createdAt,
+  }));
+  return {
+    id: String(ticket.id), ticketNumber: ticket.ticketNumber,
+    title: ticket.subject, description: ticket.description,
+    category: category === "ELEVATOR" ? "Lift" : category.charAt(0) + category.slice(1).toLowerCase(),
+    subCategory: ticket.subCategory || "General Inquiry",
+    location: ticket.locationArea || fallback.location || [fallback.tower, fallback.flatNumber].filter(Boolean).join(", "),
+    tower: fallback.tower || "", flatNumber: fallback.flatNumber || "",
+    priority: (ticket.priority === "CRITICAL" ? "EMERGENCY" : ticket.priority) as TicketPriority,
+    status: status as TicketStatus,
+    slaHours: 0, slaDeadline: ticket.slaDueAt || "",
+    createdAt: ticket.createdAt, updatedAt: ticket.updatedAt,
+    assignedTo: ticket.assignedToName || undefined, assignedToId: ticket.assignedToId ?? undefined, assignedPhone: ticket.assignedToPhone || undefined,
+    workCompleted: ticket.resolvedAt || undefined,
+    photos: parsePhotos(ticket.attachments), timeline,
+    residentRating: ticket.satisfactionRating ?? undefined,
+    residentComment: ticket.feedbackRemarks || undefined,
+    closureOtp: ticket.closureOtp || undefined, scheduledAt: ticket.scheduledAt || undefined,
+    resolutionProofUrl: ticket.resolutionProofUrl || undefined,
+    raisedById: ticket.raisedById, residentSignoff: ticket.residentSignoff,
+    reopened: ticket.reopened, department: ticket.department || undefined, holdReason: ticket.holdReason || undefined,
+  };
+}

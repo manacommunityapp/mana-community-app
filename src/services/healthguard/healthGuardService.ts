@@ -4,6 +4,11 @@ import type {
   EmergencyContactDto,
   EmergencyIncidentDto,
   TriggerSosRequest,
+  HealthProviderStatusDto,
+  HealthDataConsentDto,
+  HealthObservationDto,
+  ProviderConnectUrlResponse,
+  ProviderSyncResponse,
 } from '../../types/healthguard';
 
 const BASE = '/api/healthguard';
@@ -40,4 +45,39 @@ export const healthGuardService = {
   getActiveAmbulanceBooking: () => apiClient.get(`${BASE}/ambulance/active`),
   getAmbulanceHistory: () => apiClient.get(`${BASE}/ambulance`),
   cancelAmbulanceBooking: (id: number) => apiClient.put(`${BASE}/ambulance/${id}/cancel`, {}),
+
+  // Connected Health & Wearable Provider Adapters
+  getWearableProviders: () =>
+    apiClient.get<HealthProviderStatusDto[]>(`${BASE}/wearables/providers`),
+  createProviderConnectUrl: (provider: string, redirectUri: string) =>
+    apiClient.post<ProviderConnectUrlResponse>(`${BASE}/wearables/providers/${provider}/connect-url`, { redirectUri }),
+  completeProviderOAuth: (provider: string, code: string, state: string, redirectUri: string) =>
+    apiClient.post<HealthProviderStatusDto>(`${BASE}/wearables/providers/${provider}/oauth-callback`, {
+      code,
+      state,
+      redirectUri,
+    }),
+  syncWearableProvider: (provider: string) =>
+    apiClient.post<ProviderSyncResponse>(`${BASE}/wearables/providers/${provider}/sync`, {}),
+  disconnectWearableProvider: (provider: string) =>
+    apiClient.delete<void>(`${BASE}/wearables/providers/${provider}`),
+
+  // Health Data Consents & Observations
+  getHealthConsents: () =>
+    apiClient.get<HealthDataConsentDto[]>(`${BASE}/health-data/consents`),
+  saveHealthConsents: (provider: string, consentVersion: string, grantedScopes: string[]) =>
+    apiClient.put<HealthDataConsentDto[]>(`${BASE}/health-data/consents`, {
+      provider,
+      consentVersion,
+      grantedScopes,
+    }),
+  revokeHealthConsent: (provider: string, scope: string) =>
+    apiClient.delete<void>(`${BASE}/health-data/consents/${provider}/${scope}`),
+  getHealthObservations: (from: string, to: string, provider?: string) => {
+    const params = new URLSearchParams({ from, to });
+    if (provider) params.set('provider', provider);
+    return apiClient.get<HealthObservationDto[]>(`${BASE}/health-data/observations?${params.toString()}`);
+  },
+  deleteHealthObservations: (scope: string) =>
+    apiClient.delete<{ deleted: number }>(`${BASE}/health-data/observations?scope=${encodeURIComponent(scope)}`),
 };

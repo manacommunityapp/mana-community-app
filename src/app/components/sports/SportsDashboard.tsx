@@ -1,16 +1,18 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useNavigate, Link } from "react-router";
-import { Loader2, AlertTriangle, Bell, Trophy, Users, Zap, CalendarDays, ArrowUpRight, ChevronDown, ChevronRight, X, User, Crown, HeartHandshake, Info, Clock, Sparkles, LayoutGrid, ListTree, CheckCircle2, Award } from "lucide-react";
+import { Loader2, AlertTriangle, Bell, Trophy, Users, Zap, CalendarDays, ArrowUpRight, ChevronDown, ChevronRight, X, User, Crown, HeartHandshake, Info, Clock, Sparkles, LayoutGrid, ListTree, CheckCircle2, Award, Trash2, MapPin, Medal, Swords, Search, Check, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "../../../contexts/AuthContext";
 import { sportsService } from "../../../services/sports/sportsService";
 import { confirmAction } from "../../../utils/AlertUtils";
 import { sportsDashboardService, type DashboardTournamentCard } from "../../../services/sports/sportsDashboardService";
 import { auctionService } from "../../../services/sports/auctionService";
+import { tournamentService, type ConfigInfo } from "../../../services/sports/tournamentService";
 import { familyService, type FamilyMember } from "../../../services/common/familyService";
 import { SportsRegister, findBestMatchingCategory, calculateAge, checkCategoryEligibility, getEventFormats, inferGender } from "./SportsRegister";
 import { getStoredUser } from "../../../services/common/apiClient";
 import { isTeamSport } from "./utils/sportsConstants";
+import { SportsPartnerSelector, type SelectedPartnerInfo } from "./SportsPartnerSelector";
 import {
   VIEW_SPORTS_MAIN,
   VIEW_EVENT_REGISTRATIONS,
@@ -29,6 +31,8 @@ import { format, differenceInDays } from "date-fns";
 import { SPORTS_DATA } from "./sportsData";
 import type { OpenRegistration } from "./sportsData";
 import { TournamentDetailsModal } from "./TournamentDetailsModal";
+import { formatFlatLabel, formatUnitDisplay, isByeMatch, isExplicitTime, propagateByeAdvancements } from "../../../utils/sportsValidationUtils";
+import { formatRoundStageLabel, getMatchStage, getStageMeta } from "../../../utils/sportsStageUtils";
 import {
   TournamentSponsorBanner,
   TournamentSponsorShowcase,
@@ -71,25 +75,25 @@ function StatCard({ value, label, badge, color, badgeBg, badgeText, icon: Icon, 
   return (
     <div
       onClick={onClick}
-      className={`rounded-xl p-2 sm:p-2.5 card-hover-lift flex items-center gap-2 bg-white border border-[#6366f1]/12 shadow-[0_2px_8px_rgba(99,102,241,0.04)] transition-all duration-300 hover:border-indigo-500/30 ${
-        onClick ? "cursor-pointer hover:shadow-md hover:scale-[1.02] active:scale-[0.99]" : ""
+      className={`rounded-xl px-2.5 py-2 card-hover-lift flex items-center gap-2 bg-white border border-slate-200/90 shadow-2xs transition-all duration-200 hover:border-indigo-300 hover:shadow-xs ${
+        onClick ? "cursor-pointer active:scale-[0.99]" : ""
       }`}
     >
-      <div className="h-8 w-8 rounded-lg flex items-center justify-center shrink-0 shadow-xs" style={{ background: badgeBg }}>
-        <Icon className="h-4 w-4" style={{ color }} />
+      <div className="h-7 w-7 rounded-lg flex items-center justify-center shrink-0 shadow-2xs" style={{ background: badgeBg }}>
+        <Icon className="h-3.5 w-3.5" style={{ color }} />
       </div>
       <div className="flex-1 min-w-0 text-left">
-        <div className="flex items-center justify-between gap-1.5 flex-wrap">
+        <div className="flex items-center justify-between gap-1 flex-wrap">
           <div className="flex items-baseline gap-1.5 min-w-0">
-            <span className="text-[10px] font-bold leading-none shrink-0" style={{ color }}>
+            <span className="text-xs sm:text-sm font-bold leading-none shrink-0" style={{ color }}>
               {value}
             </span>
-            <span className="text-[10px] text-slate-500 font-medium truncate" title={label}>
+            <span className="text-[11px] text-slate-500 font-medium truncate" title={label}>
               {label}
             </span>
           </div>
           <span
-            className="text-[10px] font-bold px-1.5 py-0.5 rounded-full uppercase tracking-wider leading-none shrink-0"
+            className="text-[9px] font-bold px-1.5 py-0.5 rounded-full uppercase tracking-wider leading-none shrink-0"
             style={{ background: badgeBg, color: badgeText }}
           >
             {badge}
@@ -131,8 +135,8 @@ function CompactMatchBadge({ targetDate }: { targetDate?: Date }) {
   const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`);
 
   return (
-    <span className="inline-flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/20 text-amber-700 text-[10px] font-bold tabular-nums shrink-0 ml-1 sm:ml-1.5 shadow-2xs">
-      <span className="text-[10px] text-amber-600/70">⏱</span>
+    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/20 text-amber-700 text-[10px] font-bold tabular-nums shrink-0 ml-1 shadow-2xs">
+      <span className="text-[10px] text-amber-600/70 mr-0.5">⏱</span>
       {timeLeft.d > 0 && <span>{timeLeft.d}d</span>}
       <span>{pad(timeLeft.h)}h</span>
       <span>:</span>
@@ -143,46 +147,400 @@ function CompactMatchBadge({ targetDate }: { targetDate?: Date }) {
   );
 }
 
+/**
+ * Robust helper to determine if a member, relation, ID, or name represents the logged-in user / Self / Head.
+ */
+export {
+  isSelfRelationOrMember,
+  getFamilyMembersOnly,
+  extractFormatStr,
+  isActiveRegistrationStatus,
+  isRegistrationForMemberHelper,
+} from "./utils/sportsMemberHelpers";
+import {
+  isSelfRelationOrMember,
+  getFamilyMembersOnly,
+  extractFormatStr,
+  isActiveRegistrationStatus,
+  isRegistrationForMemberHelper,
+} from "./utils/sportsMemberHelpers";
+
+/**
+ * Format compatibility checker to ensure Singles registrations do not match Doubles events,
+ * and vice-versa, especially for events sharing the same category name (e.g. "Men's Above 19").
+ */
+export function isFormatCompatible(r: any, ev: OpenRegistration): boolean {
+  if (!r || !ev) return true;
+
+  const isEvTeam = Boolean(ev.isTeamSport || isTeamSport(ev.category || ev.name || ""));
+  const rawEvFormats = isEvTeam ? ["TEAM"] : (getEventFormats ? getEventFormats(ev as any) : []);
+  const evFormats: string[] = (Array.isArray(rawEvFormats) ? rawEvFormats : [])
+    .map(f => (typeof f === "string" ? f : String(f || "")).trim().toUpperCase())
+    .filter(Boolean);
+
+  // Determine registration matchType/format
+  let rFmt = extractFormatStr(r.matchType) || extractFormatStr((r as any).format) || extractFormatStr((r as any).event?.format) || "";
+  if (!rFmt && ((r as any).partnerUserId || (r as any).partnerFamilyMemberId || (r as any).partnerName || (r as any).partner)) {
+    rFmt = "DOUBLES";
+  }
+
+  const norm = (s?: any) => {
+    if (!s) return "";
+    if (typeof s === "string") return s.trim().toLowerCase();
+    if (Array.isArray(s)) return s.map(x => typeof x === "string" ? x : String(x || "")).join(" ").trim().toLowerCase();
+    if (typeof s === "object") return String(s.name || s.title || "").trim().toLowerCase();
+    return String(s).trim().toLowerCase();
+  };
+
+  const rName = norm(r.eventName || r.event?.name);
+  const rCatName = norm(r.categoryName || r.category?.name);
+  const evName = norm(ev.name);
+  const evCatName = norm(ev.categoryName || (ev as any).rawEvent?.categoryName || (ev as any).category?.name);
+
+  if (!rFmt) {
+    const combinedR = `${rName} ${rCatName}`;
+    if (combinedR.includes("mixed") || combinedR.includes("mixed doubles")) {
+      rFmt = "MIXED_DOUBLES";
+    } else if (combinedR.includes("doubles")) {
+      rFmt = "DOUBLES";
+    } else if (combinedR.includes("singles")) {
+      rFmt = "SINGLES";
+    }
+  }
+
+  const isEvStrictlyDoublesByFormat = evFormats.length > 0 && evFormats.every(f => f.includes("DOUBLES") && !f.includes("MIXED"));
+  const isEvStrictlySinglesByFormat = evFormats.length > 0 && evFormats.every(f => f.includes("SINGLES"));
+  const isEvStrictlyMixedByFormat = evFormats.length > 0 && evFormats.every(f => f.includes("MIXED"));
+
+  // Check textual keywords in event / category name AND explicit event formats
+  const evStrictlyDoubles = ((evName.includes("doubles") || evCatName.includes("doubles")) && !evName.includes("singles") && !evCatName.includes("singles")) || isEvStrictlyDoublesByFormat;
+  const evStrictlySingles = ((evName.includes("singles") || evCatName.includes("singles")) && !evName.includes("doubles") && !evCatName.includes("doubles")) || isEvStrictlySinglesByFormat;
+  const evStrictlyMixed = (evName.includes("mixed") || evCatName.includes("mixed")) || isEvStrictlyMixedByFormat;
+
+  const rHasSingles = rFmt.includes("SINGLES");
+  const rHasDoubles = rFmt.includes("DOUBLES") && !rFmt.includes("MIXED");
+  const rHasMixed = rFmt.includes("MIXED");
+  const rHasTeam = rFmt === "TEAM" || rFmt.includes("TEAM");
+
+  // If r is strictly Singles (does NOT also support doubles/team):
+  if (rHasSingles && !rHasDoubles && !rHasMixed && !rHasTeam) {
+    if (isEvTeam) return false;
+    if (evStrictlyDoubles) return false;
+    if (evStrictlyMixed) return false;
+    if (evFormats.length > 0 && !evFormats.some(f => f.includes("SINGLES"))) {
+      return false;
+    }
+  }
+
+  // If r is strictly Doubles (excluding Mixed, and does NOT also support singles):
+  if (rHasDoubles && !rHasSingles && !rHasMixed && !rHasTeam) {
+    if (isEvTeam) return false;
+    if (evStrictlySingles) return false;
+    if (evStrictlyMixed) return false;
+    if (evFormats.length > 0 && !evFormats.some(f => f.includes("DOUBLES") && !f.includes("MIXED"))) {
+      return false;
+    }
+  }
+
+  // If r is strictly Mixed Doubles:
+  if (rHasMixed && !rHasSingles && !rHasDoubles && !rHasTeam) {
+    if (isEvTeam) return false;
+    if (evStrictlySingles) return false;
+    if (evStrictlyDoubles && !evStrictlyMixed) return false;
+    if (evFormats.length > 0 && !evFormats.some(f => f.includes("MIXED"))) {
+      return false;
+    }
+  }
+
+  // If r is strictly Team:
+  if (rHasTeam && !rHasSingles && !rHasDoubles && !rHasMixed) {
+    if (!isEvTeam && evFormats.length > 0 && !evFormats.includes("TEAM")) {
+      return false;
+    }
+  }
+
+  // If ev is strictly Doubles, a registration that does not support doubles cannot match
+  if (evStrictlyDoubles && !rHasDoubles && (rHasSingles || ((rName.includes("singles") || rCatName.includes("singles")) && !rName.includes("doubles") && !rCatName.includes("doubles")))) {
+    return false;
+  }
+  // If ev is strictly Singles, a registration that does not support singles cannot match
+  if (evStrictlySingles && !rHasSingles && (rHasDoubles || rHasMixed || ((rName.includes("doubles") || rCatName.includes("doubles")) && !rName.includes("singles") && !rCatName.includes("singles")))) {
+    return false;
+  }
+  // If ev is strictly Mixed Doubles, a registration without mixed cannot match
+  if (evStrictlyMixed && !rHasMixed && !rName.includes("mixed") && !rCatName.includes("mixed") && (rHasSingles || rHasDoubles)) {
+    return false;
+  }
+
+  return true;
+}
+
+/**
+ * Robust helper to match an event/category registration with a dashboard event card.
+ * Handles numeric/string IDs, UUIDs, nested rawEvent, category ID, and normalized event/category names.
+ * Strictly respects format compatibility so Singles registrations do not match Doubles event cards.
+ */
+export function isEventMatch(r: any, ev: OpenRegistration): boolean {
+  if (!r || !ev) return false;
+
+  // Format compatibility check: a Singles registration MUST NOT match a Doubles event, and vice-versa
+  if (!isFormatCompatible(r, ev)) {
+    return false;
+  }
+
+  const rEvId = r.eventId != null ? String(r.eventId).trim() : (r.event?.id != null ? String(r.event.id).trim() : null);
+  const evId = ev.id != null ? String(ev.id).trim() : null;
+  const evUuid = ev.uuid != null ? String(ev.uuid).trim() : null;
+  const rEvUuid = (r as any).eventUuid != null
+    ? String((r as any).eventUuid).trim()
+    : ((r as any).uuid != null ? String((r as any).uuid).trim() : (r.event?.uuid != null ? String(r.event.uuid).trim() : null));
+
+  // Check explicit category IDs: if both have explicit category IDs and they differ, they cannot match
+  const rCatId = r.category?.id != null ? String(r.category.id).trim() : ((r as any).categoryId != null ? String((r as any).categoryId).trim() : null);
+  const evCatId = (ev as any).category?.id != null
+    ? String((ev as any).category.id).trim()
+    : ((ev as any).categoryId != null
+      ? String((ev as any).categoryId).trim()
+      : ((ev as any).rawEvent?.categoryId != null
+        ? String((ev as any).rawEvent.categoryId).trim()
+        : null));
+
+  if (rCatId && evCatId && rCatId !== evCatId) {
+    return false;
+  }
+
+  // Match by numeric or string IDs
+  if (rEvId && evId && rEvId === evId) return true;
+  // Match by UUID
+  if (rEvUuid && evUuid && rEvUuid === evUuid) return true;
+  if (evUuid && rEvId && rEvId === evUuid) return true;
+  if (evId && rEvUuid && evId === rEvUuid) return true;
+
+  // Match by rawEvent or nested eventId
+  const evRawId = (ev as any).rawEvent?.id != null ? String((ev as any).rawEvent.id).trim() : null;
+  if (evRawId && rEvId && evRawId === rEvId) return true;
+
+  const evEventId = (ev as any).eventId != null ? String((ev as any).eventId).trim() : null;
+  if (evEventId && rEvId && evEventId === rEvId) return true;
+
+  // If BOTH r and ev have explicit IDs, but they do NOT match:
+  // prevent matching across different event IDs for generic categories (e.g. "Men's Above 19", "Under-16")
+  const norm = (s?: string | null) => (s || "").trim().toLowerCase();
+  const rCatName = norm(r.categoryName || r.category?.name);
+  const evCatName = norm(ev.categoryName || (ev as any).rawEvent?.categoryName || (ev as any).category?.name);
+  const rName = norm(r.eventName || r.event?.name);
+  const evName = norm(ev.name);
+
+  if (rEvId && evId && rEvId !== evId) {
+    const isSpecificFormatCategory =
+      rCatName.includes("doubles") ||
+      rCatName.includes("singles") ||
+      rCatName.includes("mixed") ||
+      evCatName.includes("doubles") ||
+      evCatName.includes("singles") ||
+      evCatName.includes("mixed");
+
+    if (!isSpecificFormatCategory) {
+      return false;
+    }
+  }
+
+  // 4. Exact Category Name + Event Name matching
+  // BOTH category name AND event name MUST match. Never match by event name alone!
+  if (rCatName && evCatName) {
+    if (rCatName === evCatName && (!rName || !evName || rName === evName)) {
+      return true;
+    }
+  } else if (!rCatName && !evCatName && rName && evName && rName === evName) {
+    // Single standalone event with no sub-categories
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Checks whether a tournament registration specifically belongs to or is related
+ * to the given sports event (e.g. Cricket registrations only match Cricket events,
+ * and do not show up under Volleyball, Badminton, etc.).
+ */
+export function isRegForSportEvent(
+  reg: any,
+  targetEvent: OpenRegistration | null,
+  targetEventId: number | null
+): boolean {
+  if (!reg) return false;
+
+  const regEvId = Number(reg.eventId ?? reg.event?.id ?? reg.sportsEvent?.id ?? (reg as any).tournamentEventId);
+  const targetId = Number(targetEventId ?? targetEvent?.id ?? (targetEvent?.rawEvent as any)?.id);
+
+  // 1. Exact numeric ID match
+  if (Number.isFinite(regEvId) && regEvId > 0 && Number.isFinite(targetId) && targetId > 0 && regEvId === targetId) {
+    return true;
+  }
+
+  // 2. Event match utility (format compatibility, UUIDs, event categories)
+  if (targetEvent && isEventMatch(reg, targetEvent)) {
+    return true;
+  }
+
+  const norm = (s?: string | null) => (s || "").trim().toLowerCase();
+  const regEvName = norm(reg.eventName || reg.event?.name);
+  const targetEvName = norm(targetEvent?.name);
+  const regSport = norm(reg.sportName || reg.event?.sport?.name || reg.event?.sportName);
+  const targetSport = norm(
+    (targetEvent as any)?.sportName ||
+    (targetEvent?.rawEvent as any)?.sportName ||
+    (targetEvent?.rawEvent as any)?.sport?.name ||
+    targetEvent?.category ||
+    targetEvent?.name
+  );
+
+  // 3. Match by specific event name
+  if (regEvName && targetEvName && (regEvName === targetEvName || targetEvName.includes(regEvName) || regEvName.includes(targetEvName))) {
+    return true;
+  }
+
+  // 4. Match by sport name (e.g. "Cricket", "Volleyball", "Football", "Badminton")
+  if (regSport && targetSport && (targetSport.includes(regSport) || regSport.includes(targetSport))) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Helper to determine if a sports event is in DRAFT status.
+ * Checks registrationStatus, status, eventStatus, eventRegistrationStatus on the event object and nested rawEvent.
+ */
+export function isDraftSportEvent(ev: any): boolean {
+  if (!ev) return false;
+  const statusValues = [
+    ev.registrationStatus,
+    ev.status,
+    ev.eventStatus,
+    ev.eventRegistrationStatus,
+    ev.rawEvent?.registrationStatus,
+    ev.rawEvent?.status,
+    ev.rawEvent?.eventStatus,
+    ev.rawEvent?.eventRegistrationStatus,
+  ];
+  return statusValues.some(st => String(st || "").toUpperCase().trim() === "DRAFT");
+}
+
+/**
+ * Helper to determine if a tournament is in DRAFT status.
+ */
+export function isDraftTournament(t: any): boolean {
+  if (!t) return false;
+  const statusValues = [
+    t.registrationStatus,
+    t.status,
+    t.tournamentStatus,
+    (t as any).rawEvent?.registrationStatus,
+    (t as any).rawEvent?.status,
+  ];
+  return statusValues.some(st => String(st || "").toUpperCase().trim() === "DRAFT");
+}
+
+
+
 // ─── Event Row ───────────────────────────────────────────────────────────────
 
 interface EventRowProps {
   event: (typeof SPORTS_DATA.upcomingEvents)[number] & {
     targetDate?: Date;
     registrantBadge?: string;
+    isScheduledMatch?: boolean;
+    matchId?: number;
+    tournamentName?: string;
+    eventName?: string;
+    roundName?: string;
+    matchNumber?: number;
+    teamAName?: string;
+    teamBName?: string;
+    userSideName?: string;
+    opponentSideName?: string;
+    venueName?: string;
+    courtName?: string;
+    scoreTeamA?: string;
+    scoreTeamB?: string;
+    matchData?: any;
+    config?: any;
   };
   onClick: () => void;
+  onShowInfo?: (event: any) => void;
 }
 
-function EventRow({ event, onClick }: EventRowProps) {
-  const dotClass = event.status === "LIVE" ? "bg-[#10b981] shadow-[0_0_10px_#10b981] animate-pulse"
-    : event.status === "COMPLETED" ? "bg-slate-500" : "bg-[#f97316]";
+function EventRow({ event, onClick, onShowInfo }: EventRowProps) {
+  const dotClass = event.status === "LIVE" ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.4)] animate-pulse"
+    : event.status === "COMPLETED" ? "bg-slate-400" : "bg-amber-500";
+
   return (
-    <div onClick={onClick} className="flex items-center justify-between gap-2 sm:gap-3 p-2 sm:p-3 rounded-lg cursor-pointer bg-white border border-[#6366f1]/12 shadow-[0_2px_10px_rgba(99,102,241,0.03)] transition-all duration-300 hover:border-indigo-500/20 hover:translate-x-0.5 hover:shadow-md">
+    <div
+      onClick={onClick}
+      className="flex items-center justify-between gap-2 sm:gap-3 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg cursor-pointer bg-white border border-slate-200/90 shadow-2xs transition-all duration-200 hover:border-indigo-300 hover:bg-slate-50/70 hover:shadow-xs relative"
+    >
       <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
-        <div className={`w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full flex-shrink-0 ${dotClass}`} />
+        <div className={`w-2 h-2 rounded-full flex-shrink-0 ${dotClass}`} />
         <div className="min-w-0 text-left flex-1">
           <div className="text-xs font-bold text-slate-900 flex items-center flex-wrap gap-1.5">
-            <span className="truncate">{event.name}{event.subtitle ? ` — ${event.subtitle}` : ""}</span>
+            <span className="truncate">{event.name}</span>
             {event.targetDate && event.targetDate.getTime() > Date.now() && (
               <CompactMatchBadge targetDate={event.targetDate} />
             )}
-            {event.venue && (
-              <span className="text-[10px] text-slate-500 font-medium flex items-center gap-1">
-                <span>·</span>
-                <span>{event.venue}</span>
-              </span>
-            )}
-            {event.registrantBadge && (
-              <span className="text-[10px] px-1.5 py-0.5 bg-indigo-50 text-indigo-700 rounded-md border border-indigo-100 font-semibold inline-flex items-center gap-1">
+            {event.registrantBadge &&
+              !String(event.registrantBadge).toUpperCase().includes("SELF") &&
+              !String(event.registrantBadge).toUpperCase().includes("HEAD") && (
+              <span className="text-[10px] px-1.5 py-0.2 bg-indigo-50 text-indigo-700 rounded border border-indigo-100 font-semibold inline-flex items-center gap-1">
                 {event.registrantBadge}
               </span>
+            )}
+            {event.isScheduledMatch && (() => {
+              const rawRound = event.roundName || event.matchData?.roundName || event.matchData?.round;
+              if (rawRound) {
+                const stageKey = getMatchStage({ roundName: rawRound, groupName: event.matchData?.groupName });
+                const stageMeta = getStageMeta(stageKey);
+                return (
+                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full border font-bold inline-flex items-center gap-0.5 ${stageMeta.badgeClass}`}>
+                    {formatRoundStageLabel(rawRound, event.matchData?.groupName, stageKey)}
+                  </span>
+                );
+              }
+              return (
+                <span className="text-[10px] px-1.5 py-0.2 bg-emerald-50 text-emerald-700 rounded border border-emerald-100 font-semibold inline-flex items-center gap-0.5">
+                  ⚔️ Fixture
+                </span>
+              );
+            })()}
+            {(event.subtitle || event.venue) && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (onShowInfo) {
+                    onShowInfo(event);
+                  } else {
+                    onClick();
+                  }
+                }}
+                className="p-1 rounded-full text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 transition cursor-pointer flex items-center justify-center shrink-0"
+                title={`${event.subtitle || ""}${event.venue ? ` · ${event.venue}` : ""}`}
+                aria-label="Tournament and venue info"
+              >
+                <Info className="w-3.5 h-3.5" />
+              </button>
             )}
           </div>
         </div>
       </div>
       <div className="text-right flex-shrink-0">
-        <div className="text-xs font-semibold" style={{ color: event.wonColor ?? event.timeColor }}>{event.statusText}</div>
-        <div className="text-xs text-slate-500 mt-0.5 font-medium">{event.statusSub}</div>
+        <div className="text-xs font-semibold" style={{ color: event.wonColor ?? event.timeColor }}>
+          {event.statusText}
+        </div>
+        <div className="text-[11px] text-slate-500 mt-0.5 font-medium">
+          {event.statusSub}
+        </div>
       </div>
     </div>
   );
@@ -218,58 +576,132 @@ function RegCard({
   toggling
 }: RegCardProps) {
   return (
-    <div className="flex items-start gap-3 p-3 rounded-lg mb-2 bg-white border border-[#6366f1]/12 shadow-[0_2px_10px_rgba(99,102,241,0.03)] transition-all duration-300 hover:border-indigo-500/20 hover:shadow-md">
+    <div className="flex items-start gap-2.5 p-2 sm:p-2.5 rounded-xl mb-1.5 bg-white border border-slate-200/90 shadow-2xs transition-all duration-200 hover:border-indigo-300 hover:shadow-xs">
       {item.sportEmoji ? (
-        <span className="text-[10px] flex-shrink-0 mt-0.5">{item.sportEmoji}</span>
+        <span className="text-xs flex-shrink-0 mt-0.5">{item.sportEmoji}</span>
       ) : (
-        <div className="w-2.5 h-2.5 rounded-full flex-shrink-0 mt-1.5" style={{ background: item.dotColor }} />
+        <div className="w-2 h-2 rounded-full flex-shrink-0 mt-1.5" style={{ background: item.dotColor }} />
       )}
       <div className="flex-1 min-w-0 text-left">
-        <div className="text-xs font-bold text-slate-900">
+        <div className="text-xs font-bold text-slate-900 truncate">
           {item.name} <span className="text-slate-500 font-medium">— {item.date}</span>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
-          <span className="text-[10px] text-slate-500 font-medium">{item.category}</span>
+        <div className="flex flex-wrap items-center gap-1 mt-0.5">
+          <span className="text-[11px] text-slate-500 font-medium">{item.category}</span>
           {item.categoryName && (
-            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-600 border border-indigo-100">
+            <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-600 border border-indigo-100">
               {item.categoryName}
             </span>
           )}
         </div>
-        {item.spots && <div className="text-xs text-indigo-600 font-semibold mt-1">{item.spots}</div>}
+        {item.spots && item.spots !== "Unlimited spots" && item.spots.toLowerCase() !== "registration closed" && (
+          <div className="text-[11px] text-indigo-600 font-semibold mt-0.5">{item.spots}</div>
+        )}
       </div>
-      <div className="flex flex-col gap-1.5 flex-shrink-0 items-end">
-        <div className="flex gap-1.5 justify-end">
-          {item.status === "REGISTRATION_CLOSED" && item.auctionStatus === "COMPLETED" && !isAdmin ? (
-            <button
-              disabled
-              className="text-xs px-2.5 py-1 rounded-lg font-semibold bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-75"
-            >
-              Closed
-            </button>
-          ) : (
-            <button
-              onClick={() => {
-                if (item.action === "Confirmed") return;
-                if (item.action === "Register") onRegister(item);
-                else if (item.action === "Withdraw" && onWithdraw) onWithdraw(item);
-                else onView(item);
-              }}
-              disabled={item.action === "Confirmed"}
-              className={`text-xs font-bold px-3 py-1 rounded-lg transition-all flex items-center justify-center gap-1 shadow-xs cursor-pointer ${
-                item.action === "Register"
-                  ? "bg-gradient-to-r from-indigo-600 via-indigo-500 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white shadow-indigo-500/20 active:scale-95"
-                  : item.action === "Confirmed"
-                    ? "bg-emerald-50 text-emerald-600 border border-emerald-200 cursor-default"
-                    : item.action === "Withdraw"
-                      ? "bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-100 cursor-pointer"
-                      : "bg-indigo-50 text-indigo-600 border border-indigo-200 hover:bg-indigo-100 cursor-pointer"
-              }`}
-            >
-              <span>{item.action}</span>
-              {item.action === "Register" && <ArrowUpRight className="w-3 h-3 stroke-[2.5]" />}
-            </button>
-          )}
+      <div className="flex flex-col gap-1 flex-shrink-0 items-end">
+        <div className="flex gap-1 justify-end">
+          {(() => {
+            const checkClosed = (st?: string | null) => {
+              if (!st) return false;
+              const s = String(st).toUpperCase().trim();
+              return s === "REGISTRATION_CLOSED" || s === "CLOSED" || s === "COMPLETED" || s === "CANCELLED";
+            };
+            const isClosed = checkClosed(item.status)
+              || checkClosed((item.rawEvent as any)?.registrationStatus)
+              || checkClosed((item.rawEvent as any)?.status)
+              || checkClosed((item as any).eventRegistrationStatus)
+              || (item.isTeamSport && item.captainNominationOpen === false);
+            const isRegistered = Boolean(
+              item.registrationId ||
+              item.action === "Withdraw" ||
+              item.action === "Confirmed" ||
+              item.action === "Registered"
+            );
+
+            if (item.action === "Nominations Closed") {
+              return (
+                <span
+                  className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-500 border border-slate-200 flex items-center gap-1 cursor-default opacity-85"
+                  title="Captain nominations are closed for this event"
+                >
+                  <Lock className="w-3 h-3 text-slate-400" />
+                  <span>Nominations Closed</span>
+                </span>
+              );
+            }
+
+            if (item.action === "Nominated") {
+              return (
+                <span
+                  className="text-xs font-bold px-2.5 py-1 rounded-lg bg-orange-50 text-orange-700 border border-orange-200 flex items-center gap-1 cursor-default shadow-2xs"
+                  title="Captaincy nomination is active (nominations are closed)"
+                >
+                  <span>Nominated</span>
+                </span>
+              );
+            }
+
+            if (String(item.action).startsWith("Nominate")) {
+              return (
+                <button
+                  type="button"
+                  onClick={() => onView(item)}
+                  className="text-xs font-bold px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white shadow-2xs active:scale-95 transition-all flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  <span>{item.action}</span>
+                  <ArrowUpRight className="w-3 h-3 stroke-[2.5]" />
+                </button>
+              );
+            }
+
+            if (isClosed) {
+              if (isRegistered) {
+                return (
+                  <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                    <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1 shadow-2xs">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>Registered</span>
+                    </span>
+                  </div>
+                );
+              }
+              if (item.action === "Register") {
+                return null;
+              }
+              return (
+                <button
+                  onClick={() => onView(item)}
+                  className="text-xs font-bold px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-200 hover:bg-indigo-100 cursor-pointer"
+                >
+                  {item.action || "View"}
+                </button>
+              );
+            }
+
+            return (
+              <button
+                onClick={() => {
+                  if (item.action === "Confirmed") return;
+                  if (item.action === "Register") onRegister(item);
+                  else if (item.action === "Withdraw" && onWithdraw) onWithdraw(item);
+                  else onView(item);
+                }}
+                disabled={item.action === "Confirmed"}
+                className={`text-xs font-bold px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-lg transition-all flex items-center justify-center gap-1 shadow-2xs cursor-pointer ${
+                  item.action === "Register"
+                    ? "bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white active:scale-95"
+                    : item.action === "Confirmed"
+                      ? "bg-emerald-50 text-emerald-600 border border-emerald-200 cursor-default"
+                      : item.action === "Withdraw"
+                        ? "bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-100 cursor-pointer"
+                        : "bg-indigo-50 text-indigo-600 border border-indigo-200 hover:bg-indigo-100 cursor-pointer"
+                }`}
+              >
+                <span>{item.action}</span>
+                {item.action === "Register" && <ArrowUpRight className="w-3 h-3 stroke-[2.5]" />}
+              </button>
+            );
+          })()}
           {secondaryActionLabel && onSecondaryAction && (
             <button
               onClick={() => onSecondaryAction(item)}
@@ -371,44 +803,45 @@ function NextMatchTimer({ nextMatch }: { nextMatch: NextMatchData | null }) {
   ];
 
   return (
-    <div
-      className="rounded-xl p-2.5 sm:p-3"
-      style={{
-        background: "white",
-        border: "1px solid rgba(99, 102, 241, 0.12)",
-        boxShadow: "rgba(99, 102, 241, 0.06) 0px 2px 12px",
-      }}
-    >
-      <div className="text-xs font-bold uppercase tracking-wider mb-1.5 text-slate-500">
-        Next Match Timer
+    <div className="rounded-xl p-2 sm:p-2.5 bg-white border border-slate-200/90 shadow-2xs">
+      <div className="flex items-center justify-between mb-1.5">
+        <div className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+          <Clock className="w-3.5 h-3.5 text-orange-500" />
+          <span>Next Match Timer</span>
+        </div>
+        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-orange-50 text-orange-600 border border-orange-200/60">
+          Upcoming
+        </span>
       </div>
       <div className="text-center">
-        <div className="text-xs mb-2 font-semibold text-slate-800 truncate px-1" title={nextMatch.title}>
+        <div className="text-xs mb-1.5 font-bold text-slate-800 truncate px-1" title={nextMatch.title}>
           {nextMatch.title}
         </div>
-        <div className="flex justify-center items-center gap-1.5 sm:gap-2">
+        <div className="flex justify-center items-center gap-1 sm:gap-1.5">
           {timeUnits.map(({ v, l }, i) => (
-            <div key={l} className="flex items-center gap-1.5 sm:gap-2">
+            <div key={l} className="flex items-center gap-1 sm:gap-1.5">
               <div className="text-center">
                 <div
-                  className="text-lg sm:text-2xl font-bold bg-slate-50 px-2 py-1.5 sm:px-2.5 sm:py-2 rounded-lg min-w-[40px] sm:min-w-[48px] tabular-nums"
+                  className="text-xs sm:text-sm font-bold bg-gradient-to-b from-orange-50/60 to-slate-50 px-1.5 py-0.5 sm:px-2 sm:py-0.5 rounded-md min-w-[28px] sm:min-w-[32px] tabular-nums leading-none flex items-center justify-center shadow-2xs"
                   style={{ color: accent, border: `1px solid ${accent}30` }}
                 >
                   {v < 10 ? `0${v}` : v}
                 </div>
-                <div className="text-xs mt-1 font-semibold tracking-wider text-slate-500">
+                <div className="text-[9px] mt-0.5 font-bold tracking-wider text-slate-400">
                   {l}
                 </div>
               </div>
               {i < timeUnits.length - 1 && (
-                <div className="text-base sm:text-xl text-slate-400 font-light mb-4 sm:mb-5 select-none">:</div>
+                <div className="text-xs text-slate-300 font-bold mb-2.5 select-none">:</div>
               )}
             </div>
           ))}
         </div>
-        <div className="text-xs mt-2 font-medium truncate px-1 text-slate-500" title={nextMatch.subtitle}>
-          {nextMatch.subtitle}
-        </div>
+        {nextMatch.subtitle && (
+          <div className="text-[10px] mt-1.5 font-medium truncate px-1.5 py-0.5 text-slate-500 bg-slate-50 rounded border border-slate-100/80 inline-block max-w-full" title={nextMatch.subtitle}>
+            {nextMatch.subtitle}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -422,7 +855,8 @@ type DashboardTournamentWithEvents = Omit<DashboardTournamentCard, "sponsors"> &
 };
 
 export function SportsDashboard() {
-  const { user, hasPermission, hasAnyPermission, isSuperAdmin } = useAuth();
+  const { user, hasPermission, hasAnyPermission, isSuperAdmin, isAdmin, isSportsAdmin } = useAuth();
+  const canAccessAdminSports = isAdmin || isSuperAdmin || isSportsAdmin;
   const navigate = useNavigate();
   const [liveEvents, setLiveEvents] = useState<any[]>([]);
   const [openRegs, setOpenRegs] = useState<OpenRegistration[]>([]);
@@ -433,10 +867,41 @@ export function SportsDashboard() {
   const [closedTournaments, setClosedTournaments] = useState<DashboardTournamentWithEvents[]>([]);
   const [expandedClosedTournaments, setExpandedClosedTournaments] = useState<Set<number>>(new Set());
   const [myRegistrations, setMyRegistrations] = useState<any[]>([]);
+  const [pendingPartnerInvites, setPendingPartnerInvites] = useState<any[]>([]);
+  const [respondingInviteId, setRespondingInviteId] = useState<number | null>(null);
   const [captainRegistration, setCaptainRegistration] = useState<any[]>([]);
   const [captainRegs, setCaptainRegs] = useState<any[]>([]);
   const [selectedCaptainEventId, setSelectedCaptainEventId] = useState<number | null>(null);
+  const [selectedCaptainEvent, setSelectedCaptainEvent] = useState<OpenRegistration | null>(null);
+  const [captainSearchQuery, setCaptainSearchQuery] = useState("");
+  const [isCaptainDropdownOpen, setIsCaptainDropdownOpen] = useState(false);
+  const captainDropdownRef = useRef<HTMLDivElement>(null);
   const [loadingCaptains, setLoadingCaptains] = useState(false);
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (captainDropdownRef.current && !captainDropdownRef.current.contains(event.target as Node)) {
+        setIsCaptainDropdownOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, []);
+
+  const filteredCaptainRegs = useMemo(() => {
+    if (!captainSearchQuery.trim()) return captainRegs;
+    const q = captainSearchQuery.trim().toLowerCase();
+    return captainRegs.filter(reg => {
+      const name = (reg.playerName || (reg as any).user?.fullName || "").toLowerCase();
+      const flat = (reg.flatNumber || (reg as any).flatNo || "").toLowerCase();
+      const phone = (reg.phone || "").toLowerCase();
+      const relation = (reg.relation || "").toLowerCase();
+      const team = (reg.proposedTeamName || "").toLowerCase();
+      return name.includes(q) || flat.includes(q) || phone.includes(q) || relation.includes(q) || team.includes(q);
+    });
+  }, [captainRegs, captainSearchQuery]);
 
   const [isNominateModalOpen, setIsNominateModalOpen] = useState(false);
   const [isAdminNomination, setIsAdminNomination] = useState(false);
@@ -459,6 +924,8 @@ export function SportsDashboard() {
   const [upcomingFamilyFilter, setUpcomingFamilyFilter] = useState<string>("ALL");
   // Stats Card Modal State ("registrations" | "live_events" | null)
   const [activeStatsModal, setActiveStatsModal] = useState<"registrations" | "live_events" | null>(null);
+  // Match & Event Fixture Details Modal State
+  const [activeInfoEvent, setActiveInfoEvent] = useState<any | null>(null);
   // Tournament Sponsors State (dynamic from database)
   const [sponsors, setSponsors] = useState<TournamentSponsor[]>([]);
   const [featuredTournamentName, setFeaturedTournamentName] = useState<string>("");
@@ -467,11 +934,25 @@ export function SportsDashboard() {
   const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
   const [detailsModalTournament, setDetailsModalTournament] = useState<any>(null);
   const [showOpenRegInfo, setShowOpenRegInfo] = useState(false);
+  const [withdrawnRegistrationIds, setWithdrawnRegistrationIds] = useState<Set<number>>(new Set());
+  // Partner Nomination Modal State
+  const [partnerModalState, setPartnerModalState] = useState<{
+    open: boolean;
+    registration: any | null;
+    selectedPartner: SelectedPartnerInfo | null;
+    saving: boolean;
+  }>({
+    open: false,
+    registration: null,
+    selectedPartner: null,
+    saving: false,
+  });
 
   useEffect(() => {
     const loadFamily = async () => {
       try {
-        const list = await familyService.getFamilyMembers();
+        // Always fetch fresh from the database for sports registration
+        const list = await familyService.getFamilyMembers(true);
         setFamilyMembers(list);
       } catch (err) {
         console.warn("Could not load family members in SportsDashboard:", err);
@@ -483,61 +964,27 @@ export function SportsDashboard() {
   }, []);
 
   const familyMembersOnly = useMemo(() => {
-    return familyMembers.filter((m) => {
-      const rel = (m.relation || (m as any).relationship || "").toUpperCase().trim();
-      const isSelf =
-        rel === "SELF" ||
-        rel === "HEAD" ||
-        m.id === "self" ||
-        m.id === "member-self" ||
-        (user?.fullName && m.name?.trim().toLowerCase() === user.fullName.trim().toLowerCase());
-      return !isSelf;
-    });
+    return getFamilyMembersOnly(familyMembers, user?.fullName);
   }, [familyMembers, user?.fullName]);
 
   const isRegistrationForMember = useCallback((
     reg: any,
     selectedMemberId: string | number | undefined,
   ) => {
-    if (!reg) return false;
-    const isSelfTarget = !selectedMemberId || selectedMemberId === "self" || selectedMemberId === "SELF" || selectedMemberId === "member-self";
-
-    const regPlayerName = (reg.playerName || "").trim().toLowerCase();
-    const regRelation = (reg.relation || "").trim().toUpperCase();
-    const regFamilyMemberId = reg.familyMemberId;
-    const targetFullName = (user?.fullName || "").trim().toLowerCase();
-
-    const isExplicitFamily =
-      (regFamilyMemberId && regFamilyMemberId !== "self" && regFamilyMemberId !== "member-self") ||
-      (regRelation && regRelation !== "SELF" && regRelation !== "HEAD");
-
-    const isSelfReg = !isExplicitFamily || (targetFullName && regPlayerName === targetFullName && regRelation === "SELF");
-
-    if (isSelfTarget) {
-      return isSelfReg;
-    }
-
-    if (regFamilyMemberId && String(regFamilyMemberId) === String(selectedMemberId)) {
-      return true;
-    }
-
-    const targetMember = familyMembers.find(m => String(m.id) === String(selectedMemberId));
-    if (targetMember) {
-      const targetMemberName = (targetMember.name || "").trim().toLowerCase();
-      const targetMemberRelation = (targetMember.relation || (targetMember as any).relationship || "").trim().toUpperCase();
-      if (targetMemberName && regPlayerName === targetMemberName) {
-        return true;
-      }
-      if (targetMemberRelation && regRelation === targetMemberRelation) {
-        return true;
-      }
-    }
-
-    return false;
-  }, [familyMembers, user?.fullName]);
+    return isRegistrationForMemberHelper(reg, selectedMemberId, familyMembersOnly, user?.fullName, user?.userId);
+  }, [familyMembersOnly, user?.fullName, user?.userId]);
 
   const filteredLiveEvents = useMemo(() => {
-    if (upcomingFamilyFilter === "ALL") return liveEvents;
+    if (upcomingFamilyFilter === "ALL") {
+      return liveEvents.filter(ev => {
+        const isSelf = isSelfRelationOrMember(ev.relation, ev.familyMemberId, ev.playerName, user?.fullName);
+        if (isSelf) return true;
+        return familyMembersOnly.some(f =>
+          (ev.familyMemberId != null && String(f.id) === String(ev.familyMemberId)) ||
+          (ev.playerName && f.name && f.name.trim().toLowerCase() === ev.playerName.trim().toLowerCase())
+        );
+      });
+    }
 
     return liveEvents.filter(ev => {
       // Direct check on event's registrant details
@@ -550,7 +997,7 @@ export function SportsDashboard() {
         upcomingFamilyFilter
       );
     });
-  }, [liveEvents, upcomingFamilyFilter, isRegistrationForMember]);
+  }, [liveEvents, upcomingFamilyFilter, isRegistrationForMember, familyMembersOnly, user?.fullName]);
 
   const selectedMemberDisplayName = useMemo(() => {
     if (upcomingFamilyFilter === "ALL") return "";
@@ -560,7 +1007,7 @@ export function SportsDashboard() {
   }, [upcomingFamilyFilter, familyMembers, user?.fullName]);
 
   const getMemberProfileStatus = useCallback((memberId: string | number | undefined) => {
-    const isSelf = !memberId || memberId === "self" || memberId === "SELF" || memberId === "member-self";
+    const isSelf = isSelfRelationOrMember(undefined, memberId);
     if (isSelf) {
       const stored = getStoredUser();
       const rawDob = user?.dateOfBirth || (user as any)?.dob || stored?.dateOfBirth || (stored as any)?.dob;
@@ -592,7 +1039,7 @@ export function SportsDashboard() {
       };
     }
 
-    const rawDob = member.dob || (member as any)?.dateOfBirth;
+    const rawDob = member.dob || (member as any)?.dateOfBirth || (member as any)?.birthDate;
     const parsedAge = calculateAge(rawDob);
     const hasDob = Boolean(rawDob || (member.age && Number(member.age) > 0) || (parsedAge !== null && parsedAge > 0));
     const memberGen = inferGender(member, user?.gender);
@@ -668,13 +1115,13 @@ export function SportsDashboard() {
       return;
     }
 
-    const isSelfMember = val === "self";
+    const isSelfMember = !val || val === "self" || isSelfRelationOrMember(undefined, val);
     const stored = getStoredUser();
     const member = isSelfMember
       ? {
           name: user?.fullName || stored?.fullName || "Self",
           age: calculateAge(user?.dateOfBirth || (user as any)?.dob || stored?.dateOfBirth || (stored as any)?.dob) || (user as any)?.age || (stored as any)?.age || 0,
-          gender: user?.gender || stored?.gender || "Male",
+          gender: user?.gender || stored?.gender || "",
         }
       : (() => {
           const fm = familyMembers.find(m => String(m.id) === String(val));
@@ -683,7 +1130,7 @@ export function SportsDashboard() {
           return {
             name: fm?.name || "Family Member",
             age: (computedAge !== null && computedAge > 0 ? computedAge : Number(fm?.age)) || 0,
-            gender: inferredGen || fm?.gender || "",
+            gender: fm?.gender || inferredGen || "",
           };
         })();
 
@@ -723,7 +1170,29 @@ export function SportsDashboard() {
     forType: "self",
   });
 
+  const isSportsAdminUser = Boolean(
+    isAdmin ||
+    isSportsAdmin ||
+    isSuperAdmin ||
+    canAccessAdminSports ||
+    hasAnyPermission(CREATE_EDIT_PLAYER_POOL, CREATE_EDIT_SPORTS_MAIN)
+  );
+
   const handleOpenRegistration = (eventUuidOrId: string | number, forType: "self" | "family" = "self", memberId?: string | number) => {
+    const targetEvent = openRegs.find(e => String(e.uuid) === String(eventUuidOrId) || String(e.id) === String(eventUuidOrId))
+      || closedRegs.find(e => String(e.uuid) === String(eventUuidOrId) || String(e.id) === String(eventUuidOrId));
+    const isClosedTarget = targetEvent && (
+      targetEvent.status === "REGISTRATION_CLOSED" ||
+      targetEvent.rawEvent?.status === "REGISTRATION_CLOSED" ||
+      targetEvent.rawEvent?.registrationStatus === "REGISTRATION_CLOSED" ||
+      targetEvent.status === "COMPLETED" ||
+      targetEvent.status === "CANCELLED"
+    );
+    if (isClosedTarget) {
+      toast.error("Registration for this event is closed.");
+      return;
+    }
+
     const targetId = forType === "self" ? "self" : memberId;
     const status = getMemberProfileStatus(targetId);
     if (!status.isValid) {
@@ -737,11 +1206,98 @@ export function SportsDashboard() {
       memberId,
     });
   };
+  const canManageCaptainNominations = isSportsAdminUser;
+  const activeMyRegistrations = useMemo(() => {
+    return myRegistrations.filter(r =>
+      isActiveRegistrationStatus(r.status) && !withdrawnRegistrationIds.has(Number(r.id))
+    );
+  }, [myRegistrations, withdrawnRegistrationIds]);
+  const confirmedMyRegistrations = useMemo(() => {
+    return activeMyRegistrations.filter(r => r.status === "CONFIRMED" || r.status === "REGISTERED");
+  }, [activeMyRegistrations]);
 
-  const canManageCaptainNominations = hasAnyPermission(CREATE_EDIT_PLAYER_POOL, CREATE_EDIT_SPORTS_MAIN);
-  const confirmedMyRegistrations = myRegistrations.filter(r => r.status === "CONFIRMED");
-  const teamClosedRegs = closedRegs.filter(r => r.isTeamSport);
-  const confirmedTeamRegistrations = confirmedMyRegistrations.filter(r => r.matchType === "TEAM");
+  const isItemTeamSport = useCallback((ev: any) => {
+    return Boolean(
+      ev?.isTeamSport ||
+      ev?.matchType === "TEAM" ||
+      ev?.eventType === "TEAM" ||
+      ev?.teamSport ||
+      ev?.rawEvent?.teamSport ||
+      ev?.rawEvent?.matchType === "TEAM" ||
+      ev?.rawEvent?.eventType === "TEAM" ||
+      isTeamSport(ev?.name) ||
+      isTeamSport(typeof ev?.category === "string" ? ev.category : ev?.category?.name) ||
+      isTeamSport(ev?.sportName) ||
+      isTeamSport(ev?.rawEvent?.sportName) ||
+      isTeamSport(ev?.rawEvent?.sport?.name) ||
+      isTeamSport(ev?.sport?.name)
+    );
+  }, []);
+
+  const adminTeamEvents = useMemo(() => {
+    const list: OpenRegistration[] = [];
+    const seenIds = new Set<number>();
+
+    // 1. Team events from closed tournaments
+    for (const t of closedTournaments) {
+      for (const ev of (t.mappedEvents || [])) {
+        if (isItemTeamSport(ev) && !seenIds.has(ev.id)) {
+          seenIds.add(ev.id);
+          list.push(ev);
+        }
+      }
+    }
+
+    // 2. Team events from closedRegs fallback
+    for (const ev of closedRegs) {
+      if (isItemTeamSport(ev) && !seenIds.has(ev.id)) {
+        seenIds.add(ev.id);
+        list.push(ev);
+      }
+    }
+
+    // 3. Team events from open tournaments
+    for (const t of openTournaments) {
+      if (isDraftTournament(t)) continue;
+      for (const ev of (t.mappedEvents || [])) {
+        if (!isDraftSportEvent(ev) && isItemTeamSport(ev) && !seenIds.has(ev.id)) {
+          seenIds.add(ev.id);
+          list.push(ev);
+        }
+      }
+    }
+
+    // 4. Team events from openRegs fallback
+    for (const ev of openRegs) {
+      if (!isDraftSportEvent(ev) && isItemTeamSport(ev) && !seenIds.has(ev.id)) {
+        seenIds.add(ev.id);
+        list.push(ev);
+      }
+    }
+
+    return list;
+  }, [closedTournaments, closedRegs, openTournaments, openRegs, isItemTeamSport]);
+
+  const teamClosedRegs = adminTeamEvents;
+  const confirmedTeamRegistrations = useMemo(() => {
+    return confirmedMyRegistrations.filter(r =>
+      Boolean(
+        r.matchType === "TEAM" ||
+        r.event?.matchType === "TEAM" ||
+        r.event?.teamSport ||
+        r.event?.isTeamSport ||
+        isItemTeamSport(r.event) ||
+        isItemTeamSport(r)
+      )
+    );
+  }, [confirmedMyRegistrations, isItemTeamSport]);
+
+  const displayedConfirmedTeamRegs = useMemo(() => {
+    if (!upcomingFamilyFilter || upcomingFamilyFilter === "ALL") {
+      return confirmedTeamRegistrations;
+    }
+    return confirmedTeamRegistrations.filter(r => isRegistrationForMember(r, upcomingFamilyFilter));
+  }, [confirmedTeamRegistrations, upcomingFamilyFilter, isRegistrationForMember]);
 
   const fetchData = useCallback(async () => {
     if (!user?.userId) return;
@@ -749,14 +1305,16 @@ export function SportsDashboard() {
     setError(null);
     try {
       // Trigger parallel granular fetch requests
-      const [statsData, upcomingData, openTournamentsData, closedTournamentsData, myRegsData, notificationsData, communityTournamentsData] = await Promise.all([
+      const [statsData, upcomingData, openTournamentsData, closedTournamentsData, myRegsData, notificationsData, communityTournamentsData, configsData, partnerInvitesData] = await Promise.all([
         sportsDashboardService.getStats(),
         sportsDashboardService.getUpcomingEvents(),
         sportsDashboardService.getOpenTournaments(),
         sportsDashboardService.getClosedTournaments(),
         sportsDashboardService.getMyRegistrations(),
         sportsDashboardService.getNotifications(),
-        sportsService.getCommunityTournaments(user?.communityId).catch(() => [] as any[])
+        sportsService.getCommunityTournaments(user?.communityId).catch(() => [] as any[]),
+        tournamentService.getConfigs().catch(() => [] as ConfigInfo[]),
+        sportsService.getPartnerInvitations("PENDING").catch(() => [] as any[]),
       ]);
 
       const fmtRange = (start: string | null, end: string | null) =>
@@ -785,6 +1343,7 @@ export function SportsDashboard() {
 
       // Map my registrations
       const fetchedMyRegs = myRegsData.map(r => ({
+        ...r,
         id: r.id,
         eventId: r.eventId,
         event: {
@@ -793,23 +1352,79 @@ export function SportsDashboard() {
           eventDateStart: r.eventDateStart,
           sport: { name: r.sportName },
           registrationStatus: r.eventRegistrationStatus,
+          ...(r as any).event,
         },
-        category: { name: r.categoryName },
+        category: { name: r.categoryName, ...(r as any).category },
         status: r.status,
         matchType: r.matchType,
         captainNomination: r.captainNomination,
         captainConfirmation: r.captainConfirmation,
         playerName: r.playerName || (r as any).user?.fullName,
+        flatNumber: formatFlatLabel(
+          r.flatNumber || (r as any).flatNo || (r as any).user?.flatNo || (r as any).user?.flatNumber,
+          (r as any).user?.block || (r as any).block
+        ),
         relation: r.relation,
-        familyMemberId: r.familyMemberId,
+        familyMemberId: r.familyMemberId || (r as any).familyMember?.id,
+        partnerUserId: r.partnerUserId || (r as any).partner?.id || (r as any).partnerUserId,
+        partnerFamilyMemberId: r.partnerFamilyMemberId || (r as any).partnerFamilyMember?.id || (r as any).partnerFamilyMemberId,
+        partnerName: r.partnerName || (r as any).partner?.fullName || (r as any).partner?.name || (r as any).partnerPlayerName,
+        partnerPhone: r.partnerPhone || (r as any).partner?.phone,
+        partnerFlatNumber: formatFlatLabel(
+          r.partnerFlatNumber || (r as any).partner?.flatNo || (r as any).partner?.flatNumber,
+          (r as any).partner?.block || (r as any).partnerFamilyMember?.user?.block || (r as any).partnerBlock
+        ),
+        partnerStatus: r.partnerStatus || (r as any).partnerConfirmationStatus,
+        partnerConfirmationStatus: (r as any).partnerConfirmationStatus || r.partnerStatus,
+        partner: (r as any).partner,
+        partnerFamilyMember: (r as any).partnerFamilyMember,
       }));
       setMyRegistrations(fetchedMyRegs);
+      setPendingPartnerInvites(Array.isArray(partnerInvitesData) ? partnerInvitesData : []);
 
       // Helper event mapping function
       const mapEventCard = (e: any): OpenRegistration => {
+        // ONLY match active registrations from fetchedMyRegs for SELF (family member registrations are mapped dynamically per selected dropdown member)
+        const matchingReg = fetchedMyRegs.find(r =>
+          isEventMatch(r, e) &&
+          isRegistrationForMemberHelper(r, "self", familyMembersOnly, user?.fullName, user?.userId) &&
+          isActiveRegistrationStatus(r.status) &&
+          !withdrawnRegistrationIds.has(Number(r.id))
+        );
+
+        // Check if there is an explicit inactive (withdrawn/cancelled) record in fetchedMyRegs
+        const isWithdrawnInMyRegs = fetchedMyRegs.some(r =>
+          (r.id === e.myRegistrationId || isEventMatch(r, e)) &&
+          !isActiveRegistrationStatus(r.status)
+        );
+
+        // Check if backend e.myRegistrationStatus itself says WITHDRAWN, CANCELLED, or REJECTED:
+        const backendStatus = String(e.myRegistrationStatus || "").toUpperCase().trim();
+        const isBackendInactive = backendStatus === "CANCELLED" || backendStatus === "WITHDRAWN" || backendStatus === "REJECTED";
+
+        // Check if locally marked withdrawn in this session:
+        const isLocallyWithdrawn = Boolean(
+          (e.myRegistrationId && withdrawnRegistrationIds.has(Number(e.myRegistrationId))) ||
+          (matchingReg?.id && withdrawnRegistrationIds.has(Number(matchingReg.id)))
+        );
+
+        const isForFamilyInMyRegs = fetchedMyRegs.some(r =>
+          (Number(r.id) === Number(e.myRegistrationId) || isEventMatch(r, e)) &&
+          !isRegistrationForMemberHelper(r, "self", familyMembersOnly, user?.fullName, user?.userId)
+        );
+
+        const matchingRegByBackendId = e.myRegistrationId ? fetchedMyRegs.find(r => Number(r.id) === Number(e.myRegistrationId)) : undefined;
+        const isBackendIdValidForEvent = !matchingRegByBackendId || isEventMatch(matchingRegByBackendId, e);
+
+        const hasActiveBackendReg = Boolean(e.myRegistrationId && isBackendIdValidForEvent && !isBackendInactive && !isWithdrawnInMyRegs && !isLocallyWithdrawn && !isForFamilyInMyRegs);
+
+        const rawRegId = hasActiveBackendReg ? e.myRegistrationId : (matchingReg && !isLocallyWithdrawn ? matchingReg.id : undefined);
+        const rawRegStatus = hasActiveBackendReg ? (e.myRegistrationStatus || "CONFIRMED") : (matchingReg?.status ?? undefined);
+
+        const activeRegId = (rawRegId && isActiveRegistrationStatus(rawRegStatus) && !isLocallyWithdrawn) ? rawRegId : undefined;
         let actionVal = "Register";
-        if (e.myRegistrationId) {
-          actionVal = e.myRegistrationStatus === "CONFIRMED" ? "Confirmed" : "Withdraw";
+        if (activeRegId) {
+          actionVal = rawRegStatus === "CONFIRMED" ? "Confirmed" : "Withdraw";
         }
         const regCount = (e as any).registeredCount ?? (e as any).registrationCount ?? (e as any).registeredParticipants ?? 0;
         return {
@@ -818,14 +1433,15 @@ export function SportsDashboard() {
           name: e.name,
           date: fmtRange(e.eventDateStart, e.eventDateEnd),
           category: [e.sportName, e.venueName].filter(Boolean).join(" · ") || (e.sportName ?? "Sport"),
-          spots: e.maxParticipants ? `${regCount}/${e.maxParticipants} spots` : "Unlimited spots",
-          progress: e.myRegistrationId ? (e.myRegistrationStatus === "CONFIRMED" ? 100 : 50) : 0,
-          progressColor: e.myRegistrationId ? (e.myRegistrationStatus === "CONFIRMED" ? "#10b981" : "#f97316") : "#e2e8f0",
+          spots: e.maxParticipants ? `${regCount}/${e.maxParticipants} spots` : "",
+          progress: activeRegId ? (rawRegStatus === "CONFIRMED" ? 100 : 50) : 0,
+          progressColor: activeRegId ? (rawRegStatus === "CONFIRMED" ? "#10b981" : "#f97316") : "#e2e8f0",
           dotColor: "#10b981",
           action: actionVal,
           status: e.registrationStatus ?? "REGISTRATION_OPEN",
-          registrationId: e.myRegistrationId ?? undefined,
+          registrationId: activeRegId,
           isTeamSport: Boolean(e.teamSport || isTeamSport(e.sportName || e.name || "") || (e as any).matchType === "TEAM" || (e as any).eventType === "TEAM"),
+          captainNominationOpen: Boolean(e.captainNominationOpen ?? (e as any).rawEvent?.captainNominationOpen),
           sportEmoji: getSportEmoji(e.sportName),
           categoryName: e.categoryName ?? (e as any).category?.name ?? (e as any).playerCategory?.name ?? (e as any).categories?.[0]?.name ?? undefined,
           gender: e.gender ?? (e as any).genderCategory ?? (e as any).category?.gender ?? (e as any).playerCategory?.gender ?? (e as any).categories?.[0]?.gender ?? undefined,
@@ -839,13 +1455,27 @@ export function SportsDashboard() {
           })(),
           categories: e.categories ?? undefined,
           allowedGenders: e.allowedGenders ?? undefined,
+          formats: e.formats ?? (e.format ? (Array.isArray(e.format) ? e.format : [e.format]) : undefined),
+          format: e.format ?? e.formats,
           rawEvent: e,
         };
       };
 
       // Grouped open tournaments with real database sponsors
+      let totalOpenNonDraftEvents = 0;
       if (openTournamentsData?.length) {
-        setOpenTournaments(openTournamentsData.map(t => {
+        // Exclude draft tournaments and draft events from open registrations
+        const nonDraftTournaments = openTournamentsData
+          .filter(t => !isDraftTournament(t))
+          .map(t => ({
+            ...t,
+            events: (t.events || []).filter(e => !isDraftSportEvent(e)),
+          }))
+          .filter(t => (t.events || []).length > 0);
+
+        totalOpenNonDraftEvents = nonDraftTournaments.flatMap(t => t.events).length;
+
+        setOpenTournaments(nonDraftTournaments.map(t => {
           const commTourney = (communityTournamentsData as any[])?.find(ct => ct?.id === t.id);
           return {
             ...t,
@@ -862,16 +1492,18 @@ export function SportsDashboard() {
             sponsors: getSponsorsForTournament(t),
           };
         }));
-        setExpandedTournaments(new Set(openTournamentsData.map(t => t.id)));
+        setOpenRegs(nonDraftTournaments.flatMap(t => t.events).map(mapEventCard));
+        setExpandedTournaments(new Set(nonDraftTournaments.map(t => t.id)));
       } else {
         setOpenTournaments([]);
+        setOpenRegs([]);
       }
 
       // Determine active tournament sponsors for the Hero banner & showcase
       let activeSponsors: TournamentSponsor[] = [];
       let activeTourneyName = "";
 
-      for (const t of openTournamentsData) {
+      for (const t of (openTournamentsData?.length ? openTournamentsData.filter(t => !isDraftTournament(t)) : [])) {
         const tSponsors = getSponsorsForTournament(t);
         if (tSponsors.length > 0) {
           activeSponsors = tSponsors;
@@ -893,22 +1525,53 @@ export function SportsDashboard() {
 
       // Helper closed event mapping function
       const mapClosedEventCard = (e: any): OpenRegistration => {
+        const isLocallyWithdrawn = withdrawnRegistrationIds.has(Number(e.id)) || (e.myRegistrationId && withdrawnRegistrationIds.has(Number(e.myRegistrationId)));
+        const isBackendInactive = e.myRegistrationStatus && !isActiveRegistrationStatus(e.myRegistrationStatus);
+        const matchingReg = fetchedMyRegs.find(r =>
+          isEventMatch(r, e) &&
+          isRegistrationForMemberHelper(r, "self", familyMembersOnly, user?.fullName, user?.userId) &&
+          !withdrawnRegistrationIds.has(Number(r.id))
+        );
+        const isWithdrawnInMyRegs = fetchedMyRegs.some(r =>
+          isEventMatch(r, e) &&
+          !isActiveRegistrationStatus(r.status) &&
+          isRegistrationForMemberHelper(r, "self", familyMembersOnly, user?.fullName, user?.userId)
+        );
+        const isForFamilyInMyRegs = fetchedMyRegs.some(r =>
+          isEventMatch(r, e) &&
+          !isRegistrationForMemberHelper(r, "self", familyMembersOnly, user?.fullName, user?.userId)
+        );
+
+        const matchingRegByBackendId = e.myRegistrationId ? fetchedMyRegs.find(r => Number(r.id) === Number(e.myRegistrationId)) : undefined;
+        const isBackendIdValidForEvent = !matchingRegByBackendId || isEventMatch(matchingRegByBackendId, e);
+
+        const hasActiveBackendReg = Boolean(e.myRegistrationId && isBackendIdValidForEvent && !isBackendInactive && !isWithdrawnInMyRegs && !isLocallyWithdrawn && !isForFamilyInMyRegs);
+        const rawRegId = hasActiveBackendReg ? e.myRegistrationId : (matchingReg && !isLocallyWithdrawn ? matchingReg.id : undefined);
+        const rawRegStatus = hasActiveBackendReg ? (e.myRegistrationStatus || "CONFIRMED") : (matchingReg?.status ?? undefined);
+        const activeRegId = (rawRegId && isActiveRegistrationStatus(rawRegStatus) && !isLocallyWithdrawn) ? rawRegId : undefined;
+
+        const regCount = (e as any).registeredCount ?? (e as any).registrationCount ?? (e as any).registeredParticipants ?? 0;
         return {
           id: e.id,
           uuid: e.uuid ?? undefined,
           name: e.name,
           date: fmtRange(e.eventDateStart, e.eventDateEnd),
           category: [e.sportName, e.venueName].filter(Boolean).join(" · ") || (e.sportName ?? "Sport"),
-          spots: "Registration closed",
+          spots: e.maxParticipants ? `${regCount}/${e.maxParticipants} spots` : "",
           progress: 100,
-          progressColor: "#ef4444",
-          dotColor: "#ef4444",
-          action: "View" as const,
+          progressColor: activeRegId ? "#10b981" : "#ef4444",
+          dotColor: activeRegId ? "#10b981" : "#ef4444",
+          action: activeRegId ? ("Registered" as const) : ("View" as const),
+          registrationId: activeRegId,
           sportEmoji: getSportEmoji(e.sportName),
           categoryName: e.categoryName ?? (e as any).category?.name ?? (e as any).playerCategory?.name ?? (e as any).categories?.[0]?.name ?? undefined,
           status: e.registrationStatus ?? "REGISTRATION_CLOSED",
           auctionStatus: e.auctionStatus ?? "DRAFT",
           isTeamSport: Boolean(e.teamSport || isTeamSport(e.sportName || e.name || "") || (e as any).matchType === "TEAM" || (e as any).eventType === "TEAM"),
+          captainNominationOpen: Boolean(e.captainNominationOpen ?? (e as any).rawEvent?.captainNominationOpen),
+          formats: e.formats ?? (e.format ? (Array.isArray(e.format) ? e.format : [e.format]) : undefined),
+          format: e.format ?? e.formats,
+          rawEvent: e,
         };
       };
 
@@ -940,9 +1603,10 @@ export function SportsDashboard() {
       setClosedRegs(closedTournamentsData.flatMap(t => t.events).map(mapClosedEventCard));
 
       // Captain registrations (auction domain — separate concern, kept as-is)
+      let captainRegs: any[] = [];
       try {
-        const regs = await auctionService.getCaptainRegistration();
-        setCaptainRegistration(regs);
+        captainRegs = await auctionService.getCaptainRegistration();
+        setCaptainRegistration(captainRegs);
       } catch {
         setCaptainRegistration([]);
       }
@@ -971,18 +1635,27 @@ export function SportsDashboard() {
         }
 
         const matchingReg = fetchedMyRegs.find(r =>
+          isActiveRegistrationStatus(r.status) &&
+          !withdrawnRegistrationIds.has(Number(r.id)) &&
           r.eventId === e.id &&
           (e.familyMemberId == null || String(r.familyMemberId) === String(e.familyMemberId))
-        ) || fetchedMyRegs.find(r => r.eventId === e.id);
+        ) || fetchedMyRegs.find(r =>
+          isActiveRegistrationStatus(r.status) &&
+          !withdrawnRegistrationIds.has(Number(r.id)) &&
+          r.eventId === e.id
+        );
         const regPlayerName = e.playerName || matchingReg?.playerName;
         const regRelation = e.relation || matchingReg?.relation;
         const regFamId = e.familyMemberId != null ? e.familyMemberId : matchingReg?.familyMemberId;
 
         let registrantBadge: string | undefined;
-        if (regPlayerName && regRelation && regRelation.toUpperCase() !== "SELF") {
-          registrantBadge = `👥 ${regPlayerName} (${regRelation})`;
-        } else if (regPlayerName && regPlayerName !== user?.fullName) {
-          registrantBadge = `👤 ${regPlayerName}`;
+        const isSelfEvent = isSelfRelationOrMember(regRelation, regFamId, regPlayerName, user?.fullName);
+        if (!isSelfEvent && regPlayerName) {
+          if (regRelation && !isSelfRelationOrMember(regRelation)) {
+            registrantBadge = `👥 ${regPlayerName} (${regRelation})`;
+          } else {
+            registrantBadge = `👤 ${regPlayerName}`;
+          }
         }
 
         return {
@@ -1006,21 +1679,269 @@ export function SportsDashboard() {
           dotColor: e.registrationStatus === "LIVE" ? "#10b981" : "#f97316",
           timeColor: e.registrationStatus === "LIVE" ? "#10b981" : "#f97316",
           targetDate: exactTargetDate,
+          isScheduledMatch: false,
         };
       });
-      setLiveEvents(mappedMyEvents);
+
+      // Fetch scheduled matches for tournament configurations
+      const activeFamilyMembers = familyMembers.length > 0 ? familyMembers : await familyService.getFamilyMembers().catch(() => [] as FamilyMember[]);
+      if (familyMembers.length === 0 && activeFamilyMembers.length > 0) {
+        setFamilyMembers(activeFamilyMembers);
+      }
+
+      const scheduledMatchesRaw: { config: ConfigInfo; match: any }[] = [];
+      if (configsData && configsData.length > 0) {
+        const matchResults = await Promise.allSettled(
+          configsData
+            .filter(cfg => canAccessAdminSports || cfg.status !== "DRAFT")
+            .map(cfg =>
+              tournamentService.getMatchesByConfigId(cfg.id).then(matches => ({ cfg, matches }))
+            )
+        );
+        matchResults.forEach(res => {
+          if (res.status === "fulfilled" && Array.isArray(res.value?.matches)) {
+            const propagatedMatches = propagateByeAdvancements(res.value.matches);
+            propagatedMatches.forEach((m: any) => {
+              if (m && !isByeMatch(m)) {
+                if (!canAccessAdminSports && m.status === "DRAFT") return;
+                scheduledMatchesRaw.push({ config: res.value.cfg, match: m });
+              }
+            });
+          }
+        });
+      }
+
+      // Map scheduled matches belonging to the logged-in user or family members
+      const norm = (str?: string | null) => (str || "").trim().toLowerCase();
+      const currentUserName = norm(user?.fullName);
+      const currentUserIdStr = user?.userId ? String(user.userId) : null;
+
+      const userScheduledMatches: any[] = [];
+      const matchedConfigEventIds = new Set<number>();
+
+      for (const { config, match: m } of scheduledMatchesRaw) {
+        const rawTeamA = m.teamAName || m.homeName || m.teamA?.name || "";
+        const rawTeamB = m.teamBName || m.awayName || m.teamB?.name || "";
+        const teamA = norm(rawTeamA);
+        const teamB = norm(rawTeamB);
+        const teamAId = m.teamAId != null ? String(m.teamAId) : (m.homeId != null ? String(m.homeId) : (m.teamA?.id != null ? String(m.teamA.id) : null));
+        const teamBId = m.teamBId != null ? String(m.teamBId) : (m.awayId != null ? String(m.awayId) : (m.teamB?.id != null ? String(m.teamB.id) : null));
+
+        const playersListA: string[] = (
+          Array.isArray(m.teamA?.players) ? m.teamA.players.map((p: any) => norm(p?.name || p?.playerName || p)) :
+          Array.isArray(m.teamAPlayers) ? m.teamAPlayers.map((p: any) => norm(p?.name || p)) : []
+        );
+        const playersListB: string[] = (
+          Array.isArray(m.teamB?.players) ? m.teamB.players.map((p: any) => norm(p?.name || p?.playerName || p)) :
+          Array.isArray(m.teamBPlayers) ? m.teamBPlayers.map((p: any) => norm(p?.name || p)) : []
+        );
+        const hasNameInA = (n: string) => Boolean(n && (teamA.includes(n) || playersListA.some(p => p.includes(n))));
+        const hasNameInB = (n: string) => Boolean(n && (teamB.includes(n) || playersListB.some(p => p.includes(n))));
+
+        let matchedMember: FamilyMember | null = null;
+        let matchedReg: any = null;
+        let isSelfMatch = false;
+
+        // 1. Direct check if it's the primary user
+        if (currentUserName && (hasNameInA(currentUserName) || hasNameInB(currentUserName))) {
+          isSelfMatch = true;
+        }
+
+        // 2. Check genuine family members by name (strictly familyMembersOnly, excluding self/head)
+        if (!isSelfMatch) {
+          for (const fm of familyMembersOnly) {
+            const fmName = norm(fm.name);
+            if (fmName && (hasNameInA(fmName) || hasNameInB(fmName))) {
+              matchedMember = fm;
+              break;
+            }
+          }
+        }
+
+        // 3. Check registrations in fetchedMyRegs
+        if (!isSelfMatch && !matchedMember) {
+          for (const r of fetchedMyRegs) {
+            const isSelfReg = Boolean(
+              currentUserName &&
+              (norm(r.playerName) === currentUserName ||
+                (!r.familyMemberId && isSelfRelationOrMember(r.relation, null, r.playerName, user?.fullName)))
+            );
+            const familyMemberMatch = !isSelfReg
+              ? familyMembersOnly.find(f =>
+                  (r.familyMemberId != null && String(f.id) === String(r.familyMemberId)) ||
+                  (r.playerName && norm(f.name) === norm(r.playerName))
+                )
+              : null;
+
+            // If r belongs to someone else (e.g. an external resident registered for others), skip it
+            if (!isSelfReg && !familyMemberMatch) {
+              continue;
+            }
+
+            const rName = norm(r.playerName);
+            const rTeam = norm((r as any).teamName || (r as any).proposedTeamName);
+            const isRegMatch =
+              (rName && (hasNameInA(rName) || hasNameInB(rName))) ||
+              (rTeam && (teamA === rTeam || teamB === rTeam));
+
+            if (isRegMatch) {
+              matchedReg = r;
+              if (isSelfReg) {
+                isSelfMatch = true;
+                matchedMember = null;
+              } else if (familyMemberMatch) {
+                matchedMember = familyMemberMatch;
+                isSelfMatch = false;
+              }
+              break;
+            }
+          }
+        }
+
+        // 4. Check captain teams if still not matched
+        if (!isSelfMatch && !matchedMember && captainRegs && captainRegs.length > 0) {
+          for (const cap of captainRegs) {
+            const capTeam = norm(cap.teamName);
+            if (capTeam && (teamA === capTeam || teamB === capTeam)) {
+              isSelfMatch = true;
+              break;
+            }
+          }
+        }
+
+        if (matchedMember || isSelfMatch) {
+          const isSelf = isSelfMatch;
+          const regPlayerName: string = isSelf
+            ? (user?.fullName || "You")
+            : matchedMember!.name;
+          const regRelation: string = isSelf
+            ? "SELF"
+            : (matchedMember!.relation || (matchedMember as any).relationship || "FAMILY");
+          const regFamId = isSelf ? "self" : matchedMember!.id;
+
+          let registrantBadge: string | undefined;
+          // Strictly omit badge for the logged-in user / Self
+          if (!isSelf && regPlayerName && !isSelfRelationOrMember(regRelation, regFamId, regPlayerName, user?.fullName)) {
+            if (regRelation && !isSelfRelationOrMember(regRelation)) {
+              registrantBadge = `👥 ${regPlayerName} (${regRelation})`;
+            } else {
+              registrantBadge = `👤 ${regPlayerName}`;
+            }
+          }
+
+          const myIdStr = norm(matchedMember?.name || (isSelf ? user?.fullName : "") || (matchedReg as any)?.teamName);
+          const isTeamASide = (myIdStr && hasNameInA(myIdStr)) || ((matchedReg as any)?.teamName && teamA === norm((matchedReg as any).teamName));
+          const userSideName = isTeamASide ? (rawTeamA || "You") : (rawTeamB || "You");
+          const opponentSideName = isTeamASide ? (rawTeamB || "TBD") : (rawTeamA || "TBD");
+
+          const roundStr = m.roundName || m.round;
+          const roundPrefix = roundStr ? `${roundStr.replace(/_/g, " ")}: ` : "";
+          const matchTitle = `${roundPrefix}${userSideName} vs ${opponentSideName}`;
+
+          let exactMatchDate: Date | undefined;
+          let hasExplicitMatchTime = false;
+          if (m.scheduledAt) {
+            try {
+              const parsed = new Date(m.scheduledAt);
+              if (!isNaN(parsed.getTime())) {
+                exactMatchDate = parsed;
+                hasExplicitMatchTime = isExplicitTime(m.matchTime, m.scheduledAt);
+              }
+            } catch {}
+          } else if (m.matchDate) {
+            try {
+              hasExplicitMatchTime = isExplicitTime(m.matchTime);
+              const timeStr = hasExplicitMatchTime && m.matchTime
+                ? (m.matchTime.length === 5 ? `${m.matchTime}:00` : m.matchTime)
+                : "00:00:00";
+              const parsed = new Date(`${m.matchDate}T${timeStr}`);
+              if (!isNaN(parsed.getTime())) exactMatchDate = parsed;
+            } catch {}
+          }
+
+          const isMatchLive = m.status === "LIVE" || m.status === "IN_PROGRESS";
+          const isMatchCompleted = m.status === "COMPLETED";
+          const statusVal = isMatchLive ? "LIVE" : isMatchCompleted ? "COMPLETED" : "UPCOMING";
+          const statusTextVal = isMatchLive ? "LIVE NOW"
+            : isMatchCompleted ? (m.scoreTeamA && m.scoreTeamB ? `${m.scoreTeamA} - ${m.scoreTeamB}` : "Completed")
+            : exactMatchDate
+              ? (hasExplicitMatchTime ? format(exactMatchDate, "MMM d, h:mm a") : format(exactMatchDate, "MMM d"))
+              : "Scheduled";
+          const statusSubVal = isMatchLive ? "In Progress"
+            : isMatchCompleted ? "Finished"
+            : m.courtName || (roundStr ? roundStr.replace(/_/g, " ") : "Fixture Scheduled ✓");
+
+          const eventIdNum = config.eventId || m.eventId;
+          if (eventIdNum) {
+            matchedConfigEventIds.add(Number(eventIdNum));
+          }
+
+          userScheduledMatches.push({
+            id: m.id ? -Math.abs(Number(m.id)) : -Math.abs(Number(m.matchId || Math.floor(Math.random() * 100000))),
+            matchId: m.id || m.matchId,
+            eventId: eventIdNum,
+            name: matchTitle,
+            subtitle: `${config.tournamentName || "Tournament"}${config.eventName ? ` · ${config.eventName}` : ""}${roundStr ? ` · ${roundStr.replace(/_/g, " ")}` : ""}`,
+            tournamentName: config.tournamentName || "Tournament",
+            eventName: config.eventName,
+            roundName: roundStr ? roundStr.replace(/_/g, " ") : undefined,
+            matchNumber: m.matchNumber,
+            teamAName: rawTeamA,
+            teamBName: rawTeamB,
+            userSideName,
+            opponentSideName,
+            venue: [m.venueName, m.courtName].filter(Boolean).join(" · ") || (config as any).venueName || "Venue TBD",
+            venueName: m.venueName || (config as any).venueName || "Community Sports Arena",
+            courtName: m.courtName,
+            category: config.eventName || (roundStr ? roundStr.replace(/_/g, " ") : "Match"),
+            registrantBadge,
+            playerName: regPlayerName,
+            relation: regRelation,
+            familyMemberId: regFamId,
+            status: statusVal as any,
+            statusText: statusTextVal,
+            statusSub: statusSubVal,
+            scoreTeamA: m.scoreTeamA,
+            scoreTeamB: m.scoreTeamB,
+            dotColor: isMatchLive ? "#10b981" : "#f97316",
+            timeColor: isMatchLive ? "#10b981" : "#f97316",
+            targetDate: exactMatchDate,
+            isScheduledMatch: true,
+            matchData: m,
+            config,
+          });
+        }
+      }
+
+      // ONLY show scheduled matches when matches got scheduled (do not show generic registered events)
+      const finalEventsList: any[] = [...userScheduledMatches];
+
+      // Sort with LIVE first, then closest upcoming targetDate
+      finalEventsList.sort((a, b) => {
+        if (a.status === "LIVE" && b.status !== "LIVE") return -1;
+        if (b.status === "LIVE" && a.status !== "LIVE") return 1;
+        const timeA = a.targetDate?.getTime() ?? Number.MAX_SAFE_INTEGER;
+        const timeB = b.targetDate?.getTime() ?? Number.MAX_SAFE_INTEGER;
+        return timeA - timeB;
+      });
+
+      setLiveEvents(finalEventsList);
+
+      const activeRegCount = fetchedMyRegs.filter(r =>
+        isActiveRegistrationStatus(r.status) && !withdrawnRegistrationIds.has(Number(r.id))
+      ).length;
 
       // Stats (server-computed counts)
       setStats([
-        { id: 1, value: statsData.yourRegistrations, label: "Your Registrations", badge: "Live Updates", badgeType: "orange", color: "#f97316", icon: Trophy },
+        { id: 1, value: activeRegCount, label: "Your Registrations", badge: "Live Updates", badgeType: "orange", color: "#f97316", icon: Trophy },
         { id: 2, value: statsData.liveEvents, label: "Live Events", badge: statsData.liveEvents > 0 ? "● Running" : "None live", badgeType: "green", color: "#10b981", icon: Zap },
-        { id: 3, value: statsData.openRegistrations, label: "Open Registrations", badge: "Join now", badgeType: "blue", color: "#3b82f6", icon: CalendarDays },
+        { id: 3, value: openTournamentsData ? totalOpenNonDraftEvents : statsData.openRegistrations, label: "Open Registrations", badge: "Join now", badgeType: "blue", color: "#3b82f6", icon: CalendarDays },
         { id: 4, value: statsData.upcomingTournaments, label: "Upcoming Tournaments", badge: "Register", badgeType: "purple", color: "#8b5cf6", icon: Trophy },
       ] as any);
 
-      // Next match
-      const upcoming = mappedMyEvents
-        .filter(e => e.targetDate && e.targetDate.getTime() > new Date().getTime())
+      // Next match (prioritizes concrete scheduled fixtures over generic registration events)
+      const upcoming = finalEventsList
+        .filter(e => e.targetDate && e.targetDate.getTime() > new Date().getTime() && e.status !== "COMPLETED")
         .sort((a, b) => (a.targetDate?.getTime() ?? 0) - (b.targetDate?.getTime() ?? 0))[0];
 
       if (upcoming && upcoming.targetDate) {
@@ -1052,25 +1973,69 @@ export function SportsDashboard() {
     }
   }, [user?.userId]);
 
-  const fetchCaptainRegs = useCallback(async (eventId: number) => {
+  const handleSavePartner = async () => {
+    if (!partnerModalState.registration) return;
+    const regId = partnerModalState.registration.id;
+    setPartnerModalState(prev => ({ ...prev, saving: true }));
+    try {
+      const partnerUserId = partnerModalState.selectedPartner?.userId || null;
+      const partnerFamilyMemberId = partnerModalState.selectedPartner?.familyMemberId
+        ? Number(partnerModalState.selectedPartner.familyMemberId)
+        : null;
+      await sportsService.nominatePartner(regId, partnerUserId, partnerFamilyMemberId);
+      toast.success(
+        partnerUserId || partnerFamilyMemberId
+          ? `Partner invitation sent to ${partnerModalState.selectedPartner?.name || "partner"}!`
+          : "Registered in Open Pairing Pool. You'll be matched with a partner soon."
+      );
+      await fetchData();
+      setPartnerModalState({ open: false, registration: null, selectedPartner: null, saving: false });
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || err?.message || "Failed to update partner");
+      setPartnerModalState(prev => ({ ...prev, saving: false }));
+    }
+  };
+
+  const fetchCaptainRegs = useCallback(async (eventId: number, eventObj?: OpenRegistration | null) => {
     setLoadingCaptains(true);
     try {
       const regs = await sportsService.getEventRegistrations(eventId);
-      setCaptainRegs(regs.filter(r => r.status === "CONFIRMED"));
+      const targetEvent = eventObj || selectedCaptainEvent || adminTeamEvents.find(e => e.id === eventId) || null;
+      const confirmed = regs.filter(r => r.status === "CONFIRMED");
+      const hasAnyDifferentiatingMetadata = confirmed.some(r => {
+        const s = (r as any).sportName || r.event?.sport?.name || (r as any).eventName || r.event?.name;
+        return Boolean(s);
+      });
+      let matched = confirmed.filter(r => isRegForSportEvent(r, targetEvent, eventId));
+      if (matched.length === 0 && !hasAnyDifferentiatingMetadata) {
+        matched = confirmed;
+      }
+      setCaptainRegs(matched);
     } catch {
       toast.error("Failed to fetch registrations for captaincy");
     } finally {
       setLoadingCaptains(false);
     }
-  }, []);
+  }, [selectedCaptainEvent, adminTeamEvents]);
 
   useEffect(() => {
     if (selectedCaptainEventId) {
-      fetchCaptainRegs(selectedCaptainEventId);
+      fetchCaptainRegs(selectedCaptainEventId, selectedCaptainEvent);
     }
-  }, [selectedCaptainEventId, fetchCaptainRegs]);
+  }, [selectedCaptainEventId, selectedCaptainEvent, fetchCaptainRegs]);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  useEffect(() => {
+    fetchData();
+    const handleRegUpdate = () => {
+      fetchData();
+    };
+    window.addEventListener("mana_registrations_updated", handleRegUpdate);
+    window.addEventListener("mana_notifications_updated", handleRegUpdate);
+    return () => {
+      window.removeEventListener("mana_registrations_updated", handleRegUpdate);
+      window.removeEventListener("mana_notifications_updated", handleRegUpdate);
+    };
+  }, [fetchData]);
 
   const handleNominateSubmit = async () => {
     if ((isAdminNomination && !selectedRegForNomination) || (!isAdminNomination && !nominatingRegId)) {
@@ -1087,25 +2052,93 @@ export function SportsDashboard() {
       const regId = isAdminNomination ? selectedRegForNomination : nominatingRegId;
       if (!regId) return;
 
-      const foundReg = myRegistrations.find(r => r.id === regId);
+      const foundReg = myRegistrations.find(r => r.id === regId) || captainRegs.find(r => r.id === regId);
       const eventId = isAdminNomination ? selectedCaptainEventId : (foundReg?.eventId || foundReg?.event?.id || selectedCaptainEventId);
       if (!eventId) {
         toast.error("Event not found");
         return;
       }
 
-      await auctionService.nominateCaptain(eventId, true, nominateTeamName.trim());
-      toast.success(`Captain nomination submitted for team "${nominateTeamName.trim()}"!`);
+      const assignedName = nominateTeamName.trim();
+
+      if (isAdminNomination && selectedRegForNomination) {
+        // Step 1: Nominate player registration with the assigned team name
+        await sportsService.nominateCaptain(selectedRegForNomination, true, assignedName);
+        // Step 2: Confirm captain appointment
+        await sportsService.confirmCaptain(selectedRegForNomination, true);
+        toast.success(`Captain appointed for team "${assignedName}"!`);
+      } else {
+        // Player self or member nomination flow
+        if (nominatingRegId) {
+          await sportsService.nominateCaptain(nominatingRegId, true, assignedName);
+        }
+        try {
+          await auctionService.nominateCaptain(eventId, true, assignedName);
+        } catch (auctionErr) {
+          console.warn("Auction team nominate sync note:", auctionErr);
+        }
+        toast.success(`Captain nomination submitted for team "${assignedName}"!`);
+      }
+
       setIsNominateModalOpen(false);
       setNominateTeamName("");
       setNominatingRegId(null);
       setSelectedRegForNomination(null);
+      setSelectedCaptainEvent(null);
+      setCaptainSearchQuery("");
+      setIsCaptainDropdownOpen(false);
       setIsAdminNomination(false);
-      fetchData();
-    } catch {
-      toast.error("Failed to nominate");
+      window.dispatchEvent(new CustomEvent("mana_registrations_updated"));
+      await fetchData();
+    } catch (err: any) {
+      const errMsg = err?.response?.data?.message || err?.message || "Failed to appoint captain";
+      toast.error(errMsg);
     } finally {
       setIsSubmittingNomination(false);
+    }
+  };
+
+  const handleCloseNominateModal = () => {
+    setIsNominateModalOpen(false);
+    setIsAdminNomination(false);
+    setSelectedCaptainEvent(null);
+    setSelectedRegForNomination(null);
+    setNominateTeamName("");
+    setCaptainSearchQuery("");
+    setIsCaptainDropdownOpen(false);
+    setNominatingRegId(null);
+  };
+
+  const handleAcceptPartnerInvite = async (registrationId: number) => {
+    setRespondingInviteId(registrationId);
+    try {
+      await sportsService.respondToPartnerInvitation(registrationId, true);
+      toast.success("Partner invitation accepted!");
+      window.dispatchEvent(new CustomEvent("mana_notifications_updated"));
+      window.dispatchEvent(new CustomEvent("mana_registrations_updated"));
+      await fetchData();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || err?.message || "Failed to accept partner invitation");
+    } finally {
+      setRespondingInviteId(null);
+    }
+  };
+
+  const handleDeclinePartnerInvite = async (registrationId: number) => {
+    const entered = window.prompt("Optional reason for declining partner invitation:");
+    if (entered === null) return;
+    const reason = entered.trim() || undefined;
+    setRespondingInviteId(registrationId);
+    try {
+      await sportsService.respondToPartnerInvitation(registrationId, false, reason);
+      toast.success("Partner invitation declined");
+      window.dispatchEvent(new CustomEvent("mana_notifications_updated"));
+      window.dispatchEvent(new CustomEvent("mana_registrations_updated"));
+      await fetchData();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || err?.message || "Failed to decline partner invitation");
+    } finally {
+      setRespondingInviteId(null);
     }
   };
 
@@ -1115,6 +2148,1450 @@ export function SportsDashboard() {
     green: { bg: "rgba(16,185,129,0.15)", text: "#10b981" },
     blue: { bg: "rgba(59,130,246,0.15)", text: "#3b82f6" },
     purple: { bg: "rgba(139,92,246,0.15)", text: "#8b5cf6" },
+  };
+
+  const renderTournamentCard = (t: DashboardTournamentWithEvents, tIdx: number, isClosed: boolean = false) => {
+    const isExpanded = isClosed
+      ? expandedClosedTournaments.has(t.id)
+      : expandedTournaments.has(t.id);
+
+    const toggleExpanded = () => {
+      if (isClosed) {
+        setExpandedClosedTournaments(prev => {
+          const next = new Set(prev);
+          if (next.has(t.id)) next.delete(t.id); else next.add(t.id);
+          return next;
+        });
+      } else {
+        setExpandedTournaments(prev => {
+          const next = new Set(prev);
+          if (next.has(t.id)) next.delete(t.id); else next.add(t.id);
+          return next;
+        });
+      }
+    };
+
+    const totalCount = isClosed ? t.mappedEvents.length : t.mappedEvents.filter(ev => !isDraftSportEvent(ev)).length;
+    const deadlineDays = t.eventDateStart ? differenceInDays(new Date(t.eventDateStart), new Date()) : null;
+    const viewMode = tournamentViewMode[t.id] || "grid";
+
+    const selectedMemberId = selectedMemberByTournament[t.id] ?? (t.id ? selectedMemberByTournament[String(t.id)] : undefined) ?? "self";
+    const memberProfileStatus = getMemberProfileStatus(selectedMemberId);
+    const isSelf = !selectedMemberId || selectedMemberId === "self" || isSelfRelationOrMember(undefined, selectedMemberId);
+    const stored = getStoredUser();
+    const targetMember = isSelf
+      ? {
+          age: calculateAge(user?.dateOfBirth || (user as any)?.dob || stored?.dateOfBirth || (stored as any)?.dob) || (user as any)?.age || (stored as any)?.age || 0,
+          gender: user?.gender || stored?.gender || "",
+        }
+      : (() => {
+          const fm = familyMembers.find(m => String(m.id) === String(selectedMemberId));
+          const computedAge = calculateAge(fm?.dob || (fm as any)?.dateOfBirth);
+          const inferredGen = inferGender(fm, user?.gender || stored?.gender);
+          return {
+            age: (computedAge !== null && computedAge > 0 ? computedAge : Number(fm?.age)) || 0,
+            gender: fm?.gender || inferredGen || "",
+          };
+        })();
+
+    const getMemberRegsForEvent = (ev: OpenRegistration) => {
+      const fromMyRegs = myRegistrations.filter(r =>
+        isEventMatch(r, ev) &&
+        isRegistrationForMember(r, selectedMemberId) &&
+        isActiveRegistrationStatus(r.status) &&
+        !withdrawnRegistrationIds.has(Number(r.id))
+      );
+      if (fromMyRegs.length > 0) return fromMyRegs;
+
+      // If this member has an inactive (WITHDRAWN/CANCELLED/REJECTED) registration in myRegistrations,
+      // they are definitely NOT registered!
+      const hasInactiveForMember = myRegistrations.some(r =>
+        isEventMatch(r, ev) &&
+        isRegistrationForMember(r, selectedMemberId) &&
+        !isActiveRegistrationStatus(r.status)
+      );
+      if (hasInactiveForMember) return [];
+
+      // If this event or registration ID was marked withdrawn in this session:
+      if (ev.registrationId && withdrawnRegistrationIds.has(Number(ev.registrationId))) return [];
+      if ((ev as any).myRegistrationId && withdrawnRegistrationIds.has(Number((ev as any).myRegistrationId))) return [];
+
+      // If backend event object reports withdrawn/cancelled status:
+      const evStatus = (ev as any).myRegistrationStatus;
+      if (evStatus && !isActiveRegistrationStatus(evStatus)) return [];
+
+      // Direct check on event card's own registrationId / myRegistrationId
+      const rawId = ev.registrationId || (ev as any).myRegistrationId;
+      if (rawId && !withdrawnRegistrationIds.has(Number(rawId))) {
+        const isWithdrawnInMyRegs = myRegistrations.some(r => Number(r.id) === Number(rawId) && !isActiveRegistrationStatus(r.status));
+        if (!isWithdrawnInMyRegs) {
+          const matchingRegById = myRegistrations.find(r => Number(r.id) === Number(rawId));
+          if (matchingRegById) {
+            // Must strictly match event and format, and be for the selected member!
+            if (
+              isEventMatch(matchingRegById, ev) &&
+              isRegistrationForMember(matchingRegById, selectedMemberId) &&
+              isActiveRegistrationStatus(matchingRegById.status)
+            ) {
+              return [matchingRegById];
+            }
+          } else {
+            // rawId was populated directly from backend event DTO for the primary user
+            const isTargetMember = isSelf || !selectedMemberId || selectedMemberId === "self";
+            const evStatus = (ev as any).myRegistrationStatus || "CONFIRMED";
+            if (isTargetMember && isActiveRegistrationStatus(evStatus)) {
+              const isEvTeam = Boolean(ev.isTeamSport || isTeamSport(ev.category || ev.name || ""));
+              const evFormats = isEvTeam ? ["TEAM"] : getEventFormats(ev as any);
+              const defaultFmt = evFormats[0] || (isEvTeam ? "TEAM" : "SINGLES");
+              return [{
+                id: rawId,
+                eventId: ev.id,
+                status: evStatus,
+                matchType: (ev as any).matchType || defaultFmt,
+                playerName: user?.fullName || "Self",
+                relation: "SELF",
+              }];
+            }
+          }
+        }
+      }
+
+      return [];
+    };
+    const isMemberRegisteredForEvent = (ev: OpenRegistration) => {
+      return getMemberRegsForEvent(ev).length > 0;
+    };
+    const getMemberRegForEvent = (ev: OpenRegistration) => {
+      return getMemberRegsForEvent(ev)[0];
+    };
+    const getMemberRegisteredFormats = (ev: OpenRegistration) => {
+      const isEvTeam = Boolean(ev.isTeamSport || isTeamSport(ev.category || ev.name || ""));
+      if (isEvTeam) return ["TEAM"];
+      const evFormats = getEventFormats(ev as any);
+      const regs = getMemberRegsForEvent(ev);
+      if (regs.length === 0) return [];
+
+      // If event only offers 1 format (e.g. DOUBLES), any registration for this event is for that format
+      if (evFormats.length <= 1) {
+        const singleFmt = evFormats[0] || (isEvTeam ? "TEAM" : "SINGLES");
+        return [singleFmt.toUpperCase()];
+      }
+
+      const registered = regs.map(r => {
+        const rawFmt = (typeof r.matchType === "string" ? r.matchType : Array.isArray(r.matchType) ? r.matchType.join(" ") : String(r.matchType || (r as any).format || "")).toUpperCase().trim();
+        if (rawFmt && evFormats.map(f => f.toUpperCase()).includes(rawFmt)) {
+          return rawFmt;
+        }
+        if (((r as any).partnerUserId || (r as any).partnerFamilyMemberId) && evFormats.some(f => f.toUpperCase().includes("DOUBLES"))) {
+          return (evFormats.find(f => f.toUpperCase() === "DOUBLES") || evFormats.find(f => f.toUpperCase().includes("DOUBLES"))!).toUpperCase();
+        }
+        return (evFormats[0] || "SINGLES").toUpperCase();
+      });
+      return Array.from(new Set(registered));
+    };
+    const getUnregisteredFormats = (ev: OpenRegistration) => {
+      const isEvTeam = Boolean(ev.isTeamSport || isTeamSport(ev.category || ev.name || ""));
+      if (isEvTeam) {
+        return isMemberRegisteredForEvent(ev) ? [] : ["TEAM"];
+      }
+      const allFormats = getEventFormats(ev as any);
+      if (allFormats.length <= 1) {
+        return isMemberRegisteredForEvent(ev) ? [] : (allFormats.length === 1 ? allFormats : ["SINGLES"]);
+      }
+      const regFormats = getMemberRegisteredFormats(ev);
+      return allFormats.filter(f => !regFormats.some(rf => rf.toUpperCase() === f.toUpperCase()));
+    };
+    const isFullyRegisteredForEvent = (ev: OpenRegistration) => {
+      const isEvTeam = Boolean(ev.isTeamSport || isTeamSport(ev.category || ev.name || ""));
+      if (isEvTeam) return isMemberRegisteredForEvent(ev);
+      const allFormats = getEventFormats(ev as any);
+      if (allFormats.length <= 1) return isMemberRegisteredForEvent(ev);
+      return getUnregisteredFormats(ev).length === 0;
+    };
+
+    const isSelfTarget = !selectedMemberId || selectedMemberId === "self" || isSelfRelationOrMember(undefined, selectedMemberId);
+
+    const getPendingPartnerInviteForEvent = (ev: OpenRegistration) => {
+      return pendingPartnerInvites.find(inv => {
+        const evMatch = isEventMatch(inv, ev);
+        if (!evMatch) return false;
+        const pStatus = String(inv.partnerConfirmationStatus || inv.partnerStatus || "").toUpperCase().trim();
+        if (pStatus !== "PENDING") return false;
+
+        if (isSelfTarget) {
+          const partnerUid = inv.partnerUserId || (inv as any).partner?.id;
+          return user?.userId != null && String(partnerUid) === String(user.userId);
+        } else {
+          const normId = (id: any) => String(id ?? "").replace(/^fam-/, "").trim();
+          const targetId = normId(selectedMemberId);
+          const partnerFamId = inv.partnerFamilyMemberId || (inv as any).partnerFamilyMember?.id;
+          return partnerFamId != null && normId(partnerFamId) === targetId;
+        }
+      });
+    };
+
+    const handleUnregisterCategory = async (item: OpenRegistration, targetRegId?: number) => {
+      const checkClosed = (st?: string | null) => {
+        if (!st) return false;
+        const s = String(st).toUpperCase().trim();
+        return s === "REGISTRATION_CLOSED" || s === "CLOSED" || s === "COMPLETED" || s === "CANCELLED";
+      };
+      const isRegClosed = isClosed
+        || checkClosed(item.status)
+        || checkClosed((item.rawEvent as any)?.registrationStatus)
+        || checkClosed((item.rawEvent as any)?.status)
+        || checkClosed(t.registrationStatus)
+        || checkClosed((t as any).status);
+
+      const isNomOpen = Boolean(item.captainNominationOpen || (item.rawEvent as any)?.captainNominationOpen);
+      const isTeam = Boolean(item.isTeamSport || isTeamSport(item.category || item.name || "") || (item as any).matchType === "TEAM" || (item as any).eventType === "TEAM");
+      const isWithdrawDisabled = isRegClosed || isClosed || (isTeam && !isNomOpen);
+
+      if (isWithdrawDisabled && !isSportsAdminUser) {
+        toast.error("Registration is closed for this event. Unregistering is not allowed.");
+        return;
+      }
+
+      const allMemberRegs = getMemberRegsForEvent(item);
+      const regs = targetRegId
+        ? allMemberRegs.filter(r => Number(r.id) === targetRegId)
+        : allMemberRegs;
+      if (regs.length === 0) return;
+
+      const displayName = item.categoryName || item.name;
+      const isSelfMember = !selectedMemberId || selectedMemberId === "self" || isSelfRelationOrMember(undefined, selectedMemberId);
+      const participantName = isSelfMember ? "yourself" : (familyMembers.find(m => String(m.id) === String(selectedMemberId))?.name || "this family member");
+
+      const isAnyConfirmedPartner = regs.some(r => {
+        const isPartner = Boolean(user?.userId && String(r?.partnerUserId || (r as any)?.partner?.id || "") === String(user.userId));
+        const isPartnerFam = Boolean(selectedMemberId && selectedMemberId !== "self" && String(r?.partnerFamilyMemberId || (r as any)?.partnerFamilyMember?.id || "") === String(selectedMemberId));
+        return isPartner || isPartnerFam;
+      });
+
+      const fmtList = regs.map(r => extractFormatStr(r.matchType || (r as any).format)).filter(Boolean).join(", ");
+      const confirmMsg = isAnyConfirmedPartner
+        ? `Are you sure you want to withdraw as doubles partner from ${displayName}${fmtList ? ` (${fmtList})` : ""}? The primary player will be notified.`
+        : fmtList
+        ? `Are you sure you want to unregister ${participantName} from ${displayName} (${fmtList})? You will lose your reserved spot.`
+        : `Are you sure you want to unregister ${participantName} from ${displayName}? You will lose your reserved spot.`;
+
+      if (!(await confirmAction("Unregister", confirmMsg))) return;
+
+      const withdrawnIds = regs.map(r => Number(r.id)).filter(id => !isNaN(id) && id > 0);
+
+      // 1. Mark IDs as locally withdrawn immediately
+      setWithdrawnRegistrationIds(prev => {
+        const next = new Set(prev);
+        withdrawnIds.forEach(id => next.add(id));
+        return next;
+      });
+
+      // 2. Optimistically update myRegistrations: mark status as WITHDRAWN
+      setMyRegistrations(prev =>
+        prev.map(r => withdrawnIds.includes(Number(r.id)) ? { ...r, status: "WITHDRAWN" } : r)
+      );
+
+      // 3. Optimistically update openTournaments & closedTournaments: only if all active registrations for this event are withdrawn
+      const remainingActiveCount = allMemberRegs.filter(r => !withdrawnIds.includes(Number(r.id))).length;
+      if (remainingActiveCount === 0) {
+        const updateTourneyList = (prev: DashboardTournamentWithEvents[]) => prev.map(tourney => ({
+          ...tourney,
+          mappedEvents: tourney.mappedEvents.map(ev => {
+            const isTarget = ev.id === item.id || isEventMatch(item, ev);
+            if (isTarget) {
+              return {
+                ...ev,
+                registrationId: undefined,
+                action: "Register",
+                progress: 0,
+                progressColor: "#e2e8f0",
+                rawEvent: {
+                  ...ev.rawEvent,
+                  myRegistrationId: null,
+                  myRegistrationStatus: "WITHDRAWN",
+                },
+              };
+            }
+            return ev;
+          })
+        }));
+        setOpenTournaments(updateTourneyList);
+        setClosedTournaments(updateTourneyList);
+      }
+
+      // 4. Optimistically update stats count
+      setStats(prev => Array.isArray(prev) ? prev.map(s => s.id === 1 ? { ...s, value: Math.max(0, Number(s.value || 0) - regs.length) } : s) : prev);
+
+      try {
+        for (const r of regs) {
+          const rId = Number(r.id);
+          if (!isNaN(rId) && rId > 0) {
+            try {
+              await sportsService.withdraw(rId);
+            } catch (withdrawErr: any) {
+              const msg = String(withdrawErr?.message || withdrawErr?.response?.data?.message || "");
+              if (canAccessAdminSports && (msg.toLowerCase().includes("started") || msg.toLowerCase().includes("organizer"))) {
+                await sportsService.rejectRegistration(rId, "Withdrawn by Admin");
+              } else {
+                throw withdrawErr;
+              }
+            }
+          }
+        }
+        const unregLabel = fmtList ? `${displayName} (${fmtList})` : displayName;
+        toast.success(isAnyConfirmedPartner ? `Withdrew as partner from ${unregLabel}` : `Unregistered from ${unregLabel}`);
+        window.dispatchEvent(new CustomEvent("mana_registrations_updated"));
+        await fetchData();
+      } catch (err: any) {
+        const msg = err?.message || err?.response?.data?.message || "Failed to unregister";
+        toast.error(msg);
+        fetchData();
+      }
+    };
+
+    // Eligibility filter state: default selected (true)
+    const showEligibleOnly = tournamentEligibleOnly[t.id] ?? true;
+
+    const isCategoryEligibleOrRegistered = (item: OpenRegistration) => {
+      const elig = checkCategoryEligibility(item, targetMember.age, targetMember.gender);
+      return elig.eligible || elig.isAgeUnknown || isMemberRegisteredForEvent(item) || Boolean(getPendingPartnerInviteForEvent(item));
+    };
+
+    const totalEligibleCount = t.mappedEvents.filter(ev => (isClosed || !isDraftSportEvent(ev)) && isCategoryEligibleOrRegistered(ev)).length;
+
+    // Group child events by sport (filtered when showEligibleOnly is active)
+    const sportGroupMap = new Map<string, { emoji: string; events: OpenRegistration[] }>();
+    t.mappedEvents.forEach(ev => {
+      if (!isClosed && isDraftSportEvent(ev)) {
+        return;
+      }
+      if (showEligibleOnly && !isCategoryEligibleOrRegistered(ev)) {
+        return;
+      }
+      const sport = (ev.category?.split(" · ")[0]) || "Sport";
+      if (!sportGroupMap.has(sport)) sportGroupMap.set(sport, { emoji: ev.sportEmoji || getSportEmoji(sport), events: [] });
+      sportGroupMap.get(sport)!.events.push(ev);
+    });
+    const sportEntries = Array.from(sportGroupMap.entries());
+
+    const gridEvents = (showEligibleOnly
+      ? t.mappedEvents.filter(isCategoryEligibleOrRegistered)
+      : t.mappedEvents
+    ).filter(ev => isClosed || !isDraftSportEvent(ev));
+
+    const renderCategoryCard = (item: OpenRegistration) => {
+      if (!isClosed && isDraftSportEvent(item)) {
+        return null;
+      }
+      const checkClosed = (st?: string | null) => {
+        if (!st) return false;
+        const s = String(st).toUpperCase().trim();
+        return s === "REGISTRATION_CLOSED" || s === "CLOSED" || s === "COMPLETED" || s === "CANCELLED";
+      };
+      const isRegClosed = isClosed
+        || checkClosed(item.status)
+        || checkClosed((item.rawEvent as any)?.registrationStatus)
+        || checkClosed((item.rawEvent as any)?.status)
+        || checkClosed(t.registrationStatus)
+        || checkClosed((t as any).status);
+
+      const sportName = (item.category?.split(" · ")[0]) || "Sport";
+      const emoji = item.sportEmoji || getSportEmoji(sportName);
+      const isTeam = Boolean(item.isTeamSport || isTeamSport(sportName) || isTeamSport(item.name || "") || (item as any).matchType === "TEAM" || (item as any).eventType === "TEAM");
+      const isNomOpen = Boolean(item.captainNominationOpen || (item.rawEvent as any)?.captainNominationOpen);
+      const isWithdrawDisabled = isRegClosed || isClosed || (isTeam && !isNomOpen);
+      const regs = getMemberRegsForEvent(item);
+      const memberReg = regs[0];
+      const isReg = regs.length > 0;
+      const isUserRegistered = isReg;
+      const elig = checkCategoryEligibility(item, targetMember.age, targetMember.gender);
+      const isBlocked = !elig.eligible;
+      const eventFormats = isTeam ? ["TEAM"] : getEventFormats(item as any);
+      const regFormats = getMemberRegisteredFormats(item);
+      const unregFormats = getUnregisteredFormats(item);
+      const isFullyReg = isReg && (isTeam || eventFormats.length <= 1 || unregFormats.length === 0);
+      const isPartiallyReg = !isTeam && isReg && eventFormats.length > 1 && unregFormats.length > 0;
+
+      const displayFormats = isTeam
+        ? ["TEAM"]
+        : eventFormats && eventFormats.length > 0
+        ? eventFormats
+        : [(item.categoryName || item.name || "").toLowerCase().includes("double") ? "DOUBLES" : "SINGLES"];
+
+      const spotsText = item.spots || "";
+      const matchSpots = spotsText.match(/(\d+)\/(\d+)/);
+      const regCount = matchSpots ? parseInt(matchSpots[1], 10) : 0;
+      const maxSpots = matchSpots ? parseInt(matchSpots[2], 10) : null;
+      const percentFilled = maxSpots && maxSpots > 0 ? Math.min(100, Math.round((regCount / maxSpots) * 100)) : 0;
+      const isNearlyFull = maxSpots && maxSpots > 0 && percentFilled >= 75 && regCount < maxSpots;
+      const isFull = maxSpots && maxSpots > 0 && regCount >= maxSpots;
+
+      const pendingInvite = getPendingPartnerInviteForEvent(item);
+      const isPendingInvite = Boolean(pendingInvite);
+      const invitingPlayerName = (pendingInvite as any)?.familyMember?.name || (pendingInvite as any)?.playerName || (pendingInvite as any)?.user?.fullName || (pendingInvite as any)?.user?.name || "Partner";
+      const invitingFlatNumber = (pendingInvite as any)?.flatNumber || (pendingInvite as any)?.flatNo || (pendingInvite as any)?.user?.flatNo || (pendingInvite as any)?.user?.flatNumber;
+      const cleanInvitingFlat = invitingFlatNumber ? formatFlatLabel(invitingFlatNumber, (pendingInvite as any)?.user?.block || (pendingInvite as any)?.block) : "";
+      const inviteRawFmt = extractFormatStr((pendingInvite as any)?.matchType || (pendingInvite as any)?.format || "DOUBLES");
+      const inviteFormatLabel = inviteRawFmt ? inviteRawFmt.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (l: string) => l.toUpperCase()) : "Doubles";
+      const invitePartnerFam = (pendingInvite as any)?.partnerFamilyMember;
+      const invitePartnerFamName = invitePartnerFam?.name;
+      const invitePartnerFamRel = invitePartnerFam?.relation;
+      const invitePrimaryFam = (pendingInvite as any)?.familyMember;
+      const invitePrimaryFamName = invitePrimaryFam?.name;
+
+      return (
+        <div
+          key={item.id}
+          className={`p-2 sm:p-2.5 rounded-lg border transition-all text-left flex flex-col justify-between gap-1.5 ${
+            isFullyReg
+              ? "border-emerald-200 bg-emerald-50/30 shadow-2xs"
+              : isPendingInvite
+              ? "border-amber-200 bg-amber-50/20 shadow-2xs"
+              : isBlocked
+              ? "border-slate-200 bg-slate-50/60 opacity-90"
+              : "border-slate-200/90 bg-white hover:border-indigo-300 hover:shadow-2xs"
+          }`}
+        >
+          <div>
+            {/* Card Header: Emoji + Title + Format Badge(s) */}
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-[10px] p-1 rounded-md bg-slate-50 border border-slate-100 shrink-0">
+                  {emoji}
+                </span>
+                <div className="min-w-0">
+                  <h5 className="text-xs font-bold text-slate-900 truncate" title={item.name || item.categoryName}>
+                    {item.name || item.categoryName}
+                  </h5>
+                  <div className="text-xs text-slate-500 font-medium truncate flex items-center gap-1.5 flex-wrap mt-0.5">
+                    <span>{sportName} {item.date ? `· ${item.date}` : ""}</span>
+                    {item.categoryName && (
+                      <span
+                        className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-100/80 shrink-0"
+                        title={`Player Category: ${item.categoryName}`}
+                      >
+                        {item.categoryName}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-1 shrink-0 flex-wrap justify-end">
+                {displayFormats.map(fmt => {
+                  const isTeamFmt = fmt === "TEAM";
+                  const isMixed = fmt === "MIXED_DOUBLES" || fmt.includes("MIXED");
+                  const isDbl = fmt === "DOUBLES" || (fmt.includes("DOUBLES") && !isMixed);
+                  const isSingles = fmt === "SINGLES" || fmt.includes("SINGLE");
+                  const label =
+                    isTeamFmt
+                      ? "Team Squad"
+                      : isMixed
+                      ? "Mixed Doubles"
+                      : isDbl
+                      ? "Doubles"
+                      : fmt === "SINGLES"
+                      ? "Singles"
+                      : fmt.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, l => l.toUpperCase());
+
+                  return (
+                    <span
+                      key={fmt}
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase shrink-0 ${
+                        isTeamFmt
+                          ? "bg-purple-50 text-purple-700 border border-purple-200"
+                          : isMixed
+                          ? "bg-rose-50 text-rose-700 border border-rose-200"
+                          : isDbl
+                          ? "bg-blue-50 text-blue-700 border border-blue-200"
+                          : isSingles
+                          ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                          : "bg-indigo-50 text-indigo-700 border border-indigo-200"
+                      }`}
+                    >
+                      {label}
+                    </span>
+                  );
+                })}
+                {(isClosed || isRegClosed) && isUserRegistered && (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full uppercase shrink-0 bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1 shadow-2xs">
+                    <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600" />
+                    <span>{isPartiallyReg ? `Registered (${regFormats.map(f => f.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (l: string) => l.toUpperCase())).join(", ")})` : "Registered"}</span>
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Partner Details for Registered Events */}
+            {isReg && regs.some(r => r.partnerName || r.partnerUserId || (r as any).partner || (r as any).openPool || (r as any).partnerDeclineReason || (extractFormatStr(r.matchType || (r as any).format) || "").toUpperCase().includes("DOUBLE")) && (
+              <div className="mt-1.5 flex flex-col gap-1">
+                {regs.map(r => {
+                  const isSelectedSelf = !selectedMemberId || selectedMemberId === "self";
+                  const selectedTargetId = isSelectedSelf ? "self" : String(selectedMemberId).replace(/^fam-/, "").trim();
+                  const selectedTargetMember = !isSelectedSelf ? familyMembers.find(m => String(m.id) === selectedTargetId) : undefined;
+                  const selectedTargetName = (isSelectedSelf ? (user?.fullName || "") : (selectedTargetMember?.name || "")).trim().toLowerCase();
+
+                  // ─── Player 1 (Primary Registrant on record) ───
+                  const p1FamId = r.familyMemberId != null
+                    ? String(r.familyMemberId).replace(/^fam-/, "").trim()
+                    : (r.familyMember?.id != null ? String(r.familyMember.id).replace(/^fam-/, "").trim() : null);
+                  const p1UserId = r.userId != null ? String(r.userId) : (r.user?.id != null ? String(r.user.id) : null);
+                  const currentUid = user?.userId != null ? String(user.userId) : ((user as any)?.id != null ? String((user as any).id) : null);
+
+                  const isOtherUserPrimary = Boolean(
+                    currentUid && p1UserId && p1UserId !== currentUid
+                  );
+                  const p1ExplicitSelf = isSelfRelationOrMember(r.relation, p1FamId, r.playerName, user?.fullName);
+                  const p1MatchesSelfName = Boolean(
+                    user?.fullName && r.playerName && r.playerName.trim().toLowerCase() === user.fullName.trim().toLowerCase()
+                  );
+                  const p1HasNonSelfName = Boolean(
+                    user?.fullName && r.playerName && r.playerName.trim().toLowerCase() !== user.fullName.trim().toLowerCase()
+                  );
+
+                  const p1IsSelf = !p1FamId && (
+                    p1ExplicitSelf ||
+                    p1MatchesSelfName ||
+                    (!isOtherUserPrimary && !p1HasNonSelfName && !r.relation)
+                  );
+
+                  const p1Name = (r.familyMember?.name || (r as any).familyMemberName || r.playerName || (p1IsSelf ? (user?.fullName || "Self") : "Primary Player")).trim();
+                  const p1Relation = (r.familyMember?.relation || r.relation || (p1IsSelf ? "Self" : "")).trim();
+                  const p1Flat = formatFlatLabel(
+                    r.flatNumber || (r as any).flatNo || r.user?.flatNo || r.user?.flatNumber || (user as any)?.flatNo || "",
+                    (r.user as any)?.block || (r as any).block || (p1IsSelf ? (user as any)?.block : undefined)
+                  );
+
+                  // ─── Player 2 (Partner on record) ───
+                  const p2FamId = r.partnerFamilyMemberId != null
+                    ? String(r.partnerFamilyMemberId).replace(/^fam-/, "").trim()
+                    : (r.partnerFamilyMember?.id != null ? String(r.partnerFamilyMember.id).replace(/^fam-/, "").trim() : null);
+                  const p2UserId = r.partnerUserId != null ? String(r.partnerUserId) : (r.partner?.id != null ? String(r.partner.id) : null);
+                  const p2IsSelf = Boolean(
+                    (currentUid && p2UserId && String(p2UserId) === currentUid) ||
+                    (!p2FamId && r.partnerName && user?.fullName && r.partnerName.toLowerCase().trim() === user.fullName.toLowerCase().trim())
+                  );
+                  const p2Name = (
+                    r.partnerFamilyMember?.name ||
+                    (r as any).partnerFamilyMemberName ||
+                    (p2FamId != null ? "" : (r.partnerName || r.partner?.fullName || r.partner?.name || (r as any).partnerUser?.fullName || "")) ||
+                    r.partnerName ||
+                    ""
+                  ).trim();
+                  const p2Relation = ((r as any).partnerRelation || r.partnerFamilyMember?.relation || (p2IsSelf ? "Self" : "")).trim();
+                  const p2Flat = formatFlatLabel(
+                    r.partnerFlatNumber ||
+                    (r as any).partnerFlat ||
+                    r.partner?.flatNo ||
+                    (r.partner as any)?.flatNumber ||
+                    (r as any).partnerFamilyMember?.user?.flatNo ||
+                    (p2IsSelf ? ((user as any)?.flatNo || "") : ""),
+                    r.partner?.block ||
+                    (r as any).partnerFamilyMember?.user?.block ||
+                    (r as any).partnerBlock ||
+                    (p2IsSelf ? (user as any)?.block : undefined)
+                  );
+
+                  const isOpenPool = Boolean((r as any).openPool || (!p2Name && !p2UserId && !p2FamId));
+
+                  // Determine if the current viewing member is Player 2
+                  const isViewingAsPlayer2 = Boolean(
+                    (isSelectedSelf && p2IsSelf && !p1IsSelf) ||
+                    (!isSelectedSelf && p2FamId != null && p2FamId === selectedTargetId) ||
+                    (!isSelectedSelf && p2Name && selectedTargetName && p2Name.toLowerCase() === selectedTargetName && (!p1FamId || p1FamId !== selectedTargetId))
+                  );
+
+                  // The partner to display is the OTHER player:
+                  let partnerDisplayName = isViewingAsPlayer2 ? p1Name : p2Name;
+                  let partnerDisplayRelation = isViewingAsPlayer2 ? p1Relation : p2Relation;
+                  let partnerDisplayFlat = isViewingAsPlayer2 ? p1Flat : p2Flat;
+                  let partnerDisplayIsSelf = isViewingAsPlayer2 ? p1IsSelf : p2IsSelf;
+                  const rawStatus = isViewingAsPlayer2 ? "CONFIRMED" : String(r.partnerConfirmationStatus || r.partnerStatus || "").toUpperCase().trim();
+
+                  // ─── Anti-Self-Partner Guard ───
+                  // Under no circumstances should the Doubles Partner be the same as the selected dropdown member!
+                  if (!isOpenPool && partnerDisplayName) {
+                    const normDisplayName = partnerDisplayName.toLowerCase().trim();
+                    if (
+                      (selectedTargetName && normDisplayName === selectedTargetName) ||
+                      (!isSelectedSelf && (isViewingAsPlayer2 ? p1FamId : p2FamId) === selectedTargetId)
+                    ) {
+                      // Swap to the other player
+                      const otherName = isViewingAsPlayer2 ? p2Name : p1Name;
+                      if (otherName && otherName.toLowerCase().trim() !== selectedTargetName) {
+                        partnerDisplayName = otherName;
+                        partnerDisplayRelation = isViewingAsPlayer2 ? p2Relation : p1Relation;
+                        partnerDisplayFlat = isViewingAsPlayer2 ? p2Flat : p1Flat;
+                        partnerDisplayIsSelf = isViewingAsPlayer2 ? p2IsSelf : p1IsSelf;
+                      } else {
+                        partnerDisplayName = "";
+                      }
+                    }
+                  }
+
+                  const isConfirmed = rawStatus === "CONFIRMED" || rawStatus === "ACCEPTED";
+                  const isPending = rawStatus === "PENDING";
+                  const isDeclined = rawStatus === "DECLINED" || rawStatus === "REJECTED";
+                  const isRegisteredFormat = (extractFormatStr(r.matchType || (r as any).format) || "").toUpperCase().includes("DOUBLE");
+                  if (!isRegisteredFormat && !partnerDisplayName && !isOpenPool) return null;
+
+                  const rFmt = extractFormatStr(r.matchType || (r as any).format) || "Doubles";
+                  const rFmtLabel = rFmt.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (l: string) => l.toUpperCase());
+
+                  const cleanPartnerFlat = partnerDisplayFlat;
+                  const pName = partnerDisplayName;
+                  const pRelation = partnerDisplayRelation;
+                  const isConfirmedPartner = partnerDisplayIsSelf;
+
+                  return (
+                    <div
+                      key={r.id}
+                      className="px-2 py-1 rounded-md bg-indigo-50/70 border border-indigo-100 flex items-center justify-between gap-1 text-[11px]"
+                    >
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="font-semibold text-indigo-900 shrink-0">
+                          {rFmtLabel} Partner:
+                        </span>
+                        {isOpenPool ? (
+                          <span className="text-amber-700 font-medium italic truncate">
+                            Open Pool (Seeking Partner)
+                          </span>
+                        ) : pName ? (
+                          <span className="text-slate-800 font-medium truncate flex items-center gap-1">
+                            <span>{pName}</span>
+                            {pRelation && pRelation.toUpperCase() !== "SELF" && (
+                              <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded-md bg-indigo-100 text-indigo-800 border border-indigo-200 shrink-0">
+                                {pRelation}
+                              </span>
+                            )}
+                            {cleanPartnerFlat && (
+                              <span className="text-[10px] px-1 py-0.2 rounded bg-indigo-100/70 text-indigo-700 font-semibold shrink-0">
+                                🏠 {cleanPartnerFlat}
+                              </span>
+                            )}
+                            {isConfirmedPartner && (
+                              <span className="text-[9px] px-1 py-0.2 rounded bg-emerald-100 text-emerald-800 font-bold shrink-0">
+                                You
+                              </span>
+                            )}
+                          </span>
+                        ) : (
+                          <span className="text-slate-400 italic">None</span>
+                        )}
+                      </div>
+
+                      <div className="shrink-0 flex items-center gap-1">
+                        {isOpenPool ? (
+                          <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 border border-amber-200">
+                            Open Pool
+                          </span>
+                        ) : isConfirmed ? (
+                          <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center gap-0.5">
+                            <CheckCircle2 className="w-2.5 h-2.5" />
+                            Confirmed
+                          </span>
+                        ) : isPending ? (
+                          <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 border border-amber-200">
+                            Invited (Pending)
+                          </span>
+                        ) : isDeclined ? (
+                          <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-rose-100 text-rose-800 border border-rose-200" title={(r as any).partnerDeclineReason || "Invitation declined"}>
+                            Declined
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Pending Partner Invitation banner */}
+            {isPendingInvite && (
+              <div className="mt-1.5 p-1.5 rounded-md bg-amber-50/90 border border-amber-200 flex flex-col gap-1 text-[11px] text-amber-900 animate-fade-in">
+                <div className="flex items-center gap-1 font-bold text-amber-800">
+                  <span>📩 Invited as {inviteFormatLabel} Partner!</span>
+                </div>
+                <div className="text-amber-800">
+                  <span className="font-semibold text-slate-800">{invitingPlayerName}</span>
+                  {cleanInvitingFlat && (
+                    <span className="font-semibold text-indigo-700 ml-1">
+                      (🏠 {cleanInvitingFlat})
+                    </span>
+                  )}
+                  {invitePrimaryFamName && (
+                    <span className="text-slate-600 ml-1">
+                      for <span className="font-semibold text-slate-800">{invitePrimaryFamName}</span>
+                    </span>
+                  )}
+                  {" "}invited{" "}
+                  <span className="font-semibold text-slate-800">
+                    {invitePartnerFamName ? `${invitePartnerFamName}${invitePartnerFamRel ? ` (${invitePartnerFamRel})` : ""}` : (user?.fullName || "you")}
+                  </span>
+                  {" "}to play doubles.
+                </div>
+              </div>
+            )}
+
+            {/* Team Category Captaincy Status & Action Banner */}
+            {isReg && isItemTeamSport(item) && (() => {
+              const teamReg = regs[0];
+              const targetEventId = Number(teamReg?.eventId || item.id);
+              const capNom = captainRegistration.find(c => Number(c.eventId) === targetEventId);
+              const isNominated = Boolean(capNom?.captainNomination || teamReg?.captainNomination);
+              const isCaptainConfirmed = Boolean(capNom?.captainConfirmation || teamReg?.captainConfirmation);
+              const isSelf = isSelfRelationOrMember(teamReg?.relation, teamReg?.familyMemberId, teamReg?.playerName, user?.fullName);
+              const regPersonName = teamReg?.playerName || (isSelf ? (user?.fullName || "You") : "Member");
+              const teamDisplay = capNom?.teamName || teamReg?.proposedTeamName || teamReg?.teamName;
+              const isNomOpen = Boolean(item.captainNominationOpen || (item.rawEvent as any)?.captainNominationOpen);
+
+              return (
+                <div className="mt-1.5 p-1.5 rounded-lg bg-indigo-50/70 border border-indigo-100 flex items-center justify-between gap-2 text-[11px] animate-fade-in">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <Trophy className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                    <div className="truncate leading-tight">
+                      <span className="font-bold text-slate-800">Captaincy: </span>
+                      {isCaptainConfirmed ? (
+                        <span className="text-emerald-700 font-bold">Confirmed Captain 🏆</span>
+                      ) : isNominated ? (
+                        <span className="text-orange-600 font-bold">
+                          Nominated{teamDisplay ? `: "${teamDisplay}"` : ""}
+                        </span>
+                      ) : isNomOpen ? (
+                        <span className="text-indigo-600 font-semibold">Nominations Open</span>
+                      ) : (
+                        <span className="text-slate-500 italic">Nominations Closed</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="shrink-0 flex items-center gap-1">
+                    {isCaptainConfirmed ? (
+                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200">
+                        Appointed
+                      </span>
+                    ) : isNominated ? (
+                      isNomOpen && !isRegClosed && !isClosed ? (
+                        <button
+                          type="button"
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            try {
+                              if (teamReg?.id) {
+                                await sportsService.nominateCaptain(teamReg.id, false).catch(() => {});
+                              }
+                              if (targetEventId) {
+                                await auctionService.nominateCaptain(targetEventId, false).catch(() => {});
+                              }
+                              toast.success("Nomination withdrawn");
+                              fetchData();
+                            } catch {
+                              toast.error("Failed to withdraw nomination");
+                            }
+                          }}
+                          className="text-[9px] font-bold px-2 py-0.5 rounded bg-orange-100 text-orange-800 hover:bg-orange-200 border border-orange-200 transition-colors cursor-pointer"
+                          title="Withdraw your captaincy nomination"
+                        >
+                          Withdraw
+                        </button>
+                      ) : (
+                        <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-orange-100 text-orange-800 border border-orange-200">
+                          Nominated
+                        </span>
+                      )
+                    ) : isNomOpen && !isRegClosed && !isClosed ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setNominatingRegId(teamReg?.id ?? null);
+                          setSelectedCaptainEventId(targetEventId);
+                          setSelectedCaptainEvent(teamReg?.event || item);
+                          setIsAdminNomination(false);
+                          setNominateTeamName(teamReg?.proposedTeamName || teamReg?.teamName || "");
+                          setIsNominateModalOpen(true);
+                        }}
+                        className="text-[9px] font-bold px-2 py-0.5 rounded bg-indigo-600 text-white hover:bg-indigo-700 transition-colors shadow-2xs cursor-pointer"
+                        title={isSelf ? "Nominate yourself as captain" : `Nominate ${regPersonName} as captain`}
+                      >
+                        {isSelf ? "Nominate Me" : `Nominate ${regPersonName}`}
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+
+          {/* Footer: Spots indicator + Action Button(s) */}
+          <div className="pt-1.5 border-t border-slate-100 flex items-center justify-between gap-2 mt-auto">
+            {/* Spots / Capacity text */}
+            {spotsText && spotsText !== "Unlimited spots" && spotsText.toLowerCase() !== "registration closed" ? (
+              <div className="min-w-0">
+                <div className="text-[10px] font-semibold text-slate-500 truncate flex items-center gap-1">
+                  <span>{spotsText}</span>
+                  {isFull && <span className="text-rose-600 font-bold">· Full</span>}
+                  {isNearlyFull && <span className="text-amber-600 font-bold">· Fast Filling</span>}
+                </div>
+                {maxSpots && maxSpots > 0 ? (
+                  <div className="w-20 bg-slate-100 h-1 rounded-full overflow-hidden mt-0.5">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        isFull ? "bg-rose-500" : isNearlyFull ? "bg-amber-500" : "bg-emerald-500"
+                      }`}
+                      style={{ width: `${percentFilled}%` }}
+                    />
+                  </div>
+                ) : null}
+              </div>
+            ) : isNearlyFull ? (
+              <span className="text-[10px] font-bold text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 shrink-0">
+                ⚡ Filling Fast
+              </span>
+            ) : (
+              <div />
+            )}
+
+            {/* Action / Registration button */}
+            <div className="shrink-0 ml-auto">
+              {isFullyReg ? (
+                isClosed ? null : (
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {regs.length > 1 ? (
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {isRegClosed && !isClosed && (
+                        <span
+                          className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 border border-slate-200 inline-flex items-center gap-1"
+                          title="Registration is closed for this event"
+                        >
+                          <Lock className="w-2.5 h-2.5 text-slate-400" />
+                          <span>Registration Closed</span>
+                        </span>
+                      )}
+                      {regs.map(r => {
+                        const rawFmt = extractFormatStr(r.matchType || (r as any).format) || "REGISTERED";
+                        const fmtLabel = rawFmt.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, l => l.toUpperCase());
+                        const isPartner = Boolean(user?.userId && String(r.partnerUserId || (r as any).partner?.id || "") === String(user.userId));
+                        const isPartnerFam = Boolean(selectedMemberId && selectedMemberId !== "self" && String(r.partnerFamilyMemberId || (r as any).partnerFamilyMember?.id || "") === String(selectedMemberId));
+                        const isConfirmedPartner = isPartner || isPartnerFam;
+                        return (
+                          <span
+                            key={r.id}
+                            className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1 shadow-2xs"
+                          >
+                            <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
+                            <span>✓ {fmtLabel}</span>
+                            {isConfirmedPartner && (
+                              <span className="text-[9px] px-1 py-0.2 bg-emerald-100 text-emerald-800 rounded font-semibold ml-0.5" title="Registered as Confirmed Partner">
+                                Partner
+                              </span>
+                            )}
+                            {!isWithdrawDisabled && (
+                              <button
+                                type="button"
+                                onClick={() => handleUnregisterCategory(item, Number(r.id))}
+                                className="ml-0.5 text-rose-500 hover:text-rose-700 hover:bg-rose-100 rounded px-1 transition-colors cursor-pointer font-bold"
+                                title={isConfirmedPartner ? `Withdraw as partner from ${fmtLabel}` : `Unregister from ${fmtLabel}`}
+                                aria-label={isConfirmedPartner ? `Withdraw as partner from ${fmtLabel}` : `Unregister from ${fmtLabel}`}
+                              >
+                                ✕
+                              </button>
+                            )}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {(() => {
+                        const r = regs[0];
+                        const isPartner = Boolean(user?.userId && String(r?.partnerUserId || (r as any)?.partner?.id || "") === String(user.userId));
+                        const isPartnerFam = Boolean(selectedMemberId && selectedMemberId !== "self" && String(r?.partnerFamilyMemberId || (r as any)?.partnerFamilyMember?.id || "") === String(selectedMemberId));
+                        const isConfirmedPartner = isPartner || isPartnerFam;
+                        return (
+                          <>
+                            {!isClosed && (
+                              <span className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1 shadow-2xs">
+                                <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                                <span>Registered{isConfirmedPartner ? " (Partner)" : ""}</span>
+                              </span>
+                            )}
+                            {isRegClosed && !isClosed && (
+                              <span
+                                className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-500 border border-slate-200 flex items-center gap-1"
+                                title="Registration is closed for this event"
+                              >
+                                <Lock className="w-2.5 h-2.5 text-slate-400" />
+                                <span>Registration Closed</span>
+                              </span>
+                            )}
+                            {!isWithdrawDisabled && (
+                              <button
+                                type="button"
+                                onClick={() => handleUnregisterCategory(item, regs[0]?.id ? Number(regs[0].id) : undefined)}
+                                className="text-[10px] font-bold px-2 py-1 rounded-lg bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-100 cursor-pointer transition-colors"
+                                title={isConfirmedPartner ? "Withdraw as partner from this category" : "Unregister from this category"}
+                              >
+                                Unregister
+                              </button>
+                            )}
+                          </>
+                        );
+                      })()}
+                    </div>
+                  )}
+                </div>
+                )
+              ) : isPartiallyReg ? (
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {isRegClosed && !isClosed && (
+                    <span
+                      className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 border border-slate-200 inline-flex items-center gap-1"
+                      title="Registration is closed for this event"
+                    >
+                      <Lock className="w-2.5 h-2.5 text-slate-400" />
+                      <span>Registration Closed</span>
+                    </span>
+                  )}
+                  {regs.map(r => {
+                    const rawFmt = extractFormatStr(r.matchType || (r as any).format) || regFormats.join(", ");
+                    const fmtLabel = rawFmt.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, l => l.toUpperCase());
+                    const isPartner = Boolean(user?.userId && String(r.partnerUserId || (r as any).partner?.id || "") === String(user.userId));
+                    const isPartnerFam = Boolean(selectedMemberId && selectedMemberId !== "self" && String(r.partnerFamilyMemberId || (r as any).partnerFamilyMember?.id || "") === String(selectedMemberId));
+                    const isConfirmedPartner = isPartner || isPartnerFam;
+                    return (
+                      <span
+                        key={r.id}
+                        className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1 shadow-2xs"
+                      >
+                        <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
+                        <span>✓ {fmtLabel}</span>
+                        {isConfirmedPartner && (
+                          <span className="text-[9px] px-1 py-0.2 bg-emerald-100 text-emerald-800 rounded font-semibold ml-0.5" title="Registered as Confirmed Partner">
+                            Partner
+                          </span>
+                        )}
+                        {!isWithdrawDisabled && (
+                          <button
+                            type="button"
+                            onClick={() => handleUnregisterCategory(item, Number(r.id))}
+                            className="ml-0.5 text-rose-500 hover:text-rose-700 hover:bg-rose-100 rounded px-1 transition-colors cursor-pointer font-bold"
+                            title={isConfirmedPartner ? `Withdraw as partner from ${fmtLabel}` : `Unregister from ${fmtLabel}`}
+                            aria-label={isConfirmedPartner ? `Withdraw as partner from ${fmtLabel}` : `Unregister from ${fmtLabel}`}
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </span>
+                    );
+                  })}
+                  {pendingInvite ? (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={isRegClosed || respondingInviteId === Number(pendingInvite.id)}
+                        onClick={() => handleDeclinePartnerInvite(Number(pendingInvite.id))}
+                        className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                        title={isRegClosed ? "Registration is closed" : "Decline partner invitation"}
+                      >
+                        ✕ Decline
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isRegClosed || respondingInviteId === Number(pendingInvite.id)}
+                        onClick={() => handleAcceptPartnerInvite(Number(pendingInvite.id))}
+                        className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-600 shadow-2xs transition-colors cursor-pointer flex items-center gap-0.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                        title={isRegClosed ? "Registration is closed" : "Accept partner invitation"}
+                      >
+                        {respondingInviteId === Number(pendingInvite.id) ? (
+                          <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                        ) : (
+                          <CheckCircle2 className="w-2.5 h-2.5" />
+                        )}
+                        <span>{respondingInviteId === Number(pendingInvite.id) ? "Confirming..." : (invitePartnerFamName ? `Accept for ${invitePartnerFamName}` : `Accept ${inviteFormatLabel}`)}</span>
+                      </button>
+                    </div>
+                  ) : isRegClosed ? null : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const isSelfMember = isSelf;
+                        handleOpenRegistration(item.uuid ?? item.id, isSelfMember ? "self" : "family", isSelfMember ? undefined : selectedMemberId);
+                      }}
+                      className="text-xs font-bold px-2 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 cursor-pointer flex items-center gap-0.5 transition-colors"
+                    >
+                      <span>+ {unregFormats.join(", ")}</span>
+                      <ArrowUpRight className="w-2.5 h-2.5" />
+                    </button>
+                  )}
+                </div>
+              ) : pendingInvite ? (
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <button
+                    type="button"
+                    disabled={isRegClosed || respondingInviteId === Number(pendingInvite.id)}
+                    onClick={() => handleDeclinePartnerInvite(Number(pendingInvite.id))}
+                    className="text-[10px] font-bold px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                    title={isRegClosed ? "Registration is closed" : "Decline partner invitation"}
+                  >
+                    ✕ Decline
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isRegClosed || respondingInviteId === Number(pendingInvite.id)}
+                    onClick={() => handleAcceptPartnerInvite(Number(pendingInvite.id))}
+                    className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white border border-emerald-600 shadow-2xs transition-colors cursor-pointer flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
+                    title={isRegClosed ? "Registration is closed" : "Accept partner invitation"}
+                  >
+                    {respondingInviteId === Number(pendingInvite.id) ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="w-3 h-3" />
+                    )}
+                    <span>{respondingInviteId === Number(pendingInvite.id) ? "Confirming..." : (invitePartnerFamName ? `Accept for ${invitePartnerFamName}` : "Accept")}</span>
+                  </button>
+                  {unregFormats.filter(f => !inviteRawFmt.includes(f)).length > 0 && (
+                    isRegClosed ? (
+                      !isClosed ? (
+                        <button
+                          type="button"
+                          disabled
+                          title="Registration is closed for this event"
+                          className="text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed opacity-60 flex items-center gap-1"
+                        >
+                          <Lock className="w-2.5 h-2.5 text-slate-400" />
+                          <span>Closed</span>
+                        </button>
+                      ) : null
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const isSelfMember = isSelf;
+                          handleOpenRegistration(item.uuid ?? item.id, isSelfMember ? "self" : "family", isSelfMember ? undefined : selectedMemberId);
+                        }}
+                        className="text-xs font-bold px-2 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 cursor-pointer flex items-center gap-0.5 transition-colors"
+                      >
+                        <span>+ {unregFormats.filter(f => !inviteRawFmt.includes(f)).join(", ")}</span>
+                        <ArrowUpRight className="w-2.5 h-2.5" />
+                      </button>
+                    )
+                  )}
+                </div>
+              ) : isRegClosed ? (
+                isUserRegistered ? (
+                  !isClosed ? (
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1 shadow-2xs">
+                        <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                        <span>{isPartiallyReg ? `Registered (${regFormats.map(f => f.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (l: string) => l.toUpperCase())).join(", ")})` : "Registered"}</span>
+                      </span>
+                    </div>
+                  ) : null
+                ) : isClosed ? null : (
+                  <button
+                    type="button"
+                    disabled
+                    title="Registration is closed for this event"
+                    className="px-3.5 py-2 rounded-xl bg-slate-100 text-slate-400 border border-slate-200 text-xs font-bold cursor-not-allowed opacity-75 flex items-center gap-1.5 min-h-[36px]"
+                  >
+                    <Lock className="w-3.5 h-3.5 text-slate-400" />
+                    <span>Registration Closed</span>
+                  </button>
+                )
+              ) : isBlocked ? (
+                <span
+                  title={elig.warningMsg}
+                  className={`text-[10px] font-bold px-2 py-1 rounded-md border cursor-not-allowed ${
+                    elig.isAgeUnknown
+                      ? "bg-amber-50 text-amber-700 border-amber-200"
+                      : "bg-rose-50 text-rose-700 border-rose-200"
+                  }`}
+                >
+                  {elig.isGenderMismatch ? "Gender Ineligible" : elig.isOverAge ? "Over Age Limit" : elig.isAgeUnknown ? "Age Not Set" : "Under Age Limit"}
+                </span>
+              ) : !memberProfileStatus.isValid ? (
+                <button
+                  type="button"
+                  onClick={() => notifyIncompleteProfile(selectedMemberId)}
+                  className="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-400 border border-slate-200 cursor-pointer hover:bg-slate-200 transition-colors"
+                >
+                  Complete Profile →
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const isSelfMember = isSelf;
+                    handleOpenRegistration(item.uuid ?? item.id, isSelfMember ? "self" : "family", isSelfMember ? undefined : selectedMemberId);
+                  }}
+                  className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer active:scale-95 min-h-[36px]"
+                >
+                  <span>Register Now</span>
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Quick Admin Actions (Schedule, Auction, Reopen/Close) */}
+          {isSportsAdminUser && (
+            <div className="flex items-center gap-1.5 flex-wrap pt-1.5 border-t border-slate-100 mt-1">
+              <button
+                type="button"
+                onClick={async () => {
+                  setTogglingId(item.id);
+                  try {
+                    const newStatus = item.status === "REGISTRATION_OPEN" ? "REGISTRATION_CLOSED" : "REGISTRATION_OPEN";
+                    await sportsService.updateEventStatus(item.id, newStatus);
+                    toast.success(`Registration ${newStatus === "REGISTRATION_OPEN" ? "reopened" : "closed"} for ${item.name}`);
+                    fetchData();
+                  } catch {
+                    toast.error("Failed to update status");
+                  } finally {
+                    setTogglingId(null);
+                  }
+                }}
+                disabled={togglingId === item.id}
+                className={`text-[10px] font-bold px-2 py-0.5 rounded-md border transition-all cursor-pointer ${
+                  item.status === "REGISTRATION_OPEN"
+                    ? "border-red-300 text-red-600 bg-red-50 hover:bg-red-100"
+                    : "border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100"
+                }`}
+              >
+                {togglingId === item.id ? "..." : item.status === "REGISTRATION_OPEN" ? "Close Reg" : "Reopen Reg"}
+              </button>
+              {isItemTeamSport(item) && (
+                <>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setTogglingId(item.id);
+                      try {
+                        const currentOpen = Boolean(item.captainNominationOpen || (item.rawEvent as any)?.captainNominationOpen);
+                        const newOpen = !currentOpen;
+                        await sportsService.setCaptainNominationOpen(item.id, newOpen);
+                        toast.success(`Captain nominations ${newOpen ? "opened" : "stopped"} for ${item.name}`);
+                        fetchData();
+                      } catch {
+                        toast.error("Failed to update captain nominations");
+                      } finally {
+                        setTogglingId(null);
+                      }
+                    }}
+                    disabled={togglingId === item.id}
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-md border transition-all cursor-pointer ${
+                      (item.captainNominationOpen || (item.rawEvent as any)?.captainNominationOpen)
+                        ? "border-amber-300 text-amber-700 bg-amber-50 hover:bg-amber-100"
+                        : "border-indigo-300 text-indigo-700 bg-indigo-50 hover:bg-indigo-100"
+                    }`}
+                    title={(item.captainNominationOpen || (item.rawEvent as any)?.captainNominationOpen) ? "Stop accepting captain nominations" : "Open captain nominations for registered players"}
+                  >
+                    {togglingId === item.id ? "..." : (item.captainNominationOpen || (item.rawEvent as any)?.captainNominationOpen) ? "⏹ Stop Captaincy" : "🏆 Open Captaincy"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await auctionService.updateStatus(item.id, "LIVE");
+                        navigate(`/sports/auction/${item.id}`);
+                      } catch {
+                        navigate(`/sports/auction/${item.id}`);
+                      }
+                    }}
+                    className="text-[10px] font-bold px-2 py-0.5 rounded-md border border-indigo-300 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 cursor-pointer transition-all"
+                  >
+                    Auction
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => navigate(`/sports/schedule/${item.id}`)}
+                className="text-[10px] font-bold px-2 py-0.5 rounded-md border border-violet-300 text-violet-700 bg-violet-50 hover:bg-violet-100 cursor-pointer transition-all"
+              >
+                Schedule
+              </button>
+            </div>
+          )}
+        </div>
+      );
+    };
+
+    return (
+      <div key={t.id} className={`mb-2 last:mb-0 rounded-xl border ${isClosed ? "border-slate-200/90" : "border-indigo-100/90"} bg-white shadow-2xs overflow-hidden transition-all text-left`}>
+        {/* Tournament Header with Details */}
+        <div className={`p-2 sm:p-2.5 ${isClosed ? "bg-gradient-to-r from-slate-100/90 via-white to-slate-50/90 border-b border-slate-200/80" : "bg-gradient-to-r from-indigo-50/80 via-white to-violet-50/80 border-b border-indigo-100/80"}`}>
+          <div className="flex items-center justify-between gap-2.5 flex-wrap">
+            {/* Tournament Name, Details Button & Badges */}
+            <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap min-w-0">
+              <h3 className="text-xs sm:text-sm font-bold text-slate-900 truncate max-w-full m-0 mb-0">{t.name}</h3>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setDetailsModalTournament(t);
+                  setIsDetailsModalOpen(true);
+                }}
+                className="p-1 sm:px-2.5 sm:py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-all flex items-center justify-center gap-1 cursor-pointer shadow-2xs shrink-0"
+                title="View full tournament rules, venue, and description"
+                aria-label="Tournament Details"
+              >
+                <Info className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                <span className="hidden sm:inline">Tournament Details</span>
+              </button>
+
+              {t.eventDateStart && t.eventDateEnd && (
+                <span className="inline-flex items-center gap-1 text-xs text-slate-500 font-medium shrink-0">
+                  <CalendarDays className="w-3.5 h-3.5 text-slate-400" />
+                  <span>
+                    {format(new Date(t.eventDateStart), "MMM d")} - {format(new Date(t.eventDateEnd), "MMM d")}
+                  </span>
+                </span>
+              )}
+
+              {isClosed ? (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-500/10 text-red-600 border border-red-200/60 uppercase tracking-wider shrink-0">
+                  Closed
+                </span>
+              ) : (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 border border-emerald-200/60 uppercase tracking-wider shrink-0">
+                  Open
+                </span>
+              )}
+
+              {t.sponsors && t.sponsors.length > 0 && (
+                <TournamentSponsorBadge sponsor={t.sponsors[0]} size="sm" />
+              )}
+            </div>
+
+            {/* Hide / Show Button */}
+            <button
+              type="button"
+              onClick={toggleExpanded}
+              className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-all flex items-center gap-1 cursor-pointer shrink-0 ml-auto sm:ml-0 shadow-2xs"
+              title={isExpanded ? "Collapse tournament details" : "Expand tournament details"}
+            >
+              <span>{isExpanded ? "Hide" : "Show"}</span>
+              {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+            </button>
+          </div>
+
+          {/* Family member registration selector */}
+          {isExpanded && (
+            <div className="mt-1.5 pt-1.5 border-t border-indigo-100/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <div className="flex items-center gap-2 flex-wrap shrink-0">
+                  <label htmlFor={`tournament-reg-for-${t.id}`} className="text-xs font-bold text-slate-600 uppercase tracking-wider whitespace-nowrap">
+                    Register For:
+                  </label>
+                  <div className="relative">
+                    <select
+                      id={`tournament-reg-for-${t.id}`}
+                      name={`tournamentRegFor_${t.id}`}
+                      value={selectedMemberByTournament[t.id] ?? (t.id ? selectedMemberByTournament[String(t.id)] : undefined) ?? "self"}
+                      onChange={(e) => handleTournamentMemberChange(t, e.target.value)}
+                      className="text-xs font-semibold pl-2.5 pr-7 py-1.5 rounded-lg bg-white border border-indigo-200 text-slate-800 shadow-2xs hover:border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer appearance-none transition-all"
+                      title="Choose participant to register"
+                    >
+                      <option value="self">👤 {user?.fullName || "Self"}</option>
+                      {familyMembersOnly.map(m => (
+                        <option key={m.id} value={String(m.id)}>
+                          👥 {m.name}{m.relation && m.relation !== "Family" ? ` (${m.relation})` : ""}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-3 h-3 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
+
+                  {/* Profile readiness & eligibility chip */}
+                  {!memberProfileStatus.isValid ? (
+                    <button
+                      type="button"
+                      onClick={() => navigate(memberProfileStatus.isSelf ? "/profile" : "/profile?tab=family")}
+                      className="text-[10px] font-medium text-rose-800 bg-rose-50 hover:bg-rose-100 px-2 py-0.5 rounded-md border border-rose-200 inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition"
+                      title={`Profile Incomplete: Missing ${memberProfileStatus.missingFields.join(" & ")}. Click to update profile.`}
+                    >
+                      <AlertTriangle className="w-3 h-3 text-rose-600 shrink-0" />
+                      <span>Missing {memberProfileStatus.missingFields.join(" & ")}</span>
+                    </button>
+                  ) : totalEligibleCount === 0 ? (
+                    <span
+                      className="text-[10px] font-medium text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                      title={`0 eligible categories in this tournament for ${targetMember.gender ? (targetMember.gender.toLowerCase().startsWith("m") ? "Male" : "Female") : "unspecified"}, ${targetMember.age > 0 ? `${targetMember.age}y` : "age unspecified"}`}
+                    >
+                      <AlertTriangle className="w-3 h-3 text-amber-600 shrink-0" />
+                      <span>Ineligible ({targetMember.gender ? (targetMember.gender.toLowerCase().startsWith("m") ? "Male" : "Female") : ""}{targetMember.age > 0 ? `, ${targetMember.age}y` : ""})</span>
+                    </span>
+                  ) : (
+                    <span
+                      className="text-[10px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                      title={`Profile Ready & Verified: ${targetMember.gender ? (targetMember.gender.toLowerCase().startsWith("m") ? "Male" : "Female") : "Ready"}${targetMember.age > 0 ? `, ${targetMember.age}y` : ""} (${totalEligibleCount} eligible categories)`}
+                    >
+                      <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+                      <span>Ready ({targetMember.gender ? (targetMember.gender.toLowerCase().startsWith("m") ? "Male" : "Female") : "Ready"}{targetMember.age > 0 ? `, ${targetMember.age}y` : ""})</span>
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* View mode & eligibility filter toolbar */}
+              <div className="w-full sm:w-auto flex items-center justify-between sm:justify-start gap-1 bg-slate-100/90 p-1 rounded-xl sm:rounded-lg text-xs font-semibold text-slate-600 border border-slate-200/60 shadow-2xs">
+                {/* Eligible filter toggle: Default selected */}
+                <button
+                  type="button"
+                  onClick={() => setTournamentEligibleOnly(prev => ({ ...prev, [t.id]: !(prev[t.id] ?? true) }))}
+                  className={`flex-1 sm:flex-initial min-h-[32px] sm:min-h-0 px-2.5 py-1.5 sm:py-1 rounded-lg sm:rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5 select-none active:scale-[0.98] ${
+                    showEligibleOnly
+                      ? "bg-white text-emerald-700 shadow-2xs font-bold border border-emerald-100/60"
+                      : "text-slate-500 hover:text-slate-800 hover:bg-slate-200/50"
+                  }`}
+                  title={
+                    showEligibleOnly
+                      ? "Showing eligible categories only. Click to view all categories (including ineligible)."
+                      : "Showing all categories (eligible & ineligible). Click to show eligible only."
+                  }
+                >
+                  <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 ${showEligibleOnly ? "text-emerald-600" : "text-slate-400"}`} />
+                  <span className="whitespace-nowrap">Eligible</span>
+                  <span
+                    className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${ showEligibleOnly ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-slate-200 text-slate-600" }`}
+                  >
+                    {totalEligibleCount}
+                  </span>
+                </button>
+
+                <div className="w-px h-4 bg-slate-300 mx-0.5 shrink-0" />
+
+                {/* View Switcher: Grid vs By Sport */}
+                <div className="flex items-center gap-1 flex-1 sm:flex-initial">
+                  <button
+                    type="button"
+                    onClick={() => setTournamentViewMode(prev => ({ ...prev, [t.id]: "grid" }))}
+                    className={`flex-1 sm:flex-initial min-h-[32px] sm:min-h-0 px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-lg sm:rounded-md transition-all cursor-pointer flex items-center justify-center gap-1 select-none active:scale-[0.98] ${
+                      viewMode === "grid"
+                        ? "bg-white text-indigo-700 shadow-2xs font-bold border border-indigo-100/60"
+                        : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
+                    }`}
+                    title="View all categories in a grid"
+                  >
+                    <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                    <span className="whitespace-nowrap">
+                      <span className="hidden sm:inline">All </span>Grid
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTournamentViewMode(prev => ({ ...prev, [t.id]: "groups" }))}
+                    className={`flex-1 sm:flex-initial min-h-[32px] sm:min-h-0 px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-lg sm:rounded-md transition-all cursor-pointer flex items-center justify-center gap-1 select-none active:scale-[0.98] ${
+                      viewMode === "groups"
+                        ? "bg-white text-indigo-700 shadow-2xs font-bold border border-indigo-100/60"
+                        : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
+                    }`}
+                    title="Group categories by sport"
+                  >
+                    <ListTree className="w-3.5 h-3.5 shrink-0" />
+                    <span className="whitespace-nowrap">By Sport</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Sports Group View - Body */}
+        {isExpanded && (
+          <div className="p-2 sm:p-2.5 bg-slate-50/30">
+            {showEligibleOnly && (viewMode === "groups" ? sportEntries.length === 0 : gridEvents.length === 0) ? (
+              <div className="py-6 px-3 text-center bg-white rounded-xl border border-dashed border-slate-200">
+                <div className="w-8 h-8 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-1.5 text-base">
+                  🔍
+                </div>
+                <p className="text-xs font-semibold text-slate-700">No eligible categories found for this participant</p>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Based on age ({targetMember.age > 0 ? `${targetMember.age}y` : "unspecified"}) and gender ({targetMember.gender || "unspecified"}).
+                </p>
+                {!memberProfileStatus.isValid && (
+                  <div className="mt-2 flex items-center justify-center">
+                    <button
+                      type="button"
+                      onClick={() => navigate(memberProfileStatus.isSelf ? "/profile" : "/profile?tab=family")}
+                      className="text-[10px] font-medium text-rose-800 bg-rose-50 hover:bg-rose-100 px-2 py-0.5 rounded-md border border-rose-200 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition shadow-2xs"
+                      title={`Profile Incomplete: Missing ${memberProfileStatus.missingFields.join(" & ")}. Click to update profile.`}
+                    >
+                      <AlertTriangle className="w-3 h-3 text-rose-600 shrink-0" />
+                      <span>Missing {memberProfileStatus.missingFields.join(" & ")}</span>
+                      <span className="font-semibold underline ml-0.5">· Update Profile →</span>
+                    </button>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setTournamentEligibleOnly(prev => ({ ...prev, [t.id]: false }))}
+                  className="mt-2.5 px-3 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1"
+                >
+                  <span>Show All Categories ({t.mappedEvents.length})</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ) : viewMode === "groups" ? (
+              <div className="space-y-1.5 sm:space-y-2">
+                {sportEntries.map(([sport, { emoji, events: sportEvents }]) => {
+                  const eligibleCount = sportEvents.filter(e => checkCategoryEligibility(e, targetMember.age, targetMember.gender).eligible).length;
+                  const regCount = sportEvents.filter(e => isMemberRegisteredForEvent(e)).length;
+
+                  return (
+                    <div key={sport} className="p-2 sm:p-2.5 rounded-lg border border-slate-200/80 bg-white shadow-2xs">
+                      <div className="flex items-center justify-between mb-1.5 pb-1 border-b border-slate-100 flex-wrap gap-1">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-[10px] shrink-0">{emoji}</span>
+                          <h3 className="text-xs font-bold text-slate-900 m-0 mb-0 truncate">{sport}</h3>
+                          <span className="text-[10px] text-slate-500 font-medium whitespace-nowrap">
+                            · {sportEvents.length} {sportEvents.length === 1 ? "category" : "categories"}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                          {eligibleCount > 0 && (
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-100">
+                              {eligibleCount} eligible
+                            </span>
+                          )}
+                          {regCount > 0 && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              ✓ {regCount} registered
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDetailsModalTournament(t);
+                              setIsDetailsModalOpen(true);
+                            }}
+                            className="p-1 rounded-full text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition cursor-pointer flex items-center justify-center"
+                            title="View tournament rules and details"
+                            aria-label="Tournament rules and details"
+                          >
+                            <Info className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className={`grid gap-1.5 sm:gap-2 ${isClosed ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2"}`}>
+                        {sportEvents.map(renderCategoryCard)}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className={`grid gap-1.5 sm:gap-2 ${isClosed ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2"}`}>
+                {gridEvents.map(renderCategoryCard)}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -1144,17 +3621,17 @@ export function SportsDashboard() {
 
 
       {/* Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-1.5 sm:gap-2">
         {loading ? (
           Array.from({ length: 4 }).map((_, idx) => (
-            <div key={idx} className={`shimmer-bg-light border border-slate-200/60 rounded-xl p-2 sm:p-2.5 flex items-center gap-2 ${idx >= 2 ? "hidden sm:flex" : ""}`}>
-              <div className="h-8 w-8 rounded-lg bg-slate-200/60 shrink-0"></div>
+            <div key={idx} className={`shimmer-bg-light border border-slate-200/60 rounded-xl px-2.5 py-2 flex items-center gap-2 ${idx >= 2 ? "hidden sm:flex" : ""}`}>
+              <div className="h-7 w-7 rounded-lg bg-slate-200/60 shrink-0"></div>
               <div className="flex-1 min-w-0 flex items-center justify-between gap-1.5">
                 <div className="flex items-center gap-1.5 flex-1">
-                  <div className="h-5 bg-slate-200/60 rounded w-6"></div>
-                  <div className="h-3.5 bg-slate-200/60 rounded w-24"></div>
+                  <div className="h-4 bg-slate-200/60 rounded w-6"></div>
+                  <div className="h-3 bg-slate-200/60 rounded w-20"></div>
                 </div>
-                <div className="h-4 bg-slate-200/60 rounded-full w-14 shrink-0"></div>
+                <div className="h-4 bg-slate-200/60 rounded-full w-12 shrink-0"></div>
               </div>
             </div>
           ))
@@ -1174,7 +3651,7 @@ export function SportsDashboard() {
             return (
               <div key={s.id} className={`animate-fade-in-up stagger-${(idx % 8) + 1} ${isHiddenOnMobile ? "hidden sm:block" : ""}`}>
                 <StatCard
-                  value={s.value}
+                  value={s.id === 1 ? activeMyRegistrations.length : s.value}
                   label={s.label}
                   badge={s.badge}
                   color={s.color}
@@ -1206,7 +3683,7 @@ export function SportsDashboard() {
         />
       )}
 
-      {/* Quick Actions Grid - Hidden temporarily */}
+      {/* Quick Actions Grid - Hidden temporarily
       {false && (
         <div className="grid grid-cols-4 sm:grid-cols-4 gap-2 sm:gap-2.5">
           {[
@@ -1216,8 +3693,8 @@ export function SportsDashboard() {
             { label: "Auction", emoji: "🔨", to: "/sports/auction", color: "#8b5cf6" },
             { label: "Badges", emoji: "🎖️", to: "/sports/badges", color: "#10b981" },
             { label: "Leaderboard", emoji: "📊", to: "/sports/leaderboard", color: "#0ea5e9" },
-            { label: "My Sports", emoji: "🏅", to: "/sports/my-sports", color: "#ec4899" },
-            { label: "Analytics", emoji: "📈", to: "/sports/analytics", color: "#14b8a6" },
+            ...(canAccessAdminSports ? [{ label: "My Sports", emoji: "🏅", to: "/sports/my-sports", color: "#ec4899" }] : []),
+            ...(canAccessAdminSports ? [{ label: "Analytics", emoji: "📈", to: "/sports/analytics", color: "#14b8a6" }] : []),
           ].map(action => (
             <Link
               key={action.label}
@@ -1230,6 +3707,7 @@ export function SportsDashboard() {
           ))}
         </div>
       )}
+      */}
 
       {/* Community Challenges - Only shown to Super Admin as of now */}
       {isSuperAdmin && (
@@ -1260,33 +3738,41 @@ export function SportsDashboard() {
       )}
 
       {/* Main Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-2.5 sm:gap-3">
-        <div className="lg:col-span-2 space-y-2.5">
+      <div className="grid grid-cols-1 lg:grid-cols-4 gap-2 sm:gap-2.5">
+        <div className="lg:col-span-3 space-y-2">
           {/* Upcoming events */}
-          <div className={`rounded-xl bg-white border border-[#6366f1]/12 shadow-[0_4px_20px_rgba(99,102,241,0.05)] transition-all ${
+          <div className={`rounded-xl bg-white border border-slate-200/90 shadow-2xs transition-all ${
             filteredLiveEvents.length === 0 && !loading
-              ? "p-2 sm:px-3.5 sm:py-2"
-              : "p-2 sm:p-3"
+              ? "p-2 sm:px-3 sm:py-2"
+              : "p-2 sm:p-2.5"
           }`}>
             <div className={`flex items-center justify-between gap-2 flex-wrap ${
               filteredLiveEvents.length === 0 && !loading
-                ? (familyMembersOnly.length > 0 ? "mb-1 sm:mb-1.5" : "")
-                : "mb-1.5 sm:mb-2"
+                ? (familyMembersOnly.length > 0 ? "mb-1" : "")
+                : "mb-1.5"
             }`}>
-              <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Your Upcoming Events
+              <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-600">
+                <CalendarDays className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                <span>Your Upcoming Matches</span>
+                {filteredLiveEvents.length > 0 && (
+                  <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-indigo-50 text-indigo-600 border border-indigo-100">
+                    {filteredLiveEvents.length}
+                  </span>
+                )}
               </div>
               {/* Family Filter Dropdown */}
               {familyMembersOnly.length > 0 ? (
                 <div className="flex items-center gap-1.5">
-                  <label className="text-xs text-slate-400 font-bold uppercase tracking-wider hidden sm:inline-block">Filter:</label>
+                  <label htmlFor="family-events-filter" className="text-xs text-slate-400 font-bold uppercase tracking-wider hidden sm:inline-block">Filter:</label>
                   <select
+                    id="family-events-filter"
+                    name="familyEventsFilter"
                     value={upcomingFamilyFilter}
                     onChange={(e) => setUpcomingFamilyFilter(e.target.value)}
-                    className="text-xs font-semibold bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-lg px-2 sm:px-2.5 py-1 outline-none focus:border-indigo-500 transition cursor-pointer"
-                    title="Filter upcoming events by family member"
+                    className="text-xs font-semibold bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-lg px-2 py-0.5 sm:px-2.5 sm:py-1 outline-none focus:border-indigo-500 transition cursor-pointer"
+                    title="Filter upcoming matches by family member"
                   >
-                    <option value="ALL">👥 All Registrations</option>
+                    <option value="ALL">👥 All Matches</option>
                     <option value="SELF">👤 {user?.fullName || "Self"}</option>
                     {familyMembersOnly.map(m => (
                       <option key={m.id} value={String(m.id)}>
@@ -1313,7 +3799,7 @@ export function SportsDashboard() {
                 </div>
               ) : (filteredLiveEvents.length === 0 && !loading) ? (
                 <div className="text-xs font-semibold text-slate-400">
-                  No upcoming events
+                  No upcoming matches scheduled
                 </div>
               ) : null}
             </div>
@@ -1323,86 +3809,109 @@ export function SportsDashboard() {
                 <Loader2 className="w-5 h-5 text-[#f97316] animate-spin" />
               </div>
             ) : filteredLiveEvents.length === 0 ? (
-              familyMembersOnly.length > 0 ? (
-                <div className="text-center py-1 sm:py-1.5">
-                  <div className="text-xs font-semibold text-slate-500">
-                    {upcomingFamilyFilter !== "ALL"
-                      ? `No upcoming events for ${selectedMemberDisplayName}`
-                      : "No upcoming events"}
-                  </div>
+              <div className="text-center py-2.5 sm:py-3">
+                <div className="text-xs font-semibold text-slate-500">
+                  {upcomingFamilyFilter !== "ALL"
+                    ? `No upcoming matches scheduled for ${selectedMemberDisplayName}`
+                    : "No upcoming matches scheduled yet"}
                 </div>
-              ) : null
+                <div className="text-[11px] text-slate-400 mt-0.5">
+                  When tournament draws and match fixtures are published, they will appear here.
+                </div>
+              </div>
             ) : (
               <div className="max-h-[220px] sm:max-h-[240px] overflow-y-auto pr-1">
                 {filteredLiveEvents.map((ev, idx) => {
                   const myReg = myRegistrations.find(r => {
-                    if (r.eventId !== ev.id && r.event?.id !== ev.id) return false;
+                    if (!isEventMatch(r, ev as any)) return false;
                     if (ev.familyMemberId != null) return String(r.familyMemberId) === String(ev.familyMemberId);
                     if (ev.playerName) return r.playerName?.toLowerCase().trim() === ev.playerName.toLowerCase().trim();
                     if (upcomingFamilyFilter !== "ALL") return isRegistrationForMember(r, upcomingFamilyFilter);
                     return true;
-                  }) || myRegistrations.find(r => (r.eventId === ev.id || r.event?.id === ev.id));
+                  }) || myRegistrations.find(r => isEventMatch(r, ev as any));
 
                   const isConfirmed = myReg?.status === "CONFIRMED";
                   const isNominated = myReg?.captainNomination;
                   const isTeamReg = myReg?.matchType === "TEAM";
                   const regPersonName = myReg?.playerName || user?.fullName || "You";
-                  const isSelfNomination = !myReg?.familyMemberId && (!myReg?.relation || myReg?.relation?.toUpperCase() === "SELF" || myReg?.relation?.toUpperCase() === "HEAD");
+                  const isSelfNomination = isSelfRelationOrMember(myReg?.relation, myReg?.familyMemberId, myReg?.playerName, user?.fullName);
 
                   return (
-                    <div key={ev.id} className={`mb-1.5 sm:mb-2 last:mb-0 animate-fade-in-up stagger-${(idx % 8) + 1}`}>
-                      <EventRow event={ev} onClick={() => toast.info(`Selected: ${ev.name}`)} />
-                      {isConfirmed && isTeamReg && (
-                        <div className="flex items-center justify-between px-2 sm:px-3 py-1.5 sm:py-2 rounded-b-lg border-x border-b -mt-1"
-                          style={{
-                            background: "rgba(99, 102, 241, 0.03)",
-                            borderColor: "rgba(99, 102, 241, 0.08)",
-                          }}
-                        >
-                          <div className="flex items-center gap-2">
-                            <span className="text-[10px] text-slate-500 font-medium">Captaincy Status:</span>
-                            <span className={`text-[10px] font-semibold ${myReg?.captainConfirmation ? 'text-emerald-600' : isNominated ? 'text-[#f97316]' : 'text-slate-500'}`}>
-                              {myReg?.captainConfirmation ? 'Confirmed Captain' : isNominated ? 'Nominated' : 'Not Nominated'}
-                            </span>
+                    <div key={ev.id} className={`mb-1 sm:mb-1.5 last:mb-0 animate-fade-in-up stagger-${(idx % 8) + 1}`}>
+                      <EventRow
+                        event={ev}
+                        onShowInfo={(infoEv) => setActiveInfoEvent(infoEv)}
+                        onClick={() => setActiveInfoEvent(ev)}
+                      />
+                      {isConfirmed && isTeamReg && !ev.isScheduledMatch && (() => {
+                        const isCapNomOpen = Boolean(ev.captainNominationOpen || (ev as any)?.rawEvent?.captainNominationOpen);
+                        const checkClosed = (st?: string | null) => {
+                          if (!st) return false;
+                          const s = String(st).toUpperCase().trim();
+                          return s === "REGISTRATION_CLOSED" || s === "CLOSED" || s === "COMPLETED" || s === "CANCELLED";
+                        };
+                        const isEvClosed = checkClosed(ev.status) || checkClosed((ev as any)?.rawEvent?.status);
+                        const isNomAllowed = isCapNomOpen && !isEvClosed;
+
+                        return (
+                          <div className="flex items-center justify-between px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-b-lg border-x border-b -mt-1 bg-indigo-50/25 border-indigo-100/80">
+                            <div className="flex items-center gap-2">
+                              <span className="text-[10px] text-slate-500 font-medium">Captaincy Status:</span>
+                              <span className={`text-[10px] font-semibold ${myReg?.captainConfirmation ? 'text-emerald-600' : isNominated ? 'text-[#f97316]' : 'text-slate-500'}`}>
+                                {myReg?.captainConfirmation ? 'Confirmed Captain' : isNominated ? 'Nominated' : isNomAllowed ? 'Not Nominated' : 'Nominations Closed'}
+                              </span>
+                            </div>
+                            {myReg?.captainConfirmation ? (
+                              <span className="text-xs px-2 py-0.5 rounded border bg-emerald-50 text-emerald-600 border-emerald-200 font-semibold cursor-default">
+                                Confirmed
+                              </span>
+                            ) : isNominated ? (
+                              isNomAllowed ? (
+                                <button
+                                  type="button"
+                                  onClick={async (e) => {
+                                    e.stopPropagation();
+                                    try {
+                                      await auctionService.nominateCaptain(ev.id, false);
+                                      toast.success("Nomination withdrawn");
+                                      fetchData();
+                                    } catch {
+                                      toast.error("Failed to update nomination");
+                                    }
+                                  }}
+                                  className="text-xs px-2 py-0.5 rounded border bg-orange-50 text-[#f97316] border-orange-200 hover:bg-orange-100 cursor-pointer font-medium"
+                                  title="Withdraw Captaincy Nomination"
+                                >
+                                  Withdraw Nomination
+                                </button>
+                              ) : (
+                                <span className="text-xs px-2 py-0.5 rounded border bg-orange-50 text-[#f97316] border-orange-200 font-semibold cursor-default">
+                                  Nominated
+                                </span>
+                              )
+                            ) : isNomAllowed ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setNominatingRegId(myReg?.id ?? null);
+                                  setSelectedCaptainEventId(ev.id);
+                                  setNominateTeamName(myReg?.proposedTeamName || myReg?.teamName || "");
+                                  setIsAdminNomination(false);
+                                  setIsNominateModalOpen(true);
+                                }}
+                                className="text-xs px-2 py-0.5 rounded border bg-slate-50 text-indigo-600 border-indigo-200 hover:bg-indigo-50 cursor-pointer font-medium"
+                              >
+                                {isSelfNomination ? 'Nominate Me as Captain' : `Nominate ${regPersonName} as Captain`}
+                              </button>
+                            ) : (
+                              <span className="text-[11px] text-slate-400 font-medium italic">
+                                Closed
+                              </span>
+                            )}
                           </div>
-                          <button
-                            onClick={async (e) => {
-                              e.stopPropagation();
-                              if (myReg?.captainConfirmation) return;
-                              if (isNominated) {
-                                try {
-                                  await auctionService.nominateCaptain(ev.id, false);
-                                  toast.success("Nomination withdrawn");
-                                  fetchData();
-                                } catch {
-                                  toast.error("Failed to update nomination");
-                                }
-                              } else {
-                                setNominatingRegId(myReg?.id ?? null);
-                                setSelectedCaptainEventId(ev.id);
-                                setNominateTeamName(myReg?.proposedTeamName || myReg?.teamName || "");
-                                setIsAdminNomination(false);
-                                setIsNominateModalOpen(true);
-                              }
-                            }}
-                            disabled={myReg?.captainConfirmation}
-                            className={`text-xs px-2 py-1 rounded border transition-colors ${myReg?.captainConfirmation
-                              ? 'bg-emerald-50 text-emerald-600 border-emerald-200 cursor-default'
-                              : isNominated
-                                ? 'bg-orange-50 text-[#f97316] border-orange-200 hover:bg-orange-100 cursor-pointer'
-                                : 'bg-slate-50 text-indigo-600 border-indigo-200 hover:bg-indigo-50 cursor-pointer'
-                              }`}
-                          >
-                            {myReg?.captainConfirmation
-                              ? 'Confirmed'
-                              : isNominated
-                                ? 'Withdraw Nomination'
-                                : isSelfNomination
-                                  ? 'Nominate Me as Captain'
-                                  : `Nominate ${regPersonName} as Captain`}
-                          </button>
-                        </div>
-                      )}
+                        );
+                      })()}
                     </div>
                   );
                 })}
@@ -1410,15 +3919,26 @@ export function SportsDashboard() {
             )}
           </div>
           {/* Open registrations — grouped by tournament with rich sports group view */}
-          <div id="open-registrations-section" className="rounded-2xl p-2.5 sm:p-3.5 bg-white border border-[#6366f1]/15 shadow-[0_4px_24px_rgba(99,102,241,0.06)]">
-            <div className="flex items-center justify-between mb-2.5 border-b border-slate-100">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center shadow-xs">
-                  <Trophy className="w-4 h-4 text-white" />
+          <div
+            id="open-registrations-section"
+            className={`rounded-xl bg-white border border-slate-200/90 shadow-2xs transition-all ${
+              openTournaments.length === 0 && openRegs.length === 0 && !loading
+                ? "p-2 sm:px-3 sm:py-2"
+                : "p-2 sm:p-2.5"
+            }`}
+          >
+            <div className={`flex items-center justify-between ${
+              openTournaments.length === 0 && openRegs.length === 0 && !loading
+                ? "mb-1 pb-1"
+                : "mb-2 pb-1.5"
+            } border-b border-slate-100`}>
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center shadow-2xs shrink-0">
+                  <Trophy className="w-3.5 h-3.5 text-white" />
                 </div>
                 <div>
                   <div className="relative flex items-center gap-1.5">
-                    <h3 className="text-xs font-sans font-bold text-slate-900 leading-tight m-0 mb-0">Open for Registration</h3>
+                    <h3 className="text-xs font-bold text-slate-900 leading-tight m-0 mb-0">Open for Registration</h3>
                     <div className="relative inline-flex items-center">
                       <button
                         type="button"
@@ -1456,554 +3976,63 @@ export function SportsDashboard() {
             </div>
 
             {loading ? (
-              <div className="flex items-center justify-center py-8">
-                <Loader2 className="w-6 h-6 text-indigo-600 animate-spin" />
+              <div className="flex items-center justify-center py-4">
+                <Loader2 className="w-5 h-5 text-indigo-600 animate-spin" />
               </div>
             ) : openTournaments.length === 0 && openRegs.length === 0 ? (
-              <div className="text-center py-8 bg-slate-50 rounded-xl border border-dashed border-slate-200">
-                <div className="text-3xl mb-2">🏅</div>
-                <p className="text-xs font-bold text-slate-800">No events open for registration right now</p>
-                <p className="text-xs text-slate-500 mt-1">Check back later or ask your sports admin to open registrations</p>
+              <div className="text-center py-2.5 sm:py-3">
+                <div className="text-xs font-semibold text-slate-500">
+                  No events open for registration right now
+                </div>
+                <div className="text-[11px] text-slate-400 mt-0.5">
+                  Check back later or ask your sports admin to open registrations
+                </div>
               </div>
             ) : openTournaments.length > 0 ? (
-              openTournaments.map((t, tIdx) => {
-                const isExpanded = expandedTournaments.has(t.id);
-                const totalCount = t.mappedEvents.length;
-                const deadlineDays = t.eventDateStart ? differenceInDays(new Date(t.eventDateStart), new Date()) : null;
-                const viewMode = tournamentViewMode[t.id] || "grid";
-
-
-                const selectedMemberId = selectedMemberByTournament[t.id] ?? (t.id ? selectedMemberByTournament[String(t.id)] : undefined) ?? "self";
-                const memberProfileStatus = getMemberProfileStatus(selectedMemberId);
-                const isSelf = selectedMemberId === "self";
-                const stored = getStoredUser();
-                const targetMember = isSelf
-                  ? {
-                      age: calculateAge(user?.dateOfBirth || (user as any)?.dob || stored?.dateOfBirth || (stored as any)?.dob) || (user as any)?.age || (stored as any)?.age || 0,
-                      gender: user?.gender || stored?.gender || "Male",
-                    }
-                  : (() => {
-                      const fm = familyMembers.find(m => String(m.id) === String(selectedMemberId));
-                      const computedAge = calculateAge(fm?.dob || (fm as any)?.dateOfBirth);
-                      const inferredGen = inferGender(fm, user?.gender || stored?.gender);
-                      return {
-                        age: (computedAge !== null && computedAge > 0 ? computedAge : Number(fm?.age)) || 0,
-                        gender: inferredGen || fm?.gender || "",
-                      };
-                    })();
-
-                const getMemberRegsForEvent = (ev: OpenRegistration) => {
-                  return myRegistrations.filter(r =>
-                    (r.eventId === ev.id || r.event?.id === ev.id) &&
-                    isRegistrationForMember(r, selectedMemberId) &&
-                    r.status !== "CANCELLED" &&
-                    r.status !== "WITHDRAWN"
-                  );
-                };
-                const isMemberRegisteredForEvent = (ev: OpenRegistration) => {
-                  return getMemberRegsForEvent(ev).length > 0;
-                };
-                const getMemberRegForEvent = (ev: OpenRegistration) => {
-                  return getMemberRegsForEvent(ev)[0];
-                };
-                const getMemberRegisteredFormats = (ev: OpenRegistration) => {
-                  const isEvTeam = Boolean(ev.isTeamSport || isTeamSport(ev.category || ev.name || ""));
-                  return getMemberRegsForEvent(ev).map(r => (r.matchType || (isEvTeam ? "TEAM" : "SINGLES")).toUpperCase());
-                };
-                const getUnregisteredFormats = (ev: OpenRegistration) => {
-                  const isEvTeam = Boolean(ev.isTeamSport || isTeamSport(ev.category || ev.name || ""));
-                  if (isEvTeam) {
-                    return isMemberRegisteredForEvent(ev) ? [] : ["TEAM"];
-                  }
-                  const regFormats = getMemberRegisteredFormats(ev);
-                  const allFormats = getEventFormats(ev as any);
-                  return allFormats.filter(f => !regFormats.includes(f.toUpperCase()));
-                };
-                const isFullyRegisteredForEvent = (ev: OpenRegistration) => {
-                  const isEvTeam = Boolean(ev.isTeamSport || isTeamSport(ev.category || ev.name || ""));
-                  if (isEvTeam) return isMemberRegisteredForEvent(ev);
-                  const allFormats = getEventFormats(ev as any);
-                  if (allFormats.length <= 1) return isMemberRegisteredForEvent(ev);
-                  return getUnregisteredFormats(ev).length === 0;
-                };
-
-                // Eligibility filter state: default selected (true)
-                const showEligibleOnly = tournamentEligibleOnly[t.id] ?? true;
-
-                // "Eligible Only" filter: show eligible + age-unknown (amber badge) + registered
-                // age-unknown means we can't verify yet — show them so user knows to add age
-                // Only truly ineligible (gender mismatch, over/under age) are hidden
-                const isCategoryEligibleOrRegistered = (item: OpenRegistration) => {
-                  const elig = checkCategoryEligibility(item, targetMember.age, targetMember.gender);
-                  return elig.eligible || elig.isAgeUnknown || isMemberRegisteredForEvent(item);
-                };
-
-                const totalEligibleCount = t.mappedEvents.filter(isCategoryEligibleOrRegistered).length;
-
-                // Group child events by sport (filtered when showEligibleOnly is active)
-                const sportGroupMap = new Map<string, { emoji: string; events: OpenRegistration[] }>();
-                t.mappedEvents.forEach(ev => {
-                  if (showEligibleOnly && !isCategoryEligibleOrRegistered(ev)) {
-                    return;
-                  }
-                  const sport = (ev.category?.split(" · ")[0]) || "Sport";
-                  if (!sportGroupMap.has(sport)) sportGroupMap.set(sport, { emoji: ev.sportEmoji || getSportEmoji(sport), events: [] });
-                  sportGroupMap.get(sport)!.events.push(ev);
-                });
-                const sportEntries = Array.from(sportGroupMap.entries());
-
-                const gridEvents = showEligibleOnly
-                  ? t.mappedEvents.filter(isCategoryEligibleOrRegistered)
-                  : t.mappedEvents;
-
-                const renderCategoryCard = (item: OpenRegistration) => {
-                  const sportName = (item.category?.split(" · ")[0]) || "Sport";
-                  const emoji = item.sportEmoji || getSportEmoji(sportName);
-                  const isTeam = Boolean(item.isTeamSport || isTeamSport(sportName) || isTeamSport(item.name || "") || (item as any).matchType === "TEAM" || (item as any).eventType === "TEAM");
-                  const memberReg = getMemberRegForEvent(item);
-                  const isReg = Boolean(memberReg);
-                  const elig = checkCategoryEligibility(item, targetMember.age, targetMember.gender);
-                  const isBlocked = !elig.eligible;
-                  const eventFormats = isTeam ? ["TEAM"] : getEventFormats(item as any);
-                  const regFormats = getMemberRegisteredFormats(item);
-                  const unregFormats = getUnregisteredFormats(item);
-                  const isFullyReg = isReg && (isTeam || unregFormats.length === 0);
-                  const isPartiallyReg = !isTeam && isReg && unregFormats.length > 0;
-
-                  const formatBadge = isTeam
-                    ? "Team Squad"
-                    : (item.categoryName || item.name || "").toLowerCase().includes("double")
-                    ? "Doubles"
-                    : "Singles";
-
-                  const spotsText = item.spots || "";
-                  const matchSpots = spotsText.match(/(\d+)\/(\d+)/);
-                  const regCount = matchSpots ? parseInt(matchSpots[1], 10) : 0;
-                  const maxSpots = matchSpots ? parseInt(matchSpots[2], 10) : null;
-                  const percentFilled = maxSpots && maxSpots > 0 ? Math.min(100, Math.round((regCount / maxSpots) * 100)) : 0;
-                  const isNearlyFull = maxSpots && maxSpots > 0 && percentFilled >= 75 && regCount < maxSpots;
-                  const isFull = maxSpots && maxSpots > 0 && regCount >= maxSpots;
-
-                  return (
-                    <div
-                      key={item.id}
-                      className={`p-2.5 sm:p-3 rounded-xl border transition-all text-left flex flex-col justify-between gap-2 ${
-                        isFullyReg
-                          ? "border-emerald-200 bg-emerald-50/30 shadow-2xs"
-                          : isBlocked
-                          ? "border-slate-200 bg-slate-50/60 opacity-90"
-                          : "border-slate-200/90 bg-white hover:border-indigo-300 hover:shadow-xs"
-                      }`}
-                    >
-                      <div>
-                        {/* Card Header: Emoji + Title + Format Badge */}
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-[10px] p-1 rounded-md bg-slate-50 border border-slate-100 shrink-0">
-                              {emoji}
-                            </span>
-                            <div className="min-w-0">
-                              <h5 className="text-xs font-bold text-slate-900 truncate" title={item.name || item.categoryName}>
-                                {item.name || item.categoryName}
-                              </h5>
-                              <div className="text-xs text-slate-500 font-medium truncate flex items-center gap-1.5 flex-wrap mt-0.5">
-                                <span>{sportName} {item.date ? `· ${item.date}` : ""}</span>
-                                {item.categoryName && (
-                                  <span
-                                    className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-100/80 shrink-0"
-                                    title={`Player Category: ${item.categoryName}`}
-                                  >
-                                    {item.categoryName}
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                          <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase shrink-0 ${ formatBadge === "Team Squad" ? "bg-purple-50 text-purple-700 border border-purple-200" : formatBadge === "Doubles" ? "bg-blue-50 text-blue-700 border border-blue-200" : "bg-indigo-50 text-indigo-700 border border-indigo-200" }`}
-                          >
-                            {formatBadge}
-                          </span>
-                        </div>
-
-                        {/* Action row */}
-                        <div className="pt-1.5 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap mt-2">
-                          {isNearlyFull && !isFull ? (
-                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200">
-                              ⚡ Filling Fast
-                            </span>
-                          ) : (
-                            <div />
-                          )}
-
-                          {/* Action / Registration button */}
-                          <div className="shrink-0 ml-auto">
-                            {isFullyReg ? (
-                              <span className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1">
-                                <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                                <span>Registered</span>
-                              </span>
-                            ) : isPartiallyReg ? (
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                  ✓ {regFormats.join(", ")}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const isSelfMember = selectedMemberId === "self";
-                                    handleOpenRegistration(item.uuid ?? item.id, isSelfMember ? "self" : "family", isSelfMember ? undefined : selectedMemberId);
-                                  }}
-                                  className="text-xs font-bold px-2 py-0.5 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 cursor-pointer flex items-center gap-0.5 transition-colors"
-                                >
-                                  <span>+ {unregFormats.join(", ")}</span>
-                                  <ArrowUpRight className="w-2.5 h-2.5" />
-                                </button>
-                              </div>
-                            ) : isBlocked ? (
-                              <span
-                                title={elig.warningMsg}
-                                className={`text-[10px] font-bold px-2 py-1 rounded-md border cursor-not-allowed ${
-                                  elig.isAgeUnknown
-                                    ? "bg-amber-50 text-amber-700 border-amber-200"
-                                    : "bg-rose-50 text-rose-700 border-rose-200"
-                                }`}
-                              >
-                                {elig.isGenderMismatch ? "Gender Ineligible" : elig.isOverAge ? "Over Age Limit" : elig.isAgeUnknown ? "Age Not Set" : "Under Age Limit"}
-                              </span>
-                            ) : !memberProfileStatus.isValid ? (
-                              <button
-                                type="button"
-                                onClick={() => notifyIncompleteProfile(selectedMemberId)}
-                                className="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-400 border border-slate-200 cursor-pointer hover:bg-slate-200 transition-colors"
-                              >
-                                Complete Profile →
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const isSelfMember = selectedMemberId === "self";
-                                  handleOpenRegistration(item.uuid ?? item.id, isSelfMember ? "self" : "family", isSelfMember ? undefined : selectedMemberId);
-                                }}
-                                className="px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1 cursor-pointer active:scale-95"
-                              >
-                                <span>Register Now</span>
-                                <ArrowUpRight className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                };
-
-                return (
-                  <div key={t.id} className="mb-2.5 last:mb-0 rounded-2xl border border-indigo-100/90 bg-white shadow-xs overflow-hidden transition-all text-left">
-                    {/* Tournament Header with Details */}
-                    <div className="p-2.5 sm:p-3 bg-gradient-to-r from-indigo-50/80 via-white to-violet-50/80 border-b border-indigo-100/80">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="min-w-0 flex-1">
-                          {/* Top Row: Tournament Name & Details Button */}
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <h3 className="text-xs font-sans font-bold text-slate-900 truncate max-w-full m-0 mb-0">{t.name}</h3>
-
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setDetailsModalTournament(t);
-                                  setIsDetailsModalOpen(true);
-                                }}
-                                className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-all flex items-center gap-1 cursor-pointer shadow-2xs"
-                                title="View full tournament rules, venue, and description"
-                              >
-                                <Info className="w-3.5 h-3.5 text-indigo-600" />
-                                <span className="hidden sm:inline">Tournament Details</span>
-                                <span className="sm:hidden">Details</span>
-                              </button>
-
-                              {deadlineDays !== null && deadlineDays >= 0 && (
-                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 flex items-center gap-1">
-                                  <Clock className="w-3 h-3" />
-                                  {deadlineDays === 0 ? "Starts Today!" : `${deadlineDays}d to start`}
-                                </span>
-                              )}
-                              {t.sponsors && t.sponsors.length > 0 && (
-                                <TournamentSponsorBadge sponsor={t.sponsors[0]} size="sm" />
-                              )}
-                            </div>
-
-                            {/* Next Row: Tournament Meta Badges + Hide Groups Button */}
-                            <div className="flex items-center gap-2.5 mt-1 flex-wrap text-xs text-slate-500 font-medium">
-                              {t.eventDateStart && t.eventDateEnd && (
-                                <span className="inline-flex items-center gap-1">
-                                  <CalendarDays className="w-3.5 h-3.5 text-slate-400" />
-                                  <span>
-                                    {format(new Date(t.eventDateStart), "MMM d")} - {format(new Date(t.eventDateEnd), "MMM d")}
-                                  </span>
-                                </span>
-                              )}
-                              {/* Hidden as requested */}
-                              {/* <span className="inline-flex items-center gap-1">
-                                <Award className="w-3.5 h-3.5 text-indigo-500" />
-                                <span>{totalCount} Sports {totalCount === 1 ? "Group" : "Groups"}</span>
-                              </span> */}
-
-                              <button
-                                type="button"
-                                onClick={() => setExpandedTournaments(prev => {
-                                  const next = new Set(prev);
-                                  if (next.has(t.id)) next.delete(t.id); else next.add(t.id);
-                                  return next;
-                                })}
-                                className="px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition-all flex items-center gap-1 cursor-pointer"
-                              >
-                                <span>{isExpanded ? "Hide" : "Show"}</span>
-                                {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-
-                      {/* Family member registration selector */}
-                      {isExpanded && (
-                        <div className="mt-2 pt-2 border-t border-indigo-100/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <div className="flex items-center gap-2 flex-nowrap shrink-0">
-                              <label className="text-xs font-bold text-slate-600 uppercase tracking-wider whitespace-nowrap">
-                                Register For:
-                              </label>
-                              <div className="relative">
-                                <select
-                                  value={selectedMemberByTournament[t.id] ?? (t.id ? selectedMemberByTournament[String(t.id)] : undefined) ?? "self"}
-                                  onChange={(e) => handleTournamentMemberChange(t, e.target.value)}
-                                  className="text-xs font-semibold pl-2.5 pr-7 py-1.5 rounded-lg bg-white border border-indigo-200 text-slate-800 shadow-2xs hover:border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer appearance-none transition-all"
-                                  title="Choose participant to register"
-                                >
-                                  <option value="self">👤 {user?.fullName || "Self"}</option>
-                                  {familyMembersOnly.map(m => (
-                                    <option key={m.id} value={String(m.id)}>
-                                      👥 {m.name}{m.relation && m.relation !== "Family" ? ` (${m.relation})` : ""}
-                                    </option>
-                                  ))}
-                                </select>
-                                <ChevronDown className="w-3 h-3 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-                              </div>
-
-                              {/* Profile readiness & eligibility chip */}
-                              {!memberProfileStatus.isValid ? (
-                                <span
-                                  className="text-[10px] font-medium text-rose-800 bg-rose-50 px-2 py-0.5 rounded-md border border-rose-200 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-                                  title={`Profile Incomplete: Missing ${memberProfileStatus.missingFields.join(" & ")}`}
-                                >
-                                  <AlertTriangle className="w-3 h-3 text-rose-600 shrink-0" />
-                                  <span>Missing {memberProfileStatus.missingFields.join(" & ")}</span>
-                                </span>
-                              ) : totalEligibleCount === 0 ? (
-                                <span
-                                  className="text-[10px] font-medium text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-                                  title={`0 eligible categories in this tournament for ${targetMember.gender ? (targetMember.gender.toLowerCase().startsWith("m") ? "Male" : "Female") : "unspecified"}, ${targetMember.age > 0 ? `${targetMember.age}y` : "age unspecified"}`}
-                                >
-                                  <AlertTriangle className="w-3 h-3 text-amber-600 shrink-0" />
-                                  <span>Ineligible ({targetMember.gender ? (targetMember.gender.toLowerCase().startsWith("m") ? "Male" : "Female") : ""}{targetMember.age > 0 ? `, ${targetMember.age}y` : ""})</span>
-                                </span>
-                              ) : (
-                                <span
-                                  className="text-[10px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-                                  title={`Profile Ready & Verified: ${targetMember.gender ? (targetMember.gender.toLowerCase().startsWith("m") ? "Male" : "Female") : "Ready"}${targetMember.age > 0 ? `, ${targetMember.age}y` : ""} (${totalEligibleCount} eligible categories)`}
-                                >
-                                  <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
-                                  <span>Ready ({targetMember.gender ? (targetMember.gender.toLowerCase().startsWith("m") ? "Male" : "Female") : "Ready"}{targetMember.age > 0 ? `, ${targetMember.age}y` : ""})</span>
-                                </span>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* View mode & eligibility filter toolbar */}
-                          <div className="w-full sm:w-auto flex items-center justify-between sm:justify-start gap-1 bg-slate-100/90 p-1 rounded-xl sm:rounded-lg text-xs font-semibold text-slate-600 border border-slate-200/60 shadow-2xs">
-                            {/* Eligible filter toggle: Default selected */}
-                            <button
-                              type="button"
-                              onClick={() => setTournamentEligibleOnly(prev => ({ ...prev, [t.id]: !(prev[t.id] ?? true) }))}
-                              className={`flex-1 sm:flex-initial min-h-[32px] sm:min-h-0 px-2.5 py-1.5 sm:py-1 rounded-lg sm:rounded-md transition-all cursor-pointer flex items-center justify-center gap-1.5 select-none active:scale-[0.98] ${
-                                showEligibleOnly
-                                  ? "bg-white text-emerald-700 shadow-2xs font-bold border border-emerald-100/60"
-                                  : "text-slate-500 hover:text-slate-800 hover:bg-slate-200/50"
-                              }`}
-                              title={
-                                showEligibleOnly
-                                  ? "Showing eligible categories only. Click to view all categories (including ineligible)."
-                                  : "Showing all categories (eligible & ineligible). Click to show eligible only."
-                              }
-                            >
-                              <CheckCircle2 className={`w-3.5 h-3.5 shrink-0 ${showEligibleOnly ? "text-emerald-600" : "text-slate-400"}`} />
-                              <span className="whitespace-nowrap">Eligible</span>
-                              <span
-                                className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${ showEligibleOnly ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-slate-200 text-slate-600" }`}
-                              >
-                                {totalEligibleCount}
-                              </span>
-                            </button>
-
-                            <div className="w-px h-4 bg-slate-300 mx-0.5 shrink-0" />
-
-                            {/* View Switcher: Grid vs By Sport */}
-                            <div className="flex items-center gap-1 flex-1 sm:flex-initial">
-                              <button
-                                type="button"
-                                onClick={() => setTournamentViewMode(prev => ({ ...prev, [t.id]: "grid" }))}
-                                className={`flex-1 sm:flex-initial min-h-[32px] sm:min-h-0 px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-lg sm:rounded-md transition-all cursor-pointer flex items-center justify-center gap-1 select-none active:scale-[0.98] ${
-                                  viewMode === "grid"
-                                    ? "bg-white text-indigo-700 shadow-2xs font-bold border border-indigo-100/60"
-                                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
-                                }`}
-                                title="View all categories in a grid"
-                              >
-                                <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-                                <span className="whitespace-nowrap">
-                                  <span className="hidden sm:inline">All </span>Grid
-                                </span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setTournamentViewMode(prev => ({ ...prev, [t.id]: "groups" }))}
-                                className={`flex-1 sm:flex-initial min-h-[32px] sm:min-h-0 px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-lg sm:rounded-md transition-all cursor-pointer flex items-center justify-center gap-1 select-none active:scale-[0.98] ${
-                                  viewMode === "groups"
-                                    ? "bg-white text-indigo-700 shadow-2xs font-bold border border-indigo-100/60"
-                                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
-                                }`}
-                                title="Group categories by sport"
-                              >
-                                <ListTree className="w-3.5 h-3.5 shrink-0" />
-                                <span className="whitespace-nowrap">By Sport</span>
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Incomplete profile warning alert */}
-                      {isExpanded && !memberProfileStatus.isValid && (
-                        <div className="mt-2.5 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                            <span className="truncate text-[10px]">
-                              <strong className="font-semibold">{memberProfileStatus.memberName}</strong> missing {memberProfileStatus.missingFields.join(" & ")}. Update profile to register.
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => navigate(memberProfileStatus.isSelf ? "/profile" : "/profile?tab=family")}
-                            className="text-xs font-bold text-amber-900 bg-amber-200 hover:bg-amber-300 px-2.5 py-1 rounded-lg transition whitespace-nowrap cursor-pointer shrink-0"
-                          >
-                            Update Profile →
-                          </button>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Sports Group View - Body */}
-                    {isExpanded && (
-                      <div className="p-2.5 sm:p-3 bg-slate-50/30">
-                        {showEligibleOnly && (viewMode === "groups" ? sportEntries.length === 0 : gridEvents.length === 0) ? (
-                          <div className="py-8 px-4 text-center bg-white rounded-xl border border-dashed border-slate-200">
-                            <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-2 text-lg">
-                              🔍
-                            </div>
-                            <p className="text-xs font-semibold text-slate-700">No eligible categories found for this participant</p>
-                            <p className="text-xs text-slate-500 mt-0.5">
-                              Based on age ({targetMember.age > 0 ? `${targetMember.age}y` : "unspecified"}) and gender ({targetMember.gender || "unspecified"}).
-                            </p>
-                            <button
-                              type="button"
-                              onClick={() => setTournamentEligibleOnly(prev => ({ ...prev, [t.id]: false }))}
-                              className="mt-3 px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1"
-                            >
-                              <span>Show All Categories ({t.mappedEvents.length})</span>
-                              <ChevronRight className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        ) : viewMode === "groups" ? (
-                          <div className="space-y-2.5">
-                            {sportEntries.map(([sport, { emoji, events: sportEvents }]) => {
-                              const eligibleCount = sportEvents.filter(e => checkCategoryEligibility(e, targetMember.age, targetMember.gender).eligible).length;
-                              const regCount = sportEvents.filter(e => isMemberRegisteredForEvent(e)).length;
-
-                              return (
-                                <div key={sport} className="p-2.5 sm:p-3 rounded-xl border border-slate-200/80 bg-white">
-                                  <div className="flex items-center justify-between mb-2 pb-1.5 border-b border-slate-100 flex-wrap gap-1.5">
-                                    <div className="flex items-center gap-2 min-w-0">
-                                      <span className="text-[10px] shrink-0">{emoji}</span>
-                                      <h3 className="text-xs font-bold text-slate-900 m-0 mb-0 truncate">{sport}</h3>
-                                      <span className="text-[10px] text-slate-500 font-medium whitespace-nowrap">
-                                        · {sportEvents.length} {sportEvents.length === 1 ? "category" : "categories"}
-                                      </span>
-                                    </div>
-
-                                    <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
-                                      {eligibleCount > 0 && (
-                                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-100">
-                                          {eligibleCount} eligible
-                                        </span>
-                                      )}
-                                      {regCount > 0 && (
-                                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                          ✓ {regCount} registered
-                                        </span>
-                                      )}
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setDetailsModalTournament(t);
-                                          setIsDetailsModalOpen(true);
-                                        }}
-                                        className="p-1 rounded-full text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition cursor-pointer flex items-center justify-center"
-                                        title="View tournament rules and details"
-                                        aria-label="Tournament rules and details"
-                                      >
-                                        <Info className="w-3.5 h-3.5" />
-                                      </button>
-                                    </div>
-                                  </div>
-
-                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-2.5">
-                                    {sportEvents.map(renderCategoryCard)}
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        ) : (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-2.5">
-                            {gridEvents.map(renderCategoryCard)}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })
+              openTournaments.map((t, tIdx) => renderTournamentCard(t, tIdx, false))
             ) : (
               <div className="max-h-[290px] overflow-y-auto pr-1">
-                {openRegs.map((item, idx) => (
+                {openRegs.filter(item => !isDraftSportEvent(item)).map((item, idx) => (
                   <div key={item.id} className={`animate-fade-in-up stagger-${(idx % 8) + 1}`}>
                     <RegCard
                        item={item}
-                       onRegister={() => handleOpenRegistration(item.uuid ?? item.id)}
+                       onRegister={() => {
+                         const isSelfTarget = !upcomingFamilyFilter || upcomingFamilyFilter === "ALL" || upcomingFamilyFilter === "SELF" || upcomingFamilyFilter === "self";
+                         handleOpenRegistration(item.uuid ?? item.id, isSelfTarget ? "self" : "family", isSelfTarget ? undefined : upcomingFamilyFilter);
+                       }}
                        onView={() => navigate("/sports/auction")}
                        onWithdraw={async (regItem) => {
                          if (!regItem.registrationId) return;
                          if (!(await confirmAction("Withdraw Registration", `Are you sure you want to withdraw your registration for ${regItem.name}?`))) return;
+                         const regId = Number(regItem.registrationId);
+                         setWithdrawnRegistrationIds(prev => new Set(prev).add(regId));
+                         setMyRegistrations(prev => prev.map(r => Number(r.id) === regId ? { ...r, status: "WITHDRAWN" } : r));
+                         setOpenTournaments(prev => prev.map(tourney => ({
+                           ...tourney,
+                           mappedEvents: tourney.mappedEvents.map(ev => {
+                             if (Number(ev.registrationId) === regId || Number(ev.id) === Number(regItem.id) || isEventMatch(regItem as any, ev)) {
+                               return {
+                                 ...ev,
+                                 registrationId: undefined,
+                                 action: "Register",
+                                 progress: 0,
+                                 progressColor: "#e2e8f0",
+                               };
+                             }
+                             return ev;
+                           })
+                         })));
+                         setStats(prev => Array.isArray(prev) ? prev.map(s => s.id === 1 ? { ...s, value: Math.max(0, Number(s.value || 0) - 1) } : s) : prev);
                          try {
                            await sportsService.withdraw(regItem.registrationId);
                            toast.success(`Successfully withdrawn from ${regItem.name}`);
-                           fetchData();
+                           await fetchData();
                          } catch (err: any) {
                            toast.error(err?.message || "Failed to withdraw registration");
+                           fetchData();
                          }
                        }}
-                       isAdmin={hasAnyPermission(CREATE_EDIT_SPORTS_MAIN, CREATE_EDIT_PLAYER_POOL)}
+                       isAdmin={isSportsAdminUser}
                        toggling={togglingId === item.id}
                        onToggleStatus={async (evt) => {
                          setTogglingId(evt.id);
@@ -2026,9 +4055,9 @@ export function SportsDashboard() {
           </div>
 
           {/* Closed registrations */}
-          {(canManageCaptainNominations || confirmedMyRegistrations.length > 0) && (closedTournaments.length > 0 || closedRegs.length > 0) && (
-            <div className="rounded-xl p-2.5 sm:p-3 mt-2.5 bg-white border border-[#6366f1]/12 shadow-[0_4px_20px_rgba(99,102,241,0.05)]">
-              <div className="flex items-center justify-between mb-2.5">
+          {(closedTournaments.length > 0 || closedRegs.length > 0) && (
+            <div className="rounded-xl p-2 sm:p-2.5 mt-2 bg-white border border-slate-200/90 shadow-2xs">
+              <div className="flex items-center justify-between mb-1.5">
                 <div className="text-xs font-bold uppercase tracking-wider text-slate-500">Closed Registrations</div>
                 <span className="text-[10px] px-2 py-0.5 rounded font-bold bg-red-500/10 text-red-500">
                   {closedTournaments.length > 0
@@ -2037,83 +4066,7 @@ export function SportsDashboard() {
                 </span>
               </div>
               {closedTournaments.length > 0 ? (
-                closedTournaments.map((t, tIdx) => {
-                  const isExpanded = expandedClosedTournaments.has(t.id);
-                  return (
-                    <div key={t.id} className={`mb-2.5 last:mb-0 animate-fade-in-up stagger-${(tIdx % 8) + 1}`}>
-                      <button
-                        type="button"
-                        onClick={() => setExpandedClosedTournaments(prev => {
-                          const next = new Set(prev);
-                          if (next.has(t.id)) next.delete(t.id); else next.add(t.id);
-                          return next;
-                        })}
-                        className="w-full flex items-center gap-2.5 p-2 rounded-lg bg-gradient-to-r from-slate-50 to-red-50/20 border border-slate-100 hover:border-slate-200 transition-all cursor-pointer text-left group"
-                      >
-                        <div className="h-8 w-8 rounded-md bg-gradient-to-br from-slate-400 to-slate-500 flex items-center justify-center flex-shrink-0 shadow-sm">
-                          <Trophy className="h-4 w-4 text-white" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="text-xs font-bold text-slate-900 truncate">{t.name}</div>
-                          <div className="text-xs text-slate-500 mt-0.5 font-medium">
-                            {t.eventDateStart && t.eventDateEnd
-                              ? `${format(new Date(t.eventDateStart), "MMM d")} - ${format(new Date(t.eventDateEnd), "MMM d")}`
-                              : "Dates TBD"}
-                            {" · "}
-                            {t.mappedEvents.length} event{t.mappedEvents.length !== 1 ? "s" : ""}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-1.5 flex-shrink-0">
-                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-red-500/10 text-red-600 uppercase tracking-wider">
-                            Closed
-                          </span>
-                          {isExpanded
-                            ? <ChevronDown className="w-4 h-4 text-slate-700 dark:text-slate-200 group-hover:text-indigo-600 transition-colors shrink-0" strokeWidth={2.75} />
-                            : <ChevronRight className="w-4 h-4 text-slate-700 dark:text-slate-200 group-hover:text-indigo-600 transition-colors shrink-0" strokeWidth={2.75} />}
-                        </div>
-                      </button>
-                      {isExpanded && (
-                        <div className="mt-2 ml-3 pl-2.5 border-l-2 border-slate-200 space-y-0">
-                          {t.mappedEvents.map((item, idx) => (
-                            <div key={item.id} className={`animate-fade-in-up stagger-${(idx % 8) + 1}`}>
-                              <RegCard
-                                item={item}
-                                onRegister={() => { }}
-                                onView={() => navigate("/sports/auction")}
-                                isAdmin={hasAnyPermission(CREATE_EDIT_SPORTS_MAIN, CREATE_EDIT_PLAYER_POOL)}
-                                toggling={togglingId === item.id}
-                                onToggleStatus={async (evt) => {
-                                  setTogglingId(evt.id);
-                                  try {
-                                    const newStatus = evt.status === "REGISTRATION_OPEN" ? "REGISTRATION_CLOSED" : "REGISTRATION_OPEN";
-                                    await sportsService.updateEventStatus(evt.id, newStatus);
-                                    toast.success(`Registration ${newStatus === "REGISTRATION_OPEN" ? "reopened" : "closed"} for ${evt.name}`);
-                                    fetchData();
-                                  } catch {
-                                    toast.error("Failed to update status");
-                                  } finally {
-                                    setTogglingId(null);
-                                  }
-                                }}
-                                onStartAuction={async (evt) => {
-                                  try {
-                                    await auctionService.updateStatus(evt.id, "LIVE");
-                                    navigate(`/sports/auction/${evt.id}`);
-                                  } catch {
-                                    navigate(`/sports/auction/${evt.id}`);
-                                  }
-                                }}
-                                onScheduleMatches={(evt) => {
-                                  navigate(`/sports/schedule/${evt.id}`);
-                                }}
-                              />
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })
+                closedTournaments.map((t, tIdx) => renderTournamentCard(t, tIdx, true))
               ) : (
                 closedRegs.map((item, idx) => (
                   <div key={item.id} className={`animate-fade-in-up stagger-${(idx % 8) + 1}`}>
@@ -2121,7 +4074,7 @@ export function SportsDashboard() {
                       item={item}
                       onRegister={() => { }}
                       onView={() => navigate("/sports/auction")}
-                      isAdmin={hasAnyPermission(CREATE_EDIT_SPORTS_MAIN, CREATE_EDIT_PLAYER_POOL)}
+                      isAdmin={isSportsAdminUser}
                       toggling={togglingId === item.id}
                       onToggleStatus={async (evt) => {
                         setTogglingId(evt.id);
@@ -2155,78 +4108,165 @@ export function SportsDashboard() {
           )}
 
           {/* Unified Captain Nominations Section — team sports only */}
-          {(canManageCaptainNominations ? teamClosedRegs.length > 0 : confirmedTeamRegistrations.length > 0) && (
-            <div className="rounded-xl p-2.5 sm:p-3 mt-2.5 bg-white border border-[#6366f1]/12 shadow-[0_4px_20px_rgba(99,102,241,0.05)]">
-              <div className="flex items-center justify-between mb-2">
+          {((canManageCaptainNominations && adminTeamEvents.length > 0) || displayedConfirmedTeamRegs.length > 0) && (
+            <div className="rounded-xl p-2 sm:p-2.5 mt-2 bg-white border border-slate-200/90 shadow-2xs">
+              <div className="flex items-center justify-between mb-1.5">
                 <div className="text-xs font-bold uppercase tracking-wider text-slate-500">Captain Nominations</div>
                 <span className="text-[10px] px-2 py-0.5 rounded font-bold bg-amber-500/10 text-amber-600">
-                  {canManageCaptainNominations ? `${teamClosedRegs.length} Available` : "Registration Confirmed ✓"}
+                  {displayedConfirmedTeamRegs.length > 0 && canManageCaptainNominations && adminTeamEvents.length > 0
+                    ? `${displayedConfirmedTeamRegs.length} Nominations · ${adminTeamEvents.length} Admin Events`
+                    : canManageCaptainNominations && adminTeamEvents.length > 0
+                    ? `${adminTeamEvents.length} Available`
+                    : "Registration Confirmed ✓"}
                 </span>
               </div>
 
               <div className="space-y-2">
-                {/* Admin View: team events only */}
-                {canManageCaptainNominations ? (
-                  teamClosedRegs.map(item => (
-                    <div key={item.id}>
-                      <RegCard
-                        item={{ ...item, action: "Register Captain" as any }}
-                        onRegister={() => { }}
-                        onView={async () => {
-                          setSelectedCaptainEventId(item.id);
-                          setIsAdminNomination(true);
-                          setIsNominateModalOpen(true);
-                          setLoadingCaptains(true);
-                          try {
-                            const regs = await sportsService.getEventRegistrations(item.id);
-                            setCaptainRegs(regs.filter(r => r.status === "CONFIRMED"));
-                          } catch { toast.error("Failed to load members"); }
-                          setLoadingCaptains(false);
-                        }}
-                        isAdmin={false}
-                      />
-                    </div>
-                  ))
-                ) : (
-                  /* User View: Self-nomination for confirmed team events only */
-                  confirmedTeamRegistrations.map(reg => {
-                    const capNom = captainRegistration.find(c => c.eventId === reg.event.id)
-                    const isNominated = capNom?.captainNomination;
-                    const isCaptainConfirmed = capNom?.captainConfirmation;
+                {/* User / Member View: Self & Family Nominations for confirmed team events */}
+                {displayedConfirmedTeamRegs.length > 0 && (
+                  <div className="space-y-1.5">
+                    {canManageCaptainNominations && adminTeamEvents.length > 0 && (
+                      <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                        Your & Family Nominations
+                      </div>
+                    )}
+                    {displayedConfirmedTeamRegs.map(reg => {
+                      const targetEventId = Number(reg.eventId || reg.event?.id);
+                      const capNom = captainRegistration.find(c => Number(c.eventId) === targetEventId);
+                      const isNominated = Boolean(capNom?.captainNomination || reg.captainNomination);
+                      const isCaptainConfirmed = Boolean(capNom?.captainConfirmation || reg.captainConfirmation);
+                      const isSelf = isSelfRelationOrMember(reg.relation, reg.familyMemberId, reg.playerName, user?.fullName);
+                      const regPersonName = reg.playerName || (isSelf ? (user?.fullName || "You") : "Member");
+                      const actionLabel = isSelf ? "Nominate Me" : `Nominate ${regPersonName}`;
 
-                    return (
-                      <RegCard
-                        key={reg.id}
-                        item={{
-                          id: reg.id,
-                          name: reg.event.name,
-                          date: `${new Date(reg.event.eventDateStart).toLocaleDateString("en-IN", { month: "short", day: "numeric" })}`,
-                          category: `${reg.event.sport?.name ?? "Sport"} · ${reg.category?.name ?? "Open"}`,
-                          spots: isCaptainConfirmed ? "Confirmed Captain 🏆" : (isNominated ? "Nomination Active" : "Available for Captaincy"),
-                          progress: isCaptainConfirmed ? 100 : (isNominated ? 50 : 0),
-                          progressColor: isCaptainConfirmed ? "#10b981" : "#f97316",
-                          dotColor: isCaptainConfirmed ? "#10b981" : "#f97316",
-                          action: (isCaptainConfirmed || isNominated ? "Withdraw" : "Nominate Me") as any,
-                          status: reg.event.registrationStatus,
-                        }}
-                        onView={async () => {
-                          if (isNominated) {
-                            try {
-                              await auctionService.nominateCaptain(reg.event.id, false);
-                              toast.success("Nomination withdrawn");
-                              fetchData();
-                            } catch { toast.error("Failed to withdraw"); }
-                          } else {
-                            setNominatingRegId(reg.id);
-                            setIsAdminNomination(false);
-                            setNominateTeamName("");
+                      const matchingTeamEvent = adminTeamEvents.find(e => Number(e.id) === targetEventId)
+                        || openTournaments.flatMap(t => t.mappedEvents || []).find(e => Number(e.id) === targetEventId)
+                        || closedTournaments.flatMap(t => t.mappedEvents || []).find(e => Number(e.id) === targetEventId)
+                        || openRegs.find(e => Number(e.id) === targetEventId)
+                        || closedRegs.find(e => Number(e.id) === targetEventId);
+
+                      const checkClosed = (st?: string | null) => {
+                        if (!st) return false;
+                        const s = String(st).toUpperCase().trim();
+                        return s === "REGISTRATION_CLOSED" || s === "CLOSED" || s === "COMPLETED" || s === "CANCELLED";
+                      };
+                      const isEventClosed = checkClosed(matchingTeamEvent?.status)
+                        || checkClosed((matchingTeamEvent?.rawEvent as any)?.registrationStatus)
+                        || checkClosed((matchingTeamEvent?.rawEvent as any)?.status)
+                        || checkClosed(reg.event?.registrationStatus)
+                        || checkClosed(reg.event?.status)
+                        || checkClosed(reg.eventRegistrationStatus);
+
+                      const isCaptainNominationOpen = Boolean(
+                        matchingTeamEvent?.captainNominationOpen ||
+                        (matchingTeamEvent?.rawEvent as any)?.captainNominationOpen ||
+                        reg.event?.captainNominationOpen ||
+                        (reg.event as any)?.rawEvent?.captainNominationOpen ||
+                        (reg as any).captainNominationOpen
+                      ) && !isEventClosed;
+
+                      const rawDate = reg.event?.eventDateStart || reg.eventDateStart;
+                      const formattedDate = rawDate && !isNaN(new Date(rawDate).getTime())
+                        ? new Date(rawDate).toLocaleDateString("en-IN", { month: "short", day: "numeric" })
+                        : "TBD";
+
+                      const teamDisplay = capNom?.teamName || reg.proposedTeamName || reg.teamName;
+
+                      return (
+                        <RegCard
+                          key={reg.id}
+                          item={{
+                            id: reg.id,
+                            name: reg.event?.name || reg.eventName || "Team Event",
+                            date: formattedDate,
+                            category: `${reg.event?.sport?.name ?? reg.sportName ?? "Sport"} · ${regPersonName}${!isSelf && reg.relation ? ` (${reg.relation})` : isSelf ? " (Self)" : ""}`,
+                            categoryName: reg.category?.name || reg.categoryName,
+                            sportEmoji: reg.event?.sportEmoji || reg.sportEmoji,
+                            spots: isCaptainConfirmed
+                              ? "Confirmed Captain 🏆"
+                              : isNominated
+                                ? (teamDisplay ? `Nominated: "${teamDisplay}"` : "Nomination Active")
+                                : isCaptainNominationOpen
+                                  ? "Available for Captaincy"
+                                  : "Nominations Closed",
+                            progress: isCaptainConfirmed ? 100 : (isNominated ? 50 : 0),
+                            progressColor: isCaptainConfirmed ? "#10b981" : isNominated ? "#f97316" : isCaptainNominationOpen ? "#6366f1" : "#94a3b8",
+                            dotColor: isCaptainConfirmed ? "#10b981" : isNominated ? "#f97316" : isCaptainNominationOpen ? "#6366f1" : "#94a3b8",
+                            action: (isCaptainConfirmed
+                              ? "Confirmed"
+                              : isNominated
+                                ? (isCaptainNominationOpen ? "Withdraw" : "Nominated")
+                                : isCaptainNominationOpen
+                                  ? actionLabel
+                                  : "Nominations Closed") as any,
+                            status: reg.event?.registrationStatus || reg.eventRegistrationStatus,
+                          }}
+                          onView={async () => {
+                            if (isCaptainConfirmed) return;
+                            if (isNominated) {
+                              if (!isCaptainNominationOpen) {
+                                toast.error("Captain nominations are closed for this event");
+                                return;
+                              }
+                              try {
+                                if (reg.id) {
+                                  await sportsService.nominateCaptain(reg.id, false).catch(() => {});
+                                }
+                                if (targetEventId) {
+                                  await auctionService.nominateCaptain(targetEventId, false).catch(() => {});
+                                }
+                                toast.success("Nomination withdrawn");
+                                await fetchData();
+                              } catch {
+                                toast.error("Failed to withdraw nomination");
+                              }
+                            } else {
+                              if (!isCaptainNominationOpen) {
+                                toast.error("Captain nominations are currently closed for this event");
+                                return;
+                              }
+                              setNominatingRegId(reg.id);
+                              setSelectedCaptainEventId(targetEventId);
+                              setSelectedCaptainEvent(reg.event || { id: targetEventId, name: reg.eventName || reg.event?.name });
+                              setIsAdminNomination(false);
+                              setNominateTeamName(reg.proposedTeamName || reg.teamName || "");
+                              setIsNominateModalOpen(true);
+                            }
+                          }}
+                          onRegister={() => {}}
+                        />
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Admin View: team events only */}
+                {canManageCaptainNominations && adminTeamEvents.length > 0 && (
+                  <div className="space-y-1.5 pt-1">
+                    {displayedConfirmedTeamRegs.length > 0 && (
+                      <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                        Admin Team Events ({adminTeamEvents.length})
+                      </div>
+                    )}
+                    {adminTeamEvents.map(item => (
+                      <div key={item.id}>
+                        <RegCard
+                          item={{ ...item, action: "Appoint Captain" as any }}
+                          onRegister={() => { }}
+                          onView={async () => {
+                            setSelectedCaptainEventId(item.id);
+                            setSelectedCaptainEvent(item);
+                            setIsAdminNomination(true);
                             setIsNominateModalOpen(true);
-                          }
-                        }}
-                        onRegister={() => {}}
-                      />
-                    );
-                  })
+                            setCaptainSearchQuery("");
+                            setIsCaptainDropdownOpen(false);
+                            await fetchCaptainRegs(item.id, item);
+                          }}
+                          isAdmin={false}
+                        />
+                      </div>
+                    ))}
+                  </div>
                 )}
               </div>
             </div>
@@ -2234,33 +4274,48 @@ export function SportsDashboard() {
         </div>
 
         {/* Right column */}
-        <div className="space-y-2.5">
+        <div className="space-y-2 lg:col-span-1">
           {/* Notifications */}
-          <div className="rounded-xl p-2.5 sm:p-3 bg-white border border-[#6366f1]/12 shadow-[0_4px_20px_rgba(99,102,241,0.05)]">
-            <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2 flex items-center gap-2">
-              <Bell className="w-3 h-3" /> Notifications
+          <div className="rounded-xl p-2 sm:p-2.5 bg-white border border-slate-200/90 shadow-2xs">
+            <div className="flex items-center justify-between mb-1.5">
+              <div className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                <Bell className="w-3.5 h-3.5 text-indigo-500" />
+                <span>Notifications</span>
+              </div>
+              {notifications.length > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-indigo-50 text-indigo-600 border border-indigo-100">
+                  {notifications.length}
+                </span>
+              )}
             </div>
-            <div className="space-y-0">
+            <div>
               {loading ? (
-                <div className="flex items-center justify-center py-5">
-                  <Loader2 className="w-5 h-5 text-[#f97316] animate-spin" />
+                <div className="flex items-center justify-center py-4">
+                  <Loader2 className="w-4 h-4 text-[#f97316] animate-spin" />
                 </div>
               ) : notifications.length === 0 ? (
-                <p className="text-xs text-center py-3 text-slate-500">No new notifications</p>
+                <p className="text-[11px] text-center py-2 text-slate-400">No new notifications</p>
               ) : (
-                notifications.map((n, i) => (
-                  <div key={n.id} className={`flex items-start gap-2.5 py-1.5 ${i < notifications.length - 1 ? "border-b border-slate-100" : ""} animate-fade-in-up stagger-${(i % 8) + 1}`}>
-                    <div className="w-7 h-7 rounded-lg flex items-center justify-center text-xs flex-shrink-0" style={{ background: n.iconBg, color: n.iconColor }}>
-                      {n.icon}
-                    </div>
-                    <div>
-                      <div className="text-xs leading-relaxed text-slate-800">
-                        {n.text} <strong className="font-bold text-slate-800">{n.bold}</strong>{n.textAfter}
+                <div className="max-h-48 overflow-y-auto divide-y divide-slate-100/80 pr-0.5">
+                  {notifications.map((n, i) => (
+                    <div key={n.id} className={`flex items-start gap-2 py-1.5 first:pt-0 last:pb-0 animate-fade-in-up stagger-${(i % 8) + 1}`}>
+                      <div className="w-6 h-6 rounded-md flex items-center justify-center text-xs flex-shrink-0" style={{ background: n.iconBg, color: n.iconColor }}>
+                        {n.icon}
                       </div>
-                      <div className="text-xs mt-0.5 text-slate-500">{n.time}</div>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-[11px] font-semibold text-slate-800 leading-snug line-clamp-2">
+                          {n.text}
+                        </div>
+                        {n.bold && n.bold !== n.text && !n.text.includes(n.bold) && (
+                          <div className="text-[10px] text-slate-500 mt-0.5 line-clamp-1">
+                            {n.bold}
+                          </div>
+                        )}
+                        <div className="text-[9px] sm:text-[10px] mt-0.5 font-medium text-slate-400">{n.time}</div>
+                      </div>
                     </div>
-                  </div>
-                ))
+                  ))}
+                </div>
               )}
             </div>
           </div>
@@ -2269,19 +4324,21 @@ export function SportsDashboard() {
           <NextMatchTimer nextMatch={nextMatch} />
 
           {/* Season Stats */}
-          <div className="rounded-xl p-2.5 sm:p-3 bg-white border border-[#6366f1]/12 shadow-[0_4px_20px_rgba(99,102,241,0.05)]">
-            <div className="flex items-center gap-2 mb-2">
-              <Trophy className="w-4 h-4 text-[#f97316]" />
-              <div className="text-xs font-bold uppercase tracking-wider text-slate-500">Season Stats</div>
+          <div className="rounded-xl p-2 sm:p-2.5 bg-white border border-slate-200/90 shadow-2xs">
+            <div className="flex items-center justify-between mb-1.5">
+              <div className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                <Trophy className="w-3.5 h-3.5 text-amber-500" />
+                <span>Season Stats</span>
+              </div>
             </div>
             {loading ? (
               <div className="flex items-center justify-center py-4">
-                <Loader2 className="w-5 h-5 text-[#f97316] animate-spin" />
+                <Loader2 className="w-4 h-4 text-[#f97316] animate-spin" />
               </div>
             ) : (
-              <div className="space-y-1">
+              <div className="divide-y divide-slate-50">
                 {(() => {
-                  const total = myRegistrations.length;
+                  const total = activeMyRegistrations.length;
                   const confirmed = confirmedMyRegistrations.length;
                   const teamRegs = confirmedTeamRegistrations.length;
                   const seasonData: [string, string][] = [
@@ -2291,9 +4348,9 @@ export function SportsDashboard() {
                     ["Upcoming", String(liveEvents.length)],
                   ];
                   return seasonData.map(([k, v]) => (
-                    <div key={k} className="flex justify-between items-center text-xs">
-                      <span className="text-slate-500">{k}</span>
-                      <span className="font-semibold text-slate-800">{v}</span>
+                    <div key={k} className="flex justify-between items-center py-1 text-[11px]">
+                      <span className="text-slate-500 font-medium">{k}</span>
+                      <span className="font-bold text-slate-800 px-1.5 py-0.5 rounded bg-slate-50 border border-slate-100/80 tabular-nums text-[10px] sm:text-[11px]">{v}</span>
                     </div>
                   ));
                 })()}
@@ -2301,7 +4358,8 @@ export function SportsDashboard() {
             )}
           </div>
 
-          {/* Franchises & Squads Quick Card */}
+          {/* Franchises & Squads Quick Card (Hidden per user request) */}
+          {/*
           <div className="rounded-xl p-2.5 sm:p-3 bg-gradient-to-br from-indigo-900 via-slate-900 to-indigo-950 text-white shadow-md border border-indigo-500/20 text-left relative overflow-hidden">
             <div className="absolute top-0 right-0 p-3 opacity-15 pointer-events-none">
               <Users className="w-16 h-16 text-indigo-400" />
@@ -2326,11 +4384,12 @@ export function SportsDashboard() {
               </Link>
             </div>
           </div>
+          */}
         </div>
 
         {/* Tournament Sponsor Showcase Section - Only shown when real sponsors exist */}
         {sponsors.length > 0 && (
-          <div className="lg:col-span-3">
+          <div className="lg:col-span-4">
             <TournamentSponsorShowcase
               sponsors={sponsors}
               tournamentName={featuredTournamentName || "Community Tournament"}
@@ -2344,8 +4403,9 @@ export function SportsDashboard() {
               {(() => {
                 const targetReg = myRegistrations.find(r => r.id === nominatingRegId);
                 const targetPersonName = targetReg?.playerName || user?.fullName || "Player";
-                const isTargetSelf = !targetReg?.familyMemberId && (!targetReg?.relation || targetReg?.relation?.toUpperCase() === "SELF" || targetReg?.relation?.toUpperCase() === "HEAD");
+                const isTargetSelf = isSelfRelationOrMember(targetReg?.relation, targetReg?.familyMemberId, targetReg?.playerName, user?.fullName);
                 const targetRelation = isTargetSelf ? "Self" : (targetReg?.relation || "Family Member");
+                const selectedRegObject = selectedRegForNomination ? captainRegs.find(r => r.id === selectedRegForNomination) : null;
 
                 return (
                   <>
@@ -2353,19 +4413,20 @@ export function SportsDashboard() {
                       <div>
                         <h3 className="text-xs font-bold text-slate-900 flex items-center gap-2">
                           <Crown className="w-5 h-5 text-amber-500" />
-                          {isAdminNomination ? "Appoint Captain" : `Nominate Captain: ${targetPersonName}`}
+                          {isAdminNomination
+                            ? `Appoint Captain${selectedCaptainEvent?.name ? ` — ${selectedCaptainEvent.name}` : ""}`
+                            : `Nominate Captain: ${targetPersonName}`}
                         </h3>
                         <p className="text-xs mt-1 text-slate-500">
                           {isAdminNomination
-                            ? "Select a confirmed registrant and assign a team name"
+                            ? (selectedCaptainEvent?.name
+                                ? `Select a confirmed registrant from ${selectedCaptainEvent.name} and assign a team name`
+                                : "Select a confirmed registrant and assign a team name")
                             : `Propose team name for ${targetPersonName} (${targetRelation})`}
                         </p>
                       </div>
                       <button
-                        onClick={() => {
-                          setIsNominateModalOpen(false);
-                          setIsAdminNomination(false);
-                        }}
+                        onClick={handleCloseNominateModal}
                         className="text-slate-400 hover:text-slate-600 transition-colors p-1 rounded-lg hover:bg-slate-100 cursor-pointer"
                       >
                         <X className="w-5 h-5" />
@@ -2374,24 +4435,202 @@ export function SportsDashboard() {
 
                     <div className="space-y-4">
                       <div>
-                        <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                          {isAdminNomination ? "Select Registrant" : "Nominated Person"}
-                        </label>
+                        <div className="flex items-center justify-between mb-1.5">
+                          <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider">
+                            {isAdminNomination ? "Select Registrant" : "Nominated Person"}
+                          </label>
+                          {isAdminNomination && selectedCaptainEvent?.name && (
+                            <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-100 max-w-[210px] truncate">
+                              {selectedCaptainEvent.name}
+                            </span>
+                          )}
+                        </div>
+
                         {isAdminNomination ? (
-                          <select
-                            className="w-full bg-slate-50 border border-slate-200 text-slate-800 rounded-xl px-4 py-3 outline-none focus:border-indigo-500 text-xs font-semibold"
-                            value={selectedRegForNomination || ""}
-                            onChange={(e) => setSelectedRegForNomination(Number(e.target.value))}
-                          >
-                            <option value="">Choose a member...</option>
-                            {loadingCaptains ? (
-                              <option disabled>Loading members...</option>
-                            ) : captainRegs.map(reg => (
-                              <option key={reg.id} value={reg.id}>
-                                {reg.playerName || reg.user?.fullName} {reg.relation ? `(${reg.relation})` : ""} {reg.captainNomination ? " (Already Nominated)" : ""}
-                              </option>
-                            ))}
-                          </select>
+                          <div className="relative" ref={captainDropdownRef}>
+                            {/* Search Input & Dropdown Toggle */}
+                            <div className="relative flex items-center">
+                              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
+                              <input
+                                id="nomination-registrant-search"
+                                type="text"
+                                placeholder={
+                                  selectedRegObject
+                                    ? `${selectedRegObject.playerName || (selectedRegObject as any).user?.fullName} selected — Type to search other players...`
+                                    : "Search registered player by name, flat, phone..."
+                                }
+                                value={captainSearchQuery}
+                                onChange={(e) => {
+                                  setCaptainSearchQuery(e.target.value);
+                                  if (!isCaptainDropdownOpen) setIsCaptainDropdownOpen(true);
+                                }}
+                                onFocus={() => setIsCaptainDropdownOpen(true)}
+                                className="w-full bg-slate-50 border border-slate-200 text-slate-800 rounded-xl pl-10 pr-10 py-2.5 outline-none focus:border-indigo-500 focus:bg-white text-xs font-semibold transition-all shadow-2xs"
+                              />
+                              {captainSearchQuery ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setCaptainSearchQuery("")}
+                                  className="absolute right-3 p-1 text-slate-400 hover:text-slate-600 rounded-md cursor-pointer"
+                                  title="Clear search"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setIsCaptainDropdownOpen(prev => !prev)}
+                                  className="absolute right-3 p-1 text-slate-400 hover:text-slate-600 rounded-md cursor-pointer"
+                                  title="Toggle player list"
+                                >
+                                  <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${isCaptainDropdownOpen ? "rotate-180" : ""}`} />
+                                </button>
+                              )}
+                            </div>
+
+                            {/* Selected Registrant Card Preview (shown when a registrant is picked and dropdown is closed) */}
+                            {selectedRegObject && !isCaptainDropdownOpen && (
+                              <div className="mt-2 p-2.5 rounded-xl bg-indigo-50/70 border border-indigo-100/90 flex items-center justify-between gap-2.5 animate-in fade-in duration-150">
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <div className="w-7 h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-2xs">
+                                    👤
+                                  </div>
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-bold text-slate-900 truncate flex items-center gap-1.5">
+                                      <span>{selectedRegObject.playerName || (selectedRegObject as any).user?.fullName || "Player"}</span>
+                                      {selectedRegObject.relation && (
+                                        <span className="text-[10px] font-normal text-slate-500">
+                                          ({selectedRegObject.relation})
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="text-[11px] text-slate-500 font-medium truncate flex items-center gap-2">
+                                      {(selectedRegObject.flatNumber || (selectedRegObject as any).flatNo) && (
+                                        <span>{formatFlatLabel(selectedRegObject.flatNumber || (selectedRegObject as any).flatNo, (selectedRegObject as any).user?.block || (selectedRegObject as any).block)}</span>
+                                      )}
+                                      {selectedRegObject.phone && <span>· Ph: {selectedRegObject.phone}</span>}
+                                    </div>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  {selectedRegObject.captainConfirmation ? (
+                                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                                      Confirmed 🏆
+                                    </span>
+                                  ) : selectedRegObject.captainNomination ? (
+                                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+                                      Nominated
+                                    </span>
+                                  ) : null}
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedRegForNomination(null);
+                                      setIsCaptainDropdownOpen(true);
+                                    }}
+                                    className="text-[11px] text-indigo-600 hover:text-indigo-800 font-bold px-1.5 py-0.5 rounded hover:bg-indigo-100 transition-colors cursor-pointer"
+                                  >
+                                    Change
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Dropdown Menu */}
+                            {isCaptainDropdownOpen && (
+                              <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-1 duration-150">
+                                <div className="p-2 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between text-[11px] text-slate-500">
+                                  <span className="font-semibold">
+                                    {filteredCaptainRegs.length} registered player{filteredCaptainRegs.length !== 1 ? "s" : ""}
+                                  </span>
+                                  {selectedCaptainEvent?.name && (
+                                    <span className="text-slate-400 truncate max-w-[180px] font-medium">{selectedCaptainEvent.name}</span>
+                                  )}
+                                </div>
+
+                                <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 pr-0.5">
+                                  {loadingCaptains ? (
+                                    <div className="py-6 flex flex-col items-center justify-center gap-2 text-slate-400">
+                                      <Loader2 className="w-5 h-5 text-indigo-600 animate-spin" />
+                                      <span className="text-xs font-medium">Loading registered players...</span>
+                                    </div>
+                                  ) : filteredCaptainRegs.length === 0 ? (
+                                    <div className="py-6 text-center text-slate-400 px-4">
+                                      <p className="text-xs font-semibold text-slate-600">No matching players found</p>
+                                      <p className="text-[11px] text-slate-400 mt-0.5">
+                                        {captainSearchQuery
+                                          ? `No player matches "${captainSearchQuery}"`
+                                          : `No confirmed registrations found for ${selectedCaptainEvent?.name || "this event"}`}
+                                      </p>
+                                    </div>
+                                  ) : (
+                                    filteredCaptainRegs.map(reg => {
+                                      const isSelected = selectedRegForNomination === reg.id;
+                                      const pName = reg.playerName || (reg as any).user?.fullName || "Member";
+                                      const flat = reg.flatNumber || (reg as any).flatNo;
+                                      const rel = reg.relation;
+
+                                      return (
+                                        <button
+                                          type="button"
+                                          key={reg.id}
+                                          onClick={() => {
+                                            setSelectedRegForNomination(reg.id);
+                                            if (reg.proposedTeamName && !nominateTeamName) {
+                                              setNominateTeamName(reg.proposedTeamName);
+                                            }
+                                            setIsCaptainDropdownOpen(false);
+                                            setCaptainSearchQuery("");
+                                          }}
+                                          className={`w-full text-left px-3.5 py-2.5 flex items-center justify-between gap-2.5 transition-colors cursor-pointer ${
+                                            isSelected ? "bg-indigo-50/80 hover:bg-indigo-50" : "hover:bg-slate-50"
+                                          }`}
+                                        >
+                                          <div className="flex items-center gap-2.5 min-w-0">
+                                            <div className={`w-7 h-7 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 ${
+                                              isSelected ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-600"
+                                            }`}>
+                                              {rel && rel.toLowerCase() !== "self" ? "👥" : "👤"}
+                                            </div>
+                                            <div className="min-w-0">
+                                              <div className="text-xs font-bold text-slate-900 truncate flex items-center gap-1.5">
+                                                <span className={isSelected ? "text-indigo-900" : ""}>{pName}</span>
+                                                {rel && (
+                                                  <span className="text-[10px] font-normal text-slate-500">({rel})</span>
+                                                )}
+                                              </div>
+                                              <div className="text-[11px] text-slate-500 font-medium truncate flex items-center gap-1.5 mt-0.5">
+                                                {flat && <span>{formatFlatLabel(flat, (reg as any).user?.block || (reg as any).block)}</span>}
+                                                {reg.phone && <span>· {reg.phone}</span>}
+                                                {reg.proposedTeamName && (
+                                                  <span className="text-amber-700 font-semibold truncate">
+                                                    · Team: "{reg.proposedTeamName}"
+                                                  </span>
+                                                )}
+                                              </div>
+                                            </div>
+                                          </div>
+
+                                          <div className="flex items-center gap-1.5 shrink-0">
+                                            {reg.captainConfirmation ? (
+                                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                                                Confirmed 🏆
+                                              </span>
+                                            ) : reg.captainNomination ? (
+                                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+                                                Nominated
+                                              </span>
+                                            ) : null}
+                                            {isSelected && <Check className="w-4 h-4 text-indigo-600 shrink-0" />}
+                                          </div>
+                                        </button>
+                                      );
+                                    })
+                                  )}
+                                </div>
+                              </div>
+                            )}
+                          </div>
                         ) : (
                           <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-indigo-50/60 border border-indigo-100">
                             <div className="flex items-center gap-2.5 min-w-0">
@@ -2415,10 +4654,12 @@ export function SportsDashboard() {
                       </div>
 
                       <div>
-                        <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                        <label htmlFor="nominate-team-name-input" className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
                           {isAdminNomination ? "Assigned Team Name" : "Proposed Team Name"}
                         </label>
                         <input
+                          id="nominate-team-name-input"
+                          name="nominateTeamName"
                           type="text"
                           autoFocus={!isAdminNomination}
                           placeholder={`e.g. ${targetPersonName.split(' ')[0]}'s Warriors`}
@@ -2431,10 +4672,7 @@ export function SportsDashboard() {
 
                       <div className="pt-2 flex gap-3">
                         <button
-                          onClick={() => {
-                            setIsNominateModalOpen(false);
-                            setIsAdminNomination(false);
-                          }}
+                          onClick={handleCloseNominateModal}
                           className="flex-1 px-4 py-2.5 bg-slate-100 text-slate-600 rounded-xl text-xs font-semibold hover:bg-slate-200 transition-all border border-slate-200 cursor-pointer"
                         >
                           Cancel
@@ -2447,7 +4685,7 @@ export function SportsDashboard() {
                           {isSubmittingNomination ? (
                             <Loader2 className="w-4 h-4 animate-spin" />
                           ) : (
-                            isAdminNomination ? "Confirm Appointment" : `Nominate ${targetPersonName.split(' ')[0]}`
+                            isAdminNomination ? "Confirm Appointment" : "Nominate"
                           )}
                         </button>
                       </div>
@@ -2507,7 +4745,7 @@ export function SportsDashboard() {
                         Your Registrations
                       </h3>
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-orange-50 text-orange-600 border border-orange-200">
-                        {myRegistrations.length} Total
+                        {activeMyRegistrations.length} Registered
                       </span>
                     </div>
                     <p className="text-xs text-slate-500 mt-0.5 m-0">
@@ -2526,18 +4764,18 @@ export function SportsDashboard() {
 
               {/* Modal Body - Registration List */}
               <div className="overflow-y-auto space-y-2.5 pr-1 flex-1">
-                {myRegistrations.length === 0 ? (
+                {activeMyRegistrations.length === 0 ? (
                   <div className="text-center py-10">
                     <div className="w-12 h-12 rounded-full bg-orange-50 text-orange-500 flex items-center justify-center mx-auto mb-3">
                       <Trophy className="w-6 h-6" />
                     </div>
                     <p className="text-xs font-bold text-slate-800">No active registrations found</p>
                     <p className="text-xs text-slate-500 max-w-xs mx-auto mt-1">
-                      You haven't registered for any sports events yet. Browse open registrations below to join!
+                      You haven&apos;t registered for any sports events yet. Browse open registrations below to join!
                     </p>
                   </div>
                 ) : (
-                  myRegistrations.map((reg) => {
+                  activeMyRegistrations.map((reg) => {
                     const isConfirmed = reg.status === "CONFIRMED";
                     const isPending = reg.status === "PENDING" || reg.status === "REGISTERED";
                     const statusColor = isConfirmed
@@ -2580,7 +4818,7 @@ export function SportsDashboard() {
                             {reg.playerName && (
                               <span className="text-[10px] font-semibold text-slate-700 inline-flex items-center gap-1">
                                 👤 <span>{reg.playerName}</span>
-                                {reg.relation && reg.relation.toUpperCase() !== "SELF" && (
+                                {reg.relation && !isSelfRelationOrMember(reg.relation) && (
                                   <span className="text-[10px] text-slate-400">({reg.relation})</span>
                                 )}
                               </span>
@@ -2597,13 +4835,105 @@ export function SportsDashboard() {
                             )}
                           </div>
 
-                          <Link
-                            to="/sports/my-sports"
-                            onClick={() => setActiveStatsModal(null)}
-                            className="text-xs font-bold text-indigo-600 hover:text-indigo-800 hover:underline inline-flex items-center gap-1"
-                          >
-                            Manage in My Sports →
-                          </Link>
+                          <div className="flex items-center gap-2">
+                            {["PENDING", "REGISTERED", "CONFIRMED"].includes(String(reg.status || "").toUpperCase().trim()) && (() => {
+                              const checkClosed = (st?: string | null) => {
+                                if (!st) return false;
+                                const s = String(st).toUpperCase().trim();
+                                return s === "REGISTRATION_CLOSED" || s === "CLOSED" || s === "COMPLETED" || s === "CANCELLED";
+                              };
+                              const isClosed = checkClosed(reg.eventRegistrationStatus)
+                                || checkClosed((reg.event as any)?.registrationStatus)
+                                || checkClosed((reg.event as any)?.status);
+
+                              if (isClosed && !canAccessAdminSports) {
+                                return (
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1 shadow-2xs">
+                                      <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                                      <span>Registered</span>
+                                    </span>
+                                    <span
+                                      className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 border border-slate-200 inline-flex items-center gap-1"
+                                      title="Registration is closed for this event"
+                                    >
+                                      <Lock className="w-2.5 h-2.5 text-slate-400" />
+                                      <span>Registration Closed</span>
+                                    </span>
+                                  </div>
+                                );
+                              }
+
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const evName = reg.event?.name || reg.eventName || "this event";
+                                    if (!(await confirmAction("Unregister", `Are you sure you want to unregister ${reg.playerName || "yourself"} from ${evName}? You will lose your reserved spot.`))) return;
+                                    const regId = Number(reg.id);
+                                    if (!isNaN(regId) && regId > 0) {
+                                      setWithdrawnRegistrationIds(prev => new Set(prev).add(regId));
+                                      setMyRegistrations(prev => prev.map(r => Number(r.id) === regId ? { ...r, status: "WITHDRAWN" } : r));
+                                      setOpenTournaments(prev => prev.map(tourney => ({
+                                        ...tourney,
+                                        mappedEvents: tourney.mappedEvents.map(ev => {
+                                          if (Number(ev.registrationId) === regId || Number(ev.id) === Number(reg.eventId) || isEventMatch(reg, ev)) {
+                                            return {
+                                              ...ev,
+                                              registrationId: undefined,
+                                              action: "Register",
+                                              progress: 0,
+                                              progressColor: "#e2e8f0",
+                                              rawEvent: {
+                                                ...ev.rawEvent,
+                                                myRegistrationId: null,
+                                                myRegistrationStatus: "WITHDRAWN",
+                                              },
+                                            };
+                                          }
+                                          return ev;
+                                        })
+                                      })));
+                                      setStats(prev => Array.isArray(prev) ? prev.map(s => s.id === 1 ? { ...s, value: Math.max(0, Number(s.value || 0) - 1) } : s) : prev);
+                                      try {
+                                        try {
+                                          await sportsService.withdraw(regId);
+                                        } catch (withdrawErr: any) {
+                                          const msg = String(withdrawErr?.message || withdrawErr?.response?.data?.message || "");
+                                          if (canAccessAdminSports && (msg.toLowerCase().includes("started") || msg.toLowerCase().includes("organizer"))) {
+                                            await sportsService.rejectRegistration(regId, "Withdrawn by Admin");
+                                          } else {
+                                            throw withdrawErr;
+                                          }
+                                        }
+                                        toast.success(`Unregistered from ${evName}`);
+                                        window.dispatchEvent(new CustomEvent("mana_registrations_updated"));
+                                        await fetchData();
+                                      } catch (err: any) {
+                                        const msg = err?.message || err?.response?.data?.message || "Failed to unregister";
+                                        toast.error(msg);
+                                        fetchData();
+                                      }
+                                    }
+                                  }}
+                                  className="text-[10px] font-bold px-2 py-1 rounded-lg bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-100 cursor-pointer transition-colors inline-flex items-center gap-1"
+                                  title="Unregister from this event"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                  <span>Unregister</span>
+                                </button>
+                              );
+                            })()}
+                            {canAccessAdminSports && (
+                              <Link
+                                to="/sports/my-sports"
+                                onClick={() => setActiveStatsModal(null)}
+                                className="text-xs font-bold text-indigo-600 hover:text-indigo-800 hover:underline inline-flex items-center gap-1"
+                              >
+                                Manage →
+                              </Link>
+                            )}
+                          </div>
                         </div>
                       </div>
                     );
@@ -2613,13 +4943,15 @@ export function SportsDashboard() {
 
               {/* Modal Footer */}
               <div className="flex items-center justify-between pt-3 border-t border-slate-100 flex-shrink-0">
-                <Link
-                  to="/sports/my-sports"
-                  onClick={() => setActiveStatsModal(null)}
-                  className="text-xs font-bold text-indigo-600 hover:text-indigo-800 transition"
-                >
-                  Go to My Sports Dashboard →
-                </Link>
+                {canAccessAdminSports ? (
+                  <Link
+                    to="/sports/my-sports"
+                    onClick={() => setActiveStatsModal(null)}
+                    className="text-xs font-bold text-indigo-600 hover:text-indigo-800 transition"
+                  >
+                    Go to My Sports Dashboard →
+                  </Link>
+                ) : <span />}
                 <button
                   type="button"
                   onClick={() => setActiveStatsModal(null)}
@@ -2693,6 +5025,15 @@ export function SportsDashboard() {
                           <div>
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="text-[10px] font-bold text-slate-900">{ev.name}</span>
+                              {ev.roundName && (() => {
+                                const stageKey = getMatchStage({ roundName: ev.roundName, groupName: ev.matchData?.groupName });
+                                const stageMeta = getStageMeta(stageKey);
+                                return (
+                                  <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded-full border ${stageMeta.badgeClass}`}>
+                                    {formatRoundStageLabel(ev.roundName, ev.matchData?.groupName, stageKey)}
+                                  </span>
+                                );
+                              })()}
                               {ev.subtitle && (
                                 <span className="text-[10px] text-slate-500 font-medium">{ev.subtitle}</span>
                               )}
@@ -2742,6 +5083,284 @@ export function SportsDashboard() {
                   className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition cursor-pointer"
                 >
                   Close
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ── Match & Event Fixture Details Modal ── */}
+        {activeInfoEvent && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200"
+            onClick={() => setActiveInfoEvent(null)}
+          >
+            <div
+              className="bg-white rounded-2xl shadow-2xl border border-slate-100 max-w-lg w-full p-4 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto text-left animate-in zoom-in-95 duration-200 relative"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Modal Header */}
+              <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3 flex-shrink-0">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center shrink-0">
+                    {activeInfoEvent.isScheduledMatch ? (
+                      <Swords className="w-5 h-5 text-indigo-600" />
+                    ) : (
+                      <Trophy className="w-5 h-5 text-amber-500" />
+                    )}
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="text-sm sm:text-base font-bold text-slate-900 m-0 leading-tight">
+                        {activeInfoEvent.isScheduledMatch ? "Match Fixture Details" : "Tournament Event Details"}
+                      </h3>
+                      {activeInfoEvent.status === "LIVE" ? (
+                        <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                          LIVE NOW
+                        </span>
+                      ) : activeInfoEvent.status === "COMPLETED" ? (
+                        <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                          COMPLETED
+                        </span>
+                      ) : (
+                        <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+                          UPCOMING
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-500 mt-0.5 m-0 line-clamp-1">
+                      {activeInfoEvent.subtitle || `${activeInfoEvent.tournamentName || "Tournament"} · ${activeInfoEvent.category || "Match"}`}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveInfoEvent(null)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer shrink-0"
+                  aria-label="Close modal"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Matchup Versus Card (for scheduled matches) */}
+              {activeInfoEvent.isScheduledMatch && (
+                <div className="p-3.5 sm:p-4 rounded-xl bg-gradient-to-br from-slate-50 via-indigo-50/25 to-slate-50 border border-slate-200/90 text-center relative overflow-hidden">
+                  <div className="grid grid-cols-11 items-center gap-2">
+                    {/* Team / Side A */}
+                    <div className="col-span-5 text-left min-w-0">
+                      <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">Home / Side A</span>
+                      <span className="text-xs sm:text-sm font-bold text-slate-900 block truncate" title={activeInfoEvent.teamAName || activeInfoEvent.userSideName || "Team A"}>
+                        {activeInfoEvent.teamAName || activeInfoEvent.userSideName || "Team A"}
+                      </span>
+                      {activeInfoEvent.scoreTeamA != null && (
+                        <span className="text-base sm:text-lg font-black text-indigo-700 block mt-0.5">
+                          {activeInfoEvent.scoreTeamA}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* VS Badge */}
+                    <div className="col-span-1 flex items-center justify-center">
+                      <span className="w-7 h-7 rounded-full bg-indigo-100 text-indigo-700 text-[10px] font-extrabold flex items-center justify-center border border-indigo-200 shadow-2xs">
+                        VS
+                      </span>
+                    </div>
+
+                    {/* Team / Side B */}
+                    <div className="col-span-5 text-right min-w-0">
+                      <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block">Away / Side B</span>
+                      <span className="text-xs sm:text-sm font-bold text-slate-900 block truncate" title={activeInfoEvent.teamBName || activeInfoEvent.opponentSideName || "Team B"}>
+                        {activeInfoEvent.teamBName || activeInfoEvent.opponentSideName || "Team B"}
+                      </span>
+                      {activeInfoEvent.scoreTeamB != null && (
+                        <span className="text-base sm:text-lg font-black text-indigo-700 block mt-0.5">
+                          {activeInfoEvent.scoreTeamB}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Match / Event Details Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 text-xs">
+                {/* Tournament */}
+                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+                  <div className="flex items-center gap-1.5 text-slate-500 font-semibold mb-1 text-[11px]">
+                    <Trophy className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                    <span>Tournament</span>
+                  </div>
+                  <div className="font-bold text-slate-900 line-clamp-1">
+                    {activeInfoEvent.tournamentName || "Community Sports Championship"}
+                  </div>
+                </div>
+
+                {/* Championship / Category */}
+                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+                  <div className="flex items-center gap-1.5 text-slate-500 font-semibold mb-1 text-[11px]">
+                    <Medal className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                    <span>Championship / Event</span>
+                  </div>
+                  <div className="font-bold text-slate-900 line-clamp-1">
+                    {activeInfoEvent.eventName || activeInfoEvent.category || "Main Draw"}
+                  </div>
+                </div>
+
+                {/* Fixture Round / Stage */}
+                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+                  <div className="flex items-center gap-1.5 text-slate-500 font-semibold mb-1 text-[11px]">
+                    <Swords className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                    <span>Round / Stage</span>
+                  </div>
+                  <div className="font-bold text-slate-900">
+                    {activeInfoEvent.roundName || (activeInfoEvent.matchData?.roundName || activeInfoEvent.matchData?.round?.replace(/_/g, " ") || "Fixture Scheduled")}
+                    {activeInfoEvent.matchNumber ? ` · Match #${activeInfoEvent.matchNumber}` : ""}
+                  </div>
+                </div>
+
+                {/* Schedule Date & Time */}
+                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+                  <div className="flex items-center gap-1.5 text-slate-500 font-semibold mb-1 text-[11px]">
+                    <Clock className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                    <span>Schedule & Timing</span>
+                  </div>
+                  <div className="font-bold text-slate-900">
+                    {activeInfoEvent.targetDate
+                      ? format(activeInfoEvent.targetDate, "EEE, MMM d, yyyy · h:mm a")
+                      : (activeInfoEvent.statusText || "Fixture Scheduled")}
+                  </div>
+                  {activeInfoEvent.targetDate && activeInfoEvent.targetDate.getTime() > Date.now() && (
+                    <div className="mt-1">
+                      <CompactMatchBadge targetDate={activeInfoEvent.targetDate} />
+                    </div>
+                  )}
+                </div>
+
+                {/* Venue & Location */}
+                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 sm:col-span-2">
+                  <div className="flex items-center gap-1.5 text-slate-500 font-semibold mb-1 text-[11px]">
+                    <MapPin className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                    <span>Venue & Court Location</span>
+                  </div>
+                  <div className="font-bold text-slate-900">
+                    {activeInfoEvent.venue || activeInfoEvent.venueName || "Community Sports Arena"}
+                  </div>
+                  {activeInfoEvent.courtName && (
+                    <div className="text-slate-500 text-[11px] mt-0.5">
+                      Court / Table: <span className="font-semibold text-slate-700">{activeInfoEvent.courtName}</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Registered Participant */}
+                <div className="p-2.5 rounded-xl bg-indigo-50/50 border border-indigo-100 sm:col-span-2 flex items-center justify-between flex-wrap gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm">👤</span>
+                    <div>
+                      <div className="text-[10px] uppercase font-bold text-indigo-600">Registered Participant</div>
+                      <div className="text-xs font-bold text-slate-900">
+                        {activeInfoEvent.playerName || user?.fullName || "You"}
+                        {activeInfoEvent.relation && !isSelfRelationOrMember(activeInfoEvent.relation) && (
+                          <span className="text-slate-500 font-medium ml-1">({activeInfoEvent.relation})</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-white text-indigo-700 border border-indigo-200 shadow-2xs">
+                    {activeInfoEvent.isScheduledMatch ? "⚔️ Official Fixture" : "Confirmed Registration"}
+                  </span>
+                </div>
+              </div>
+
+              {/* Modal Footer */}
+              <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100 flex-wrap">
+                <Link
+                  to="/sports/schedule"
+                  onClick={() => setActiveInfoEvent(null)}
+                  className="text-xs font-bold text-indigo-600 hover:text-indigo-800 transition"
+                >
+                  View Tournament Draws & Brackets →
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setActiveInfoEvent(null)}
+                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ════════════════════ PARTNER NOMINATION MODAL ════════════════════ */}
+        {partnerModalState.open && partnerModalState.registration && (
+          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
+            <div className="bg-white rounded-t-2xl sm:rounded-2xl shadow-xl border border-slate-100 max-w-lg w-full p-3.5 sm:p-5 space-y-3 sm:space-y-4 max-h-[85vh] sm:max-h-[90vh] overflow-y-auto safe-area-bottom text-left">
+              <div className="flex items-start justify-between gap-2 sm:gap-3 border-b border-slate-100 pb-2">
+                <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+                  <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center shrink-0">
+                    <HeartHandshake className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-600" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-xs font-extrabold text-slate-900 truncate m-0 mb-0">
+                      {partnerModalState.registration.partnerUserId ? "Change Partner" : "Nominate Partner"}
+                    </h3>
+                    <p className="text-xs text-slate-500 truncate m-0">
+                      {partnerModalState.registration.eventName || partnerModalState.registration.event?.name}
+                      {partnerModalState.registration.categoryName || partnerModalState.registration.category?.name ? ` · ${partnerModalState.registration.categoryName || partnerModalState.registration.category?.name}` : ""}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPartnerModalState({ open: false, registration: null, selectedPartner: null, saving: false })}
+                  className="p-2 sm:p-1.5 min-h-[40px] sm:min-h-0 min-w-[40px] sm:min-w-0 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer shrink-0"
+                >
+                  <X className="w-5 h-5 sm:w-4 sm:h-4" />
+                </button>
+              </div>
+
+              <SportsPartnerSelector
+                selectedPartner={partnerModalState.selectedPartner}
+                onChange={(partner) => {
+                  setPartnerModalState(prev => ({
+                    ...prev,
+                    selectedPartner: partner,
+                  }));
+                }}
+                matchType={partnerModalState.registration.matchType || "DOUBLES"}
+                currentGender={(partnerModalState.registration as any)?.gender || (user as any)?.gender}
+                currentUserId={user?.userId || (user as any)?.id}
+                currentFamilyMemberId={(partnerModalState.registration as any)?.familyMemberId}
+                currentUserName={(partnerModalState.registration as any)?.playerName || user?.fullName}
+                communityId={user?.communityId}
+                familyMembers={familyMembers}
+                disabled={partnerModalState.saving}
+                eventId={partnerModalState.registration?.eventId || (partnerModalState.registration as any)?.event?.id}
+              />
+
+              <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setPartnerModalState({ open: false, registration: null, selectedPartner: null, saving: false })}
+                  disabled={partnerModalState.saving}
+                  className="px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 rounded-xl border border-slate-200 text-[13px] sm:text-xs font-bold text-slate-600 hover:bg-slate-50 transition cursor-pointer disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSavePartner}
+                  disabled={partnerModalState.saving}
+                  className="px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-[13px] sm:text-xs font-bold text-white transition flex items-center justify-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-50"
+                >
+                  {partnerModalState.saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>
+                    {partnerModalState.selectedPartner?.userId ? "Send Partner Invite" : "Save as Open Pool"}
+                  </span>
                 </button>
               </div>
             </div>

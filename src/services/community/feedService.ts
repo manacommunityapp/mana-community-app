@@ -46,6 +46,56 @@ export interface CreatePostRequest {
   mediaAttachments?: { mediaUrl: string; mediaType: string; thumbnailUrl?: string; altText?: string; sortOrder?: number; mediaObjectId?: string }[];
 }
 
+export interface FeedTickerEventItem {
+  id: number;
+  title: string;
+  type?: string;
+  category?: string;
+  status?: string;
+  startDate: string;
+  endDate?: string;
+  startTime?: string;
+  endTime?: string;
+  venue?: string;
+  location?: string;
+  priceType?: string;
+}
+
+export interface FeedTickerTournamentItem {
+  id: number;
+  name: string;
+  registrationStatus?: string;
+  eventDateStart?: string;
+  eventDateEnd?: string;
+  registrationDateStart?: string;
+  registrationDateEnd?: string;
+  startTime?: string;
+  dueTime?: string;
+  venueName?: string;
+  updatedAt?: string;
+}
+
+export interface FeedTickerResponse {
+  events: FeedTickerEventItem[];
+  tournaments: FeedTickerTournamentItem[];
+  notices: import("../notices/notificationService").NotificationItem[];
+}
+
+const SUMMARY_CACHE_TTL_MS = 10_000;
+let summaryCache: { data: FeedSummaryCountsResponse; ts: number } | null = null;
+let summaryInFlight: Promise<FeedSummaryCountsResponse> | null = null;
+
+const TICKER_CACHE_TTL_MS = 15_000;
+const tickerCache = new Map<string, { data: FeedTickerResponse; ts: number }>();
+const tickerInFlight = new Map<string, Promise<FeedTickerResponse>>();
+
+export function clearFeedBootstrapCache(): void {
+  summaryCache = null;
+  summaryInFlight = null;
+  tickerCache.clear();
+  tickerInFlight.clear();
+}
+
 export const feedService = {
   async getFeed(page = 0, size = 10, type?: string): Promise<PaginatedResponse<PostResponse>> {
     let url = `/posts?page=${page}&size=${size}`;
@@ -164,35 +214,97 @@ export const feedService = {
   },
 
   /** Fast summary counts for sidebar accordion badges on initial page load */
-  async getSidebarSummary(): Promise<FeedSummaryCountsResponse> {
-    return apiClient.get<FeedSummaryCountsResponse>("/posts/summary-counts");
+  async getSidebarSummary(forceRefresh = false): Promise<FeedSummaryCountsResponse> {
+    const now = Date.now();
+    if (!forceRefresh && summaryCache && now - summaryCache.ts < SUMMARY_CACHE_TTL_MS) {
+      return summaryCache.data;
+    }
+    if (!forceRefresh && summaryInFlight) {
+      return summaryInFlight;
+    }
+    summaryInFlight = apiClient
+      .get<FeedSummaryCountsResponse>("/posts/summary-counts")
+      .then((data) => {
+        summaryCache = { data, ts: Date.now() };
+        return data;
+      })
+      .finally(() => {
+        summaryInFlight = null;
+      });
+    return summaryInFlight;
   },
 
-  /** Keyset/cursor-based infinite feed */
-  async getCursorFeed(cursor?: string | null, limit = 20): Promise<CursorFeedResponse> {
-    let url = `/feed?limit=${limit}`;
-    if (cursor) url += `&cursor=${encodeURIComponent(cursor)}`;
-    try {
-      return await apiClient.get<CursorFeedResponse>(url);
-    } catch {
-      // Graceful fallback adapter to existing posts stream
-      const res = await apiClient.get<PaginatedResponse<PostResponse>>(`/posts/stream?page=0&size=${limit}`);
-      return {
-        items: (res.content || []).map((p: any) => ({
-          id: p.id,
-          title: p.title || (p.content ? p.content.slice(0, 60) : "Community Post"),
-          summary: p.content || "",
-          image: p.imageUrl || p.mediaAttachments?.[0]?.mediaUrl || null,
-          createdAt: p.createdAt || new Date().toISOString(),
-          authorName: p.authorName || p.author?.fullName || "Resident",
-          authorAvatar: p.authorAvatar || p.author?.profilePicUrl,
-          authorRole: p.authorRole,
-          likesCount: p.likesCount || p.likeCount || 0,
-          commentsCount: p.commentsCount || p.commentCount || 0,
-        })),
-        nextCursor: res.last ? null : btoa(String(Date.now())),
-      };
+  /** Consolidated lightweight feed alert ticker payload */
+  async getTicker(
+    options: { includeEvents?: boolean; includeSports?: boolean; includeNotices?: boolean; forceRefresh?: boolean } = {}
+  ): Promise<FeedTickerResponse> {
+    const includeEvents = options.includeEvents !== false;
+    const includeSports = options.includeSports !== false;
+    const includeNotices = options.includeNotices !== false;
+    const key = `${includeEvents}:${includeSports}:${includeNotices}`;
+    const now = Date.now();
+
+    if (!options.forceRefresh) {
+      const cached = tickerCache.get(key);
+      if (cached && now - cached.ts < TICKER_CACHE_TTL_MS) {
+        return cached.data;
+      }
+      const pending = tickerInFlight.get(key);
+      if (pending) {
+        return pending;
+      }
     }
+
+    const qs = `includeEvents=${includeEvents}&includeSports=${includeSports}&includeNotices=${includeNotices}`;
+    const req = apiClient
+      .get<FeedTickerResponse>(`/posts/ticker?${qs}`)
+      .then((data) => {
+        const normalized: FeedTickerResponse = {
+          events: Array.isArray(data?.events) ? data.events : [],
+          tournaments: Array.isArray(data?.tournaments) ? data.tournaments : [],
+          notices: Array.isArray(data?.notices) ? data.notices : [],
+        };
+        tickerCache.set(key, { data: normalized, ts: Date.now() });
+        return normalized;
+      })
+      .finally(() => {
+        tickerInFlight.delete(key);
+      });
+
+    tickerInFlight.set(key, req);
+    return req;
+  },
+
+  /** Page-cursor feed backed directly by /posts/stream */
+  async getCursorFeed(cursor?: string | null, limit = 20): Promise<CursorFeedResponse> {
+    let page = 0;
+    if (cursor && cursor.startsWith("page:")) {
+      const parsed = Number.parseInt(cursor.slice(5), 10);
+      if (Number.isFinite(parsed) && parsed >= 0) {
+        page = parsed;
+      }
+    }
+    const res = await apiClient.get<PaginatedResponse<PostResponse>>(
+      `/posts/stream?page=${page}&size=${limit}`
+    );
+    const items = (res.content || []).map((p: any) => ({
+      id: p.id,
+      title: p.title || (p.content ? p.content.slice(0, 60) : "Community Post"),
+      summary: p.content || "",
+      image: p.imageUrl || p.mediaAttachments?.[0]?.mediaUrl || null,
+      createdAt: p.createdAt || new Date().toISOString(),
+      authorName: p.authorName || p.author?.fullName || "Resident",
+      authorAvatar: p.authorAvatar || p.author?.profilePicUrl,
+      authorRole: p.authorRole,
+      likesCount: p.likesCount || p.likeCount || 0,
+      commentsCount: p.commentsCount || p.commentCount || 0,
+      postType: p.postType || p.type || "GENERAL",
+    }));
+    const hasMorePages = typeof res.last === "boolean" ? !res.last : items.length >= limit;
+    return {
+      items,
+      nextCursor: hasMorePages ? `page:${page + 1}` : null,
+    };
   },
 
   /** Dashboard fast aggregate stats */
@@ -200,13 +312,12 @@ export const feedService = {
     try {
       return await apiClient.get<DashboardStatsResponse>("/dashboard");
     } catch {
-      // Graceful fallback adapter to summary counts
-      const counts = await apiClient.get<FeedSummaryCountsResponse>("/posts/summary-counts").catch(() => null);
+      const counts = await apiClient.get<FeedSummaryCountsResponse>("/posts/summary-counts");
       return {
         stats: [
-          { label: "Total Events", value: String(counts?.upcomingEventsCount ?? 12) },
-          { label: "Registered", value: String(counts?.myPassCount ?? 4) },
-          { label: "Community", value: String(counts?.directoryCount ?? 432) },
+          { label: "Total Events", value: String(counts?.upcomingEventsCount ?? 0) },
+          { label: "Registered", value: String(counts?.myPassCount ?? 0) },
+          { label: "Community", value: String(counts?.directoryCount ?? 0) },
         ],
       };
     }
@@ -224,6 +335,7 @@ export interface CursorFeedItem {
   authorRole?: string;
   likesCount?: number;
   commentsCount?: number;
+  postType?: string;
 }
 
 export interface CursorFeedResponse {

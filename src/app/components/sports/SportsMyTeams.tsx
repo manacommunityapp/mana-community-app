@@ -5,6 +5,7 @@ import type { AuctionConfigResponse, AuctionTeam } from "../../../types/api";
 import { useAuth } from "../../../contexts/AuthContext";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
+import { getCachedTeamLogo } from "./teams/teamImageUtils";
 
 interface TeamWithConfig {
   team: AuctionTeam;
@@ -78,7 +79,7 @@ export function SportsMyTeams() {
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {teams.map(({ team, config, isOwner }) => (
             <div key={`${config.id}-${team.id}`}
-              onClick={() => navigate(`/sports/auction/${config.eventId || ""}?tab=teams`)}
+              onClick={() => navigate(`/sports/auction?configId=${config.id}&tab=teams`)}
               style={{
                 padding: "14px 16px", borderRadius: 12, cursor: "pointer",
                 border: `1px solid ${isOwner ? "rgba(212,160,23,0.2)" : "rgba(148,163,184,0.12)"}`,
@@ -89,15 +90,25 @@ export function SportsMyTeams() {
               onMouseLeave={e => { e.currentTarget.style.transform = "none"; e.currentTarget.style.boxShadow = "none"; }}
             >
               <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                {/* Team color badge */}
-                <div style={{
-                  width: 40, height: 40, borderRadius: 10, fontSize: 18,
-                  display: "flex", alignItems: "center", justifyContent: "center",
-                  background: team.colorHex ? `${team.colorHex}20` : "rgba(148,163,184,0.1)",
-                  border: `2px solid ${team.colorHex || "rgba(148,163,184,0.2)"}`,
-                }}>
-                  {team.emoji || "🏏"}
-                </div>
+                {/* Team color badge / logo */}
+                {(() => {
+                  const teamLogo = (team as any).logoUrl || getCachedTeamLogo(team.teamName || team.name);
+                  return (
+                    <div style={{
+                      width: 40, height: 40, borderRadius: 10, fontSize: 18,
+                      display: "flex", alignItems: "center", justifyContent: "center",
+                      background: team.colorHex ? `${team.colorHex}20` : "rgba(148,163,184,0.1)",
+                      border: `2px solid ${team.colorHex || "rgba(148,163,184,0.2)"}`,
+                      overflow: "hidden",
+                    }}>
+                      {teamLogo ? (
+                        <img src={teamLogo} alt={team.teamName || team.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                      ) : (
+                        team.emoji || "🏏"
+                      )}
+                    </div>
+                  );
+                })()}
 
                 <div style={{ flex: 1 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 2 }}>

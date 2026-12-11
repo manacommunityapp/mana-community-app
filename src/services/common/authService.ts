@@ -1,4 +1,6 @@
-import { apiClient } from "./apiClient";
+import { apiClient, ApiClientError } from "./apiClient";
+import { encryptPasswordPayload } from "../../utils/cryptoUtils";
+import { createLogger } from "../../utils/logger";
 import type {
   AuthResponse,
   LoginRequest,
@@ -10,9 +12,106 @@ import type {
   ChangePasswordResponse,
 } from "../../types/api";
 
+interface PublicKeyResponse {
+  publicKey: string;
+  keyId: string;
+  algorithm: string;
+}
+
+const log = createLogger("Auth");
+
+let cachedPublicKey: string | null = null;
+let keyFetchPromise: Promise<string> | null = null;
+
 export const authService = {
-  /** POST /api/auth/login */
+  /** Fetches and caches active RSA public key for client-side password encryption */
+  async getPublicKey(): Promise<string> {
+    if (cachedPublicKey) return cachedPublicKey;
+    try {
+      const stored = sessionStorage.getItem("mana_auth_pubkey");
+      if (stored) {
+        cachedPublicKey = stored;
+        return stored;
+      }
+    } catch {}
+
+    if (!keyFetchPromise) {
+      keyFetchPromise = apiClient
+        .get<PublicKeyResponse>("/auth/public-key")
+        .then((res) => {
+          if (res && res.publicKey) {
+            cachedPublicKey = res.publicKey;
+            try {
+              sessionStorage.setItem("mana_auth_pubkey", res.publicKey);
+            } catch {}
+            return res.publicKey;
+          }
+          throw new Error("Invalid public key response from server");
+        })
+        .finally(() => {
+          keyFetchPromise = null;
+        });
+    }
+    return keyFetchPromise;
+  },
+
+  /** Clears cached public key to allow key rotation recovery */
+  clearCachedPublicKey(): void {
+    cachedPublicKey = null;
+    try {
+      sessionStorage.removeItem("mana_auth_pubkey");
+    } catch {}
+  },
+
+  /** POST /api/auth/login with client-side RSA-OAEP encryption to protect against cleartext payloads in DevTools / HAR / proxies */
   async login(data: LoginRequest): Promise<AuthResponse> {
+    // If encryptedPassword is provided already, pass directly
+    if (data.encryptedPassword) {
+      return apiClient.post<AuthResponse>("/auth/login", data);
+    }
+
+    if (data.password) {
+      let encrypted: string | null = null;
+      try {
+        const pubKey = await this.getPublicKey();
+        encrypted = await encryptPasswordPayload(data.password, pubKey);
+      } catch (err: any) {
+        this.clearCachedPublicKey();
+        // This password will now be submitted in cleartext (over HTTPS) instead of
+        // RSA-encrypted — log it at ERROR level so it reaches /api/frontend-logs
+        // instead of only a console warning no one is watching.
+        log.error("Client-side password encryption failed — falling back to standard transport", err);
+      }
+
+      if (encrypted) {
+        // Dispatch with encryptedPassword ONLY; never catch HTTP errors from /auth/login
+        // here or a failed/rate-limited login will double-submit plaintext credentials.
+        try {
+          return await apiClient.post<AuthResponse>("/auth/login", {
+            identifier: data.identifier,
+            encryptedPassword: encrypted,
+          });
+        } catch (err: unknown) {
+          // Backend restarted → new RSA key pair; clear cache and auto-retry once with fresh key
+          if (err instanceof ApiClientError && err.error === "DECRYPTION_FAILED") {
+            this.clearCachedPublicKey();
+            try {
+              const freshKey = await this.getPublicKey();
+              const freshEncrypted = await encryptPasswordPayload(data.password, freshKey);
+              return await apiClient.post<AuthResponse>("/auth/login", {
+                identifier: data.identifier,
+                encryptedPassword: freshEncrypted,
+              });
+            } catch {
+              throw new Error("Encryption key expired. Please try logging in again.");
+            }
+          }
+          throw err;
+        }
+      }
+      return apiClient.post<AuthResponse>("/auth/login", data);
+    }
+
     return apiClient.post<AuthResponse>("/auth/login", data);
   },
 
@@ -104,24 +203,40 @@ export const authService = {
   },
 
   /**
-   * POST /api/auth/verify-kyc
-   * Requires a valid JWT (user must be logged in).
-   * The KycRequest includes govtIdType, govtIdNumber, docType, s3Key,
-   * and consentGiven. Since no file-upload endpoint exists yet we store
-   * a placeholder s3Key derived from the filename.
+   * POST /api/users/me/kyc
+   * Requires a valid authenticated session; hashes govtIdNumber client-side so raw ID numbers
+   * never leave the device.
    */
   async verifyKyc(data: KycRequest): Promise<string> {
-    return apiClient.post<string>("/auth/verify-kyc", data);
+    const cleanNumber = (data.govtIdNumber || "").replace(/[\s-]+/g, "").toUpperCase();
+    const encoded = new TextEncoder().encode(cleanNumber);
+    const digest = await crypto.subtle.digest("SHA-256", encoded);
+    const govtIdNumberHash = Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+    const govtIdLast4 = cleanNumber.slice(-4);
+    const normalizedType =
+      data.govtIdType === "DRIVING_LICENCE" ? "DRIVING_LICENSE" : data.govtIdType;
+
+    await apiClient.post("/users/me/kyc", {
+      govtIdType: normalizedType,
+      govtIdNumberHash,
+      govtIdLast4,
+      documentFrontUrl: data.s3Key,
+      documentBackUrl: data.s3KeyBack,
+      consentGiven: data.consentGiven,
+    });
+    return "KYC submitted for verification";
   },
 
-  /** POST /api/auth/refresh — exchange a refresh token for a fresh token pair. */
-  async refresh(refreshToken: string): Promise<AuthResponse> {
-    return apiClient.post<AuthResponse>("/auth/refresh", { refreshToken });
+  /** POST /api/auth/refresh — exchange HttpOnly refresh cookie (or optional explicit token) for a fresh token pair. */
+  async refresh(refreshToken?: string): Promise<AuthResponse> {
+    return apiClient.post<AuthResponse>("/auth/refresh", refreshToken ? { refreshToken } : {});
   },
 
   /**
-   * POST /api/auth/logout — best-effort server-side audit log. Tokens are
-   * stateless, so the actual session end is the client clearing its tokens.
+   * POST /api/auth/logout — blacklists server tokens, clears HttpOnly auth cookies,
+   * and clears local user state.
    */
   async logout(): Promise<void> {
     try {

@@ -2,9 +2,12 @@ import {
   Building2, Calendar, Clock, Users, MapPin, Star, Search, Filter,
   ChevronLeft, ChevronRight, Plus, X, Loader2, QrCode, Ban,
   CheckCircle, AlertCircle, Timer, Bookmark, ArrowRight, Tag, Percent,
+  CreditCard, Sparkles, ShieldCheck, Receipt, Copy
 } from "lucide-react";
+import { toast } from "react-toastify";
+import { analyticsService } from "../../../services/analytics/analyticsService";
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import { resourceBookingService } from "../../../services/bookings/bookingService";
@@ -17,6 +20,17 @@ import type {
   WaitlistResponse,
 } from "../../../types/booking";
 import { formatIndianTime, formatIndianDate, getNowInIST } from "../../../utils/indianDateTimeUtils";
+import { useAuth } from "../../../contexts/AuthContext";
+import { useCheckoutOptions } from "../../../hooks/payments/useCheckoutOptions";
+import { PaymentGatewaySelector } from "../payments/PaymentGatewaySelector";
+import { PaymentStatusBadge } from "../payments/PaymentStatusBadge";
+import { ManaPayCheckoutModal } from "../payments/unified/ManaPayCheckoutModal";
+import { unifiedPaymentService, type PaymentOrder } from "../../../services/payments/unifiedPaymentService";
+import {
+  automationService,
+  type AmenityFairUsageAuditResponse,
+  type AmenityDepositInspectionResponse
+} from "../../../services/automation/automationService";
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -170,7 +184,14 @@ export function ResourceBookingDashboard() {
   const [calendarWeekStart, setCalendarWeekStart] = useState(getWeekStart(todayStr()));
   const [selectedResource, setSelectedResource] = useState<Resource | null>(null);
   const [showBookingModal, setShowBookingModal] = useState(false);
+  const [payFor, setPayFor] = useState<{ bookingId: number } | undefined>();
   const [error, setError] = useState<string | null>(null);
+  const [isAuditingFairUsage, setIsAuditingFairUsage] = useState(false);
+  const [fairUsageResult, setFairUsageResult] = useState<AmenityFairUsageAuditResponse | null>(null);
+  const [showFairUsageModal, setShowFairUsageModal] = useState(false);
+  const [isInspectingDeposit, setIsInspectingDeposit] = useState(false);
+  const [depositInspectionResult, setDepositInspectionResult] = useState<AmenityDepositInspectionResponse | null>(null);
+  const [showDepositModal, setShowDepositModal] = useState(false);
 
   // ---- Data Fetching ----
 
@@ -280,9 +301,21 @@ export function ResourceBookingDashboard() {
     setShowBookingModal(true);
   };
 
+  const handlePayLater = (booking: Booking) => {
+    const resource = resources.find((r) => r.id === booking.resourceId);
+    if (!resource) {
+      setError("This amenity is not available to pay for right now.");
+      return;
+    }
+    setPayFor({ bookingId: booking.id });
+    setSelectedResource(resource);
+    setShowBookingModal(true);
+  };
+
   const handleBookingComplete = () => {
     setShowBookingModal(false);
     setSelectedResource(null);
+    setPayFor(undefined);
     fetchMyBookings();
     fetchInitialData();
   };
@@ -294,6 +327,53 @@ export function ResourceBookingDashboard() {
       fetchInitialData();
     } catch {
       // silently fail
+    }
+  };
+
+  const handleAuditFairUsage = async (resource?: Resource | null) => {
+    setIsAuditingFairUsage(true);
+    try {
+      const targetName = resource?.name ?? (resources[0]?.name || "Clubhouse Badminton Court A");
+      const res = await automationService.auditAmenityFairUsage({
+        resourceId: resource ? String(resource.id) : undefined,
+        resourceName: targetName,
+        targetDate: todayStr(),
+        recentBookingHistory: [
+          { flatNo: "B-402", bookingsInLast7Days: 4, peakHourBookings: 3, isPeak: true, requestedSlot: "19:00 - 20:00" },
+          { flatNo: "A-101", bookingsInLast7Days: 1, peakHourBookings: 0, isPeak: false, requestedSlot: "08:00 - 09:00" },
+          { flatNo: "C-205", bookingsInLast7Days: 5, peakHourBookings: 4, isPeak: true, requestedSlot: "20:00 - 21:00" },
+        ]
+      });
+      setFairUsageResult(res);
+      setShowFairUsageModal(true);
+      toast.success("AI Fair-Usage Guard audit complete!");
+    } catch {
+      toast.error("Failed to run fair-usage audit.");
+    } finally {
+      setIsAuditingFairUsage(false);
+    }
+  };
+
+  const handleInspectDeposit = async (booking: Booking) => {
+    setIsInspectingDeposit(true);
+    try {
+      const res = await automationService.inspectAmenityDepositRelease({
+        bookingId: String(booking.id),
+        facilityName: booking.resourceName || "Multipurpose Party Hall",
+        residentFlat: "B-304",
+        residentName: "Resident Member",
+        securityDepositPaid: 5000,
+        preInspectionStatus: "Clean with minor paint scuffs",
+        postInspectionNotes: "Post-event inspection completed. Sound curfew respected, kitchen counter deep-cleaned, minor confetti cleanup required.",
+        photosCount: 4
+      });
+      setDepositInspectionResult(res);
+      setShowDepositModal(true);
+      toast.success("AI Deposit Arbitrator settlement ready!");
+    } catch {
+      toast.error("Failed to inspect deposit release.");
+    } finally {
+      setIsInspectingDeposit(false);
     }
   };
 
@@ -318,12 +398,25 @@ export function ResourceBookingDashboard() {
   return (
     <div className="min-h-screen p-4 md:p-6 font-sans">
       {/* Header */}
-      <div className="mb-6">
-        <span className="text-xs text-primary font-bold uppercase tracking-wider">Community</span>
-        <h4 className="text-xl md:text-2xl font-black text-foreground mt-1">Resource Booking</h4>
-        <p className="text-muted-foreground text-sm mt-1">
-          Reserve amenities, rooms, and facilities for your community.
-        </p>
+      <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <span className="text-xs text-primary font-bold uppercase tracking-wider">Community</span>
+          <h4 className="text-xl md:text-2xl font-black text-foreground mt-1">Resource Booking</h4>
+          <p className="text-muted-foreground text-sm mt-1">
+            Reserve amenities, rooms, and facilities for your community.
+          </p>
+          <Link to="/amenity-access" className="text-xs font-bold text-primary underline mt-1 inline-block">
+            Invitations and access
+          </Link>
+        </div>
+        <button
+          onClick={() => handleAuditFairUsage(selectedResource)}
+          disabled={isAuditingFairUsage}
+          className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800 transition-all cursor-pointer shadow-xs self-start sm:self-auto disabled:opacity-50"
+        >
+          <Sparkles className={`w-3.5 h-3.5 ${isAuditingFairUsage ? "animate-spin text-indigo-500" : "text-indigo-600"}`} />
+          {isAuditingFairUsage ? "Auditing Usage..." : "AI Fair-Usage Guard"}
+        </button>
       </div>
 
       {/* Stats Cards */}
@@ -400,6 +493,8 @@ export function ResourceBookingDashboard() {
           onFilterChange={setBookingFilter}
           loading={loading}
           onCancel={handleCancelBooking}
+          onInspectDeposit={handleInspectDeposit}
+          onPay={handlePayLater}
         />
       )}
 
@@ -422,9 +517,238 @@ export function ResourceBookingDashboard() {
           onClose={() => {
             setShowBookingModal(false);
             setSelectedResource(null);
+            setPayFor(undefined);
           }}
           onBooked={handleBookingComplete}
+          payFor={payFor}
         />
+      )}
+
+      {/* ── AI Fair-Usage Guard Evaluation Modal ───────────────────────────────── */}
+      {showFairUsageModal && fairUsageResult && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-[#1E1E36] border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
+                  <Sparkles className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+                    Fair-Usage & Anti-Hoarding Guard
+                  </h3>
+                  <p className="text-[11px] text-slate-500">{fairUsageResult.resource}</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowFairUsageModal(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Verdict Card */}
+            <div className="p-4 rounded-2xl bg-gradient-to-r from-indigo-500/10 via-purple-500/10 to-emerald-500/10 border border-indigo-200 dark:border-indigo-800/60 flex items-center justify-between gap-4">
+              <div>
+                <div className="text-[10px] font-black uppercase tracking-wider text-slate-500">Allocation Verdict</div>
+                <div className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5 mt-0.5">
+                  <span className={`w-2 h-2 rounded-full ${fairUsageResult.evaluation.fairnessVerdict === "APPROVED" ? "bg-emerald-500 animate-pulse" : "bg-amber-500"}`} />
+                  {fairUsageResult.evaluation.fairnessVerdict.replace(/_/g, " ")}
+                </div>
+              </div>
+              <div className="text-right">
+                <div className="text-[10px] font-black uppercase tracking-wider text-slate-500">Fairness Score</div>
+                <div className="text-lg font-black text-emerald-600 dark:text-emerald-400">
+                  {fairUsageResult.evaluation.fairnessScore}%
+                </div>
+              </div>
+            </div>
+
+            {/* Quota breakdown */}
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="p-3 bg-slate-50 dark:bg-[#262644] rounded-xl border border-slate-100 dark:border-slate-800">
+                <div className="text-[10px] text-slate-500 font-bold">Weekly Slots Used</div>
+                <div className="text-sm font-black text-slate-900 dark:text-white mt-0.5">
+                  {fairUsageResult.evaluation.quotaStatus.weeklyUsed} / {fairUsageResult.evaluation.quotaStatus.weeklyAllowed}
+                </div>
+              </div>
+              <div className="p-3 bg-slate-50 dark:bg-[#262644] rounded-xl border border-slate-100 dark:border-slate-800">
+                <div className="text-[10px] text-slate-500 font-bold">Peak-Hour Cap</div>
+                <div className={`text-xs font-black mt-1 ${fairUsageResult.evaluation.quotaStatus.peakHourLimitReached ? "text-rose-500" : "text-emerald-500"}`}>
+                  {fairUsageResult.evaluation.quotaStatus.peakHourLimitReached ? "Cap Reached" : "Available"}
+                </div>
+              </div>
+              <div className="p-3 bg-slate-50 dark:bg-[#262644] rounded-xl border border-slate-100 dark:border-slate-800">
+                <div className="text-[10px] text-slate-500 font-bold">Hoarding Risk</div>
+                <div className={`text-xs font-black mt-1 ${fairUsageResult.evaluation.hoardingRisk === "HIGH" ? "text-rose-500" : fairUsageResult.evaluation.hoardingRisk === "MODERATE" ? "text-amber-500" : "text-emerald-500"}`}>
+                  {fairUsageResult.evaluation.hoardingRisk}
+                </div>
+              </div>
+            </div>
+
+            {/* Restriction reason / Action */}
+            <div className="p-3 bg-slate-50 dark:bg-[#262644] rounded-xl border border-slate-200 dark:border-slate-700 text-xs space-y-1">
+              <div className="text-[10px] font-black uppercase tracking-wider text-slate-500">Autonomous Sentinel Policy</div>
+              <p className="text-[11px] text-slate-700 dark:text-slate-300 font-medium">
+                {fairUsageResult.evaluation.restrictionReason || "Normal booking privileges maintained across community units."}
+              </p>
+              <p className="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold mt-1">
+                Recommendation: {fairUsageResult.evaluation.recommendedAction}
+              </p>
+            </div>
+
+            {/* Resident broadcast notice */}
+            {fairUsageResult.evaluation.residentNotice && (
+              <div className="space-y-1">
+                <div className="text-[10px] font-bold text-slate-500">Community Resident Notice:</div>
+                <div className="p-3 bg-indigo-50/60 dark:bg-indigo-950/30 rounded-xl border border-indigo-100 dark:border-indigo-900/40 text-xs text-slate-700 dark:text-slate-300 font-mono text-[11px]">
+                  {fairUsageResult.evaluation.residentNotice}
+                </div>
+              </div>
+            )}
+
+            {/* Actions */}
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <button
+                onClick={() => {
+                  navigator.clipboard.writeText(fairUsageResult.evaluation.residentNotice);
+                  toast.success("Resident notice copied!");
+                }}
+                className="flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5" /> Copy Notice
+              </button>
+              <button
+                onClick={() => setShowFairUsageModal(false)}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 transition-colors cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── AI Deposit Inspection & Arbitrator Modal ───────────────────────────── */}
+      {showDepositModal && depositInspectionResult && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-[#1E1E36] border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
+                  <ShieldCheck className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+                    Deposit Release & Inspection Settlement
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    {depositInspectionResult.facility} • Flat {depositInspectionResult.flat}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowDepositModal(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Verdict Card */}
+            <div className="p-4 rounded-2xl bg-gradient-to-r from-indigo-500/10 via-purple-500/10 to-emerald-500/10 border border-indigo-200 dark:border-indigo-800/60 flex items-center justify-between gap-4">
+              <div>
+                <div className="text-[10px] font-black uppercase tracking-wider text-slate-500">Arbitration Verdict</div>
+                <div className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5 mt-0.5">
+                  <span className={`w-2 h-2 rounded-full ${depositInspectionResult.depositSettlement.arbitrationVerdict === "FULL_RELEASE" ? "bg-emerald-500 animate-pulse" : "bg-amber-500"}`} />
+                  {depositInspectionResult.depositSettlement.arbitrationVerdict.replace(/_/g, " ")}
+                </div>
+              </div>
+              <div className="text-right">
+                <div className="text-[10px] font-black uppercase tracking-wider text-slate-500">Net Refund</div>
+                <div className="text-lg font-black text-emerald-600 dark:text-emerald-400">
+                  ₹{depositInspectionResult.depositSettlement.netRefundAmount.toLocaleString()}
+                </div>
+              </div>
+            </div>
+
+            {/* Financials summary */}
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="p-3 bg-slate-50 dark:bg-[#262644] rounded-xl border border-slate-100 dark:border-slate-800">
+                <div className="text-[10px] text-slate-500 font-bold">Security Deposit</div>
+                <div className="text-xs font-black text-slate-900 dark:text-white mt-0.5">
+                  ₹{depositInspectionResult.depositSettlement.securityDepositOriginal.toLocaleString()}
+                </div>
+              </div>
+              <div className="p-3 bg-slate-50 dark:bg-[#262644] rounded-xl border border-slate-100 dark:border-slate-800">
+                <div className="text-[10px] text-slate-500 font-bold">Deductions</div>
+                <div className="text-xs font-black text-rose-500 mt-0.5">
+                  -₹{depositInspectionResult.depositSettlement.totalDeductions.toLocaleString()}
+                </div>
+              </div>
+              <div className="p-3 bg-emerald-50 dark:bg-emerald-950/30 rounded-xl border border-emerald-100 dark:border-emerald-800/40">
+                <div className="text-[10px] text-emerald-600 font-bold">Payable to Resident</div>
+                <div className="text-xs font-black text-emerald-700 dark:text-emerald-300 mt-0.5">
+                  ₹{depositInspectionResult.depositSettlement.netRefundAmount.toLocaleString()}
+                </div>
+              </div>
+            </div>
+
+            {/* Itemized Deductions (if any) */}
+            {depositInspectionResult.depositSettlement.itemizedDeductions?.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-black text-slate-700 dark:text-slate-300">Itemized Deductions</div>
+                {depositInspectionResult.depositSettlement.itemizedDeductions.map((ded, i) => (
+                  <div key={i} className="p-2.5 bg-slate-50 dark:bg-[#262644] rounded-xl border border-slate-100 dark:border-slate-800 text-xs flex justify-between items-center">
+                    <div>
+                      <span className="font-bold text-slate-800 dark:text-slate-200">{ded.category.replace(/_/g, " ")}</span>
+                      <p className="text-[10px] text-slate-500">{ded.description}</p>
+                    </div>
+                    <span className="font-black text-rose-600 dark:text-rose-400">
+                      -₹{ded.amount.toLocaleString()}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Remarks */}
+            <div className="p-3 bg-slate-50 dark:bg-[#262644] rounded-xl border border-slate-200 dark:border-slate-700 text-xs space-y-1">
+              <div className="text-[10px] font-black uppercase tracking-wider text-slate-500">Facility Inspector Remarks</div>
+              <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                {depositInspectionResult.depositSettlement.inspectorRemarks}
+              </p>
+            </div>
+
+            {/* Settlement letter */}
+            <div className="space-y-1">
+              <div className="text-[10px] font-bold text-slate-500">Official Settlement Receipt Letter:</div>
+              <div className="p-3 bg-slate-50 dark:bg-[#262644] rounded-xl border border-slate-100 dark:border-slate-800 text-[11px] text-slate-700 dark:text-slate-300 font-mono leading-relaxed whitespace-pre-line">
+                {depositInspectionResult.depositSettlement.residentSettlementLetter}
+              </div>
+            </div>
+
+            {/* Actions */}
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <button
+                onClick={() => {
+                  navigator.clipboard.writeText(depositInspectionResult.depositSettlement.residentSettlementLetter);
+                  toast.success("Settlement letter copied!");
+                }}
+                className="flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5" /> Copy Receipt Letter
+              </button>
+              <button
+                onClick={() => setShowDepositModal(false)}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 transition-colors cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
@@ -544,14 +868,39 @@ function BrowseTab({
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {resources.map((resource) => (
-            <ResourceCard key={resource.id} resource={resource} onBook={onBook} />
+        <div className="space-y-5">
+          {groupByPlace(resources).map((group) => (
+            <section key={group.place || "all"} className="space-y-2">
+              {group.place && <h3 className="text-sm font-bold text-muted-foreground">{group.place}</h3>}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {group.items.map((resource) => (
+                  <ResourceCard key={resource.id} resource={resource} onBook={onBook} />
+                ))}
+              </div>
+            </section>
           ))}
         </div>
       )}
     </div>
   );
+}
+
+/** Amenities grouped by the building or place they are in. With no places set, or only one, the list stays flat. */
+export function groupByPlace<T extends { building?: string | null; location?: string | null; floor?: string | null }>(
+  resources: T[],
+): { place: string; items: T[] }[] {
+  const place = (r: T) => (r.building?.trim() || r.location?.trim() || "").trim();
+  const names = new Set(resources.map(place));
+  if (names.size <= 1) return [{ place: "", items: resources }];
+  const groups = new Map<string, T[]>();
+  for (const r of resources) {
+    const key = place(r) || "Other";
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  const floorOf = (r: T) => r.floor?.trim() ?? "";
+  return [...groups.entries()]
+    .sort(([a], [b]) => (a === "Other" ? 1 : b === "Other" ? -1 : a.localeCompare(b)))
+    .map(([name, items]) => ({ place: name, items: [...items].sort((x, y) => floorOf(x).localeCompare(floorOf(y), undefined, { numeric: true })) }));
 }
 
 function ResourceCard({
@@ -648,12 +997,16 @@ function MyBookingsTab({
   onFilterChange,
   loading,
   onCancel,
+  onInspectDeposit,
+  onPay,
 }: {
   bookings: Booking[];
   filter: string;
   onFilterChange: (f: string) => void;
   loading: boolean;
   onCancel: (id: number) => void;
+  onInspectDeposit?: (booking: Booking) => void;
+  onPay?: (booking: Booking) => void;
 }) {
   return (
     <div className="max-w-3xl">
@@ -695,7 +1048,7 @@ function MyBookingsTab({
       ) : (
         <div className="space-y-3">
           {bookings.map((booking) => (
-            <BookingCard key={booking.id} booking={booking} onCancel={onCancel} />
+            <BookingCard key={booking.id} booking={booking} onCancel={onCancel} onInspectDeposit={onInspectDeposit} onPay={onPay} />
           ))}
         </div>
       )}
@@ -706,10 +1059,16 @@ function MyBookingsTab({
 function BookingCard({
   booking,
   onCancel,
+  onInspectDeposit,
+  onPay,
 }: {
   booking: Booking;
   onCancel: (id: number) => void;
+  onInspectDeposit?: (booking: Booking) => void;
+  onPay?: (booking: Booking) => void;
 }) {
+  const owesPayment = !!booking.payLater && (booking.status === "CONFIRMED" || booking.status === "PENDING")
+    && ["PENDING", "INITIATED"].includes(String(booking.paymentStatus));
   const statusStyle = STATUS_STYLES[booking.status] ?? STATUS_STYLES.PENDING;
   const canCancel = booking.status === "CONFIRMED" || booking.status === "PENDING";
   const isCompleted = booking.status === "COMPLETED";
@@ -746,6 +1105,11 @@ function BookingCard({
           {booking.purpose && (
             <p className="text-muted-foreground/60 text-[10px] mt-1 truncate">{booking.purpose}</p>
           )}
+          {booking.status === "PENDING" && !!booking.depositAmount && (
+            <p className="text-amber-700 dark:text-amber-400 text-xs mt-1">
+              Pay the ₹{booking.depositAmount.toLocaleString("en-IN")} deposit to the office. The booking is confirmed once they approve it.
+            </p>
+          )}
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -759,6 +1123,16 @@ function BookingCard({
           </span>
 
           <div className="flex items-center gap-1">
+            {onInspectDeposit && (
+              <button
+                onClick={() => onInspectDeposit(booking)}
+                className="p-1.5 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded-lg transition-colors cursor-pointer"
+                title="AI Deposit & Inspection Arbitrator"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+              </button>
+            )}
+
             {(booking.status === "CONFIRMED" || booking.status === "CHECKED_IN") && (
               <button
                 className="p-1.5 hover:bg-muted rounded-lg transition-colors cursor-pointer"
@@ -774,6 +1148,16 @@ function BookingCard({
                 title="Rate this booking"
               >
                 <Star className="w-3.5 h-3.5 text-amber-500" />
+              </button>
+            )}
+
+            {owesPayment && onPay && (
+              <button
+                onClick={() => onPay(booking)}
+                className="px-2.5 py-1 rounded-lg bg-primary text-white text-[11px] font-bold cursor-pointer"
+                title={booking.holdExpiresAt ? `Pay before ${new Date(booking.holdExpiresAt).toLocaleString("en-IN")}` : "Pay now"}
+              >
+                Pay now{booking.holdExpiresAt ? ` · by ${new Date(booking.holdExpiresAt).toLocaleDateString("en-IN")}` : ""}
               </button>
             )}
 
@@ -976,12 +1360,20 @@ function BookingModal({
   resource,
   onClose,
   onBooked,
+  payFor,
 }: {
   resource: Resource;
   onClose: () => void;
   onBooked: () => void;
+  /** Opens straight at payment for a booking made earlier with "pay later". */
+  payFor?: { bookingId: number };
 }) {
-  const [step, setStep] = useState(1);
+  const { user } = useAuth();
+  const communityId = user?.communityId as number;
+  const { options: checkoutOptions, loading: optionsLoading } = useCheckoutOptions();
+  const [step, setStep] = useState(payFor ? 4 : 1);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [payLater, setPayLater] = useState(false);
   const [selectedDate, setSelectedDate] = useState(todayStr());
   const [slots, setSlots] = useState<TimeSlot[]>([]);
   const [selectedSlot, setSelectedSlot] = useState<TimeSlot | null>(null);
@@ -991,6 +1383,25 @@ function BookingModal({
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  // Payment state
+  const [selectedGateway, setSelectedGateway] = useState<string>("");
+  const [selectedManualMode, setSelectedManualMode] = useState<string | undefined>();
+  const [createdBookingId, setCreatedBookingId] = useState<number | null>(payFor?.bookingId ?? null);
+  const [paymentOrder, setPaymentOrder] = useState<PaymentOrder | null>(null);
+  const [showManaPayModal, setShowManaPayModal] = useState(false);
+  const [paymentStatus, setPaymentStatus] = useState<string | null>(null);
+  const [payError, setPayError] = useState<string>("");
+
+  const isPaidResource = (resource.pricePerSlot ?? 0) > 0;
+  const needsTerms = !!resource.termsAndConditions?.trim();
+  const canPayLater = isPaidResource && !!resource.allowPayLater;
+  const totalSteps = isPaidResource ? 4 : 3;
+
+  useEffect(() => {
+    if (checkoutOptions?.defaultGateway && !selectedGateway) {
+      setSelectedGateway(checkoutOptions.defaultGateway);
+    }
+  }, [checkoutOptions]);
 
   const maxDate = resource.advanceBookingDays
     ? addDays(todayStr(), resource.advanceBookingDays)
@@ -1016,11 +1427,11 @@ function BookingModal({
     };
   }, [resource.id, selectedDate, step]);
 
-  const handleSubmit = async () => {
+  const handleCreateBooking = async () => {
     setSaving(true);
     setError("");
     try {
-      await resourceBookingService.createBooking({
+      const booking = await resourceBookingService.createBooking({
         resourceId: resource.id,
         bookingDate: selectedDate,
         startTime: selectedSlot?.startTime ?? "",
@@ -1028,9 +1439,18 @@ function BookingModal({
         purpose,
         numberOfGuests: guests > 0 ? guests : undefined,
         couponCode: couponCode.trim() || undefined,
+        acceptedTerms: needsTerms ? acceptedTerms : undefined,
+        payLater: isPaidResource && payLater ? true : undefined,
       });
-      onBooked();
+      analyticsService.track("booking_created", { module: "amenity_booking", paid: isPaidResource });
+      if (isPaidResource && !payLater) {
+        setCreatedBookingId(booking.id);
+        setStep(4);
+      } else {
+        onBooked();
+      }
     } catch (err: unknown) {
+      analyticsService.track("booking_failed", { module: "amenity_booking" });
       const msg = err instanceof Error ? err.message : "Failed to create booking";
       setError(msg);
     } finally {
@@ -1038,7 +1458,60 @@ function BookingModal({
     }
   };
 
-  const totalSteps = 3;
+  const handlePayBooking = async () => {
+    if (!selectedGateway || !communityId || !createdBookingId) return;
+    setSaving(true);
+    setPayError("");
+    try {
+      const order = await unifiedPaymentService.createOrder({
+        referenceType: "AMENITY_BOOKING",
+        referenceId: createdBookingId,
+        gateway: selectedGateway as any,
+        communityId,
+        amount: resource.pricePerSlot!,
+      });
+      setPaymentOrder(order);
+
+      if (selectedGateway === "MANA_PAY") {
+        setShowManaPayModal(true);
+        return;
+      }
+      if (selectedGateway === "MANUAL") {
+        setPaymentStatus("PENDING");
+        onBooked();
+        return;
+      }
+      // Cashfree/Razorpay: SDK would launch here with order.gatewayOrderId
+      const verified = await unifiedPaymentService.verifyPayment(order.id);
+      setPaymentStatus(verified.status);
+      if (verified.status === "SUCCESS") {
+        onBooked();
+      } else {
+        setPayError("Payment verification failed. Try again.");
+      }
+    } catch (err: any) {
+      setPayError(err?.message ?? "Payment failed. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleManaPaySuccess = async () => {
+    if (!paymentOrder) return;
+    try {
+      const verified = await unifiedPaymentService.verifyPayment(paymentOrder.id);
+      setPaymentStatus(verified.status);
+      setShowManaPayModal(false);
+      if (verified.status === "SUCCESS") {
+        onBooked();
+      } else {
+        setPayError("Payment verification failed.");
+      }
+    } catch {
+      setPayError("Payment verification failed.");
+      setShowManaPayModal(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm p-0 sm:p-4">
@@ -1267,6 +1740,73 @@ function BookingModal({
                   placeholder="Enter coupon code"
                 />
               </div>
+
+              {needsTerms && (
+                <div className="rounded-xl border border-border bg-muted/40 p-3 space-y-2">
+                  <p className="text-xs font-bold text-foreground">Terms of {resource.name}</p>
+                  <p className="text-xs text-muted-foreground whitespace-pre-line max-h-32 overflow-y-auto">{resource.termsAndConditions}</p>
+                  <label className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                    <input type="checkbox" checked={acceptedTerms} onChange={(e) => setAcceptedTerms(e.target.checked)} />
+                    I have read and accept these terms
+                  </label>
+                </div>
+              )}
+
+              {canPayLater && (
+                <label className="flex items-start gap-2 text-xs font-semibold text-foreground">
+                  <input type="checkbox" className="mt-0.5" checked={payLater} onChange={(e) => setPayLater(e.target.checked)} />
+                  <span>
+                    Book now, pay later. The booking is held for up to {resource.payLaterHours ?? 24} hours and is released if it is not paid by then.
+                  </span>
+                </label>
+              )}
+            </div>
+          )}
+
+          {/* Step 4: Payment (paid resources only) */}
+          {step === 4 && (
+            <div className="space-y-4">
+              <div className="bg-muted/50 rounded-xl p-4 space-y-2">
+                <div className="flex items-center gap-2 mb-1">
+                  <CreditCard className="w-4 h-4 text-primary" />
+                  <span className="text-sm font-bold text-foreground">Payment</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">{resource.name}</span>
+                  <span className="font-black text-foreground">₹{resource.pricePerSlot}</span>
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  {formatDate(selectedDate)}
+                  {selectedSlot && ` · ${formatTime(selectedSlot.startTime)}`}
+                </p>
+              </div>
+
+              {payError && (
+                <div className="flex items-center gap-2 text-red-600 text-xs font-medium bg-red-50 dark:bg-red-900/20 px-3 py-2 rounded-lg">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  {payError}
+                </div>
+              )}
+              {paymentStatus && (
+                <div className="flex items-center gap-2">
+                  <span className="text-sm text-muted-foreground">Payment status:</span>
+                  <PaymentStatusBadge status={paymentStatus} />
+                </div>
+              )}
+
+              {optionsLoading ? (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Loader2 className="w-4 h-4 animate-spin" /> Loading payment options...
+                </div>
+              ) : checkoutOptions ? (
+                <PaymentGatewaySelector
+                  options={checkoutOptions}
+                  selectedGateway={selectedGateway}
+                  selectedManualMode={selectedManualMode}
+                  onChange={(gw, mode) => { setSelectedGateway(gw); setSelectedManualMode(mode); }}
+                  orderAmount={resource.pricePerSlot ?? undefined}
+                />
+              ) : null}
             </div>
           )}
         </div>
@@ -1276,7 +1816,8 @@ function BookingModal({
           {step > 1 ? (
             <button
               onClick={() => setStep((s) => s - 1)}
-              className="px-4 py-2.5 text-sm font-bold text-muted-foreground hover:bg-muted rounded-xl transition-colors cursor-pointer"
+              disabled={saving}
+              className="px-4 py-2.5 text-sm font-bold text-muted-foreground hover:bg-muted rounded-xl transition-colors cursor-pointer disabled:opacity-50"
             >
               Back
             </button>
@@ -1289,7 +1830,7 @@ function BookingModal({
             </button>
           )}
 
-          {step < totalSteps ? (
+          {step < 3 ? (
             <button
               onClick={() => setStep((s) => s + 1)}
               disabled={step === 2 && !selectedSlot}
@@ -1298,19 +1839,55 @@ function BookingModal({
               Continue
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
-          ) : (
+          ) : step === 3 ? (
             <button
-              onClick={handleSubmit}
-              disabled={saving}
+              onClick={handleCreateBooking}
+              disabled={saving || (needsTerms && !acceptedTerms)}
               className="bg-primary text-white rounded-xl px-5 py-2.5 text-sm font-bold cursor-pointer transition-all duration-200 hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
             >
               {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-              {saving ? "Booking..." : "Confirm Booking"}
+              {saving ? "Booking..." : isPaidResource && !payLater ? "Continue to Payment" : "Confirm Booking"}
+              {!saving && <ArrowRight className="w-3.5 h-3.5" />}
+            </button>
+          ) : (
+            <button
+              onClick={handlePayBooking}
+              disabled={saving || !selectedGateway || optionsLoading}
+              className="bg-primary text-white rounded-xl px-5 py-2.5 text-sm font-bold cursor-pointer transition-all duration-200 hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+            >
+              {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+              {saving ? "Processing..." : `Pay ₹${resource.pricePerSlot}`}
               {!saving && <CheckCircle className="w-3.5 h-3.5" />}
             </button>
           )}
         </div>
       </div>
+
+      {showManaPayModal && paymentOrder && (
+        <ManaPayCheckoutModal
+          isOpen={showManaPayModal}
+          onClose={() => { setShowManaPayModal(false); setPayError("Payment cancelled."); }}
+          paymentOrderId={paymentOrder.id}
+          order={{
+            domain: "AMENITY_BOOKING",
+            orderReferenceId: `BOOKING-${createdBookingId}`,
+            title: `Booking: ${resource.name}`,
+            description: `${formatDate(selectedDate)}${selectedSlot ? ` · ${formatTime(selectedSlot.startTime)}` : ""}`,
+            totalAmount: paymentOrder.grossAmount,
+            payer: {
+              name: user?.name ?? "Resident",
+              unit: user?.flatNo ? `Flat ${user.flatNo}` : undefined,
+            },
+            items: [{
+              title: resource.name,
+              quantity: 1,
+              unitPrice: resource.pricePerSlot!,
+              amount: paymentOrder.grossAmount,
+            }],
+          }}
+          onPaymentSuccess={handleManaPaySuccess}
+        />
+      )}
     </div>
   );
 }

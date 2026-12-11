@@ -57,6 +57,10 @@ export function SportsAdmin() {
               approveTeam={s.approveTeam}
               rejectTeam={s.rejectTeam}
               setActiveTab={s.setActiveTab}
+              setSportsEventSubTab={s.setSportsEventSubTab}
+              setSportsEventPhaseFilter={s.setSportsEventPhaseFilter}
+              setSportsEventViewMode={s.setSportsEventViewMode}
+              setTeamsViewMode={s.setTeamsViewMode}
             />
           )}
 
@@ -81,10 +85,17 @@ export function SportsAdmin() {
                 handleDelete={s.handleDelete}
                 handleActivate={s.handleActivate}
                 handleCloseTournament={s.handleCloseTournament}
+                handleCompleteTournament={s.handleCompleteTournament}
                 handleCloseEvent={s.handleCloseEvent}
+                handleStartEventRegistration={s.handleStartEventRegistration}
+                handleStartAllPendingEvents={s.handleStartAllPendingEvents}
+                handleStartEventExecution={s.handleStartEventExecution}
+                handleCompleteEvent={s.handleCompleteEvent}
+                handlePublishEventSchedule={s.handlePublishEventSchedule}
                 handleAnnounce={(id: number, name: string) => s.setAnnouncingTournament({ id, name })}
                 handleViewPlayers={s.handleViewPlayers}
                 handleViewCaptains={s.handleViewCaptains}
+                handleToggleCaptainNomination={s.handleToggleCaptainNomination}
                 viewingEventId={s.viewingEventId}
                 viewMode={s.viewMode}
                 registrations={s.registrations}
@@ -131,10 +142,26 @@ export function SportsAdmin() {
                 onLoadCategories={s.refreshCategories}
                 activeTournamentId={s.activeTournamentId}
                 activeTournamentName={s.activeTournamentName}
+                activeTournaments={s.activeTournaments}
                 clearTournamentContext={s.clearTournamentContext}
                 setTournamentContext={s.setTournamentContext}
                 tournamentStartDate={tourneyStart}
                 tournamentEndDate={tourneyEnd}
+                sportsEventSubTab={s.sportsEventSubTab}
+                setSportsEventSubTab={s.setSportsEventSubTab}
+                sportsEventPhaseFilter={s.sportsEventPhaseFilter}
+                setSportsEventPhaseFilter={s.setSportsEventPhaseFilter}
+                sportsEventViewMode={s.sportsEventViewMode}
+                setSportsEventViewMode={s.setSportsEventViewMode}
+                selectedEventIds={s.selectedBatchEventIds}
+                onToggleSelectEvent={s.handleToggleSelectEvent}
+                onSelectAllEvents={s.handleSelectAllEvents}
+                onClearSelectedEvents={s.handleClearSelectedEvents}
+                onBatchStartEvents={s.handleBatchStartEvents}
+                onBatchCloseEvents={s.handleBatchCloseEvents}
+                onBatchDeleteEvents={s.handleBatchDeleteEvents}
+                onBatchStartLiveEvents={s.handleBatchStartLiveEvents}
+                onBatchCompleteEvents={s.handleBatchCompleteEvents}
               />
             );
           })()}
@@ -206,10 +233,12 @@ export function SportsAdmin() {
               activeEvents={s.activeEvents}
               communityId={s.user?.role !== "SUPER_ADMIN" ? s.user?.communityId : null}
               isSuperAdmin={s.user?.role === "SUPER_ADMIN"}
+              viewMode={s.teamsViewMode}
+              setViewMode={s.setTeamsViewMode}
             />
           )}
 
-          {s.activeTab === "schedule" && <ScheduleAdminTab />}
+          {s.activeTab === "schedule" && <ScheduleAdminTab activeEvents={s.activeEvents} onRefreshEvents={s.loadTournamentsListData} />}
           {s.activeTab === "results" && <ResultsAdminTab />}
           {s.activeTab === "settings" && <SettingsTab setActiveTab={s.setActiveTab} />}
           {s.activeTab === "notification-analytics" && <NotificationAnalyticsTab />}
@@ -352,6 +381,8 @@ export function SportsAdmin() {
       <AddPlayerModal
         showAddPlayerModal={s.showAddPlayerModal}
         setShowAddPlayerModal={s.setShowAddPlayerModal}
+        selectedEvent={s.selectedEventForAdd}
+        onRefreshCategories={s.refreshCategories}
         addPlayerForms={s.addPlayerForms}
         setAddPlayerForms={s.setAddPlayerForms}
         communityUsers={s.communityUsers}

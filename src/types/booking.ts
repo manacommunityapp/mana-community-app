@@ -37,6 +37,7 @@ export interface ResourceResponse {
   capacity: number | null;
   location: string | null;
   building: string | null;
+  bookingGroupKey?: string | null;
   floor: string | null;
   latitude: number | null;
   longitude: number | null;
@@ -50,6 +51,12 @@ export interface ResourceResponse {
   advanceBookingDays: number | null;
   maxBookingsPerUser: number | null;
   maxActiveBookings: number | null;
+  maxActiveBookingsPerFlat?: number | null;
+  maxBookingsPerFlatPerMonth?: number | null;
+  termsAndConditions?: string | null;
+  maxCancellationsPerMonth?: number | null;
+  allowPayLater?: boolean;
+  payLaterHours?: number | null;
   cancellationHours: number | null;
   autoCancel: boolean;
   approvalRequired: boolean;
@@ -95,6 +102,9 @@ export interface ResourceBookingResponse {
   taxAmount: number | null;
   discountAmount: number | null;
   paymentStatus: PaymentStatus | null;
+  /** The resident chose to pay later; holdExpiresAt is the payment deadline. */
+  payLater?: boolean;
+  holdExpiresAt?: string | null;
   paymentReference: string | null;
   isRecurring: boolean;
   recurringPattern?: string | null;
@@ -267,6 +277,7 @@ export interface ResourceRequest {
   capacity?: number;
   location?: string;
   building?: string;
+  bookingGroupKey?: string | null;
   floor?: string;
   latitude?: number;
   longitude?: number;
@@ -280,6 +291,12 @@ export interface ResourceRequest {
   advanceBookingDays?: number;
   maxBookingsPerUser?: number;
   maxActiveBookings?: number;
+  maxActiveBookingsPerFlat?: number;
+  maxBookingsPerFlatPerMonth?: number;
+  termsAndConditions?: string;
+  maxCancellationsPerMonth?: number;
+  allowPayLater?: boolean;
+  payLaterHours?: number;
   cancellationHours?: number;
   autoCancel?: boolean;
   approvalRequired?: boolean;
@@ -304,6 +321,10 @@ export interface ResourceBookingRequest {
   numberOfGuests?: number;
   equipmentIds?: number[];
   couponCode?: string;
+  /** The resident accepted the amenity's terms. */
+  acceptedTerms?: boolean;
+  /** Hold a paid booking now and pay before the amenity's deadline. */
+  payLater?: boolean;
   isRecurring?: boolean;
   recurringOccurrences?: number;
   recurringFrequency?: string;

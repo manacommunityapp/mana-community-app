@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useLocation } from "react-router";
-import { LayoutDashboard, Medal, CalendarDays, Gavel, ShieldCog, BarChart3, Trophy, ChevronRight, Award, Shield, Users, Dumbbell } from "lucide-react";
+import { LayoutDashboard, Medal, CalendarDays, Gavel, ShieldCog, BarChart3, Trophy, ChevronRight, Award, Shield, Users, Dumbbell, Newspaper, MessageSquare, ShieldCheck } from "lucide-react";
 import { SportsNotificationBell } from "./SportsNotificationBell";
 import { useAuth } from "../../../contexts/AuthContext";
 import {
@@ -17,7 +17,7 @@ import {
   CREATE_EDIT_EVENT_REGISTRATIONS,
 } from "../../../constants/permissions";
 
-const sportsNav = [
+export const sportsNav = [
   { to: "/sports", label: "Dashboard", icon: LayoutDashboard, end: true },
   { to: "/sports/my-sports", label: "My Sports", icon: Medal },
   { to: "/sports/tournaments", label: "Tournaments", icon: Trophy },
@@ -26,12 +26,72 @@ const sportsNav = [
   { to: "/sports/my-teams", label: "My Teams", icon: Shield },
   { to: "/sports/auction", label: "Auction", icon: Gavel },
   { to: "/sports/badges", label: "Badges", icon: Award },
+  { to: "/sports/feed", label: "Feed", icon: Newspaper },
+  { to: "/sports/find-players", label: "Find Players", icon: Users },
+  { to: "/sports/messages", label: "Messages", icon: MessageSquare },
+  { to: "/sports/insurance", label: "Insurance", icon: ShieldCheck },
   { to: "/sports/admin", label: "Admin", icon: ShieldCog },
   { to: "/sports/analytics", label: "Analytics", icon: BarChart3 },
 ];
 
+export interface SportsNavFilterContext {
+  hasPermission: (perm: string) => boolean;
+  hasAnyPermission: (...perms: string[]) => boolean;
+  isAdmin: boolean;
+  isSuperAdmin: boolean;
+  isSportsAdmin: boolean;
+}
+
+export function isSportsNavItemVisible(label: string, ctx: SportsNavFilterContext): boolean {
+  const canAccessAdminSportsTabs = ctx.isAdmin || ctx.isSuperAdmin || ctx.isSportsAdmin;
+  switch (label) {
+    case "Dashboard":
+      return ctx.hasPermission(VIEW_SPORTS_MAIN);
+    case "My Sports":
+      return canAccessAdminSportsTabs && ctx.hasPermission(VIEW_EVENT_REGISTRATIONS);
+    case "Tournaments":
+      return canAccessAdminSportsTabs && ctx.hasPermission(VIEW_SPORTS_MAIN);
+    case "Schedule":
+      return canAccessAdminSportsTabs || ctx.hasPermission(VIEW_SPORTS_MAIN);
+    case "My Teams":
+      return ctx.hasAnyPermission(VIEW_SPORTS_MAIN, VIEW_LIVE_AUCTION);
+    case "Trainers":
+      return ctx.isSuperAdmin;
+    case "Badges":
+      return ctx.isSuperAdmin;
+    case "Auction":
+      return ctx.hasAnyPermission(
+        VIEW_AUCTION_CONFIG,
+        VIEW_LIVE_AUCTION,
+        VIEW_TEAMS_DASHBOARD,
+        VIEW_PLAYER_POOL,
+        VIEW_AUCTION_RESULTS
+      );
+    case "Admin":
+      return ctx.hasAnyPermission(
+        CREATE_EDIT_SPORTS_MAIN,
+        DELETE_SPORTS_MAIN,
+        CREATE_EDIT_AUCTION_CONFIG,
+        CREATE_EDIT_PLAYER_POOL,
+        CREATE_EDIT_EVENT_REGISTRATIONS
+      );
+    case "Feed":
+      return ctx.isSuperAdmin;
+    case "Find Players":
+      return ctx.isSuperAdmin;
+    case "Messages":
+      return ctx.isSuperAdmin;
+    case "Insurance":
+      return ctx.isSuperAdmin;
+    case "Analytics":
+      return canAccessAdminSportsTabs;
+    default:
+      return true;
+  }
+}
+
 export function SportsLayout() {
-  const { hasPermission, hasAnyPermission } = useAuth();
+  const { hasPermission, hasAnyPermission, isAdmin, isSuperAdmin, isSportsAdmin } = useAuth();
   const location = useLocation();
 
   // Current sports sub-section, for the breadcrumb trail (Home › Sports › …).
@@ -39,47 +99,18 @@ export function SportsLayout() {
     item.end ? location.pathname === item.to : location.pathname.startsWith(item.to)
   );
 
-  const visibleNav = sportsNav.filter((nav) => {
-    switch (nav.label) {
-      case "Dashboard":
-        return hasPermission(VIEW_SPORTS_MAIN);
-      case "My Sports":
-        return hasPermission(VIEW_EVENT_REGISTRATIONS);
-      case "Tournaments":
-        return hasPermission(VIEW_SPORTS_MAIN);
-      case "Schedule":
-        return hasPermission(VIEW_SPORTS_MAIN);
-      case "My Teams":
-        return hasAnyPermission(VIEW_SPORTS_MAIN, VIEW_LIVE_AUCTION);
-      case "Trainers":
-        return hasPermission(VIEW_SPORTS_MAIN);
-      case "Badges":
-        return hasPermission(VIEW_SPORTS_MAIN);
-      case "Auction":
-        return hasAnyPermission(
-          VIEW_AUCTION_CONFIG,
-          VIEW_LIVE_AUCTION,
-          VIEW_TEAMS_DASHBOARD,
-          VIEW_PLAYER_POOL,
-          VIEW_AUCTION_RESULTS
-        );
-      case "Admin":
-        return hasAnyPermission(
-          CREATE_EDIT_SPORTS_MAIN,
-          DELETE_SPORTS_MAIN,
-          CREATE_EDIT_AUCTION_CONFIG,
-          CREATE_EDIT_PLAYER_POOL,
-          CREATE_EDIT_EVENT_REGISTRATIONS
-        );
-      case "Analytics":
-        return hasPermission(VIEW_SPORTS_MAIN);
-      default:
-        return true;
-    }
-  });
+  const visibleNav = sportsNav.filter((nav) =>
+    isSportsNavItemVisible(nav.label, {
+      hasPermission,
+      hasAnyPermission,
+      isAdmin,
+      isSuperAdmin,
+      isSportsAdmin,
+    })
+  );
 
   return (
-    <div className="flex flex-col gap-2 h-full min-h-0 font-sans text-xs sports-module">
+    <div className="flex flex-col gap-1.5 sm:gap-2 h-full min-h-0 text-xs sports-module">
       {/* Breadcrumb + page header in a single horizontal row */}
       <div className="shrink-0 flex items-center justify-between gap-2.5 border-b border-slate-100">
         {/* Left: Breadcrumbs */}
@@ -103,8 +134,7 @@ export function SportsLayout() {
 
         {/* Right: Page Header + Notification Bell */}
         <div className="flex items-center gap-2.5">
-          <SportsNotificationBell />
-          <div
+<div
             className="h-8 w-8 rounded-xl flex items-center justify-center flex-shrink-0"
             style={{ background: "linear-gradient(135deg, #f59e0b, #ef4444)" }}
           >

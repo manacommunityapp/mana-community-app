@@ -22,12 +22,18 @@ import {
   Building2,
   KeyRound,
   Sparkles,
+  Loader2,
 } from "lucide-react";
 import { useNavigate } from "react-router";
 import { toast, Toaster } from "sonner";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import { userService } from "../../../services/common/userService";
+import {
+  automationService,
+  type AdminBulkImportAuditResponse,
+} from "../../../services/automation/automationService";
+
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -194,6 +200,38 @@ export function validateUser(
 }
 
 export function AdminBulkUpload() {
+  // AI Bulk Upload Privilege Audit State
+  const [isAuditingImport, setIsAuditingImport] = useState(false);
+  const [importAuditResult, setImportAuditResult] = useState<AdminBulkImportAuditResponse | null>(null);
+  const [showImportAuditModal, setShowImportAuditModal] = useState(false);
+
+  const handleAuditBulkImport = async () => {
+    if (!parsedData || parsedData.length === 0) return;
+    try {
+      setIsAuditingImport(true);
+      const res = await automationService.auditAdminBulkImport({
+        batchId: `BATCH-${Date.now()}`,
+        communityCode: parsedData[0]?.communityCode || 'COMM-TOWER-A',
+        users: parsedData.map(u => ({
+          row: u.row,
+          firstName: u.firstName,
+          lastName: u.lastName,
+          email: u.email,
+          phone: u.phone,
+          role: u.role,
+          flatUnit: u.flatUnit,
+        })),
+      });
+      setImportAuditResult(res);
+      setShowImportAuditModal(true);
+      toast.success("AI Bulk Import Audit completed!");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to audit bulk import");
+    } finally {
+      setIsAuditingImport(false);
+    }
+  };
+
   const { isAdmin } = useAuth();
   const navigate = useNavigate();
 
@@ -207,15 +245,6 @@ export function AdminBulkUpload() {
   const [showErrorsOnly, setShowErrorsOnly] = useState(false);
   const [expandedRow, setExpandedRow] = useState<number | null>(null);
   const [previewMode, setPreviewMode] = useState<"table" | "card">("table");
-
-  if (!isAdmin) {
-    return (
-      <div className="flex flex-col items-center justify-center py-24 text-center">
-        <p className="text-slate-500 font-medium">Access Denied. Administrative privileges required.</p>
-        <button onClick={() => navigate("/")} className="mt-4 px-4 py-2 bg-indigo-600 text-white rounded-lg">Go to Feed</button>
-      </div>
-    );
-  }
 
   const stats = parsedData ? {
     total: parsedData.length,
@@ -278,6 +307,15 @@ export function AdminBulkUpload() {
       }
     });
   }, []);
+
+  if (!isAdmin) {
+    return (
+      <div className="flex flex-col items-center justify-center py-24 text-center">
+        <p className="text-slate-500 font-medium">Access Denied. Administrative privileges required.</p>
+        <button onClick={() => navigate("/")} className="mt-4 px-4 py-2 bg-indigo-600 text-white rounded-lg">Go to Feed</button>
+      </div>
+    );
+  }
 
   const handleFileInput = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];

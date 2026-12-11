@@ -21,6 +21,8 @@ import { eventProgramService, type ActivityRegistrationResponse, type EventProgr
 import { CollapsibleFormSection, type RegistrationFormConfig, type FormField } from "./EventRegistrationFormBuilder";
 import { userService } from "../../../services/common/userService";
 import { isRegistrationClosed } from "../../../utils/eventDeadlineUtils";
+import { unifiedPaymentService } from "../../../services/payments/unifiedPaymentService";
+import { analyticsService } from "../../../services/analytics/analyticsService";
 
 /* ─── Constants ─── */
 const GENDER_OPTIONS = ["Male", "Female", "Other", "Prefer not to say"] as const;
@@ -46,19 +48,20 @@ const AGE_CATEGORIES = [
 ] as const;
 
 /* ─── Mock event for demo ─── */
+/** Placeholder with nothing in it, used only while there is no event to show. */
 const MOCK_EVENT = {
-  id: 1,
-  title: "Ganesh Chaturthi Grand Festival 2026",
-  description: "Join us for 10 days of devotion, culture, and celebration! Featuring live performances, cultural programs, food courts, competitions, and the grand visarjan procession.",
-  startDate: "2026-08-22",
-  endDate: "2026-08-31",
-  startTime: "08:00 AM",
-  endTime: "10:00 PM",
-  location: "Society Ground & Community Hall, Andheri East, Mumbai",
-  organizerName: "Mana Community",
-  organizerContact: "+91 98765 43210",
-  capacity: 500,
-  attendees: 187,
+  id: 0,
+  title: "",
+  description: "",
+  startDate: "",
+  endDate: "",
+  startTime: "",
+  endTime: "",
+  location: "",
+  organizerName: "",
+  organizerContact: "",
+  capacity: 0,
+  attendees: 0,
 };
 
 /* ─── Types ─── */
@@ -1259,8 +1262,37 @@ export function EventPublicRegistration() {
         } else {
           await eventService.register(event.id);
         }
+
+        // If event requires payment and user chose an online payment method
+        const eventPrice = "price" in displayEvent ? Number(displayEvent.price) : 0;
+        if (eventPrice && eventPrice > 0 && form.paymentMethod !== "cash") {
+          try {
+            await unifiedPaymentService.createOrder({
+              amount: eventPrice,
+              referenceType: "EVENT_REGISTRATION",
+              referenceId: event.id,
+              description: `Event Registration: ${eventTitle || "Community Event"}`,
+              gateway: form.paymentMethod === "upi" ? "CASHFREE" : "RAZORPAY",
+            });
+          } catch (payErr) {
+            console.warn("Payment order creation notice:", payErr);
+          }
+        }
+
+        analyticsService.track("event_registration_completed", {
+          eventId: event.id,
+          isPaid: eventPrice > 0,
+          price: eventPrice,
+          paymentMethod: form.paymentMethod,
+        });
+
         setIsRegistered(true);
       } catch (e: any) {
+        analyticsService.track("booking_failed", {
+          module: "cultural_events",
+          eventId: event?.id,
+          reason: e?.message ?? "Registration failed",
+        });
         setRegError(e.message ?? "Registration failed");
       } finally {
         setRegistering(false);
@@ -1311,6 +1343,10 @@ export function EventPublicRegistration() {
         </div>
       </div>
     );
+  }
+
+  if (!event) {
+    return <p role="alert" className="p-10 text-center text-sm text-slate-600">This event could not be found.</p>;
   }
 
   return (

@@ -33,6 +33,15 @@ export interface NotificationCount {
   count: number;
 }
 
+const SUMMARY_TTL_MS = 8_000;
+const summaryCache = new Map<string, { data: NotificationPage; ts: number }>();
+const summaryInFlight = new Map<string, Promise<NotificationPage>>();
+
+export function clearNotificationSummaryCache(): void {
+  summaryCache.clear();
+  summaryInFlight.clear();
+}
+
 export const notificationService = {
   async sendRegistrationOpenNotification(
     tournamentId: number,
@@ -53,8 +62,30 @@ export const notificationService = {
   },
 
   /** Dedicated lightweight retrieval endpoint for UI notification dropdowns and feed widgets */
-  async getNotificationsSummary(page = 0, size = 20): Promise<NotificationPage> {
-    return apiClient.get<NotificationPage>(`/notifications/summary?page=${page}&size=${size}`);
+  async getNotificationsSummary(page = 0, size = 20, forceRefresh = false): Promise<NotificationPage> {
+    const key = `${page}:${size}`;
+    const now = Date.now();
+    if (!forceRefresh) {
+      const cached = summaryCache.get(key);
+      if (cached && now - cached.ts < SUMMARY_TTL_MS) {
+        return cached.data;
+      }
+      const pending = summaryInFlight.get(key);
+      if (pending) {
+        return pending;
+      }
+    }
+    const req = apiClient
+      .get<NotificationPage>(`/notifications/summary?page=${page}&size=${size}`)
+      .then((data) => {
+        summaryCache.set(key, { data, ts: Date.now() });
+        return data;
+      })
+      .finally(() => {
+        summaryInFlight.delete(key);
+      });
+    summaryInFlight.set(key, req);
+    return req;
   },
 
   async getUnreadCount(): Promise<NotificationCount> {
@@ -62,18 +93,22 @@ export const notificationService = {
   },
 
   async markAsRead(notificationIds: number[]): Promise<{ updated: number }> {
+    clearNotificationSummaryCache();
     return apiClient.put<{ updated: number }>("/notifications/read", { notificationIds });
   },
 
   async markAllAsRead(): Promise<{ updated: number }> {
+    clearNotificationSummaryCache();
     return apiClient.put<{ updated: number }>("/notifications/read-all", {});
   },
 
   async dismiss(notificationId: number): Promise<{ dismissed: number }> {
+    clearNotificationSummaryCache();
     return apiClient.put<{ dismissed: number }>(`/notifications/${notificationId}/dismiss`, {});
   },
 
   async dismissAll(): Promise<{ dismissed: number }> {
+    clearNotificationSummaryCache();
     return apiClient.put<{ dismissed: number }>("/notifications/dismiss-all", {});
   },
 };

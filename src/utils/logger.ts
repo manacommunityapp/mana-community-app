@@ -21,6 +21,7 @@ const IS_PROD = import.meta.env.PROD;
 const MIN_LEVEL: LogLevel = IS_PROD ? LogLevel.WARN : LogLevel.DEBUG;
 
 let sessionCorrelationId: string | null = null;
+let sessionTraceId: string | null = null;
 
 export function setCorrelationId(id: string | null) {
   sessionCorrelationId = id;
@@ -30,12 +31,21 @@ export function getCorrelationId(): string | null {
   return sessionCorrelationId;
 }
 
+export function setTraceId(id: string | null) {
+  sessionTraceId = id;
+}
+
+export function getTraceId(): string | null {
+  return sessionTraceId;
+}
+
 interface LogEntry {
   level: string;
   ts: string;
   tag: string;
   message: string;
   correlationId?: string;
+  traceId?: string;
   error?: string;
   stack?: string;
   data?: unknown;
@@ -55,6 +65,7 @@ function buildEntry(
     message,
   };
   if (sessionCorrelationId) entry.correlationId = sessionCorrelationId;
+  if (sessionTraceId) entry.traceId = sessionTraceId;
   if (error instanceof Error) {
     entry.error = error.message;
     if (error.stack) entry.stack = error.stack;
@@ -67,9 +78,24 @@ function buildEntry(
 
 const BUFFER: LogEntry[] = [];
 const BUFFER_MAX = 50;
+const DEDUP_WINDOW_MS = 30_000;
+const RECENT_ERROR_KEYS = new Map<string, number>();
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 
 function bufferEntry(entry: LogEntry) {
+  const dedupKey = `${entry.level}:${entry.tag}:${entry.message}`;
+  const now = Date.now();
+  const lastSeen = RECENT_ERROR_KEYS.get(dedupKey);
+  if (lastSeen !== undefined && now - lastSeen < DEDUP_WINDOW_MS) {
+    return;
+  }
+  RECENT_ERROR_KEYS.set(dedupKey, now);
+  if (RECENT_ERROR_KEYS.size > 100) {
+    for (const [k, ts] of RECENT_ERROR_KEYS) {
+      if (now - ts >= DEDUP_WINDOW_MS) RECENT_ERROR_KEYS.delete(k);
+    }
+  }
+
   BUFFER.push(entry);
   if (BUFFER.length >= BUFFER_MAX) {
     flush();
@@ -86,8 +112,9 @@ function flush() {
   if (BUFFER.length === 0) return;
 
   const batch = BUFFER.splice(0);
-  const token = safeStorage.getItem(STORAGE_KEYS.TOKEN);
-  const hasSession = token || safeStorage.getItem(STORAGE_KEYS.LAST_ACTIVITY);
+  const hasSession =
+    Boolean(safeStorage.getItem(STORAGE_KEYS.USER)) ||
+    Boolean(safeStorage.getItem(STORAGE_KEYS.LAST_ACTIVITY));
   if (!hasSession) return;
 
   const body = JSON.stringify(batch);
@@ -95,7 +122,6 @@ function flush() {
     "Content-Type": "application/json",
     "X-Platform": "web",
   };
-  if (token) headers["Authorization"] = `Bearer ${token}`;
 
   if (navigator.sendBeacon) {
     const blob = new Blob([body], { type: "application/json" });

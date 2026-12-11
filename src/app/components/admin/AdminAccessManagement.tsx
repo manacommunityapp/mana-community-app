@@ -58,6 +58,7 @@ import {
 } from "../../../constants/permissions";
 import { userService } from "../../../services/common/userService";
 import { sortRoles } from "../../../utils/roleUtils";
+import { RolePresetsPanel } from "./RolePresetsPanel";
 
 
 /* ─── Types ─── */
@@ -336,7 +337,7 @@ const MODULES: ModuleConfig[] = [
       COMMUNITY_ADMIN: [VIEW_VENDOR_MANAGEMENT, CREATE_VENDOR, MANAGE_VENDORS, BOOK_VENDOR_SERVICE, MANAGE_WORK_ORDERS, MANAGE_PROCUREMENT, MANAGE_CONTRACTS, MANAGE_VENDOR_PAYMENTS, RATE_VENDOR, VIEW_VENDOR_ANALYTICS],
       SPORTS_ADMIN:    [VIEW_VENDOR_MANAGEMENT, BOOK_VENDOR_SERVICE, RATE_VENDOR],
       MEMBER:          [VIEW_VENDOR_MANAGEMENT, BOOK_VENDOR_SERVICE, RATE_VENDOR],
-      VENDOR:          [VIEW_VENDOR_MANAGEMENT, CREATE_VENDOR, MANAGE_VENDORS, MANAGE_WORK_ORDERS, MANAGE_CONTRACTS, MANAGE_VENDOR_PAYMENTS, VIEW_VENDOR_ANALYTICS],
+      VENDOR:          [VIEW_VENDOR_MANAGEMENT],
       CASHIER:         [VIEW_VENDOR_MANAGEMENT, MANAGE_VENDOR_PAYMENTS],
       STAFF:           [VIEW_VENDOR_MANAGEMENT, MANAGE_WORK_ORDERS],
       USER:            [VIEW_VENDOR_MANAGEMENT, BOOK_VENDOR_SERVICE],
@@ -520,7 +521,10 @@ function AccessMatrixTable({
               return (
                 <tr key={idx} className="bg-primary/5 hover:bg-primary/10 cursor-pointer"
                   onClick={() => setExpanded(prev => {
-                    const n = new Set(prev); n.has(idx) ? n.delete(idx) : n.add(idx); return n;
+                    const n = new Set(prev);
+                    if (n.has(idx)) n.delete(idx);
+                    else n.add(idx);
+                    return n;
                   })}>
                   <td colSpan={2 + roles.length} className="px-3 py-1.5 sticky left-0">
                     <div className="flex items-center gap-1.5">
@@ -816,7 +820,8 @@ export function AdminAccessManagement() {
     setPerms(prev => {
       const next = { ...prev };
       const roleSet = new Set(next[activeModule][roleName]);
-      roleSet.has(perm) ? roleSet.delete(perm) : roleSet.add(perm);
+      if (roleSet.has(perm)) roleSet.delete(perm);
+      else roleSet.add(perm);
       next[activeModule] = { ...next[activeModule], [roleName]: roleSet };
       return next;
     });
@@ -1053,6 +1058,8 @@ export function AdminAccessManagement() {
           </Button>
         </div>
       </div>
+
+      <RolePresetsPanel />
 
       {/* Persistence verification panel */}
       {saveDetails && saveDetails.length > 0 && (

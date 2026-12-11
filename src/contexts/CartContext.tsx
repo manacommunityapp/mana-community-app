@@ -54,26 +54,14 @@ const CART_STORAGE_KEY = STORAGE_KEYS.MARKETPLACE_CART;
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>(() => {
-    return safeStorage.getJSON<CartItem[]>(CART_STORAGE_KEY, [
-      {
-        id: 101,
-        title: "Homemade Hyderabadi Dum Biryani",
-        price: 280,
-        priceUnit: "portion",
-        category: "Homemade Food",
-        sellerId: 101,
-        sellerName: "Ayesha's Kitchen",
-        quantity: 2,
-        type: "FOOD",
-      },
-    ]);
+    return safeStorage.getJSON<CartItem[]>(CART_STORAGE_KEY, []);
   });
 
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>("FLAT_PICKUP");
   const [paymentMode, setPaymentMode] = useState<PaymentMode>("UPI_QR");
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [deliveryNotes, setDeliveryNotes] = useState("");
-  const [deliveryAddress, setDeliveryAddress] = useState("Tower B - Apt 402");
+  const [deliveryAddress, setDeliveryAddress] = useState("");
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [appliedCoupon, setAppliedCoupon] = useState<CouponItem | null>(null);
 
@@ -218,14 +206,19 @@ export function CartProvider({ children }: { children: ReactNode }) {
         };
         MOCK_ORDERS.unshift(order);
       } else {
-        order = await orderService.create({
-          listingId: typeof firstItem.id === "number" ? firstItem.id : 1,
-          quantity: firstItem.quantity,
-          notes: deliveryNotes,
-          deliveryAddress: deliveryInfo,
-          deliveryMethod,
-          paymentMode,
-        });
+        const createdOrders = await Promise.all(
+          items.map((item) =>
+            orderService.create({
+              listingId: typeof item.id === "number" ? item.id : Number(item.id) || 1,
+              quantity: item.quantity,
+              notes: deliveryNotes,
+              deliveryAddress: deliveryInfo,
+              deliveryMethod,
+              paymentMode,
+            })
+          )
+        );
+        order = createdOrders[0];
       }
 
       showSuccess(`Order #${order.orderNumber || order.id} placed successfully!`);

@@ -24,6 +24,7 @@ import {
   MOCK_DISPUTES, MOCK_AUDIT_LOGS, MOCK_FESTIVAL_ITEMS, MOCK_COUPONS, paginate
 } from "./mockData";
 import { showSuccess, showError } from "../../../utils/ToastUtils";
+import { unifiedPaymentService } from "../../../services/payments/unifiedPaymentService";
 import { automationService, type MarketplaceListingScreenResponse } from "../../../services/automation/automationService";
 
 function cn(...inputs: ClassValue[]) {
@@ -1893,6 +1894,7 @@ function CartView() {
     checkout,
   } = useCart();
 
+  const { user } = useAuth();
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [couponInput, setCouponInput] = useState("");
   const [applyingCoupon, setApplyingCoupon] = useState(false);
@@ -1910,6 +1912,19 @@ function CartView() {
     const order = await checkout();
     setShowPaymentModal(false);
     if (order) {
+      if (paymentMode !== "CASH_ON_HANDOVER" && user?.communityId) {
+        try {
+          await unifiedPaymentService.createOrder({
+            referenceType: "MARKETPLACE_ORDER",
+            referenceId: order.id,
+            gateway: "UPI_DIRECT",
+            communityId: user.communityId,
+            amount: totalAmount,
+          });
+        } catch (e) {
+          console.error("[Payment] Failed to create payment record:", e);
+        }
+      }
       navigate("/marketplace/orders");
     }
   };

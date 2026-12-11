@@ -3,7 +3,7 @@ import { apiClient } from "../common/apiClient";
 export interface CommentDto {
   id: number;
   message: string;
-  authorId: number;
+  authorId: number | null;
   authorName: string;
   createdAt: string;
 }
@@ -21,6 +21,7 @@ export interface TicketResponse {
   raisedByName: string;
   assignedToId: number | null;
   assignedToName: string | null;
+  assignedToPhone?: string | null;
   communityId: number;
   slaDueAt?: string | null;
   slaStatus?: "ON_TRACK" | "AT_RISK" | "BREACHED" | null;
@@ -29,7 +30,16 @@ export interface TicketResponse {
   resolutionNotes?: string | null;
   resolutionProofUrl?: string | null;
   resolutionCode?: string | null;
+  attachments?: string | null;
+  preferredTimeSlot?: string | null;
+  scheduledAt?: string | null;
+  locationArea?: string | null;
+  subCategory?: string | null;
+  closureOtp?: string | null;
   reopenCount?: number;
+  reopened?: boolean;
+  department?: string | null;
+  holdReason?: string | null;
   isEscalated?: boolean;
   escalationLevel?: number;
   satisfactionRating?: number | null;
@@ -44,9 +54,14 @@ export interface TicketResponse {
 
 export interface TicketRequest {
   subject: string;
-  description?: string;
+  description: string;
   category?: string;
   priority?: string;
+  attachments?: string;
+  preferredTimeSlot?: string;
+  locationArea?: string;
+  subCategory?: string;
+  categoryId?: number;
 }
 
 export interface AiClassificationRequest {
@@ -67,7 +82,7 @@ export interface AiClassificationResult {
 
 export interface TicketResolutionRequest {
   notes: string;
-  proofAttachmentUrl?: string;
+  proofAttachmentUrl: string;
   resolutionCode?: string;
   remarks?: string;
 }
@@ -76,6 +91,7 @@ export interface TicketFeedbackRequest {
   satisfactionRating: number;
   feedbackRemarks?: string;
   signOffConfirmed: boolean;
+  closureOtp?: string;
 }
 
 export interface TicketReopenRequest {
@@ -83,18 +99,35 @@ export interface TicketReopenRequest {
   remarks?: string;
 }
 
+type SpringPage<T> = { content?: T[]; items?: T[]; totalPages?: number };
+
+async function fetchAllPages(path: string, status?: string): Promise<TicketResponse[]> {
+  const params = new URLSearchParams({ page: "0", size: "100" });
+  if (status && status !== "All") params.set("status", status);
+  const first = await apiClient.get<SpringPage<TicketResponse> | TicketResponse[]>(`${path}?${params}`);
+  if (Array.isArray(first)) return first;
+  const tickets = [...(first?.content || first?.items || [])];
+  const totalPages = Math.max(1, Number(first?.totalPages || 1));
+  for (let page = 1; page < totalPages; page += 1) {
+    params.set("page", String(page));
+    const next = await apiClient.get<SpringPage<TicketResponse> | TicketResponse[]>(`${path}?${params}`);
+    tickets.push(...(Array.isArray(next) ? next : next?.content || next?.items || []));
+  }
+  return tickets;
+}
+
 export const ticketService = {
   async getTickets(status?: string): Promise<TicketResponse[]> {
-    const qs = status && status !== "All" ? `?status=${status}` : "";
-    return apiClient.get<TicketResponse[]>(`/helpdesk${qs}`);
+    return fetchAllPages("/helpdesk", status);
   },
 
   async getOpenTickets(): Promise<TicketResponse[]> {
-    return apiClient.get<TicketResponse[]>("/helpdesk/open");
+    return fetchAllPages("/helpdesk/open");
   },
 
-  async getMyTickets(): Promise<TicketResponse[]> {
-    return apiClient.get<TicketResponse[]>("/helpdesk/mine");
+  async getMyTickets(status?: string): Promise<TicketResponse[]> {
+    const tickets = await fetchAllPages("/helpdesk/my");
+    return status && status !== "All" ? tickets.filter(ticket => ticket.status === status) : tickets;
   },
 
   async getById(id: number): Promise<TicketResponse> {
@@ -110,23 +143,27 @@ export const ticketService = {
   },
 
   async resolveTicket(id: number, data: TicketResolutionRequest): Promise<TicketResponse> {
-    return apiClient.post<TicketResponse>(`/helpdesk/tickets/${id}/resolve`, data);
+    return apiClient.post<TicketResponse>(`/helpdesk/${id}/resolve`, data);
   },
 
   async reopenTicket(id: number, data: TicketReopenRequest): Promise<TicketResponse> {
-    return apiClient.post<TicketResponse>(`/helpdesk/tickets/${id}/reopen`, data);
+    return apiClient.post<TicketResponse>(`/helpdesk/${id}/reopen`, data);
   },
 
   async submitFeedback(id: number, data: TicketFeedbackRequest): Promise<TicketResponse> {
-    return apiClient.post<TicketResponse>(`/helpdesk/tickets/${id}/feedback`, data);
+    return apiClient.post<TicketResponse>(`/helpdesk/${id}/feedback`, data);
   },
 
   async updateStatus(id: number, status: string, remarks?: string): Promise<TicketResponse> {
-    return apiClient.put<TicketResponse>(`/helpdesk/${id}/status`, { status, remarks });
+    return apiClient.patch<TicketResponse>(`/helpdesk/${id}/status`, { status, remarks });
   },
 
   async assign(id: number, assigneeId: number): Promise<TicketResponse> {
-    return apiClient.put<TicketResponse>(`/helpdesk/${id}/assign`, { assigneeId });
+    return apiClient.patch<TicketResponse>(`/helpdesk/${id}/assign`, { assigneeId });
+  },
+
+  async schedule(id: number, scheduledAt: string): Promise<TicketResponse> {
+    return apiClient.patch<TicketResponse>(`/helpdesk/${id}/schedule`, { scheduledAt });
   },
 
   async addComment(id: number, message: string): Promise<TicketResponse> {

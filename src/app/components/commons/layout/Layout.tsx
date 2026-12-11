@@ -6,12 +6,13 @@ import {
   Building2, Headphones, Vote, Server, Sparkles, Home, Lock, HeartHandshake, ShieldAlert,
   ShoppingBag, Compass, CreditCard, GraduationCap, Tag, Heart, Stethoscope, Wallet, Car,
   PieChart, CalendarClock, HeartPulse, FolderKanban, Brain, Bot, Calendar, ShoppingCart,
-  Smartphone
+  Smartphone, Film, Gem, Calculator
 } from "lucide-react";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, lazy, Suspense } from "react";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import { useAuth } from "../../../../contexts/AuthContext";
+import { isModuleEnabledForUser } from "../../../../constants/modules";
 import {
   VIEW_FEED, VIEW_SPORTS_MENU, VIEW_MARKETPLACE,
   VIEW_JOBS, VIEW_EVENTS, VIEW_ADMIN, VIEW_VISITORS, VIEW_SAFETY, VIEW_NOTICES, VIEW_AMENITIES,
@@ -19,15 +20,21 @@ import {
   VIEW_EMERGENCY, VIEW_GROUP_BUYING, VIEW_TRIPS, VIEW_DISCOVER, VIEW_MAINTENANCE_DUES,
   PAY_MAINTENANCE_DUES, VIEW_PARKING,
 } from "../../../../constants/permissions";
-import { FloatingChat } from "../../chat/FloatingChat";
-import { FloatingChatBot } from "../../chat/FloatingChatBot";
 import { ChatProvider } from "../../../../contexts/ChatContext";
 import { NotificationBell } from "./NotificationBell";
 import { MobileHeaderActions } from "./MobileFloatingActions";
 import { profileService } from "../../../../services/common/profileService";
 import { resolveUserAvatar, resolveImageUrl } from "../../../../utils/imageUrlUtils";
-import { PrivacyPolicyModal } from "../privacy/PrivacyPolicyModal";
 import { safeStorage, STORAGE_KEYS } from "../../../../utils/storage";
+import { apiClient, type CommunityRoleContext } from "../../../../services/common/apiClient";
+import { toast } from "sonner";
+
+const FloatingChatBot = lazy(() =>
+  import("../../chat/FloatingChatBot").then((m) => ({ default: m.FloatingChatBot }))
+);
+const PrivacyPolicyModal = lazy(() =>
+  import("../privacy/PrivacyPolicyModal").then((m) => ({ default: m.PrivacyPolicyModal }))
+);
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -38,13 +45,17 @@ function UserProfileMenu({
   user,
   isAdmin,
   isSuperAdmin,
-  isAnyAdmin,
+  canAccessEvents,
+  canAccessSports,
+  canAccessAdminHub,
   onLogout,
 }: {
   user: any;
   isAdmin: boolean;
   isSuperAdmin: boolean;
-  isAnyAdmin: boolean;
+  canAccessEvents: boolean;
+  canAccessSports: boolean;
+  canAccessAdminHub: boolean;
   onLogout: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -111,7 +122,7 @@ function UserProfileMenu({
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
-        className="flex items-center gap-1.5 sm:gap-2 pl-1 pr-1.5 sm:pr-2.5 py-1 rounded-xl border border-[#EBEFF2] bg-white hover:bg-[#F9FAFC] hover:border-[#A7F3D0] transition-all shadow-xs cursor-pointer active:scale-95 group select-none"
+        className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white p-1 shadow-xs transition-all hover:border-emerald-200 hover:bg-emerald-50 active:scale-95 cursor-pointer group select-none sm:h-auto sm:w-auto sm:justify-start sm:gap-2 sm:py-1 sm:pl-1 sm:pr-2.5"
         title="Profile & Account Menu"
         aria-expanded={open}
       >
@@ -119,18 +130,8 @@ function UserProfileMenu({
           <img
             src={userAvatar}
             alt={user?.fullName ?? "Profile"}
-            className="h-6.5 w-6.5 rounded-lg object-cover ring-1 ring-[#EBEFF2] group-hover:ring-2 group-hover:ring-[#00D09C]/30 transition-all shrink-0"
-            onError={(e) => {
-              const currentSrc = e.currentTarget.src;
-              if (currentSrc && !currentSrc.includes("/api/files/")) {
-                const s3Match = currentSrc.match(/users\/\d+\/gallery\/.+/);
-                if (s3Match) {
-                  e.currentTarget.src = `/api/files/${s3Match[0].split("?")[0]}`;
-                  return;
-                }
-              }
-              setImgError(true);
-            }}
+            className="h-6.5 w-6.5 rounded-lg object-cover ring-1 ring-[#EBEFF2] transition-all shrink-0 group-hover:ring-2 group-hover:ring-[#00D09C]/30"
+            onError={() => setImgError(true)}
           />
         ) : (
           <div className="h-6.5 w-6.5 rounded-lg flex items-center justify-center text-white text-[10px] font-black bg-[#00D09C] shadow-xs group-hover:ring-2 group-hover:ring-[#00D09C]/30 transition-all shrink-0">
@@ -142,7 +143,7 @@ function UserProfileMenu({
         </span>
         <ChevronDown
           className={cn(
-            "h-3 w-3 text-[#7C7E8C] transition-transform duration-200 shrink-0",
+            "hidden h-3 w-3 shrink-0 text-[#7C7E8C] transition-transform duration-200 sm:block",
             open && "rotate-180 text-[#00D09C]"
           )}
         />
@@ -210,41 +211,45 @@ function UserProfileMenu({
               <ChevronRight className="h-3 w-3 text-[#DFE4E8] group-hover:text-[#00D09C] group-hover:translate-x-0.5 transition-all shrink-0" />
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                navigate("/events");
-              }}
-              className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium text-[#44475B] hover:text-[#008767] hover:bg-[#E6FAF5]/60 transition-all cursor-pointer group text-left"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="h-6.5 w-6.5 rounded-lg bg-[#FFFBEB] text-[#FFB800] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                  <CalendarDays className="h-3.5 w-3.5" />
+            {canAccessEvents && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  navigate("/events");
+                }}
+                className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium text-[#44475B] hover:text-[#008767] hover:bg-[#E6FAF5]/60 transition-all cursor-pointer group text-left"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="h-6.5 w-6.5 rounded-lg bg-[#FFFBEB] text-[#FFB800] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                    <CalendarDays className="h-3.5 w-3.5" />
+                  </div>
+                  <span className="truncate">Events &amp; Passes</span>
                 </div>
-                <span className="truncate">Events &amp; Passes</span>
-              </div>
-              <ChevronRight className="h-3 w-3 text-[#DFE4E8] group-hover:text-[#00D09C] group-hover:translate-x-0.5 transition-all shrink-0" />
-            </button>
+                <ChevronRight className="h-3 w-3 text-[#DFE4E8] group-hover:text-[#00D09C] group-hover:translate-x-0.5 transition-all shrink-0" />
+              </button>
+            )}
 
-            <button
-              type="button"
-              onClick={() => {
-                setOpen(false);
-                navigate("/sports");
-              }}
-              className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium text-[#44475B] hover:text-[#008767] hover:bg-[#E6FAF5]/60 transition-all cursor-pointer group text-left"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="h-6.5 w-6.5 rounded-lg bg-[#E6FAF5] text-[#008767] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                  <Trophy className="h-3.5 w-3.5" />
+            {canAccessSports && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  navigate("/sports");
+                }}
+                className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium text-[#44475B] hover:text-[#008767] hover:bg-[#E6FAF5]/60 transition-all cursor-pointer group text-left"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="h-6.5 w-6.5 rounded-lg bg-[#E6FAF5] text-[#008767] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                    <Trophy className="h-3.5 w-3.5" />
+                  </div>
+                  <span className="truncate">Sports &amp; Tournaments</span>
                 </div>
-                <span className="truncate">Sports &amp; Tournaments</span>
-              </div>
-              <ChevronRight className="h-3 w-3 text-[#DFE4E8] group-hover:text-[#00D09C] group-hover:translate-x-0.5 transition-all shrink-0" />
-            </button>
+                <ChevronRight className="h-3 w-3 text-[#DFE4E8] group-hover:text-[#00D09C] group-hover:translate-x-0.5 transition-all shrink-0" />
+              </button>
+            )}
 
-            {isAnyAdmin && (
+            {canAccessAdminHub && (
               <button
                 type="button"
                 onClick={() => {
@@ -303,10 +308,14 @@ function UserProfileMenu({
         </div>
       )}
 
-      <PrivacyPolicyModal
-        isOpen={showPrivacyModal}
-        onClose={() => setShowPrivacyModal(false)}
-      />
+      {showPrivacyModal && (
+        <Suspense fallback={null}>
+          <PrivacyPolicyModal
+            isOpen={showPrivacyModal}
+            onClose={() => setShowPrivacyModal(false)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }
@@ -319,8 +328,35 @@ export function Layout() {
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isCommunityOpen, setIsCommunityOpen] = useState(() => location.pathname.startsWith("/community"));
   const [isFinanceOpen, setIsFinanceOpen] = useState(() => location.pathname.startsWith("/finance"));
-  const { user, isAdmin, isSuperAdmin, isAnyAdmin, logout, hasMenuPermission, updateUser } = useAuth();
+  const { user, isAdmin, isSuperAdmin, isAnyAdmin, logout, hasMenuPermission, updateUser, switchCommunity } = useAuth();
+  const [communities, setCommunities] = useState<CommunityRoleContext[]>([]);
+  const [switchingCommunity, setSwitchingCommunity] = useState(false);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!user?.userId) {
+      setCommunities([]);
+      return;
+    }
+    apiClient.getMyCommunities()
+      .then((res) => setCommunities(Array.isArray(res?.communities) ? res.communities : []))
+      .catch(() => {});
+  }, [user?.userId, user?.communityId]);
+
+  const handleSwitchCommunity = async (nextCommunityId: number) => {
+    if (!nextCommunityId || nextCommunityId === user?.communityId || switchingCommunity) return;
+    setSwitchingCommunity(true);
+    try {
+      await switchCommunity(nextCommunityId);
+      const target = communities.find((c) => c.communityId === nextCommunityId);
+      toast.success(`Switched to ${target?.communityName || `Community #${nextCommunityId}`}`);
+      navigate(0);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to switch community");
+    } finally {
+      setSwitchingCommunity(false);
+    }
+  };
 
   // Fetch full profile if profilePicUrl isn't yet in cache
   useEffect(() => {
@@ -378,47 +414,69 @@ export function Layout() {
 
   const labelToModule: Record<string, string | string[]> = {
     "Community Feed": "COMMUNITY_FEED",
+    "ManaKit": "MANAKIT_TOOLS",
     "Safety & Security": ["VISITORS", "SAFETY"],
+    "Child Exit Approvals": ["EMERGENCY", "VISITORS", "SAFETY"],
     "Mana Pay": ["FINANCE_MGMT", "PAYMENTS", "MANA_PAY"],
     "Mana Deals": "COMMUNITY_OFFERS",
     "Mana Academy": "ACADEMY",
+    "Mana Education": "EDUCATION",
     "Mana Health": "HEALTH",
-    "Health Buddy": "WELLNESS",
-    "Mana HealthGuard": "HEALTH_GUARD",
+    "Health Buddy": "HEALTH",
+    "Mana HealthGuard": "HEALTH",
     "Mana Insurance": "INSURANCE",
     "Emergency SOS": "EMERGENCY",
     "Home Services": "HOME_SERVICES",
     "Group Buying": "GROUP_BUYING",
     "Community Trips": "TRIPS",
-    "Community Discover": "COMMUNITY_GRAPH",
+    "Community Discover": "DISCOVER",
     "Governance & Decisions": "GOVERNANCE",
     "Pet Registry": "HOME_SERVICES",
     "Sports": "SPORTS",
     "Marketplace": "MARKETPLACE",
+    "Homes for Rent & Sale": ["CPOS", "MARKETPLACE"],
     "Visitors": "VISITORS",
     "Notices": "NOTICES",
     "Bookings": "BOOKINGS",
     "Helpdesk": "HELPDESK",
     "Smart Helpdesk": "HELPDESK",
     "Maintenance Dues": "FINANCE_MGMT",
+    "Supplier Quotations": ["VENDOR_MANAGEMENT", "COMMUNITY_MGMT"],
     "Bills & Autopay": "FINANCE_MGMT",
     "My Money": ["PERSONAL_FINANCE", "FINANCE_MGMT"],
     "Parking & Vehicles": ["PARKING", "VISITORS"],
-    "Mana Split": ["FINANCE_MGMT", "MANA_SPLIT"],
+    "Mana Split": ["FINANCE_MGMT", "PERSONAL_FINANCE"],
     "Polls": "POLLS",
+    "Surveys": "POLLS",
     "Jobs & Referrals": "JOBS",
     "Events": "EVENTS",
     "Professional Network": "JOBS",
     "Personal Finance": "PERSONAL_FINANCE",
     "Health Hub": "HEALTH",
-    "Community Rides": "COMMUTE",
+    "Community Rides": "TRIPS",
     "Projects": "PROJECTS",
     "Automation": "AUTOMATION",
     "Intelligence": "INTELLIGENCE",
     "AI Chat": "AI_CHAT",
-    "Calendar": "CALENDAR",
+    "Calendar": "EVENTS",
     "Commerce": "COMMERCE",
     "Mobile Recharge": ["PAYMENTS", "MANA_PAY", "FINANCE_MGMT"],
+    "Smart Gates": ["VISITORS", "SAFETY"],
+    "Community Calendar": "EVENTS",
+    "Vehicle Care": "HOME_SERVICES",
+    "Property OS (CPOS)": "CPOS",
+    "Food & Dining": "FOOD_OS",
+    "Fresh Kitchen": "FOOD_OS",
+    "Daily Basket": "FOOD_OS",
+    "Wellness Nutrition": ["FOOD_OS", "HEALTH"],
+    "Kitty & Social Circles": "SOCIAL_CIRCLES",
+    "Social Circles": "SOCIAL_CIRCLES",
+    "Movie Night": ["ENTERTAINMENT", "MOVIES"],
+    "Fixed Deposits": ["FINANCE_MGMT", "PERSONAL_FINANCE"],
+    "Digital Gold": ["FINANCE_MGMT", "PERSONAL_FINANCE"],
+    "Jewellery & Try-On": "JEWELLERY",
+    "Mutual Funds": ["FINANCE_MGMT", "PERSONAL_FINANCE"],
+    "Loans & EMI": ["FINANCE_MGMT", "PERSONAL_FINANCE"],
   };
 
   const toggleSidebar = () => {
@@ -441,6 +499,8 @@ export function Layout() {
     icon: any;
     label: string;
     badge?: string;
+    /** Optional: matches menuPermissions[].menuKey from backend. Enables dynamic per-role visibility. */
+    menuKey?: string;
   }
 
   interface NavSection {
@@ -454,57 +514,92 @@ export function Layout() {
       id: "core",
       title: "Core & Safety",
       items: [
-        { to: "/", icon: Users, label: "Community Feed" },
-        { to: "/safety", icon: ShieldCheck, label: "Safety & Security" },
-        { to: "/emergency", icon: ShieldAlert, label: "Emergency SOS", badge: "24/7" },
-        { to: "/commute", icon: Car, label: "Community Rides" },
+        { to: "/", icon: Users, label: "Community Feed", menuKey: "community-feed" },
+        { to: "/safety", icon: ShieldCheck, label: "Safety & Security", menuKey: "safety" },
+        { to: "/access/turnstiles", icon: ShieldCheck, label: "Smart Gates", badge: "Live", menuKey: "smart-gates" },
+        { to: "/emergency", icon: ShieldAlert, label: "Emergency SOS", badge: "24/7", menuKey: "emergency" },
+        { to: "/child/approvals", icon: ShieldCheck, label: "Child Exit Approvals", menuKey: "emergency" },
+        { to: "/commute", icon: Car, label: "Community Rides", menuKey: "commute" },
       ],
     },
     {
       id: "living",
       title: "Living & Facilities",
       items: [
-        { to: "/pay", icon: CreditCard, label: "Mana Pay", badge: "UPI" },
-        { to: "/recharge", icon: Smartphone, label: "Mobile Recharge", badge: "NEW" },
-        { to: "/bookings", icon: Building2, label: "Bookings" },
-        { to: "/helpdesk-smart", icon: Headphones, label: "Smart Helpdesk" },
-        { to: "/finance/maintenance", icon: CreditCard, label: "Maintenance Dues" },
-        { to: "/finance/bills", icon: CalendarClock, label: "Bills & Autopay", badge: "CRED" },
-        { to: "/my-money", icon: Wallet, label: "My Money" },
-        { to: "/parking", icon: Car, label: "Parking & Vehicles" },
-        { to: "/notices", icon: Megaphone, label: "Notices" },
-        { to: "/visitors", icon: Shield, label: "Visitors" },
+        { to: "/calendar", icon: Calendar, label: "Community Calendar", badge: "NEW", menuKey: "calendar" },
+        { to: "/notices", icon: Megaphone, label: "Notices", menuKey: "notices" },
+        { to: "/pay", icon: CreditCard, label: "Mana Pay", badge: "UPI", menuKey: "mana-pay" },
+        { to: "/recharge", icon: Smartphone, label: "Mobile Recharge", badge: "NEW", menuKey: "recharge" },
+        { to: "/bookings", icon: Building2, label: "Bookings", menuKey: "amenity-booking" },
+        { to: "/vehicle-care", icon: Car, label: "Vehicle Care", badge: "Wash", menuKey: "vehicle-care" },
+        { to: "/parking", icon: Car, label: "Parking & Vehicles", menuKey: "parking" },
+        { to: "/helpdesk-smart", icon: Headphones, label: "Smart Helpdesk", menuKey: "helpdesk" },
+        { to: "/finance/maintenance", icon: CreditCard, label: "Maintenance Dues", menuKey: "maintenance-dues" },
+        { to: "/vendor/procurement/quotations", icon: Truck, label: "Supplier Quotations", menuKey: "supplier-quotations" },
+        { to: "/finance/bills", icon: CalendarClock, label: "Bills & Autopay", badge: "CRED", menuKey: "bills-autopay" },
+        { to: "/my-money", icon: Wallet, label: "My Money", menuKey: "my-money" },
+        { to: "/cpos", icon: Home, label: "Property OS (CPOS)", badge: "CPOS", menuKey: "cpos" },
+        { to: "/visitors", icon: Shield, label: "Visitors", menuKey: "visitors" },
       ],
     },
     {
       id: "social",
       title: "Community & Lifestyle",
       items: [
-        { to: "/discover", icon: Sparkles, label: "Community Discover" },
-        { to: "/health", icon: Stethoscope, label: "Mana Health", badge: "New" },
-        { to: "/wellness", icon: HeartPulse, label: "Health Buddy", badge: "New" },
-        { to: "/healthguard", icon: ShieldAlert, label: "Mana HealthGuard", badge: "SOS" },
-        { to: "/insurance", icon: ShieldCheck, label: "Mana Insurance", badge: "New" },
-        { to: "/sports", icon: Trophy, label: "Sports" },
-        { to: "/events", icon: CalendarDays, label: "Events" },
-        { to: "/trips", icon: Compass, label: "Community Trips" },
-        { to: "/split", icon: PieChart, label: "Mana Split", badge: "New" },
-        { to: "/pets", icon: Heart, label: "Pet Registry" },
-        { to: "/polls", icon: Vote, label: "Polls" },
+        { to: "/discover", icon: Sparkles, label: "Community Discover", menuKey: "discover" },
+        { to: "/health", icon: Stethoscope, label: "Mana Health", badge: "New", menuKey: "health" },
+        { to: "/wellness", icon: HeartPulse, label: "Health Buddy", badge: "New", menuKey: "health-buddy" },
+        { to: "/healthguard", icon: ShieldAlert, label: "Mana HealthGuard", badge: "SOS", menuKey: "healthguard" },
+        { to: "/insurance", icon: ShieldCheck, label: "Mana Insurance", badge: "New", menuKey: "insurance" },
+        { to: "/sports", icon: Trophy, label: "Sports", menuKey: "sports" },
+        { to: "/events", icon: CalendarDays, label: "Events", menuKey: "events" },
+        { to: "/movies", icon: Film, label: "Movie Night", badge: "Cinema", menuKey: "movies" },
+        { to: "/trips", icon: Compass, label: "Community Trips", menuKey: "trips" },
+        { to: "/kitty-party", icon: Sparkles, label: "Kitty & Social Circles", badge: "New", menuKey: "kitty-party" },
+        { to: "/social", icon: Users, label: "Social Circles", badge: "New", menuKey: "social-circles" },
+        { to: "/manakit", icon: Calculator, label: "ManaKit", badge: "Hot", menuKey: "manakit-tools" },
+        { to: "/split", icon: PieChart, label: "Mana Split", badge: "New", menuKey: "split-bill" },
+        { to: "/pets", icon: Heart, label: "Pet Registry", menuKey: "pets" },
+        { to: "/polls", icon: Vote, label: "Polls", menuKey: "polls" },
+        { to: "/surveys", icon: Vote, label: "Surveys", menuKey: "polls" },
+        { to: "/property-listings", icon: Home, label: "Homes for Rent & Sale", menuKey: "marketplace" },
       ],
     },
     {
       id: "commerce",
       title: "Commerce & Network",
       items: [
-        { to: "/deals", icon: Tag, label: "Mana Deals" },
-        { to: "/academy", icon: GraduationCap, label: "Mana Academy" },
-        { to: "/group-buying", icon: ShoppingBag, label: "Group Buying" },
-        { to: "/home-services", icon: HeartHandshake, label: "Home Services" },
-        { to: "/marketplace", icon: Store, label: "Marketplace" },
-        { to: "/jobs", icon: Briefcase, label: "Jobs & Referrals" },
-        { to: "/cpn", icon: Sparkles, label: "Professional Network" },
-        { to: "/governance", icon: Landmark, label: "Governance & Decisions" },
+        { to: "/marketplace", icon: Store, label: "Marketplace", menuKey: "marketplace" },
+        { to: "/deals", icon: Tag, label: "Mana Deals", menuKey: "deals" },
+        { to: "/food", icon: ShoppingCart, label: "Food & Dining", menuKey: "food" },
+        { to: "/fresh", icon: ShoppingBag, label: "Mana Fresh", badge: "Fresh", menuKey: "mana-fresh" },
+        { to: "/fresh-kitchen", icon: Sparkles, label: "Fresh Kitchen", badge: "2-4°C", menuKey: "fresh-kitchen" },
+        { to: "/daily-basket", icon: ShoppingBag, label: "Daily Basket", badge: "Daily", menuKey: "daily-basket" },
+        { to: "/wellness-basket", icon: HeartPulse, label: "Wellness Nutrition", badge: "Sub", menuKey: "wellness-basket" },
+        { to: "/academy", icon: GraduationCap, label: "Mana Academy", menuKey: "academy" },
+        { to: "/education", icon: GraduationCap, label: "Mana Education", menuKey: "education" },
+        { to: "/group-buying", icon: ShoppingBag, label: "Group Buying", menuKey: "group-buying" },
+        { to: "/home-services", icon: HeartHandshake, label: "Home Services", menuKey: "home-services" },
+        { to: "/jobs", icon: Briefcase, label: "Jobs & Referrals", menuKey: "jobs" },
+        { to: "/cpn", icon: Sparkles, label: "Professional Network", menuKey: "professional-network" },
+        { to: "/governance", icon: Landmark, label: "Governance & Decisions", menuKey: "governance" },
+      ],
+    },
+    {
+      id: "wealth",
+      title: "Wealth & Investments",
+      items: [
+        { to: "/fd", icon: Landmark, label: "Fixed Deposits", badge: "8.5%", menuKey: "fixed-deposits" },
+        { to: "/gold", icon: Sparkles, label: "Digital Gold", badge: "24K", menuKey: "digital-gold" },
+        { to: "/mutual-funds", icon: BarChart3, label: "Mutual Funds", badge: "SIP", menuKey: "mutual-funds" },
+        { to: "/loans", icon: Receipt, label: "Loans & EMI", badge: "Pre-Appr", menuKey: "loans" },
+      ],
+    },
+    {
+      id: "jewellery",
+      title: "Jewellery Studio",
+      items: [
+        { to: "/jewellery", icon: Gem, label: "Jewellery & Try-On", badge: "Studio", menuKey: "jewellery" },
       ],
     },
   ];
@@ -514,26 +609,49 @@ export function Layout() {
     ...(isSuperAdmin ? [{ to: "/architecture", icon: Layers, label: "Architecture Docs" }] : []),
   ];
 
+  const bypassCommunityModuleGate = isSuperAdmin && !user?.communityId;
+
   const isModuleEnabled = (moduleKeyOrKeys: string | string[]): boolean => {
-    if (isSuperAdmin && !user?.communityId) return true;
-    if (!enabledModules || enabledModules.length === 0) return false;
-    const keys = Array.isArray(moduleKeyOrKeys) ? moduleKeyOrKeys : [moduleKeyOrKeys];
-    return keys.some((k) => enabledModules.includes(k));
+    if (bypassCommunityModuleGate) return true;
+    return isModuleEnabledForUser(enabledModules, moduleKeyOrKeys);
   };
 
-  const isLinkVisible = (label: string) => {
-    if (loadingPermissions) return true;
+  /**
+   * Hybrid visibility check:
+   * 1. SuperAdmin without an active community sees everything
+   * 2. Fail closed until enabledModules arrives from /users/me
+   * 3. Community module gate: If the module is disabled for this community, hide the link regardless of role
+   * 4. SuperAdmin sees all enabled modules without per-permission filtering
+   * 5. Dynamic menuPermissions from backend (populated after /users/me)
+   * 6. Legacy hardcoded permission check (fallback)
+   */
+  const isLinkVisible = (label: string, menuKey?: string) => {
+    if (bypassCommunityModuleGate) return true;
 
-    // Check community module availability
+    // Wait for /users/me enabledModules instead of flashing disabled links during boot
+    if (!Array.isArray(enabledModules) || (!isSuperAdmin && loadingPermissions)) return false;
+
+    // Community module gate: If the community has this module disabled, nobody (including SuperAdmin in community scope) should see it
     const moduleConfig = labelToModule[label];
-    if (moduleConfig) {
-      if (!isModuleEnabled(moduleConfig)) {
-        return false;
-      }
+    if (!moduleConfig || !isModuleEnabled(moduleConfig)) {
+      return false;
     }
 
+    if (isSuperAdmin) return true;
+
+    if (label === "Supplier Quotations") {
+      return user?.role === "VENDOR" || user?.roles?.includes("VENDOR") === true;
+    }
+
+    // Tier 1: dynamic menuPermissions from backend (populated after /users/me)
+    if (menuKey && user?.menuPermissions && user.menuPermissions.length > 0) {
+      return hasMenuPermission(menuKey, "view");
+    }
+
+    // Tier 2: legacy hardcoded permission check (fallback)
     if (label === "Community Feed") return permissions.includes(VIEW_FEED);
     if (label === "Safety & Security") return permissions.includes(VIEW_SAFETY) || permissions.includes(VIEW_VISITORS) || isAnyAdmin;
+    if (label === "Child Exit Approvals") return permissions.includes(VIEW_EMERGENCY) || permissions.includes(VIEW_SAFETY) || permissions.includes(VIEW_VISITORS) || isAnyAdmin;
     if (label === "Mana Pay") return permissions.includes(VIEW_MAINTENANCE_DUES) || permissions.includes(PAY_MAINTENANCE_DUES) || permissions.includes(VIEW_ADMIN) || isAnyAdmin;
     if (label === "Maintenance Dues") return permissions.includes(VIEW_MAINTENANCE_DUES) || isAnyAdmin;
     if (label === "Bills & Autopay") return permissions.includes(VIEW_MAINTENANCE_DUES) || permissions.includes(PAY_MAINTENANCE_DUES) || isAnyAdmin;
@@ -548,38 +666,76 @@ export function Layout() {
     if (label === "Notices") return permissions.includes(VIEW_NOTICES);
     if (label === "Bookings") return permissions.includes(VIEW_AMENITIES);
     if (label === "Helpdesk" || label === "Smart Helpdesk") return permissions.includes(VIEW_TICKETS);
-    if (label === "Polls") return permissions.includes(VIEW_POLLS);
+    if (label === "Polls" || label === "Surveys") return permissions.includes(VIEW_POLLS);
     if (label === "Jobs & Referrals") return permissions.includes(VIEW_JOBS);
     if (label === "Professional Network") return permissions.includes(VIEW_JOBS);
     if (label === "Events") return isAdmin || permissions.includes(VIEW_EVENTS) || permissions.includes(REGISTER_EVENT) || permissions.includes(VIEW_EVENT_GALLERY);
     if (label === "Parking & Vehicles") return permissions.includes(VIEW_PARKING) || permissions.includes(VIEW_VISITORS) || isAnyAdmin;
     if (label === "Mana Deals") return true;
     if (label === "Mana Academy") return true;
+    if (label === "Mana Education") return true;
     if (label === "Mana Health" || label === "Health Hub") return true;
     if (label === "Health Buddy") return true;
     if (label === "Mana HealthGuard") return true;
     if (label === "Mana Insurance") return true;
     if (label === "Governance & Decisions") return true;
     if (label === "Pet Registry") return true;
+    if (label === "Homes for Rent & Sale") return true;
     if (label === "Community Rides") return true;
     if (label === "My Money") return true;
     if (label === "Mana Split") return true;
     if (label === "Mobile Recharge") return true;
+    if (label === "Smart Gates") return permissions.includes(VIEW_SAFETY) || permissions.includes(VIEW_VISITORS) || isAnyAdmin;
+    if (label === "Community Calendar" || label === "Calendar") return true;
+    if (label === "Vehicle Care") return true;
+    if (label === "Property OS (CPOS)") return true;
+    if (label === "Movie Night") return isModuleEnabled(["ENTERTAINMENT", "MOVIES"]);
+    if (label === "Food & Dining") return isModuleEnabled("FOOD_OS");
+    if (label === "Fresh Kitchen") return isModuleEnabled("FOOD_OS");
+    if (label === "Fresh") return isModuleEnabled("FOOD_OS");
+    if (label === "Daily Basket") return isModuleEnabled("FOOD_OS");
+    if (label === "Wellness Nutrition") return isModuleEnabled(["FOOD_OS", "HEALTH"]);
+    if (label === "Kitty & Social Circles" || label === "Social Circles") return isModuleEnabled("SOCIAL_CIRCLES");
+    if (label === "Fixed Deposits") return true;
+    if (label === "Digital Gold") return true;
+    if (label === "Jewellery & Try-On") return true;
+    if (label === "Mutual Funds") return true;
+    if (label === "Loans & EMI") return true;
     return false;
   };
 
   const filteredSections = navSections
     .map((section) => ({
       ...section,
-      items: section.items.filter((item) => isLinkVisible(item.label)),
+      items: section.items.filter((item) => isLinkVisible(item.label, item.menuKey)),
     }))
     .filter((section) => section.items.length > 0);
 
   const filteredAdminLinks = adminLinks.filter((link) => {
     if (isSuperAdmin) return true;
-    if (loadingPermissions) return isAdmin;
+    if (loadingPermissions || !Array.isArray(enabledModules)) return false;
     return permissions.includes(VIEW_ADMIN);
   });
+
+  const canAccessEventsMenu =
+    (bypassCommunityModuleGate ||
+      (Array.isArray(enabledModules) && isModuleEnabled("EVENTS"))) &&
+    (isSuperAdmin ||
+      (user?.menuPermissions && user.menuPermissions.length > 0
+        ? hasMenuPermission("events", "view")
+        : isAdmin || permissions.includes(VIEW_EVENTS) || permissions.includes(REGISTER_EVENT) || permissions.includes(VIEW_EVENT_GALLERY)));
+
+  const canAccessSportsMenu =
+    (bypassCommunityModuleGate ||
+      (Array.isArray(enabledModules) && isModuleEnabled("SPORTS"))) &&
+    (isSuperAdmin ||
+      (user?.menuPermissions && user.menuPermissions.length > 0
+        ? hasMenuPermission("sports", "view")
+        : permissions.includes(VIEW_SPORTS_MENU)));
+
+  const canAccessAdminHubMenu =
+    isSuperAdmin ||
+    (!loadingPermissions && isAnyAdmin && permissions.includes(VIEW_ADMIN));
 
   const handleLogout = () => {
     logout();
@@ -596,7 +752,7 @@ export function Layout() {
 
   return (
     <ChatProvider>
-      <div className="h-screen bg-background flex font-sans text-foreground overflow-hidden">
+      <div className="h-[100dvh] min-h-0 bg-background flex font-sans text-foreground overflow-hidden">
         {/* Mobile Backdrop */}
         {isMobileSidebarOpen && (
           <div
@@ -800,7 +956,7 @@ export function Layout() {
               ))}
 
               {/* Community Management Collapsible Group */}
-              {(isSuperAdmin || (enabledModules && enabledModules.includes("COMMUNITY_MGMT"))) && (
+              {isModuleEnabled("COMMUNITY_MGMT") && (
                 <div className="space-y-1">
                   {isSidebarCollapsed && (
                     <button
@@ -902,7 +1058,7 @@ export function Layout() {
                           </NavLink>
                         )}
 
-                        {(isSuperAdmin || hasMenuPermission("maintenance", "view")) && (
+                        {(isSuperAdmin || (isModuleEnabled(["MAINTENANCE", "COMMUNITY_MGMT"]) && hasMenuPermission("maintenance", "view"))) && (
                           <NavLink
                             to="/community/maintenance"
                             onClick={handleNavClick}
@@ -946,7 +1102,7 @@ export function Layout() {
                           </NavLink>
                         )}
 
-                        {(isSuperAdmin || hasMenuPermission("resource-booking", "view")) && (
+                        {(isSuperAdmin || (isModuleEnabled("BOOKINGS") && hasMenuPermission("resource-booking", "view"))) && (
                           <NavLink
                             to="/community/resource-booking"
                             onClick={handleNavClick}
@@ -974,7 +1130,7 @@ export function Layout() {
               )}
 
               {/* Finance Management Collapsible Group */}
-              {(isSuperAdmin || (enabledModules && enabledModules.includes("FINANCE_MGMT"))) && (
+              {isModuleEnabled("FINANCE_MGMT") && (
                 <div className="space-y-1">
                   {isSidebarCollapsed && (
                     <button
@@ -1156,7 +1312,7 @@ export function Layout() {
             <div className={cn("mt-auto px-3 py-3 border-t border-white/10 shrink-0", isSidebarCollapsed && "lg:hidden")}>
               <div className="flex flex-col gap-1">
                 <Link
-                  to="/account/privacy-settings"
+                  to="/privacy-settings"
                   onClick={handleNavClick}
                   className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-[10px] text-slate-400 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
                 >
@@ -1186,8 +1342,8 @@ export function Layout() {
 
         {/* Main Content */}
         <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-[#F9FAFC]">
-          <header className="bg-white border-b border-[#EBEFF2] h-13 flex items-center justify-between px-3 sm:px-6 lg:px-8 sticky top-0 z-30 shadow-xs">
-            <div className="flex items-center gap-2 sm:gap-3">
+          <header style={{ paddingTop: "env(safe-area-inset-top, 0px)" }} className="sticky top-0 z-30 flex min-h-[58px] items-center justify-between gap-2 border-b border-slate-200/80 bg-white/95 px-3 py-2.5 shadow-[0_4px_18px_rgba(15,23,42,0.045)] backdrop-blur-xl sm:min-h-16 sm:px-6 lg:px-8">
+            <div className="flex min-w-0 shrink-0 items-center gap-2 sm:gap-3">
               {/* Desktop Menu Toggle Button */}
               <button
                 type="button"
@@ -1200,9 +1356,11 @@ export function Layout() {
 
               <Link
                 to="/"
-                className="font-extrabold text-sm sm:text-base text-[#44475B] lg:hidden tracking-tight hover:opacity-85 transition-opacity cursor-pointer"
+                aria-label="Mana Community home"
+                className="group flex items-center gap-2 lg:hidden"
               >
-                Mana Community
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-[#00D09C] to-[#00A87E] text-xs font-black text-white shadow-[0_4px_10px_rgba(0,208,156,0.25)] transition-transform group-hover:scale-[1.03]">M</span>
+                <span className="text-[15px] font-extrabold tracking-tight text-[#263746] sm:text-base">Mana</span>
               </Link>
             </div>
 
@@ -1222,7 +1380,30 @@ export function Layout() {
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5 sm:gap-3 ml-auto">
+            <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2.5 lg:gap-3">
+            {communities.length > 1 ? (
+              <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#F9FAFC] border border-[#EBEFF2] text-xs font-semibold text-[#44475B]">
+                <Building2 className="w-3.5 h-3.5 text-[#00A87E] shrink-0" />
+                <select
+                  aria-label="Switch active community"
+                  value={user?.communityId ?? communities[0]?.communityId ?? ""}
+                  disabled={switchingCommunity}
+                  onChange={(e) => void handleSwitchCommunity(Number(e.target.value))}
+                  className="bg-transparent text-xs font-semibold text-[#44475B] outline-none cursor-pointer pr-1 max-w-[160px] truncate"
+                >
+                  {communities.map((c) => (
+                    <option key={c.communityId} value={c.communityId}>
+                      {c.communityName || `Community #${c.communityId}`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : communities.length === 1 ? (
+              <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#F9FAFC] border border-[#EBEFF2] text-xs font-semibold text-[#44475B] max-w-[160px]">
+                <Building2 className="w-3.5 h-3.5 text-[#00A87E] shrink-0" />
+                <span className="truncate">{communities[0]?.communityName || user?.communityName || `Community #${communities[0]?.communityId}`}</span>
+              </div>
+            ) : null}
             <MobileHeaderActions onToggleSidebar={toggleSidebar} />
             <NotificationBell />
 
@@ -1231,18 +1412,22 @@ export function Layout() {
               user={user}
               isAdmin={isAdmin}
               isSuperAdmin={isSuperAdmin}
-              isAnyAdmin={isAnyAdmin}
+              canAccessEvents={canAccessEventsMenu}
+              canAccessSports={canAccessSportsMenu}
+              canAccessAdminHub={canAccessAdminHubMenu}
               onLogout={handleLogout}
             />
           </div>
         </header>
 
-        <main className="flex-1 min-h-0 overflow-y-auto p-2.5 sm:p-2.5 lg:p-5">
+        <main className="flex-1 min-h-0 overflow-y-auto p-1.5 sm:p-2 lg:p-2.5">
           <div className="w-full h-full">
             <Outlet />
           </div>
         </main>
-        <FloatingChatBot />
+        <Suspense fallback={null}>
+          <FloatingChatBot />
+        </Suspense>
       </div>
     </div>
     </ChatProvider>

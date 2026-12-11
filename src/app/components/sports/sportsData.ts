@@ -43,6 +43,7 @@ export interface OpenRegistration {
   registrationId?: number;
   auctionStatus?: string;
   isTeamSport?: boolean;
+  captainNominationOpen?: boolean;
   sportEmoji?: string;
   categoryName?: string;
   gender?: string | null;
@@ -50,6 +51,8 @@ export interface OpenRegistration {
   maxAge?: number | null;
   categories?: any[] | null;
   allowedGenders?: string[] | null;
+  formats?: string[] | null;
+  format?: string | string[] | null;
   rawEvent?: any;
 }
 

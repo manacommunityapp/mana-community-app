@@ -19,7 +19,18 @@ import {
   Download,
   Volume2,
   VolumeX,
-  Sparkles
+  Sparkles,
+  Lock,
+  Plus,
+  Edit3,
+  Sliders,
+  Tag,
+  IndianRupee,
+  Filter,
+  ArrowRight,
+  Clock,
+  Shield,
+  RotateCcw,
 } from "lucide-react";
 import {
   auctionAudio,
@@ -28,6 +39,9 @@ import {
   AuctionRtmModal,
   type RtmPromptData,
 } from "./auction";
+import { AuctionConfigModal, parseDisputeCommitteeIds } from "./AuctionConfigModal";
+import { TeamImageUploader } from "./teams/TeamImageUploader";
+import { setCachedTeamLogo, getCachedTeamLogo } from "./teams/teamImageUtils";
 import { auctionService } from "../../../services/sports/auctionService";
 import { sportsService } from "../../../services/sports/sportsService";
 import { userService } from "../../../services/common/userService";
@@ -43,7 +57,7 @@ import {
   VIEW_AUCTION_RESULTS, CREATE_EDIT_AUCTION_RESULTS,
   CREATE_EDIT_SPORTS_MAIN,
 } from "../../../constants/permissions";
-import type { AuctionPlayer, AuctionTeam, PlayerWithBidResponse, AuctionStatsResponse, EventRegistration, AuctionEvent } from "../../../types/api";
+import type { AuctionPlayer, AuctionTeam, PlayerWithBidResponse, AuctionStatsResponse, EventRegistration, AuctionEvent, AuctionConfigResponse, AuctionUndoResponse } from "../../../types/api";
 import type { CricHeroesPlayerProfile } from "../../../types/sportsCricheroes";
 import { sportsCricHeroesService } from "../../../services/sports/sportsCricHeroesService";
 import { SportsCricHeroesProfileCard } from "./SportsCricHeroesProfileCard";
@@ -52,6 +66,8 @@ import { SportsTeamBalanceRadar } from "./SportsTeamBalanceRadar";
 import { SportsPlayerProfileCard } from "./SportsPlayerProfileCard";
 import { SportsAuctionDiscovery } from "./SportsAuctionDiscovery";
 import { validateAuctionBid, validateSelfBidding } from "./sportsValidation";
+import { formatFlatLabel } from "../../../utils/sportsValidationUtils";
+import { sanitizeHref } from "../../../utils/sanitize";
 import "./SportsAuction.css";
 
 // ─── Fallback Data ─────────────────────────────────────────────
@@ -70,22 +86,65 @@ const mapTeamData = (summary: any, idx: number): AuctionTeam => {
     ownerName: summary.ownerName || summary.captain || summary.captainName || summary.ownerUser?.fullName || summary.ownerUser?.name || 'Not Assigned',
     color: summary.colorHex || summary.color || FALLBACK_COLORS[idx % FALLBACK_COLORS.length],
     colorHex: summary.colorHex || summary.color || FALLBACK_COLORS[idx % FALLBACK_COLORS.length],
+    logoUrl: (summary as any).logoUrl || getCachedTeamLogo(nameVal) || undefined,
     emoji: summary.emoji || FALLBACK_EMOJIS[idx % FALLBACK_EMOJIS.length],
     budget: budgetVal,
     totalBudget: budgetVal,
     remainingBudget: summary.remainingBudget ?? (budgetVal - spentVal),
+    reservedBudget: summary.reservedBudget ?? 0,
+    availableBudget: summary.availableBudget ?? Math.max(0, (summary.remainingBudget ?? (budgetVal - spentVal)) - (summary.reservedBudget ?? 0)),
     spent: spentVal,
+    rtmCardsRemaining: summary.rtmCardsRemaining ?? 2,
     players: summary.players || [],
   };
 };
 
+export { parseDisputeCommitteeIds };
+
 export function SportsAuction() {
-  const { user, hasPermission, hasAnyPermission } = useAuth();
+  const {
+    user,
+    hasPermission,
+    hasAnyPermission,
+    isAdmin: isContextAdmin,
+    isSuperAdmin,
+    isSportsAdmin,
+  } = useAuth();
+
+  const userRolesUpper = (
+    user?.roles && user.roles.length > 0
+      ? user.roles
+      : (user?.role ?? "").split(",")
+  ).map((r) => r.trim().toUpperCase()).filter(Boolean);
+
+  const isRoleAdminOrSportsAdmin = Boolean(
+    isContextAdmin ||
+    isSportsAdmin ||
+    isSuperAdmin ||
+    userRolesUpper.some((r) =>
+      [
+        "ADMIN",
+        "SPORTS_ADMIN",
+        "COMMUNITY_ADMIN",
+        "COMMUNITYADMIN",
+        "COMMUNITY_ADMINISTRATOR",
+        "SUPER_ADMIN",
+        "SUPERADMIN",
+      ].includes(r)
+    )
+  );
+
+  const canAccessAuctionConfig = Boolean(
+    isRoleAdminOrSportsAdmin ||
+    hasAnyPermission(VIEW_AUCTION_CONFIG, CREATE_EDIT_AUCTION_CONFIG)
+  );
+
+  const canAccessSportsMenu = isRoleAdminOrSportsAdmin;
 
   // Granular permission flags — each maps to a specific sidebar section / tab
-  const canViewSportsMenu    = hasAnyPermission(VIEW_SPORTS_MENU,          CREATE_EDIT_SPORTS_MENU);
-  const canViewAuctionConfig = hasAnyPermission(VIEW_AUCTION_CONFIG,       CREATE_EDIT_AUCTION_CONFIG);
-  const canEditAuctionConfig = hasPermission(CREATE_EDIT_AUCTION_CONFIG);
+  const canViewSportsMenu    = canAccessSportsMenu;
+  const canViewAuctionConfig = canAccessAuctionConfig;
+  const canEditAuctionConfig = Boolean(isRoleAdminOrSportsAdmin || hasPermission(CREATE_EDIT_AUCTION_CONFIG));
   const canViewLiveAuction   = hasAnyPermission(VIEW_LIVE_AUCTION,         CREATE_EDIT_LIVE_AUCTION);
   const canEditLiveAuction   = hasPermission(CREATE_EDIT_LIVE_AUCTION);
   const canViewTeams         = hasAnyPermission(VIEW_TEAMS_DASHBOARD,       CREATE_EDIT_TEAMS_DASHBOARD);
@@ -94,10 +153,10 @@ export function SportsAuction() {
   const canEditPlayerPool    = hasPermission(CREATE_EDIT_PLAYER_POOL);
   const canViewRegistrations = hasAnyPermission(VIEW_EVENT_REGISTRATIONS,  CREATE_EDIT_EVENT_REGISTRATIONS);
   const canViewResults       = hasAnyPermission(VIEW_AUCTION_RESULTS,       CREATE_EDIT_AUCTION_RESULTS);
-  const isAdmin              = hasPermission(CREATE_EDIT_SPORTS_MAIN);
+  const isAdmin              = Boolean(isRoleAdminOrSportsAdmin || hasPermission(CREATE_EDIT_SPORTS_MAIN));
 
   // Kept for backward compat with any code that still references isAuctionAdmin
-  const isAuctionAdmin = canEditAuctionConfig || canEditLiveAuction;
+  const isAuctionAdmin = canEditAuctionConfig || canEditLiveAuction || isRoleAdminOrSportsAdmin;
   const { eventId } = useParams();
   const routerNavigate = useRouterNavigate();
 
@@ -129,10 +188,19 @@ export function SportsAuction() {
   const [seasonName, setSeasonName] = useState("Season 2026");
   const [auctionFormat, setAuctionFormat] = useState("OPEN_AUCTION");
   const [bidTimerSeconds, setBidTimerSeconds] = useState(30);
+  const [rtmEnabledConfig, setRtmEnabledConfig] = useState(true);
 
-  // Event Selection State
-  const [availableConfigs, setAvailableConfigs] = useState<any[]>([]);
-  const [selectedConfigId, setSelectedConfigId] = useState<number | null>(eventId ? Number(eventId) : null);
+  // Event Selection & Config Management State
+  const [availableConfigs, setAvailableConfigs] = useState<AuctionConfigResponse[]>([]);
+  const urlConfigIdParam = searchParams.get("configId");
+  const parsedUrlConfigId = urlConfigIdParam && !isNaN(Number(urlConfigIdParam)) ? Number(urlConfigIdParam) : null;
+  const [selectedConfigId, setSelectedConfigId] = useState<number | null>(parsedUrlConfigId);
+  const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
+  const [editingAuctionConfig, setEditingAuctionConfig] = useState<AuctionConfigResponse | null>(null);
+  const [configFilterSport, setConfigFilterSport] = useState<string>("ALL");
+  const [configFilterStatus, setConfigFilterStatus] = useState<string>("ALL");
+  const [configSearchQuery, setConfigSearchQuery] = useState<string>("");
+  const [showInlineConfigEditor, setShowInlineConfigEditor] = useState(false);
 
   // Live Auction State
   const [players, setPlayers] = useState<AuctionPlayer[]>([]);
@@ -141,6 +209,8 @@ export function SportsAuction() {
 
   // Live Auction — dynamic state
   const [livePlayer, setLivePlayer] = useState<PlayerWithBidResponse | null>(null);
+  const livePlayerRef = useRef<PlayerWithBidResponse | null>(livePlayer);
+  livePlayerRef.current = livePlayer;
   const [liveBidHistory, setLiveBidHistory] = useState<Array<{ team: string; amount: number; time: string }>>([]);
   const [biddingTeamId, setBiddingTeamId] = useState<number | null>(null);
   const [configExistsForCommunity, setConfigExistsForCommunity] = useState<boolean | null>(null);
@@ -154,6 +224,8 @@ export function SportsAuction() {
   const [loadingRegistrations, setLoadingRegistrations] = useState(false);
   const [showAddTeam, setShowAddTeam] = useState(false);
   const [newTeamName, setNewTeamName] = useState("");
+  const [newTeamLogoUrl, setNewTeamLogoUrl] = useState<string | undefined>();
+  const [newTeamColorHex, setNewTeamColorHex] = useState("#D4A017");
   const [selectedOwnerId, setSelectedOwnerId] = useState<number | null>(null);
   const [newTeamBudget, setNewTeamBudget] = useState(100000);
   const [isCreatingTeam, setIsCreatingTeam] = useState(false);
@@ -164,12 +236,16 @@ export function SportsAuction() {
   // Search / Filter State
   const [playerSearchQuery, setPlayerSearchQuery] = useState("");
   const [playerStatusFilter, setPlayerStatusFilter] = useState<string>("ALL");
+  const [isResettingAuction, setIsResettingAuction] = useState(false);
+  const [isUndoingAuctionAction, setIsUndoingAuctionAction] = useState(false);
+  const [withdrawingPlayerId, setWithdrawingPlayerId] = useState<number | null>(null);
   const [registrationSearchQuery, setRegistrationSearchQuery] = useState("");
 
   // Bid Timer State
   const [bidTimeLeft, setBidTimeLeft] = useState<number | null>(null);
   const bidTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
+  const [auctionHistory, setAuctionHistory] = useState<import("../../../types/api").AuctionActionHistoryEntry[]>([]);
 
   // Audio, Radar & Celebration States
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -186,7 +262,6 @@ export function SportsAuction() {
 
   // Right To Match (RTM) State
   const [rtmModalData, setRtmModalData] = useState<RtmPromptData | null>(null);
-  const [teamRtmCards, setTeamRtmCards] = useState<Record<number, number>>({}); // teamId -> count (default 2)
 
   // CricHeroes Integration State
   const [cricHeroesProfiles, setCricHeroesProfiles] = useState<Record<number, CricHeroesPlayerProfile>>({});
@@ -209,15 +284,34 @@ export function SportsAuction() {
       if (!isMounted) return;
       const configList = Array.isArray(configs) ? configs : [];
       setAvailableConfigs(configList);
-      if (configList.length > 0 && !selectedConfigId) {
-        const completed = configList.filter(c => c.status === 'COMPLETED');
-        if (completed.length > 0) {
-          setSelectedConfigId(completed[0].id);
-        } else {
-          setSelectedConfigId(configList[0].id);
+      if (configList.length > 0) {
+        const paramEventId = eventId && !isNaN(Number(eventId)) ? Number(eventId) : null;
+        if (parsedUrlConfigId && configList.some(c => c.id === parsedUrlConfigId)) {
+          setSelectedConfigId(parsedUrlConfigId);
+        } else if (paramEventId) {
+          const matchedByEvent = configList.find(c => c.eventId === paramEventId);
+          const matchedById = configList.find(c => c.id === paramEventId);
+          const target = matchedByEvent || matchedById;
+          if (target) {
+            setSelectedConfigId(target.id);
+            if (target.eventId) setSelectedEventId(target.eventId);
+          } else {
+            setSelectedEventId(paramEventId);
+            setSelectedConfigId(configList[0].id);
+          }
+        } else if (!selectedConfigId) {
+          const liveOrActive = configList.find(c => c.status === 'LIVE' || c.status === 'ACTIVE');
+          const completed = configList.filter(c => c.status === 'COMPLETED');
+          if (liveOrActive) {
+            setSelectedConfigId(liveOrActive.id);
+          } else if (completed.length > 0) {
+            setSelectedConfigId(completed[0].id);
+          } else {
+            setSelectedConfigId(configList[0].id);
+          }
         }
       } else {
-        // No configs available or already selected — stop initial loading spinner
+        // No configs available — stop initial loading spinner
         setLoading(false);
       }
     }).catch(err => {
@@ -239,6 +333,54 @@ export function SportsAuction() {
     };
   }, []);
 
+  const loadCommunityConfigs = useCallback(() => {
+    auctionService.getAllCommunityConfigs().then(configs => {
+      const configList = Array.isArray(configs) ? configs : [];
+      setAvailableConfigs(configList);
+    }).catch(err => {
+      console.error("Failed to refresh configs", err);
+    });
+  }, []);
+
+  const handleConfigSaved = (savedConfig: AuctionConfigResponse) => {
+    loadCommunityConfigs();
+    setSelectedConfigId(savedConfig.id);
+    setSelectedEventId(savedConfig.eventId || null);
+    setAuctionStatus(savedConfig.status);
+    setSport(savedConfig.sportName?.toLowerCase() || 'cricket');
+    setSeasonName(savedConfig.seasonName);
+    setBudgetPerTeamConfig(savedConfig.budgetPerTeam);
+    setTotalTeamsConfig(savedConfig.totalTeams);
+    setTotalPlayersConfig(savedConfig.totalPlayers);
+    setBasePrice(savedConfig.basePrice);
+    setBidIncrementDefault(savedConfig.bidIncrementDefault);
+    setBidIncrementThreshold(savedConfig.bidIncrementThreshold);
+    setBidIncrementAbove(savedConfig.bidIncrementAbove);
+    setBidTimerSeconds(savedConfig.bidTimerSeconds || 30);
+    setRtmEnabledConfig(Boolean(savedConfig.rtmEnabled));
+    setUnsoldRule(savedConfig.unsoldRule);
+    if (savedConfig.categories?.length) setCategories(savedConfig.categories);
+    setNewTeamBudget(savedConfig.budgetPerTeam || 100000);
+    setNewPlayer(prev => ({
+      ...prev,
+      basePrice: savedConfig.basePrice || 1000,
+      category: savedConfig.categories?.[0] || prev.category,
+    }));
+  };
+
+  const handleStatusChangeForConfig = async (configId: number, targetStatus: string) => {
+    try {
+      await auctionService.updateStatus(configId, targetStatus);
+      toast.success(`Auction status changed to ${targetStatus}`);
+      loadCommunityConfigs();
+      if (selectedConfigId === configId) {
+        setAuctionStatus(targetStatus);
+      }
+    } catch (err: any) {
+      toast.error(err?.message || `Failed to change status to ${targetStatus}`);
+    }
+  };
+
   // Fetch from backend when selectedConfigId changes
   useEffect(() => {
     if (!selectedConfigId) {
@@ -254,38 +396,9 @@ export function SportsAuction() {
       auctionService.getAuctionStats(configIdToFetch).catch(() => null),
       auctionService.getRegistrationCount(configIdToFetch).catch(() => 0),
     ]).then(([config, p, t, stats, regCount]) => {
-      if (config) {
-        setAuctionStatus(config.status);
-        setSport(config.sportName?.toLowerCase() || 'cricket');
-        setSelectedEventId(config.eventId || null);
-        setBasePrice(config.basePrice);
-        setBidIncrementDefault(config.bidIncrementDefault);
-        setBidIncrementThreshold(config.bidIncrementThreshold);
-        setBidIncrementAbove(config.bidIncrementAbove);
-        setTotalTeamsConfig(config.totalTeams);
-        setTotalPlayersConfig(config.totalPlayers);
-        setBudgetPerTeamConfig(config.budgetPerTeam);
-        setUnsoldRule(config.unsoldRule);
-        if (config.categories?.length) setCategories(config.categories);
-        if (config.committeeMembers?.length) {
-          setCommittee((config.committeeMembers as string[]).map((name, idx) => ({ id: idx + 1, name })));
-        }
-
-        if (config.status === "LIVE" || config.status === "ACTIVE") {
-          auctionService.getCurrentPlayer(configIdToFetch)
-            .then(player => {
-              setLivePlayer(player);
-              setLiveBidHistory([{ team: "Current Bid", amount: player.currentBid, time: new Date().toLocaleTimeString() }]);
-            })
-            .catch(() => setLivePlayer(null));
-        }
-      }
-
-      if (regCount !== undefined) setRegistrationCount(regCount);
-      if (stats) setAuctionStats(stats);
-      if (p && p.length) setPlayers(p);
+      let hydratedTeams: AuctionTeam[] = [];
       if (t && t.length) {
-        const mappedTeams = t.map((summary: any, idx: number) => {
+        hydratedTeams = t.map((summary: any, idx: number) => {
           const teamObj = mapTeamData(summary, idx);
           const teamPlayers = (p || []).filter((player: any) => player.assignedTeam?.id === summary.id || (player as any).assignedTeamId === summary.id).map((pl: any) => ({
             name: pl.name || (pl as any).playerName || 'Player',
@@ -297,8 +410,87 @@ export function SportsAuction() {
             players: teamPlayers.length > 0 ? teamPlayers : teamObj.players
           };
         });
-        setTeams(mappedTeams);
+        setTeams(hydratedTeams);
+      } else {
+        setTeams([]);
       }
+
+      if (config) {
+        setAuctionStatus(config.status);
+        setSport(config.sportName?.toLowerCase() || 'cricket');
+        setSeasonName(config.seasonName || 'Season 2026');
+        setAuctionFormat(config.auctionFormat || 'OPEN_AUCTION');
+        setSelectedEventId(config.eventId || null);
+        setBasePrice(config.basePrice);
+        setBidIncrementDefault(config.bidIncrementDefault);
+        setBidIncrementThreshold(config.bidIncrementThreshold);
+        setBidIncrementAbove(config.bidIncrementAbove);
+        setBidTimerSeconds(config.bidTimerSeconds || 30);
+        setRtmEnabledConfig(Boolean(config.rtmEnabled));
+        setTotalTeamsConfig(config.totalTeams);
+        setTotalPlayersConfig(config.totalPlayers);
+        setBudgetPerTeamConfig(config.budgetPerTeam);
+        setNewTeamBudget(config.budgetPerTeam || 100000);
+        setUnsoldRule(config.unsoldRule);
+        if (config.categories?.length) setCategories(config.categories);
+        setNewPlayer(prev => ({
+          ...prev,
+          basePrice: config.basePrice || 1000,
+          category: config.categories?.[0] || prev.category,
+        }));
+        if (config.committeeMembers?.length) {
+          setCommittee((config.committeeMembers as string[]).map((name) => {
+            const matchedUser = communityUsers.find(u => u.name?.toLowerCase().trim() === String(name).toLowerCase().trim());
+            return { id: matchedUser?.id ?? 0, name };
+          }));
+        }
+
+        if (config.status === "LIVE" || config.status === "ACTIVE") {
+          auctionService.getCurrentPlayer(configIdToFetch)
+            .then(async (player) => {
+              setLivePlayer(player);
+              if (player.currentBidTeamName) {
+                const matchedTeam = hydratedTeams.find(
+                  tm => (tm.teamName || tm.name || '').toLowerCase() === player.currentBidTeamName.toLowerCase()
+                );
+                setBiddingTeamId(matchedTeam?.id ?? null);
+              } else {
+                setBiddingTeamId(null);
+              }
+              try {
+                const bids = await auctionService.getBidHistory(player.playerId);
+                if (Array.isArray(bids) && bids.length > 0) {
+                  setLiveBidHistory(bids.map(b => ({
+                    team: b.teamName || 'Team',
+                    amount: b.bidAmount,
+                    time: b.bidAt ? new Date(b.bidAt).toLocaleTimeString() : ''
+                  })));
+                } else {
+                  setLiveBidHistory([{ team: "Base Price", amount: player.basePrice, time: new Date().toLocaleTimeString() }]);
+                }
+              } catch {
+                setLiveBidHistory([{
+                  team: player.currentBidTeamName || "Base Price",
+                  amount: player.currentBid > 0 ? player.currentBid : player.basePrice,
+                  time: new Date().toLocaleTimeString()
+                }]);
+              }
+            })
+            .catch(() => {
+              setLivePlayer(null);
+              setBiddingTeamId(null);
+              setLiveBidHistory([]);
+            });
+        } else {
+          setLivePlayer(null);
+          setBiddingTeamId(null);
+          setLiveBidHistory([]);
+        }
+      }
+
+      if (regCount !== undefined) setRegistrationCount(regCount);
+      if (stats) setAuctionStats(stats);
+      setPlayers(p && p.length ? p : []);
     }).catch((err) => {
       console.error("Failed to load auction data:", err);
     }).finally(() => setLoading(false));
@@ -358,9 +550,9 @@ export function SportsAuction() {
         }
         setFamilyRelationMap(relMap);
 
-        // Hydrate committee
-        if (event.disputeCommitteeIds) {
-          const ids = event.disputeCommitteeIds.split(',').map(Number);
+        // Hydrate committee safely regardless of whether backend returns array, string, or number
+        const ids = parseDisputeCommitteeIds(event.disputeCommitteeIds);
+        if (ids.length > 0) {
           const members = confirmed.filter(r => ids.includes(Number(r.id)));
           setCommittee(members);
         } else {
@@ -370,7 +562,17 @@ export function SportsAuction() {
         // Fetch all community users for this event's community
         if (event.community?.id) {
           userService.getCommunityUsers(event.community.id)
-            .then(users => setCommunityUsers(users.map(u => ({ id: u.id, name: u.fullName || 'Unnamed User' }))))
+            .then(users => {
+              const mappedUsers = users.map(u => ({ id: u.id, name: u.fullName || 'Unnamed User' }));
+              setCommunityUsers(mappedUsers);
+              // Fallback: if committee wasn't found in confirmed registrations, check community users
+              if (ids.length > 0) {
+                setCommittee(prev => {
+                  if (prev.length > 0) return prev;
+                  return mappedUsers.filter(u => ids.includes(Number(u.id)));
+                });
+              }
+            })
             .catch(() => setCommunityUsers([]));
         }
       }).catch(err => console.error("Failed to fetch event data", err));
@@ -382,98 +584,21 @@ export function SportsAuction() {
     }
   }, [selectedEventId]);
 
-  // ─── WebSocket: subscribe to live auction events ───────────────────────
-  useEffect(() => {
-    if (!selectedConfigId || (auctionStatus !== 'LIVE' && auctionStatus !== 'ACTIVE')) return;
-
-    const unsub = stompClient.subscribe(`/topic/auction/${selectedConfigId}`, (data: unknown) => {
-      const event = data as AuctionEvent;
-      switch (event.type) {
-        case 'BID_PLACED': {
-          const bid = event.payload;
-          setBiddingTeamId(bid.teamId);
-          setLiveBidHistory(prev => [
-            { team: bid.teamName, amount: bid.bidAmount, time: new Date(bid.bidAt || event.timestamp).toLocaleTimeString() },
-            ...prev
-          ]);
-          auctionService.getCurrentPlayer(selectedConfigId).then(p => setLivePlayer(p)).catch(() => {});
-          auctionAudio.playBidDing();
-          resetBidTimer();
-          break;
-        }
-        case 'PLAYER_PICKED': {
-          const player = event.payload as PlayerWithBidResponse;
-          setLivePlayer(player);
-          setLiveBidHistory([{ team: "Base Price", amount: player.basePrice, time: new Date(event.timestamp).toLocaleTimeString() }]);
-          setBiddingTeamId(null);
-          auctionAudio.playGong();
-          startBidTimer();
-          toast.info(`🏏 ${player.playerName} is up for auction!`);
-          break;
-        }
-        case 'PLAYER_SOLD': {
-          const sold = event.payload;
-          const soldTeamObj = teams.find(t => t.id === sold.teamId);
-          setSoldCelebration({
-            playerName: sold.playerName,
-            playerRole: sold.playerRole || 'Player',
-            category: sold.category,
-            soldPrice: sold.soldPrice,
-            teamName: sold.teamName || soldTeamObj?.name || 'Team',
-            teamEmoji: soldTeamObj?.emoji || '🏆',
-            teamColor: soldTeamObj?.colorHex || soldTeamObj?.color || '#f59e0b',
-          });
-          toast.success(`🎉 ${sold.playerName} SOLD to ${sold.teamName} for ₹${sold.soldPrice?.toLocaleString('en-IN')}!`);
-          setTeams(prev => prev.map(t =>
-            t.id === sold.teamId
-              ? { ...t, spent: t.spent + sold.soldPrice, remainingBudget: t.budget - (t.spent + sold.soldPrice), players: [...(t.players || []), { name: sold.playerName, soldPrice: sold.soldPrice, category: sold.category || sold.playerRole || '' }] }
-              : t
-          ));
-          setPlayers(prev => prev.map(p =>
-            p.id === sold.playerId
-              ? { ...p, status: 'SOLD', soldPrice: sold.soldPrice, assignedTeam: { id: sold.teamId, teamName: sold.teamName } as any }
-              : p
-          ));
-          stopBidTimer();
-          auctionService.getAuctionStats(selectedConfigId).then(s => setAuctionStats(s)).catch(() => {});
-          break;
-        }
-        case 'PLAYER_PASSED': {
-          const passed = event.payload;
-          toast.info(`${passed.playerName} passed`);
-          setPlayers(prev => prev.map(p =>
-            p.id === passed.playerId ? { ...p, status: 'PASSED' } : p
-          ));
-          stopBidTimer();
-          auctionService.getAuctionStats(selectedConfigId).then(s => setAuctionStats(s)).catch(() => {});
-          break;
-        }
-        case 'STATUS_CHANGED': {
-          const { newStatus } = event.payload;
-          setAuctionStatus(newStatus);
-          if (newStatus === 'COMPLETED') { stopBidTimer(); toast.success('🏆 Auction completed!'); }
-          break;
-        }
-      }
-    });
-
-    const unsubConnect = stompClient.onConnect(() => setWsConnected(true));
-    const unsubDisconnect = stompClient.onDisconnect(() => setWsConnected(false));
-    setWsConnected(stompClient.connected);
-
-    return () => { unsub(); unsubConnect(); unsubDisconnect(); };
-  }, [selectedConfigId, auctionStatus]);
+  // Keep latest teams & timer callbacks in refs for STOMP handler without re-subscribing
+  const teamsRef = useRef<AuctionTeam[]>([]);
+  useEffect(() => { teamsRef.current = teams; }, [teams]);
 
   // ─── Bid Timer ─────────────────────────────────────────────────────────
   const startBidTimer = useCallback(() => {
     if (!bidTimerSeconds || bidTimerSeconds <= 0) return;
-    stopBidTimer();
+    if (bidTimerRef.current) clearInterval(bidTimerRef.current);
     setBidTimeLeft(bidTimerSeconds);
     bidTimerRef.current = setInterval(() => {
       setBidTimeLeft(prev => {
         if (prev === null || prev <= 1) {
           if (bidTimerRef.current) clearInterval(bidTimerRef.current);
           bidTimerRef.current = null;
+          if (prev === 1) auctionAudio.playGong();
           return 0;
         }
         const next = prev - 1;
@@ -496,9 +621,232 @@ export function SportsAuction() {
 
   useEffect(() => { return () => stopBidTimer(); }, [stopBidTimer]);
 
+  const handledUndoIdsRef = useRef<Set<number>>(new Set());
+  const applyAuctionUndo = useCallback(async (result: AuctionUndoResponse): Promise<boolean> => {
+    if (!selectedConfigId) return false;
+    if (result.undoLogId && handledUndoIdsRef.current.has(result.undoLogId)) return false;
+    if (result.undoLogId) {
+      handledUndoIdsRef.current.add(result.undoLogId);
+      if (handledUndoIdsRef.current.size > 50) {
+        const oldestId = handledUndoIdsRef.current.values().next().value;
+        if (oldestId != null) handledUndoIdsRef.current.delete(oldestId);
+      }
+    }
+
+    const currentPlayer = result.currentPlayer ?? null;
+    setLivePlayer(currentPlayer);
+    setSoldCelebration(null);
+    setRtmModalData(null);
+
+    const [nextPlayers, nextTeams, nextStats] = await Promise.all([
+      auctionService.getPlayers(selectedConfigId),
+      auctionService.getTeamsSummary(selectedConfigId),
+      auctionService.getAuctionStats(selectedConfigId),
+    ]);
+    const mappedTeams = nextTeams.map((team: any, index: number) => mapTeamData(team, index));
+    setPlayers(nextPlayers);
+    setTeams(mappedTeams);
+    setAuctionStats(nextStats);
+    auctionService.getActionHistory(selectedConfigId).then(setAuctionHistory).catch(() => {});
+
+    if (currentPlayer) {
+      const leader = mappedTeams.find(team =>
+        (team.teamName || team.name || '').toLowerCase() === (currentPlayer.currentBidTeamName || '').toLowerCase()
+      );
+      setBiddingTeamId(leader?.id ?? null);
+      try {
+        const bids = await auctionService.getBidHistory(currentPlayer.playerId);
+        setLiveBidHistory(bids.length > 0
+          ? bids.map(bid => ({
+            team: bid.teamName || 'Team',
+            amount: bid.bidAmount,
+            time: bid.bidAt ? new Date(bid.bidAt).toLocaleTimeString() : '',
+          }))
+          : [{ team: 'Base Price', amount: currentPlayer.basePrice, time: new Date().toLocaleTimeString() }]);
+      } catch {
+        setLiveBidHistory([{ team: currentPlayer.currentBidTeamName || 'Base Price', amount: currentPlayer.currentBid || currentPlayer.basePrice, time: new Date().toLocaleTimeString() }]);
+      }
+      startBidTimer();
+    } else {
+      setBiddingTeamId(null);
+      setLiveBidHistory([]);
+      stopBidTimer();
+    }
+    return true;
+  }, [selectedConfigId, startBidTimer, stopBidTimer]);
+
+  // ─── WebSocket: subscribe to live auction events ───────────────────────
+  useEffect(() => {
+    if (!selectedConfigId) return;
+
+    const unsub = stompClient.subscribe(`/topic/sports-auction/${selectedConfigId}`, (data: unknown) => {
+      const event = data as AuctionEvent;
+      switch (event.type) {
+        case 'BID_PLACED': {
+          const bid = event.payload;
+          setBiddingTeamId(bid.teamId);
+          setLiveBidHistory(prev => {
+            const filtered = prev.filter(e => e.team !== 'Base Price');
+            return [
+              { team: bid.teamName, amount: bid.bidAmount, time: new Date(bid.bidAt || event.timestamp).toLocaleTimeString() },
+              ...filtered
+            ];
+          });
+          auctionService.getCurrentPlayer(selectedConfigId).then(p => setLivePlayer(p)).catch(() => {});
+          auctionService.getTeamsSummary(selectedConfigId).then(t => setTeams(t.map((s: any, i: number) => mapTeamData(s, i)))).catch(() => {});
+          auctionAudio.playBidDing();
+          resetBidTimer();
+          break;
+        }
+        case 'PLAYER_PICKED': {
+          const player = event.payload as PlayerWithBidResponse;
+          setLivePlayer(player);
+          setLiveBidHistory([{ team: "Base Price", amount: player.basePrice, time: new Date(event.timestamp).toLocaleTimeString() }]);
+          setBiddingTeamId(null);
+          auctionAudio.playGong();
+          startBidTimer();
+          toast.info(`🏏 ${player.playerName} is up for auction!`);
+          break;
+        }
+        case 'PLAYER_SOLD': {
+          const sold = event.payload;
+          const soldTeamObj = teamsRef.current.find(t => t.id === sold.teamId);
+          setSoldCelebration({
+            playerName: sold.playerName,
+            playerRole: sold.playerRole || 'Player',
+            category: sold.category,
+            soldPrice: sold.soldPrice,
+            teamName: sold.teamName || soldTeamObj?.name || 'Team',
+            teamEmoji: soldTeamObj?.emoji || '🏆',
+            teamColor: soldTeamObj?.colorHex || soldTeamObj?.color || '#f59e0b',
+          });
+          toast.success(`🎉 ${sold.playerName} SOLD to ${sold.teamName} for ₹${sold.soldPrice?.toLocaleString('en-IN')}!`);
+          setBiddingTeamId(null);
+          auctionService.getTeamsSummary(selectedConfigId).then(t => setTeams(t.map((s: any, i: number) => mapTeamData(s, i)))).catch(() => {});
+          setPlayers(prev => prev.map(p =>
+            p.id === sold.playerId
+              ? { ...p, status: 'SOLD', soldPrice: sold.soldPrice, assignedTeam: { id: sold.teamId, teamName: sold.teamName } as any }
+              : p
+          ));
+          stopBidTimer();
+          auctionService.getAuctionStats(selectedConfigId).then(s => setAuctionStats(s)).catch(() => {});
+          break;
+        }
+        case 'PLAYER_PASSED': {
+          const passed = event.payload;
+          const nextStatus = passed.newStatus || 'PASSED';
+          toast.info(`${passed.playerName} ${nextStatus === 'QUEUED' ? 'returned to queue' : 'marked unsold'}`);
+          setBiddingTeamId(null);
+          setPlayers(prev => prev.map(p =>
+            p.id === passed.playerId ? { ...p, status: nextStatus } : p
+          ));
+          auctionService.getTeamsSummary(selectedConfigId).then(t => setTeams(t.map((s: any, i: number) => mapTeamData(s, i)))).catch(() => {});
+          stopBidTimer();
+          auctionService.getAuctionStats(selectedConfigId).then(s => setAuctionStats(s)).catch(() => {});
+          break;
+        }
+        case 'PLAYER_WITHDRAWN': {
+          const withdrawn = event.payload;
+          const wasCurrentPlayer = livePlayerRef.current?.playerId === withdrawn.playerId;
+          setPlayers(prev => prev.map(p => p.id === withdrawn.playerId
+            ? { ...p, status: 'WITHDRAWN', assignedTeam: undefined, soldPrice: undefined }
+            : p));
+          setBiddingTeamId(null);
+          if (wasCurrentPlayer) {
+            setLivePlayer(null);
+            setLiveBidHistory([]);
+            stopBidTimer();
+          }
+          toast.info(withdrawn.refundAmount > 0
+            ? `${withdrawn.playerName} withdrawn — ₹${withdrawn.refundAmount.toLocaleString('en-IN')} refunded to ${withdrawn.teamName}`
+            : `${withdrawn.playerName} withdrawn from the auction`);
+          auctionService.getTeamsSummary(selectedConfigId).then(t => setTeams(t.map((s: any, i: number) => mapTeamData(s, i)))).catch(() => {});
+          auctionService.getAuctionStats(selectedConfigId).then(s => setAuctionStats(s)).catch(() => {});
+          break;
+        }
+        case 'PLAYER_UNDONE': {
+          const undone = event.payload as AuctionUndoResponse;
+          void applyAuctionUndo(undone).then((applied) => {
+            if (applied) toast.info(`Undid ${undone.playerName}'s last auction ${undone.undoneAction === 'BID_PLACED' ? 'bid' : undone.undoneAction === 'PLAYER_SOLD' ? 'sale' : 'pass'}`);
+          }).catch(() => toast.error('Auction state was reverted, but this screen could not refresh. Reload the auction.'));
+          break;
+        }
+        case 'AUCTION_RESET': {
+          setAuctionStatus('DRAFT');
+          setLivePlayer(null);
+          setLiveBidHistory([]);
+          setBiddingTeamId(null);
+          stopBidTimer();
+          auctionService.getPlayers(selectedConfigId).then(setPlayers).catch(() => {});
+          auctionService.getTeamsSummary(selectedConfigId).then(t => setTeams(t.map((s: any, i: number) => mapTeamData(s, i)))).catch(() => {});
+          auctionService.getAuctionStats(selectedConfigId).then(setAuctionStats).catch(() => {});
+          toast.success('Auction reset — player pool and team budgets restored');
+          break;
+        }
+        case 'STATUS_CHANGED': {
+          const { newStatus } = event.payload;
+          setAuctionStatus(newStatus);
+          if (newStatus === 'COMPLETED') { stopBidTimer(); toast.success('🏆 Auction completed!'); }
+          break;
+        }
+      }
+    });
+
+    const unsubConnect = stompClient.onConnect(() => {
+      setWsConnected(true);
+      // A disconnected tab may have missed sold/pass/withdraw/bid events. Rehydrate
+      // from server state before allowing further organizer actions.
+      void Promise.all([
+        auctionService.getPlayers(selectedConfigId),
+        auctionService.getTeamsSummary(selectedConfigId),
+        auctionService.getAuctionStats(selectedConfigId),
+        auctionService.getCurrentPlayer(selectedConfigId),
+        auctionService.getConfig(selectedConfigId),
+      ]).then(async ([nextPlayers, nextTeams, nextStats, current, config]) => {
+        setPlayers(nextPlayers);
+        setTeams(nextTeams.map((team: any, index: number) => mapTeamData(team, index)));
+        setAuctionStats(nextStats);
+        setAuctionStatus(config.status);
+        const player = current ?? null;
+        setLivePlayer(player);
+        if (!player) {
+          setBiddingTeamId(null);
+          setLiveBidHistory([]);
+          stopBidTimer();
+          return;
+        }
+        const leader = nextTeams.find((team: any) =>
+          (team.teamName || team.name || '').toLowerCase() === (player.currentBidTeamName || '').toLowerCase()
+        );
+        setBiddingTeamId(leader?.id ?? null);
+        try {
+          const bids = await auctionService.getBidHistory(player.playerId);
+          setLiveBidHistory(bids.length
+            ? bids.map(bid => ({ team: bid.teamName || 'Team', amount: bid.bidAmount, time: bid.bidAt ? new Date(bid.bidAt).toLocaleTimeString() : '' }))
+            : [{ team: 'Base Price', amount: player.basePrice, time: new Date().toLocaleTimeString() }]);
+        } catch {
+          setLiveBidHistory([{ team: player.currentBidTeamName || 'Base Price', amount: player.currentBid || player.basePrice, time: new Date().toLocaleTimeString() }]);
+        }
+        if (config.status === 'LIVE') startBidTimer();
+        else stopBidTimer();
+      }).catch(() => {
+        toast.error('Reconnected, but auction state could not be refreshed. Reload before continuing.');
+      });
+    });
+    const unsubDisconnect = stompClient.onDisconnect(() => setWsConnected(false));
+    setWsConnected(stompClient.connected);
+
+    return () => { unsub(); unsubConnect(); unsubDisconnect(); };
+  }, [selectedConfigId, auctionStatus, startBidTimer, resetBidTimer, stopBidTimer, applyAuctionUndo]);
+
   // ─── Handlers ─────────────────────────────────────────────────────────
   const nav = (tab: string) => setActiveTab(tab);
   const configId = selectedConfigId ?? 0;
+
+  useEffect(() => {
+    if (!selectedConfigId || activeTab !== 'live') return;
+    auctionService.getActionHistory(selectedConfigId).then(setAuctionHistory).catch(() => setAuctionHistory([]));
+  }, [selectedConfigId, activeTab]);
 
 
   const toggleCat = (cat: string) => {
@@ -507,8 +855,15 @@ export function SportsAuction() {
   };
 
   const handleSaveConfig = async () => {
+    if (!canEditAuctionConfig) {
+      toast.error("Access denied: Only administrators and sports administrators can configure auctions.");
+      return;
+    }
+    const resolvedSportId = selectedEventId
+      ? (communityEvents.find(e => e.id === selectedEventId)?.sport?.id ?? 1)
+      : (sport.includes('badminton') ? 2 : sport.includes('football') ? 3 : sport.includes('volleyball') ? 4 : 1);
     const payload = {
-      sportId: selectedEventId ? (communityEvents.find(e => e.id === selectedEventId)?.sport?.id ?? 1) : 1,
+      sportId: resolvedSportId,
       eventId: selectedEventId || undefined,
       seasonName,
       auctionFormat,
@@ -520,7 +875,7 @@ export function SportsAuction() {
       bidIncrementThreshold,
       bidIncrementAbove,
       bidTimerSeconds,
-      rtmEnabled: true,
+      rtmEnabled: rtmEnabledConfig,
       unsoldRule,
       categories,
       committeeMembers: committee.map(c => c.name),
@@ -534,9 +889,10 @@ export function SportsAuction() {
         setSelectedConfigId(created.id);
       }
 
-      // Save committee to sports event table
-      if (selectedEventId) {
-        await sportsService.updateCommittee(selectedEventId, committee.map(c => Number(c.id)));
+      // Save committee to sports event table only when real community user IDs are resolved
+      const validIds = committee.map(c => Number(c.id)).filter(id => !isNaN(id) && id > 0);
+      if (selectedEventId && validIds.length > 0) {
+        await sportsService.updateCommittee(selectedEventId, validIds);
       }
 
       toast.success('Auction configuration saved!');
@@ -546,6 +902,10 @@ export function SportsAuction() {
   };
 
   const handleCreateTeam = async () => {
+    if (!canAccessSportsMenu) {
+      toast.error("Access denied: Only administrators and sports administrators can manage sports setup.");
+      return;
+    }
     if (!selectedConfigId) {
       toast.error("Please select an auction configuration first.");
       return;
@@ -559,17 +919,21 @@ export function SportsAuction() {
     
     setIsCreatingTeam(true);
     try {
+      if (newTeamLogoUrl) {
+        setCachedTeamLogo(newTeamName.trim(), newTeamLogoUrl);
+      }
       await auctionService.createTeam({
         configId: selectedConfigId,
         teamName: newTeamName,
         ownerName: owner?.name || "Unknown",
         ownerUserId: selectedOwnerId,
         totalBudget: newTeamBudget,
-        colorHex: '#D4A017' // Default gold
+        colorHex: newTeamColorHex || '#D4A017'
       });
       toast.success("Team created successfully!");
       setShowAddTeam(false);
       setNewTeamName("");
+      setNewTeamLogoUrl(undefined);
       setSelectedOwnerId(null);
       // Refresh teams list
       const updatedTeams = await auctionService.getTeamsSummary(selectedConfigId);
@@ -596,6 +960,9 @@ export function SportsAuction() {
     }
 
     try {
+      if (newStatus === 'LIVE' && auctionStatus === 'DRAFT') {
+        await auctionService.updateStatus(selectedConfigId, 'ACTIVE');
+      }
       await auctionService.updateStatus(selectedConfigId, newStatus);
       setAuctionStatus(newStatus);
       if (newStatus === 'LIVE') {
@@ -608,6 +975,72 @@ export function SportsAuction() {
         try { msg = JSON.parse(msg).message || msg; } catch { }
       }
       toast.error(msg);
+    }
+  };
+
+  const handleResetAuction = async () => {
+    if (!selectedConfigId || isResettingAuction || auctionStatus === 'LIVE') return;
+    const accepted = window.confirm('Reset this auction for testing? All players will return to the queue, bid history will be cleared, team budgets restored, and the auction will return to Draft. This cannot be undone.');
+    if (!accepted) return;
+    setIsResettingAuction(true);
+    try {
+      const result = await auctionService.resetAuction(selectedConfigId);
+      setAuctionStatus('DRAFT');
+      setLivePlayer(null);
+      setLiveBidHistory([]);
+      setBiddingTeamId(null);
+      stopBidTimer();
+      const [nextPlayers, nextTeams, nextStats] = await Promise.all([
+        auctionService.getPlayers(selectedConfigId),
+        auctionService.getTeamsSummary(selectedConfigId),
+        auctionService.getAuctionStats(selectedConfigId),
+      ]);
+      setPlayers(nextPlayers);
+      setTeams(nextTeams.map((team: any, idx: number) => mapTeamData(team, idx)));
+      setAuctionStats(nextStats);
+      toast.success(`Reset complete: ${result.playersReset} players, ${result.bidsCleared} bids cleared, ${result.teamsReset} team budgets restored`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to reset auction');
+    } finally {
+      setIsResettingAuction(false);
+    }
+  };
+
+  const handleWithdrawPlayer = async (player: AuctionPlayer) => {
+    if (!canEditLiveAuction || withdrawingPlayerId != null) return;
+    const refund = player.status === 'SOLD' ? Number(player.soldPrice || 0) : 0;
+    const teamName = player.assignedTeam?.teamName || player.assignedTeam?.name || 'the team';
+    const detail = refund > 0
+      ? ` The ₹${refund.toLocaleString('en-IN')} sale amount will be refunded to ${teamName}.`
+      : player.status === 'SELLING'
+        ? ' Any leading bid reservation will be released.'
+        : '';
+    if (!window.confirm(`Withdraw ${player.name} from this auction?${detail} The player will be excluded from future rounds.`)) return;
+    setWithdrawingPlayerId(player.id);
+    try {
+      await auctionService.withdrawPlayer(player.id);
+      setPlayers(prev => prev.map(p => p.id === player.id
+        ? { ...p, status: 'WITHDRAWN', assignedTeam: undefined, soldPrice: undefined }
+        : p));
+      if (livePlayer?.playerId === player.id) {
+        setLivePlayer(null);
+        setLiveBidHistory([]);
+        setBiddingTeamId(null);
+        stopBidTimer();
+      }
+      const [nextTeams, nextStats] = await Promise.all([
+        auctionService.getTeamsSummary(configId),
+        auctionService.getAuctionStats(configId),
+      ]);
+      setTeams(nextTeams.map((team: any, idx: number) => mapTeamData(team, idx)));
+      setAuctionStats(nextStats);
+      toast.success(refund > 0
+        ? `${player.name} withdrawn; ₹${refund.toLocaleString('en-IN')} refunded to ${teamName}`
+        : `${player.name} withdrawn from the auction`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to withdraw player');
+    } finally {
+      setWithdrawingPlayerId(null);
     }
   };
 
@@ -644,15 +1077,17 @@ export function SportsAuction() {
     }
 
     const bidAmount = livePlayer.nextBid;
-    const remaining = team.budget - team.spent;
+    const remaining = team.availableBudget ?? Math.max(0, (team.remainingBudget ?? (team.budget - team.spent)) - (team.reservedBudget ?? 0));
 
     // Negativity Guard 2: Comprehensive purse & squad capacity validation
     const maxSquadCount = totalTeamsConfig > 0 && totalPlayersConfig > 0
       ? Math.ceil(totalPlayersConfig / totalTeamsConfig)
       : 15;
     const currentSquadCount = (team as any).playerCount ?? team.players?.length ?? 0;
-    const currentBid = livePlayer.currentBid ?? livePlayer.basePrice ?? 0;
-    const minIncrement = currentBid >= bidIncrementThreshold ? bidIncrementAbove : bidIncrementDefault;
+    const currentBid = livePlayer.currentBid ?? 0;
+    const minIncrement = currentBid > 0
+      ? (currentBid >= bidIncrementThreshold ? bidIncrementAbove : bidIncrementDefault)
+      : 0;
 
     const bidCheck = validateAuctionBid(
       currentBid,
@@ -674,6 +1109,7 @@ export function SportsAuction() {
         teamId: team.id,
         bidAmount
       });
+      auctionService.getActionHistory(configId).then(setAuctionHistory).catch(() => {});
       setBiddingTeamId(team.id);
       setLiveBidHistory(prev => [
         { team: team.teamName, amount: bidAmount, time: new Date().toLocaleTimeString() },
@@ -740,7 +1176,8 @@ export function SportsAuction() {
     if (!livePlayer) return;
     const soldTeam = teams.find(t => t.id === targetTeamId);
     try {
-      await auctionService.soldPlayer(livePlayer.playerId, targetTeamId);
+      await auctionService.soldPlayer(livePlayer.playerId, targetTeamId, isRtmMatch);
+      auctionService.getActionHistory(configId).then(setAuctionHistory).catch(() => {});
       // Trigger celebration modal + audio effects
       setSoldCelebration({
         playerName: livePlayer.playerName,
@@ -752,22 +1189,16 @@ export function SportsAuction() {
         teamColor: soldTeam?.colorHex || soldTeam?.color || '#f59e0b',
       });
       toast.success(`🎉 ${livePlayer.playerName} ${isRtmMatch ? 'RTM MATCHED &' : ''} SOLD to ${soldTeam?.name} for ₹${livePlayer.currentBid.toLocaleString('en-IN')}!`);
-      // Update team budget and squad locally
-      setTeams(prev => prev.map(t =>
-        t.id === targetTeamId
-          ? {
-              ...t,
-              spent: t.spent + livePlayer.currentBid,
-              remainingBudget: t.budget - (t.spent + livePlayer.currentBid),
-              players: [...(t.players || []), { name: livePlayer.playerName, soldPrice: livePlayer.currentBid, category: livePlayer.category || livePlayer.playerRole || 'Player' }]
-            }
-          : t
-      ));
-      // Refresh players list and live stats
+      setBiddingTeamId(null);
+      stopBidTimer();
+      // Sync authoritative team purse/reservations, players, and live stats from server
+      auctionService.getTeamsSummary(configId).then(t => { if (t.length) setTeams(t.map((s: any, idx: number) => mapTeamData(s, idx))); }).catch(() => { });
       auctionService.getPlayers(configId).then(p => { if (p.length) setPlayers(p); }).catch(() => { });
       auctionService.getAuctionStats(configId).then(stats => setAuctionStats(stats)).catch(() => { });
-      // Load next player
-      await fetchNextPlayer();
+      setLivePlayer(null);
+      if (queuedCount > 0) {
+        await fetchNextPlayer();
+      }
     } catch (err: any) {
       toast.error(err?.message || 'Failed to mark player as sold');
     }
@@ -781,15 +1212,16 @@ export function SportsAuction() {
 
     const soldTeam = teams.find(t => t.id === biddingTeamId);
     
-    // Check if player has an assigned previous franchise eligible for RTM
+    // Check if player has an assigned previous franchise eligible for RTM (when RTM enabled)
     const prevTeamId = (livePlayer as any).previousTeamId || (livePlayer as any).retainedTeamId;
-    const eligibleTeam = teams.find(t => t.id === prevTeamId);
+    const eligibleTeam = rtmEnabledConfig ? teams.find(t => t.id === prevTeamId) : undefined;
+    const eligibleAvail = eligibleTeam ? (eligibleTeam.availableBudget ?? Math.max(0, (eligibleTeam.remainingBudget ?? (eligibleTeam.budget - eligibleTeam.spent)) - (eligibleTeam.reservedBudget ?? 0))) : 0;
 
     if (
       eligibleTeam &&
       eligibleTeam.id !== biddingTeamId &&
-      (teamRtmCards[eligibleTeam.id] ?? 2) > 0 &&
-      (eligibleTeam.budget - eligibleTeam.spent) >= livePlayer.currentBid
+      (eligibleTeam.rtmCardsRemaining ?? 2) > 0 &&
+      eligibleAvail >= livePlayer.currentBid
     ) {
       // Prompt RTM Modal
       setRtmModalData({
@@ -811,8 +1243,8 @@ export function SportsAuction() {
           color: eligibleTeam.colorHex || eligibleTeam.color,
           budget: eligibleTeam.budget,
           spent: eligibleTeam.spent,
-          remainingBudget: eligibleTeam.budget - eligibleTeam.spent,
-          rtmCardsLeft: teamRtmCards[eligibleTeam.id] ?? 2,
+          remainingBudget: eligibleAvail,
+          rtmCardsLeft: eligibleTeam.rtmCardsRemaining ?? 2,
         },
       });
       return;
@@ -823,10 +1255,6 @@ export function SportsAuction() {
 
   const handleExerciseRtm = async (rtmTeamId: number, matchAmount: number) => {
     setRtmModalData(null);
-    setTeamRtmCards(prev => ({
-      ...prev,
-      [rtmTeamId]: Math.max(0, (prev[rtmTeamId] ?? 2) - 1),
-    }));
     await finalizeSold(rtmTeamId, true);
   };
 
@@ -842,13 +1270,50 @@ export function SportsAuction() {
     if (!livePlayer) return;
     try {
       await auctionService.passPlayer(livePlayer.playerId);
+      auctionService.getActionHistory(configId).then(setAuctionHistory).catch(() => {});
       setBiddingTeamId(null);
-      toast.info(`${livePlayer.playerName} passed — back to queue`);
-      // Refresh live stats
+      stopBidTimer();
+      const returnedToQueue = unsoldRule === 'ROTATION_AUCTION';
+      toast.info(`${livePlayer.playerName} ${returnedToQueue ? 'passed — back to queue' : 'marked unsold'}`);
+      auctionService.getTeamsSummary(configId).then(t => { if (t.length) setTeams(t.map((s: any, idx: number) => mapTeamData(s, idx))); }).catch(() => { });
+      auctionService.getPlayers(configId).then(p => { if (p.length) setPlayers(p); }).catch(() => { });
       auctionService.getAuctionStats(configId).then(stats => setAuctionStats(stats)).catch(() => { });
+      setLivePlayer(null);
       await fetchNextPlayer();
     } catch (err: any) {
       toast.error(err?.message || 'Failed to pass player');
+    }
+  };
+
+  const handleUndoLastAuctionAction = async () => {
+    if (!selectedConfigId || isUndoingAuctionAction) return;
+    const accepted = window.confirm(
+      'Undo the latest bid, sale, or pass? Team budgets and live bid reservations will be restored. If a sale notification was already sent, it cannot be recalled. Withdrawals, resets, and re-queue actions are not reversible here.'
+    );
+    if (!accepted) return;
+
+    setIsUndoingAuctionAction(true);
+    let undoApplied = false;
+    try {
+      const result = await auctionService.undoLastAction(selectedConfigId);
+      undoApplied = true;
+      try {
+        await applyAuctionUndo(result);
+      } catch {
+        toast.warning('The undo was applied, but some auction data did not refresh. Reload the auction.');
+      }
+      const actionLabel = result.undoneAction === 'BID_PLACED'
+        ? 'bid'
+        : result.undoneAction === 'PLAYER_SOLD' ? 'sale' : 'pass';
+      toast.success(`Undid ${result.playerName}'s last auction ${actionLabel}`);
+    } catch (err: any) {
+      let message = err?.message || 'Failed to undo the latest auction action';
+      if (message.startsWith('{')) {
+        try { message = JSON.parse(message).message || message; } catch { }
+      }
+      toast.error(undoApplied ? 'The undo was applied, but the auction screen could not refresh. Reload the auction.' : message);
+    } finally {
+      setIsUndoingAuctionAction(false);
     }
   };
 
@@ -860,6 +1325,10 @@ export function SportsAuction() {
   });
 
   const handleCreatePlayer = async () => {
+    if (!canAccessSportsMenu) {
+      toast.error("Access denied: Only administrators and sports administrators can manage sports setup.");
+      return;
+    }
     if (!newPlayer.name) { toast.error("Player name is required"); return; }
     if (!selectedConfigId) { toast.error("Please select an auction configuration first."); return; }
     try {
@@ -999,13 +1468,26 @@ export function SportsAuction() {
               );
             })()}
 
-            <div className="flex gap-2 mb-3 sm:mb-4">
-              <button className="btn btn-outline text-xs py-1.5 px-3 min-h-0" onClick={() => routerNavigate('/sports/my-auctions')}>
-                My Auctions &amp; Bids
-              </button>
-              <button className="btn btn-outline text-xs py-1.5 px-3 min-h-0" onClick={() => routerNavigate('/sports/my-teams')}>
-                My Teams
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3 sm:mb-4">
+              <div className="flex gap-2">
+                <button className="btn btn-outline text-xs py-1.5 px-3 min-h-0" onClick={() => routerNavigate('/sports/my-auctions')}>
+                  My Auctions &amp; Bids
+                </button>
+                <button className="btn btn-outline text-xs py-1.5 px-3 min-h-0" onClick={() => routerNavigate('/sports/my-teams')}>
+                  My Teams
+                </button>
+              </div>
+              {canEditAuctionConfig && (
+                <button
+                  className="btn btn-gold text-xs py-1.5 px-3.5 min-h-0 flex items-center gap-1.5 font-bold shadow-sm cursor-pointer"
+                  onClick={() => {
+                    setEditingAuctionConfig(null);
+                    setIsConfigModalOpen(true);
+                  }}
+                >
+                  <Plus size={14} /> + New Auction Configuration
+                </button>
+              )}
             </div>
 
             <div className="grid3 mb-3 sm:mb-4">
@@ -1028,7 +1510,8 @@ export function SportsAuction() {
                       } else if (canEditAuctionConfig) {
                         setSport(ev.sport?.name.toLowerCase() || 'cricket');
                         setSelectedEventId(ev.id);
-                        nav('config');
+                        setEditingAuctionConfig(null);
+                        setIsConfigModalOpen(true);
                       }
                     }}
                   >
@@ -1083,14 +1566,47 @@ export function SportsAuction() {
 
         {/* CONFIG */}
         {activeTab === 'config' && (
+          !canAccessAuctionConfig ? (
+            <div className="page active">
+              <div className="card text-center p-8 sm:p-12 max-w-lg mx-auto space-y-4 my-8">
+                <div className="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-500 flex items-center justify-center mx-auto">
+                  <Lock size={32} />
+                </div>
+                <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 m-0">Access Restricted</h2>
+                <p className="text-xs sm:text-sm text-slate-500 leading-relaxed m-0">
+                  Auction Configuration is restricted to Community Administrators and Sports Administrators only.
+                </p>
+                <div className="pt-2">
+                  <button
+                    className="btn btn-gold text-xs px-6 py-2.5 font-bold"
+                    onClick={() => nav('overview')}
+                  >
+                    Return to Auction Overview
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
           <div className="page active">
+            {/* Header */}
             <div className="page-hdr">
-              <div><div className="page-title">Auction Configuration</div><div className="page-sub">{sport.charAt(0).toUpperCase() + sport.slice(1)} · {seasonName} · Dynamically configurable rules</div></div>
+              <div>
+                <div className="page-title flex items-center gap-2">
+                  Auction Configurations
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 border border-amber-500/20">
+                    {availableConfigs.length} configured
+                  </span>
+                </div>
+                <div className="page-sub">
+                  Dynamic rules, participating teams, budgets, and bidding parameters across sports tournaments
+                </div>
+              </div>
+
               <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3 items-stretch sm:items-center w-full sm:w-auto">
-                <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 items-stretch sm:items-center sm:mr-3">
-                  <span className="text-[10px] sm:text-[13px] text-[var(--muted)]">Select Event:</span>
+                <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 items-stretch sm:items-center sm:mr-2">
+                  <span className="text-[10px] sm:text-[13px] text-[var(--muted)]">Filter Event:</span>
                   <select
-                    className="fselect w-full sm:w-auto sm:min-w-[200px] py-1.5 px-3"
+                    className="fselect w-full sm:w-auto sm:min-w-[180px] py-1.5 px-3 text-xs"
                     value={selectedEventId || ''}
                     onChange={e => {
                       const eid = e.target.value ? Number(e.target.value) : null;
@@ -1102,176 +1618,455 @@ export function SportsAuction() {
                       }
                     }}
                   >
-                    <option value="">Select Sports Event...</option>
+                    <option value="">All Events</option>
                     {auctionEventMap.map(ev => (
                       <option key={ev.id} value={ev.id}>{ev.name}</option>
                     ))}
                   </select>
                 </div>
-                {canEditAuctionConfig && <button className="btn btn-gold w-full sm:w-auto min-h-[44px] sm:min-h-0" onClick={handleSaveConfig}>Save & Apply ↗</button>}
+
+                {canEditAuctionConfig && (
+                  <button
+                    className="btn btn-gold flex items-center justify-center gap-1.5 py-2 px-4 rounded-xl font-bold text-xs sm:text-sm min-h-[40px] shadow-sm cursor-pointer whitespace-nowrap"
+                    onClick={() => {
+                      setEditingAuctionConfig(null);
+                      setIsConfigModalOpen(true);
+                    }}
+                  >
+                    <Plus size={16} /> + New Auction Configuration
+                  </button>
+                )}
               </div>
             </div>
 
-            <div className="grid2">
-              <div>
-                <div className="card card-gold mb-3 sm:mb-4">
-                  <div className="sec-title">Sport Selection</div>
-                  <div className="form-row">
-                    <div className="fgrp">
-                      <div className="flabel">Sport</div>
-                      <select className="fselect" value={sport} onChange={e => setSport(e.target.value)}>
-                        <option value="cricket">Cricket</option>
-                        <option value="badminton">Badminton</option>
-                        <option value="football">Football</option>
-                      </select>
+            {/* KPI Metric Summary Row */}
+            {(() => {
+              const liveOrActive = availableConfigs.filter(c => c.status === 'LIVE' || c.status === 'ACTIVE').length;
+              const completed = availableConfigs.filter(c => c.status === 'COMPLETED').length;
+              const totalBudgetPool = availableConfigs.reduce((acc, c) => acc + (c.totalTeams * c.budgetPerTeam), 0);
+
+              return (
+                <div className="grid4 mb-4 sm:mb-5">
+                  <div className="stat-card flex items-center gap-2.5 p-3 rounded-xl bg-white border border-slate-200 shadow-sm">
+                    <div className="h-8 w-8 rounded-lg flex items-center justify-center bg-amber-500/10 text-amber-600 flex-shrink-0">
+                      <Gavel size={16} />
                     </div>
-                    <div className="fgrp">
-                      <div className="flabel">Mapped Event</div>
-                      <select
-                        className="fselect"
-                        value={selectedEventId || ""}
-                        onChange={e => setSelectedEventId(e.target.value ? Number(e.target.value) : null)}
-                      >
-                        <option value="">Select Event...</option>
-                        {auctionEventMap.map(ev => (
-                          <option key={ev.id} value={ev.id}>{ev.name}</option>
-                        ))}
-                      </select>
+                    <div>
+                      <p className="text-base sm:text-lg font-extrabold text-slate-900 leading-tight m-0">{availableConfigs.length}</p>
+                      <p className="text-[10px] sm:text-xs font-bold text-[var(--muted)] uppercase tracking-wide m-0">Total Configs</p>
                     </div>
-                    <div className="fgrp">
-                      <div className="flabel">Auction Format</div>
-                      <select className="fselect" value={auctionFormat} onChange={e => setAuctionFormat(e.target.value)}>
-                        <option value="OPEN_AUCTION">Open Auction</option>
-                        <option value="SILENT_AUCTION">Silent Auction</option>
-                        <option value="DRAFT_FORMAT">Draft Format</option>
-                      </select>
+                  </div>
+
+                  <div className="stat-card flex items-center gap-2.5 p-3 rounded-xl bg-white border border-slate-200 shadow-sm">
+                    <div className="h-8 w-8 rounded-lg flex items-center justify-center bg-red-500/10 text-red-600 flex-shrink-0">
+                      <Activity size={16} />
                     </div>
-                    <div className="fgrp">
-                      <div className="flabel">Season Name</div>
-                      <input className="finput" type="text" value={seasonName} onChange={e => setSeasonName(e.target.value)} placeholder="e.g. Season 2026" />
+                    <div>
+                      <p className="text-base sm:text-lg font-extrabold text-slate-900 leading-tight m-0">{liveOrActive}</p>
+                      <p className="text-[10px] sm:text-xs font-bold text-[var(--muted)] uppercase tracking-wide m-0">Live / Active</p>
                     </div>
-                    <div className="fgrp">
-                      <div className="flabel">Bid Timer (seconds)</div>
-                      <input className="finput" type="number" min={10} max={120} value={bidTimerSeconds} onChange={e => setBidTimerSeconds(Number(e.target.value))} />
+                  </div>
+
+                  <div className="stat-card flex items-center gap-2.5 p-3 rounded-xl bg-white border border-slate-200 shadow-sm">
+                    <div className="h-8 w-8 rounded-lg flex items-center justify-center bg-emerald-500/10 text-emerald-600 flex-shrink-0">
+                      <CheckCircle size={16} />
+                    </div>
+                    <div>
+                      <p className="text-base sm:text-lg font-extrabold text-slate-900 leading-tight m-0">{completed}</p>
+                      <p className="text-[10px] sm:text-xs font-bold text-[var(--muted)] uppercase tracking-wide m-0">Completed</p>
+                    </div>
+                  </div>
+
+                  <div className="stat-card flex items-center gap-2.5 p-3 rounded-xl bg-white border border-slate-200 shadow-sm">
+                    <div className="h-8 w-8 rounded-lg flex items-center justify-center bg-indigo-500/10 text-indigo-600 flex-shrink-0">
+                      <IndianRupee size={16} />
+                    </div>
+                    <div>
+                      <p className="text-base sm:text-lg font-extrabold text-slate-900 leading-tight m-0">
+                        ₹{(totalBudgetPool / 100000).toFixed(1)}L
+                      </p>
+                      <p className="text-[10px] sm:text-xs font-bold text-[var(--muted)] uppercase tracking-wide m-0">Combined Purse</p>
                     </div>
                   </div>
                 </div>
+              );
+            })()}
 
-                <div className="card card-gold mb-3 sm:mb-4">
-                  <div className="sec-title">Auction Rules</div>
-                  <div className="rule-box">
-                    <div className="rule-title">Teams & Players</div>
-                    <div className="form-row">
-                      <div className="fgrp"><div className="flabel">Participating Teams</div><input className="finput" type="number" value={totalTeamsConfig} onChange={e => setTotalTeamsConfig(Number(e.target.value))} /></div>
-                      <div className="fgrp"><div className="flabel">Players in Pool</div><input className="finput" type="number" value={totalPlayersConfig} onChange={e => setTotalPlayersConfig(Number(e.target.value))} /></div>
-                    </div>
-                    <div className="fgrp"><div className="flabel">Team Budget (₹)</div><input className="finput" type="number" value={budgetPerTeamConfig} onChange={e => setBudgetPerTeamConfig(Number(e.target.value))} /></div>
-                  </div>
-                  <div className="rule-box">
-                    <div className="rule-title">Bidding Rules</div>
-                    <div className="form-row">
-                      <div className="fgrp"><div className="flabel">Base Price (₹)</div><input className="finput" type="number" value={basePrice} onChange={e => setBasePrice(Number(e.target.value))} /></div>
-                      <div className="fgrp"><div className="flabel">Default Increment (₹)</div><input className="finput" type="number" value={bidIncrementDefault} onChange={e => setBidIncrementDefault(Number(e.target.value))} /></div>
-                    </div>
-                    <div className="form-row">
-                      <div className="fgrp">
-                        <div className="flabel">Threshold Amount (₹)</div>
-                        <input className="finput" type="number" value={bidIncrementThreshold} onChange={e => setBidIncrementThreshold(Number(e.target.value))} title="Bid amount at which the increment changes" />
-                      </div>
-                      <div className="fgrp">
-                        <div className="flabel">Increment Above Threshold (₹)</div>
-                        <input className="finput" type="number" value={bidIncrementAbove} onChange={e => setBidIncrementAbove(Number(e.target.value))} title="The new increment amount once the threshold is reached" />
-                      </div>
-                    </div>
-                  </div>
-                  <div className="rule-box">
-                    <div className="rule-title">Player Categories</div>
-                    <div className="flex flex-wrap gap-2">
-                      {['Batsmen', 'Bowlers', 'All-rounders', 'Wicket-Keepers'].map(cat => (
-                        <button
-                          key={cat}
-                          className={`btn btn-outline btn-sm min-h-[36px] sm:min-h-0 ${categories.includes(cat) ? 'active-chip text-[var(--gold)] border-[rgba(212,160,23,0.5)] bg-[rgba(212,160,23,0.08)]' : ''}`}
-                          onClick={canEditAuctionConfig ? () => toggleCat(cat) : undefined}
-                          disabled={!canEditAuctionConfig}
-                        >
-                          {cat}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+            {/* Filter & Search Bar */}
+            <div className="card p-3 sm:p-4 mb-4 sm:mb-5 space-y-3">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                {/* Search */}
+                <div className="relative flex-1">
+                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    placeholder="Search configs by season, sport, or tournament..."
+                    className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-amber-500"
+                    value={configSearchQuery}
+                    onChange={e => setConfigSearchQuery(e.target.value)}
+                  />
+                  {configSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setConfigSearchQuery("")}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+
+                {/* Status Filter */}
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+                  <span className="text-[11px] text-slate-400 flex items-center gap-1 mr-1 flex-shrink-0">
+                    <Filter size={12} /> Status:
+                  </span>
+                  {["ALL", "DRAFT", "ACTIVE", "LIVE", "COMPLETED"].map(st => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setConfigFilterStatus(st)}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer border ${
+                        configFilterStatus === st
+                          ? "bg-amber-500/10 border-amber-500/30 text-amber-700"
+                          : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+                      }`}
+                    >
+                      {st}
+                    </button>
+                  ))}
                 </div>
               </div>
 
-              <div>
-                <div className="card card-gold mb-3 sm:mb-4">
-                  <div className="sec-title">Dispute Committee</div>
+              {/* Sport Filter Tabs */}
+              <div className="flex items-center gap-1.5 overflow-x-auto pt-2 border-t border-slate-100">
+                <span className="text-[11px] text-slate-400 mr-1 flex-shrink-0">Sport:</span>
+                {["ALL", "Cricket", "Cricket (Tennis Ball)", "Badminton", "Football", "Volleyball"].map(sp => (
+                  <button
+                    key={sp}
+                    type="button"
+                    onClick={() => setConfigFilterSport(sp)}
+                    className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer border ${
+                      configFilterSport.toLowerCase() === sp.toLowerCase()
+                        ? "bg-slate-800 text-white border-slate-800"
+                        : "bg-slate-100 text-slate-600 border-transparent hover:bg-slate-200"
+                    }`}
+                  >
+                    {sp === "Cricket"
+                      ? "🏏 Cricket"
+                      : sp === "Cricket (Tennis Ball)"
+                      ? "🏏 Cricket (Tennis Ball)"
+                      : sp === "Badminton"
+                      ? "🏸 Badminton"
+                      : sp === "Football"
+                      ? "⚽ Football"
+                      : sp === "Volleyball"
+                      ? "🏐 Volleyball"
+                      : "🌐 All Sports"}
+                  </button>
+                ))}
+              </div>
+            </div>
 
-                  <div className="relative">
-                    <div className="fselect-multi flex flex-wrap gap-1.5 py-2 px-3 bg-[#1a1d21] border border-[#333] rounded-lg min-h-[44px] items-center cursor-text" onClick={() => document.getElementById('committee-search')?.focus()}>
+            {/* List of Configurations */}
+            {(() => {
+              const filteredList = availableConfigs.filter(c => {
+                if (selectedEventId && c.eventId && c.eventId !== selectedEventId) return false;
+                if (configFilterSport !== "ALL") {
+                  const sName = (c.sportName || "").toLowerCase();
+                  const fName = configFilterSport.toLowerCase();
+                  if (fName === "cricket (tennis ball)") {
+                    if (!sName.includes("tennis ball")) return false;
+                  } else if (fName === "cricket") {
+                    if (!sName.includes("cricket") || sName.includes("tennis ball")) return false;
+                  } else if (sName !== fName) {
+                    return false;
+                  }
+                }
+                if (configFilterStatus !== "ALL" && c.status !== configFilterStatus) return false;
+                if (configSearchQuery.trim()) {
+                  const q = configSearchQuery.toLowerCase();
+                  const matchesSeason = (c.seasonName || "").toLowerCase().includes(q);
+                  const matchesEvent = (c.eventName || "").toLowerCase().includes(q);
+                  const matchesSport = (c.sportName || "").toLowerCase().includes(q);
+                  if (!matchesSeason && !matchesEvent && !matchesSport) return false;
+                }
+                return true;
+              });
 
-                      {committee.map((c, i) => (
-                        <div key={i} className="committee-chip flex items-center gap-1.5 bg-[rgba(212,160,23,0.15)] border border-[rgba(212,160,23,0.3)] py-1 px-2.5 rounded-md text-xs text-[var(--gold)]">
-                          <span className="committee-avatar w-[18px] h-[18px] text-[10px]">{(c.name?.[0] || '?').toUpperCase()}</span>
-                          {c.name || 'Unknown'}
-                          <span className="text-[10px] cursor-pointer leading-none ml-1" onClick={(e) => { e.stopPropagation(); setCommittee(committee.filter(item => item.id !== c.id)); }}>×</span>
-                        </div>
-                      ))}
-
-                      <input
-                        id="committee-search"
-                        className="flex-1 border-none bg-transparent outline-none text-white text-[13px] min-w-[120px] py-1 px-0"
-                        placeholder={committee.length === 0 ? "Search & select confirmed players..." : ""}
-                        value={userSearchQuery}
-                        onChange={e => setUserSearchQuery(e.target.value)}
-                        disabled={!selectedEventId}
-                      />
+              if (filteredList.length === 0) {
+                return (
+                  <div className="card text-center p-8 sm:p-12 space-y-3 bg-white rounded-2xl border border-dashed border-slate-300">
+                    <div className="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto text-2xl">
+                      <Gavel size={28} />
                     </div>
-
-                    {userSearchQuery.length >= 2 && document.activeElement === document.getElementById('committee-search') && (
-                      <div className="search-results-dropdown absolute top-full left-0 right-0 bg-[#1a1d21] border border-[#444] rounded-lg z-[100] max-h-[250px] overflow-y-auto mt-1.5 shadow-[0_10px_25px_rgba(0,0,0,0.6)]">
-                        {communityUsers
-                          .filter(u =>
-                            u.name.toLowerCase().includes(userSearchQuery.toLowerCase()) &&
-                            !committee.find(c => c.id === u.id)
-                          )
-                          .map(u => (
-                            <div
-                              key={u.id}
-                              className="search-item p-3 sm:p-[12px_16px] cursor-pointer text-[13px] border-b border-[#2a2d32] transition-colors min-h-[44px] sm:min-h-0 flex flex-col justify-center"
-                              onMouseDown={(e) => {
-                                e.preventDefault();
-                                setCommittee([...committee, { id: u.id, name: u.name }]);
-                                toast.success(`${u.name} added`);
-                                setUserSearchQuery("");
-                              }}
-                            >
-                              <div className="font-semibold text-[var(--text)]">{u.name}</div>
-                              <div className="text-xs text-[var(--muted)] mt-0.5">Community Member</div>
-                            </div>
-                          ))}
-                        {communityUsers.filter(u => u.name.toLowerCase().includes(userSearchQuery.toLowerCase()) && !committee.find(c => c.id === u.id)).length === 0 && (
-                          <div className="p-5 text-center text-xs text-[var(--muted)]">
-                            {selectedEventId ? "No matching community users found" : "Please select an event above to see players"}
-                          </div>
-                        )}
+                    <div className="text-base font-bold text-slate-900">No Auction Configurations Found</div>
+                    <p className="text-xs text-slate-500 max-w-md mx-auto m-0 leading-relaxed">
+                      {configSearchQuery || configFilterSport !== "ALL" || configFilterStatus !== "ALL"
+                        ? "No auction configurations match your selected filters. Try clearing your search or filters."
+                        : "No auction configurations have been created for your community yet. Create one to begin organizing team bidding."}
+                    </p>
+                    {canEditAuctionConfig && (
+                      <div className="pt-2">
+                        <button
+                          type="button"
+                          className="btn btn-gold text-xs px-4 py-2 font-bold cursor-pointer inline-flex items-center gap-1.5"
+                          onClick={() => {
+                            setEditingAuctionConfig(null);
+                            setIsConfigModalOpen(true);
+                          }}
+                        >
+                          <Plus size={14} /> + Create Auction Configuration
+                        </button>
                       </div>
                     )}
                   </div>
-                </div>
+                );
+              }
 
-                <div className="card card-gold">
-                  <div className="sec-title">Unsold Player Rule</div>
-                  <select className="fselect w-full mb-2.5" value={unsoldRule} onChange={e => setUnsoldRule(e.target.value)}>
-                    <option value="ROTATION_AUCTION">All players will be sold — rotation auction</option>
-                    <option value="RESERVE_POOL">Unsold players enter reserve pool</option>
-                  </select>
-                  <div className="text-xs text-[var(--muted)] leading-relaxed p-2 bg-[rgba(212,160,23,0.05)] rounded-md border border-[rgba(212,160,23,0.15)]">
-                    Current Rule: Teams must wait for their turn in the auction rotation. All players will be sold out.
-                  </div>
+              return (
+                <div className="space-y-4">
+                  {filteredList.map(c => {
+                    const isSelected = selectedConfigId === c.id;
+                    const isLive = c.status === "LIVE";
+                    const isDraft = c.status === "DRAFT";
+                    const isActive = c.status === "ACTIVE";
+                    const isCompleted = c.status === "COMPLETED";
+                    const emoji = (c.sportName || "").toLowerCase().includes("cricket") ? "🏏" :
+                      (c.sportName || "").toLowerCase().includes("badminton") ? "🏸" :
+                        (c.sportName || "").toLowerCase().includes("football") ? "⚽" : "🏆";
+
+                    return (
+                      <div
+                        key={c.id}
+                        className={`card relative p-4 sm:p-5 transition-all border ${
+                          isSelected
+                            ? "border-amber-400 shadow-[0_4px_20px_rgba(245,158,11,0.12)] bg-gradient-to-br from-white via-white to-amber-500/[0.02]"
+                            : "border-slate-200 hover:border-slate-300 hover:shadow-sm bg-white"
+                        }`}
+                      >
+                        {/* Top Row */}
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b border-slate-100">
+                          <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-600 flex items-center justify-center text-xl flex-shrink-0">
+                              {emoji}
+                            </div>
+                            <div>
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <h3 className="text-sm sm:text-base font-extrabold text-slate-900 m-0">
+                                  {c.seasonName}
+                                </h3>
+                                <span className="text-[11px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
+                                  {c.sportName}
+                                </span>
+                                {c.eventName ? (
+                                  <span className="text-[11px] font-semibold text-indigo-600 bg-indigo-50 border border-indigo-100 px-2 py-0.5 rounded-md flex items-center gap-1">
+                                    <Trophy size={11} /> {c.eventName}
+                                  </span>
+                                ) : (
+                                  <span className="text-[11px] text-slate-400 bg-slate-50 px-2 py-0.5 rounded-md">
+                                    Standalone Config
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-slate-400 mt-0.5">
+                                Format: <span className="font-semibold text-slate-600">{c.auctionFormat}</span> · Config #{c.id}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Status Badge */}
+                          <div className="flex items-center gap-2 self-start sm:self-center">
+                            {isLive && (
+                              <span className="tag tag-live flex items-center gap-1.5 px-3 py-1 font-bold text-xs animate-pulse">
+                                <span className="w-2 h-2 rounded-full bg-red-600 animate-ping" /> ● Live Now
+                              </span>
+                            )}
+                            {isActive && (
+                              <span className="tag tag-blue px-3 py-1 font-bold text-xs">
+                                ⚡ Active &amp; Ready
+                              </span>
+                            )}
+                            {isDraft && (
+                              <span className="tag tag-amber px-3 py-1 font-bold text-xs">
+                                📝 Draft Setup
+                              </span>
+                            )}
+                            {isCompleted && (
+                              <span className="tag tag-green px-3 py-1 font-bold text-xs">
+                                🏆 Completed
+                              </span>
+                            )}
+                            {c.status === "CANCELLED" && (
+                              <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-600 font-bold uppercase">
+                                Cancelled
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Rules Grid */}
+                        <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2.5 sm:gap-3 py-3 border-b border-slate-100 text-xs">
+                          <div className="p-2 rounded-lg bg-slate-50 border border-slate-100">
+                            <span className="text-[10px] text-slate-400 block font-semibold uppercase">Teams</span>
+                            <span className="font-bold text-slate-800 flex items-center gap-1 mt-0.5">
+                              <Users size={12} className="text-amber-600" /> {c.totalTeams} Teams
+                            </span>
+                          </div>
+
+                          <div className="p-2 rounded-lg bg-slate-50 border border-slate-100">
+                            <span className="text-[10px] text-slate-400 block font-semibold uppercase">Player Pool</span>
+                            <span className="font-bold text-slate-800 flex items-center gap-1 mt-0.5">
+                              <Users size={12} className="text-indigo-600" /> {c.totalPlayers} Players
+                            </span>
+                          </div>
+
+                          <div className="p-2 rounded-lg bg-slate-50 border border-slate-100">
+                            <span className="text-[10px] text-slate-400 block font-semibold uppercase">Team Purse</span>
+                            <span className="font-bold text-emerald-700 flex items-center gap-1 mt-0.5">
+                              ₹{(c.budgetPerTeam / 100000).toFixed(1)}L
+                            </span>
+                          </div>
+
+                          <div className="p-2 rounded-lg bg-slate-50 border border-slate-100">
+                            <span className="text-[10px] text-slate-400 block font-semibold uppercase">Base Price</span>
+                            <span className="font-bold text-slate-800 flex items-center gap-1 mt-0.5">
+                              ₹{c.basePrice.toLocaleString('en-IN')}
+                            </span>
+                          </div>
+
+                          <div className="p-2 rounded-lg bg-slate-50 border border-slate-100">
+                            <span className="text-[10px] text-slate-400 block font-semibold uppercase">Increment</span>
+                            <span className="font-bold text-slate-800 flex items-center gap-1 mt-0.5">
+                              +₹{c.bidIncrementDefault}
+                            </span>
+                          </div>
+
+                          <div className="p-2 rounded-lg bg-slate-50 border border-slate-100">
+                            <span className="text-[10px] text-slate-400 block font-semibold uppercase">Timer</span>
+                            <span className="font-bold text-slate-800 flex items-center gap-1 mt-0.5">
+                              <Clock size={12} className="text-amber-600" /> {c.bidTimerSeconds}s
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Badges / Category Pills */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {c.categories && c.categories.length > 0 ? (
+                              c.categories.map((cat, idx) => (
+                                <span key={idx} className="text-[10px] font-semibold px-2 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-100">
+                                  {cat}
+                                </span>
+                              ))
+                            ) : (
+                              <span className="text-[10px] text-slate-400">No categories specified</span>
+                            )}
+                            {c.rtmEnabled && (
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-100 flex items-center gap-1">
+                                <Shield size={10} /> RTM Enabled
+                              </span>
+                            )}
+                            <span className="text-[10px] text-slate-500 bg-slate-50 px-2 py-0.5 rounded border border-slate-200">
+                              Unsold: {c.unsoldRule === 'ROTATION_AUCTION' ? 'Rotation' : c.unsoldRule === 'RESERVE_POOL' ? 'Reserve Pool' : 'Re-Auction'}
+                            </span>
+                          </div>
+
+                          {/* Committee Summary */}
+                          {c.committeeMembers && c.committeeMembers.length > 0 && (
+                            <div className="text-[11px] text-slate-500 flex items-center gap-1">
+                              <Shield size={12} className="text-amber-600" />
+                              <span className="font-semibold text-slate-700">{c.committeeMembers.length}</span> Committee Members
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Bottom Actions Toolbar */}
+                        <div className="mt-3.5 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {canEditAuctionConfig && (
+                              <button
+                                type="button"
+                                className="btn btn-outline text-xs py-1.5 px-3 min-h-0 flex items-center gap-1.5 font-semibold cursor-pointer"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setEditingAuctionConfig(c);
+                                  setIsConfigModalOpen(true);
+                                }}
+                              >
+                                <Edit3 size={13} /> Edit Rules
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              className="btn btn-outline text-xs py-1.5 px-3 min-h-0 flex items-center gap-1.5 cursor-pointer"
+                              onClick={() => {
+                                setSelectedConfigId(c.id);
+                                setSelectedEventId(c.eventId || null);
+                                nav('teams');
+                              }}
+                            >
+                              <Users size={13} /> Teams
+                            </button>
+
+                            <button
+                              type="button"
+                              className="btn btn-outline text-xs py-1.5 px-3 min-h-0 flex items-center gap-1.5 cursor-pointer"
+                              onClick={() => {
+                                setSelectedConfigId(c.id);
+                                setSelectedEventId(c.eventId || null);
+                                nav('players');
+                              }}
+                            >
+                              <Search size={13} /> Player Pool
+                            </button>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            {/* Status Transition Action Buttons */}
+                            {canEditLiveAuction && isDraft && (
+                              <button
+                                type="button"
+                                className="btn btn-outline text-xs py-1.5 px-3 min-h-0 text-blue-600 border-blue-300 hover:bg-blue-50 font-bold cursor-pointer"
+                                onClick={() => handleStatusChangeForConfig(c.id, 'ACTIVE')}
+                              >
+                                Activate Auction →
+                              </button>
+                            )}
+
+                            {canEditLiveAuction && isActive && (
+                              <button
+                                type="button"
+                                className="btn btn-gold text-xs py-1.5 px-3 min-h-0 font-bold cursor-pointer flex items-center gap-1"
+                                onClick={() => handleStatusChangeForConfig(c.id, 'LIVE')}
+                              >
+                                ▶ Start Live Auction
+                              </button>
+                            )}
+
+                            {/* Enter Room / View Results */}
+                            <button
+                              type="button"
+                              className="btn btn-gold text-xs py-1.5 px-3.5 min-h-0 flex items-center gap-1.5 font-bold cursor-pointer"
+                              onClick={() => {
+                                setSelectedConfigId(c.id);
+                                setSelectedEventId(c.eventId || null);
+                                nav(isCompleted ? 'results' : 'live');
+                              }}
+                            >
+                              <Gavel size={13} /> {isCompleted ? 'View Results' : 'Enter Auction Room'} →
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-              </div>
-            </div>
+              );
+            })()}
           </div>
+          )
         )}
 
         {/* LIVE AUCTION */}
@@ -1308,10 +2103,40 @@ export function SportsAuction() {
                 {auctionStatus === 'COMPLETED' && <span className="tag tag-green">🏆 Completed</span>}
                 {canEditLiveAuction && auctionStatus !== 'LIVE' && auctionStatus !== 'COMPLETED' && (<button className="btn btn-gold btn-sm" onClick={() => handleStatusChange('LIVE')}>▶ Start</button>)}
                 {canEditLiveAuction && auctionStatus === 'LIVE' && (<button className="btn btn-outline btn-sm" onClick={() => handleStatusChange('ACTIVE')}>⏸ Pause</button>)}
+                {canEditLiveAuction && auctionStatus === 'LIVE' && selectedConfigId && (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm min-h-[36px] inline-flex items-center justify-center gap-1.5"
+                    onClick={handleUndoLastAuctionAction}
+                    disabled={isUndoingAuctionAction}
+                    title="Undo the latest bid, sale, or pass and restore team accounting"
+                  >
+                    <RotateCcw size={13} className={isUndoingAuctionAction ? 'animate-spin' : ''} />
+                    {isUndoingAuctionAction ? 'Undoing…' : 'Undo last action'}
+                  </button>
+                )}
                 {canEditLiveAuction && (auctionStatus === 'LIVE' || auctionStatus === 'ACTIVE') && (<button className="btn btn-outline btn-sm text-[var(--red)] border-[var(--red)] min-h-[36px] sm:min-h-0" onClick={() => { if (window.confirm("Are you sure you want to stop the auction? This cannot be undone.")) { handleStatusChange('COMPLETED'); } }}>⏹ Stop</button>)}
+                {canEditLiveAuction && selectedConfigId && auctionStatus !== 'LIVE' && (<button className="btn btn-outline btn-sm text-[var(--red)] border-[var(--red)]" onClick={handleResetAuction} disabled={isResettingAuction}>{isResettingAuction ? 'Resetting…' : '↺ Reset for testing'}</button>)}
                 {canEditAuctionConfig && (<button className="btn btn-outline btn-sm" onClick={() => nav('config')}>Edit Rules</button>)}
               </div>
             </div>
+
+            {/* Configured Auction Rules Strip */}
+            {selectedConfigId && configExistsForCommunity !== false && (
+              <div className="mb-3 sm:mb-4 px-3.5 py-2.5 rounded-xl bg-amber-50/70 border border-amber-200/80 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-slate-700">
+                <span className="font-bold text-amber-800 flex items-center gap-1">
+                  <Sliders size={12} /> Active Rules:
+                </span>
+                <span><strong>Purse/Team:</strong> ₹{budgetPerTeamConfig.toLocaleString('en-IN')}</span>
+                <span><strong>Base:</strong> ₹{basePrice.toLocaleString('en-IN')}</span>
+                <span><strong>Increment:</strong> +₹{bidIncrementDefault.toLocaleString('en-IN')} (≥ ₹{bidIncrementThreshold.toLocaleString('en-IN')} → +₹{bidIncrementAbove.toLocaleString('en-IN')})</span>
+                <span><strong>Timer:</strong> {bidTimerSeconds}s</span>
+                <span><strong>Teams:</strong> {teams.length}/{totalTeamsConfig}</span>
+                <span><strong>Max Squad:</strong> {totalTeamsConfig > 0 && totalPlayersConfig > 0 ? Math.ceil(totalPlayersConfig / totalTeamsConfig) : 15}</span>
+                <span><strong>RTM:</strong> {rtmEnabledConfig ? 'Enabled' : 'Disabled'}</span>
+                <span><strong>Unsold:</strong> {unsoldRule === 'ROTATION_AUCTION' ? 'Rotation' : unsoldRule === 'RESERVE_POOL' ? 'Reserve Pool' : 'Re-Auction (50%)'}</span>
+              </div>
+            )}
 
             {/* Stats Row */}
             {(() => {
@@ -1404,9 +2229,33 @@ export function SportsAuction() {
             ) : auctionStatus === 'LIVE' && !livePlayer ? (
               <div className="auction-stage text-center py-10 sm:py-[60px] px-4 sm:px-6">
                 <div className="text-4xl sm:text-5xl mb-3 sm:mb-4">🏁</div>
-                <div className="player-name-big mb-2">Auction Queue Empty</div>
-                <div className="text-[12px] sm:text-[13px] text-[var(--muted)] mb-5 sm:mb-6">All players from the queue have been auctioned. Click below to close the auction.</div>
-                {canEditLiveAuction && (<button className="btn btn-gold btn-green py-3 sm:py-3.5 px-8 sm:px-10 text-sm sm:text-base min-h-[48px] sm:min-h-0 !bg-[var(--green)] !border-[var(--green)] text-white" onClick={() => handleStatusChange('COMPLETED')}>Close Auction</button>)}
+                <div className="player-name-big mb-2">{queuedCount > 0 ? 'Ready for the Next Player' : 'Auction Queue Empty'}</div>
+                <div className="text-[12px] sm:text-[13px] text-[var(--muted)] mb-5 sm:mb-6">{queuedCount > 0 ? 'Players are waiting in the queue. Pick one to continue the live auction.' : 'All players from the queue have been auctioned. Re-queue unsold players or close the auction.'}</div>
+                {canEditLiveAuction && (
+                  <div className="flex flex-wrap gap-3 justify-center">
+                    {players.some(p => p.status === 'PASSED') && (
+                      <button
+                        className="btn btn-outline py-3 sm:py-3.5 px-6 sm:px-8 text-sm sm:text-base min-h-[48px] sm:min-h-0"
+                        onClick={async () => {
+                          try {
+                            const res = await auctionService.requeueUnsold(configId);
+                            toast.success(`Re-queued ${res.requeuedCount} unsold player(s)`);
+                            auctionService.getPlayers(configId).then(p => { if (p.length) setPlayers(p); }).catch(() => {});
+                            await fetchNextPlayer();
+                          } catch (err: any) {
+                            toast.error(err?.message || 'Failed to re-queue unsold players');
+                          }
+                        }}
+                      >
+                        🔄 Bring Unsold Players Back ({players.filter(p => p.status === 'PASSED').length})
+                      </button>
+                    )}
+                    {players.some(p => p.status === 'QUEUED' || p.status === 'queue') && (
+                      <button className="btn btn-gold py-3 sm:py-3.5 px-6 sm:px-8 text-sm sm:text-base min-h-[48px] sm:min-h-0" onClick={fetchNextPlayer}>Pick Next Player ({players.filter(p => p.status === 'QUEUED' || p.status === 'queue').length})</button>
+                    )}
+                    <button className="btn btn-gold btn-green py-3 sm:py-3.5 px-8 sm:px-10 text-sm sm:text-base min-h-[48px] sm:min-h-0 !bg-[var(--green)] !border-[var(--green)] text-white" onClick={() => handleStatusChange('COMPLETED')}>Close Auction</button>
+                  </div>
+                )}
               </div>
             ) : livePlayer ? (
               <div className="grid2">
@@ -1505,7 +2354,7 @@ export function SportsAuction() {
                                     </span>
                                   )}
                                   {chProfile.shareUrl && (
-                                    <a href={chProfile.shareUrl} target="_blank" rel="noopener noreferrer" style={{ fontSize: 9, color: 'var(--gold)', display: 'flex', alignItems: 'center', gap: 3, textDecoration: 'none' }}>
+                                    <a href={sanitizeHref(chProfile.shareUrl)} target="_blank" rel="noopener noreferrer" style={{ fontSize: 9, color: 'var(--gold)', display: 'flex', alignItems: 'center', gap: 3, textDecoration: 'none' }}>
                                       <ExternalLink size={10} /> CricHeroes Profile
                                     </a>
                                   )}
@@ -1557,9 +2406,9 @@ export function SportsAuction() {
                         }}
                       />
                       <div className="bid-box">
-                        <div className="bid-lbl">Current Bid</div>
-                        <div className="bid-amount">₹{livePlayer.currentBid.toLocaleString('en-IN')}</div>
-                        <div className="bid-team">{livePlayer.currentBidTeamName || 'No bids yet — click a team to bid'}</div>
+                        <div className="bid-lbl">{livePlayer.currentBid > 0 ? 'Current Bid' : 'Base Price'}</div>
+                        <div className="bid-amount">₹{(livePlayer.currentBid > 0 ? livePlayer.currentBid : livePlayer.basePrice).toLocaleString('en-IN')}</div>
+                        <div className="bid-team">{livePlayer.currentBidTeamName || 'No bids yet — click a team to open at base price'}</div>
                       </div>
                       {bidTimeLeft !== null && (
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, margin: '12px 0', padding: '8px 16px', borderRadius: 8, background: bidTimeLeft <= 5 ? 'rgba(239,68,68,0.15)' : 'rgba(99,102,241,0.1)' }}>
@@ -1567,7 +2416,9 @@ export function SportsAuction() {
                           <span style={{ fontSize: 24, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: bidTimeLeft <= 5 ? '#ef4444' : bidTimeLeft <= 10 ? '#f59e0b' : 'var(--gold)' }}>
                             {bidTimeLeft}s
                           </span>
-                          <span style={{ fontSize: 11, color: 'var(--muted)' }}>remaining</span>
+                          <span style={{ fontSize: 11, color: bidTimeLeft === 0 ? '#ef4444' : 'var(--muted)', fontWeight: bidTimeLeft === 0 ? 700 : 400 }}>
+                            {bidTimeLeft === 0 ? (biddingTeamId ? 'Time expired — click SOLD!' : 'Time expired — click PASS') : 'remaining'}
+                          </span>
                         </div>
                       )}
                       <div className="text-xs text-[var(--muted)] mb-2.5">Next bid: ₹{livePlayer.nextBid.toLocaleString('en-IN')} (increment: ₹{livePlayer.nextIncrement.toLocaleString('en-IN')})</div>
@@ -1610,31 +2461,42 @@ export function SportsAuction() {
                 <div>
                   <div className="mb-3"><div className="sec-title !m-0">🏆 Click a team to place their bid</div></div>
                   <div className="team-bid-grid grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {teams.map(team => {
-                      const remaining = team.budget - team.spent;
-                      const canBid = remaining >= livePlayer.nextBid;
+                    {(() => {
+                      const maxSquadSize = totalTeamsConfig > 0 && totalPlayersConfig > 0 ? Math.ceil(totalPlayersConfig / totalTeamsConfig) : 15;
+                      return teams.map(team => {
+                      const remaining = team.availableBudget ?? Math.max(0, (team.remainingBudget ?? (team.budget - team.spent)) - (team.reservedBudget ?? 0));
+                      const reserved = team.reservedBudget ?? 0;
+                      const currentSquad = (team as any).playerCount ?? team.players?.length ?? 0;
+                      const isSquadFull = currentSquad >= maxSquadSize;
                       const isBidding = team.id === biddingTeamId;
-                      const pct = Math.round((remaining / team.budget) * 100) || 0;
+                      const canBid = !isBidding && !isSquadFull && remaining >= livePlayer.nextBid;
+                      const pct = Math.round((remaining / (team.budget || 1)) * 100) || 0;
                       return (
                         <div key={team.id} className={`team-bid-card ${isBidding ? 'highest' : ''} ${(!canBid || !isAuctionAdmin) ? 'disabled' : ''} ${(isAuctionAdmin && canBid) ? 'cursor-pointer' : 'cursor-not-allowed'}`} onClick={() => isAuctionAdmin && canBid && handleTeamBid(team)}>
                           <div className="flex justify-between items-center mb-2">
                             <div className={`team-name flex items-center gap-1.5 ${isBidding ? 'text-[var(--green)]' : 'text-[var(--text)]'}`}>
                               <span>{team.emoji}</span>
                               <span>{team.name}</span>
-                              <span className="text-[10px] px-1.5 py-0.2 rounded font-black bg-amber-500/20 text-amber-300 border border-amber-500/30" title="Right to Match Cards Remaining">
-                                ⚡ {teamRtmCards[team.id] ?? 2} RTM
-                              </span>
+                              {rtmEnabledConfig && (
+                                <span className="text-[10px] px-1.5 py-0.2 rounded font-black bg-amber-500/20 text-amber-300 border border-amber-500/30" title="Right to Match Cards Remaining">
+                                  ⚡ {team.rtmCardsRemaining ?? 2} RTM
+                                </span>
+                              )}
                             </div>
-                            {isBidding && <span className="tag tag-green text-[10px]">Highest</span>}
+                            {isBidding && <span className="tag tag-green text-[10px]">Highest ({currentSquad}/{maxSquadSize})</span>}
+                            {!isBidding && <span className="text-[10px] text-[var(--muted)]">{currentSquad}/{maxSquadSize}</span>}
                           </div>
                           <div className="team-budget text-[12px] sm:text-[13px] text-[var(--muted)] mt-1">
-                            Remaining: <span className="text-[var(--text)] font-semibold">₹{remaining.toLocaleString('en-IN')}</span>
+                            Available: <span className="text-[var(--text)] font-semibold">₹{remaining.toLocaleString('en-IN')}</span>
+                            {reserved > 0 && (
+                              <span className="ml-1.5 text-[10px] text-amber-600 font-semibold">(Reserved ₹{reserved.toLocaleString('en-IN')})</span>
+                            )}
                           </div>
                           <div className="prog-bar my-1.5"><div className="prog-fill" style={{ width: `${pct}%`, background: isBidding ? 'var(--green)' : team.color || 'var(--amber)' }}></div></div>
                           <div className="flex justify-between items-center mt-1.5 gap-1">
                             <div className="team-players text-xs">Spent: ₹{team.spent.toLocaleString('en-IN')}</div>
                             <div className="flex items-center gap-1">
-                              {!isBidding && (teamRtmCards[team.id] ?? 2) > 0 && livePlayer && biddingTeamId && isAuctionAdmin && (
+                              {rtmEnabledConfig && !isBidding && (team.rtmCardsRemaining ?? 2) > 0 && livePlayer && biddingTeamId && isAuctionAdmin && (
                                 <button
                                   type="button"
                                   onClick={(e) => {
@@ -1660,7 +2522,7 @@ export function SportsAuction() {
                                         budget: team.budget,
                                         spent: team.spent,
                                         remainingBudget: remaining,
-                                        rtmCardsLeft: teamRtmCards[team.id] ?? 2,
+                                        rtmCardsLeft: team.rtmCardsRemaining ?? 2,
                                       },
                                     });
                                   }}
@@ -1670,12 +2532,21 @@ export function SportsAuction() {
                                   ⚡ RTM
                                 </button>
                               )}
-                              {canBid ? (<span className="tag tag-gold text-[10px]">BID ₹{livePlayer.nextBid.toLocaleString('en-IN')}</span>) : (<span className="tag tag-red text-[10px]">No Budget</span>)}
+                              {isBidding ? (
+                                <span className="tag tag-green text-[10px]">Holding Bid</span>
+                              ) : isSquadFull ? (
+                                <span className="tag tag-red text-[10px]">Squad Full</span>
+                              ) : canBid ? (
+                                <span className="tag tag-gold text-[10px]">BID ₹{livePlayer.nextBid.toLocaleString('en-IN')}</span>
+                              ) : (
+                                <span className="tag tag-red text-[10px]">No Budget</span>
+                              )}
                             </div>
                           </div>
                         </div>
                       );
-                    })}
+                    });
+                    })()}
                   </div>
 
                   {/* ── Live Squad Role Quotas ── */}
@@ -1727,6 +2598,27 @@ export function SportsAuction() {
                 </div>
               </div>
             ) : null}
+            <section className="card mt-4" aria-label="Recent auction actions">
+              <div className="flex items-center justify-between gap-3 mb-3">
+                <div>
+                  <div className="sec-title">Auction Action History</div>
+                  <div className="text-xs text-[var(--muted)]">Latest 50 recorded bids, results, and organizer actions</div>
+                </div>
+                <button className="btn btn-outline py-2 px-3 text-xs min-h-[40px]" onClick={() => auctionService.getActionHistory(configId).then(setAuctionHistory).catch(() => toast.error('Could not refresh auction history'))}>Refresh</button>
+              </div>
+              {auctionHistory.length === 0 ? (
+                <div className="text-sm text-[var(--muted)] py-3">No auction actions recorded yet.</div>
+              ) : (
+                <ol className="divide-y divide-[var(--border)] max-h-80 overflow-y-auto">
+                  {auctionHistory.map(item => (
+                    <li key={item.id} className="py-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm">
+                      <span className="min-w-0"><strong>{item.action.replaceAll('_', ' ')}</strong>{item.playerName ? ` · ${item.playerName}` : ''}{item.teamName ? ` · ${item.teamName}` : ''}{item.amount != null ? ` · ₹${item.amount.toLocaleString('en-IN')}` : ''}</span>
+                      <time className="text-xs text-[var(--muted)]" dateTime={item.loggedAt}>{new Date(item.loggedAt).toLocaleString()}</time>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
           </div>
         )}
 
@@ -1734,7 +2626,7 @@ export function SportsAuction() {
         {activeTab === 'teams' && (
           <div className="page active">
             <div className="page-hdr">
-              <div><div className="page-title">Teams Dashboard</div><div className="page-sub">{teams.length} teams configured for current auction</div></div>
+              <div><div className="page-title">Teams Dashboard</div><div className="page-sub">{teams.length} / {totalTeamsConfig} teams configured · Configured purse: ₹{budgetPerTeamConfig.toLocaleString('en-IN')} / team</div></div>
               <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 w-full sm:w-auto">
                 {canEditTeams && (
                   <button className="btn btn-gold min-h-[44px] sm:min-h-0" onClick={() => setShowAddTeam(!showAddTeam)}>
@@ -1746,8 +2638,20 @@ export function SportsAuction() {
             </div>
 
             {showAddTeam && (
-              <div className="card card-gold mb-4 sm:mb-6 p-4 sm:p-6">
+              <div className="card card-gold mb-4 sm:mb-6 p-4 sm:p-6 space-y-4">
                 <div className="sec-title">Create New Team</div>
+                <div className="max-w-md">
+                  <TeamImageUploader
+                    imageUrl={newTeamLogoUrl}
+                    colorHex={newTeamColorHex}
+                    teamName={newTeamName}
+                    communityId={communityUsers[0]?.communityId}
+                    onChange={(meta) => {
+                      setNewTeamLogoUrl(meta.imageUrl);
+                      if (meta.colorHex) setNewTeamColorHex(meta.colorHex);
+                    }}
+                  />
+                </div>
                 <div className="create-team-grid grid grid-cols-1 sm:grid-cols-[1fr_1fr_1fr_auto] gap-3 sm:gap-4 items-end">
                   <div className="fgrp">
                     <div className="flabel">Team Name</div>
@@ -1763,7 +2667,7 @@ export function SportsAuction() {
                     </select>
                   </div>
                   <div className="fgrp">
-                    <div className="flabel">Auction Budget (₹)</div>
+                    <div className="flabel">Auction Budget (₹) <span className="text-[10px] font-normal text-[var(--muted)]">(Config: ₹{budgetPerTeamConfig.toLocaleString('en-IN')})</span></div>
                     <input className="finput" type="number" value={newTeamBudget} onChange={e => setNewTeamBudget(Number(e.target.value))} />
                   </div>
                   <button className="btn btn-gold h-[42px] min-h-[44px] sm:min-h-[42px] w-full sm:w-auto" onClick={handleCreateTeam} disabled={isCreatingTeam}>
@@ -1785,16 +2689,28 @@ export function SportsAuction() {
                 {teams.length > 0 ? teams.map((team, idx) => {
                   const budget = team.budget || 0;
                   const spent = team.spent || 0;
-                  const rem = budget - spent;
+                  const rem = team.availableBudget ?? Math.max(0, (team.remainingBudget ?? (budget - spent)) - (team.reservedBudget ?? 0));
                   const pct = budget > 0 ? Math.round((rem / budget) * 100) : 0;
                   return (
                     <div key={team.id} className="card !mb-0 bg-white rounded-[14px]" style={{ borderLeft: `4px solid ${team.color || 'var(--gold)'}` }}>
-                      <div className="flex justify-between mb-2.5 sm:mb-3">
-                        <div>
-                           <div className="font-extrabold text-[15px] sm:text-base text-slate-900">{team.name}</div>
-                           <div className="text-xs text-[var(--muted)] mt-0.5 font-medium">Captain: {team.ownerName || 'Not Assigned'}</div>
+                      <div className="flex justify-between items-center mb-2.5 sm:mb-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div
+                            className="w-10 h-10 rounded-xl overflow-hidden flex items-center justify-center font-bold text-white shadow-xs shrink-0"
+                            style={{ background: team.color || 'var(--gold)' }}
+                          >
+                            {(team as any).logoUrl ? (
+                              <img src={(team as any).logoUrl} alt={team.name} className="w-full h-full object-cover" />
+                            ) : (
+                              (team as any).emoji || (team.name || 'T')[0].toUpperCase()
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-extrabold text-[15px] sm:text-base text-slate-900 truncate">{team.name}</div>
+                            <div className="text-xs text-[var(--muted)] mt-0.5 font-medium truncate">Captain: {team.ownerName || 'Not Assigned'}</div>
+                          </div>
                         </div>
-                        <div className="tag tag-gold h-fit">Team #{idx + 1}</div>
+                        <div className="tag tag-gold h-fit shrink-0">Team #{idx + 1}</div>
                       </div>
                       <div className="flex flex-wrap gap-3 sm:gap-5 mb-2.5">
                         <div><div className="font-extrabold text-base sm:text-lg text-slate-900">₹{(rem || 0).toLocaleString('en-IN')}</div><div className="text-xs text-[var(--muted)] uppercase font-bold">Remaining</div></div>
@@ -1927,7 +2843,7 @@ export function SportsAuction() {
                  {canEditPlayerPool && selectedConfigId && (
                    <label className="btn btn-outline btn-sm cursor-pointer flex items-center gap-1.5">
                      <Download size={14} style={{ transform: 'rotate(180deg)' }} /> Upload CSV
-                     <input type="file" accept=".csv,.xlsx" style={{ display: 'none' }} onChange={async (e) => {
+                     <input type="file" accept=".csv" style={{ display: 'none' }} onChange={async (e) => {
                        const file = e.target.files?.[0];
                        if (!file || !selectedConfigId) return;
                        try {
@@ -1998,8 +2914,8 @@ export function SportsAuction() {
               <div>
                 <div className="flex items-center justify-between mb-3">
                   <div className="sec-title" style={{ margin: 0 }}>Auction Player Pool ({players.length})</div>
-                  <div className="flex gap-1">
-                    {['ALL', 'QUEUED', 'SOLD', 'PASSED'].map(s => (
+                  <div className="flex flex-wrap gap-1">
+                    {['ALL', 'QUEUED', 'SELLING', 'SOLD', 'PASSED', 'WITHDRAWN'].map(s => (
                       <button key={s} className={`tag ${playerStatusFilter === s ? 'tag-gold' : ''}`} style={{ cursor: 'pointer', fontSize: 9 }} onClick={() => setPlayerStatusFilter(s)}>{s}</button>
                     ))}
                   </div>
@@ -2011,14 +2927,20 @@ export function SportsAuction() {
                       (!playerSearchQuery || p.name?.toLowerCase().includes(playerSearchQuery.toLowerCase()))
                     );
                     return filtered.length > 0 ? filtered.map(p => (
-                      <SportsPlayerProfileCard
-                        key={p.id}
-                        player={p}
-                        team={p.assignedTeam ? teams.find(t => t.id === p.assignedTeam?.id) : undefined}
-                        cricHeroesProfile={cricHeroesProfiles[p.id]}
-                        familyRelation={familyRelationMap[(p.name || '').toLowerCase()]}
-                        kycVerified={!!p.verifiedAt}
-                      />
+                      <div key={p.id} className="relative">
+                        <SportsPlayerProfileCard
+                          player={p}
+                          team={p.assignedTeam ? teams.find(t => t.id === p.assignedTeam?.id) : undefined}
+                          cricHeroesProfile={cricHeroesProfiles[p.id]}
+                          familyRelation={familyRelationMap[(p.name || '').toLowerCase()]}
+                          kycVerified={!!p.verifiedAt}
+                        />
+                        {canEditLiveAuction && p.status !== 'WITHDRAWN' && (
+                          <button className="btn btn-outline btn-sm text-[var(--red)] border-[var(--red)] mt-1 min-h-[36px]" onClick={() => handleWithdrawPlayer(p)} disabled={withdrawingPlayerId === p.id || isResettingAuction}>
+                            {withdrawingPlayerId === p.id ? 'Withdrawing…' : p.status === 'SOLD' ? `Withdraw & refund ₹${Number(p.soldPrice || 0).toLocaleString('en-IN')}` : 'Withdraw from auction'}
+                          </button>
+                        )}
+                      </div>
                     )) : (
                       <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>
                         <div style={{ fontSize: 32, marginBottom: 12 }}>🎯</div>
@@ -2089,11 +3011,13 @@ export function SportsAuction() {
                       </tr>
                     </thead>
                     <tbody>
-                      {eventRegistrations.filter(r => !registrationSearchQuery || [r.playerName, r.user?.name, r.role, r.flatNumber, r.category?.name].some(f => f?.toLowerCase().includes(registrationSearchQuery.toLowerCase()))).map(reg => (
+                      {eventRegistrations.filter(r => !registrationSearchQuery || [r.playerName, r.user?.name, r.role, r.flatNumber, r.category?.name].some(f => f?.toLowerCase().includes(registrationSearchQuery.toLowerCase()))).map(reg => {
+                        const cleanFlat = formatFlatLabel(reg.flatNumber, (reg as any).user?.block || (reg as any).block);
+                        return (
                         <tr key={reg.id} className="border-b border-white/5">
                           <td className="py-2.5 sm:py-3 px-3 sm:px-4">
                             <div className="font-semibold text-[13px]">{reg.playerName || reg.user?.name}</div>
-                            <div className="text-xs text-[var(--muted)]">Age: {reg.age || 'N/A'} · {reg.flatNumber || 'External'}</div>
+                            <div className="text-xs text-[var(--muted)]">Age: {reg.age || 'N/A'} · {cleanFlat || 'External'}</div>
                           </td>
                           <td className="py-2.5 sm:py-3 px-3 sm:px-4 text-[13px] hidden sm:table-cell">
                             {reg.role || 'All-rounder'}
@@ -2105,12 +3029,12 @@ export function SportsAuction() {
                             </span>
                           </td>
                           <td className="py-2.5 sm:py-3 px-3 sm:px-4">
-                            <button className="btn btn-outline btn-sm py-1 px-2.5 text-xs min-h-[36px] sm:min-h-0" onClick={() => toast.info(`${reg.playerName || reg.user?.name || 'Player'} · Age: ${reg.age || 'N/A'} · Role: ${reg.role || 'All-rounder'} · ${reg.flatNumber || 'External'} · Status: ${reg.status}`)}>
+                            <button className="btn btn-outline btn-sm py-1 px-2.5 text-xs min-h-[36px] sm:min-h-0" onClick={() => toast.info(`${reg.playerName || reg.user?.name || 'Player'} · Age: ${reg.age || 'N/A'} · Role: ${reg.role || 'All-rounder'} · ${cleanFlat || 'External'} · Status: ${reg.status}`)}>
                               View Profile
                             </button>
                           </td>
                         </tr>
-                      ))}
+                      );})}
                     </tbody>
                   </table>
                 </div>
@@ -2412,6 +3336,27 @@ export function SportsAuction() {
 
         {/* CRICKET (Setup Menu) */}
         {activeTab === 'cricket' && (
+          !canAccessSportsMenu ? (
+            <div className="page active">
+              <div className="card text-center p-8 sm:p-12 max-w-lg mx-auto space-y-4 my-8">
+                <div className="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-500 flex items-center justify-center mx-auto">
+                  <Lock size={32} />
+                </div>
+                <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 m-0">Access Restricted</h2>
+                <p className="text-xs sm:text-sm text-slate-500 leading-relaxed m-0">
+                  Sports Menu and setup configurations are restricted to Community Administrators and Sports Administrators only.
+                </p>
+                <div className="pt-2">
+                  <button
+                    className="btn btn-gold text-xs px-6 py-2.5 font-bold"
+                    onClick={() => nav('overview')}
+                  >
+                    Return to Auction Overview
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
           <div className="page active">
             <div className="page-hdr">
               <div><div className="page-title">Cricket Setup</div><div className="page-sub">Manage Players & Teams</div></div>
@@ -2437,7 +3382,7 @@ export function SportsAuction() {
                     </select>
                   </div>
                   <div className="fgrp mb-2.5">
-                    <div className="flabel">Starting Budget (₹)</div>
+                    <div className="flabel">Starting Budget (₹) <span className="text-[10px] font-normal text-[var(--muted)]">(Config: ₹{budgetPerTeamConfig.toLocaleString('en-IN')})</span></div>
                     <input className="finput" type="number"
                       value={newTeamBudget} onChange={e => setNewTeamBudget(Number(e.target.value))} />
                   </div>
@@ -2467,10 +3412,9 @@ export function SportsAuction() {
                     <div className="fgrp mb-2.5">
                       <div className="flabel">Category</div>
                       <select className="fselect" value={newPlayer.category} onChange={e => setNewPlayer({ ...newPlayer, category: e.target.value })}>
-                        <option value="BATSMEN">Batsmen</option>
-                        <option value="BOWLERS">Bowlers</option>
-                        <option value="ALL_ROUNDERS">All Rounders</option>
-                        <option value="WICKET_KEEPERS">Wicket Keepers</option>
+                        {(categories.length > 0 ? categories : ["BATSMEN", "BOWLERS", "ALL_ROUNDERS", "WICKET_KEEPERS"]).map(cat => (
+                          <option key={cat} value={cat}>{cat}</option>
+                        ))}
                       </select>
                     </div>
                     <div className="fgrp mb-2.5">
@@ -2481,7 +3425,7 @@ export function SportsAuction() {
                   </div>
 
                   <div className="fgrp mb-3.5">
-                    <div className="flabel">Base Price (₹)</div>
+                    <div className="flabel">Base Price (₹) <span className="text-[10px] font-normal text-[var(--muted)]">(Config: ₹{basePrice.toLocaleString('en-IN')})</span></div>
                     <input className="finput" type="number"
                       value={newPlayer.basePrice} onChange={e => setNewPlayer({ ...newPlayer, basePrice: Number(e.target.value) })} />
                   </div>
@@ -2504,10 +3448,32 @@ export function SportsAuction() {
               )}
             </div>
           </div>
+          )
         )}
 
         {/* Other Sports — redirect to config */}
         {['badminton', 'football', 'volleyball'].includes(activeTab) && (
+          !canAccessSportsMenu ? (
+            <div className="page active">
+              <div className="card text-center p-8 sm:p-12 max-w-lg mx-auto space-y-4 my-8">
+                <div className="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-500 flex items-center justify-center mx-auto">
+                  <Lock size={32} />
+                </div>
+                <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 m-0">Access Restricted</h2>
+                <p className="text-xs sm:text-sm text-slate-500 leading-relaxed m-0">
+                  Sports Menu and setup configurations are restricted to Community Administrators and Sports Administrators only.
+                </p>
+                <div className="pt-2">
+                  <button
+                    className="btn btn-gold text-xs px-6 py-2.5 font-bold"
+                    onClick={() => nav('overview')}
+                  >
+                    Return to Auction Overview
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
           <div className="page active">
             <div className="page-hdr">
               <div><div className="page-title capitalize">{activeTab}</div><div className="page-sub">Auction for {activeTab}</div></div>
@@ -2521,6 +3487,7 @@ export function SportsAuction() {
               </div>
             </div>
           </div>
+          )
         )}
 
       </main>
@@ -2555,6 +3522,20 @@ export function SportsAuction() {
         onClose={() => setShowComparison(false)}
         players={players}
         profiles={cricHeroesProfiles}
+      />
+
+      {/* ── Auction Configuration Modal (Create & Edit) ── */}
+      <AuctionConfigModal
+        isOpen={isConfigModalOpen}
+        onClose={() => {
+          setIsConfigModalOpen(false);
+          setEditingAuctionConfig(null);
+        }}
+        onSaveSuccess={handleConfigSaved}
+        editingConfig={editingAuctionConfig}
+        defaultEventId={selectedEventId || undefined}
+        communityEvents={auctionEvents}
+        communityUsers={communityUsers}
       />
     </div>
   );

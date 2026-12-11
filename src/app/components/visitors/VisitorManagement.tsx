@@ -1,14 +1,27 @@
 import {
   Shield, Plus, X, Loader2, LogIn, LogOut, UserCheck, Clock, Car, Phone,
-  Search, Ban, Copy, Check, Users, ChevronDown, Sparkles, Upload, 
-  History, BarChart3, Key, Camera, CheckCircle2, AlertTriangle, Eye
+  Search, Ban, Copy, Check, Users, ChevronDown, Sparkles, Upload,
+  History, BarChart3, Key, Camera, CheckCircle2, AlertTriangle, Eye,
+  Trash2, QrCode, ShieldCheck, Share2, Zap
 } from "lucide-react";
+import { FaWhatsapp } from "react-icons/fa6";
+import { getBrandIconForText } from "../commons/BrandIcon";
+import { expressDeliveryService, type ExpressVerifyResult } from "../../../services/delivery/expressDeliveryService";
+import { ConnectionStatusIndicator } from "../../../components/security/ConnectionStatusIndicator";
+import { guardSyncOrchestrator } from "../../../services/sync/guardSyncOrchestrator";
+import { offlineSyncService } from "../../../services/sync/offlineSyncService";
+import { spentTokenJournal } from "../../../services/security/spentTokenJournal";
+import { useVirtualRows } from "../../../hooks/useVirtualRows";
 import { useState, useEffect, useCallback, useRef } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { toast } from "sonner";
+import { ManaPayQrCode } from "../payments/unified/ManaPayQrCode";
 import { visitorService, type VisitorPassResponse, type VisitorPassRequest, type VisitorAuditLog, type VisitorAnalytics } from "../../../services/visitors/visitorService";
+import { visitorBlacklistService, visitorVehiclePassService, tempAccessTokenService, guestPassService, type VisitorBlacklistEntry, type VisitorVehiclePass, type TemporaryAccessToken, type GuestPass, type CreateGuestPassRequest, type GuestPassScanLog } from "../../../services/security/securityService";
 import { userService } from "../../../services/common/userService";
+import { apiClient } from "../../../services/common/apiClient";
 import type { UserResponse } from "../../../types/api";
 import { formatIndianTime, formatIndianDate } from "../../../utils/indianDateTimeUtils";
 
@@ -16,7 +29,7 @@ function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-type PortalView = "resident" | "guard" | "admin";
+type PortalView = "resident" | "guard" | "admin" | "security-lists" | "guest-passes";
 type PassTypeKey = "GUEST" | "DELIVERY" | "MAID" | "VENDOR" | "FAMILY" | "RECURRING" | "PRE_APPROVED" | "WALK_IN" | "OTHER";
 
 const passTypeLabels: Record<PassTypeKey, string> = {
@@ -88,6 +101,7 @@ export function VisitorManagement() {
   
   // Loading states
   const [loading, setLoading] = useState(true);
+  const [portalError, setPortalError] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState<number | null>(null);
 
   // Search queries
@@ -131,6 +145,7 @@ export function VisitorManagement() {
   // Fetch lists depending on active portal view
   const fetchPortalData = useCallback(async () => {
     setLoading(true);
+    setPortalError(null);
     try {
       if (portal === "resident") {
         const my = await visitorService.getMyPasses();
@@ -150,6 +165,7 @@ export function VisitorManagement() {
       }
     } catch (e) {
       console.error("Failed to load visitor passes", e);
+      setPortalError("Unable to load visitor portal data. Please check your connection and retry.");
     } finally {
       setLoading(false);
     }
@@ -179,12 +195,26 @@ export function VisitorManagement() {
     return () => clearInterval(interval);
   }, [portal]);
 
-  // Resident Approvals
+  // Resident Approvals (handles distributed 409 CAS conflicts cleanly)
+  const handleDecisionConflict = (err: unknown) => {
+    const anyErr = err as { response?: { status?: number; data?: { detail?: string; message?: string } }; status?: number; message?: string };
+    const status = anyErr?.response?.status ?? anyErr?.status;
+    const msg = anyErr?.response?.data?.detail ?? anyErr?.response?.data?.message ?? anyErr?.message ?? "";
+    if (status === 409 || msg.includes("Cannot transition VisitorPass")) {
+      toast.info("Already decided by another household member. Syncing latest status.");
+    } else {
+      toast.error(msg || "Action could not be completed.");
+    }
+    fetchPortalData();
+  };
+
   const handleApprove = async (id: number) => {
     setActionLoading(id);
     try {
       await visitorService.approveWalkIn(id);
       fetchPortalData();
+    } catch (err) {
+      handleDecisionConflict(err);
     } finally {
       setActionLoading(null);
     }
@@ -195,6 +225,8 @@ export function VisitorManagement() {
     try {
       await visitorService.reject(id);
       fetchPortalData();
+    } catch (err) {
+      handleDecisionConflict(err);
     } finally {
       setActionLoading(null);
     }
@@ -212,6 +244,9 @@ export function VisitorManagement() {
             <Shield className="w-7 h-7 text-indigo-600" />
             Community Gatekeeping
           </h4>
+          <Link to="/gate/operations" className="mt-2 inline-block text-sm font-semibold text-indigo-600 underline">
+            Goods passes, service vehicles and patrol checkpoints
+          </Link>
           <p className="text-slate-500 text-sm mt-1 font-semibold">
             Track visitors, issue entry codes, scan credentials, and grant walk-in approvals.
           </p>
@@ -249,8 +284,45 @@ export function VisitorManagement() {
             <BarChart3 className="w-4 h-4" />
             Management Committee
           </button>
+          <button
+            onClick={() => setPortal("security-lists")}
+            className={cn(
+              "flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer",
+              portal === "security-lists" ? "bg-white text-indigo-600 shadow-sm border border-slate-200/50" : "text-slate-500 hover:text-slate-800"
+            )}
+          >
+            <Ban className="w-4 h-4" />
+            Security Lists
+          </button>
+          <button
+            onClick={() => setPortal("guest-passes")}
+            className={cn(
+              "flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer",
+              portal === "guest-passes" ? "bg-white text-indigo-600 shadow-sm border border-slate-200/50" : "text-slate-500 hover:text-slate-800"
+            )}
+          >
+            <QrCode className="w-4 h-4" />
+            Guest Passes
+          </button>
         </div>
       </div>
+
+      {/* Visible Error & Retry Banner */}
+      {portalError && (
+        <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-5 py-3.5 text-red-800 shadow-xs">
+          <div className="flex items-center gap-2.5 text-xs font-semibold">
+            <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
+            <span>{portalError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void fetchPortalData()}
+            className="self-start sm:self-auto px-3.5 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer transition-colors"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Portal view renders */}
       <div className="space-y-6">
@@ -272,6 +344,7 @@ export function VisitorManagement() {
             residents={residents}
             loading={loading}
             onRefresh={fetchPortalData}
+            currentUser={currentUser}
           />
         )}
 
@@ -283,6 +356,9 @@ export function VisitorManagement() {
             loading={loading}
           />
         )}
+
+        {portal === "security-lists" && <SecurityListsView />}
+        {portal === "guest-passes" && <GuestPassesView />}
       </div>
 
       {/* Create Pass Modal */}
@@ -324,8 +400,30 @@ interface ResidentPortalProps {
 function ResidentPortalView({
   myPasses, pendingApprovals, loading, onCreateOpen, onApprove, onReject, actionLoading
 }: ResidentPortalProps) {
+  const [photoModal, setPhotoModal] = useState<{ url: string; name: string; capturedAt?: string | null } | null>(null);
   return (
     <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+      {/* Photo Modal */}
+      {photoModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setPhotoModal(null)}>
+          <div className="bg-white rounded-2xl shadow-2xl max-w-sm w-full overflow-hidden" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
+              <div>
+                <h3 className="font-extrabold text-sm text-slate-900">{photoModal.name}</h3>
+                {photoModal.capturedAt && (
+                  <p className="text-[10px] text-slate-400 font-semibold mt-0.5">
+                    Captured: {formatDate(photoModal.capturedAt)} {formatTime(photoModal.capturedAt)}
+                  </p>
+                )}
+              </div>
+              <button onClick={() => setPhotoModal(null)} className="p-1 rounded hover:bg-slate-100">
+                <X className="w-4 h-4 text-slate-400" />
+              </button>
+            </div>
+            <img src={photoModal.url} alt={photoModal.name} className="w-full object-contain max-h-80" />
+          </div>
+        </div>
+      )}
       
       {/* Left side: Main history and list */}
       <div className="xl:col-span-2 space-y-6">
@@ -410,14 +508,28 @@ function ResidentPortalView({
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
-              {myPasses.map((pass) => (
+              {myPasses.map((pass) => {
+                const photo = pass.visitorPhoto || pass.photoUrl;
+                const capturedAt = pass.photoCapturedAt;
+                return (
                 <div key={pass.id} className="py-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center text-sm font-black text-indigo-600 border border-slate-200 shrink-0">
-                      {pass.visitorName.charAt(0)}
+                    <div
+                      className={cn("w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center text-sm font-black text-indigo-600 border border-slate-200 shrink-0 overflow-hidden", photo && "cursor-pointer ring-2 ring-indigo-200 hover:ring-indigo-400 transition-all")}
+                      onClick={photo ? () => setPhotoModal({ url: photo, name: pass.visitorName, capturedAt }) : undefined}
+                      title={photo ? "Click to view photo" : undefined}
+                    >
+                      {photo ? (
+                        <img src={photo} alt={pass.visitorName} className="w-full h-full object-cover" />
+                      ) : (
+                        pass.visitorName.charAt(0)
+                      )}
                     </div>
                     <div>
-                      <h4 className="text-xs font-extrabold text-slate-900">{pass.visitorName}</h4>
+                      <h4 className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
+                        {getBrandIconForText(pass.visitorName || pass.purpose)}
+                        <span>{pass.visitorName}</span>
+                      </h4>
                       <div className="flex items-center gap-2 mt-1 text-[10px] text-slate-500 font-semibold">
                         <span className={cn("px-2 py-0.5 rounded-full border text-[9px] font-bold uppercase", passTypeColors[pass.passType as PassTypeKey] || "bg-slate-50 text-slate-700 border-slate-200")}>
                           {passTypeLabels[pass.passType as PassTypeKey] || pass.passType}
@@ -449,7 +561,7 @@ function ResidentPortalView({
                     )}
                   </div>
                 </div>
-              ))}
+              );})}
             </div>
           )}
         </div>
@@ -493,9 +605,25 @@ interface GuardPortalProps {
   residents: UserResponse[];
   loading: boolean;
   onRefresh: () => void;
+  currentUser?: UserResponse | null;
 }
 
-function GuardPortalView({ todaysPasses, residents, loading, onRefresh }: GuardPortalProps) {
+function getOrCreateGuardDeviceId(): string {
+  const storageKey = "mana_guard_device_id";
+  try {
+    const existing = localStorage.getItem(storageKey);
+    if (existing && existing.trim().length > 0) {
+      return existing;
+    }
+    const generated = `guard-kiosk-${Math.random().toString(36).slice(2, 10)}`;
+    localStorage.setItem(storageKey, generated);
+    return generated;
+  } catch {
+    return "guard-kiosk-web";
+  }
+}
+
+function GuardPortalView({ todaysPasses, residents, loading, onRefresh, currentUser }: GuardPortalProps) {
   const [searchVal, setSearchVal] = useState("");
   const [verifiedPass, setVerifiedPass] = useState<VisitorPassResponse | null>(null);
   const [verifyError, setVerifyError] = useState("");
@@ -503,8 +631,105 @@ function GuardPortalView({ todaysPasses, residents, loading, onRefresh }: GuardP
 
   // Check-in input states
   const [gate, setGate] = useState("Gate 1");
-  const [guardName, setGuardName] = useState("Guard Ravi");
+  const [guardName, setGuardName] = useState(currentUser?.fullName || "Security Guard");
   const [photoBlob, setPhotoBlob] = useState<string | null>(null);
+
+  // Express Entry Fast Verification state
+  const [expressResult, setExpressResult] = useState<ExpressVerifyResult | null>(null);
+  const [expressInput, setExpressInput] = useState("");
+  const [expressLoading, setExpressLoading] = useState(false);
+
+  // Windowed virtualization for Guard Today's Log list (caps mounted DOM rows)
+  const {
+    containerRef: logScrollRef,
+    onScroll: handleLogScroll,
+    visibleItems: visibleTodaysPasses,
+    topSpacerHeight: logTopSpacer,
+    bottomSpacerHeight: logBottomSpacer,
+  } = useVirtualRows(todaysPasses, { rowHeight: 68, viewportHeight: 500, overscan: 6 });
+
+  useEffect(() => {
+    if (currentUser?.fullName) {
+      setGuardName((prev) => (prev === "Security Guard" ? currentUser.fullName! : prev));
+    }
+  }, [currentUser?.fullName]);
+
+  // Real-time Guard Tablet Sync Orchestration (Wi-Fi <-> Cellular reconciliation)
+  useEffect(() => {
+    if (!currentUser?.id || !currentUser?.communityId) {
+      return;
+    }
+    const deviceId = getOrCreateGuardDeviceId();
+    const stopSync = guardSyncOrchestrator.start(currentUser.id, currentUser.communityId, deviceId);
+    const unsubDelta = guardSyncOrchestrator.onDeltaReconciled(() => {
+      onRefresh();
+    });
+    return () => {
+      stopSync();
+      unsubDelta();
+    };
+  }, [currentUser?.id, currentUser?.communityId, onRefresh]);
+
+  const handleExpressClearance = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!expressInput.trim()) return;
+    setExpressLoading(true);
+    setExpressResult(null);
+    try {
+      const code = expressInput.trim();
+      const isOffline = typeof navigator !== "undefined" && navigator.onLine === false;
+      if (isOffline) {
+        const replayCheck = spentTokenJournal.consumeOnce({ jti: code, passCode: code, gate });
+        if (!replayCheck.allowed) {
+          setExpressResult({
+            allowed: false,
+            message: `Screenshot replay blocked: ${code} already entered at ${replayCheck.prior?.gate}`,
+            barrierAction: "HOLD",
+            timestamp: new Date().toISOString(),
+          });
+          return;
+        }
+      }
+
+      let res: ExpressVerifyResult;
+      if (expressDeliveryService.isBatchManifestCode(code)) {
+        const batchRes = await expressDeliveryService.verifyBatchManifest(code, gate);
+        res = {
+          allowed: batchRes.allowed,
+          message: batchRes.message,
+          partner: batchRes.partner,
+          riderName: batchRes.riderName,
+          vehicleNumber: batchRes.vehicleNumber,
+          status: batchRes.status,
+          barrierAction: batchRes.barrierAction === "HOLD" ? "HOLD" : "OPEN_BOOM_BARRIER",
+          timestamp: new Date().toISOString(),
+        };
+      } else {
+        res = await expressDeliveryService.verifyEntry(code, gate);
+      }
+      setExpressResult(res);
+      if (isOffline && res.allowed) {
+        await offlineSyncService.enqueueDurableMutation({
+          entityType: "EXPRESS_DELIVERY",
+          operation: "UPDATE",
+          payloadJson: JSON.stringify({ code, gate, barrierAction: res.barrierAction }),
+        });
+      }
+      if (res.allowed) {
+        setExpressInput("");
+        onRefresh();
+      }
+    } catch {
+      setExpressResult({
+        allowed: false,
+        message: "Failed to verify express pass",
+        barrierAction: "HOLD",
+        timestamp: new Date().toISOString(),
+      });
+    } finally {
+      setExpressLoading(false);
+    }
+  };
 
   // Walk-in Registration states
   const [showWalkInForm, setShowWalkInForm] = useState(false);
@@ -521,6 +746,11 @@ function GuardPortalView({ todaysPasses, residents, loading, onRefresh }: GuardP
   });
   const [walkInSaving, setWalkInSaving] = useState(false);
   const [walkInError, setWalkInError] = useState("");
+  const walkInIdempotencyRef = useRef<string>(
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `walkin_${Date.now()}`
+  );
 
   const photoInputRef = useRef<HTMLInputElement>(null);
   const walkInPhotoInputRef = useRef<HTMLInputElement>(null);
@@ -616,9 +846,14 @@ function GuardPortalView({ todaysPasses, residents, loading, onRefresh }: GuardP
       const selectedRes = residents.find(r => r.id === Number(walkInForm.residentId));
       const payload = {
         ...walkInForm,
-        flatNumber: walkInForm.flatNumber || (selectedRes ? selectedRes.flatNo : "")
+        flatNumber: walkInForm.flatNumber || (selectedRes ? selectedRes.flatNo : ""),
+        idempotencyKey: walkInIdempotencyRef.current,
       };
       await visitorService.createWalkIn(payload);
+      walkInIdempotencyRef.current =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `walkin_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
       setShowWalkInForm(false);
       setWalkInForm({
         visitorName: "",
@@ -650,13 +885,23 @@ function GuardPortalView({ todaysPasses, residents, loading, onRefresh }: GuardP
               <Key className="w-5 h-5 text-indigo-500" />
               Verify Visitor Pass (QR / OTP / Phone)
             </h2>
-            <button
-              onClick={() => setShowWalkInForm(true)}
-              className="flex items-center gap-1.5 px-3 py-2 bg-slate-950 hover:bg-slate-900 text-white text-xs font-bold rounded-xl cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              Register Walk-In
-            </button>
+            <div className="flex items-center gap-2 flex-wrap">
+              <ConnectionStatusIndicator showWhenHealthy />
+              <a
+                href="/guard/handover"
+                className="flex items-center gap-1.5 px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold rounded-xl border border-amber-200 cursor-pointer transition"
+              >
+                <ShieldCheck className="w-4 h-4 text-amber-600" />
+                Shift Handover
+              </a>
+              <button
+                onClick={() => setShowWalkInForm(true)}
+                className="flex items-center gap-1.5 px-3 py-2 bg-slate-950 hover:bg-slate-900 text-white text-xs font-bold rounded-xl cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                Register Walk-In
+              </button>
+            </div>
           </div>
 
           <form onSubmit={handleVerify} className="flex gap-2">
@@ -678,6 +923,70 @@ function GuardPortalView({ todaysPasses, residents, loading, onRefresh }: GuardP
               {verifyLoading ? "Checking..." : "Verify"}
             </button>
           </form>
+
+          {/* Express Entry Quick Clearance Strip */}
+          <div className="mt-4 p-4 rounded-2xl bg-gradient-to-r from-amber-500/10 via-orange-500/10 to-emerald-500/10 border border-amber-200/60">
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+                <span className="text-xs font-black uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
+                  <Zap className="w-3.5 h-3.5 text-amber-600" />
+                  Express Entry API (Zomato · Swiggy · Blinkit · Zepto · Amazon)
+                </span>
+              </div>
+              <span className="text-[10px] font-bold text-slate-500">Auto-Clearance Active</span>
+            </div>
+            <form onSubmit={handleExpressClearance} className="flex gap-2">
+              <input
+                type="text"
+                placeholder="Scan rider barcode or enter EXP-XXXX..."
+                value={expressInput}
+                onChange={e => setExpressInput(e.target.value)}
+                className="flex-1 px-3 py-2 bg-white border border-amber-200 rounded-xl text-xs font-extrabold focus:outline-none focus:ring-2 focus:ring-amber-300"
+              />
+              <button
+                type="submit"
+                disabled={expressLoading || !expressInput.trim()}
+                className="px-4 py-2 bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-700 hover:to-orange-700 text-white font-black text-xs rounded-xl shadow cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
+              >
+                {expressLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5" />}
+                1-Sec Clear
+              </button>
+            </form>
+
+            {expressResult && (
+              <div className={cn(
+                "mt-3 p-3 rounded-xl border flex items-center justify-between animate-in fade-in duration-200",
+                expressResult.allowed
+                  ? "bg-emerald-50 border-emerald-300 text-emerald-900"
+                  : "bg-red-50 border-red-300 text-red-900"
+              )}>
+                <div className="flex items-center gap-2">
+                  {expressResult.allowed ? (
+                    <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                  ) : (
+                    <AlertTriangle className="w-5 h-5 text-red-600 shrink-0" />
+                  )}
+                  <div>
+                    <div className="text-xs font-black flex items-center gap-1.5">
+                      {expressResult.partner && getBrandIconForText(expressResult.partner)}
+                      <span>{expressResult.message}</span>
+                    </div>
+                    {expressResult.riderName && (
+                      <div className="text-[11px] font-semibold text-slate-600 mt-0.5">
+                        Rider: {expressResult.riderName} {expressResult.vehicleNumber ? `(${expressResult.vehicleNumber})` : ""} · Destination: {expressResult.flatNumber}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                {expressResult.barrierAction === "OPEN_BOOM_BARRIER" && (
+                  <span className="px-2.5 py-1 bg-emerald-600 text-white text-[10px] font-black rounded-lg shadow uppercase tracking-wider animate-bounce">
+                    Barrier Opened
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
 
           {verifyError && (
             <div className="mt-4 p-4 bg-red-50 border border-red-200 text-red-700 text-xs font-semibold rounded-xl flex items-center gap-2">
@@ -703,7 +1012,10 @@ function GuardPortalView({ todaysPasses, residents, loading, onRefresh }: GuardP
                     {passTypeLabels[verifiedPass.passType as PassTypeKey] || verifiedPass.passType}
                   </span>
                   
-                  <h3 className="text-base font-black text-slate-900 mt-2">{verifiedPass.visitorName}</h3>
+                  <h3 className="text-base font-black text-slate-900 mt-2 flex items-center gap-1.5">
+                    {getBrandIconForText(verifiedPass.visitorName || verifiedPass.purpose, "w-4 h-4")}
+                    <span>{verifiedPass.visitorName}</span>
+                  </h3>
                   <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 mt-3 text-xs font-semibold text-slate-600">
                     <div><span className="text-slate-400">Phone:</span> {verifiedPass.visitorPhone || "—"}</div>
                     <div><span className="text-slate-400">Vehicle:</span> {verifiedPass.vehicleNumber || "—"}</div>
@@ -861,9 +1173,18 @@ function GuardPortalView({ todaysPasses, residents, loading, onRefresh }: GuardP
               No visits logged today.
             </div>
           ) : (
-            <div className="space-y-3 overflow-y-auto pr-1 flex-1">
-              {todaysPasses.map(p => (
-                <div key={p.id} className="p-3 bg-slate-50 border border-slate-150 rounded-xl flex justify-between gap-3 text-xs">
+            <div
+              ref={logScrollRef}
+              onScroll={handleLogScroll}
+              className="space-y-3 overflow-y-auto pr-1 flex-1"
+            >
+              {logTopSpacer > 0 && <div aria-hidden="true" style={{ height: logTopSpacer }} />}
+              {visibleTodaysPasses.map(p => (
+                <div
+                  key={p.id}
+                  style={{ contentVisibility: "auto", containIntrinsicSize: "68px" }}
+                  className="p-3 bg-slate-50 border border-slate-150 rounded-xl flex justify-between gap-3 text-xs"
+                >
                   <div>
                     <h4 className="font-extrabold text-slate-900 truncate max-w-[120px]">{p.visitorName}</h4>
                     <span className="text-[10px] text-slate-400 font-semibold block mt-0.5">Flat {p.flatNumber}</span>
@@ -878,6 +1199,7 @@ function GuardPortalView({ todaysPasses, residents, loading, onRefresh }: GuardP
                   </div>
                 </div>
               ))}
+              {logBottomSpacer > 0 && <div aria-hidden="true" style={{ height: logBottomSpacer }} />}
             </div>
           )}
         </div>
@@ -1059,6 +1381,25 @@ interface AdminPortalProps {
 }
 
 function AdminPortalView({ allPasses, analytics, auditLogs, loading }: AdminPortalProps) {
+  const [alertingSend, setAlertingSend] = useState<number | null>(null);
+
+  const overstays = allPasses.filter(p => {
+    if (p.status !== "CHECKED_IN" || !p.expectedAt) return false;
+    const due = new Date(p.expectedAt).getTime() + 30 * 60 * 1000;
+    return Date.now() > due;
+  });
+
+  const sendOverstayAlert = async (id: number) => {
+    setAlertingSend(id);
+    try {
+      await apiClient.post(`/visitors/${id}/overstay-alert`, {});
+    } catch {
+      // alert sent best-effort
+    } finally {
+      setAlertingSend(null);
+    }
+  };
+
   if (loading || !analytics) {
     return (
       <div className="flex items-center justify-center py-20">
@@ -1070,7 +1411,40 @@ function AdminPortalView({ allPasses, analytics, auditLogs, loading }: AdminPort
 
   return (
     <div className="space-y-6">
-      
+
+      {/* Overstay Alerts */}
+      {overstays.length > 0 && (
+        <div className="bg-orange-50 border border-orange-200 rounded-2xl p-4">
+          <h3 className="text-xs font-black text-orange-700 uppercase tracking-wider mb-3 flex items-center gap-1.5">
+            <AlertTriangle className="w-4 h-4" /> Overstay Alerts ({overstays.length})
+          </h3>
+          <div className="space-y-2">
+            {overstays.map(p => {
+              const minsOver = Math.round((Date.now() - new Date(p.expectedAt!).getTime() - 30 * 60 * 1000) / 60000);
+              return (
+                <div key={p.id} className="flex items-center justify-between bg-white border border-orange-200 rounded-xl px-4 py-2 text-xs">
+                  <div>
+                    <span className="font-bold text-slate-900">{p.visitorName}</span>
+                    <span className="ml-2 text-slate-500">Flat {p.flatNumber}</span>
+                    <span className="ml-2 px-2 py-0.5 rounded-full bg-orange-100 text-orange-700 font-bold border border-orange-200">
+                      {minsOver} min overdue
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => sendOverstayAlert(p.id)}
+                    disabled={alertingSend === p.id}
+                    className="px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-lg text-xs disabled:opacity-50 flex items-center gap-1"
+                  >
+                    {alertingSend === p.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <AlertTriangle className="w-3 h-3" />}
+                    Send Alert
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Analytics widgets */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
         {[
@@ -1395,10 +1769,24 @@ interface InvitationProps {
   onClose: () => void;
 }
 
+export function buildVisitorInvitationText(pass: Partial<VisitorPassResponse>): string {
+  const otpCode = pass.otpOnCreation || pass.otp || "—";
+  const passCode = pass.passCode || "";
+  return `*Mana Community Gate Pass*\n` +
+    `Guest: ${pass.visitorName || "Guest"}\n` +
+    `Flat: ${pass.flatNumber || "A-1004"}\n` +
+    `Pass Code: *${passCode}*\n` +
+    `Entry OTP: *${otpCode}*\n` +
+    `Valid for 12 hours from generation.\n\n` +
+    `Show this QR Code or OTP to the security guard at the gate for fast entry.`;
+}
+
 function InvitationModal({ pass, onClose }: InvitationProps) {
   const [copied, setCopied] = useState(false);
 
-  const invitationText = `Hello ${pass.visitorName},\n\nYou are invited to Flat ${pass.flatNumber || "A-1004"}.\nShow this OTP/QR code at the entrance for verification.\n\nOTP: ${pass.otp}\nValid till: 12 hours from generation.\n\nHosted by: ${pass.residentName}`;
+  const otpCode = pass.otpOnCreation || pass.otp || "—";
+  const passCode = pass.passCode || "";
+  const invitationText = buildVisitorInvitationText(pass);
 
   const handleCopy = () => {
     navigator.clipboard.writeText(invitationText);
@@ -1406,73 +1794,716 @@ function InvitationModal({ pass, onClose }: InvitationProps) {
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const handleWhatsApp = () => {
+    const url = `https://wa.me/?text=${encodeURIComponent(invitationText)}`;
+    window.open(url, "_blank");
+  };
+
+  const handleNativeShare = async () => {
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: "Mana Community Gate Pass",
+          text: invitationText,
+        });
+      } catch {
+        handleWhatsApp();
+      }
+    } else {
+      handleWhatsApp();
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden border border-slate-200 animate-in zoom-in-95 duration-200 p-6 space-y-6">
+      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden border border-slate-200 animate-in zoom-in-95 duration-200 p-6 space-y-5">
         <div className="text-center">
           <div className="w-12 h-12 rounded-full bg-emerald-50 border border-emerald-100 flex items-center justify-center mx-auto text-emerald-600">
             <CheckCircle2 className="w-6 h-6" />
           </div>
-          <h2 className="text-base font-extrabold text-slate-900 mt-3">Invitation Code Generated!</h2>
-          <p className="text-[11px] text-slate-400 font-semibold mt-1">Send these credentials to your guest to facilitate smooth entry.</p>
+          <h2 className="text-base font-extrabold text-slate-900 mt-2">Invitation Pass Ready!</h2>
+          <p className="text-[11px] text-slate-400 font-semibold mt-0.5">Send these credentials to your guest to facilitate smooth gate entry.</p>
         </div>
 
-        {/* QR Code & OTP Card */}
-        <div className="bg-slate-50 border border-slate-150 rounded-2xl p-5 text-center space-y-4">
-          <div className="text-[10px] text-slate-400 uppercase font-black tracking-widest">Entry Credentials</div>
-          
-          {/* Simulated QR Code SVG */}
-          <div className="w-36 h-36 bg-white border border-slate-200 rounded-xl p-2 mx-auto flex items-center justify-center shadow-inner">
-            <svg viewBox="0 0 100 100" className="w-full h-full text-slate-900">
-              {/* Simple stylized SVG QR Representation */}
-              <rect x="0" y="0" width="30" height="30" fill="currentColor" />
-              <rect x="5" y="5" width="20" height="20" fill="white" />
-              <rect x="10" y="10" width="10" height="10" fill="currentColor" />
-              
-              <rect x="70" y="0" width="30" height="30" fill="currentColor" />
-              <rect x="75" y="5" width="20" height="20" fill="white" />
-              <rect x="80" y="10" width="10" height="10" fill="currentColor" />
+        {/* QR Code & Credentials Card */}
+        <div className="bg-slate-50 border border-slate-150 rounded-2xl p-4 text-center space-y-3">
+          <div className="text-[10px] text-slate-400 uppercase font-black tracking-widest">Digital Gate Pass</div>
 
-              <rect x="0" y="70" width="30" height="30" fill="currentColor" />
-              <rect x="5" y="75" width="20" height="20" fill="white" />
-              <rect x="10" y="80" width="10" height="10" fill="currentColor" />
-
-              {/* Dots representation */}
-              <rect x="40" y="10" width="8" height="8" fill="currentColor" />
-              <rect x="55" y="20" width="8" height="8" fill="currentColor" />
-              <rect x="45" y="35" width="12" height="12" fill="currentColor" />
-              <rect x="15" y="50" width="8" height="8" fill="currentColor" />
-              <rect x="50" y="50" width="8" height="8" fill="currentColor" />
-              <rect x="70" y="45" width="12" height="8" fill="currentColor" />
-              <rect x="85" y="60" width="8" height="12" fill="currentColor" />
-              <rect x="40" y="75" width="8" height="8" fill="currentColor" />
-              <rect x="55" y="80" width="12" height="8" fill="currentColor" />
-            </svg>
+          {/* Real Dynamic QR Code Matrix */}
+          <div className="flex justify-center">
+            <ManaPayQrCode value={passCode || "MANA-PASS"} size={130} />
           </div>
 
-          <div className="border-t border-slate-200/80 pt-4">
+          {/* Passcode Pill */}
+          <div className="flex items-center justify-between bg-white border border-slate-200 rounded-xl px-3.5 py-1.5 shadow-xs">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Pass Code</span>
+            <span className="text-xs font-black font-mono text-slate-900 tracking-wider">{passCode}</span>
+          </div>
+
+          {/* OTP Section */}
+          <div className="border-t border-slate-200/80 pt-2.5">
             <div className="text-[10px] text-slate-400 uppercase font-black tracking-widest">Entry OTP (6-digits)</div>
-            <div className="text-3xl font-black text-indigo-600 tracking-wider font-mono mt-1">{pass.otp}</div>
+            <div className="text-2xl font-black text-indigo-600 tracking-wider font-mono mt-0.5">{otpCode}</div>
           </div>
         </div>
 
-        {/* Copy / Direct Share Buttons */}
-        <div className="flex gap-2">
-          <button
-            onClick={handleCopy}
-            className="flex-1 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow cursor-pointer transition-all flex items-center justify-center gap-1.5"
-          >
-            {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-            {copied ? "Copied!" : "Copy Details"}
-          </button>
-          <button
-            onClick={onClose}
-            className="px-5 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl cursor-pointer transition-all border border-slate-200"
-          >
-            Close
-          </button>
+        {/* Share Action Buttons */}
+        <div className="space-y-2">
+          <div className="flex gap-2">
+            <button
+              onClick={handleWhatsApp}
+              className="flex-1 py-2.5 bg-[#25D366] hover:bg-[#20ba5a] text-white font-bold text-xs rounded-xl shadow cursor-pointer transition-all flex items-center justify-center gap-1.5"
+            >
+              <FaWhatsapp className="w-4 h-4 text-base" />
+              Share on WhatsApp
+            </button>
+            <button
+              onClick={handleNativeShare}
+              className="px-3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl border border-slate-200 cursor-pointer transition-all flex items-center justify-center"
+              title="Share pass"
+            >
+              <Share2 className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="flex gap-2">
+            <button
+              onClick={handleCopy}
+              className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl border border-slate-200 cursor-pointer transition-all flex items-center justify-center gap-1.5"
+            >
+              {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+              {copied ? "Copied!" : "Copy Details"}
+            </button>
+            <button
+              onClick={onClose}
+              className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl cursor-pointer transition-all"
+            >
+              Close
+            </button>
+          </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+// ── Security Lists View ─────────────────────────────────────────────────────
+
+type SecurityTab = "visitor-blacklist" | "vehicle-passes" | "temp-tokens";
+
+function SecurityListsView() {
+  const [activeTab, setActiveTab] = useState<SecurityTab>("visitor-blacklist");
+
+  return (
+    <div className="space-y-4">
+      <div className="flex gap-2 bg-slate-100 border border-slate-200/60 rounded-2xl p-1 w-fit shadow-inner">
+        {([
+          { key: "visitor-blacklist", label: "Visitor Blacklist", icon: Ban },
+          { key: "vehicle-passes", label: "Vehicle Passes", icon: Car },
+          { key: "temp-tokens", label: "Temp Day-Pass", icon: QrCode },
+        ] as { key: SecurityTab; label: string; icon: any }[]).map(({ key, label, icon: Icon }) => (
+          <button
+            key={key}
+            onClick={() => setActiveTab(key)}
+            className={cn(
+              "flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer",
+              activeTab === key ? "bg-white text-indigo-600 shadow-sm border border-slate-200/50" : "text-slate-500 hover:text-slate-800"
+            )}
+          >
+            <Icon className="w-3.5 h-3.5" />
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === "visitor-blacklist" && <VisitorBlacklistTab />}
+      {activeTab === "vehicle-passes" && <VisitorVehiclePassesTab />}
+      {activeTab === "temp-tokens" && <TempAccessTokensTab />}
+    </div>
+  );
+}
+
+function VisitorBlacklistTab() {
+  const [entries, setEntries] = useState<VisitorBlacklistEntry[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState({ visitorName: "", phone: "", reason: "" });
+  const [saving, setSaving] = useState(false);
+
+  const load = () => {
+    setLoading(true);
+    visitorBlacklistService.getBlacklist()
+      .then(setEntries)
+      .catch(() => setEntries([]))
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => { load(); }, []);
+
+  const handleAdd = async () => {
+    if (!form.visitorName || !form.reason) return;
+    setSaving(true);
+    try {
+      await visitorBlacklistService.addEntry({ communityId: 0, ...form });
+      setForm({ visitorName: "", phone: "", reason: "" });
+      setShowForm(false);
+      load();
+    } catch { alert("Failed to add entry."); }
+    finally { setSaving(false); }
+  };
+
+  const handleRemove = async (id: number) => {
+    if (!confirm("Remove this entry from the blacklist?")) return;
+    try {
+      await visitorBlacklistService.removeEntry(id);
+      load();
+    } catch { alert("Failed to remove entry."); }
+  };
+
+  const inputCls = "bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-sm w-full focus:outline-none focus:ring-2 focus:ring-indigo-300";
+
+  return (
+    <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm">
+      <div className="flex items-center justify-between mb-4">
+        <h3 className="text-base font-bold text-slate-900 flex items-center gap-2"><Ban className="w-4 h-4 text-red-500" /> Visitor Blacklist</h3>
+        <button onClick={() => setShowForm(!showForm)} className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold hover:bg-indigo-700">
+          <Plus className="w-3.5 h-3.5" /> Add Entry
+        </button>
+      </div>
+
+      {showForm && (
+        <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 mb-4 space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-semibold text-slate-600 mb-1 block">Visitor Name *</label>
+              <input className={inputCls} value={form.visitorName} onChange={e => setForm({...form, visitorName: e.target.value})} placeholder="Full name" />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-600 mb-1 block">Phone</label>
+              <input className={inputCls} value={form.phone} onChange={e => setForm({...form, phone: e.target.value})} placeholder="Mobile number" />
+            </div>
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-slate-600 mb-1 block">Reason *</label>
+            <input className={inputCls} value={form.reason} onChange={e => setForm({...form, reason: e.target.value})} placeholder="Reason for blacklisting" />
+          </div>
+          <div className="flex gap-2">
+            <button onClick={handleAdd} disabled={saving || !form.visitorName || !form.reason} className="px-4 py-2 bg-red-600 text-white rounded-xl text-xs font-bold hover:bg-red-700 disabled:opacity-50">
+              {saving ? "Saving..." : "Add to Blacklist"}
+            </button>
+            <button onClick={() => setShowForm(false)} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-200">Cancel</button>
+          </div>
+        </div>
+      )}
+
+      {loading ? <div className="py-10 text-center text-slate-400 text-sm">Loading...</div> : (
+        entries.length === 0 ? <div className="py-10 text-center text-slate-400 text-sm">No blacklisted visitors.</div> : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="bg-slate-50 text-left">
+                <th className="px-3 py-2 text-xs font-semibold text-slate-500">Name</th>
+                <th className="px-3 py-2 text-xs font-semibold text-slate-500">Phone</th>
+                <th className="px-3 py-2 text-xs font-semibold text-slate-500">Reason</th>
+                <th className="px-3 py-2 text-xs font-semibold text-slate-500">Date</th>
+                <th className="px-3 py-2 text-xs font-semibold text-slate-500"></th>
+              </tr></thead>
+              <tbody>{entries.map(e => (
+                <tr key={e.id} className="border-t border-slate-100 hover:bg-slate-50">
+                  <td className="px-3 py-2.5 font-medium">{e.visitorName}</td>
+                  <td className="px-3 py-2.5 text-slate-500">{e.phone ?? "—"}</td>
+                  <td className="px-3 py-2.5 text-slate-600 max-w-xs truncate">{e.reason}</td>
+                  <td className="px-3 py-2.5 text-slate-400 text-xs">{e.createdAt.slice(0, 10)}</td>
+                  <td className="px-3 py-2.5">
+                    <button onClick={() => handleRemove(e.id)} className="p-1.5 rounded-lg hover:bg-red-50 text-red-500" title="Remove"><Trash2 className="w-3.5 h-3.5" /></button>
+                  </td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        )
+      )}
+    </div>
+  );
+}
+
+function VisitorVehiclePassesTab() {
+  const [passes, setPasses] = useState<VisitorVehiclePass[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState({ visitorName: "", vehicleNumber: "", passDate: new Date().toISOString().slice(0,10), flatNumber: "", notes: "" });
+  const [saving, setSaving] = useState(false);
+
+  const load = () => {
+    setLoading(true);
+    visitorVehiclePassService.getPasses()
+      .then(setPasses)
+      .catch(() => setPasses([]))
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => { load(); }, []);
+
+  const handleCreate = async () => {
+    if (!form.visitorName || !form.vehicleNumber) return;
+    setSaving(true);
+    try {
+      await visitorVehiclePassService.createPass({ communityId: 0, ...form });
+      setForm({ visitorName: "", vehicleNumber: "", passDate: new Date().toISOString().slice(0,10), flatNumber: "", notes: "" });
+      setShowForm(false);
+      load();
+    } catch { alert("Failed to create pass."); }
+    finally { setSaving(false); }
+  };
+
+  const handleRevoke = async (id: number) => {
+    if (!confirm("Revoke this vehicle pass?")) return;
+    try { await visitorVehiclePassService.revokePass(id); load(); } catch { alert("Failed to revoke."); }
+  };
+
+  const {
+    containerRef: vehicleScrollRef,
+    onScroll: handleVehicleScroll,
+    visibleItems: visibleVehiclePasses,
+    topSpacerHeight: vehicleTopSpacer,
+    bottomSpacerHeight: vehicleBottomSpacer,
+  } = useVirtualRows(passes, { rowHeight: 46, viewportHeight: 480, overscan: 6 });
+
+  const handleVehicleTableClick = (e: React.MouseEvent<HTMLTableSectionElement>) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-revoke-id]");
+    if (!btn) return;
+    const passId = Number(btn.dataset.revokeId);
+    if (Number.isFinite(passId)) void handleRevoke(passId);
+  };
+
+  const inputCls = "bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-sm w-full focus:outline-none focus:ring-2 focus:ring-indigo-300";
+
+  return (
+    <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm">
+      <div className="flex items-center justify-between mb-4">
+        <h3 className="text-base font-bold text-slate-900 flex items-center gap-2"><Car className="w-4 h-4 text-indigo-500" /> Visitor Vehicle Passes</h3>
+        <button onClick={() => setShowForm(!showForm)} className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold hover:bg-indigo-700">
+          <Plus className="w-3.5 h-3.5" /> Issue Pass
+        </button>
+      </div>
+
+      {showForm && (
+        <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 mb-4 space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-semibold text-slate-600 mb-1 block">Visitor Name *</label>
+              <input className={inputCls} value={form.visitorName} onChange={e => setForm({...form, visitorName: e.target.value})} />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-600 mb-1 block">Vehicle Number *</label>
+              <input className={inputCls} value={form.vehicleNumber} onChange={e => setForm({...form, vehicleNumber: e.target.value.toUpperCase()})} placeholder="KA01AB1234" />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-600 mb-1 block">Pass Date *</label>
+              <input type="date" className={inputCls} value={form.passDate} onChange={e => setForm({...form, passDate: e.target.value})} />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-600 mb-1 block">Flat Number</label>
+              <input className={inputCls} value={form.flatNumber} onChange={e => setForm({...form, flatNumber: e.target.value})} placeholder="e.g. A-101" />
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <button onClick={handleCreate} disabled={saving || !form.visitorName || !form.vehicleNumber} className="px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold hover:bg-indigo-700 disabled:opacity-50">
+              {saving ? "Issuing..." : "Issue Pass"}
+            </button>
+            <button onClick={() => setShowForm(false)} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-200">Cancel</button>
+          </div>
+        </div>
+      )}
+
+      {loading ? <div className="py-10 text-center text-slate-400 text-sm">Loading...</div> : (
+        passes.length === 0 ? <div className="py-10 text-center text-slate-400 text-sm">No vehicle passes issued.</div> : (
+          <div
+            ref={vehicleScrollRef}
+            onScroll={handleVehicleScroll}
+            className="overflow-x-auto max-h-[480px] overflow-y-auto"
+          >
+            <table className="w-full text-sm">
+              <thead><tr className="bg-slate-50 text-left">
+                <th className="px-3 py-2 text-xs font-semibold text-slate-500">Visitor</th>
+                <th className="px-3 py-2 text-xs font-semibold text-slate-500">Vehicle</th>
+                <th className="px-3 py-2 text-xs font-semibold text-slate-500">Flat</th>
+                <th className="px-3 py-2 text-xs font-semibold text-slate-500">Date</th>
+                <th className="px-3 py-2 text-xs font-semibold text-slate-500">Status</th>
+                <th className="px-3 py-2 text-xs font-semibold text-slate-500"></th>
+              </tr></thead>
+              <tbody onClick={handleVehicleTableClick}>
+                {vehicleTopSpacer > 0 && (
+                  <tr aria-hidden="true" style={{ height: vehicleTopSpacer }}>
+                    <td colSpan={6} style={{ padding: 0, border: 0 }} />
+                  </tr>
+                )}
+                {visibleVehiclePasses.map(p => (
+                  <tr
+                    key={p.id}
+                    style={{ height: 46, contentVisibility: "auto", containIntrinsicSize: "46px" }}
+                    className="border-t border-slate-100 hover:bg-slate-50"
+                  >
+                    <td className="px-3 py-2.5 font-medium">{p.visitorName}</td>
+                    <td className="px-3 py-2.5 font-mono text-xs">{p.vehicleNumber}</td>
+                    <td className="px-3 py-2.5 text-slate-500">{p.flatNumber ?? "—"}</td>
+                    <td className="px-3 py-2.5 text-slate-400 text-xs">{p.passDate}</td>
+                    <td className="px-3 py-2.5"><span className={cn("text-xs px-2 py-0.5 rounded-full font-semibold border", p.status === "ACTIVE" ? "bg-green-50 border-green-200 text-green-700" : "bg-slate-50 border-slate-200 text-slate-500")}>{p.status}</span></td>
+                    <td className="px-3 py-2.5">
+                      {p.status === "ACTIVE" && (
+                        <button
+                          type="button"
+                          data-revoke-id={p.id}
+                          className="p-1.5 rounded-lg hover:bg-red-50 text-red-500"
+                          title="Revoke"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                {vehicleBottomSpacer > 0 && (
+                  <tr aria-hidden="true" style={{ height: vehicleBottomSpacer }}>
+                    <td colSpan={6} style={{ padding: 0, border: 0 }} />
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        )
+      )}
+    </div>
+  );
+}
+
+function TempAccessTokensTab() {
+  const [tokens, setTokens] = useState<TemporaryAccessToken[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showForm, setShowForm] = useState(false);
+  const today = new Date().toISOString().slice(0, 10);
+  const [form, setForm] = useState({ visitorName: "", validFrom: today, validUntil: today, purpose: "" });
+  const [saving, setSaving] = useState(false);
+
+  const load = () => {
+    setLoading(true);
+    tempAccessTokenService.getTokens()
+      .then(setTokens)
+      .catch(() => setTokens([]))
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => { load(); }, []);
+
+  const handleCreate = async () => {
+    if (!form.visitorName || !form.validFrom || !form.validUntil) return;
+    setSaving(true);
+    try {
+      await tempAccessTokenService.createToken({ communityId: 0, ...form });
+      setForm({ visitorName: "", validFrom: today, validUntil: today, purpose: "" });
+      setShowForm(false);
+      load();
+    } catch { alert("Failed to create token."); }
+    finally { setSaving(false); }
+  };
+
+  const handleRevoke = async (id: number) => {
+    if (!confirm("Revoke this access token?")) return;
+    try { await tempAccessTokenService.revokeToken(id); load(); } catch { alert("Failed to revoke."); }
+  };
+
+  const inputCls = "bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-sm w-full focus:outline-none focus:ring-2 focus:ring-indigo-300";
+
+  return (
+    <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm">
+      <div className="flex items-center justify-between mb-4">
+        <h3 className="text-base font-bold text-slate-900 flex items-center gap-2"><QrCode className="w-4 h-4 text-purple-500" /> Temporary QR Day-Pass</h3>
+        <button onClick={() => setShowForm(!showForm)} className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold hover:bg-indigo-700">
+          <Plus className="w-3.5 h-3.5" /> Generate Pass
+        </button>
+      </div>
+
+      {showForm && (
+        <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 mb-4 space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-semibold text-slate-600 mb-1 block">Visitor Name *</label>
+              <input className={inputCls} value={form.visitorName} onChange={e => setForm({...form, visitorName: e.target.value})} />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-600 mb-1 block">Purpose</label>
+              <input className={inputCls} value={form.purpose} onChange={e => setForm({...form, purpose: e.target.value})} placeholder="e.g. Delivery, Meeting" />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-600 mb-1 block">Valid From *</label>
+              <input type="date" className={inputCls} value={form.validFrom} onChange={e => setForm({...form, validFrom: e.target.value})} />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-600 mb-1 block">Valid Until *</label>
+              <input type="date" className={inputCls} value={form.validUntil} onChange={e => setForm({...form, validUntil: e.target.value})} />
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <button onClick={handleCreate} disabled={saving || !form.visitorName} className="px-4 py-2 bg-purple-600 text-white rounded-xl text-xs font-bold hover:bg-purple-700 disabled:opacity-50">
+              {saving ? "Generating..." : "Generate QR Pass"}
+            </button>
+            <button onClick={() => setShowForm(false)} className="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-200">Cancel</button>
+          </div>
+        </div>
+      )}
+
+      {loading ? <div className="py-10 text-center text-slate-400 text-sm">Loading...</div> : (
+        tokens.length === 0 ? <div className="py-10 text-center text-slate-400 text-sm">No temporary tokens issued.</div> : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="bg-slate-50 text-left">
+                <th className="px-3 py-2 text-xs font-semibold text-slate-500">Visitor</th>
+                <th className="px-3 py-2 text-xs font-semibold text-slate-500">Purpose</th>
+                <th className="px-3 py-2 text-xs font-semibold text-slate-500">Valid</th>
+                <th className="px-3 py-2 text-xs font-semibold text-slate-500">Status</th>
+                <th className="px-3 py-2 text-xs font-semibold text-slate-500"></th>
+              </tr></thead>
+              <tbody>{tokens.map(t => (
+                <tr key={t.id} className="border-t border-slate-100 hover:bg-slate-50">
+                  <td className="px-3 py-2.5 font-medium">{t.visitorName}</td>
+                  <td className="px-3 py-2.5 text-slate-500">{t.purpose ?? "—"}</td>
+                  <td className="px-3 py-2.5 text-xs text-slate-400">{t.validFrom} → {t.validUntil}</td>
+                  <td className="px-3 py-2.5"><span className={cn("text-xs px-2 py-0.5 rounded-full font-semibold border", t.status === "ACTIVE" ? "bg-green-50 border-green-200 text-green-700" : "bg-slate-50 border-slate-200 text-slate-500")}>{t.status}</span></td>
+                  <td className="px-3 py-2.5">
+                    {t.status === "ACTIVE" && <button onClick={() => handleRevoke(t.id)} className="p-1.5 rounded-lg hover:bg-red-50 text-red-500" title="Revoke"><X className="w-3.5 h-3.5" /></button>}
+                  </td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        )
+      )}
+    </div>
+  );
+}
+
+// ── Guest Passes (Pre-approved QR) ──────────────────────────────────────────
+function GuestPassesView() {
+  const [passes, setPasses] = useState<GuestPass[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showCreate, setShowCreate] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [qrPass, setQrPass] = useState<GuestPass | null>(null);
+  const [scanLog, setScanLog] = useState<{ passId: number; logs: GuestPassScanLog[] } | null>(null);
+  const [form, setForm] = useState<Partial<CreateGuestPassRequest>>({ maxEntries: 1 });
+  const [error, setError] = useState<string | null>(null);
+
+  const load = async () => {
+    setLoading(true);
+    try { setPasses(await guestPassService.getPasses()); } catch { /* ignore */ }
+    finally { setLoading(false); }
+  };
+
+  useEffect(() => { load(); }, []);
+
+  const handleCreate = async () => {
+    if (!form.guestName || !form.validFrom || !form.validUntil) {
+      setError("Guest name, valid from, and valid until are required.");
+      return;
+    }
+    setCreating(true);
+    setError(null);
+    try {
+      const created = await guestPassService.createPass(form as CreateGuestPassRequest);
+      setShowCreate(false);
+      setForm({ maxEntries: 1 });
+      await load();
+      setQrPass(created);
+    } catch { setError("Failed to create pass. Please try again."); }
+    finally { setCreating(false); }
+  };
+
+  const handleRevoke = async (id: number) => {
+    try { await guestPassService.revokePass(id); await load(); } catch { /* ignore */ }
+  };
+
+  const handleScanLog = async (id: number) => {
+    if (scanLog?.passId === id) { setScanLog(null); return; }
+    try {
+      const logs = await guestPassService.getScanLog(id);
+      setScanLog({ passId: id, logs });
+    } catch { /* ignore */ }
+  };
+
+  const statusColor = (s: string) => {
+    if (s === "ACTIVE") return "bg-green-50 border-green-200 text-green-700";
+    if (s === "REVOKED") return "bg-red-50 border-red-200 text-red-700";
+    if (s === "EXPIRED") return "bg-slate-50 border-slate-200 text-slate-500";
+    return "bg-amber-50 border-amber-200 text-amber-700";
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-lg font-bold text-slate-800">Pre-Approved Guest Passes</h2>
+          <p className="text-sm text-slate-500">Generate QR passes for expected guests</p>
+        </div>
+        <button onClick={() => setShowCreate(true)} className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl transition-colors">
+          <Plus className="w-4 h-4" /> Generate Pass
+        </button>
+      </div>
+
+      {loading ? (
+        <div className="py-10 text-center text-slate-400 text-sm flex items-center justify-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading passes...</div>
+      ) : passes.length === 0 ? (
+        <div className="py-10 text-center text-slate-400 text-sm">No guest passes found. Generate one for an expected visitor.</div>
+      ) : (
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <table className="w-full text-sm">
+            <thead><tr className="bg-slate-50 text-left">
+              <th className="px-4 py-3 text-xs font-semibold text-slate-500">Guest</th>
+              <th className="px-4 py-3 text-xs font-semibold text-slate-500">Valid Period</th>
+              <th className="px-4 py-3 text-xs font-semibold text-slate-500">Entries</th>
+              <th className="px-4 py-3 text-xs font-semibold text-slate-500">Pass Code</th>
+              <th className="px-4 py-3 text-xs font-semibold text-slate-500">Status</th>
+              <th className="px-4 py-3 text-xs font-semibold text-slate-500"></th>
+            </tr></thead>
+            <tbody>
+              {passes.map(p => (
+                <>
+                  <tr key={p.id} className="border-t border-slate-100 hover:bg-slate-50">
+                    <td className="px-4 py-3">
+                      <div className="font-medium text-slate-800">{p.guestName}</div>
+                      {p.guestPhone && <div className="text-xs text-slate-400">{p.guestPhone}</div>}
+                      {p.flatNumber && <div className="text-xs text-slate-400">Flat {p.flatNumber}</div>}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-500">
+                      <div>{formatIndianDate(p.validFrom)}</div>
+                      <div className="text-slate-400">to {formatIndianDate(p.validUntil)}</div>
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      {p.recurring ? (
+                        <span className="text-slate-800 font-semibold">{p.maxEntries}<span className="text-slate-400 font-normal"> a day</span></span>
+                      ) : (
+                        <>
+                          <span className="text-slate-800 font-semibold">{p.usedEntries}</span>
+                          <span className="text-slate-400">/{p.maxEntries}</span>
+                        </>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs text-slate-600">
+                      {p.recurring ? (p.todayCode ? <>Today: <span className="font-bold text-indigo-600">{p.todayCode}</span></> : "Daily code") : p.passCode}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className={cn("text-xs px-2 py-0.5 rounded-full font-semibold border", statusColor(p.status))}>{p.status}</span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-1">
+                        <button onClick={() => setQrPass(p)} className="p-1.5 rounded-lg hover:bg-indigo-50 text-indigo-500" title="Show QR"><QrCode className="w-3.5 h-3.5" /></button>
+                        <button onClick={() => handleScanLog(p.id)} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500" title="Scan log"><History className="w-3.5 h-3.5" /></button>
+                        {p.status === "ACTIVE" && <button onClick={() => handleRevoke(p.id)} className="p-1.5 rounded-lg hover:bg-red-50 text-red-500" title="Revoke"><X className="w-3.5 h-3.5" /></button>}
+                      </div>
+                    </td>
+                  </tr>
+                  {scanLog?.passId === p.id && (
+                    <tr key={`log-${p.id}`} className="bg-slate-50">
+                      <td colSpan={6} className="px-4 py-3">
+                        <div className="text-xs font-semibold text-slate-500 mb-2">Scan History</div>
+                        {scanLog.logs.length === 0 ? (
+                          <div className="text-xs text-slate-400">No scans recorded yet.</div>
+                        ) : (
+                          <div className="space-y-1">
+                            {scanLog.logs.map(l => (
+                              <div key={l.id} className="flex items-center gap-3 text-xs text-slate-600">
+                                <span className="text-slate-400">{formatIndianTime(l.scannedAt)}</span>
+                                {l.gate && <span className="px-1.5 py-0.5 bg-white border border-slate-200 rounded text-slate-500">{l.gate}</span>}
+                                {l.scannedBy && <span>{l.scannedBy}</span>}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  )}
+                </>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Create Pass Modal */}
+      {showCreate && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-slate-800 text-lg">Generate Guest Pass</h3>
+              <button onClick={() => { setShowCreate(false); setError(null); setForm({ maxEntries: 1 }); }} className="p-1.5 rounded-lg hover:bg-slate-100"><X className="w-4 h-4 text-slate-500" /></button>
+            </div>
+            {error && <div className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg p-2">{error}</div>}
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Guest Name *</label>
+                <input value={form.guestName ?? ""} onChange={e => setForm(f => ({ ...f, guestName: e.target.value }))} placeholder="Full name" className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Guest Phone</label>
+                <input value={form.guestPhone ?? ""} onChange={e => setForm(f => ({ ...f, guestPhone: e.target.value }))} placeholder="Mobile number" className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Valid From *</label>
+                  <input type="date" value={form.validFrom ?? ""} onChange={e => setForm(f => ({ ...f, validFrom: e.target.value }))} className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200" />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Valid Until *</label>
+                  <input type="date" value={form.validUntil ?? ""} onChange={e => setForm(f => ({ ...f, validUntil: e.target.value }))} className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200" />
+                </div>
+              </div>
+              <label className="flex items-start gap-2 text-xs text-slate-600">
+                <input type="checkbox" checked={!!form.recurring} onChange={e => setForm(f => ({ ...f, recurring: e.target.checked }))} className="mt-0.5" />
+                <span><strong>Recurring invite.</strong> The guest gets a new six-digit code every day, so an old code cannot be reused. Max entries then means entries per day.</span>
+              </label>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">{form.recurring ? "Entries per day (1–10)" : "Max Entries (1–10)"}</label>
+                <input type="number" min={1} max={10} value={form.maxEntries ?? 1} onChange={e => setForm(f => ({ ...f, maxEntries: Number(e.target.value) }))} className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Purpose</label>
+                <input value={form.purpose ?? ""} onChange={e => setForm(f => ({ ...f, purpose: e.target.value }))} placeholder="e.g. Birthday party, Work delivery" className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200" />
+              </div>
+            </div>
+            <div className="flex gap-3 pt-2">
+              <button onClick={() => { setShowCreate(false); setError(null); setForm({ maxEntries: 1 }); }} className="flex-1 py-2.5 border border-slate-200 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-50">Cancel</button>
+              <button onClick={handleCreate} disabled={creating} className="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl text-sm font-semibold flex items-center justify-center gap-2">
+                {creating ? <><Loader2 className="w-4 h-4 animate-spin" /> Creating...</> : "Generate Pass"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* QR Modal */}
+      {qrPass && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 space-y-4 text-center">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-slate-800 text-lg">Guest Pass QR</h3>
+              <button onClick={() => setQrPass(null)} className="p-1.5 rounded-lg hover:bg-slate-100"><X className="w-4 h-4 text-slate-500" /></button>
+            </div>
+            <div className="font-semibold text-slate-800">{qrPass.guestName}</div>
+            {qrPass.qrCodeImageUrl ? (
+              <img src={qrPass.qrCodeImageUrl} alt="QR Code" className="mx-auto w-48 h-48 object-contain rounded-xl border border-slate-200" />
+            ) : (
+              <div className="mx-auto w-48 h-48 bg-slate-100 rounded-xl border border-slate-200 flex flex-col items-center justify-center gap-2">
+                <QrCode className="w-12 h-12 text-slate-400" />
+                <span className="text-xs text-slate-400">QR not available</span>
+              </div>
+            )}
+            <div className="bg-slate-50 rounded-xl border border-slate-200 py-3 px-4">
+              <div className="text-xs text-slate-500 mb-1">{qrPass.recurring ? "Today's code" : "Pass Code"}</div>
+              <div className="font-mono text-lg font-bold text-indigo-600 tracking-widest">{(qrPass.recurring ? qrPass.todayCode : qrPass.passCode) ?? "—"}</div>
+              {qrPass.recurring && <div className="mt-1 text-[11px] text-slate-400">Tell the guest today's code. It changes at midnight; open this pass again for tomorrow's.</div>}
+            </div>
+            <div className="text-xs text-slate-400">Valid: {formatIndianDate(qrPass.validFrom)} → {formatIndianDate(qrPass.validUntil)} · {qrPass.recurring ? "Up to" : "Max"} {qrPass.maxEntries} {qrPass.maxEntries === 1 ? "entry" : "entries"}{qrPass.recurring ? " a day" : ""}</div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

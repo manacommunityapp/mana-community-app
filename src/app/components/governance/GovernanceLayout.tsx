@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { NavLink, Outlet } from "react-router";
 import {
   Landmark, Calendar, Vote, FileCheck, FolderLock, Users,
-  CheckCircle2, AlertCircle, Plus, Shield, Search, Bell, Sparkles, TrendingUp
+  CheckCircle2, Stamp, Scale
 } from "lucide-react";
+import { governanceService, type GovernanceStats } from "../../../services/governance/governanceService";
 
 const GOVERNANCE_TABS = [
   { to: "dashboard",   icon: Landmark,    label: "Dashboard" },
@@ -13,10 +14,20 @@ const GOVERNANCE_TABS = [
   { to: "resolutions", icon: CheckCircle2,label: "Resolutions & Actions" },
   { to: "vault",       icon: FolderLock,  label: "Digital Records Vault" },
   { to: "committee",   icon: Users,       label: "Committee & Elections" },
+  { to: "noc",         icon: Stamp,       label: "NOC Requests" },
+  { to: "bylaws",      icon: Scale,       label: "Bylaws & Approvals" },
 ];
 
 export function GovernanceLayout() {
-  const [searchQuery, setSearchQuery] = useState("");
+  const [stats, setStats] = useState<GovernanceStats | null>(null);
+  const [nextMeeting, setNextMeeting] = useState<any | null>(null);
+
+  useEffect(() => {
+    governanceService.getStats().then(setStats).catch(() => {});
+    governanceService.getMeetings().then((list) => {
+      if (list.length > 0) setNextMeeting(list[0]);
+    }).catch(() => {});
+  }, []);
 
   return (
     <div className="space-y-0 -m-4 sm:-m-6 lg:-m-8 min-h-[calc(100vh-4rem)] bg-background text-foreground">
@@ -47,16 +58,24 @@ export function GovernanceLayout() {
           {/* Quick Stats Widget */}
           <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
             <div className="bg-white/10 backdrop-blur-md px-3.5 py-2 rounded-xl border border-white/15 text-center">
-              <div className="text-xs font-black text-amber-300">AGM 2026</div>
-              <div className="text-[10px] text-indigo-200">25 Oct · 10:00 AM</div>
+              <div className="text-xs font-black text-amber-300">
+                {nextMeeting ? `${nextMeeting.type || "AGM"} · ${nextMeeting.status || "SCHEDULED"}` : `${stats?.upcomingMeetings ?? 0} Upcoming`}
+              </div>
+              <div className="text-[10px] text-indigo-200">
+                {nextMeeting?.date ? `${nextMeeting.date}${nextMeeting.time ? " · " + nextMeeting.time : ""}` : "Scheduled Meetings"}
+              </div>
             </div>
             <div className="bg-white/10 backdrop-blur-md px-3.5 py-2 rounded-xl border border-white/15 text-center">
-              <div className="text-xs font-black text-emerald-400">Quorum: 51.5%</div>
-              <div className="text-[10px] text-indigo-200">438 / 425 Min</div>
+              <div className="text-xs font-black text-emerald-400">
+                Quorum: {nextMeeting?.quorumPercentage != null ? `${nextMeeting.quorumPercentage}%` : "Live"}
+              </div>
+              <div className="text-[10px] text-indigo-200">
+                {nextMeeting ? `${nextMeeting.quorumConfirmed ?? 0} / ${nextMeeting.quorumRequired ?? 0} Min` : `${stats?.passedResolutions ?? 0} Passed`}
+              </div>
             </div>
             <div className="bg-white/10 backdrop-blur-md px-3.5 py-2 rounded-xl border border-white/15 text-center">
-              <div className="text-xs font-black text-cyan-300">1 Active Ballot</div>
-              <div className="text-[10px] text-indigo-200">EV Fast-Charging</div>
+              <div className="text-xs font-black text-cyan-300">{stats?.openVotes ?? 0} Active Ballots</div>
+              <div className="text-[10px] text-indigo-200">{stats?.activeProposals ?? 0} Open Proposals</div>
             </div>
           </div>
         </div>

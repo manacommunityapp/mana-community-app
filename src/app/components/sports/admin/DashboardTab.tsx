@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { Trophy, Users, MapPin, ClipboardList, ShieldCheck, CalendarCheck, XCircle } from "lucide-react";
+import { useState, useMemo } from "react";
+import { Trophy, Users, MapPin, ClipboardList, ShieldCheck, CalendarCheck, XCircle, ArrowUpRight, Play, CalendarClock, Radio, CheckCircle2, FileEdit } from "lucide-react";
+import { summarizeEventPhases } from "../../../../utils/sportsPhaseUtils";
 
 interface PendingReg {
   id: number;
@@ -31,6 +32,10 @@ interface DashboardTabProps {
   approveTeam: (id: number) => void;
   rejectTeam?: (id: number) => void;
   setActiveTab: (tab: any) => void;
+  setSportsEventSubTab?: (tab: "list" | "config") => void;
+  setSportsEventPhaseFilter?: (phase: string) => void;
+  setSportsEventViewMode?: (mode: "grouped" | "flat") => void;
+  setTeamsViewMode?: (mode: "approved" | "pending" | "all") => void;
 }
 
 export function DashboardTab({
@@ -42,11 +47,23 @@ export function DashboardTab({
   approveTeam,
   rejectTeam,
   setActiveTab,
+  setSportsEventSubTab,
+  setSportsEventPhaseFilter,
+  setSportsEventViewMode,
+  setTeamsViewMode,
 }: DashboardTabProps) {
   const [showAllPending, setShowAllPending] = useState(false);
   const [showAllTournaments, setShowAllTournaments] = useState(false);
   const visiblePending = showAllPending ? pendingList : pendingList.slice(0, 5);
   const visibleTournaments = showAllTournaments ? activeTournaments : activeTournaments.slice(0, 6);
+  const phaseCounts = useMemo(() => summarizeEventPhases(activeEvents), [activeEvents]);
+
+  const jumpToEventPhase = (phase: string) => {
+    setSportsEventPhaseFilter?.(phase);
+    setSportsEventViewMode?.(phase === "ALL" ? "grouped" : "flat");
+    setSportsEventSubTab?.("list");
+    setActiveTab("sports-event");
+  };
   return (
     <div className="space-y-6 animate-fade-in-up text-left">
       {/* Hero Welcome Banner */}
@@ -83,69 +100,213 @@ export function DashboardTab({
 
       {/* Quick Metrics */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-2.5">
-        <div className="bg-white rounded-xl p-2.5 sm:p-3 border border-slate-100 shadow-xs flex flex-col justify-between hover:shadow-sm transition-all duration-200">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => {
+            setSportsEventSubTab?.("list");
+            setActiveTab("sports-event");
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              setSportsEventSubTab?.("list");
+              setActiveTab("sports-event");
+            }
+          }}
+          title="Go to Active Tournaments in Sports Events"
+          className="bg-white rounded-xl p-2.5 sm:p-3 border border-slate-100 shadow-xs flex flex-col justify-between hover:shadow-md hover:border-indigo-300 hover:scale-[1.02] active:scale-[0.99] transition-all duration-200 cursor-pointer group text-left"
+        >
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Active Tournaments</span>
-            <div className="p-1 sm:p-1.5 bg-indigo-50 text-indigo-600 rounded-lg">
+            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider group-hover:text-indigo-600 transition-colors">
+              Active Tournaments
+            </span>
+            <div className="p-1 sm:p-1.5 bg-indigo-50 text-indigo-600 rounded-lg group-hover:bg-indigo-600 group-hover:text-white transition-all duration-200 flex items-center gap-0.5">
               <Trophy className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <ArrowUpRight className="w-2.5 h-2.5 opacity-0 group-hover:opacity-100 transition-opacity" />
             </div>
           </div>
           <div className="mt-1 sm:mt-2 flex items-baseline gap-1.5">
             <span className="text-[10px] font-extrabold text-slate-800 tracking-tight">{activeTournaments.length}</span>
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600 uppercase tracking-wider">Events</span>
+            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600 uppercase tracking-wider group-hover:bg-indigo-100 transition-colors">Events</span>
           </div>
         </div>
 
-        <div className="bg-white rounded-xl p-2.5 sm:p-3 border border-slate-100 shadow-xs flex flex-col justify-between hover:shadow-sm transition-all duration-200">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => jumpToEventPhase("ALL")}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              jumpToEventPhase("ALL");
+            }
+          }}
+          title="View Sports Event Lifecycle Breakdown"
+          className="bg-white rounded-xl p-2.5 sm:p-3 border border-slate-100 shadow-xs flex flex-col justify-between hover:shadow-md hover:border-violet-300 hover:scale-[1.02] active:scale-[0.99] transition-all duration-200 cursor-pointer group text-left"
+        >
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Active Events</span>
-            <div className="p-1 sm:p-1.5 bg-violet-50 text-violet-600 rounded-lg">
+            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider group-hover:text-violet-600 transition-colors">
+              Scheduled / Running
+            </span>
+            <div className="p-1 sm:p-1.5 bg-violet-50 text-violet-600 rounded-lg group-hover:bg-violet-600 group-hover:text-white transition-all duration-200 flex items-center gap-0.5">
               <CalendarCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <ArrowUpRight className="w-2.5 h-2.5 opacity-0 group-hover:opacity-100 transition-opacity" />
             </div>
           </div>
-          <div className="mt-1 sm:mt-2 flex items-baseline gap-1.5">
-            <span className="text-[10px] font-extrabold text-slate-800 tracking-tight">{activeEvents.filter(e => e.active !== false).length}</span>
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-violet-50 text-violet-600 uppercase tracking-wider">Scheduled</span>
+          <div className="mt-1 sm:mt-2 flex flex-wrap items-baseline gap-1.5">
+            <span className="text-[10px] font-extrabold text-slate-800 tracking-tight">
+              {phaseCounts.scheduled + phaseCounts.running}
+            </span>
+            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 uppercase tracking-wider">
+              {phaseCounts.running} Live
+            </span>
+            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 uppercase tracking-wider">
+              {phaseCounts.needsSchedule} Unsched
+            </span>
           </div>
         </div>
 
-        <div className="bg-white rounded-xl p-2.5 sm:p-3 border border-slate-100 shadow-xs flex flex-col justify-between hover:shadow-sm transition-all duration-200">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => {
+            setTeamsViewMode?.("approved");
+            setActiveTab("teams");
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              setTeamsViewMode?.("approved");
+              setActiveTab("teams");
+            }
+          }}
+          title="Go to Approved Teams in Teams Management"
+          className="bg-white rounded-xl p-2.5 sm:p-3 border border-slate-100 shadow-xs flex flex-col justify-between hover:shadow-md hover:border-emerald-300 hover:scale-[1.02] active:scale-[0.99] transition-all duration-200 cursor-pointer group text-left"
+        >
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Registered Teams</span>
-            <div className="p-1 sm:p-1.5 bg-emerald-50 text-emerald-600 rounded-lg">
+            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider group-hover:text-emerald-600 transition-colors">
+              Registered Teams
+            </span>
+            <div className="p-1 sm:p-1.5 bg-emerald-50 text-emerald-600 rounded-lg group-hover:bg-emerald-600 group-hover:text-white transition-all duration-200 flex items-center gap-0.5">
               <Users className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <ArrowUpRight className="w-2.5 h-2.5 opacity-0 group-hover:opacity-100 transition-opacity" />
             </div>
           </div>
           <div className="mt-1 sm:mt-2 flex items-baseline gap-1.5">
             <span className="text-[10px] font-extrabold text-slate-800 tracking-tight">{teamsList.length}</span>
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-600 uppercase tracking-wider">Approved</span>
+            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-600 uppercase tracking-wider group-hover:bg-emerald-100 transition-colors">Approved</span>
           </div>
         </div>
 
-        <div className="bg-white rounded-xl p-2.5 sm:p-3 border border-slate-100 shadow-xs flex flex-col justify-between hover:shadow-sm transition-all duration-200">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => {
+            setTeamsViewMode?.("pending");
+            setActiveTab("teams");
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              setTeamsViewMode?.("pending");
+              setActiveTab("teams");
+            }
+          }}
+          title="Review Pending Team Approvals"
+          className="bg-white rounded-xl p-2.5 sm:p-3 border border-slate-100 shadow-xs flex flex-col justify-between hover:shadow-md hover:border-amber-300 hover:scale-[1.02] active:scale-[0.99] transition-all duration-200 cursor-pointer group text-left"
+        >
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Pending Approval</span>
-            <div className="p-1 sm:p-1.5 bg-amber-50 text-amber-600 rounded-lg">
+            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider group-hover:text-amber-600 transition-colors">
+              Pending Approval
+            </span>
+            <div className="p-1 sm:p-1.5 bg-amber-50 text-amber-600 rounded-lg group-hover:bg-amber-600 group-hover:text-white transition-all duration-200 flex items-center gap-0.5">
               <ClipboardList className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <ArrowUpRight className="w-2.5 h-2.5 opacity-0 group-hover:opacity-100 transition-opacity" />
             </div>
           </div>
           <div className="mt-1 sm:mt-2 flex items-baseline gap-1.5">
             <span className="text-[10px] font-extrabold text-slate-800 tracking-tight">{pendingList.length}</span>
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 uppercase tracking-wider animate-pulse">Pending</span>
+            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 uppercase tracking-wider animate-pulse group-hover:bg-amber-100 transition-colors">Pending</span>
           </div>
         </div>
 
-        <div className="bg-white rounded-xl p-2.5 sm:p-3 border border-slate-100 shadow-xs flex flex-col justify-between hover:shadow-sm transition-all duration-200">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => {
+            setActiveTab("create-venue");
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              setActiveTab("create-venue");
+            }
+          }}
+          title="Manage Sports Venues & Locations"
+          className="bg-white rounded-xl p-2.5 sm:p-3 border border-slate-100 shadow-xs flex flex-col justify-between hover:shadow-md hover:border-blue-300 hover:scale-[1.02] active:scale-[0.99] transition-all duration-200 cursor-pointer group text-left"
+        >
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Total Venues</span>
-            <div className="p-1 sm:p-1.5 bg-blue-50 text-blue-600 rounded-lg">
+            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider group-hover:text-blue-600 transition-colors">
+              Total Venues
+            </span>
+            <div className="p-1 sm:p-1.5 bg-blue-50 text-blue-600 rounded-lg group-hover:bg-blue-600 group-hover:text-white transition-all duration-200 flex items-center gap-0.5">
               <MapPin className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <ArrowUpRight className="w-2.5 h-2.5 opacity-0 group-hover:opacity-100 transition-opacity" />
             </div>
           </div>
           <div className="mt-1 sm:mt-2 flex items-baseline gap-1.5">
             <span className="text-[10px] font-extrabold text-slate-800 tracking-tight">{venues.length}</span>
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-600 uppercase tracking-wider">Locations</span>
+            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-600 uppercase tracking-wider group-hover:bg-blue-100 transition-colors">Locations</span>
           </div>
+        </div>
+      </div>
+
+      {/* Event Operational Readiness Strip */}
+      <div className="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-100 shadow-xs space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Radio className="w-3.5 h-3.5 text-indigo-600" />
+            <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider m-0">
+              Sports Events Readiness &amp; Schedule Status
+            </h3>
+            <span className="text-[10px] font-semibold text-slate-500">({phaseCounts.total} total)</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => jumpToEventPhase("ALL")}
+            className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 transition-colors cursor-pointer bg-transparent border-none p-0 flex items-center gap-1"
+          >
+            <span>Open Events Queue</span>
+            <ArrowUpRight className="w-3 h-3" />
+          </button>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+          {[
+            { key: "NOT_STARTED", label: "Not Started", count: phaseCounts.notStarted, cls: "bg-slate-50 border-slate-200 text-slate-700 hover:border-slate-400", icon: Play },
+            { key: "REGISTRATION_OPEN", label: "Reg Open", count: phaseCounts.regOpen, cls: "bg-blue-50 border-blue-200 text-blue-700 hover:border-blue-400", icon: ClipboardList },
+            { key: "NEEDS_SCHEDULE", label: "Needs Schedule", count: phaseCounts.needsSchedule, cls: "bg-amber-50 border-amber-200 text-amber-800 hover:border-amber-400", icon: CalendarClock },
+            { key: "SCHEDULE_DRAFT", label: "Draft Sched", count: phaseCounts.scheduleDraft, cls: "bg-indigo-50 border-indigo-200 text-indigo-700 hover:border-indigo-400", icon: FileEdit },
+            { key: "SCHEDULED", label: "Scheduled", count: phaseCounts.scheduled, cls: "bg-cyan-50 border-cyan-200 text-cyan-800 hover:border-cyan-400", icon: CalendarCheck },
+            { key: "RUNNING", label: "Running", count: phaseCounts.running, cls: "bg-emerald-50 border-emerald-200 text-emerald-800 hover:border-emerald-400", icon: Radio },
+            { key: "COMPLETED", label: "Completed", count: phaseCounts.completed, cls: "bg-violet-50 border-violet-200 text-violet-700 hover:border-violet-400", icon: CheckCircle2 },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => jumpToEventPhase(item.key)}
+                className={`p-2 rounded-xl border text-left transition-all cursor-pointer hover:shadow-xs flex items-center justify-between gap-2 ${item.cls}`}
+              >
+                <div className="min-w-0">
+                  <div className="text-[10px] font-bold uppercase tracking-wide truncate">{item.label}</div>
+                  <div className="text-sm font-extrabold leading-tight mt-0.5">{item.count}</div>
+                </div>
+                <Icon className="w-3.5 h-3.5 shrink-0 opacity-80" />
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -270,17 +431,47 @@ export function DashboardTab({
                   {visibleTournaments.map((t) => {
                     const isLive = t.registrationStatus === "LIVE";
                     const isDone = t.registrationStatus === "COMPLETED";
+                    const childSummary = summarizeEventPhases(t.sportsEvents || []);
                     return (
-                      <div key={t.id} className="text-left space-y-1 pb-3.5 border-b border-slate-100 last:border-b-0 last:pb-0">
-                        <div className="flex items-center justify-between">
-                          <h4 className="text-xs font-bold text-slate-800">{t.name}</h4>
-                          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase ${ isLive ? "bg-red-50 text-red-600 border border-red-100" : isDone ? "bg-emerald-50 text-emerald-600 border border-emerald-100" : "bg-slate-50 text-slate-400 border border-slate-100" }`}>
+                      <div key={t.id} className="text-left space-y-1.5 pb-3.5 border-b border-slate-100 last:border-b-0 last:pb-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <h4 className="text-xs font-bold text-slate-800 truncate">{t.name}</h4>
+                          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase shrink-0 ${ isLive ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : isDone ? "bg-blue-50 text-blue-600 border border-blue-200" : "bg-slate-50 text-slate-500 border border-slate-200" }`}>
                             {t.registrationStatus || "DRAFT"}
                           </span>
                         </div>
                         <p className="text-xs text-slate-400 leading-snug">
-                          Sport: {t.sport?.name || "General"} · Max Teams: {t.maxTeams || "N/A"}
+                          Events: {childSummary.total || 0} · Max Teams: {t.maxTeams || "N/A"}
                         </p>
+                        {childSummary.total > 0 && (
+                          <div className="flex flex-wrap gap-1">
+                            {childSummary.running > 0 && (
+                              <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                {childSummary.running} Running
+                              </span>
+                            )}
+                            {childSummary.scheduled > 0 && (
+                              <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-cyan-50 text-cyan-700 border border-cyan-200">
+                                {childSummary.scheduled} Scheduled
+                              </span>
+                            )}
+                            {childSummary.needsSchedule > 0 && (
+                              <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                                {childSummary.needsSchedule} Needs Schedule
+                              </span>
+                            )}
+                            {childSummary.notStarted > 0 && (
+                              <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 border border-slate-200">
+                                {childSummary.notStarted} Draft
+                              </span>
+                            )}
+                            {childSummary.completed > 0 && (
+                              <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-violet-50 text-violet-700 border border-violet-200">
+                                {childSummary.completed} Done
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </div>
                     );
                   })}

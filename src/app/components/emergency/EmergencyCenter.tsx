@@ -22,8 +22,6 @@ import {
   Search,
   Lock,
   Unlock,
-  Volume2,
-  VolumeX,
   Share2,
   Sparkles,
   RefreshCw,
@@ -34,7 +32,6 @@ import {
   Info,
   ExternalLink,
   ArrowRight,
-  ShieldCheck,
   Activity,
   Filter
 } from "lucide-react";
@@ -53,6 +50,8 @@ import {
   type EmergencySeverity,
 } from "../../../services/emergency/emergencyService";
 import { sosService, type LockdownDirective } from "../../../services/emergency/sosService";
+import { stompClient } from "../../../services/chat/stompClient";
+import { apiClient, getStoredUser } from "../../../services/common/apiClient";
 import { useAuth } from "../../../contexts/AuthContext";
 
 // ── Visual Categories with Groww-style vibrant accents & emergency color-coding ──
@@ -68,7 +67,6 @@ const CATEGORY_CONFIG: Record<
     gradient: string;
     border: string;
     hoverBorder: string;
-    sla: string;
   }
 > = {
   MEDICAL: {
@@ -81,7 +79,6 @@ const CATEGORY_CONFIG: Record<
     gradient: "from-red-500/10 via-red-500/5 to-transparent",
     border: "border-red-200 dark:border-red-900/50",
     hoverBorder: "hover:border-red-500 hover:shadow-red-500/10",
-    sla: "< 5 mins",
   },
   FIRE: {
     label: "Fire & Smoke",
@@ -93,7 +90,6 @@ const CATEGORY_CONFIG: Record<
     gradient: "from-orange-500/10 via-orange-500/5 to-transparent",
     border: "border-orange-200 dark:border-orange-900/50",
     hoverBorder: "hover:border-orange-500 hover:shadow-orange-500/10",
-    sla: "< 3 mins",
   },
   LIFT: {
     label: "Lift Trapped",
@@ -105,7 +101,6 @@ const CATEGORY_CONFIG: Record<
     gradient: "from-amber-500/10 via-amber-500/5 to-transparent",
     border: "border-amber-200 dark:border-amber-900/50",
     hoverBorder: "hover:border-amber-500 hover:shadow-amber-500/10",
-    sla: "< 15 mins",
   },
   SECURITY: {
     label: "Security & Intruder",
@@ -117,7 +112,6 @@ const CATEGORY_CONFIG: Record<
     gradient: "from-blue-500/10 via-blue-500/5 to-transparent",
     border: "border-blue-200 dark:border-blue-900/50",
     hoverBorder: "hover:border-blue-500 hover:shadow-blue-500/10",
-    sla: "< 3 mins",
   },
   GAS_LEAK: {
     label: "LPG / Piped Gas Leak",
@@ -129,7 +123,6 @@ const CATEGORY_CONFIG: Record<
     gradient: "from-emerald-500/10 via-emerald-500/5 to-transparent",
     border: "border-emerald-200 dark:border-emerald-900/50",
     hoverBorder: "hover:border-emerald-500 hover:shadow-emerald-500/10",
-    sla: "< 5 mins",
   },
   FLOOD: {
     label: "Plumbing / Flood",
@@ -141,7 +134,6 @@ const CATEGORY_CONFIG: Record<
     gradient: "from-cyan-500/10 via-cyan-500/5 to-transparent",
     border: "border-cyan-200 dark:border-cyan-900/50",
     hoverBorder: "hover:border-cyan-500 hover:shadow-cyan-500/10",
-    sla: "< 10 mins",
   },
   POWER: {
     label: "Total Power Outage",
@@ -153,7 +145,6 @@ const CATEGORY_CONFIG: Record<
     gradient: "from-yellow-500/10 via-yellow-500/5 to-transparent",
     border: "border-yellow-200 dark:border-yellow-900/50",
     hoverBorder: "hover:border-yellow-500 hover:shadow-yellow-500/10",
-    sla: "< 10 mins",
   },
   CHILD_SAFETY: {
     label: "Child Safety & Lost",
@@ -165,7 +156,6 @@ const CATEGORY_CONFIG: Record<
     gradient: "from-pink-500/10 via-pink-500/5 to-transparent",
     border: "border-pink-200 dark:border-pink-900/50",
     hoverBorder: "hover:border-pink-500 hover:shadow-pink-500/10",
-    sla: "Immediate",
   },
   NATURAL_DISASTER: {
     label: "Earthquake / Storm",
@@ -177,7 +167,6 @@ const CATEGORY_CONFIG: Record<
     gradient: "from-purple-500/10 via-purple-500/5 to-transparent",
     border: "border-purple-200 dark:border-purple-900/50",
     hoverBorder: "hover:border-purple-500 hover:shadow-purple-500/10",
-    sla: "Immediate",
   },
   OTHER: {
     label: "General SOS Assistance",
@@ -189,7 +178,6 @@ const CATEGORY_CONFIG: Record<
     gradient: "from-gray-500/10 via-gray-500/5 to-transparent",
     border: "border-gray-200 dark:border-gray-800",
     hoverBorder: "hover:border-gray-400 hover:shadow-gray-500/10",
-    sla: "< 5 mins",
   },
 };
 
@@ -258,33 +246,56 @@ export function EmergencyCenter() {
   const [sosCategory, setSosCategory] = useState<EmergencyCategory | null>(null);
   const [sosOpen, setSosOpen] = useState(false);
   const [sosForm, setSosForm] = useState({
-    tower: user?.tower || "Tower A",
-    flat: user?.flatNumber || "302",
+    tower: user?.tower || "",
+    flat: user?.flatNumber || "",
     description: "",
     severity: "CRITICAL" as EmergencySeverity,
   });
 
+  // Broadcast Modal
+  const [broadcastOpen, setBroadcastOpen] = useState(false);
+  const [broadcastForm, setBroadcastForm] = useState({ message: "", severity: "HIGH" as EmergencySeverity, channels: ["PUSH", "SMS"] as string[] });
+  const [broadcastSending, setBroadcastSending] = useState(false);
+
   // Action Drawer / Notes
   const [updateNote, setUpdateNote] = useState("");
   const [toastMessage, setToastMessage] = useState<{ title: string; desc: string; type: "success" | "warn" | "error" } | null>(null);
-  const [soundEnabled, setSoundEnabled] = useState(true);
 
   // Auto-reload data
-  const loadData = () => {
-    const incs = emergencyService.getIncidents();
-    setIncidents(incs);
-    setContacts(emergencyService.getContacts());
-    if (selectedIncident) {
-      const match = incs.find((i) => i.id === selectedIncident.id);
-      if (match) setSelectedIncident(match);
+  const [loadError, setLoadError] = useState(false);
+  const loadData = async () => {
+    try {
+      const [incs, people] = await Promise.all([emergencyService.getIncidents(), emergencyService.getContacts()]);
+      setIncidents(incs);
+      setContacts(people);
+      setLoadError(false);
+      if (selectedIncident) {
+        const match = incs.find((i) => i.id === selectedIncident.id);
+        if (match) {
+          const notes = await emergencyService.getUpdates(match.id).catch(() => []);
+          setSelectedIncident({
+            ...match,
+            updates: [...match.updates, ...notes].sort((a, b) => a.timestamp.localeCompare(b.timestamp)),
+          });
+        }
+      }
+    } catch {
+      setLoadError(true);
     }
   };
 
   useEffect(() => {
-    loadData();
-    const interval = setInterval(loadData, 5000);
-    return () => clearInterval(interval);
-  }, [selectedIncident?.id]);
+    void loadData();
+    const interval = setInterval(() => void loadData(), 10000);
+    // New and updated incidents arrive at once over the socket; polling covers a dropped connection.
+    const unsubscribe = user?.communityId
+      ? stompClient.subscribe(`/topic/community/${user.communityId}/emergency/sos`, () => void loadData())
+      : undefined;
+    return () => {
+      clearInterval(interval);
+      unsubscribe?.();
+    };
+  }, [selectedIncident?.id, user?.communityId]);
 
   const showToast = (title: string, desc: string, type: "success" | "warn" | "error" = "success") => {
     setToastMessage({ title, desc, type });
@@ -292,67 +303,104 @@ export function EmergencyCenter() {
   };
 
   // SOS Trigger Submission
-  const handleTriggerSOS = () => {
+  const [sending, setSending] = useState(false);
+  const handleTriggerSOS = async () => {
     if (!sosCategory || !sosForm.tower.trim() || !sosForm.flat.trim()) {
       showToast("Missing Fields", "Please specify tower and flat number.", "warn");
       return;
     }
-
-    const newInc = emergencyService.triggerSOS({
-      category: sosCategory,
-      tower: sosForm.tower.trim(),
-      flatNumber: sosForm.flat.trim(),
-      description: sosForm.description.trim() || `${CATEGORY_CONFIG[sosCategory].label} triggered by resident`,
-      reportedBy: user?.fullName || "Resident",
-      reportedByPhone: user?.phone || "+91 98450 12345",
-    });
-
-    setIncidents(emergencyService.getIncidents());
-    setSelectedIncident(newInc);
-    setSosOpen(false);
-    setSosForm({
-      tower: user?.tower || "Tower A",
-      flat: user?.flatNumber || "302",
-      description: "",
-      severity: "CRITICAL",
-    });
-    setSosCategory(null);
-    setActiveTab("incidents");
-    showToast(
-      "🚨 SOS Broadcast Activated",
-      `Control room & responders notified for ${newInc.incidentNumber}. Stay in a safe position.`,
-      "success"
-    );
+    if (sending) return;
+    setSending(true);
+    try {
+      const newInc = await emergencyService.triggerSOS({
+        category: sosCategory,
+        tower: sosForm.tower.trim(),
+        flatNumber: sosForm.flat.trim(),
+        description: sosForm.description.trim() || `${CATEGORY_CONFIG[sosCategory].label} triggered by resident`,
+      });
+      setSelectedIncident(newInc);
+      setSosOpen(false);
+      setSosForm({
+        tower: user?.tower || "",
+        flat: user?.flatNumber || "",
+        description: "",
+        severity: "CRITICAL",
+      });
+      setSosCategory(null);
+      setActiveTab("incidents");
+      showToast("🚨 SOS sent", `Security has been alerted (${newInc.incidentNumber}). Stay in a safe position.`, "success");
+    } catch {
+      // Keep the form open so the person can retry; never suggest help is coming when it is not.
+      showToast("SOS NOT SENT", "Nobody has been alerted. Call the gate or dial 112 now.", "error");
+    } finally {
+      setSending(false);
+    }
   };
 
   // Add Incident Update
-  const handleAddUpdate = () => {
+  const handleAddUpdate = async () => {
     if (!selectedIncident || !updateNote.trim()) return;
-    emergencyService.updateIncidentStatus(
-      selectedIncident.id,
-      selectedIncident.status,
-      updateNote.trim(),
-      user?.fullName || "Resident"
-    );
-    loadData();
-    setUpdateNote("");
-    showToast("Update Logged", "Log appended to emergency incident audit trail.", "success");
+    try {
+      await emergencyService.addUpdate(selectedIncident.id, updateNote.trim());
+      setUpdateNote("");
+      await loadData();
+      showToast("Update Logged", "Added to the incident record.", "success");
+    } catch {
+      showToast("Not saved", "The update could not be saved.", "error");
+    }
   };
 
   // Manual Quick Action: Acknowledge, Dispatch, Arrive, Resolve
-  const handleAdvanceStatus = (nextStatus: EmergencyStatus) => {
+  const handleAdvanceStatus = async (nextStatus: EmergencyStatus) => {
     if (!selectedIncident) return;
-    if (nextStatus === "ACKNOWLEDGED") {
-      emergencyService.acknowledgeIncident(selectedIncident.id, user?.fullName || "Operator");
-    } else if (nextStatus === "ASSIGNED") {
-      emergencyService.autoDispatch(selectedIncident.id, "Guard Unit Alpha", "Gate 1 First Responder");
-    } else if (nextStatus === "ON_SCENE") {
-      emergencyService.markOnScene(selectedIncident.id);
-    } else if (nextStatus === "RESOLVED") {
-      emergencyService.resolveIncident(selectedIncident.id, "Resolved on site. Situation clear.");
+    const id = selectedIncident.id;
+    try {
+      if (nextStatus === "ACKNOWLEDGED") await emergencyService.acknowledge(id);
+      else if (nextStatus === "ASSIGNED") await emergencyService.dispatch(id, "Dispatched from Emergency Center");
+      else if (nextStatus === "ON_SCENE") await emergencyService.markOnScene(id);
+      else if (nextStatus === "RESOLVED") await emergencyService.resolve(id, "Resolved on site. Situation clear.");
+      else return;
+      await loadData();
+      showToast("Incident Advanced", `Status updated to ${nextStatus}.`, "success");
+    } catch {
+      showToast("Not updated", "You may not have permission, or the server could not be reached.", "error");
     }
-    loadData();
-    showToast("Incident Advanced", `Status updated to ${nextStatus}.`, "success");
+  };
+
+  // Emergency Broadcast
+  const handleBroadcast = async () => {
+    if (!broadcastForm.message.trim()) return;
+    setBroadcastSending(true);
+    try {
+      const stored = getStoredUser();
+      const result = await apiClient.post<{ recipients: number }>("/emergency/broadcast", {
+        communityId: stored?.communityId,
+        message: broadcastForm.message.trim(),
+        severity: broadcastForm.severity,
+        channels: broadcastForm.channels,
+      });
+      if (!result.recipients) {
+        showToast("Nobody to notify", "This society has no other active members.", "warn");
+        return;
+      }
+      showToast("📢 Broadcast queued", `Sending to ${result.recipients} members.`, "success");
+      setBroadcastOpen(false);
+      setBroadcastForm({ message: "", severity: "HIGH", channels: ["PUSH", "SMS"] });
+    } catch {
+      showToast("Broadcast Failed", "Could not send broadcast. Try again.", "error");
+    } finally {
+      setBroadcastSending(false);
+    }
+  };
+
+  // Gate barriers: only report a directive the server accepted.
+  const runBarrierDirective = async (directive: "LOCKDOWN_CLOSE_ALL" | "EVACUATION_OPEN_ALL", reason: string) => {
+    try {
+      await sosService.executeLockdown({ directive, affectedGates: "ALL_GATES", reason });
+      showToast("Directive recorded", "Confirm with the gate that the barriers have responded.", "warn");
+    } catch {
+      showToast("Directive NOT sent", "Call the gate and ask them to operate the barriers.", "error");
+    }
   };
 
   // Filtered Incidents
@@ -410,6 +458,12 @@ export function EmergencyCenter() {
 
   return (
     <div className="min-h-screen bg-[#F9FAFC] dark:bg-[#0B0F17] text-[#44475B] dark:text-[#E2E8F0] pb-16 antialiased">
+      {loadError && (
+        <div role="alert" className="bg-red-600 text-white text-xs font-bold px-4 py-2 text-center">
+          Live emergency data cannot be loaded. For help now, call the gate or dial 112.
+        </div>
+      )}
+
       {/* Toast notification */}
       {toastMessage && (
         <div className="fixed top-5 right-5 z-50 animate-in fade-in slide-in-from-top-4 duration-300">
@@ -436,26 +490,11 @@ export function EmergencyCenter() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
-              {/* Status Pill Row */}
-              <div className="flex flex-wrap items-center gap-2 mb-2">
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#FEEFEF] dark:bg-red-950/50 text-[#DC2626] dark:text-red-400 border border-[#FCA5A5]/60">
-                  <span className="w-2 h-2 rounded-full bg-red-600 animate-ping mr-1.5" />
-                  24x7 EMERGENCY RESPONSE GRID
-                </span>
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#E6FAF5] text-[#008767] border border-[#A7F3D0]">
-                  <ShieldCheck className="w-3.5 h-3.5 mr-1 text-[#00D09C]" />
-                  Control Room Online
-                </span>
-                <span className="text-xs text-[#7C7E8C] dark:text-slate-400 font-mono hidden sm:inline">
-                  Hotline: 1800-MANA-SOS
-                </span>
-              </div>
-
               <h4 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#44475B] dark:text-white flex items-center gap-3">
                 Emergency &amp; SOS Command Center
               </h4>
               <p className="text-xs sm:text-sm text-[#7C7E8C] dark:text-slate-400 mt-1 max-w-2xl">
-                Immediate incident escalation, automatic tower marshal dispatch, live ambulance liaison, and smart gate lockdown protocols.
+                Raise an SOS to your society's guards and administrators, follow open incidents, and find the numbers to call.
               </p>
             </div>
 
@@ -463,16 +502,11 @@ export function EmergencyCenter() {
             <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
-                onClick={() => setSoundEnabled(!soundEnabled)}
-                className="inline-flex items-center px-3 py-2 bg-[#F1F4F7] hover:bg-[#E4E9EE] dark:bg-slate-800 dark:hover:bg-slate-700 text-[#44475B] dark:text-slate-200 text-xs font-bold rounded-xl border border-[#DFE4E8] dark:border-slate-700 transition-all cursor-pointer shadow-2xs"
-                title="Toggle Emergency Audio Alert"
+                onClick={() => setBroadcastOpen(true)}
+                className="inline-flex items-center px-4 py-2.5 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white text-xs sm:text-sm font-extrabold rounded-xl shadow-md shadow-orange-500/20 transition-all cursor-pointer active:scale-95"
               >
-                {soundEnabled ? (
-                  <Volume2 className="w-4 h-4 mr-1 text-emerald-600" />
-                ) : (
-                  <VolumeX className="w-4 h-4 mr-1 text-slate-400" />
-                )}
-                {soundEnabled ? "Siren Alert: Active" : "Muted"}
+                <Radio className="w-4 h-4 mr-1.5" />
+                Broadcast Alert
               </button>
 
               <button
@@ -506,35 +540,35 @@ export function EmergencyCenter() {
 
             <div className="bg-[#F9FAFC] dark:bg-slate-900/60 rounded-2xl p-3.5 border border-[#EBEFF2] dark:border-slate-800 transition-all shadow-xs">
               <div className="flex items-center justify-between text-xs text-[#7C7E8C] dark:text-slate-400 font-medium">
-                <span>Medical SLA</span>
+                <span>Awaiting response</span>
                 <HeartPulse className="w-4 h-4 text-rose-500" />
               </div>
               <div className="text-xl sm:text-2xl font-black text-[#008767] dark:text-emerald-400 mt-1">
-                &lt; 5 mins
+                {incidents.filter((i) => i.status === "TRIGGERED").length}
               </div>
-              <div className="text-[10px] text-[#7C7E8C] dark:text-slate-500 mt-0.5">On-site paramedic ETA</div>
+              <div className="text-[10px] text-[#7C7E8C] dark:text-slate-500 mt-0.5">Not yet acknowledged</div>
             </div>
 
             <div className="bg-[#F9FAFC] dark:bg-slate-900/60 rounded-2xl p-3.5 border border-[#EBEFF2] dark:border-slate-800 transition-all shadow-xs">
               <div className="flex items-center justify-between text-xs text-[#7C7E8C] dark:text-slate-400 font-medium">
-                <span>Lift Trapped SLA</span>
+                <span>Being handled</span>
                 <Zap className="w-4 h-4 text-amber-500" />
               </div>
               <div className="text-xl sm:text-2xl font-black text-amber-600 dark:text-amber-400 mt-1">
-                &lt; 15 mins
+                {incidents.filter((i) => !["TRIGGERED", "RESOLVED", "CLOSED"].includes(i.status)).length}
               </div>
-              <div className="text-[10px] text-[#7C7E8C] dark:text-slate-500 mt-0.5">Technician response target</div>
+              <div className="text-[10px] text-[#7C7E8C] dark:text-slate-500 mt-0.5">Acknowledged or on the way</div>
             </div>
 
             <div className="bg-[#F9FAFC] dark:bg-slate-900/60 rounded-2xl p-3.5 border border-[#EBEFF2] dark:border-slate-800 transition-all shadow-xs">
               <div className="flex items-center justify-between text-xs text-[#7C7E8C] dark:text-slate-400 font-medium">
-                <span>Tower Marshals</span>
+                <span>Resolved</span>
                 <UserCheck className="w-4 h-4 text-[#00D09C]" />
               </div>
               <div className="text-xl sm:text-2xl font-black text-[#008767] dark:text-emerald-400 mt-1">
-                8 Active
+                {incidents.filter((i) => ["RESOLVED", "CLOSED"].includes(i.status)).length}
               </div>
-              <div className="text-[10px] text-[#7C7E8C] dark:text-slate-500 mt-0.5">Stationed across towers</div>
+              <div className="text-[10px] text-[#7C7E8C] dark:text-slate-500 mt-0.5">In the loaded history</div>
             </div>
           </div>
         </div>
@@ -606,7 +640,7 @@ export function EmergencyCenter() {
                   Select an Emergency Category to Trigger Assistance
                 </h2>
                 <p className="text-white/90 text-xs sm:text-sm leading-relaxed">
-                  Triggering an SOS alerts the main security gate, broadcasts to active patrolling guards with your flat location, and rings on-call medics immediately.
+                  Triggering an SOS alerts your society's guards and administrators with your flat location. If life is at risk, also call 112.
                 </p>
               </div>
 
@@ -620,12 +654,7 @@ export function EmergencyCenter() {
                     type="button"
                     onClick={() => {
                       if (confirm("Execute Smart Lockdown on all outer security gate barriers?")) {
-                        sosService.executeLockdown({
-                          directive: "LOCKDOWN_CLOSE_ALL",
-                          affectedGates: "ALL_GATES",
-                          reason: "Emergency Gate Lockdown triggered from dashboard",
-                        });
-                        showToast("Gate Barriers Locked", "All peripheral entry/exit barriers secured.", "warn");
+                        void runBarrierDirective("LOCKDOWN_CLOSE_ALL", "Emergency Gate Lockdown triggered from dashboard");
                       }
                     }}
                     className="px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white font-bold rounded-xl border border-white/30 transition-all cursor-pointer"
@@ -636,12 +665,7 @@ export function EmergencyCenter() {
                     type="button"
                     onClick={() => {
                       if (confirm("Open all emergency evacuation boom barriers?")) {
-                        sosService.executeLockdown({
-                          directive: "EVACUATION_OPEN_ALL",
-                          affectedGates: "ALL_GATES",
-                          reason: "Evacuation boom barrier release",
-                        });
-                        showToast("Evacuation Open", "Barriers held open for emergency exit.", "success");
+                        void runBarrierDirective("EVACUATION_OPEN_ALL", "Evacuation boom barrier release");
                       }
                     }}
                     className="px-3 py-1.5 bg-white text-red-600 font-extrabold rounded-xl hover:bg-white/90 transition-all cursor-pointer shadow-sm"
@@ -681,11 +705,6 @@ export function EmergencyCenter() {
                           >
                             <Icon className="w-6 h-6" />
                           </div>
-                          <span
-                            className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${cfg.badgeBg} ${cfg.badgeText}`}
-                          >
-                            {cfg.sla}
-                          </span>
                         </div>
 
                         <div>
@@ -715,10 +734,10 @@ export function EmergencyCenter() {
                   <div className="p-2 rounded-xl bg-red-50 dark:bg-red-950/50">
                     <HeartPulse className="w-5 h-5" />
                   </div>
-                  <h4 className="font-extrabold text-sm">Medical Response SLA</h4>
+                  <h4 className="font-extrabold text-sm">Medical Emergency</h4>
                 </div>
                 <p className="text-xs text-[#7C7E8C] dark:text-slate-400 leading-relaxed">
-                  Community Paramedic equipped with AED &amp; trauma kit dispatched within <strong>5 minutes</strong>. Hospital ambulance liaison automatically queued at Gate 2.
+                  Raise the SOS, then call <strong>112</strong> for an ambulance. Stay with the person and leave the door unlocked.
                 </p>
               </div>
 
@@ -727,10 +746,10 @@ export function EmergencyCenter() {
                   <div className="p-2 rounded-xl bg-amber-50 dark:bg-amber-950/50">
                     <Zap className="w-5 h-5" />
                   </div>
-                  <h4 className="font-extrabold text-sm">Lift Entrapment SLA</h4>
+                  <h4 className="font-extrabold text-sm">Lift Entrapment</h4>
                 </div>
                 <p className="text-xs text-[#7C7E8C] dark:text-slate-400 leading-relaxed">
-                  Automated ARD (Automatic Rescue Device) checks initiated. Trained OEM Lift technician dispatched within <strong>15 minutes</strong> with primary priority for elderly/infants.
+                  Press the alarm and intercom inside the cabin, then raise a lift SOS. Do not force the doors.
                 </p>
               </div>
 
@@ -739,10 +758,10 @@ export function EmergencyCenter() {
                   <div className="p-2 rounded-xl bg-blue-50 dark:bg-blue-950/50">
                     <ShieldAlert className="w-5 h-5" />
                   </div>
-                  <h4 className="font-extrabold text-sm">Tower Marshals Active</h4>
+                  <h4 className="font-extrabold text-sm">Evacuation</h4>
                 </div>
                 <p className="text-xs text-[#7C7E8C] dark:text-slate-400 leading-relaxed">
-                  Every tower has certified volunteer marshals trained in fire hose reel deployment, stairwell evacuation, and elderly evacuation chairs.
+                  Follow the exit signs to your society's assembly point. Never use a lift during a fire.
                 </p>
               </div>
             </div>
@@ -780,6 +799,20 @@ export function EmergencyCenter() {
                     <SelectItem value="RESOLVED">Resolved</SelectItem>
                   </SelectContent>
                 </Select>
+
+                <button
+                  onClick={() => {
+                    const rows = [["Incident#","Category","Severity","Status","Title","Location","Reporter","Reported At"].join(","),
+                      ...filteredIncidents.map(i => [i.incidentNumber, i.category, i.severity, i.status, `"${i.title}"`, `"${i.location}"`, `"${i.reportedBy}"`, i.reportedAt].join(","))];
+                    const blob = new Blob([rows.join("\n")], { type: "text/csv" });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a"); a.href = url; a.download = "incidents.csv"; a.click();
+                    URL.revokeObjectURL(url);
+                  }}
+                  className="h-9 px-3 text-xs font-bold border border-[#EBEFF2] dark:border-slate-800 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center gap-1.5"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" /> Export CSV
+                </button>
 
                 <Select value={categoryFilter} onValueChange={setCategoryFilter}>
                   <SelectTrigger className="h-9 text-xs rounded-xl border-[#EBEFF2] dark:border-slate-800 w-[150px]">
@@ -1191,7 +1224,7 @@ export function EmergencyCenter() {
                     "Pull manual call station (MCP) at floor lobby immediately",
                     "Do NOT use elevators under any circumstances — use fire escape stairs",
                     "Feel door handles before opening; stay low if smoke is present",
-                    "Assemble at Main Lawn (Gate 1 perimeter) and report to Tower Marshal",
+                    "Go to your society's assembly point and report who is missing",
                     "Assist senior citizens and children; do not re-enter for belongings",
                   ].map((step, idx) => (
                     <li key={idx} className="flex gap-2.5 items-start">
@@ -1221,7 +1254,7 @@ export function EmergencyCenter() {
                     "Stay calm. Lifts are mechanically supported with multiple safety cables",
                     "Press and hold the yellow ALARM bell and INTERCOM inside cabin",
                     "Do NOT try to pry open lift doors between floors",
-                    "Trained technician dispatched via ARD with key within 15 mins",
+                    "Wait for a trained lift technician; call 112 if anyone is unwell",
                     "Ventilation fans remain operational via battery emergency backup",
                   ].map((step, idx) => (
                     <li key={idx} className="flex gap-2.5 items-start">
@@ -1242,33 +1275,13 @@ export function EmergencyCenter() {
                     <h3 className="font-extrabold text-base text-[#44475B] dark:text-white">
                       Designated Assembly Points
                     </h3>
-                    <p className="text-[11px] text-[#7C7E8C]">Safe zones outside podium</p>
+                    <p className="text-[11px] text-[#7C7E8C]">Where to gather</p>
                   </div>
                 </div>
 
-                <div className="space-y-2.5">
-                  {[
-                    { tower: "Tower A & B", location: "Main Lawn (Gate 1)", cap: "350 persons" },
-                    { tower: "Tower C & D", location: "Clubhouse Open Plaza", cap: "300 persons" },
-                    { tower: "Villas & Row Houses", location: "Cricket Nets Ground", cap: "200 persons" },
-                    { tower: "Entire Society", location: "Outer Ring Road (Gate 2)", cap: "Unlimited" },
-                  ].map((p, idx) => (
-                    <div
-                      key={idx}
-                      className="p-3 bg-emerald-50/60 dark:bg-emerald-950/30 rounded-xl border border-emerald-200/60 dark:border-emerald-900/40 flex items-start gap-2.5"
-                    >
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                      <div>
-                        <h4 className="font-bold text-xs text-emerald-900 dark:text-emerald-300">
-                          {p.tower} → {p.location}
-                        </h4>
-                        <span className="text-[10px] text-emerald-700/80 dark:text-emerald-400">
-                          Capacity: {p.cap}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                <p className="text-xs text-[#44475B] dark:text-slate-300 leading-relaxed">
+                  Your management committee sets the assembly points. Check the society notice board and exit signage.
+                </p>
               </div>
             </div>
           </div>
@@ -1287,7 +1300,7 @@ export function EmergencyCenter() {
                 Trigger {sosCategory ? CATEGORY_CONFIG[sosCategory].label : "Emergency SOS"}
               </DialogTitle>
               <DialogDescription className="text-xs text-slate-500">
-                This broadcast alerts the control room, gate marshals, and on-duty medics with instant audio sirens.
+                This alerts your society's guards and administrators.
               </DialogDescription>
             </div>
           </DialogHeader>
@@ -1355,7 +1368,7 @@ export function EmergencyCenter() {
             <div className="p-3 bg-red-50 dark:bg-red-950/40 rounded-xl border border-red-200 dark:border-red-900 text-[11px] text-red-700 dark:text-red-300 flex items-center gap-2">
               <Info className="w-4 h-4 shrink-0 text-red-600" />
               <span>
-                First responders will receive your phone number and floor number immediately. Stay calm.
+                Responders see your name, phone number and flat. If life is at risk, also call 112.
               </span>
             </div>
           </div>
@@ -1370,9 +1383,77 @@ export function EmergencyCenter() {
             </Button>
             <Button
               onClick={handleTriggerSOS}
+              disabled={sending}
               className="bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs rounded-xl shadow-md shadow-red-500/25 w-full sm:w-auto"
             >
-              <AlertTriangle className="w-4 h-4 mr-1.5" /> Confirm SOS Alert
+              <AlertTriangle className="w-4 h-4 mr-1.5" /> {sending ? "Sending…" : "Confirm SOS Alert"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Emergency Broadcast Modal */}
+      <Dialog open={broadcastOpen} onOpenChange={setBroadcastOpen}>
+        <DialogContent className="rounded-2xl max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-orange-700">
+              <Radio className="w-5 h-5" /> Broadcast Emergency Alert
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Send an urgent message to every member in the app, with push or SMS where available.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div>
+              <label className="text-xs font-bold text-slate-700 mb-1 block">Message *</label>
+              <Textarea
+                rows={3}
+                placeholder="e.g. Water supply disrupted due to maintenance. Expected to resume by 6 PM."
+                value={broadcastForm.message}
+                onChange={(e) => setBroadcastForm(f => ({ ...f, message: e.target.value }))}
+                className="text-xs rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-700 mb-1 block">Severity</label>
+              <Select value={broadcastForm.severity} onValueChange={v => setBroadcastForm(f => ({ ...f, severity: v as EmergencySeverity }))}>
+                <SelectTrigger className="text-xs rounded-xl">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="CRITICAL">Critical</SelectItem>
+                  <SelectItem value="HIGH">High</SelectItem>
+                  <SelectItem value="MEDIUM">Medium</SelectItem>
+                  <SelectItem value="LOW">Low / Info</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <label className="text-xs font-bold text-slate-700 mb-1 block">Channels</label>
+              <div className="flex gap-3">
+                {["PUSH", "SMS"].map(ch => (
+                  <label key={ch} className="flex items-center gap-1.5 text-xs cursor-pointer">
+                    <input type="checkbox"
+                      checked={broadcastForm.channels.includes(ch)}
+                      onChange={e => setBroadcastForm(f => ({
+                        ...f,
+                        channels: e.target.checked ? [...f.channels, ch] : f.channels.filter(c => c !== ch)
+                      }))}
+                    />
+                    {ch}
+                  </label>
+                ))}
+              </div>
+            </div>
+          </div>
+          <DialogFooter className="gap-2 pt-2">
+            <Button variant="outline" onClick={() => setBroadcastOpen(false)} className="rounded-xl text-xs">Cancel</Button>
+            <Button
+              onClick={handleBroadcast}
+              disabled={broadcastSending || !broadcastForm.message.trim()}
+              className="bg-orange-600 hover:bg-orange-700 text-white font-extrabold text-xs rounded-xl"
+            >
+              {broadcastSending ? <><span className="w-3 h-3 border-2 border-white/40 border-t-white rounded-full animate-spin mr-1.5 inline-block" />Sending…</> : <><Radio className="w-4 h-4 mr-1.5" /> Send Broadcast</>}
             </Button>
           </DialogFooter>
         </DialogContent>

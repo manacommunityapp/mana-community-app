@@ -4,6 +4,8 @@ import {
   Utensils, Music, Trophy, Ticket, Clock, ArrowRight,
 } from "lucide-react";
 import { eventService, type EventResponse } from "../../../services/events/eventService";
+import { useAuth } from "../../../contexts/AuthContext";
+import { isModuleEnabledForUser } from "../../../constants/modules";
 import { useNavigate } from "react-router";
 
 function formatEventDate(dateStr?: string) {
@@ -38,6 +40,8 @@ export function EventsNotificationCard({
   badgeCount?: number;
   passCount?: number;
 }) {
+  const { user, isSuperAdmin } = useAuth();
+  const eventsEnabled = (isSuperAdmin && !user?.communityId) || isModuleEnabledForUser(user?.enabledModules, "EVENTS");
   const navigate = useNavigate();
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [hasFetched, setHasFetched] = useState(false);
@@ -69,12 +73,13 @@ export function EventsNotificationCard({
   }, [passCount, hasFetched]);
 
   useEffect(() => {
-    if (!expanded) return;
+    if (!eventsEnabled || !expanded) return;
     if (hasFetched) return;
     loadEventsData();
-  }, [expanded, hasFetched]);
+  }, [expanded, hasFetched, eventsEnabled]);
 
   useEffect(() => {
+    if (!eventsEnabled) return;
     const reload = () => {
       if (expanded) loadEventsData();
       else setHasFetched(false);
@@ -86,6 +91,8 @@ export function EventsNotificationCard({
       window.removeEventListener("mana_event_created", reload);
     };
   }, [expanded]);
+
+  if (!eventsEnabled) return null;
 
   const currentEventsCount = hasFetched ? events.length : (badgeCount ?? events.length);
 

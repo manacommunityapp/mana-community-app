@@ -1,4 +1,11 @@
+/**
+ * View model for the Emergency Center, backed by the SOS API.
+ *
+ * Nothing here is stored in the browser: an SOS exists only once the server accepts it, and a
+ * failed request is surfaced to the person who raised it.
+ */
 import { apiClient } from "../common/apiClient";
+import { sosService, type EmergencyType, type SosIncidentResponse } from "./sosService";
 
 export type EmergencyCategory =
   | "MEDICAL" | "FIRE" | "LIFT" | "SECURITY" | "GAS_LEAK"
@@ -63,300 +70,190 @@ export interface EmergencyContact {
   coversTower?: string;
 }
 
-const DEFAULT_INCIDENTS: EmergencyIncident[] = [
-  {
-    id: "inc-001",
-    incidentNumber: "EMG-2024-001",
-    category: "MEDICAL",
-    title: "Elderly resident collapsed",
-    description: "Resident reported unresponsive in flat, needs immediate medical attention.",
-    location: "Tower A, Flat 302",
-    tower: "A",
-    flatNumber: "302",
-    severity: "CRITICAL",
-    status: "RESPONDING",
-    reportedBy: "Meena Sharma",
-    reportedByPhone: "+91 98765 43210",
-    reportedAt: new Date(Date.now() - 15 * 60000).toISOString(),
-    assignedResponder: "Dr. Ramesh Pillai",
-    responderPhone: "+91 99887 76655",
-    responderRole: "Community Paramedic",
-    etaMinutes: 3,
-    updates: [
-      { id: "u1", note: "Incident triggered", author: "System", timestamp: new Date(Date.now() - 15 * 60000).toISOString() },
-      { id: "u2", note: "Paramedic assigned and en route", author: "Control Room", timestamp: new Date(Date.now() - 12 * 60000).toISOString() },
-      { id: "u3", note: "Ambulance called to Gate 2", author: "Dr. Ramesh Pillai", timestamp: new Date(Date.now() - 8 * 60000).toISOString() },
-    ],
-  },
-  {
-    id: "inc-002",
-    incidentNumber: "EMG-2024-002",
-    category: "LIFT",
-    title: "Residents trapped in Lift B",
-    description: "3 residents including a senior citizen stuck in Lift B between floors 6 and 7.",
-    location: "Tower B, Lift B",
-    tower: "B",
-    flatNumber: "N/A",
-    severity: "HIGH",
-    status: "ASSIGNED",
-    reportedBy: "Arun Nair",
-    reportedByPhone: "+91 91234 56789",
-    reportedAt: new Date(Date.now() - 25 * 60000).toISOString(),
-    assignedResponder: "Kiran (Lift Technician)",
-    responderPhone: "+91 90011 22334",
-    responderRole: "Lift Maintenance Tech",
-    etaMinutes: 10,
-    updates: [
-      { id: "u1", note: "Lift malfunction reported", author: "System", timestamp: new Date(Date.now() - 25 * 60000).toISOString() },
-      { id: "u2", note: "Lift technician dispatched", author: "Control Room", timestamp: new Date(Date.now() - 20 * 60000).toISOString() },
-    ],
-  },
-];
-
-const DEFAULT_CONTACTS: EmergencyContact[] = [
-  { id: "ec-1", name: "Control Room", role: "24x7 Security Control", phone: "+91 80000 00001", available24x7: true },
-  { id: "ec-2", name: "Dr. Ramesh Pillai", role: "Community Paramedic", phone: "+91 99887 76655", available24x7: true },
-  { id: "ec-3", name: "Fire Marshal - Tower A", role: "Tower Marshal", phone: "+91 80000 00003", available24x7: false, coversTower: "A" },
-  { id: "ec-4", name: "Fire Marshal - Tower B", role: "Tower Marshal", phone: "+91 80000 00004", available24x7: false, coversTower: "B" },
-  { id: "ec-5", name: "Lift Maintenance (Kiran)", role: "Lift Technician", phone: "+91 90011 22334", available24x7: true },
-  { id: "ec-6", name: "Gas Emergency (IGL)", role: "Gas Utility", phone: "1906", available24x7: true },
-  { id: "ec-7", name: "Police PCR", role: "Police Control Room", phone: "100", available24x7: true },
-  { id: "ec-8", name: "Child Safety Officer", role: "Community Child Safety", phone: "+91 80000 00008", available24x7: false },
-];
-
-const STORAGE_KEY = "mana_emergency_incidents";
-
-function loadIncidents(): EmergencyIncident[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch {}
-  return DEFAULT_INCIDENTS;
+interface ContactDto {
+  id: string | number;
+  name?: string | null;
+  role: string;
+  phone: string;
+  available?: string | null;
 }
 
-function saveIncidents(incidents: EmergencyIncident[]) {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(incidents)); } catch {}
+interface UpdateDto {
+  id: number;
+  author: string | null;
+  note: string;
+  createdAt: string;
 }
+
+/** India's single emergency number, shown even when the society directory is empty. */
+export const NATIONAL_EMERGENCY: EmergencyContact = {
+  id: "national-112",
+  name: "Emergency Response Support System",
+  role: "National emergency number",
+  phone: "112",
+  available24x7: true,
+};
+
+const TYPE_BY_CATEGORY: Record<EmergencyCategory, EmergencyType> = {
+  MEDICAL: "MEDICAL",
+  FIRE: "FIRE",
+  LIFT: "LIFT_STUCK",
+  SECURITY: "SECURITY_INTRUDER",
+  GAS_LEAK: "GAS_LEAK",
+  FLOOD: "GENERAL_PANIC",
+  POWER: "GENERAL_PANIC",
+  CHILD_SAFETY: "GENERAL_PANIC",
+  NATURAL_DISASTER: "GENERAL_PANIC",
+  OTHER: "GENERAL_PANIC",
+};
+
+const CATEGORY_BY_TYPE: Record<EmergencyType, EmergencyCategory> = {
+  MEDICAL: "MEDICAL",
+  FIRE: "FIRE",
+  LIFT_STUCK: "LIFT",
+  SECURITY_INTRUDER: "SECURITY",
+  THEFT: "SECURITY",
+  GAS_LEAK: "GAS_LEAK",
+  GENERAL_PANIC: "OTHER",
+};
+
+/** Categories the server has no type for travel at the start of the notes. */
+const CATEGORY_TAG = /^\[category:([A-Z_]+)\]\s*/;
+
+function categoryOf(incident: SosIncidentResponse): EmergencyCategory {
+  const tagged = incident.notes?.match(CATEGORY_TAG)?.[1] as EmergencyCategory | undefined;
+  return tagged && tagged in TYPE_BY_CATEGORY ? tagged : CATEGORY_BY_TYPE[incident.emergencyType] ?? "OTHER";
+}
+
+function statusOf(incident: SosIncidentResponse): EmergencyStatus {
+  switch (incident.status) {
+    case "DISPATCHED":
+      return incident.etaMinutes != null ? "RESPONDING" : "ASSIGNED";
+    case "ON_SITE":
+      return "ON_SCENE";
+    case "FALSE_ALARM":
+      return "CLOSED";
+    default:
+      return incident.status;
+  }
+}
+
+export function toIncident(incident: SosIncidentResponse): EmergencyIncident {
+  const category = categoryOf(incident);
+  const tower = incident.buildingBlock ?? "";
+  const flatNumber = incident.flatNumber ?? "";
+  const location =
+    [tower && `Tower ${tower}`, flatNumber && `Flat ${flatNumber}`, incident.locationDetails]
+      .filter(Boolean)
+      .join(", ") || "Location not given";
+  const timeline: IncidentUpdate[] = [
+    { id: "triggered", note: "SOS raised", author: incident.residentName, timestamp: incident.triggeredAt },
+  ];
+  if (incident.acknowledgedAt) {
+    timeline.push({ id: "ack", note: "Acknowledged", author: "Security", timestamp: incident.acknowledgedAt });
+  }
+  if (incident.arrivedAt) {
+    timeline.push({ id: "arrived", note: "Responder on scene", author: incident.responderName ?? "Security", timestamp: incident.arrivedAt });
+  }
+  if (incident.resolvedAt) {
+    timeline.push({ id: "resolved", note: incident.resolutionNotes || "Resolved", author: "Security", timestamp: incident.resolvedAt });
+  }
+  return {
+    id: String(incident.id),
+    incidentNumber: `SOS-${incident.id}`,
+    category,
+    title: `${category.replace(/_/g, " ")} emergency - ${location}`,
+    description: (incident.notes ?? "").replace(CATEGORY_TAG, ""),
+    location,
+    tower,
+    flatNumber,
+    severity: incident.severity,
+    status: statusOf(incident),
+    reportedBy: incident.residentName,
+    reportedByPhone: incident.residentPhone,
+    reportedAt: incident.triggeredAt,
+    acknowledgedAt: incident.acknowledgedAt ?? undefined,
+    onSceneAt: incident.arrivedAt ?? undefined,
+    resolvedAt: incident.resolvedAt ?? undefined,
+    assignedResponder: incident.responderName ?? undefined,
+    etaMinutes: incident.etaMinutes ?? undefined,
+    updates: timeline,
+  };
+}
+
+const newestFirst = (a: EmergencyIncident, b: EmergencyIncident) => b.reportedAt.localeCompare(a.reportedAt);
 
 export const emergencyService = {
-  getIncidents(): EmergencyIncident[] {
-    return loadIncidents();
-  },
-
-  getContacts(): EmergencyContact[] {
-    return DEFAULT_CONTACTS;
-  },
-
-  triggerSOS(payload: {
-    category: EmergencyCategory;
-    tower: string;
-    flatNumber: string;
-    description: string;
-    reportedBy: string;
-    reportedByPhone: string;
-  }): EmergencyIncident {
-    const incidents = loadIncidents();
-    const newIncident: EmergencyIncident = {
-      id: `inc-${Date.now()}`,
-      incidentNumber: `EMG-2024-${String(incidents.length + 1).padStart(3, "0")}`,
-      category: payload.category,
-      title: `${payload.category} Emergency - Tower ${payload.tower} Flat ${payload.flatNumber}`,
-      description: payload.description,
-      location: `Tower ${payload.tower}, Flat ${payload.flatNumber}`,
-      tower: payload.tower,
-      flatNumber: payload.flatNumber,
-      severity: payload.category === "MEDICAL" || payload.category === "FIRE" || payload.category === "GAS_LEAK" ? "CRITICAL" : "HIGH",
-      status: "TRIGGERED",
-      reportedBy: payload.reportedBy,
-      reportedByPhone: payload.reportedByPhone,
-      reportedAt: new Date().toISOString(),
-      updates: [{ id: `u-${Date.now()}`, note: "SOS Triggered", author: payload.reportedBy, timestamp: new Date().toISOString() }],
-    };
-    const updated = [newIncident, ...incidents];
-    saveIncidents(updated);
-    return newIncident;
-  },
-
-  updateIncidentStatus(id: string, status: EmergencyStatus, note: string, author: string): EmergencyIncident | null {
-    const incidents = loadIncidents();
-    const idx = incidents.findIndex(i => i.id === id);
-    if (idx === -1) return null;
-    incidents[idx] = {
-      ...incidents[idx],
-      status,
-      updates: [...incidents[idx].updates, { id: `u-${Date.now()}`, note, author, timestamp: new Date().toISOString() }],
-    };
-    saveIncidents(incidents);
-    return incidents[idx];
-  },
-
-  autoDispatch(id: string, responderName?: string, responderRole?: string): EmergencyIncident | null {
-    const incidents = loadIncidents();
-    const idx = incidents.findIndex(i => i.id === id);
-    if (idx === -1) return null;
-    const now = new Date().toISOString();
-    incidents[idx] = {
-      ...incidents[idx],
-      status: "ASSIGNED",
-      assignedAt: now,
-      assignedResponder: responderName || "Guard Ramesh (Gate 1)",
-      responderRole: responderRole || "Security Guard",
-      responderPhone: "+91 98450 11223",
-      updates: [...incidents[idx].updates, { id: `u-${Date.now()}`, note: `Assigned responder: ${responderName || "Guard Ramesh"}`, author: "Control Room", timestamp: now }],
-    };
-    saveIncidents(incidents);
-    return incidents[idx];
-  },
-
-  acknowledgeIncident(id: string, acknowledgedBy = "Control Room Operator"): EmergencyIncident | null {
-    const incidents = loadIncidents();
-    const idx = incidents.findIndex(i => i.id === id);
-    if (idx === -1) return null;
-    const now = new Date().toISOString();
-    incidents[idx] = {
-      ...incidents[idx],
-      status: "ACKNOWLEDGED",
-      acknowledgedAt: now,
-      updates: [...incidents[idx].updates, { id: `u-${Date.now()}`, note: `Acknowledged by ${acknowledgedBy}`, author: acknowledgedBy, timestamp: now }],
-    };
-    saveIncidents(incidents);
-    return incidents[idx];
-  },
-
-  setResponderEta(id: string, etaMinutes: number): EmergencyIncident | null {
-    const incidents = loadIncidents();
-    const idx = incidents.findIndex(i => i.id === id);
-    if (idx === -1) return null;
-    const now = new Date().toISOString();
-    incidents[idx] = {
-      ...incidents[idx],
-      status: "RESPONDING",
-      etaMinutes,
-      enRouteAt: now,
-      updates: [...incidents[idx].updates, { id: `u-${Date.now()}`, note: `Responder en route, ETA ${etaMinutes} mins`, author: incidents[idx].assignedResponder || "Responder", timestamp: now }],
-    };
-    saveIncidents(incidents);
-    return incidents[idx];
-  },
-
-  markOnScene(id: string): EmergencyIncident | null {
-    const incidents = loadIncidents();
-    const idx = incidents.findIndex(i => i.id === id);
-    if (idx === -1) return null;
-    const now = new Date().toISOString();
-    incidents[idx] = {
-      ...incidents[idx],
-      status: "ON_SCENE",
-      onSceneAt: now,
-      updates: [...incidents[idx].updates, { id: `u-${Date.now()}`, note: "Responder arrived on scene", author: incidents[idx].assignedResponder || "Responder", timestamp: now }],
-    };
-    saveIncidents(incidents);
-    return incidents[idx];
-  },
-
-  markUnderAction(id: string, notes = "Active intervention in progress"): EmergencyIncident | null {
-    const incidents = loadIncidents();
-    const idx = incidents.findIndex(i => i.id === id);
-    if (idx === -1) return null;
-    const now = new Date().toISOString();
-    incidents[idx] = {
-      ...incidents[idx],
-      status: "UNDER_ACTION",
-      updates: [...incidents[idx].updates, { id: `u-${Date.now()}`, note: notes, author: incidents[idx].assignedResponder || "Responder", timestamp: now }],
-    };
-    saveIncidents(incidents);
-    return incidents[idx];
-  },
-
-  resolveIncident(id: string, notes = "Emergency resolved successfully"): EmergencyIncident | null {
-    const incidents = loadIncidents();
-    const idx = incidents.findIndex(i => i.id === id);
-    if (idx === -1) return null;
-    const now = new Date().toISOString();
-    incidents[idx] = {
-      ...incidents[idx],
-      status: "RESOLVED",
-      resolvedAt: now,
-      updates: [...incidents[idx].updates, { id: `u-${Date.now()}`, note: notes, author: "Control Room", timestamp: now }],
-    };
-    saveIncidents(incidents);
-    return incidents[idx];
-  },
-
-  escalateIncident(id: string, level: string, reason: string): EmergencyIncident | null {
-    const incidents = loadIncidents();
-    const idx = incidents.findIndex(i => i.id === id);
-    if (idx === -1) return null;
-    const now = new Date().toISOString();
-    incidents[idx] = {
-      ...incidents[idx],
-      status: "ESCALATED",
-      escalatedAt: now,
-      escalationLevel: level,
-      slaBreached: true,
-      updates: [...incidents[idx].updates, { id: `u-${Date.now()}`, note: `Escalated to ${level}: ${reason}`, author: "SLA Watchdog", timestamp: now }],
-    };
-    saveIncidents(incidents);
-    return incidents[idx];
-  },
-
-  getAuditReport(id: string) {
-    const incidents = loadIncidents();
-    const inc = incidents.find(i => i.id === id);
-    if (!inc) return null;
-    const created = new Date(inc.reportedAt).getTime();
-    const ackTime = inc.acknowledgedAt ? Math.round((new Date(inc.acknowledgedAt).getTime() - created) / 1000) : null;
-    const onSceneTime = inc.onSceneAt ? Math.round((new Date(inc.onSceneAt).getTime() - created) / 1000) : null;
-    const totalTime = inc.resolvedAt ? Math.round((new Date(inc.resolvedAt).getTime() - created) / 1000) : null;
-
-    return {
-      incident: inc,
-      timeToAcknowledgeSeconds: ackTime,
-      timeToOnSceneSeconds: onSceneTime,
-      totalResolutionTimeSeconds: totalTime,
-      slaAdherence: !inc.slaBreached,
-      timeline: inc.updates,
-    };
-  },
-
-  // --- Backend Safety & SOS API Integration ---
-
-  /** Fetch active incidents from Safety microservice */
-  async fetchIncidentsFromApi(): Promise<EmergencyIncident[]> {
-    try {
-      const response = await apiClient.get<any>("/v1/safety/incidents");
-      const list = Array.isArray(response) ? response : (response?.data || response?.content || []);
-      if (list && list.length > 0) {
-        return list;
-      }
-    } catch (e) {
-      console.warn("Backend emergency incidents API unreachable, using local storage:", e);
+  /** Open incidents, plus past ones: the whole society's for staff, otherwise the caller's own. */
+  async getIncidents(): Promise<EmergencyIncident[]> {
+    // The society-wide lists are staff only; everyone else sees what they raised themselves.
+    const active = await sosService.getActive().catch(() => null);
+    let past: SosIncidentResponse[];
+    if (active === null) {
+      past = await sosService.getMy();
+    } else {
+      past = await sosService
+        .getHistory()
+        .then((page) => page.content)
+        .catch(() => []);
     }
-    return loadIncidents();
+    const byId = new Map<number, SosIncidentResponse>();
+    [...past, ...(active ?? [])].forEach((incident) => byId.set(incident.id, incident));
+    return [...byId.values()].map(toIncident).sort(newestFirst);
   },
 
-  /** Trigger Gate/Society SOS alert on backend */
-  async triggerSOSApi(payload: {
+  async getContacts(): Promise<EmergencyContact[]> {
+    const listed = await apiClient.get<ContactDto[]>("/emergency/contacts").catch(() => [] as ContactDto[]);
+    return [
+      ...listed.map((c) => ({
+        id: String(c.id),
+        name: c.name || c.role,
+        role: c.role,
+        phone: c.phone,
+        available24x7: /24/.test(c.available ?? ""),
+      })),
+      NATIONAL_EMERGENCY,
+    ];
+  },
+
+  async triggerSOS(payload: {
     category: EmergencyCategory;
     tower: string;
     flatNumber: string;
     description: string;
-    reportedBy: string;
-    reportedByPhone: string;
   }): Promise<EmergencyIncident> {
-    try {
-      const result = await apiClient.post<any>("/v1/safety/sos/trigger", {
-        category: payload.category,
-        tower: payload.tower,
-        flatNumber: payload.flatNumber,
-        notes: payload.description,
-      });
-      if (result && result.data) {
-        return result.data;
-      }
-    } catch (e) {
-      console.warn("Backend SOS trigger failed, saving locally:", e);
-    }
-    return this.triggerSOS(payload);
+    const created = await sosService.trigger({
+      emergencyType: TYPE_BY_CATEGORY[payload.category],
+      severity: ["MEDICAL", "FIRE", "GAS_LEAK"].includes(payload.category) ? "CRITICAL" : "HIGH",
+      buildingBlock: payload.tower,
+      flatNumber: payload.flatNumber,
+      notes: `[category:${payload.category}] ${payload.description}`,
+    });
+    return toIncident(created);
+  },
+
+  async acknowledge(id: string): Promise<void> {
+    await sosService.acknowledge(Number(id));
+  },
+
+  async dispatch(id: string, notes?: string): Promise<void> {
+    await sosService.dispatch(Number(id), notes);
+  },
+
+  async markOnScene(id: string): Promise<void> {
+    await sosService.markArrived(Number(id));
+  },
+
+  async resolve(id: string, notes: string): Promise<void> {
+    await sosService.resolve(Number(id), { status: "RESOLVED", resolutionNotes: notes });
+  },
+
+  async getUpdates(id: string): Promise<IncidentUpdate[]> {
+    const updates = await apiClient.get<UpdateDto[]>(`/emergency/sos/${id}/updates`);
+    return updates.map((u) => ({ id: `note-${u.id}`, note: u.note, author: u.author ?? "Security", timestamp: u.createdAt }));
+  },
+
+  async addUpdate(id: string, note: string): Promise<void> {
+    await apiClient.post(`/emergency/sos/${id}/updates`, { note });
   },
 };

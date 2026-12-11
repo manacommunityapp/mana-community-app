@@ -5,7 +5,6 @@ import {
   mockSportsDashboardRoutes,
   mockSportsTournamentsRoutes,
   mockTournamentDetailsRoutes,
-  MOCK_TOURNAMENT_FULL_DETAILS,
 } from "../fixtures/auth";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -48,8 +47,6 @@ test.describe("Tournament Details Modal — Opening", () => {
       await cardTitle.click();
       await page.waitForTimeout(700);
       await expect(page.locator("body")).not.toContainText("Unhandled");
-      // Modal should now be visible
-      const modal = page.locator('[role="dialog"], .fixed.inset-0').first();
       const bodyText = await page.locator("body").innerText();
       expect(bodyText.includes("Cricket Premier League") || bodyText.length > 100).toBe(true);
     }

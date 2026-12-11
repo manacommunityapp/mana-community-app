@@ -790,8 +790,7 @@ export function EventsUserRegistration() {
   const [registering, setRegistering] = useState(false);
   const [regError, setRegError] = useState("");
 
-  let useMock = false;
-  try { useMock = useEventMock().useMock; } catch {}
+  const { useMock } = useEventMock();
 
   const [liveEvents, setLiveEvents] = useState<EventResponse[]>([]);
   useEffect(() => {

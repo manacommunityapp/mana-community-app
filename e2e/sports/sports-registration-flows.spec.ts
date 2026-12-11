@@ -9,11 +9,7 @@ import {
   mockSportsPartnerRoutes,
   MOCK_REGISTRATION_EVENT,
   MOCK_DOUBLES_EVENT,
-  MOCK_TEAM_EVENT,
-  MOCK_SEARCH_USERS,
-  MOCK_FAMILY_MEMBERS,
   MOCK_CATEGORIES,
-  MOCK_USER_WITH_PROFILE,
 } from "../fixtures/auth";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -453,11 +449,8 @@ test.describe("Registration — proposedTeamName (Cricket Affiliation)", () => {
   });
 
   test("team affiliation value is included in registration payload", async ({ page }) => {
-    let postedPayload: Record<string, unknown> = {};
-
     await page.route("**/api/sports/register", async (route) => {
       if (route.request().method() === "POST") {
-        try { postedPayload = route.request().postDataJSON() as Record<string, unknown>; } catch {}
         await route.fulfill({ status: 200, json: { id: 801, status: "PENDING" } });
       } else {
         await route.fulfill({ status: 200, json: {} });
@@ -465,7 +458,6 @@ test.describe("Registration — proposedTeamName (Cricket Affiliation)", () => {
     });
     await page.route("**/api/sports/events/*/register", async (route) => {
       if (route.request().method() === "POST") {
-        try { postedPayload = route.request().postDataJSON() as Record<string, unknown>; } catch {}
         await route.fulfill({ status: 200, json: { id: 801, status: "PENDING" } });
       } else {
         await route.fulfill({ status: 200, json: {} });

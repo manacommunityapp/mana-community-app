@@ -44,7 +44,13 @@ export default function ReturnExchangeManagement() {
       .then(setReturns).catch(() => setError("Failed to load")).finally(() => setLoading(false));
   };
 
-  useEffect(() => { isAdmin ? loadAdmin() : loadMy(); }, [isAdmin, filterStatus]);
+  useEffect(() => {
+    if (isAdmin) {
+      loadAdmin();
+    } else {
+      loadMy();
+    }
+  }, [isAdmin, filterStatus]);
 
   const handleCreate = async () => {
     if (!form.orderNumber.trim() || !form.reason) return;

@@ -33,25 +33,37 @@ import {
   Compass,
   HeartHandshake,
   Crown,
+  Lock,
   Dumbbell,
   X,
+  ShieldAlert,
+  Wallet,
+  UserCheck,
+  MessageCircle,
+  RotateCcw,
 } from "lucide-react";
 import { Link, useLocation } from "react-router";
 import { toast, Toaster } from "sonner";
 import { useAuth } from "../../../contexts/AuthContext";
-import { safeStorage } from "../../../utils/storage";
+import { safeStorage, STORAGE_KEYS } from "../../../utils/storage";
 import "./SportsAuction.css";
 import { sportsService } from "../../../services/sports/sportsService";
 import { sportsScheduleService, type EventListItem, type RegistrationListItem } from "../../../services/sports/sportsScheduleService";
 import { auctionService } from "../../../services/sports/auctionService";
 import { isTeamSport } from "./utils/sportsConstants";
 import { communityService } from "../../../services/community/communityService";
+import { formatFlatLabel } from "../../../utils/sportsValidationUtils";
 import { venueService } from "../../../services/bookings/venueService";
 import { familyService, type FamilyMember } from "../../../services/common/familyService";
 import { SportsPartnerSelector, type SelectedPartnerInfo } from "./SportsPartnerSelector";
 import type { SportMeta, AuctionTeam, CommunityResponse, Venue } from "../../../types/api";
-import { academyApi } from "../../../services/academy/academyApi";
+import { sportsTrainerApi } from "../../../services/sports/sportsTrainerService";
 import type { TrainerSlot, TrainerSlotBooking, AcademyInstructor } from "../../../types/academy";
+import { SportsFinanceHub } from "./SportsFinanceHub";
+import { SportsMatchmaking } from "./SportsMatchmaking";
+import { SportsMessaging } from "./SportsMessaging";
+import { SportsTeamPolicyWizard } from "./SportsTeamPolicyWizard";
+import { SportsClaimShortcut } from "./SportsClaimShortcut";
 
 const ALL_SPORTS = [
   { id: "cricket",     icon: "🏏", name: "Cricket",     roles: ["Top-order Batsman", "Middle-order Batsman", "All-Rounder", "Fast Bowler", "Spin Bowler", "Wicket-keeper"] },
@@ -78,7 +90,12 @@ const TABS = [
   { id: "teams",       label: "My Teams",        icon: Users },
   { id: "matches",     label: "My Matches",      icon: Calendar },
   { id: "my-training", label: "My Training",     icon: Dumbbell },
-  { id: "settings",    label: "Settings",        icon: Settings },
+  { id: "finance",      label: "Finance",         icon: Wallet        },
+  { id: "matchmaking",  label: "PlayPals",        icon: UserCheck     },
+  { id: "messages",    label: "Messages",        icon: MessageCircle },
+  { id: "team-policy", label: "Team Policy",     icon: ShieldCheck   },
+  { id: "claim",       label: "File Claim",      icon: ShieldAlert   },
+  { id: "settings",    label: "Settings",        icon: Settings      },
 ] as const;
 
 type TabId = typeof TABS[number]["id"];
@@ -89,6 +106,33 @@ function getCategory(age: number, gender: string): string {
   if (age < 18) return gender === "Female" ? "Girls (12-18)" : "Boys (12-18)";
   if (age > 55) return "Senior Citizens (55+)";
   return gender === "Female" ? "Womens (18-55)" : "Mens (18-55)";
+}
+
+function getFormatBadge(reg: RegistrationListItem): { label: string; color: string } {
+  const typeStr = (
+    reg.matchType ||
+    (Array.isArray(reg.format) ? reg.format[0] : "") ||
+    reg.categoryName ||
+    reg.eventName ||
+    ""
+  ).toUpperCase();
+
+  if (typeStr.includes("MIXED")) {
+    return { label: "Mixed Doubles", color: "bg-purple-50 text-purple-700 border-purple-200" };
+  }
+  if (typeStr.includes("DOUBLES")) {
+    return { label: "Doubles", color: "bg-blue-50 text-blue-700 border-blue-200" };
+  }
+  if (typeStr.includes("SINGLES")) {
+    return { label: "Singles", color: "bg-emerald-50 text-emerald-700 border-emerald-200" };
+  }
+  if (typeStr.includes("TEAM") || isTeamSport(reg.eventName || "") || isTeamSport(reg.sportName || "")) {
+    return { label: "Team Squad", color: "bg-purple-50 text-purple-700 border-purple-200" };
+  }
+  return {
+    label: reg.matchType ? reg.matchType.replace(/_/g, " ") : "Open Event",
+    color: "bg-slate-100 text-slate-700 border-slate-200",
+  };
 }
 
 const ACHIEVEMENT_DEFS = [
@@ -129,8 +173,10 @@ const DEFAULT_PASSPORT: PlayerPassport = {
 };
 
 export function MySports() {
-  const { user } = useAuth();
+  const { user, isAdmin, isSuperAdmin, isSportsAdmin } = useAuth();
+  const canAccess = isAdmin || isSuperAdmin || isSportsAdmin;
   const location = useLocation();
+
   const [activeTab, setActiveTab] = useState<TabId>(() => {
     if (location.pathname.endsWith("/register") || location.pathname.endsWith("/settings") || location.pathname.endsWith("/passport")) {
       return "settings";
@@ -157,6 +203,10 @@ export function MySports() {
   const [respondingInviteId, setRespondingInviteId] = useState<number | null>(null);
   const [loadingData, setLoadingData] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [dismissedRegIds, setDismissedRegIds] = useState<Set<number>>(() => {
+    const list = safeStorage.getJSON<number[]>(STORAGE_KEYS.DISMISSED_REGISTRATIONS, []);
+    return new Set(Array.isArray(list) ? list : []);
+  });
 
   // Training bookings state
   const [mySlotBookings, setMySlotBookings] = useState<TrainerSlotBooking[]>([]);
@@ -196,6 +246,7 @@ export function MySports() {
   const [tournamentSearch, setTournamentSearch] = useState("");
   const [tournamentSportFilter, setTournamentSportFilter] = useState("All");
   const [tournamentStatusFilter, setTournamentStatusFilter] = useState("All");
+  const [tournamentParticipantFilter, setTournamentParticipantFilter] = useState("All");
 
   // Player Passport state
   const [passport, setPassport] = useState<PlayerPassport>(() => {
@@ -259,11 +310,10 @@ export function MySports() {
     }
     if (activeTab === "my-training" && !hydratedRef.current.has("my-training")) {
       hydratedRef.current.add("my-training");
-      const uid = String(user.userId);
       Promise.all([
-        academyApi.getMySlotBookings(uid),
-        academyApi.getSportsTrainers(),
-        academyApi.getTrainerSlots(),
+        sportsTrainerApi.getMyBookings(),
+        sportsTrainerApi.listApproved(),
+        sportsTrainerApi.getSlots(),
       ]).then(([bookings, trainers, slots]) => {
         setMySlotBookings(bookings);
         const tMap: Record<string, AcademyInstructor> = {};
@@ -278,13 +328,35 @@ export function MySports() {
 
   const handleWithdraw = async (regId: number) => {
     if (!confirm("Are you sure you want to withdraw from this tournament event?")) return;
+    // Optimistic UI update
+    setRegistrations(prev => prev.map(r => r.id === regId ? { ...r, status: "WITHDRAWN" } : r));
     try {
-      await sportsService.withdraw(regId);
+      try {
+        await sportsService.withdraw(regId);
+      } catch (withdrawErr: any) {
+        const msg = String(withdrawErr?.message || withdrawErr?.response?.data?.message || "");
+        if ((isAdmin || isSuperAdmin || isSportsAdmin) && (msg.toLowerCase().includes("started") || msg.toLowerCase().includes("organizer"))) {
+          await sportsService.rejectRegistration(regId, "Withdrawn by Admin");
+        } else {
+          throw withdrawErr;
+        }
+      }
       toast.success("Withdrawn from tournament successfully");
       fetchCoreData();
-    } catch (err) {
-      toast.error("Failed to withdraw from tournament");
+      window.dispatchEvent(new CustomEvent("mana_registrations_updated"));
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || err?.message || "Failed to withdraw from tournament");
+      fetchCoreData();
     }
+  };
+
+  const handleDismissRegistration = (regId: number) => {
+    const nextSet = new Set(dismissedRegIds);
+    nextSet.add(regId);
+    setDismissedRegIds(nextSet);
+    safeStorage.setJSON(STORAGE_KEYS.DISMISSED_REGISTRATIONS, Array.from(nextSet));
+    setRegistrations(prev => prev.filter(r => r.id !== regId));
+    toast.info("Registration card dismissed");
   };
 
   const handleRespondInvitation = async (invitationId: number, accept: boolean) => {
@@ -399,13 +471,45 @@ export function MySports() {
   // Performance calculations
   const totalMatches = myMatches?.length ?? 0;
 
-  const xpPoints = ((registrations?.length ?? 0) * 150) + ((teams?.length ?? 0) * 200) + ((myMatches?.length ?? 0) * 100) + 100;
+  const activeRegistrations = useMemo(() => {
+    return registrations.filter(r => r.status !== "WITHDRAWN" && r.status !== "CANCELLED" && r.status !== "REJECTED");
+  }, [registrations]);
+
+  const participantOptions = useMemo(() => {
+    const options = [
+      { value: "All", label: "All Participants" },
+      { value: "Self", label: "👤 Self" },
+    ];
+    const seen = new Set<string>(["self"]);
+    familyMembers.forEach(fam => {
+      if (fam.relation?.toLowerCase() !== "self") {
+        options.push({
+          value: String(fam.id),
+          label: `👥 ${fam.name} (${fam.relation})`,
+        });
+        seen.add(fam.name.toLowerCase());
+      }
+    });
+    registrations.forEach(r => {
+      const isSelf = !r.familyMemberId && (!r.relation || r.relation.toUpperCase() === "SELF");
+      if (!isSelf && r.playerName && !seen.has(r.playerName.toLowerCase())) {
+        options.push({
+          value: r.playerName,
+          label: `👥 ${r.playerName}${r.relation ? ` (${r.relation})` : ""}`,
+        });
+        seen.add(r.playerName.toLowerCase());
+      }
+    });
+    return options;
+  }, [familyMembers, registrations]);
+
+  const xpPoints = (activeRegistrations.length * 150) + ((teams?.length ?? 0) * 200) + ((myMatches?.length ?? 0) * 100) + 100;
   const playerLevel = Math.floor(xpPoints / 400) + 1;
   const levelProgress = Math.min(100, Math.round(((xpPoints % 400) / 400) * 100));
 
   const achievements = ACHIEVEMENT_DEFS.map(a => ({
     ...a,
-    unlocked: a.check(registrations?.length ?? 0, teams?.length ?? 0, myMatches?.length ?? 0, true),
+    unlocked: a.check(activeRegistrations.length, teams?.length ?? 0, myMatches?.length ?? 0, true),
   }));
   const unlockedCount = achievements.filter(a => a.unlocked).length;
 
@@ -413,17 +517,202 @@ export function MySports() {
   const filteredTournaments = useMemo(() => {
     if (!Array.isArray(registrations)) return [];
     return registrations.filter(r => {
+      if (dismissedRegIds.has(r.id)) return false;
       const nameMatch = (r.eventName || "").toLowerCase().includes(tournamentSearch.toLowerCase()) ||
                          (r.sportName || "").toLowerCase().includes(tournamentSearch.toLowerCase()) ||
-                         (r.categoryName || "").toLowerCase().includes(tournamentSearch.toLowerCase());
+                         (r.categoryName || "").toLowerCase().includes(tournamentSearch.toLowerCase()) ||
+                         (r.playerName || "").toLowerCase().includes(tournamentSearch.toLowerCase());
       const sportMatch = tournamentSportFilter === "All" || (r.sportName || "").toLowerCase() === tournamentSportFilter.toLowerCase();
       const statusMatch = tournamentStatusFilter === "All" || r.status === tournamentStatusFilter;
-      return nameMatch && sportMatch && statusMatch;
+
+      const isSelf = !r.familyMemberId && (!r.relation || r.relation.toUpperCase() === "SELF");
+      const participantMatch = tournamentParticipantFilter === "All" ||
+        (tournamentParticipantFilter === "Self" && isSelf) ||
+        (tournamentParticipantFilter !== "Self" && (
+          (r.familyMemberId && String(r.familyMemberId) === tournamentParticipantFilter) ||
+          (r.playerName && r.playerName.toLowerCase() === tournamentParticipantFilter.toLowerCase())
+        ));
+
+      return nameMatch && sportMatch && statusMatch && participantMatch;
     });
-  }, [registrations, tournamentSearch, tournamentSportFilter, tournamentStatusFilter]);
+  }, [registrations, dismissedRegIds, tournamentSearch, tournamentSportFilter, tournamentStatusFilter, tournamentParticipantFilter]);
+
+  if (!canAccess) {
+    return (
+      <div className="min-h-[60vh] flex flex-col items-center justify-center text-center p-8 bg-white border border-slate-200 rounded-2xl shadow-sm max-w-lg mx-auto mt-12 animate-in fade-in duration-300">
+        <div className="p-4 bg-red-50 text-red-600 rounded-full border border-red-100 mb-5 animate-bounce">
+          <ShieldAlert className="w-10 h-10 text-red-600" />
+        </div>
+        <h2 className="text-xl font-extrabold text-slate-900 mb-2">Access Denied</h2>
+        <p className="text-slate-500 text-xs mt-1 max-w-sm mb-6 leading-relaxed font-semibold">
+          My Sports is restricted to administrators and sports administrators only.
+        </p>
+        <button
+          onClick={() => window.history.back()}
+          className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg transition-colors shadow-sm active:scale-95 cursor-pointer"
+        >
+          Go Back
+        </button>
+      </div>
+    );
+  }
 
   // Next Upcoming Match
   const nextMatch = (myMatches?.length ?? 0) > 0 ? myMatches[0] : null;
+
+  const renderPartnerInvitationsBanner = () => {
+    if (partnerInvitations.length === 0) return null;
+    return (
+      <div className="bg-amber-50/90 border border-amber-300 rounded-xl sm:rounded-2xl p-3 sm:p-4 space-y-2.5 shadow-sm">
+        <div className="flex items-center justify-between border-b border-amber-200">
+          <div className="flex items-center gap-2">
+            <div className="p-1.5 rounded-lg bg-amber-500 text-white shadow-xs">
+              <Users className="w-3.5 h-3.5" />
+            </div>
+            <div>
+              <h3 className="text-xs font-extrabold text-amber-950 flex items-center gap-1.5 m-0 mb-0">
+                Pending Doubles Partner Invitations
+                <span className="px-1.5 py-0.2 bg-amber-600 text-white text-[10px] font-black rounded-full">
+                  {partnerInvitations.length} new
+                </span>
+              </h3>
+              <p className="text-xs text-amber-800 m-0">
+                You have been nominated as a doubles partner for the following event(s):
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {partnerInvitations.map((inv) => {
+            const invId = inv.id;
+            const inviterUser = inv.user?.fullName || inv.user?.name || inv.playerName || "A neighbor";
+            const pFlat = inv.flatNumber || (inv as any).flatNo || inv.user?.flatNo || (inv as any).user?.flatNumber;
+            const cleanPFlat = formatFlatLabel(pFlat, (inv.user as any)?.block || (inv as any).block);
+            const evName = inv.eventName || inv.event?.name || "Doubles Tournament";
+            const spName = inv.sportName || inv.event?.sport?.name || "Doubles Match";
+            const catName = inv.categoryName || inv.category?.name;
+            const isBusy = respondingInviteId === invId;
+
+            const primaryFam = (inv as any).familyMember;
+            const primaryFamName = primaryFam?.name;
+            const primaryFamRel = primaryFam?.relation || (inv as any).relation;
+
+            const partnerFam = (inv as any).partnerFamilyMember;
+            const partnerFamName = partnerFam?.name;
+            const partnerFamRel = partnerFam?.relation;
+
+            const ev = inv.event;
+            const isEventClosed = ev
+              ? (ev.isRegistrationOpen !== undefined
+                  ? !ev.isRegistrationOpen
+                  : (
+                    ev.status === "REGISTRATION_CLOSED" ||
+                    ev.status === "COMPLETED" ||
+                    ev.status === "CANCELLED" ||
+                    ev.registrationStatus === "REGISTRATION_CLOSED" ||
+                    ev.registrationStatus === "COMPLETED" ||
+                    ev.registrationStatus === "CANCELLED"
+                  ))
+              : false;
+
+            return (
+              <div key={invId} className="bg-white border border-amber-200 rounded-xl p-3 flex flex-col justify-between gap-2.5 shadow-xs">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] uppercase font-black tracking-wider text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">
+                      {spName}
+                    </span>
+                    {isEventClosed ? (
+                      <span className="text-[10px] font-bold text-slate-500 bg-slate-100 border border-slate-200 px-1.5 py-0.2 rounded flex items-center gap-1">
+                        <Lock className="w-2.5 h-2.5 text-slate-400" />
+                        Registration Closed
+                      </span>
+                    ) : (
+                      <span className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.2 rounded">
+                        Action Required
+                      </span>
+                    )}
+                  </div>
+                  <h4 className="text-xs font-bold text-slate-900 mt-1 leading-snug">
+                    {evName}
+                  </h4>
+                  <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
+                    <strong className="text-slate-900 font-semibold">{inviterUser}</strong>
+                    {cleanPFlat ? ` (${cleanPFlat})` : ""}{" "}
+                    {primaryFamName && partnerFamName ? (
+                      <>
+                        invited your {partnerFamRel ? `${partnerFamRel} ` : ""}(
+                        <strong className="text-slate-900 font-semibold">{partnerFamName}</strong>) to team up with their{" "}
+                        {primaryFamRel ? `${primaryFamRel} ` : ""}(
+                        <strong className="text-slate-900 font-semibold">{primaryFamName}</strong>) as doubles partners.
+                      </>
+                    ) : primaryFamName ? (
+                      <>
+                        invited you to team up with their {primaryFamRel ? `${primaryFamRel} ` : ""}(
+                        <strong className="text-slate-900 font-semibold">{primaryFamName}</strong>) as doubles partners.
+                      </>
+                    ) : partnerFamName ? (
+                      <>
+                        nominated your {partnerFamRel ? `${partnerFamRel} ` : ""}(
+                        <strong className="text-slate-900 font-semibold">{partnerFamName}</strong>) to play as their doubles partner.
+                      </>
+                    ) : (
+                      <>nominated you to play as their doubles partner.</>
+                    )}
+                  </p>
+                  {catName && (
+                    <div className="mt-1.5 text-xs font-semibold text-slate-500 bg-slate-100 inline-block px-1.5 py-0.5 rounded">
+                      {catName}
+                    </div>
+                  )}
+                </div>
+
+                {isEventClosed ? (
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                    <span className="text-[11px] text-slate-500 flex items-center gap-1">
+                      <Lock className="w-3 h-3 text-slate-400" />
+                      <span>Event is no longer accepting partners</span>
+                    </span>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => handleRespondInvitation(invId, false)}
+                      className="text-xs font-semibold text-slate-400 hover:text-rose-600 px-2 py-1 rounded transition-colors cursor-pointer"
+                      title="Dismiss invitation"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1.5 pt-2 border-t border-slate-100">
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => handleRespondInvitation(invId, true)}
+                      className="flex-1 flex items-center justify-center gap-1 px-2.5 py-1.5 min-h-[40px] sm:min-h-0 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-[12px] sm:text-xs font-bold rounded-lg transition-all shadow-xs disabled:opacity-50 cursor-pointer"
+                    >
+                      <CheckCircle className="w-3.5 h-3.5" />
+                      <span>{isBusy ? "Confirming..." : (partnerFamName ? `Accept for ${partnerFamName}` : "Accept Partner")}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => handleRespondInvitation(invId, false)}
+                      className="flex items-center gap-1 px-2.5 py-1.5 min-h-[40px] sm:min-h-0 bg-rose-50 hover:bg-rose-100 active:scale-95 text-rose-600 border border-rose-200 text-[12px] sm:text-xs font-bold rounded-lg transition-all disabled:opacity-50 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Decline</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="auction-hub-wrapper animate-fade-in-up stagger-1">
@@ -507,7 +796,7 @@ export function MySports() {
                 </div>
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h2 className="text-xs font-extrabold text-[#0d0d2b] leading-tight">
+                    <h2 className="text-base sm:text-lg font-bold text-foreground leading-tight">
                       {displayName}
                     </h2>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-indigo-50 text-indigo-600 border border-indigo-100">
@@ -532,7 +821,7 @@ export function MySports() {
                 <div className="flex items-center gap-3 sm:gap-6">
                   {[
                     { label: "Teams", value: (teams?.length ?? 0).toString(), color: "#6366f1" },
-                    { label: "Registrations", value: (registrations?.length ?? 0).toString(), color: "#10b981" },
+                    { label: "Active Regs", value: (activeRegistrations.length).toString(), color: "#10b981" },
                     { label: "Matches", value: (myMatches?.length ?? 0).toString(), color: "#f59e0b" },
                     { label: "Athlete Level", value: `Lvl ${playerLevel}`, color: "#8b5cf6" },
                   ].map((s) => (
@@ -571,27 +860,6 @@ export function MySports() {
                   {/* ════════════════════ OVERVIEW TAB ════════════════════ */}
                   {activeTab === "overview" && (
                     <div className="space-y-3 sm:space-y-5 text-left animate-fade-in-up">
-                      {/* Hero Welcome Banner */}
-                      <div
-                        className="hidden sm:block rounded-2xl sm:rounded-3xl py-3 px-4 sm:py-4 sm:px-6 text-white relative overflow-hidden shadow-lg border border-indigo-500/10"
-                        style={{ background: "linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #4338ca 100%)" }}
-                      >
-                        <div className="absolute top-0 right-0 p-2 opacity-10 pointer-events-none">
-                          <Trophy className="w-16 h-16 sm:w-28 sm:h-28 rotate-12" />
-                        </div>
-                        <div className="max-w-xl relative z-10 space-y-1">
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold tracking-widest uppercase bg-indigo-500/30 border border-indigo-400/20 text-indigo-200 inline-block">
-                            Athlete Command Center
-                          </span>
-                          <h2 className="text-xs font-extrabold tracking-tight">
-                            Welcome back, {displayName}!
-                          </h2>
-                          <p className="text-xs text-indigo-200 leading-relaxed max-w-lg">
-                            Track match draws, manage doubles partnerships, review team lineups, and update your player settings.
-                          </p>
-                        </div>
-                      </div>
-
                       {/* Quick Action Bar */}
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                         <Link
@@ -648,86 +916,7 @@ export function MySports() {
                       </div>
 
                       {/* Pending Doubles Partner Invitations */}
-                      {partnerInvitations.length > 0 && (
-                        <div className="bg-amber-50/90 border border-amber-300 rounded-xl sm:rounded-2xl p-3 sm:p-4 space-y-2.5 shadow-sm">
-                          <div className="flex items-center justify-between border-b border-amber-200">
-                            <div className="flex items-center gap-2">
-                              <div className="p-1.5 rounded-lg bg-amber-500 text-white shadow-xs">
-                                <Users className="w-3.5 h-3.5" />
-                              </div>
-                              <div>
-                                <h3 className="text-xs font-extrabold text-amber-950 flex items-center gap-1.5 m-0 mb-0">
-                                  Pending Doubles Partner Invitations
-                                  <span className="px-1.5 py-0.2 bg-amber-600 text-white text-[10px] font-black rounded-full">
-                                    {partnerInvitations.length} new
-                                  </span>
-                                </h3>
-                                <p className="text-xs text-amber-800 m-0">
-                                  You have been nominated as a doubles partner for the following event(s):
-                                </p>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            {partnerInvitations.map((inv) => {
-                              const invId = inv.id;
-                              const pName = inv.playerName || inv.user?.fullName || "A player";
-                              const evName = inv.eventName || inv.event?.name || "Doubles Tournament";
-                              const spName = inv.sportName || inv.event?.sport?.name || "Doubles Match";
-                              const catName = inv.categoryName || inv.category?.name;
-                              const isBusy = respondingInviteId === invId;
-
-                              return (
-                                <div key={invId} className="bg-white border border-amber-200 rounded-xl p-3 flex flex-col justify-between gap-2.5 shadow-xs">
-                                  <div>
-                                    <div className="flex items-center justify-between gap-2">
-                                      <span className="text-[10px] uppercase font-black tracking-wider text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">
-                                        {spName}
-                                      </span>
-                                      <span className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.2 rounded">
-                                        Action Required
-                                      </span>
-                                    </div>
-                                    <h4 className="text-xs font-bold text-slate-900 mt-1 leading-snug">
-                                      {evName}
-                                    </h4>
-                                    <p className="text-xs text-slate-600 mt-0.5">
-                                      <strong className="text-slate-900 font-semibold">{pName}</strong> nominated you to play as their doubles partner.
-                                    </p>
-                                    {catName && (
-                                      <div className="mt-1.5 text-xs font-semibold text-slate-500 bg-slate-100 inline-block px-1.5 py-0.5 rounded">
-                                        {catName}
-                                      </div>
-                                    )}
-                                  </div>
-
-                                  <div className="flex items-center gap-1.5 pt-2 border-t border-slate-100">
-                                    <button
-                                      type="button"
-                                      disabled={isBusy}
-                                      onClick={() => handleRespondInvitation(invId, true)}
-                                      className="flex-1 flex items-center justify-center gap-1 px-2.5 py-1.5 min-h-[40px] sm:min-h-0 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-[12px] sm:text-xs font-bold rounded-lg transition-all shadow-xs disabled:opacity-50 cursor-pointer"
-                                    >
-                                      <CheckCircle className="w-3.5 h-3.5" />
-                                      <span>{isBusy ? "Confirming..." : "Accept Partner"}</span>
-                                    </button>
-                                    <button
-                                      type="button"
-                                      disabled={isBusy}
-                                      onClick={() => handleRespondInvitation(invId, false)}
-                                      className="flex items-center gap-1 px-2.5 py-1.5 min-h-[40px] sm:min-h-0 bg-rose-50 hover:bg-rose-100 active:scale-95 text-rose-600 border border-rose-200 text-[12px] sm:text-xs font-bold rounded-lg transition-all disabled:opacity-50 cursor-pointer"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5" />
-                                      <span>Decline</span>
-                                    </button>
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
+                      {renderPartnerInvitationsBanner()}
 
                       {/* Next Upcoming Match Hero Card */}
                       {nextMatch && (
@@ -808,24 +997,34 @@ export function MySports() {
                               Tournaments
                             </h3>
                             <button onClick={() => setActiveTab("tournaments")} className="text-xs font-bold text-indigo-600 hover:text-indigo-800 min-h-[32px] flex items-center">
-                              Manage ({registrations.length}) →
+                              Manage ({activeRegistrations.length}) →
                             </button>
                           </div>
 
                           <div className="space-y-1.5 sm:space-y-2">
-                            {registrations.length === 0 ? (
+                            {activeRegistrations.length === 0 ? (
                               <div className="text-center py-6 text-slate-400 text-[13px] sm:text-xs">
                                 No active registrations.
                               </div>
                             ) : (
-                              registrations.slice(0, 3).map((reg) => {
+                              activeRegistrations.slice(0, 3).map((reg) => {
                                 const isConfirmed = reg.status === "CONFIRMED" || reg.status === "REGISTERED";
+                                const fmt = getFormatBadge(reg);
+                                const isSelf = !reg.familyMemberId && (!reg.relation || reg.relation.toUpperCase() === "SELF");
                                 return (
                                   <div key={reg.id} className="p-2 sm:p-2.5 bg-slate-50 border border-slate-100 rounded-xl flex items-center justify-between gap-2">
                                     <div className="min-w-0">
-                                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{reg.sportName}</span>
-                                      <h4 className="text-xs font-bold text-slate-800 truncate">{reg.eventName}</h4>
-                                      <p className="text-xs text-slate-500">{reg.categoryName || "Open Category"}</p>
+                                      <div className="flex items-center gap-1.5 flex-wrap">
+                                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{reg.sportName}</span>
+                                        <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded border ${fmt.color}`}>{fmt.label}</span>
+                                        {!isSelf && (
+                                          <span className="text-[9px] font-semibold px-1.5 py-0.2 rounded bg-purple-50 text-purple-700 border border-purple-100">
+                                            👥 {reg.playerName || "Family"}
+                                          </span>
+                                        )}
+                                      </div>
+                                      <h4 className="text-xs font-bold text-slate-800 truncate mt-0.5">{reg.eventName}</h4>
+                                      <p className="text-xs text-slate-500 truncate">{reg.categoryName || "Open Category"}</p>
                                     </div>
                                     <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase shrink-0 ${ isConfirmed ? "bg-emerald-50 text-emerald-600 border border-emerald-100" : "bg-yellow-50 text-yellow-600 border border-yellow-100" }`}>
                                       {reg.status}
@@ -843,13 +1042,16 @@ export function MySports() {
                   {/* ════════════════════ MY TOURNAMENTS TAB ════════════════════ */}
                   {activeTab === "tournaments" && (
                     <div className="space-y-4 text-left animate-fade-in-up">
+                      {/* Pending Doubles Partner Invitations Banner */}
+                      {renderPartnerInvitationsBanner()}
+
                       {/* Search & Filter Bar */}
                       <div className="bg-white rounded-xl sm:rounded-2xl p-2.5 sm:p-4 border border-slate-100 shadow-sm flex flex-col sm:flex-row gap-2 sm:gap-3 items-stretch sm:items-center justify-between">
-                        <div className="flex items-center gap-2 bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2 sm:py-1.5 w-full sm:w-72">
+                        <div className="flex items-center gap-2 bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2 sm:py-1.5 w-full sm:w-64">
                           <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           <input
                             type="text"
-                            placeholder="Search tournament, sport..."
+                            placeholder="Search tournament, sport, player..."
                             value={tournamentSearch}
                             onChange={e => setTournamentSearch(e.target.value)}
                             className="bg-transparent border-none outline-none text-[13px] sm:text-xs text-slate-800 placeholder-slate-400 w-full"
@@ -857,6 +1059,18 @@ export function MySports() {
                         </div>
 
                         <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
+                          {participantOptions.length > 2 && (
+                            <select
+                              value={tournamentParticipantFilter}
+                              onChange={e => setTournamentParticipantFilter(e.target.value)}
+                              className="text-[13px] sm:text-xs bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 sm:py-1.5 font-semibold text-slate-700 outline-none flex-1 sm:flex-none min-h-[40px] sm:min-h-0"
+                            >
+                              {participantOptions.map(p => (
+                                <option key={p.value} value={p.value}>{p.label}</option>
+                              ))}
+                            </select>
+                          )}
+
                           <select
                             value={tournamentSportFilter}
                             onChange={e => setTournamentSportFilter(e.target.value)}
@@ -899,6 +1113,8 @@ export function MySports() {
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
                           {filteredTournaments.map(reg => {
                             const isConfirmed = reg.status === "CONFIRMED" || reg.status === "REGISTERED";
+                            const formatBadge = getFormatBadge(reg);
+                            const isSelf = !reg.familyMemberId && (!reg.relation || reg.relation.toUpperCase() === "SELF");
 
                             return (
                               <div
@@ -907,22 +1123,66 @@ export function MySports() {
                               >
                                 <div>
                                   <div className="flex items-start justify-between gap-2">
-                                    <span className="text-[10px] uppercase tracking-wider font-extrabold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full">
-                                      {reg.sportName || "Sports Event"}
-                                    </span>
-                                    <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider ${ isConfirmed ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : reg.status === "WITHDRAWN" ? "bg-red-50 text-red-600 border border-red-200" : "bg-yellow-50 text-yellow-700 border border-yellow-200" }`}>
-                                      {reg.status}
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <span className="text-[10px] uppercase tracking-wider font-extrabold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full">
+                                        {reg.sportName || "Sports Event"}
+                                      </span>
+                                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${formatBadge.color}`}>
+                                        {formatBadge.label}
+                                      </span>
+                                      {isSelf ? (
+                                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200/80 inline-flex items-center gap-1" title="Registered for yourself">
+                                          <span>👤</span>
+                                          <span>Self</span>
+                                        </span>
+                                      ) : (
+                                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-200 inline-flex items-center gap-1" title={`Registered for ${reg.playerName}`}>
+                                          <span>👥</span>
+                                          <span>{reg.playerName || "Family"}{reg.relation ? ` (${reg.relation})` : ""}</span>
+                                        </span>
+                                      )}
+                                    </div>
+                                    <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0 ${ isConfirmed ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : reg.status === "WITHDRAWN" ? "bg-red-50 text-red-600 border border-red-200" : reg.status === "REJECTED" ? "bg-rose-50 text-rose-700 border border-rose-200" : "bg-yellow-50 text-yellow-700 border border-yellow-200" }`}>
+                                      {reg.status === "REJECTED" ? (reg.partnerStatus === "DECLINED" ? "PARTNER DECLINED" : "DECLINED") : reg.status}
                                     </span>
                                   </div>
 
                                   <h4 className="text-xs font-bold text-slate-900 mt-1.5 leading-snug">{reg.eventName}</h4>
 
+                                  {(reg.partnerDeclineReason || reg.rejectReason) && (
+                                    <div className="mt-2 p-2 rounded-lg bg-rose-50/70 border border-rose-200/80 text-[11px] text-rose-700 flex items-start gap-1.5">
+                                      <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0 mt-0.5" />
+                                      <div>
+                                        <span className="font-bold">Decline Reason: </span>
+                                        <span>{reg.partnerDeclineReason || reg.rejectReason}</span>
+                                      </div>
+                                    </div>
+                                  )}
+
+                                  {/* Scheduled Date & Venue */}
+                                  {(reg.eventDateStart || reg.venueName) && (
+                                    <div className="flex flex-wrap items-center gap-2.5 text-xs text-slate-500 font-medium mt-1">
+                                      {reg.eventDateStart && (
+                                        <span className="inline-flex items-center gap-1 text-slate-600">
+                                          <Calendar className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                                          <span>
+                                            {new Date(reg.eventDateStart).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                                            {reg.eventDateEnd && reg.eventDateEnd !== reg.eventDateStart && (
+                                              ` – ${new Date(reg.eventDateEnd).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`
+                                            )}
+                                          </span>
+                                        </span>
+                                      )}
+                                      {reg.venueName && (
+                                        <span className="inline-flex items-center gap-1 text-slate-500">
+                                          <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                          <span className="truncate">{reg.venueName}{reg.venueCity ? `, ${reg.venueCity}` : ""}</span>
+                                        </span>
+                                      )}
+                                    </div>
+                                  )}
+
                                   <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 mt-1.5 sm:mt-2">
-                                    {reg.matchType && (
-                                      <span className="text-[10px] bg-indigo-50 text-indigo-700 border border-indigo-200 px-1.5 sm:px-2 py-0.5 rounded font-bold capitalize">
-                                        {reg.matchType.replace(/_/g, " ").toLowerCase()}
-                                      </span>
-                                    )}
                                     {reg.categoryName && (
                                       <span className="text-[10px] bg-slate-100 text-slate-700 px-1.5 sm:px-2 py-0.5 rounded font-semibold">
                                         {reg.categoryName}
@@ -930,7 +1190,7 @@ export function MySports() {
                                     )}
                                     {reg.flatNumber && (
                                       <span className="text-[10px] bg-slate-100 text-slate-700 px-1.5 sm:px-2 py-0.5 rounded font-semibold">
-                                        Flat: {reg.flatNumber}
+                                        {formatFlatLabel(reg.flatNumber, (reg as any).user?.block || (reg as any).block)}
                                       </span>
                                     )}
                                     {reg.captainNomination && (
@@ -946,17 +1206,23 @@ export function MySports() {
                                     (reg.categoryName && reg.categoryName.toLowerCase().includes("doubles"))) && (
                                     <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
                                       {reg.partnerUserId || reg.partnerName ? (
-                                        <div className="flex items-center gap-1.5">
-                                          <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold inline-flex items-center gap-1 border ${ reg.partnerStatus === "CONFIRMED" || reg.partnerStatus === "ACCEPTED" ? "bg-emerald-50 text-emerald-700 border-emerald-200" : reg.partnerStatus === "REJECTED" || reg.partnerStatus === "DECLINED" ? "bg-rose-50 text-rose-700 border-rose-200" : "bg-amber-50 text-amber-700 border-amber-200" }`}>
-                                            <Users className="w-3 h-3" />
-                                            <span>
-                                              Partner: <strong>{reg.partnerName || "Partner"}</strong>
-                                            </span>
-                                            <span className="text-[10px] font-medium opacity-80">
-                                              ({reg.partnerStatus === "CONFIRMED" || reg.partnerStatus === "ACCEPTED" ? "Confirmed" : reg.partnerStatus === "REJECTED" || reg.partnerStatus === "DECLINED" ? "Declined" : "Invited"})
-                                            </span>
-                                          </span>
-                                        </div>
+                                        (() => {
+                                          const partnerFlat = (reg as any).partnerFlatNumber || (reg as any).partner?.flatNo || (reg as any).partner?.flatNumber;
+                                          const cleanPartnerFlat = formatFlatLabel(partnerFlat, (reg as any).partner?.block || (reg as any).partnerBlock);
+                                          return (
+                                            <div className="flex items-center gap-1.5">
+                                              <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold inline-flex items-center gap-1 border ${ reg.partnerStatus === "CONFIRMED" || reg.partnerStatus === "ACCEPTED" ? "bg-emerald-50 text-emerald-700 border-emerald-200" : reg.partnerStatus === "REJECTED" || reg.partnerStatus === "DECLINED" ? "bg-rose-50 text-rose-700 border-rose-200" : "bg-amber-50 text-amber-700 border-amber-200" }`}>
+                                                <Users className="w-3 h-3" />
+                                                <span>
+                                                  Partner: <strong>{reg.partnerName || "Partner"}</strong>{cleanPartnerFlat ? ` (${cleanPartnerFlat})` : ""}
+                                                </span>
+                                                <span className="text-[10px] font-medium opacity-80">
+                                                  ({reg.partnerStatus === "CONFIRMED" || reg.partnerStatus === "ACCEPTED" ? "Confirmed" : reg.partnerStatus === "REJECTED" || reg.partnerStatus === "DECLINED" ? "Declined" : "Invited"})
+                                                </span>
+                                              </span>
+                                            </div>
+                                          );
+                                        })()
                                       ) : (
                                         <div className="flex items-center gap-1.5">
                                           <span className="text-[10px] px-2 py-0.5 rounded-full font-bold inline-flex items-center gap-1 bg-purple-50 text-purple-700 border border-purple-200">
@@ -1030,7 +1296,7 @@ export function MySports() {
 
                                 <div className="border-t border-slate-100 pt-2 sm:pt-3 flex items-center justify-between gap-2 text-xs">
                                   <div className="text-xs text-slate-400 font-medium">
-                                    {reg.registeredAt ? new Date(reg.registeredAt).toLocaleDateString() : "Active"}
+                                    {reg.registeredAt ? `Registered: ${new Date(reg.registeredAt).toLocaleDateString()}` : "Active"}
                                   </div>
 
                                   <div className="flex items-center gap-1.5">
@@ -1040,14 +1306,36 @@ export function MySports() {
                                     >
                                       Draws & Fixtures
                                     </Link>
-                                    {["PENDING", "REGISTERED"].includes(reg.status) && (
+                                    {["PENDING", "REGISTERED", "CONFIRMED"].includes(reg.status) && (
                                       <button
                                         onClick={() => handleWithdraw(reg.id)}
-                                        className="p-1.5 sm:p-1 min-h-[36px] sm:min-h-0 min-w-[36px] sm:min-w-0 flex items-center justify-center text-red-500 hover:bg-red-50 rounded-lg transition cursor-pointer"
-                                        title="Withdraw registration"
+                                        className="px-2 py-1.5 sm:py-1 min-h-[36px] sm:min-h-0 flex items-center justify-center gap-1 text-xs font-bold text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg transition cursor-pointer"
+                                        title="Unregister from this event"
                                       >
-                                        <Trash2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                        <span>Unregister</span>
                                       </button>
+                                    )}
+                                    {reg.status === "REJECTED" && (
+                                      <>
+                                        <Link
+                                          to={`/sports?tab=events&eventId=${reg.eventId}`}
+                                          className="px-2.5 py-1.5 sm:py-1 min-h-[36px] sm:min-h-0 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg transition flex items-center gap-1 shadow-xs cursor-pointer"
+                                          title="Register again for this event with another partner or open pool"
+                                        >
+                                          <RotateCcw className="w-3 h-3" />
+                                          <span>Register Again</span>
+                                        </Link>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleDismissRegistration(reg.id)}
+                                          className="px-2 py-1.5 sm:py-1 min-h-[36px] sm:min-h-0 flex items-center justify-center gap-1 text-xs font-bold text-slate-600 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-lg transition cursor-pointer"
+                                          title="Dismiss declined registration from view"
+                                        >
+                                          <X className="w-3.5 h-3.5" />
+                                          <span>Dismiss</span>
+                                        </button>
+                                      </>
                                     )}
                                   </div>
                                 </div>
@@ -1368,6 +1656,41 @@ export function MySports() {
                     </div>
                   )}
 
+                  {/* ════════════════════ FINANCE TAB ════════════════════ */}
+                  {activeTab === "finance" && (
+                    <div className="space-y-4 text-left animate-fade-in-up">
+                      <SportsFinanceHub />
+                    </div>
+                  )}
+
+                  {/* ════════════════════ MATCHMAKING TAB ════════════════════ */}
+                  {activeTab === "matchmaking" && (
+                    <div className="space-y-4 text-left animate-fade-in-up">
+                      <SportsMatchmaking />
+                    </div>
+                  )}
+
+                  {/* ════════════════════ MESSAGES TAB ════════════════════ */}
+                  {activeTab === "messages" && (
+                    <div className="text-left animate-fade-in-up">
+                      <SportsMessaging />
+                    </div>
+                  )}
+
+                  {/* ════════════════════ TEAM POLICY TAB ════════════════════ */}
+                  {activeTab === "team-policy" && (
+                    <div className="text-left animate-fade-in-up">
+                      <SportsTeamPolicyWizard />
+                    </div>
+                  )}
+
+                  {/* ════════════════════ CLAIM TAB ════════════════════ */}
+                  {activeTab === "claim" && (
+                    <div className="text-left animate-fade-in-up">
+                      <SportsClaimShortcut />
+                    </div>
+                  )}
+
                   {/* ════════════════════ SETTINGS TAB ════════════════════ */}
                   {activeTab === "settings" && (
                     <div className="space-y-4 text-left animate-fade-in-up">
@@ -1553,8 +1876,8 @@ export function MySports() {
 
                 <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
                   <div className="p-2 sm:p-2.5 bg-indigo-50/50 border border-indigo-100 rounded-xl text-center">
-                    <p className="text-lg sm:text-xl font-extrabold text-indigo-600">{registrations.length}</p>
-                    <p className="text-xs font-bold text-slate-600 uppercase tracking-wider">Registered</p>
+                    <p className="text-lg sm:text-xl font-extrabold text-indigo-600">{activeRegistrations.length}</p>
+                    <p className="text-xs font-bold text-slate-600 uppercase tracking-wider">Active Regs</p>
                   </div>
                   <div className="p-2 sm:p-2.5 bg-emerald-50/50 border border-emerald-100 rounded-xl text-center">
                     <p className="text-lg sm:text-xl font-extrabold text-emerald-600">{teams.length}</p>
@@ -1683,9 +2006,11 @@ export function MySports() {
                 currentGender={(partnerModalState.registration as any)?.gender || (user as any)?.gender}
                 currentUserId={user?.userId || (user as any)?.id}
                 currentFamilyMemberId={(partnerModalState.registration as any)?.familyMemberId}
+                currentUserName={(partnerModalState.registration as any)?.playerName || user?.fullName}
                 communityId={user?.communityId}
                 familyMembers={familyMembers}
                 disabled={partnerModalState.saving}
+                eventId={partnerModalState.registration?.eventId || (partnerModalState.registration as any)?.event?.id}
               />
 
               <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 pt-3 border-t border-slate-100">

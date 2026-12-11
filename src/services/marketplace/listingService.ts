@@ -248,7 +248,10 @@ export const listingService = {
 
 export const offerService = {
   async submitOffer(data: OfferRequest): Promise<OfferResponse> {
-    return apiClient.post<OfferResponse>("/marketplace/offers", data);
+    return apiClient.post<OfferResponse>(`/marketplace/offers/listing/${data.listingId}`, {
+      offeredPrice: data.offerPrice,
+      message: data.note,
+    });
   },
   async getOffersForMyListings(): Promise<OfferResponse[]> {
     return apiClient.get<OfferResponse[]>("/marketplace/offers/received");
@@ -257,22 +260,17 @@ export const offerService = {
     return apiClient.get<OfferResponse[]>("/marketplace/offers/sent");
   },
   async respondToOffer(offerId: number, status: "ACCEPTED" | "DECLINED", counterPrice?: number): Promise<OfferResponse> {
-    return apiClient.put<OfferResponse>(`/marketplace/offers/${offerId}/respond`, { status, counterPrice });
+    const params = new URLSearchParams({
+      action: counterPrice ? "COUNTER" : status === "ACCEPTED" ? "ACCEPT" : "DECLINE",
+    });
+    if (counterPrice) params.set("counterPrice", String(counterPrice));
+    return apiClient.put<OfferResponse>(`/marketplace/offers/${offerId}/respond?${params.toString()}`, {});
   },
 };
 
 export const moderationService = {
   async reportListing(listingId: number, reason: string, details?: string): Promise<void> {
-    await apiClient.post<void>("/marketplace/moderation/report", { listingId, reason, details });
-  },
-  async getReportedListings(): Promise<ReportedListingResponse[]> {
-    return apiClient.get<ReportedListingResponse[]>("/marketplace/moderation/reports");
-  },
-  async dismissReport(reportId: number): Promise<void> {
-    await apiClient.put<void>(`/marketplace/moderation/reports/${reportId}/dismiss`, {});
-  },
-  async takeAction(reportId: number, action: "REMOVE_LISTING" | "BAN_USER"): Promise<void> {
-    await apiClient.put<void>(`/marketplace/moderation/reports/${reportId}/action?action=${action}`, {});
+    await apiClient.post<void>("/marketplace/admin/moderation/report", { listingId, reason, details });
   },
 };
 
@@ -282,12 +280,6 @@ export const categoryService = {
   },
   async create(data: { name: string; icon?: string; parentId?: number; sortOrder?: number }): Promise<CategoryResponse> {
     return apiClient.post<CategoryResponse>("/marketplace/categories", data);
-  },
-  async update(id: number, data: { name: string; icon?: string; parentId?: number; sortOrder?: number }): Promise<CategoryResponse> {
-    return apiClient.put<CategoryResponse>(`/marketplace/categories/${id}`, data);
-  },
-  async toggleActive(id: number): Promise<void> {
-    await apiClient.put<void>(`/marketplace/categories/${id}/toggle`, {});
   },
 };
 
@@ -302,34 +294,40 @@ export const wishlistService = {
     await apiClient.delete<void>(`/marketplace/wishlist/${listingId}`);
   },
   async check(listingId: number): Promise<{ wishlisted: boolean }> {
-    return apiClient.get<{ wishlisted: boolean }>(`/marketplace/wishlist/${listingId}/check`);
+    return apiClient.get<{ wishlisted: boolean }>(`/marketplace/wishlist/check/${listingId}`);
   },
 };
 
 export const reviewService = {
   async getListingReviews(listingId: number, page = 0, size = 10): Promise<PaginatedResponse<ReviewResponse>> {
-    return apiClient.get<PaginatedResponse<ReviewResponse>>(`/marketplace/reviews/listing/${listingId}?page=${page}&size=${size}`);
+    const all = await apiClient.get<ReviewResponse[]>(`/marketplace/reviews/listing/${listingId}`);
+    return {
+      content: all.slice(page * size, (page + 1) * size),
+      totalElements: all.length,
+      totalPages: Math.ceil(all.length / size),
+      number: page,
+      size,
+    } as PaginatedResponse<ReviewResponse>;
   },
   async create(data: ReviewRequest): Promise<ReviewResponse> {
     return apiClient.post<ReviewResponse>("/marketplace/reviews", data);
   },
   async addSellerReply(reviewId: number, reply: string): Promise<ReviewResponse> {
-    return apiClient.put<ReviewResponse>(`/marketplace/reviews/${reviewId}/reply?reply=${encodeURIComponent(reply)}`, {});
+    return apiClient.post<ReviewResponse>(`/marketplace/reviews/${reviewId}/reply`, { reply });
   },
   async getListingStats(listingId: number): Promise<ReviewStats> {
-    return apiClient.get<ReviewStats>(`/marketplace/reviews/listing/${listingId}/stats`);
-  },
-  async getSellerRating(sellerId: number): Promise<number> {
-    return apiClient.get<number>(`/marketplace/reviews/seller/${sellerId}/rating`);
+    const all = await apiClient.get<ReviewResponse[]>(`/marketplace/reviews/listing/${listingId}`);
+    const total = all.reduce((sum, review) => sum + review.rating, 0);
+    return { averageRating: all.length ? total / all.length : 0, totalReviews: all.length };
   },
 };
 
 export const orderService = {
   async getMyOrders(page = 0, size = 10): Promise<PaginatedResponse<OrderResponse>> {
-    return apiClient.get<PaginatedResponse<OrderResponse>>(`/marketplace/orders/mine?page=${page}&size=${size}`);
+    return apiClient.get<PaginatedResponse<OrderResponse>>(`/marketplace/orders/purchases?page=${page}&size=${size}`);
   },
   async getSellerOrders(page = 0, size = 10): Promise<PaginatedResponse<OrderResponse>> {
-    return apiClient.get<PaginatedResponse<OrderResponse>>(`/marketplace/orders/selling?page=${page}&size=${size}`);
+    return apiClient.get<PaginatedResponse<OrderResponse>>(`/marketplace/orders/sales?page=${page}&size=${size}`);
   },
   async getById(id: number): Promise<OrderResponse> {
     return apiClient.get<OrderResponse>(`/marketplace/orders/${id}`);
@@ -344,7 +342,7 @@ export const orderService = {
     return apiClient.post<OrderResponse>(`/marketplace/orders/${orderId}/verify-otp?otp=${otp}`, {});
   },
   async cancel(id: number): Promise<void> {
-    await apiClient.put<void>(`/marketplace/orders/${id}/cancel`, {});
+    await apiClient.put<void>(`/marketplace/orders/${id}/status?status=CANCELLED`, {});
   },
 };
 
@@ -359,7 +357,7 @@ export const donationService = {
     return apiClient.post<DonationResponse>("/marketplace/donations", data);
   },
   async claim(id: number): Promise<DonationResponse> {
-    return apiClient.put<DonationResponse>(`/marketplace/donations/${id}/claim`, {});
+    return apiClient.post<DonationResponse>(`/marketplace/donations/${id}/claim`, {});
   },
   async deleteDonation(id: number): Promise<void> {
     await apiClient.delete<void>(`/marketplace/donations/${id}`);
@@ -372,19 +370,13 @@ export const lostAndFoundService = {
     if (type) params.set("type", type);
     params.set("page", String(page));
     params.set("size", String(size));
-    return apiClient.get<PaginatedResponse<LostAndFoundResponse>>(`/marketplace/lost-found?${params.toString()}`);
-  },
-  async getMyPosts(): Promise<LostAndFoundResponse[]> {
-    return apiClient.get<LostAndFoundResponse[]>("/marketplace/lost-found/mine");
+    return apiClient.get<PaginatedResponse<LostAndFoundResponse>>(`/marketplace/lost-and-found?${params.toString()}`);
   },
   async create(data: LostAndFoundRequest): Promise<LostAndFoundResponse> {
-    return apiClient.post<LostAndFoundResponse>("/marketplace/lost-found", data);
+    return apiClient.post<LostAndFoundResponse>("/marketplace/lost-and-found", data);
   },
   async resolve(id: number): Promise<LostAndFoundResponse> {
-    return apiClient.put<LostAndFoundResponse>(`/marketplace/lost-found/${id}/resolve`, {});
-  },
-  async close(id: number): Promise<void> {
-    await apiClient.delete<void>(`/marketplace/lost-found/${id}`);
+    return apiClient.put<LostAndFoundResponse>(`/marketplace/lost-and-found/${id}/resolve`, {});
   },
 };
 
@@ -487,9 +479,6 @@ export const requestService = {
   },
   async submitOffer(requestId: number, data: { offeredPrice: number; message: string }): Promise<void> {
     await apiClient.post<void>(`/marketplace/requests/${requestId}/offers`, data);
-  },
-  async fulfillRequest(requestId: number): Promise<void> {
-    await apiClient.put<void>(`/marketplace/requests/${requestId}/fulfill`, {});
   },
 };
 
