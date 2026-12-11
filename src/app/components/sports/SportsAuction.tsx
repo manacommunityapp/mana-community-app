@@ -31,6 +31,8 @@ import {
   Clock,
   Shield,
   RotateCcw,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
 import {
   auctionAudio,
@@ -203,6 +205,7 @@ export function SportsAuction() {
   const [showInlineConfigEditor, setShowInlineConfigEditor] = useState(false);
 
   // Live Auction State
+  const [isLiveExpanded, setIsLiveExpanded] = useState(false);
   const [players, setPlayers] = useState<AuctionPlayer[]>([]);
   const [teams, setTeams] = useState<AuctionTeam[]>([]);
   const [loading, setLoading] = useState(true);
@@ -2071,8 +2074,34 @@ export function SportsAuction() {
 
         {/* LIVE AUCTION */}
         {activeTab === 'live' && (
+          <div
+            className={isLiveExpanded ? "fixed inset-0 z-[100] overflow-y-auto bg-[var(--bg,#0f172a)]" : ""}
+            style={isLiveExpanded ? { scrollbarGutter: 'stable' } : undefined}
+          >
+            {isLiveExpanded && (
+              <div className="sticky top-0 z-10 flex items-center justify-between gap-3 px-4 py-2.5 border-b border-[var(--border,#1e293b)] bg-[var(--surface,#1e293b)]/90 backdrop-blur-md">
+                <div className="flex items-center gap-2 text-sm font-bold text-[var(--text,#f1f5f9)]">
+                  <Gavel size={16} className="text-[var(--gold,#d4a017)]" />
+                  Live Auction — Full Screen
+                  {auctionStatus === 'LIVE' && (
+                    <span className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-red-500/20 text-red-400 border border-red-500/30 animate-pulse">
+                      ● Live
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsLiveExpanded(false)}
+                  className="btn btn-outline btn-sm inline-flex items-center gap-1.5"
+                  title="Exit full screen"
+                >
+                  <Minimize2 size={13} /> Exit Full Screen
+                </button>
+              </div>
+            )}
+            <div className={isLiveExpanded ? "p-4 sm:p-6" : ""}>
           <div className="page active">
-            <div className="page-hdr">
+          <div className="page-hdr">
               <div>
                 <div className="page-title">Live Auction</div>
               </div>
@@ -2118,6 +2147,15 @@ export function SportsAuction() {
                 {canEditLiveAuction && (auctionStatus === 'LIVE' || auctionStatus === 'ACTIVE') && (<button className="btn btn-outline btn-sm text-[var(--red)] border-[var(--red)] min-h-[36px] sm:min-h-0" onClick={() => { if (window.confirm("Are you sure you want to stop the auction? This cannot be undone.")) { handleStatusChange('COMPLETED'); } }}>⏹ Stop</button>)}
                 {canEditLiveAuction && selectedConfigId && auctionStatus !== 'LIVE' && (<button className="btn btn-outline btn-sm text-[var(--red)] border-[var(--red)]" onClick={handleResetAuction} disabled={isResettingAuction}>{isResettingAuction ? 'Resetting…' : '↺ Reset for testing'}</button>)}
                 {canEditAuctionConfig && (<button className="btn btn-outline btn-sm" onClick={() => nav('config')}>Edit Rules</button>)}
+                <button
+                  type="button"
+                  onClick={() => setIsLiveExpanded(v => !v)}
+                  className="btn btn-outline btn-sm inline-flex items-center gap-1.5 ml-1"
+                  title={isLiveExpanded ? "Exit full screen" : "Expand to full screen"}
+                >
+                  {isLiveExpanded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+                  {isLiveExpanded ? "Exit Full Screen" : "Full Screen"}
+                </button>
               </div>
             </div>
 
@@ -2619,6 +2657,8 @@ export function SportsAuction() {
                 </ol>
               )}
             </section>
+          </div>
+            </div>
           </div>
         )}
 
