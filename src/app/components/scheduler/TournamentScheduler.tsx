@@ -42,6 +42,7 @@ import {
   type PlayoffMatchDraft,
 } from "./playoffSchedule";
 import { attachContactNumbers } from "./scheduleContacts";
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "../ui/dropdown-menu";
 import { isPlaceholderOrTbd } from "../../../utils/sportsValidationUtils";
 
 export interface TournamentSchedulerProps {
@@ -610,11 +611,18 @@ export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps
     setViewLoading(false);
   };
 
-  const downloadScheduleWithContacts = async (config: ConfigInfo) => {
+  const downloadScheduleWithContacts = async (config: ConfigInfo, format: "pdf" | "csv" | "excel") => {
     if (!config.eventId) {
       showToast("This configuration has no event, so there are no player contacts to include.", "error");
       return;
     }
+    // Browsers only allow a new window straight from the click, so open the PDF window before loading data.
+    const pdfWindow = format === "pdf" ? window.open("", "_blank", "width=900,height=700") : null;
+    if (format === "pdf" && !pdfWindow) {
+      showToast("Allow pop-ups for this site to open the PDF.", "error");
+      return;
+    }
+    if (pdfWindow) pdfWindow.document.body.textContent = "Preparing schedule…";
     setContactDownloadId(config.id);
     try {
       const [savedMatches, registrations] = await Promise.all([
@@ -622,6 +630,7 @@ export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps
         sportsService.getEventRegistrations(config.eventId),
       ]);
       if (!savedMatches?.length) {
+        pdfWindow?.close();
         showToast("No matches saved for this schedule yet.", "error");
         return;
       }
@@ -633,20 +642,25 @@ export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps
       );
       const exportData = prepareExportableMatches(attachContactNumbers(matches, registrations, event), "ALL", resolvedSport);
       const isTeam = isTeamBasedSchedule(matches, config.tournamentName || event?.name || config.eventName, isTeamSport(resolvedSport));
-      exportScheduleToExcel(exportData, `${config.tournamentName || "Tournament"}_Schedule_With_Contacts`, isTeam, true);
+      const name = config.tournamentName || "Tournament";
+      if (format === "pdf") exportScheduleToPDF(exportData, `${name} - Schedule With Contacts`, "Community Sports", isTeam, true, pdfWindow);
+      else if (format === "csv") exportScheduleToCSV(exportData, `${name}_Schedule_With_Contacts`, isTeam, true);
+      else exportScheduleToExcel(exportData, `${name}_Schedule_With_Contacts`, isTeam, true);
 
       const withoutNumber = new Set<string>();
       exportData.filter((m) => !m.isBye).forEach((m) => {
         if (!m.team1Phone && !isPlaceholderOrTbd(m.team1)) withoutNumber.add(m.team1);
         if (!m.team2Phone && !isPlaceholderOrTbd(m.team2)) withoutNumber.add(m.team2);
       });
+      const done = format === "pdf" ? "PDF view opened" : "Schedule downloaded";
       showToast(
         withoutNumber.size
-          ? `Schedule downloaded. No contact number found for ${withoutNumber.size} participant${withoutNumber.size === 1 ? "" : "s"}.`
-          : "Schedule with contact numbers downloaded",
+          ? `${done}. No contact number found for ${withoutNumber.size} participant${withoutNumber.size === 1 ? "" : "s"}.`
+          : `${done} with contact numbers`,
         withoutNumber.size ? "info" : "success"
       );
     } catch {
+      pdfWindow?.close();
       showToast("Could not download the schedule with contact numbers.", "error");
     } finally {
       setContactDownloadId(null);
@@ -655,18 +669,38 @@ export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps
 
   const renderContactDownloadButton = (config: ConfigInfo, compact = false) => {
     const busy = contactDownloadId === config.id;
+    const formats = [
+      { format: "pdf", label: "PDF", Icon: Printer },
+      { format: "csv", label: "CSV", Icon: FileText },
+      { format: "excel", label: "Excel (.xls)", Icon: FileSpreadsheet },
+    ] as const;
     return (
-      <button
-        type="button"
-        disabled={contactDownloadId !== null}
-        onClick={() => void downloadScheduleWithContacts(config)}
-        aria-label={`Download ${config.tournamentName} schedule with player contact numbers`}
-        title="Download the full schedule with player contact numbers (Excel)"
-        className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-sky-200 bg-sky-50 px-2.5 ${compact ? "w-full py-2" : "py-1.5"} text-xs font-bold text-sky-700 transition hover:border-sky-300 hover:bg-sky-100 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50`}
-      >
-        {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-        <span>Schedule + Contacts</span>
-      </button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            disabled={contactDownloadId !== null}
+            aria-label={`Download ${config.tournamentName} schedule with player contact numbers`}
+            title="Download the full schedule with player contact numbers"
+            className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-sky-200 bg-sky-50 px-2.5 ${compact ? "w-full py-2" : "py-1.5"} text-xs font-bold text-sky-700 transition hover:border-sky-300 hover:bg-sky-100 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50`}
+          >
+            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+            <span>Schedule + Contacts</span>
+            <ChevronDown className="h-3 w-3" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align={compact ? "center" : "start"} className="min-w-[10rem] border-slate-200 bg-white">
+          {formats.map(({ format, label, Icon }) => (
+            <DropdownMenuItem
+              key={format}
+              onSelect={() => void downloadScheduleWithContacts(config, format)}
+              className="cursor-pointer text-xs font-semibold text-slate-700"
+            >
+              <Icon className="h-3.5 w-3.5" /> {label}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
     );
   };
 

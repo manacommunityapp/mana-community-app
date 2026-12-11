@@ -1009,9 +1009,9 @@ export function exportScheduleToExcel(matches: ExportableMatch[], title = "Tourn
   triggerDownload(html, `${sanitizedTitle}_${format(new Date(), "yyyyMMdd")}.xls`, "application/vnd.ms-excel");
 }
 
-export function exportScheduleToPDF(matches: ExportableMatch[], title = "Tournament Fixtures", communityName = "Community Sports", isTeamEvent?: boolean, includeContactNumbers = false) {
+export function exportScheduleToPDF(matches: ExportableMatch[], title = "Tournament Fixtures", communityName = "Community Sports", isTeamEvent?: boolean, includeContactNumbers = false, targetWindow?: Window | null) {
   const orderedMatches = sortExportMatches(matches);
-  const printWindow = window.open("", "_blank", "width=900,height=700");
+  const printWindow = targetWindow || window.open("", "_blank", "width=900,height=700");
   if (!printWindow) {
     alert("Please allow popups to print/export PDF");
     return;
