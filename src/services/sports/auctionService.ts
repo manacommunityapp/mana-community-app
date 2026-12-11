@@ -10,6 +10,9 @@ import type {
 } from "../../types/api";
 
 export const auctionService = {
+  async getActionHistory(configId: number): Promise<import("../../types/api").AuctionActionHistoryEntry[]> {
+    return apiClient.get(`/auction/live/${configId}/history`);
+  },
   /** GET /api/auction/live/{configId}/current-player */
   async getCurrentPlayer(configId: number): Promise<PlayerWithBidResponse> {
     return apiClient.get<PlayerWithBidResponse>(`/auction/live/${configId}/current-player`);

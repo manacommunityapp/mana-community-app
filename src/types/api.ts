@@ -536,6 +536,7 @@ export interface AuctionTeam {
   reservedBudget?: number;
   availableBudget?: number;
   spent: number;
+  rtmCardsRemaining?: number;
   captainNomination: boolean;
   captainConfirmation: boolean;
   eventId: number;
@@ -600,6 +601,19 @@ export interface AuctionUndoResponse {
   rtmTeamId?: number | null;
   rtmCardRestored: boolean;
   currentPlayer: PlayerWithBidResponse;
+}
+
+export interface AuctionActionHistoryEntry {
+  id: number;
+  action: string;
+  playerId?: number | null;
+  playerName?: string | null;
+  teamId?: number | null;
+  teamName?: string | null;
+  amount?: number | null;
+  performedBy?: string | null;
+  notes?: string | null;
+  loggedAt: string;
 }
 
 export interface AuctionTeamSummary {
