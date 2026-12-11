@@ -67,11 +67,11 @@ describe("AuctionConfigModal validation & business logic", () => {
       expect(validateAuctionConfigForm({ ...validForm, bidIncrementAbove: 50 })).toMatch(/Increment above threshold must be at least ₹100/i);
     });
 
-    it("validates real-time countdown timer between 10s and 120s", () => {
-      expect(validateAuctionConfigForm({ ...validForm, bidTimerSeconds: 5 })).toMatch(/between 10 and 120 seconds/i);
-      expect(validateAuctionConfigForm({ ...validForm, bidTimerSeconds: 150 })).toMatch(/between 10 and 120 seconds/i);
+    it("validates real-time countdown timer between 10s and 600s", () => {
+      expect(validateAuctionConfigForm({ ...validForm, bidTimerSeconds: 5 })).toMatch(/between 10 and 600 seconds/i);
+      expect(validateAuctionConfigForm({ ...validForm, bidTimerSeconds: 601 })).toMatch(/between 10 and 600 seconds/i);
       expect(validateAuctionConfigForm({ ...validForm, bidTimerSeconds: 10 })).toBeNull();
-      expect(validateAuctionConfigForm({ ...validForm, bidTimerSeconds: 120 })).toBeNull();
+      expect(validateAuctionConfigForm({ ...validForm, bidTimerSeconds: 600 })).toBeNull();
     });
 
     it("requires at least one player category", () => {
