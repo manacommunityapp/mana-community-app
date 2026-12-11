@@ -2473,7 +2473,7 @@ export function SportsAuction() {
                           <button className="bid-sold" onClick={handleSoldPlayer} disabled={!biddingTeamId}>SOLD!</button>
                           <button className="bid-pass" onClick={handlePassPlayer}>PASS</button>
                           {queuedCount > 0 ? (
-                            <button className="btn btn-outline btn-sm flex-[0.8] min-h-[44px] sm:min-h-0" onClick={fetchNextPlayer}>NEXT ↻</button>
+                            <button className="btn btn-outline btn-sm flex-[0.8] min-h-[44px] sm:min-h-0" onClick={handlePassPlayer}>NEXT ↻</button>
                           ) : (
                             <button className="btn btn-gold btn-sm flex-[0.8] min-h-[44px] sm:min-h-0 !bg-[var(--green)] !border-[var(--green)] text-white" onClick={() => handleStatusChange('COMPLETED')}>Close Auction</button>
                           )}
