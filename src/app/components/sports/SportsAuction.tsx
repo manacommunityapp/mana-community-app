@@ -222,7 +222,10 @@ export function SportsAuction() {
   const [selectedEventId, setSelectedEventId] = useState<number | null>(null);
   const [communityEvents, setCommunityEvents] = useState<any[]>([]);
   const [eventMap, setEventMap] = useState<Array<{ id: number, name: string }>>([]);
+  // Confirmed players only, trimmed to {id, name, role} for the player pool and committee.
   const [eventRegistrations, setEventRegistrations] = useState<any[]>([]);
+  // Full registration records, as listed on the Registrations tab.
+  const [registrationRows, setRegistrationRows] = useState<any[]>([]);
   const [communityUsers, setCommunityUsers] = useState<any[]>([]);
   const [loadingRegistrations, setLoadingRegistrations] = useState(false);
   const [showAddTeam, setShowAddTeam] = useState(false);
@@ -540,13 +543,22 @@ export function SportsAuction() {
 
   // Fetch confirmed player count and committee when selected event changes
   useEffect(() => {
+    let isCurrent = true;
+    setRegistrationRows([]);
     if (selectedEventId) {
       sportsService.getConfirmedCount(selectedEventId)
         .then(count => setRegistrationCount(count))
         .catch(err => console.error("Failed to fetch registration count", err));
 
+      const registrations = sportsService.getEventRegistrations(selectedEventId);
+      setLoadingRegistrations(true);
+      registrations
+        .then(regs => { if (isCurrent) setRegistrationRows(regs); })
+        .catch(() => {})
+        .finally(() => { if (isCurrent) setLoadingRegistrations(false); });
+
       Promise.all([
-        sportsService.getEventRegistrations(selectedEventId),
+        registrations,
         sportsService.getEventById(selectedEventId)
       ]).then(([regs, event]) => {
         const confirmed = regs.filter(r => r.status === 'CONFIRMED').map(r => ({
@@ -594,9 +606,11 @@ export function SportsAuction() {
     } else {
       setRegistrationCount(0);
       setEventRegistrations([]);
+      setLoadingRegistrations(false);
       setCommunityUsers([]);
       setCommittee([]);
     }
+    return () => { isCurrent = false; };
   }, [selectedEventId]);
 
   // Keep latest teams & timer callbacks in refs for STOMP handler without re-subscribing
@@ -1079,7 +1093,7 @@ export function SportsAuction() {
         toast.error("Failed to pick next player");
       }
     }
-  }, [configId]);
+  }, [configId, startBidTimer]);
 
   const handleTeamBid = async (team: AuctionTeam) => {
     if (!livePlayer) return;
@@ -3045,19 +3059,7 @@ export function SportsAuction() {
                 <select
                   className="fselect w-full sm:w-auto sm:min-w-[250px] py-1.5 px-3"
                   value={selectedEventId || ""}
-                  onChange={e => {
-                    const eid = e.target.value ? Number(e.target.value) : null;
-                    setSelectedEventId(eid);
-                    if (eid) {
-                      setLoadingRegistrations(true);
-                      sportsService.getEventRegistrations(eid)
-                        .then(regs => setEventRegistrations(regs))
-                        .catch(() => setEventRegistrations([]))
-                        .finally(() => setLoadingRegistrations(false));
-                    } else {
-                      setEventRegistrations([]);
-                    }
-                  }}
+                  onChange={e => setSelectedEventId(e.target.value ? Number(e.target.value) : null)}
                 >
                   <option value="">Select Sports Event...</option>
                   {auctionEventMap.map(ev => (
@@ -3067,20 +3069,20 @@ export function SportsAuction() {
               </div>
             </div>
 
-            {eventRegistrations.length > 0 && (
+            {registrationRows.length > 0 && (
               <div className="flex items-center gap-3 mb-3">
                 <div className="relative flex-1" style={{ maxWidth: 320 }}>
                   <Search size={14} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--muted)' }} />
                   <input className="finput" placeholder="Search by name, role, flat..." value={registrationSearchQuery} onChange={e => setRegistrationSearchQuery(e.target.value)} style={{ paddingLeft: 32, fontSize: 12 }} />
                 </div>
-                <span className="text-[10px] text-[var(--muted)]">{eventRegistrations.filter(r => !registrationSearchQuery || [r.playerName, r.user?.name, r.role, r.flatNumber, r.category?.name].some(f => f?.toLowerCase().includes(registrationSearchQuery.toLowerCase()))).length} of {eventRegistrations.length}</span>
+                <span className="text-[10px] text-[var(--muted)]">{registrationRows.filter(r => !registrationSearchQuery || [r.playerName, r.user?.name, r.role, r.flatNumber, r.category?.name].some(f => f?.toLowerCase().includes(registrationSearchQuery.toLowerCase()))).length} of {registrationRows.length}</span>
               </div>
             )}
 
             <div className="card card-gold">
               {loadingRegistrations ? (
                 <div className="p-8 sm:p-10 text-center text-[var(--muted)]">Loading registrations...</div>
-              ) : eventRegistrations.length > 0 ? (
+              ) : registrationRows.length > 0 ? (
                 <div className="overflow-x-auto -mx-2 sm:mx-0">
                   <table className="w-full border-collapse min-w-[480px]">
                     <thead>
@@ -3092,7 +3094,7 @@ export function SportsAuction() {
                       </tr>
                     </thead>
                     <tbody>
-                      {eventRegistrations.filter(r => !registrationSearchQuery || [r.playerName, r.user?.name, r.role, r.flatNumber, r.category?.name].some(f => f?.toLowerCase().includes(registrationSearchQuery.toLowerCase()))).map(reg => {
+                      {registrationRows.filter(r => !registrationSearchQuery || [r.playerName, r.user?.name, r.role, r.flatNumber, r.category?.name].some(f => f?.toLowerCase().includes(registrationSearchQuery.toLowerCase()))).map(reg => {
                         const cleanFlat = formatFlatLabel(reg.flatNumber, (reg as any).user?.block || (reg as any).block);
                         return (
                         <tr key={reg.id} className="border-b border-white/5">
