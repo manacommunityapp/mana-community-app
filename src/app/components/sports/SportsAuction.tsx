@@ -147,12 +147,12 @@ export function SportsAuction() {
   const canViewSportsMenu    = canAccessSportsMenu;
   const canViewAuctionConfig = canAccessAuctionConfig;
   const canEditAuctionConfig = Boolean(isRoleAdminOrSportsAdmin || hasPermission(CREATE_EDIT_AUCTION_CONFIG));
-  const canViewLiveAuction   = hasAnyPermission(VIEW_LIVE_AUCTION,         CREATE_EDIT_LIVE_AUCTION);
-  const canEditLiveAuction   = hasPermission(CREATE_EDIT_LIVE_AUCTION);
-  const canViewTeams         = hasAnyPermission(VIEW_TEAMS_DASHBOARD,       CREATE_EDIT_TEAMS_DASHBOARD);
-  const canEditTeams         = hasPermission(CREATE_EDIT_TEAMS_DASHBOARD);
-  const canViewPlayerPool    = hasAnyPermission(VIEW_PLAYER_POOL,           CREATE_EDIT_PLAYER_POOL);
-  const canEditPlayerPool    = hasPermission(CREATE_EDIT_PLAYER_POOL);
+  const canViewLiveAuction   = Boolean(isRoleAdminOrSportsAdmin || hasAnyPermission(VIEW_LIVE_AUCTION, CREATE_EDIT_LIVE_AUCTION));
+  const canEditLiveAuction   = Boolean(isRoleAdminOrSportsAdmin || hasPermission(CREATE_EDIT_LIVE_AUCTION));
+  const canViewTeams         = Boolean(isRoleAdminOrSportsAdmin || hasAnyPermission(VIEW_TEAMS_DASHBOARD, CREATE_EDIT_TEAMS_DASHBOARD));
+  const canEditTeams         = Boolean(isRoleAdminOrSportsAdmin || hasPermission(CREATE_EDIT_TEAMS_DASHBOARD));
+  const canViewPlayerPool    = Boolean(isRoleAdminOrSportsAdmin || hasAnyPermission(VIEW_PLAYER_POOL, CREATE_EDIT_PLAYER_POOL));
+  const canEditPlayerPool    = Boolean(isRoleAdminOrSportsAdmin || hasPermission(CREATE_EDIT_PLAYER_POOL));
   const canViewRegistrations = hasAnyPermission(VIEW_EVENT_REGISTRATIONS,  CREATE_EDIT_EVENT_REGISTRATIONS);
   const canViewResults       = hasAnyPermission(VIEW_AUCTION_RESULTS,       CREATE_EDIT_AUCTION_RESULTS);
   const isAdmin              = Boolean(isRoleAdminOrSportsAdmin || hasPermission(CREATE_EDIT_SPORTS_MAIN));
@@ -168,8 +168,9 @@ export function SportsAuction() {
   const activeTab = (searchParams.get("tab") as TabType) || (eventId ? "live" : "overview");
   const setActiveTab = (tab: TabType) => {
     setSearchParams((prev) => {
-      prev.set("tab", tab);
-      return prev;
+      const next = new URLSearchParams(prev);
+      next.set("tab", tab);
+      return next;
     }, { replace: true });
   };
 
@@ -202,7 +203,6 @@ export function SportsAuction() {
   const [configFilterSport, setConfigFilterSport] = useState<string>("ALL");
   const [configFilterStatus, setConfigFilterStatus] = useState<string>("ALL");
   const [configSearchQuery, setConfigSearchQuery] = useState<string>("");
-  const [showInlineConfigEditor, setShowInlineConfigEditor] = useState(false);
 
   // Live Auction State
   const [isLiveExpanded, setIsLiveExpanded] = useState(false);
@@ -244,6 +244,7 @@ export function SportsAuction() {
   const [playerStatusFilter, setPlayerStatusFilter] = useState<string>("ALL");
   const [isResettingAuction, setIsResettingAuction] = useState(false);
   const [isUndoingAuctionAction, setIsUndoingAuctionAction] = useState(false);
+  const [isSettlingPlayer, setIsSettlingPlayer] = useState(false);
   const [withdrawingPlayerId, setWithdrawingPlayerId] = useState<number | null>(null);
   const [registrationSearchQuery, setRegistrationSearchQuery] = useState("");
 
@@ -607,11 +608,20 @@ export function SportsAuction() {
       setRegistrationCount(0);
       setEventRegistrations([]);
       setLoadingRegistrations(false);
-      setCommunityUsers([]);
-      setCommittee([]);
+      if (user?.communityId) {
+        userService.getCommunityUsers(user.communityId)
+          .then(users => {
+            if (isCurrent) {
+              setCommunityUsers(users.map(u => ({ id: u.id, name: u.fullName || 'Unnamed User' })));
+            }
+          })
+          .catch(() => { if (isCurrent) setCommunityUsers([]); });
+      } else {
+        setCommunityUsers([]);
+      }
     }
     return () => { isCurrent = false; };
-  }, [selectedEventId]);
+  }, [selectedEventId, user?.communityId]);
 
   // Keep latest teams & timer callbacks in refs for STOMP handler without re-subscribing
   const teamsRef = useRef<AuctionTeam[]>([]);
@@ -866,7 +876,7 @@ export function SportsAuction() {
     setWsConnected(stompClient.connected);
 
     return () => { unsub(); unsubConnect(); unsubDisconnect(); };
-  }, [selectedConfigId, auctionStatus, startBidTimer, resetBidTimer, stopBidTimer, applyAuctionUndo]);
+  }, [selectedConfigId, startBidTimer, resetBidTimer, stopBidTimer, applyAuctionUndo]);
 
   // ─── Handlers ─────────────────────────────────────────────────────────
   const nav = (tab: string) => setActiveTab(tab);
@@ -931,8 +941,8 @@ export function SportsAuction() {
   };
 
   const handleCreateTeam = async () => {
-    if (!canAccessSportsMenu) {
-      toast.error("Access denied: Only administrators and sports administrators can manage sports setup.");
+    if (!canEditTeams) {
+      toast.error("Access denied: You do not have permission to create or manage auction teams.");
       return;
     }
     if (!selectedConfigId) {
@@ -1202,8 +1212,9 @@ export function SportsAuction() {
   };
 
   const finalizeSold = async (targetTeamId: number, isRtmMatch: boolean = false) => {
-    if (!livePlayer) return;
+    if (!livePlayer || isSettlingPlayer) return;
     const soldTeam = teams.find(t => t.id === targetTeamId);
+    setIsSettlingPlayer(true);
     try {
       await auctionService.soldPlayer(livePlayer.playerId, targetTeamId, isRtmMatch);
       auctionService.getActionHistory(configId).then(setAuctionHistory).catch(() => {});
@@ -1221,15 +1232,34 @@ export function SportsAuction() {
       setBiddingTeamId(null);
       stopBidTimer();
       // Sync authoritative team purse/reservations, players, and live stats from server
-      auctionService.getTeamsSummary(configId).then(t => { if (t.length) setTeams(t.map((s: any, idx: number) => mapTeamData(s, idx))); }).catch(() => { });
-      auctionService.getPlayers(configId).then(p => { if (p.length) setPlayers(p); }).catch(() => { });
-      auctionService.getAuctionStats(configId).then(stats => setAuctionStats(stats)).catch(() => { });
+      const [teamsRes, playersRes, statsRes] = await Promise.allSettled([
+        auctionService.getTeamsSummary(configId),
+        auctionService.getPlayers(configId),
+        auctionService.getAuctionStats(configId),
+      ]);
+      if (teamsRes.status === 'fulfilled' && teamsRes.value.length) {
+        setTeams(teamsRes.value.map((s: any, idx: number) => mapTeamData(s, idx)));
+      }
+      if (playersRes.status === 'fulfilled' && playersRes.value.length) {
+        setPlayers(playersRes.value);
+      }
+      if (statsRes.status === 'fulfilled' && statsRes.value) {
+        setAuctionStats(statsRes.value);
+      }
       setLivePlayer(null);
-      if (queuedCount > 0) {
+      const freshQueuedCount =
+        statsRes.status === 'fulfilled' && statsRes.value?.queuedPlayers != null
+          ? statsRes.value.queuedPlayers
+          : playersRes.status === 'fulfilled'
+            ? playersRes.value.filter((p: AuctionPlayer) => (p.status === 'QUEUED' || p.status === 'queue') && p.role?.toLowerCase() !== 'captain' && p.category?.toLowerCase() !== 'captain').length
+            : queuedCount;
+      if (freshQueuedCount > 0) {
         await fetchNextPlayer();
       }
     } catch (err: any) {
       toast.error(err?.message || 'Failed to mark player as sold');
+    } finally {
+      setIsSettlingPlayer(false);
     }
   };
 
@@ -1296,7 +1326,8 @@ export function SportsAuction() {
   };
 
   const handlePassPlayer = async () => {
-    if (!livePlayer) return;
+    if (!livePlayer || isSettlingPlayer) return;
+    setIsSettlingPlayer(true);
     try {
       await auctionService.passPlayer(livePlayer.playerId);
       auctionService.getActionHistory(configId).then(setAuctionHistory).catch(() => {});
@@ -1304,13 +1335,26 @@ export function SportsAuction() {
       stopBidTimer();
       const returnedToQueue = unsoldRule === 'ROTATION_AUCTION';
       toast.info(`${livePlayer.playerName} ${returnedToQueue ? 'passed — back to queue' : 'marked unsold'}`);
-      auctionService.getTeamsSummary(configId).then(t => { if (t.length) setTeams(t.map((s: any, idx: number) => mapTeamData(s, idx))); }).catch(() => { });
-      auctionService.getPlayers(configId).then(p => { if (p.length) setPlayers(p); }).catch(() => { });
-      auctionService.getAuctionStats(configId).then(stats => setAuctionStats(stats)).catch(() => { });
+      const [teamsRes, playersRes, statsRes] = await Promise.allSettled([
+        auctionService.getTeamsSummary(configId),
+        auctionService.getPlayers(configId),
+        auctionService.getAuctionStats(configId),
+      ]);
+      if (teamsRes.status === 'fulfilled' && teamsRes.value.length) {
+        setTeams(teamsRes.value.map((s: any, idx: number) => mapTeamData(s, idx)));
+      }
+      if (playersRes.status === 'fulfilled' && playersRes.value.length) {
+        setPlayers(playersRes.value);
+      }
+      if (statsRes.status === 'fulfilled' && statsRes.value) {
+        setAuctionStats(statsRes.value);
+      }
       setLivePlayer(null);
       await fetchNextPlayer();
     } catch (err: any) {
       toast.error(err?.message || 'Failed to pass player');
+    } finally {
+      setIsSettlingPlayer(false);
     }
   };
 
@@ -1354,8 +1398,8 @@ export function SportsAuction() {
   });
 
   const handleCreatePlayer = async () => {
-    if (!canAccessSportsMenu) {
-      toast.error("Access denied: Only administrators and sports administrators can manage sports setup.");
+    if (!canEditPlayerPool) {
+      toast.error("Access denied: You do not have permission to add players to the pool.");
       return;
     }
     if (!newPlayer.name) { toast.error("Player name is required"); return; }
@@ -1388,8 +1432,8 @@ export function SportsAuction() {
   });
 
   const handleCreateGenericPlayer = async () => {
-    if (!canAccessSportsMenu) {
-      toast.error("Access denied: Only administrators and sports administrators can manage sports setup.");
+    if (!canEditPlayerPool) {
+      toast.error("Access denied: You do not have permission to add players to the pool.");
       return;
     }
     if (!newGenericPlayer.name) { toast.error("Player name is required"); return; }
@@ -2227,7 +2271,7 @@ export function SportsAuction() {
                 <span><strong>Teams:</strong> {teams.length}/{totalTeamsConfig}</span>
                 <span><strong>Max Squad:</strong> {totalTeamsConfig > 0 && totalPlayersConfig > 0 ? Math.ceil(totalPlayersConfig / totalTeamsConfig) : 15}</span>
                 <span><strong>RTM:</strong> {rtmEnabledConfig ? 'Enabled' : 'Disabled'}</span>
-                <span><strong>Unsold:</strong> {unsoldRule === 'ROTATION_AUCTION' ? 'Rotation' : unsoldRule === 'RESERVE_POOL' ? 'Reserve Pool' : 'Re-Auction (50%)'}</span>
+                <span><strong>Unsold:</strong> {unsoldRule === 'ROTATION_AUCTION' ? 'Rotation' : unsoldRule === 'RESERVE_POOL' ? 'Reserve Pool' : 'Re-Auction at Base'}</span>
               </div>
             )}
 
@@ -2517,12 +2561,12 @@ export function SportsAuction() {
                       <div className="text-xs text-[var(--muted)] mb-2.5">Next bid: ₹{livePlayer.nextBid.toLocaleString('en-IN')} (increment: ₹{livePlayer.nextIncrement.toLocaleString('en-IN')})</div>
                       {isAuctionAdmin ? (
                         <div className="bid-actions">
-                          <button className="bid-sold" onClick={handleSoldPlayer} disabled={!biddingTeamId}>SOLD!</button>
-                          <button className="bid-pass" onClick={handlePassPlayer}>PASS</button>
+                          <button className="bid-sold" onClick={handleSoldPlayer} disabled={!biddingTeamId || isSettlingPlayer}>SOLD!</button>
+                          <button className="bid-pass" onClick={handlePassPlayer} disabled={isSettlingPlayer}>PASS</button>
                           {queuedCount > 0 ? (
-                            <button className="btn btn-outline btn-sm flex-[0.8] min-h-[44px] sm:min-h-0" onClick={handlePassPlayer}>NEXT ↻</button>
+                            <button className="btn btn-outline btn-sm flex-[0.8] min-h-[44px] sm:min-h-0" onClick={handlePassPlayer} disabled={isSettlingPlayer}>NEXT ↻</button>
                           ) : (
-                            <button className="btn btn-gold btn-sm flex-[0.8] min-h-[44px] sm:min-h-0 !bg-[var(--green)] !border-[var(--green)] text-white" onClick={() => handleStatusChange('COMPLETED')}>Close Auction</button>
+                            <button className="btn btn-gold btn-sm flex-[0.8] min-h-[44px] sm:min-h-0 !bg-[var(--green)] !border-[var(--green)] text-white" onClick={() => handleStatusChange('COMPLETED')} disabled={isSettlingPlayer}>Close Auction</button>
                           )}
                         </div>
                       ) : (
