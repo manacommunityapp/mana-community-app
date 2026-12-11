@@ -6,9 +6,13 @@ import type {
   BidRequest,
   PlayerWithBidResponse,
   SoldPlayerRequest,
+  AuctionUndoResponse,
 } from "../../types/api";
 
 export const auctionService = {
+  async getActionHistory(configId: number): Promise<import("../../types/api").AuctionActionHistoryEntry[]> {
+    return apiClient.get(`/auction/live/${configId}/history`);
+  },
   /** GET /api/auction/live/{configId}/current-player */
   async getCurrentPlayer(configId: number): Promise<PlayerWithBidResponse> {
     return apiClient.get<PlayerWithBidResponse>(`/auction/live/${configId}/current-player`);
@@ -48,6 +52,11 @@ export const auctionService = {
   /** POST /api/auction/live/{playerId}/withdraw — remove a player and refund/release team funds */
   async withdrawPlayer(playerId: number): Promise<void> {
     await apiClient.post(`/auction/live/${playerId}/withdraw`, {});
+  },
+
+  /** POST /api/auction/live/{configId}/undo — revert the latest live bid/result */
+  async undoLastAction(configId: number): Promise<AuctionUndoResponse> {
+    return apiClient.post<AuctionUndoResponse>(`/auction/live/${configId}/undo`, {});
   },
 
   /** POST /api/auction/config/{configId}/players/upload — upload CSV/Excel of players */

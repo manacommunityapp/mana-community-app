@@ -558,7 +558,6 @@ const MaintenanceDues = lazyRoute(() => import("./components/finance/Maintenance
 const AdminBillingDashboard = lazyRoute(() => import("./components/finance/AdminBillingDashboard"), "AdminBillingDashboard");
 const SocietyErpDashboard = lazyRoute(() => import("./components/finance/SocietyErpDashboard"), "SocietyErpDashboard");
 const IoTEdgeDashboard = lazyRoute(() => import("./components/iot/IoTEdgeDashboard"), "IoTEdgeDashboard");
-const AmenityBookingDashboard = lazyRoute(() => import("./components/amenity/AmenityBookingDashboard"), "AmenityBookingDashboard");
 const LldShowcaseDashboard = lazyRoute(() => import("./components/lld/LldShowcaseDashboard"), "LldShowcaseDashboard");
 const HelpdeskSlaDashboard = lazyRoute(() => import("./components/helpdesk/HelpdeskSlaDashboard"), "HelpdeskSlaDashboard");
 const HelpdeskSetup = lazyRoute(() => import("./components/helpdesk/HelpdeskSetup"));
@@ -744,7 +743,6 @@ import {
   VIEW_COMMERCE_INVENTORY, VIEW_COMMERCE_ANALYTICS, VIEW_COMMERCE_SETTLEMENTS,
   VIEW_HRM,
 } from "../constants/permissions";
-const ResidentAuthExperience = lazyRoute(() => import("./components/auth/resident/ResidentAuthExperience"), "ResidentAuthExperience");
 
 // Kitty Party & Social Circles pages
 const KittyPartyDashboard = lazyRoute(() => import("./components/kitty/kittyPartyDashboard"), "KittyPartyDashboard");
@@ -761,18 +759,10 @@ function HealthSubRouteRedirect() {
 }
 
 export const router = createBrowserRouter([
-  {
-    path: "/onboarding",
-    Component: ResidentAuthExperience,
-  },
-  {
-    path: "/auth/resident-onboarding",
-    Component: ResidentAuthExperience,
-  },
-  {
-    path: "/resident-auth",
-    Component: ResidentAuthExperience,
-  },
+  // These showed a design prototype of sign-up filled with example people; they now open the real one.
+  { path: "/onboarding", element: <Navigate to="/signup" replace /> },
+  { path: "/auth/resident-onboarding", element: <Navigate to="/signup" replace /> },
+  { path: "/resident-auth", element: <Navigate to="/signup" replace /> },
   {
     path: "/login",
     Component: Login,
@@ -1799,7 +1789,8 @@ export const router = createBrowserRouter([
       { path: "finance/billing", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="FINANCE_MGMT"><AdminBillingDashboard /></PermissionGuard> },
       { path: "finance/society-erp", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="FINANCE_MGMT"><SocietyErpDashboard /></PermissionGuard> },
       { path: "iot/edge", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="IOT_MGMT"><IoTEdgeDashboard /></PermissionGuard> },
-      { path: "amenity/booking", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="AMENITY_MGMT"><AmenityBookingDashboard /></PermissionGuard> },
+      // The second booking system is retired from view; its data is still in the database.
+      { path: "amenity/booking", element: <Navigate to="/bookings" replace /> },
       { path: "lld/showcase", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><LldShowcaseDashboard /></PermissionGuard> },
       { path: "helpdesk/setup", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="HELPDESK_MGMT"><HelpdeskSetup /></PermissionGuard> },
       { path: "helpdesk/sla", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="HELPDESK_MGMT"><HelpdeskSlaDashboard /></PermissionGuard> },
