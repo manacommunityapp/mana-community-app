@@ -2124,27 +2124,6 @@ export function SportsAuction() {
             className={isLiveExpanded ? "fixed inset-0 z-[100] overflow-y-auto bg-[var(--bg,#0f172a)]" : ""}
             style={isLiveExpanded ? { scrollbarGutter: 'stable' } : undefined}
           >
-            {isLiveExpanded && (
-              <div className="sticky top-0 z-10 flex items-center justify-between gap-3 px-4 py-2.5 border-b border-[var(--border,#1e293b)] bg-[var(--surface,#1e293b)]/90 backdrop-blur-md">
-                <div className="flex items-center gap-2 text-sm font-bold text-[var(--text,#f1f5f9)]">
-                  <Gavel size={16} className="text-[var(--gold,#d4a017)]" />
-                  Live Auction — Full Screen
-                  {auctionStatus === 'LIVE' && (
-                    <span className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-red-500/20 text-red-400 border border-red-500/30 animate-pulse">
-                      ● Live
-                    </span>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsLiveExpanded(false)}
-                  className="btn btn-outline btn-sm inline-flex items-center gap-1.5"
-                  title="Exit full screen"
-                >
-                  <Minimize2 size={13} /> Exit Full Screen
-                </button>
-              </div>
-            )}
             <div className={isLiveExpanded ? "p-4 sm:p-6" : ""}>
           <div className="page active">
           <div className="page-hdr">
