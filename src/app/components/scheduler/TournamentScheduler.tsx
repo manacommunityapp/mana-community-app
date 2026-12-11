@@ -41,6 +41,8 @@ import {
   isPlaceholderBracketSlot,
   type PlayoffMatchDraft,
 } from "./playoffSchedule";
+import { attachContactNumbers } from "./scheduleContacts";
+import { isPlaceholderOrTbd } from "../../../utils/sportsValidationUtils";
 
 export interface TournamentSchedulerProps {
   onEditSchedule?: (config: ConfigInfo) => void;
@@ -79,6 +81,7 @@ export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps
   const [stageModalDefaultStage, setStageModalDefaultStage] = useState<TournamentStageKey>("ALL");
   const [playoffSubView, setPlayoffSubView] = useState<"cards" | "bracket">("cards");
   const [showByesInBracket, setShowByesInBracket] = useState(true);
+  const [contactDownloadId, setContactDownloadId] = useState<number | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState<{ msg: string; type: "success" | "error" | "info" } | null>(null);
@@ -607,6 +610,66 @@ export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps
     setViewLoading(false);
   };
 
+  const downloadScheduleWithContacts = async (config: ConfigInfo) => {
+    if (!config.eventId) {
+      showToast("This configuration has no event, so there are no player contacts to include.", "error");
+      return;
+    }
+    setContactDownloadId(config.id);
+    try {
+      const [savedMatches, registrations] = await Promise.all([
+        tournamentService.getSavedMatchesByConfigId(config.id, true),
+        sportsService.getEventRegistrations(config.eventId),
+      ]);
+      if (!savedMatches?.length) {
+        showToast("No matches saved for this schedule yet.", "error");
+        return;
+      }
+      const event = events.find((item) => item.id === config.eventId);
+      const resolvedSport = config.sportName || event?.sportName || detectSportName(config.tournamentName) || detectSportName(config.eventName) || "Tournament";
+      const matches = reconstructKnockoutByes(
+        savedMatches.map((m: any) => ({ ...m, sport: m.sport || m.sportName || resolvedSport })),
+        config
+      );
+      const exportData = prepareExportableMatches(attachContactNumbers(matches, registrations, event), "ALL", resolvedSport);
+      const isTeam = isTeamBasedSchedule(matches, config.tournamentName || event?.name || config.eventName, isTeamSport(resolvedSport));
+      exportScheduleToExcel(exportData, `${config.tournamentName || "Tournament"}_Schedule_With_Contacts`, isTeam, true);
+
+      const withoutNumber = new Set<string>();
+      exportData.filter((m) => !m.isBye).forEach((m) => {
+        if (!m.team1Phone && !isPlaceholderOrTbd(m.team1)) withoutNumber.add(m.team1);
+        if (!m.team2Phone && !isPlaceholderOrTbd(m.team2)) withoutNumber.add(m.team2);
+      });
+      showToast(
+        withoutNumber.size
+          ? `Schedule downloaded. No contact number found for ${withoutNumber.size} participant${withoutNumber.size === 1 ? "" : "s"}.`
+          : "Schedule with contact numbers downloaded",
+        withoutNumber.size ? "info" : "success"
+      );
+    } catch {
+      showToast("Could not download the schedule with contact numbers.", "error");
+    } finally {
+      setContactDownloadId(null);
+    }
+  };
+
+  const renderContactDownloadButton = (config: ConfigInfo, compact = false) => {
+    const busy = contactDownloadId === config.id;
+    return (
+      <button
+        type="button"
+        disabled={contactDownloadId !== null}
+        onClick={() => void downloadScheduleWithContacts(config)}
+        aria-label={`Download ${config.tournamentName} schedule with player contact numbers`}
+        title="Download the full schedule with player contact numbers (Excel)"
+        className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-sky-200 bg-sky-50 px-2.5 ${compact ? "w-full py-2" : "py-1.5"} text-xs font-bold text-sky-700 transition hover:border-sky-300 hover:bg-sky-100 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50`}
+      >
+        {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+        <span>Schedule + Contacts</span>
+      </button>
+    );
+  };
+
   return (
     <div className="mx-auto w-full max-w-[1440px] space-y-4 text-left">
       {toast && (
@@ -711,6 +774,7 @@ export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps
                       renderBroadcastButton(c, true)
                     )}
                   </div>
+                  {renderContactDownloadButton(c, true)}
                 </div>
               ))}
             </div>
@@ -753,9 +817,12 @@ export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps
                         </span>
                       </td>
                       <td className="px-4 py-3">
-                        <button onClick={() => void openScheduleDetails(c)} aria-label={`View ${c.tournamentName} schedule details`} className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-bold text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-100">
-                          <Eye className="h-3.5 w-3.5" /> View
-                        </button>
+                        <div className="flex flex-col items-start gap-1.5">
+                          <button onClick={() => void openScheduleDetails(c)} aria-label={`View ${c.tournamentName} schedule details`} className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-bold text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-100">
+                            <Eye className="h-3.5 w-3.5" /> View
+                          </button>
+                          {renderContactDownloadButton(c)}
+                        </div>
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-1.5">
@@ -1401,7 +1468,7 @@ export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps
               isOpen={showStageExportModal}
               onClose={() => setShowStageExportModal(false)}
               tournamentName={viewingConfig.tournamentName || "Tournament"}
-              matches={viewMatches}
+              matches={attachContactNumbers(viewMatches, viewPlayers, event)}
               defaultStage={stageModalDefaultStage}
               sportName={viewingConfig.sportName || event?.sportName || detectSportName(viewingConfig.tournamentName) || detectSportName(viewingConfig.eventName)}
               isTeamEvent={isTeamEventTournament}
