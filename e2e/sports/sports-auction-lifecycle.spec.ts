@@ -19,6 +19,7 @@ const price = (page: Page) => page.locator(".bid-amount");
 const leader = (page: Page) => page.locator(".bid-team");
 const teamCard = (page: Page, name: string) => page.locator(".team-bid-card").filter({ hasText: name });
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
+const backButton = (page: Page) => page.getByRole("button", { name: "Back", exact: true });
 const soldButton = (page: Page) => page.getByRole("button", { name: "SOLD!", exact: true });
 const passButton = (page: Page) => page.getByRole("button", { name: "PASS", exact: true });
 const message = (page: Page, text: string | RegExp) => page.getByText(text).first();
@@ -110,6 +111,37 @@ test.describe("Player photos", () => {
 // ── The player on the block ───────────────────────────────────────────────────
 
 test.describe("Player on the block", () => {
+  test("shows who is on the block on a portrait card with the name and role", async ({ page }) => {
+    await openAuction(page);
+    await startAuction(page);
+
+    const card = page.locator(".player-portrait");
+    await expect(card.getByTestId("on-the-block")).toHaveText("On the block");
+    await expect(card.locator(".player-name-big")).toHaveText("Rohit Verma");
+    await expect(card.locator(".player-role")).toHaveText("Batter");
+  });
+
+  test("lays the bid and the controls out under the card at the same width", async ({ page }) => {
+    await openAuction(page);
+    await startAuction(page);
+    await bid(page, "Alpha Strikers");
+
+    const box = (await page.locator(".bid-box").boundingBox())!;
+    const main = (await page.locator(".bid-controls .bid-actions").boundingBox())!;
+    const secondary = (await page.locator(".bid-actions-secondary").boundingBox())!;
+    expect(Math.abs(main.width - box.width)).toBeLessThan(2);
+    expect(Math.abs(secondary.width - box.width)).toBeLessThan(2);
+    expect(Math.abs(main.x - box.x)).toBeLessThan(2);
+
+    // Equal-height buttons in each row, with the clock inside the bid box.
+    const heights = async (selector: string) =>
+      Promise.all((await page.locator(selector).all()).map(async (b) => Math.round((await b.boundingBox())!.height)));
+    expect(new Set(await heights(".bid-controls .bid-actions > button")).size).toBe(1);
+    expect(new Set(await heights(".bid-actions-secondary > button")).size).toBe(1);
+    await expect(page.locator(".bid-box .bid-timer")).toBeVisible();
+    await expect(page.locator(".bid-box")).toContainText("Next bid ₹1,000 · +₹500");
+  });
+
   test("shows the player's flat, and nothing when there is none", async ({ page }) => {
     const players = defaultPlayers();
     players[0].flatNumber = "Block B, Flat 1008";
@@ -178,24 +210,25 @@ test.describe("Player on the block", () => {
     expect(frame.height).toBeGreaterThan(frame.width);
   });
 
-  test("a player without a picture keeps the round initials", async ({ page }) => {
+  test("a player without a picture gets the same portrait frame with initials", async ({ page }) => {
     await openAuction(page);
     await startAuction(page);
 
     const frame = await settledFrame(page);
-    expect(Math.abs(frame.width - frame.height)).toBeLessThan(2);
+    expect(frame.height).toBeGreaterThan(frame.width * 1.2); // same portrait frame, so the layout does not jump
     await expect(page.locator(".player-ring")).toContainText("RV");
-    await expect(page.locator('[data-testid="player-avatar"][data-portrait="true"]')).toHaveCount(0);
+    await expect(page.locator(".player-ring img")).toHaveCount(0);
   });
 
-  test("a picture that cannot be loaded goes back to the round initials", async ({ page }) => {
+  test("a picture that cannot be loaded leaves the initials in the same frame", async ({ page }) => {
     await servePhotos(page, 404);
     await openAuction(page, { players: playersWithPhoto() });
     await startAuction(page);
 
-    await expect(page.locator('[data-testid="player-avatar"][data-portrait="true"]')).toHaveCount(0);
+    await expect(page.locator(".player-ring")).toContainText("RV");
+    await expect(page.locator(".player-ring img")).toHaveCount(0);
     const frame = await settledFrame(page);
-    expect(Math.abs(frame.width - frame.height)).toBeLessThan(2);
+    expect(frame.height).toBeGreaterThan(frame.width * 1.2);
   });
 });
 
@@ -244,7 +277,7 @@ test.describe("Player age", () => {
 
     await expect(page.locator(".player-spotlight")).not.toContainText("Age");
     await expect(page.locator(".player-spotlight")).not.toContainText("28");
-    await expect(page.locator(".player-spotlight .pstat")).toContainText("Batter"); // the role is still there
+    await expect(page.locator(".player-portrait__caption")).toContainText("Batter"); // the role is still there
   });
 
   test("is not shown in the player pool", async ({ page }) => {
@@ -365,7 +398,7 @@ test.describe("Back", () => {
     await bid(page, "Beta Blasters");
 
     acceptNextDialog(page);
-    await button(page, "↩ Back").click();
+    await backButton(page).click();
 
     await expect(leader(page)).toHaveText("Alpha Strikers");
     await expect(price(page)).toHaveText("₹500");
@@ -380,13 +413,13 @@ test.describe("Back", () => {
     await expect(onTheBlock(page)).toHaveText("Imran Sheikh");
 
     acceptNextDialog(page);
-    await button(page, "↩ Back").click();
+    await backButton(page).click();
     await expect(onTheBlock(page)).toHaveText("Rohit Verma");
     await expect(leader(page)).toHaveText("Alpha Strikers"); // bidding resumes where the sale left it
     await expect(soldButton(page)).toBeEnabled();
 
     acceptNextDialog(page);
-    await button(page, "↩ Back").click();
+    await backButton(page).click();
     await expect(leader(page)).toContainText("No bids yet");
     await expect(price(page)).toHaveText("₹500");
   });
@@ -398,7 +431,7 @@ test.describe("Back", () => {
     await expect(onTheBlock(page)).toHaveText("Imran Sheikh");
 
     acceptNextDialog(page);
-    await button(page, "↩ Back").click();
+    await backButton(page).click();
 
     await expect(onTheBlock(page)).toHaveText("Rohit Verma");
   });
@@ -411,7 +444,7 @@ test.describe("Back", () => {
     await expect(message(page, "Auction Queue Empty")).toBeVisible();
 
     acceptNextDialog(page);
-    await button(page, "↩ Back").click();
+    await backButton(page).click();
 
     await expect(onTheBlock(page)).toHaveText("Rohit Verma");
     await expect(teamCard(page, "Alpha Strikers")).toContainText("Spent: ₹0");
@@ -421,7 +454,7 @@ test.describe("Back", () => {
     await openAuction(page, { adminWithoutLivePermission: true });
     await startAuction(page);
 
-    await expect(button(page, "↩ Back")).toBeVisible();
+    await expect(backButton(page)).toBeVisible();
     await expect(button(page, "Undo last action")).toBeVisible();
   });
 
@@ -432,7 +465,7 @@ test.describe("Back", () => {
     await page.goto("/sports/auction?configId=1&tab=live");
     await expect(onTheBlock(page)).toHaveText("Rohit Verma");
 
-    await expect(button(page, "↩ Back")).toHaveCount(0);
+    await expect(backButton(page)).toHaveCount(0);
     await expect(button(page, "Assign to team")).toHaveCount(0);
   });
 });
@@ -569,7 +602,7 @@ test.describe("Assign to team", () => {
     await page.mouse.click(10, 10);
 
     acceptNextDialog(page);
-    await button(page, "↩ Back").click();
+    await backButton(page).click();
 
     await expect(onTheBlock(page)).toHaveText("Rohit Verma");
     await expect(teamCard(page, "Beta Blasters")).toContainText("Spent: ₹0");

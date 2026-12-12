@@ -2,38 +2,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { safeStorage } from "../../../utils/storage";
 import { useParams, useSearchParams, useNavigate as useRouterNavigate } from "react-router";
 import { toast } from "sonner";
-import {
-  Gavel,
-  TrendingUp,
-  CheckCircle,
-  Trophy,
-  LayoutDashboard,
-  Activity,
-  Settings,
-  Users,
-  Search,
-  FileText,
-  CalendarDays,
-  ExternalLink,
-  Timer,
-  Download,
-  Volume2,
-  VolumeX,
-  Sparkles,
-  Lock,
-  Plus,
-  Edit3,
-  Sliders,
-  Tag,
-  IndianRupee,
-  Filter,
-  ArrowRight,
-  Clock,
-  Shield,
-  RotateCcw,
-  Maximize2,
-  Minimize2,
-} from "lucide-react";
+import { Gavel, TrendingUp, CheckCircle, Trophy, LayoutDashboard, Activity, Settings, Users, Search, FileText, CalendarDays, ExternalLink, Timer, Download, Volume2, VolumeX, Sparkles, Lock, Plus, Edit3, Sliders, Tag, IndianRupee, Filter, ArrowRight, Clock, Shield, RotateCcw, Maximize2, Minimize2, UserPlus } from "lucide-react";
 import {
   auctionAudio,
   PlayerSkillRadarChart,
@@ -2465,7 +2434,7 @@ export function SportsAuction() {
                 <div className="text-[12px] sm:text-[13px] text-[var(--muted)] mb-5 sm:mb-6">{queuedCount > 0 ? 'Players are waiting in the queue. Pick one to continue the live auction.' : 'All players from the queue have been auctioned. Re-queue unsold players or close the auction.'}</div>
                 {canEditLiveAuction && (
                   <div className="flex flex-wrap gap-3 justify-center">
-                    <button className="btn btn-outline py-3 sm:py-3.5 px-6 sm:px-8 text-sm sm:text-base min-h-[48px] sm:min-h-0" onClick={handleUndoLastAuctionAction} disabled={isUndoingAuctionAction} title="Go back one step: undo the latest bid, sale or pass">↩ Back</button>
+                    <button className="btn btn-outline py-3 sm:py-3.5 px-6 sm:px-8 text-sm sm:text-base min-h-[48px] sm:min-h-0" onClick={handleUndoLastAuctionAction} disabled={isUndoingAuctionAction} title="Go back one step: undo the latest bid, sale or pass"><RotateCcw size={16} aria-hidden="true" className="mr-1.5" />Back</button>
                     {players.some(p => p.status === 'PASSED') && (
                       <button
                         className="btn btn-outline py-3 sm:py-3.5 px-6 sm:px-8 text-sm sm:text-base min-h-[48px] sm:min-h-0"
@@ -2497,7 +2466,6 @@ export function SportsAuction() {
                     <div className="flex justify-between items-center mb-3 sm:mb-4">
                       <div className="flex items-center gap-2">
                         <span className="tag tag-gold">{livePlayer.category || 'Player'}</span>
-                        <span className="text-[10px] text-[var(--muted)]">Base ₹{livePlayer.basePrice.toLocaleString('en-IN')}</span>
                       </div>
                       <div className="flex items-center gap-1.5">
                         <button
@@ -2544,12 +2512,17 @@ export function SportsAuction() {
                       </div>
                     </div>
                     <div className="player-spotlight">
-                      <PlayerAvatar className="player-ring" portrait imageUrl={livePlayer.profilePicUrl} name={livePlayer.playerName}>{(livePlayer.playerName.match(/\b\w/g) || []).join('').substring(0, 2).toUpperCase()}</PlayerAvatar>
-                      <div className="player-name-big">{livePlayer.playerName}</div>
-                      <div className="player-role">{livePlayer.playerRole || livePlayer.category}</div>
-                      {livePlayer.flatNumber && (
-                        <div className="player-flat" data-testid="player-flat">🏠 {livePlayer.flatNumber}</div>
-                      )}
+                      <div className="player-portrait">
+                        <PlayerAvatar className="player-ring" portrait imageUrl={livePlayer.profilePicUrl} name={livePlayer.playerName}>{(livePlayer.playerName.match(/\b\w/g) || []).join('').substring(0, 2).toUpperCase()}</PlayerAvatar>
+                        <span className="player-portrait__live" data-testid="on-the-block"><span className="player-portrait__dot" />On the block</span>
+                        <div className="player-portrait__caption">
+                          <div className="player-name-big">{livePlayer.playerName}</div>
+                          <div className="player-role">{livePlayer.playerRole || livePlayer.category}</div>
+                          {livePlayer.flatNumber && (
+                            <div className="player-flat" data-testid="player-flat">🏠 {livePlayer.flatNumber}</div>
+                          )}
+                        </div>
+                      </div>
                       {spotlightViewMode === "radar" ? (
                         <div className="my-2 py-1 flex justify-center bg-slate-950/40 rounded-xl border border-indigo-500/10">
                           <PlayerSkillRadarChart
@@ -2618,15 +2591,12 @@ export function SportsAuction() {
                           // Fallback: generic statsJson display
                           let stats: any = {};
                           try { stats = livePlayer.statsJson ? JSON.parse(livePlayer.statsJson) : {}; } catch { }
+                          if (Object.keys(stats).length === 0) return null;
                           return (
                             <div className="stats-row">
-                              {Object.keys(stats).length > 0 ? (
-                                Object.entries(stats).slice(0, 3).map(([key, val]) => (
-                                  <div className="pstat" key={key}><div className="pstat-val">{String(val) || '-'}</div><div className="pstat-lbl">{key.replace(/([A-Z])/g, ' $1').replace(/^./, s => s.toUpperCase())}</div></div>
-                                ))
-                              ) : (
-                                <div className="pstat"><div className="pstat-val">{livePlayer.playerRole || '-'}</div><div className="pstat-lbl">Role</div></div>
-                              )}
+                              {Object.entries(stats).slice(0, 3).map(([key, val]) => (
+                                <div className="pstat" key={key}><div className="pstat-val">{String(val) || '-'}</div><div className="pstat-lbl">{key.replace(/([A-Z])/g, ' $1').replace(/^./, s => s.toUpperCase())}</div></div>
+                              ))}
                             </div>
                           );
                         })()
@@ -2643,38 +2613,38 @@ export function SportsAuction() {
                         />
                       )}
                       <div className="bid-box">
-                        <div className="bid-lbl">{livePlayer.currentBid > 0 ? 'Current Bid' : 'Base Price'}</div>
+                        <div className="bid-box__head">
+                          <span className="bid-lbl">{livePlayer.currentBid > 0 ? 'Current bid' : 'Base price'}</span>
+                          {bidTimeLeft !== null && (
+                            <span className={`bid-timer ${bidTimeLeft <= 5 ? 'bid-timer--urgent' : bidTimeLeft <= 10 ? 'bid-timer--warn' : ''}`} title="Time left to bid">
+                              <Timer size={14} aria-hidden="true" />
+                              <span className="bid-timer__secs">{bidTimeLeft}s</span>
+                            </span>
+                          )}
+                        </div>
                         <div className="bid-amount">₹{(livePlayer.currentBid > 0 ? livePlayer.currentBid : livePlayer.basePrice).toLocaleString('en-IN')}</div>
                         <div className="bid-team">{livePlayer.currentBidTeamName || 'No bids yet — click a team to open at base price'}</div>
+                        <div className="bid-next">Next bid ₹{livePlayer.nextBid.toLocaleString('en-IN')} · +₹{livePlayer.nextIncrement.toLocaleString('en-IN')}</div>
+                        {bidTimeLeft === 0 && (
+                          <div className="bid-expired" role="status">{biddingTeamId ? 'Time is up. Click SOLD!' : 'Time is up. Click PASS'}</div>
+                        )}
                       </div>
-                      {bidTimeLeft !== null && (
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, margin: '12px 0', padding: '8px 16px', borderRadius: 8, background: bidTimeLeft <= 5 ? 'rgba(239,68,68,0.15)' : 'rgba(99,102,241,0.1)' }}>
-                          <Timer size={16} style={{ color: bidTimeLeft <= 5 ? '#ef4444' : 'var(--gold)' }} />
-                          <span style={{ fontSize: 24, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: bidTimeLeft <= 5 ? '#ef4444' : bidTimeLeft <= 10 ? '#f59e0b' : 'var(--gold)' }}>
-                            {bidTimeLeft}s
-                          </span>
-                          <span style={{ fontSize: 11, color: bidTimeLeft === 0 ? '#ef4444' : 'var(--muted)', fontWeight: bidTimeLeft === 0 ? 700 : 400 }}>
-                            {bidTimeLeft === 0 ? (biddingTeamId ? 'Time expired — click SOLD!' : 'Time expired — click PASS') : 'remaining'}
-                          </span>
-                        </div>
-                      )}
-                      <div className="text-xs text-[var(--muted)] mb-2.5">Next bid: ₹{livePlayer.nextBid.toLocaleString('en-IN')} (increment: ₹{livePlayer.nextIncrement.toLocaleString('en-IN')})</div>
                       {isAuctionAdmin ? (
-                      <>
+                      <div className="bid-controls">
                         <div className="bid-actions">
                           <button className="bid-sold" onClick={handleSoldPlayer} disabled={!biddingTeamId || isSettlingPlayer}>SOLD!</button>
                           <button className="bid-pass" onClick={handlePassPlayer} disabled={isSettlingPlayer}>PASS</button>
                           {queuedCount > 0 ? (
-                            <button className="btn btn-outline btn-sm flex-[0.8] min-h-[44px] sm:min-h-0" onClick={handlePassPlayer} disabled={isSettlingPlayer}>NEXT ↻</button>
+                            <button className="bid-ghost" onClick={handlePassPlayer} disabled={isSettlingPlayer}>NEXT ↻</button>
                           ) : (
-                            <button className="btn btn-gold btn-sm flex-[0.8] min-h-[44px] sm:min-h-0 !bg-[var(--green)] !border-[var(--green)] text-white" onClick={() => handleStatusChange('COMPLETED')} disabled={isSettlingPlayer}>Close Auction</button>
+                            <button className="bid-close" onClick={() => handleStatusChange('COMPLETED')} disabled={isSettlingPlayer}>Close Auction</button>
                           )}
                         </div>
-                        <div className="flex gap-2 mt-2 justify-center flex-wrap">
-                          <button className="btn btn-outline btn-sm min-h-[40px] sm:min-h-0" onClick={handleUndoLastAuctionAction} disabled={isSettlingPlayer || isUndoingAuctionAction} title="Go back one step: undo the latest bid, sale or pass">↩ Back</button>
-                          <button className="btn btn-outline btn-sm min-h-[40px] sm:min-h-0" onClick={openAssign} disabled={isSettlingPlayer} title="Give this player to a team at an amount you enter, without bidding">Assign to team</button>
+                        <div className="bid-actions-secondary">
+                          <button className="bid-ghost" onClick={handleUndoLastAuctionAction} disabled={isSettlingPlayer || isUndoingAuctionAction} title="Go back one step: undo the latest bid, sale or pass"><RotateCcw size={15} aria-hidden="true" />Back</button>
+                          <button className="bid-ghost" onClick={openAssign} disabled={isSettlingPlayer} title="Give this player to a team at an amount you enter, without bidding"><UserPlus size={15} aria-hidden="true" />Assign to team</button>
                         </div>
-                      </>
+                      </div>
                       ) : (
                         <div className="mt-5"><span className="tag tag-blue py-2 px-5 tracking-wider">VIEW ONLY MODE</span></div>
                       )}
