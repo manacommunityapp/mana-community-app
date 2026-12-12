@@ -1100,6 +1100,8 @@ export function SportsAuction() {
       ]);
       setBiddingTeamId(null);
       startBidTimer();
+      // The player just picked is no longer in the queue, so the counts need another look.
+      auctionService.getAuctionStats(configId, true).then(setAuctionStats).catch(() => {});
       toast.success(`🏏 ${player.playerName} is up for auction!`);
     } catch (err: any) {
       const msg = err?.message || "";
@@ -1614,7 +1616,7 @@ export function SportsAuction() {
               const myActiveBidsCount = (livePlayer && biddingTeamId && myTeam && biddingTeamId === myTeam.id) ? 1 : 0;
               
               const soldPlayersCount = auctionStats?.soldPlayers ?? players.filter(p => p.status === 'SOLD').length;
-              const totalPoolValue = "₹" + (auctionStats?.totalBudget ?? teams.reduce((acc, t) => acc + t.budget, 0)).toLocaleString('en-IN');
+              const totalPoolValue = "₹" + teams.reduce((acc, t) => acc + (t.budget || 0), 0).toLocaleString('en-IN');
 
               return (
                 <div className="grid4 mb-4 sm:mb-[18px]">
@@ -2341,11 +2343,14 @@ export function SportsAuction() {
 
             {/* Stats Row */}
             {(() => {
-              const totalPlayers = registrationCount || auctionStats?.totalPlayers || players.length;
+              // Captains lead their teams and are not auctioned; only teams with a confirmed captain are
+              // listed. The counts leave out both, so they match the teams and players on this page.
+              const auctionablePlayers = players.filter(p => p.status !== 'WITHDRAWN' && p.role?.toLowerCase() !== 'captain' && p.category?.toLowerCase() !== 'captain');
+              const totalPlayers = auctionStats?.totalPlayers ?? (auctionablePlayers.length || registrationCount);
               const soldCount = auctionStats?.soldPlayers ?? players.filter(p => p.status === 'SOLD').length;
-              const totalSpent = auctionStats?.totalSpent ?? teams.reduce((s, t) => s + t.spent, 0);
-              const totalTeams = auctionStats?.totalTeams ?? teams.length;
-              const totalBudget = auctionStats?.totalBudget ?? teams.reduce((s, t) => s + t.budget, 0);
+              const totalSpent = teams.reduce((s, t) => s + (t.spent || 0), 0);
+              const totalTeams = teams.length;
+              const totalBudget = teams.reduce((s, t) => s + (t.budget || 0), 0);
               return (
                 <div className="stat-grid">
                   <div className="stat-card"><div className="stat-val">{totalPlayers}</div><div className="stat-label">Confirmed Players</div><div className="stat-sub"><span className="text-[var(--green)]">{soldCount} sold</span></div></div>

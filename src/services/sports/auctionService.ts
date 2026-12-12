@@ -128,8 +128,9 @@ export const auctionService = {
   },
 
   /** GET /api/auction/config/{configId}/stats — get auction stats */
-  async getAuctionStats(configId: number): Promise<import("../../types/api").AuctionStatsResponse> {
-    return apiClient.get<import("../../types/api").AuctionStatsResponse>(`/auction/config/${configId}/stats`);
+  async getAuctionStats(configId: number, fresh = false): Promise<import("../../types/api").AuctionStatsResponse> {
+    // `fresh` skips the one-second reuse of an identical request, for a read right after a draw.
+    return apiClient.get<import("../../types/api").AuctionStatsResponse>(`/auction/config/${configId}/stats`, fresh ? { bypassCache: true } : undefined);
   },
 
   /** GET /api/auction/config/{configId}/registration-count — get confirmed registration count */

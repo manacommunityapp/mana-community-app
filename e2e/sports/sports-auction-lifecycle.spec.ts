@@ -232,6 +232,48 @@ test.describe("Player on the block", () => {
   });
 });
 
+// ── Counts at the top of the live page ───────────────────────────────────────
+
+test.describe("Live page counts", () => {
+  const stat = (page: Page, label: string) => page.locator(".stat-card").filter({ hasText: label });
+
+  test("Confirmed Players and In Queue leave out the captains", async ({ page }) => {
+    const players = [
+      ...defaultPlayers(), // three regular players
+      { ...defaultPlayers()[0], id: 901, name: "Sana Iyer", role: "Captain" },
+      { ...defaultPlayers()[0], id: 902, name: "Dev Nair", role: "Captain" },
+    ];
+    // 29 registrations in the style of a real event: the captains are among them.
+    await openAuction(page, { players, registrationCount: 29 });
+
+    await expect(stat(page, "Confirmed Players").locator(".stat-val")).toHaveText("3");
+    await expect(stat(page, "In Queue").locator(".stat-val")).toHaveText("3");
+    await expect(stat(page, "Confirmed Players")).not.toContainText("29");
+  });
+
+  test("Teams and the budget count only teams with a confirmed captain", async ({ page }) => {
+    const teams = [...defaultTeams(), { ...defaultTeams()[0], id: 3, teamName: "Waiting Team", ownerName: "Pending Nominee", confirmed: false }];
+    await openAuction(page, { teams });
+
+    await expect(stat(page, "Teams").locator(".stat-val")).toHaveText("2");
+    await expect(stat(page, "Teams")).toContainText("₹20,000 budget");
+    await expect(page.getByText("Waiting Team")).toHaveCount(0);
+  });
+
+  test("Players Sold and the amount spent follow each sale", async ({ page }) => {
+    await openAuction(page);
+    await startAuction(page);
+    await bid(page, "Alpha Strikers");
+    await bid(page, "Beta Blasters");
+    await sell(page);
+
+    await expect(stat(page, "Players Sold").locator(".stat-val")).toHaveText("1");
+    await expect(stat(page, "Players Sold")).toContainText("₹1,000 spent");
+    await expect(stat(page, "Confirmed Players").locator(".stat-val")).toHaveText("3");
+    await expect(stat(page, "In Queue").locator(".stat-val")).toHaveText("1");
+  });
+});
+
 // ── Nobody on the block ───────────────────────────────────────────────────────
 
 test.describe("Nobody on the block", () => {

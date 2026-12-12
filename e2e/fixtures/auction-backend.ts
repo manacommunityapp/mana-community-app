@@ -55,6 +55,8 @@ export interface FakeTeam {
   captainNomination: boolean;
   captainConfirmation: boolean;
   eventId: number;
+  /** False for a team whose captain is nominated but not confirmed; the auction screens do not list it. */
+  confirmed?: boolean;
 }
 
 export interface FakePlayer {
@@ -133,6 +135,8 @@ export interface FakeAuctionOptions {
   players?: FakePlayer[];
   viewer?: boolean;
   adminWithoutLivePermission?: boolean;
+  /** Confirmed event registrations, which include captains; defaults to the pool size. */
+  registrationCount?: number;
 }
 
 export class FakeAuction {
@@ -147,8 +151,10 @@ export class FakeAuction {
   private failures = new Map<string, string>();
   private nextId = 1000;
   private user: typeof ADMIN;
+  private registrationCount?: number;
 
   constructor(options: FakeAuctionOptions = {}) {
+    this.registrationCount = options.registrationCount;
     this.user = options.viewer ? VIEWER : options.adminWithoutLivePermission ? ADMIN_WITHOUT_LIVE_PERMISSION : ADMIN;
     this.config = { ...BASE_CONFIG, ...options.config };
     this.teams = options.teams ?? defaultTeams();
@@ -224,14 +230,17 @@ export class FakeAuction {
     };
   }
 
+  /** Like the server: captains are not auctioned, and only teams with a confirmed captain take part. */
   private stats() {
+    const auctionable = this.players.filter((p) => p.status !== "WITHDRAWN" && p.role.toLowerCase() !== "captain");
+    const playing = this.teams.filter((t) => t.confirmed !== false);
     return {
-      totalPlayers: this.players.length,
+      totalPlayers: auctionable.length,
       soldPlayers: this.players.filter((p) => p.status === "SOLD").length,
-      queuedPlayers: this.players.filter((p) => p.status === "QUEUED").length,
-      totalTeams: this.teams.length,
-      totalBudget: this.teams.reduce((s, t) => s + t.totalBudget, 0),
-      totalSpent: this.teams.reduce((s, t) => s + t.spent, 0),
+      queuedPlayers: auctionable.filter((p) => p.status === "QUEUED").length,
+      totalTeams: playing.length,
+      totalBudget: playing.reduce((s, t) => s + t.totalBudget, 0),
+      totalSpent: playing.reduce((s, t) => s + t.spent, 0),
     };
   }
 
@@ -281,7 +290,7 @@ export class FakeAuction {
       if (path === "/auction/config/all" || path === "/auction/config") return ok([this.config]);
       if (path === c) return ok(this.config);
       if (path === `${c}/stats`) return ok(this.stats());
-      if (path === `${c}/registration-count`) return ok(this.players.length);
+      if (path === `${c}/registration-count`) return ok(this.registrationCount ?? this.players.length);
       if (path === `${live}/players`) return ok(this.players.map((p) => this.playerView(p)));
       if (path === `${live}/history`) return ok(this.history);
       if (path === `${live}/current-player`) {
@@ -308,7 +317,9 @@ export class FakeAuction {
             .map((b) => ({ teamName: this.team(b.teamId).teamName, bidAmount: b.amount, bidAt: new Date().toISOString() }))
         );
       }
-      if (path === `/auction/teams/${CONFIG_ID}`) return ok(this.teams.map((t) => this.teamView(t)));
+      if (path === `/auction/teams/${CONFIG_ID}`) {
+        return ok(this.teams.filter((t) => t.confirmed !== false).map((t) => this.teamView(t)));
+      }
       if (path === "/cricheroes/profiles" || path.startsWith("/cricheroes/config/")) return ok({});
       if (path.startsWith("/cricheroes/profile/")) return fail("Not linked", 404);
       const event = {
@@ -320,7 +331,7 @@ export class FakeAuction {
       };
       if (path === `/sports/events/${EVENT_ID}`) return ok(event);
       if (path === "/sports/events/community") return ok([event]);
-      if (path === `/sports/tournaments/${EVENT_ID}/confirmed-count`) return ok(this.players.length);
+      if (path === `/sports/tournaments/${EVENT_ID}/confirmed-count`) return ok(this.registrationCount ?? this.players.length);
       if (path === `/sports/tournaments/${EVENT_ID}/registrations`) {
         return ok(
           this.players.map((p) => ({
