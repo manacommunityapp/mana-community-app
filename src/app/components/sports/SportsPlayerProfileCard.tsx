@@ -10,6 +10,7 @@ import type { CricHeroesPlayerProfile } from "../../../types/sportsCricheroes";
 import { TIER_CONFIG, BADGE_CONFIG } from "../../../types/sportsCricheroes";
 import { computeLocalRating } from "../../../hooks/useSportsCricHeroesProfile";
 import { sanitizeHref } from "../../../utils/sanitize";
+import { PlayerAvatar } from "./auction/PlayerAvatar";
 
 interface SportsPlayerProfileCardProps {
   player: AuctionPlayer;
@@ -97,10 +98,10 @@ export function SportsPlayerProfileCard({
         background: isSold ? "rgba(34,197,94,0.05)" : "rgba(99,102,241,0.03)",
         border: `1px solid ${isSold ? "rgba(34,197,94,0.15)" : "rgba(99,102,241,0.1)"}`,
       }}>
-        <div style={{
+        <PlayerAvatar imageUrl={player.profilePicUrl} name={playerName} style={{
           width: 36, height: 36, borderRadius: "50%", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center",
           background: tierCfg?.color || (isSold ? "var(--green)" : "var(--gold)"), color: "#fff", fontSize: 13, fontWeight: 700,
-        }}>{initials}</div>
+        }}>{initials}</PlayerAvatar>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
             <span style={{ fontSize: 13, fontWeight: 600 }}>{playerName}</span>
@@ -141,11 +142,11 @@ export function SportsPlayerProfileCard({
         style={{ padding: "14px 16px", cursor: "pointer", display: "flex", alignItems: "center", gap: 12 }}
         onClick={() => setExpanded(!expanded)}
       >
-        <div style={{
-          width: 48, height: 48, borderRadius: "50%", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center",
-          background: tierCfg?.color || (isSold ? "var(--green)" : "var(--gold)"), color: "#fff", fontSize: 17, fontWeight: 700,
+        <PlayerAvatar imageUrl={player.profilePicUrl} name={playerName} style={{
+          width: 64, height: 64, borderRadius: "50%", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center",
+          background: tierCfg?.color || (isSold ? "var(--green)" : "var(--gold)"), color: "#fff", fontSize: 22, fontWeight: 700,
           boxShadow: isSold ? `0 0 0 3px ${teamColor}30` : "none",
-        }}>{initials}</div>
+        }}>{initials}</PlayerAvatar>
 
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
@@ -160,7 +161,6 @@ export function SportsPlayerProfileCard({
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 3, flexWrap: "wrap" }}>
             <span style={{ fontSize: 11, color: "var(--muted)" }}>{playerRole}</span>
-            {player.age && <span style={{ fontSize: 10, color: "var(--muted)" }}>· Age {player.age}</span>}
             {familyRelation && (
               <span style={{ fontSize: 9, padding: "1px 5px", borderRadius: 4, background: "rgba(139,92,246,0.1)", color: "#8b5cf6", fontWeight: 600, display: "flex", alignItems: "center", gap: 2 }}>
                 <Users size={8} /> {familyRelation}

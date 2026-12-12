@@ -4091,7 +4091,16 @@ export function SportsDashboard() {
                       }}
                       onStartAuction={async (evt) => {
                         try {
-                          await auctionService.updateStatus(evt.id, "LIVE");
+                          const configs = await auctionService.getAllCommunityConfigs();
+                          const matchedConfig = configs.find((c) => c.eventId === evt.id);
+                          if (matchedConfig?.id) {
+                            if (matchedConfig.status === "DRAFT") {
+                              await auctionService.updateStatus(matchedConfig.id, "ACTIVE");
+                            }
+                            if (matchedConfig.status !== "LIVE" && matchedConfig.status !== "COMPLETED") {
+                              await auctionService.updateStatus(matchedConfig.id, "LIVE");
+                            }
+                          }
                           navigate(`/sports/auction/${evt.id}`);
                         } catch {
                           navigate(`/sports/auction/${evt.id}`);

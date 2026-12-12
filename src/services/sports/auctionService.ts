@@ -39,6 +39,11 @@ export const auctionService = {
     return apiClient.post<AuctionPlayer>("/auction/live/sold", data);
   },
 
+  /** POST /api/auction/live/assign — give a player to a team at an entered amount, without bidding */
+  async assignPlayer(playerId: number, teamId: number, amount: number): Promise<AuctionPlayer> {
+    return apiClient.post<AuctionPlayer>("/auction/live/assign", { playerId, teamId, amount });
+  },
+
   /** POST /api/auction/live/{configId}/requeue-unsold — bring PASSED players back to queue */
   async requeueUnsold(configId: number): Promise<{ requeuedCount: number }> {
     return apiClient.post<{ requeuedCount: number }>(`/auction/live/${configId}/requeue-unsold`, {});
@@ -123,8 +128,9 @@ export const auctionService = {
   },
 
   /** GET /api/auction/config/{configId}/stats — get auction stats */
-  async getAuctionStats(configId: number): Promise<import("../../types/api").AuctionStatsResponse> {
-    return apiClient.get<import("../../types/api").AuctionStatsResponse>(`/auction/config/${configId}/stats`);
+  async getAuctionStats(configId: number, fresh = false): Promise<import("../../types/api").AuctionStatsResponse> {
+    // `fresh` skips the one-second reuse of an identical request, for a read right after a draw.
+    return apiClient.get<import("../../types/api").AuctionStatsResponse>(`/auction/config/${configId}/stats`, fresh ? { bypassCache: true } : undefined);
   },
 
   /** GET /api/auction/config/{configId}/registration-count — get confirmed registration count */
