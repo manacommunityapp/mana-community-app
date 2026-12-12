@@ -121,25 +121,49 @@ test.describe("Player on the block", () => {
     await expect(card.locator(".player-role")).toHaveText("Batter");
   });
 
-  test("lays the bid and the controls out under the card at the same width", async ({ page }) => {
+  test("puts the bid beside the picture, and the controls under both at the full width", async ({ page }) => {
     await openAuction(page);
     await startAuction(page);
     await bid(page, "Alpha Strikers");
 
+    const picture = (await page.locator(".player-portrait").boundingBox())!;
     const box = (await page.locator(".bid-box").boundingBox())!;
+    const hero = (await page.locator(".player-hero").boundingBox())!;
+    // Side by side, the same height, and nothing wider than the pair.
+    expect(box.x).toBeGreaterThan(picture.x + picture.width - 1);
+    expect(Math.abs(box.y - picture.y)).toBeLessThan(2);
+    expect(Math.abs(box.height - picture.height)).toBeLessThan(2);
+    expect(Math.abs(box.x + box.width - (hero.x + hero.width))).toBeLessThan(2);
+    await expect(page.locator(".bid-box .bid-amount")).toBeVisible();
+    await expect(page.locator(".bid-box .bid-timer")).toBeVisible();
+    await expect(page.locator(".bid-next__amt")).toHaveText("₹1,000");
+    await expect(page.locator(".bid-next__inc")).toHaveText("+₹500");
+
+    // The controls run the full width under both, in rows of equal-height buttons.
     const main = (await page.locator(".bid-controls .bid-actions").boundingBox())!;
     const secondary = (await page.locator(".bid-actions-secondary").boundingBox())!;
-    expect(Math.abs(main.width - box.width)).toBeLessThan(2);
-    expect(Math.abs(secondary.width - box.width)).toBeLessThan(2);
-    expect(Math.abs(main.x - box.x)).toBeLessThan(2);
-
-    // Equal-height buttons in each row, with the clock inside the bid box.
+    expect(main.y).toBeGreaterThan(box.y + box.height - 1);
+    expect(Math.abs(main.width - hero.width)).toBeLessThan(2);
+    expect(Math.abs(secondary.width - hero.width)).toBeLessThan(2);
     const heights = async (selector: string) =>
       Promise.all((await page.locator(selector).all()).map(async (b) => Math.round((await b.boundingBox())!.height)));
     expect(new Set(await heights(".bid-controls .bid-actions > button")).size).toBe(1);
     expect(new Set(await heights(".bid-actions-secondary > button")).size).toBe(1);
-    await expect(page.locator(".bid-box .bid-timer")).toBeVisible();
-    await expect(page.locator(".bid-box")).toContainText("Next bid ₹1,000 · +₹500");
+  });
+
+  test("a six-figure amount still fits inside the bid box", async ({ page }) => {
+    const players = defaultPlayers();
+    players[0].basePrice = 100000;
+    await openAuction(page, { players });
+    await startAuction(page);
+
+    await expect(price(page)).toHaveText("₹1,00,000");
+    const fits = await page.evaluate(() => {
+      const amount = document.querySelector(".bid-amount") as HTMLElement;
+      const box = document.querySelector(".bid-box") as HTMLElement;
+      return amount.scrollWidth <= box.clientWidth;
+    });
+    expect(fits).toBe(true);
   });
 
   test("shows the player's flat, and nothing when there is none", async ({ page }) => {
@@ -368,6 +392,57 @@ test.describe("Team squads on the live page", () => {
     await expect(alpha).toContainText("1 player");
     await expect(alpha).not.toContainText("1 players");
     await expect(squadOf(page, "Beta Blasters")).toContainText("No players bought yet");
+  });
+
+  test("the squads are set in large, bold type that the room can read", async ({ page }) => {
+    await openAuction(page);
+    await startAuction(page);
+    await bid(page, "Alpha Strikers");
+    await sell(page);
+
+    const alpha = squadOf(page, "Alpha Strikers");
+    const style = (selector: string) =>
+      alpha.locator(selector).first().evaluate((el) => {
+        const cs = getComputedStyle(el);
+        return { size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight) };
+      });
+    const team = await style(".squad__name");
+    const player = await style(".squad__pname");
+    const price = await style(".squad__price");
+    expect(team.size).toBeGreaterThanOrEqual(18);
+    expect(team.weight).toBeGreaterThanOrEqual(700);
+    expect(player.size).toBeGreaterThanOrEqual(16);
+    expect(player.weight).toBeGreaterThanOrEqual(700);
+    expect(price.size).toBeGreaterThanOrEqual(16);
+    expect((await page.locator(".squads-title").evaluate((el) => parseFloat(getComputedStyle(el.children[1]).fontSize)))).toBeGreaterThanOrEqual(20);
+  });
+
+  test("each squad shows how many players it has and what it spent", async ({ page }) => {
+    await openAuction(page);
+    await startAuction(page);
+    await bid(page, "Alpha Strikers");
+    await bid(page, "Beta Blasters");
+    await bid(page, "Alpha Strikers");
+    await sell(page);
+
+    const alpha = squadOf(page, "Alpha Strikers");
+    await expect(alpha.locator(".squad__count")).toHaveText("1 player");
+    await expect(alpha.locator(".squad__spent")).toContainText("₹1,500");
+    await expect(alpha.getByTestId("squad-player")).toContainText("Rohit Verma");
+    await expect(squadOf(page, "Beta Blasters").locator(".squad__spent")).toHaveCount(0);
+  });
+
+  test("with a squad limit, each squad shows how full it is", async ({ page }) => {
+    await openAuction(page, { config: { squadLimit: 2 } });
+    await startAuction(page);
+    await bid(page, "Alpha Strikers");
+    await sell(page);
+
+    const alpha = squadOf(page, "Alpha Strikers");
+    await expect(alpha.locator(".squad__count")).toHaveText("1 / 2 players");
+    await expect(alpha.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
+    await expect(alpha.getByRole("progressbar")).toHaveAttribute("aria-valuemax", "2");
+    await expect(squadOf(page, "Beta Blasters").locator(".squad__count")).toHaveText("0 / 2 players");
   });
 
   test("cricket keeps the role counts", async ({ page }) => {

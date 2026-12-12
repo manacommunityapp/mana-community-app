@@ -1534,6 +1534,7 @@ export function SportsAuction() {
       <div className="active-indicator" />
     </button>
   );
+  const bidAmountText = livePlayer ? '₹' + (livePlayer.currentBid > 0 ? livePlayer.currentBid : livePlayer.basePrice).toLocaleString('en-IN') : '';
   const queuedPlayersList = players.filter(p => p.status === 'QUEUED' || p.status === 'queue');
   const frontendQueuedCount = queuedPlayersList.filter(p => p.role?.toLowerCase() !== 'captain' && p.category?.toLowerCase() !== 'captain').length;
   const queuedCount = auctionStats?.queuedPlayers ?? frontendQueuedCount;
@@ -2465,7 +2466,7 @@ export function SportsAuction() {
                 )}
               </div>
             ) : livePlayer ? (
-              <div className="grid2">
+              <div className="grid2 live-grid">
                 <div>
                   <div className="auction-stage">
                     <div className="flex justify-between items-center mb-3 sm:mb-4">
@@ -2517,15 +2518,42 @@ export function SportsAuction() {
                       </div>
                     </div>
                     <div className="player-spotlight">
+                      <div className="player-hero">
                       <div className="player-portrait">
                         <PlayerAvatar className="player-ring" portrait imageUrl={livePlayer.profilePicUrl} name={livePlayer.playerName}>{(livePlayer.playerName.match(/\b\w/g) || []).join('').substring(0, 2).toUpperCase()}</PlayerAvatar>
-                        <span className="player-portrait__live" data-testid="on-the-block"><span className="player-portrait__dot" />On the block</span>
+                        <div className="player-portrait__live" data-testid="on-the-block"><span className="player-portrait__dot" />On the block</div>
                         <div className="player-portrait__caption">
                           <div className="player-name-big">{livePlayer.playerName}</div>
                           <div className="player-role">{livePlayer.playerRole || livePlayer.category}</div>
                           {livePlayer.flatNumber && (
                             <div className="player-flat" data-testid="player-flat">🏠 {livePlayer.flatNumber}</div>
                           )}
+                        </div>
+                      </div>
+                        <div className="bid-box">
+                          <div className="bid-box__main">
+                            <div className="bid-lbl">{livePlayer.currentBid > 0 ? 'Current bid' : 'Base price'}</div>
+                            <div className="bid-amount" style={{ '--chars': bidAmountText.length } as React.CSSProperties}>{bidAmountText}</div>
+                            <div className="bid-team">{livePlayer.currentBidTeamName || 'No bids yet — click a team to open at base price'}</div>
+                          </div>
+                          <div className="bid-box__foot">
+                            {bidTimeLeft !== null && (
+                              <div className={`bid-timer ${bidTimeLeft <= 5 ? 'bid-timer--urgent' : bidTimeLeft <= 10 ? 'bid-timer--warn' : ''}`} title="Time left to bid">
+                                <Timer size={16} aria-hidden="true" />
+                                <div className="bid-timer__secs">{bidTimeLeft}s</div>
+                              </div>
+                            )}
+                            <div className="bid-next">
+                              <div className="bid-next__lbl">Next bid</div>
+                              <div className="bid-next__row">
+                                <div className="bid-next__amt">₹{livePlayer.nextBid.toLocaleString('en-IN')}</div>
+                                <div className="bid-next__inc">+₹{livePlayer.nextIncrement.toLocaleString('en-IN')}</div>
+                              </div>
+                            </div>
+                            {bidTimeLeft === 0 && (
+                              <div className="bid-expired" role="status">{biddingTeamId ? 'Time is up. Click SOLD!' : 'Time is up. Click PASS'}</div>
+                            )}
+                          </div>
                         </div>
                       </div>
                       {spotlightViewMode === "radar" ? (
@@ -2617,23 +2645,6 @@ export function SportsAuction() {
                           }}
                         />
                       )}
-                      <div className="bid-box">
-                        <div className="bid-box__head">
-                          <span className="bid-lbl">{livePlayer.currentBid > 0 ? 'Current bid' : 'Base price'}</span>
-                          {bidTimeLeft !== null && (
-                            <span className={`bid-timer ${bidTimeLeft <= 5 ? 'bid-timer--urgent' : bidTimeLeft <= 10 ? 'bid-timer--warn' : ''}`} title="Time left to bid">
-                              <Timer size={14} aria-hidden="true" />
-                              <span className="bid-timer__secs">{bidTimeLeft}s</span>
-                            </span>
-                          )}
-                        </div>
-                        <div className="bid-amount">₹{(livePlayer.currentBid > 0 ? livePlayer.currentBid : livePlayer.basePrice).toLocaleString('en-IN')}</div>
-                        <div className="bid-team">{livePlayer.currentBidTeamName || 'No bids yet — click a team to open at base price'}</div>
-                        <div className="bid-next">Next bid ₹{livePlayer.nextBid.toLocaleString('en-IN')} · +₹{livePlayer.nextIncrement.toLocaleString('en-IN')}</div>
-                        {bidTimeLeft === 0 && (
-                          <div className="bid-expired" role="status">{biddingTeamId ? 'Time is up. Click SOLD!' : 'Time is up. Click PASS'}</div>
-                        )}
-                      </div>
                       {isAuctionAdmin ? (
                       <div className="bid-controls">
                         <div className="bid-actions">
@@ -2778,11 +2789,12 @@ export function SportsAuction() {
                   </div>
 
                   {/* ── Live squads: players bought so far, with role counts for cricket ── */}
-                  <div className="card mt-3 sm:mt-3.5">
-                    <div className="sec-title" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <Users size={14} style={{ color: 'var(--gold)' }} /> {sport.includes('cricket') ? 'Squad Role Quotas' : 'Team Squads'}
+                  <div className="card mt-3 sm:mt-3.5 squads-card">
+                    <div className="squads-title">
+                      <Users size={22} aria-hidden="true" />
+                      <div>{sport.includes('cricket') ? 'Squad Role Quotas' : 'Team Squads'}</div>
                     </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <div className="squads-list">
                       {teams.map(team => {
                         const teamPlayers = players.filter(p => p.status === 'SOLD' && (p.assignedTeam?.id === team.id || (p as any).assignedTeamId === team.id));
                         const roleMap: Record<string, number> = {};
@@ -2795,46 +2807,65 @@ export function SportsAuction() {
                             : role;
                           roleMap[normalized] = (roleMap[normalized] || 0) + 1;
                         }
-                        const roleColors: Record<string, string> = { 'Batter': '#3b82f6', 'Bowler': '#ef4444', 'All-Rounder': '#8b5cf6', 'W. Keeper': '#f59e0b' };
+                        const roleColors: Record<string, string> = { 'Batter': '#2563eb', 'Bowler': '#dc2626', 'All-Rounder': '#7c3aed', 'W. Keeper': '#d97706' };
                         // Batters, bowlers and keepers only mean something in cricket.
                         const allRoles = sport.includes('cricket') ? ['Batter', 'Bowler', 'All-Rounder', 'W. Keeper'] : [];
+                        const spentOnSquad = teamPlayers.reduce((sum, p) => sum + (p.soldPrice || 0), 0);
+                        const filled = squadLimitConfig > 0 ? Math.min(100, Math.round((teamPlayers.length / squadLimitConfig) * 100)) : 0;
                         return (
-                          <div key={team.id} data-testid="team-squad" data-team={team.name} style={{ padding: '8px 10px', borderRadius: 8, background: 'rgba(148,163,184,0.04)', border: '1px solid rgba(148,163,184,0.08)' }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                              <span style={{ fontSize: 11, fontWeight: 700 }}>{team.emoji} {team.name}</span>
-                              <span style={{ fontSize: 10, color: 'var(--muted)' }}>{teamPlayers.length} {teamPlayers.length === 1 ? 'player' : 'players'}</span>
-                            </div>
-                            {teamPlayers.length > 0 ? (
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginBottom: allRoles.length > 0 ? 6 : 0 }}>
-                                {teamPlayers.map(p => (
-                                  <div key={p.id} data-testid="squad-player" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, fontSize: 11 }}>
-                                    <span style={{ fontWeight: 600, minWidth: 0 }}>
-                                      {(p as any).playerName || p.name}
-                                      {((p as any).playerRole || p.role) && <span style={{ fontWeight: 400, color: 'var(--muted)' }}> · {(p as any).playerRole || p.role}</span>}
-                                    </span>
-                                    <span style={{ color: 'var(--gold)', fontWeight: 700, flexShrink: 0 }}>₹{(p.soldPrice || 0).toLocaleString('en-IN')}</span>
-                                  </div>
-                                ))}
+                          <section key={team.id} className="squad" data-testid="team-squad" data-team={team.name} aria-label={`${team.name} squad`}>
+                            <header className="squad__head">
+                              <div className="squad__team">
+                                <div className="squad__emoji" aria-hidden="true">{team.emoji}</div>
+                                <div className="squad__name">{team.name}</div>
                               </div>
-                            ) : (
-                              <div style={{ fontSize: 10, color: 'var(--muted)', marginBottom: allRoles.length > 0 ? 6 : 0 }}>No players bought yet</div>
+                              <div className="squad__count">
+                                <strong>{teamPlayers.length}{squadLimitConfig > 0 ? ` / ${squadLimitConfig}` : ''}</strong> {teamPlayers.length === 1 && squadLimitConfig <= 0 ? 'player' : 'players'}
+                              </div>
+                            </header>
+                            {squadLimitConfig > 0 && (
+                              <div className="squad__meter" role="progressbar" aria-valuemin={0} aria-valuemax={squadLimitConfig} aria-valuenow={teamPlayers.length} aria-label={`${team.name} squad filled`}>
+                                <span style={{ width: `${filled}%` }} className={filled >= 100 ? 'is-full' : ''} />
+                              </div>
                             )}
-                            <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                              {allRoles.map(role => {
-                                const count = roleMap[role] || 0;
-                                return (
-                                  <span key={role} style={{
-                                    fontSize: 9, fontWeight: 600, padding: '2px 6px', borderRadius: 4,
-                                    background: count > 0 ? `${roleColors[role]}15` : 'rgba(148,163,184,0.06)',
-                                    color: count > 0 ? roleColors[role] : 'var(--muted)',
-                                    border: `1px solid ${count > 0 ? `${roleColors[role]}30` : 'transparent'}`
-                                  }}>
-                                    {count} {role}{count !== 1 ? 's' : ''}
-                                  </span>
-                                );
-                              })}
-                            </div>
-                          </div>
+                            {teamPlayers.length > 0 ? (
+                              <ul className="squad__players">
+                                {teamPlayers.map(p => {
+                                  const name = (p as any).playerName || p.name || '';
+                                  const role = (p as any).playerRole || p.role;
+                                  return (
+                                    <li key={p.id} className="squad__player" data-testid="squad-player">
+                                      <div className="squad__avatar" aria-hidden="true">{(name.match(/\b\w/g) || []).join('').substring(0, 2).toUpperCase()}</div>
+                                      <div className="squad__who">
+                                        <div className="squad__pname">{name}</div>
+                                        {role && <div className="squad__prole">{role}</div>}
+                                      </div>
+                                      <div className="squad__price">₹{(p.soldPrice || 0).toLocaleString('en-IN')}</div>
+                                    </li>
+                                  );
+                                })}
+                              </ul>
+                            ) : (
+                              <div className="squad__empty">No players bought yet</div>
+                            )}
+                            {(teamPlayers.length > 0 || allRoles.length > 0) && (
+                              <footer className="squad__foot">
+                                {allRoles.length > 0 && (
+                                  <div className="squad__roles">
+                                    {allRoles.map(role => {
+                                      const count = roleMap[role] || 0;
+                                      return (
+                                        <div key={role} className={`squad__role${count > 0 ? ' has' : ''}`} style={count > 0 ? { color: roleColors[role], background: `${roleColors[role]}14`, borderColor: `${roleColors[role]}33` } : undefined}>
+                                          {count} {role}{count !== 1 ? 's' : ''}
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                                {teamPlayers.length > 0 && <div className="squad__spent">Spent <strong>₹{spentOnSquad.toLocaleString('en-IN')}</strong></div>}
+                              </footer>
+                            )}
+                          </section>
                         );
                       })}
                     </div>
