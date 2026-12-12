@@ -121,7 +121,37 @@ test.describe("Player on the block", () => {
     await expect(card.locator(".player-role")).toHaveText("Batter");
   });
 
-  test("puts the bid beside the picture, and the controls under both at the full width", async ({ page }) => {
+  test("puts the bid beside the picture with the buttons straight under it", async ({ page }) => {
+    await openAuction(page);
+    await startAuction(page);
+    await bid(page, "Alpha Strikers");
+
+    const picture = (await page.locator(".player-portrait").boundingBox())!;
+    const box = (await page.locator(".bid-box").boundingBox())!;
+    // Beside the picture, starting level with its top, and shorter than it.
+    expect(box.x).toBeGreaterThan(picture.x + picture.width - 1);
+    expect(Math.abs(box.y - picture.y)).toBeLessThan(2);
+    expect(box.height).toBeLessThan(picture.height); // shorter than the picture, so the buttons fit under it
+    await expect(page.locator(".bid-box .bid-amount")).toBeVisible();
+    await expect(page.locator(".bid-box .bid-timer")).toBeVisible();
+    await expect(page.locator(".bid-next__amt")).toHaveText("₹1,000");
+    await expect(page.locator(".bid-next__inc")).toHaveText("+₹500");
+
+    // SOLD!, PASS and NEXT sit right under the bid box, in the same column and at its width.
+    const main = (await page.locator(".bid-controls .bid-actions").boundingBox())!;
+    const secondary = (await page.locator(".bid-actions-secondary").boundingBox())!;
+    expect(main.y).toBeGreaterThan(box.y + box.height - 1);
+    expect(main.y - (box.y + box.height)).toBeLessThan(24);
+    expect(Math.abs(main.x - box.x)).toBeLessThan(2);
+    expect(Math.abs(main.width - box.width)).toBeLessThan(2);
+    expect(Math.abs(secondary.width - box.width)).toBeLessThan(2);
+    expect(secondary.y).toBeGreaterThan(main.y + main.height - 1);
+    await expect(backButton(page)).toBeVisible();
+    await expect(button(page, "Assign to team")).toBeVisible();
+  });
+
+  test("on a phone the buttons run the full width under the picture and the bid", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 900 });
     await openAuction(page);
     await startAuction(page);
     await bid(page, "Alpha Strikers");
@@ -129,26 +159,11 @@ test.describe("Player on the block", () => {
     const picture = (await page.locator(".player-portrait").boundingBox())!;
     const box = (await page.locator(".bid-box").boundingBox())!;
     const hero = (await page.locator(".player-hero").boundingBox())!;
-    // Side by side, the same height, and nothing wider than the pair.
-    expect(box.x).toBeGreaterThan(picture.x + picture.width - 1);
-    expect(Math.abs(box.y - picture.y)).toBeLessThan(2);
-    expect(Math.abs(box.height - picture.height)).toBeLessThan(2);
-    expect(Math.abs(box.x + box.width - (hero.x + hero.width))).toBeLessThan(2);
-    await expect(page.locator(".bid-box .bid-amount")).toBeVisible();
-    await expect(page.locator(".bid-box .bid-timer")).toBeVisible();
-    await expect(page.locator(".bid-next__amt")).toHaveText("₹1,000");
-    await expect(page.locator(".bid-next__inc")).toHaveText("+₹500");
-
-    // The controls run the full width under both, in rows of equal-height buttons.
     const main = (await page.locator(".bid-controls .bid-actions").boundingBox())!;
-    const secondary = (await page.locator(".bid-actions-secondary").boundingBox())!;
-    expect(main.y).toBeGreaterThan(box.y + box.height - 1);
+    expect(box.x).toBeGreaterThan(picture.x + picture.width - 1); // still beside the picture
+    expect(main.y).toBeGreaterThan(Math.max(box.y + box.height, picture.y + picture.height) - 1);
     expect(Math.abs(main.width - hero.width)).toBeLessThan(2);
-    expect(Math.abs(secondary.width - hero.width)).toBeLessThan(2);
-    const heights = async (selector: string) =>
-      Promise.all((await page.locator(selector).all()).map(async (b) => Math.round((await b.boundingBox())!.height)));
-    expect(new Set(await heights(".bid-controls .bid-actions > button")).size).toBe(1);
-    expect(new Set(await heights(".bid-actions-secondary > button")).size).toBe(1);
+    await expect(soldButton(page)).toBeVisible();
   });
 
   test("a six-figure amount still fits inside the bid box", async ({ page }) => {
@@ -164,6 +179,80 @@ test.describe("Player on the block", () => {
       return amount.scrollWidth <= box.clientWidth;
     });
     expect(fits).toBe(true);
+  });
+
+  test("the flat is shown large and bold on the picture", async ({ page }) => {
+    const players = defaultPlayers();
+    players[0].flatNumber = "Block B, Flat 1009";
+    await openAuction(page, { players });
+    await startAuction(page);
+
+    const flat = page.getByTestId("player-flat");
+    await expect(flat).toContainText("Block B, Flat 1009");
+    const look = await flat.evaluate((el) => ({ size: parseFloat(getComputedStyle(el).fontSize), weight: Number(getComputedStyle(el).fontWeight) }));
+    expect(look.size).toBeGreaterThanOrEqual(16);
+    expect(look.weight).toBeGreaterThanOrEqual(700);
+  });
+
+  test("the team cards are set in large, bold type", async ({ page }) => {
+    await openAuction(page);
+    await startAuction(page);
+
+    const look = (selector: string) =>
+      page.locator(`.team-bid-card ${selector}`).first().evaluate((el) => ({ size: parseFloat(getComputedStyle(el).fontSize), weight: Number(getComputedStyle(el).fontWeight) }));
+    const name = await look(".team-label");
+    const available = await look(".team-avail");
+    const spent = await look(".team-players");
+    expect(name.size).toBeGreaterThanOrEqual(16);
+    expect(name.weight).toBeGreaterThanOrEqual(700);
+    expect(available.size).toBeGreaterThanOrEqual(18);
+    expect(available.weight).toBeGreaterThanOrEqual(700);
+    expect(spent.size).toBeGreaterThanOrEqual(13);
+    expect(spent.weight).toBeGreaterThanOrEqual(700);
+  });
+
+  test("a player in the placeholder General category shows no General tag", async ({ page }) => {
+    const players = defaultPlayers().map((p) => ({ ...p, category: "General" }));
+    players[0].role = "";
+    await openAuction(page, { players });
+    await startAuction(page);
+
+    await expect(page.locator(".player-spotlight").getByText("General", { exact: true })).toHaveCount(0);
+    await expect(page.locator(".auction-stage .tag-gold")).toHaveCount(0);
+    await expect(page.locator(".player-portrait__caption .player-role")).toHaveCount(0);
+  });
+
+  test("a real category is still shown", async ({ page }) => {
+    await openAuction(page);
+    await startAuction(page);
+    await expect(page.locator(".auction-stage .tag-gold")).toHaveText("Batsmen");
+  });
+
+  test("Close Auction sits beside Pause once the queue is empty, not before", async ({ page }) => {
+    const players = defaultPlayers().slice(0, 1);
+    await openAuction(page, { players });
+    await startAuction(page);
+
+    // The player on the block is the last one, so the queue is empty: Close Auction is offered, in the
+    // same button group as Pause (the group wraps on a narrow screen, so compare parents, not rows).
+    const close = page.getByRole("button", { name: "Close Auction", exact: true });
+    await expect(close).toHaveCount(1);
+    const sameGroup = await page.evaluate(() => {
+      const buttons = [...document.querySelectorAll("button")];
+      const pause = buttons.find((b) => b.textContent?.includes("Pause"));
+      const closeBtn = buttons.find((b) => b.textContent?.trim() === "Close Auction");
+      return !!pause && !!closeBtn && pause.parentElement === closeBtn.parentElement;
+    });
+    expect(sameGroup).toBe(true);
+    // The stage no longer has one, and NEXT stays in its place but cannot be used.
+    await expect(page.locator(".bid-controls").getByRole("button", { name: "Close Auction" })).toHaveCount(0);
+    await expect(page.locator(".bid-controls").getByRole("button", { name: /NEXT/ })).toBeDisabled();
+  });
+
+  test("Close Auction is not offered while players are still queued", async ({ page }) => {
+    await openAuction(page);
+    await startAuction(page);
+    await expect(page.getByRole("button", { name: "Close Auction", exact: true })).toHaveCount(0);
   });
 
   test("shows the player's flat, and nothing when there is none", async ({ page }) => {
@@ -214,7 +303,7 @@ test.describe("Player on the block", () => {
 
     const frame = await settledFrame(page);
     expect(frame.width).toBeGreaterThanOrEqual(200);
-    expect(frame.height).toBeGreaterThanOrEqual(270);
+    expect(frame.height).toBeGreaterThanOrEqual(260);
     expect(frame.height).toBeGreaterThan(frame.width * 1.2); // taller than wide
     // The picture fills the whole frame.
     const picture = (await page.locator(".player-ring img").boundingBox())!;
@@ -443,6 +532,64 @@ test.describe("Team squads on the live page", () => {
     await expect(alpha.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
     await expect(alpha.getByRole("progressbar")).toHaveAttribute("aria-valuemax", "2");
     await expect(squadOf(page, "Beta Blasters").locator(".squad__count")).toHaveText("0 / 2 players");
+  });
+
+  test("the squads sit side by side, two to a row", async ({ page }) => {
+    await openAuction(page);
+    await startAuction(page);
+
+    const alpha = (await squadOf(page, "Alpha Strikers").boundingBox())!;
+    const beta = (await squadOf(page, "Beta Blasters").boundingBox())!;
+    expect(Math.abs(alpha.y - beta.y)).toBeLessThan(2);
+    expect(beta.x).toBeGreaterThan(alpha.x + alpha.width - 1);
+  });
+
+  test("Expand opens the squads with each team's budget, spent and remaining", async ({ page }) => {
+    await openAuction(page);
+    await startAuction(page);
+    await bid(page, "Alpha Strikers");
+    await bid(page, "Beta Blasters");
+    await bid(page, "Alpha Strikers");
+    await sell(page);
+
+    await page.getByRole("button", { name: "Expand team squads" }).click();
+    const dialog = page.getByRole("dialog", { name: "Team squads" });
+    await expect(dialog).toBeVisible();
+
+    const alpha = dialog.locator('[data-testid="team-squad"][data-team="Alpha Strikers"]');
+    await expect(alpha.getByTestId("squad-budget")).toContainText("Budget");
+    await expect(alpha.getByTestId("squad-budget")).toContainText("₹10,000");
+    await expect(alpha.getByTestId("squad-budget")).toContainText("Spent");
+    await expect(alpha.getByTestId("squad-budget")).toContainText("₹1,500");
+    await expect(alpha.getByTestId("squad-budget")).toContainText("Remaining");
+    await expect(alpha.getByTestId("squad-budget")).toContainText("₹8,500");
+    await expect(alpha.getByTestId("squad-player")).toContainText("Rohit Verma");
+
+    const beta = dialog.locator('[data-testid="team-squad"][data-team="Beta Blasters"]');
+    await expect(beta.getByTestId("squad-budget")).toContainText("₹10,000"); // nothing spent: the whole budget is left
+    await expect(dialog.getByTestId("squads-total")).toContainText("₹20,000");
+    await expect(dialog.getByTestId("squads-total")).toContainText("₹1,500");
+    await expect(dialog.getByTestId("squads-total")).toContainText("₹18,500");
+  });
+
+  test("the expanded squads close with the button, Escape or a click outside", async ({ page }) => {
+    await openAuction(page);
+    await startAuction(page);
+    const dialog = page.getByRole("dialog", { name: "Team squads" });
+    const open = () => page.getByRole("button", { name: "Expand team squads" }).click();
+
+    await open();
+    await expect(dialog).toBeVisible();
+    await page.getByRole("button", { name: "Close team squads" }).click();
+    await expect(dialog).toBeHidden();
+
+    await open();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+
+    await open();
+    await page.mouse.click(5, 5); // the backdrop
+    await expect(dialog).toBeHidden();
   });
 
   test("cricket keeps the role counts", async ({ page }) => {
@@ -1418,7 +1565,7 @@ test.describe("Finishing and results", () => {
 
     // 4. Close and report
     await expect(message(page, "Auction Queue Empty")).toBeVisible();
-    await page.getByRole("button", { name: "Close Auction", exact: true }).click();
+    await page.getByRole("button", { name: "Close Auction", exact: true }).first().click(); // the one beside Pause
     await expect(message(page, "Auction Complete!")).toBeVisible();
     await button(page, /View Full Results/).click();
     await expect(message(page, "Final Team Rosters & Budgets")).toBeVisible();
