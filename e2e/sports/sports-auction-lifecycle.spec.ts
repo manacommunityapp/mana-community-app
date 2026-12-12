@@ -211,6 +211,50 @@ test.describe("Player on the block", () => {
     expect(spent.weight).toBeGreaterThanOrEqual(700);
   });
 
+  test("a player in the placeholder General category shows no General tag", async ({ page }) => {
+    const players = defaultPlayers().map((p) => ({ ...p, category: "General" }));
+    players[0].role = "";
+    await openAuction(page, { players });
+    await startAuction(page);
+
+    await expect(page.locator(".player-spotlight").getByText("General", { exact: true })).toHaveCount(0);
+    await expect(page.locator(".auction-stage .tag-gold")).toHaveCount(0);
+    await expect(page.locator(".player-portrait__caption .player-role")).toHaveCount(0);
+  });
+
+  test("a real category is still shown", async ({ page }) => {
+    await openAuction(page);
+    await startAuction(page);
+    await expect(page.locator(".auction-stage .tag-gold")).toHaveText("Batsmen");
+  });
+
+  test("Close Auction sits beside Pause once the queue is empty, not before", async ({ page }) => {
+    const players = defaultPlayers().slice(0, 1);
+    await openAuction(page, { players });
+    await startAuction(page);
+
+    // The player on the block is the last one, so the queue is empty: Close Auction is offered, in the
+    // same button group as Pause (the group wraps on a narrow screen, so compare parents, not rows).
+    const close = page.getByRole("button", { name: "Close Auction", exact: true });
+    await expect(close).toHaveCount(1);
+    const sameGroup = await page.evaluate(() => {
+      const buttons = [...document.querySelectorAll("button")];
+      const pause = buttons.find((b) => b.textContent?.includes("Pause"));
+      const closeBtn = buttons.find((b) => b.textContent?.trim() === "Close Auction");
+      return !!pause && !!closeBtn && pause.parentElement === closeBtn.parentElement;
+    });
+    expect(sameGroup).toBe(true);
+    // The stage no longer has one, and NEXT stays in its place but cannot be used.
+    await expect(page.locator(".bid-controls").getByRole("button", { name: "Close Auction" })).toHaveCount(0);
+    await expect(page.locator(".bid-controls").getByRole("button", { name: /NEXT/ })).toBeDisabled();
+  });
+
+  test("Close Auction is not offered while players are still queued", async ({ page }) => {
+    await openAuction(page);
+    await startAuction(page);
+    await expect(page.getByRole("button", { name: "Close Auction", exact: true })).toHaveCount(0);
+  });
+
   test("shows the player's flat, and nothing when there is none", async ({ page }) => {
     const players = defaultPlayers();
     players[0].flatNumber = "Block B, Flat 1008";
@@ -1521,7 +1565,7 @@ test.describe("Finishing and results", () => {
 
     // 4. Close and report
     await expect(message(page, "Auction Queue Empty")).toBeVisible();
-    await page.getByRole("button", { name: "Close Auction", exact: true }).click();
+    await page.getByRole("button", { name: "Close Auction", exact: true }).first().click(); // the one beside Pause
     await expect(message(page, "Auction Complete!")).toBeVisible();
     await button(page, /View Full Results/).click();
     await expect(message(page, "Final Team Rosters & Budgets")).toBeVisible();

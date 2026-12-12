@@ -1535,6 +1535,8 @@ export function SportsAuction() {
       <div className="active-indicator" />
     </button>
   );
+  /** "General" is what a player gets when the auction has no categories set up, so it says nothing. */
+  const isPlaceholderCategory = (category?: string | null) => !category || category.trim().toLowerCase() === 'general';
   const bidAmountText = livePlayer ? '₹' + (livePlayer.currentBid > 0 ? livePlayer.currentBid : livePlayer.basePrice).toLocaleString('en-IN') : '';
   useEffect(() => {
     if (!showSquadsModal) return;
@@ -2380,6 +2382,9 @@ export function SportsAuction() {
                 {auctionStatus === 'COMPLETED' && <span className="tag tag-green">🏆 Completed</span>}
                 {canEditLiveAuction && auctionStatus !== 'LIVE' && auctionStatus !== 'COMPLETED' && (<button className="btn btn-gold btn-sm" onClick={() => handleStatusChange('LIVE')}>▶ Start</button>)}
                 {canEditLiveAuction && auctionStatus === 'LIVE' && (<button className="btn btn-outline btn-sm" onClick={() => handleStatusChange('ACTIVE')}>⏸ Pause</button>)}
+                {canEditLiveAuction && auctionStatus === 'LIVE' && queuedCount === 0 && (
+                  <button className="btn btn-gold btn-sm !bg-[var(--green)] !border-[var(--green)] text-white min-h-[36px] sm:min-h-0" onClick={() => handleStatusChange('COMPLETED')} disabled={isSettlingPlayer} title="Every player is done: close the auction and see the results">Close Auction</button>
+                )}
                 {canEditLiveAuction && auctionStatus === 'LIVE' && selectedConfigId && (
                   <button
                     type="button"
@@ -2570,7 +2575,7 @@ export function SportsAuction() {
                   <div className="auction-stage">
                     <div className="flex justify-between items-center mb-3 sm:mb-4">
                       <div className="flex items-center gap-2">
-                        <span className="tag tag-gold">{livePlayer.category || 'Player'}</span>
+                        {!isPlaceholderCategory(livePlayer.category) && <span className="tag tag-gold">{livePlayer.category}</span>}
                       </div>
                       <div className="flex items-center gap-1.5">
                         <button
@@ -2623,7 +2628,9 @@ export function SportsAuction() {
                         <div className="player-portrait__live" data-testid="on-the-block"><span className="player-portrait__dot" />On the block</div>
                         <div className="player-portrait__caption">
                           <div className="player-name-big">{livePlayer.playerName}</div>
-                          <div className="player-role">{livePlayer.playerRole || livePlayer.category}</div>
+                          {(livePlayer.playerRole || !isPlaceholderCategory(livePlayer.category)) && (
+                            <div className="player-role">{livePlayer.playerRole || livePlayer.category}</div>
+                          )}
                           {livePlayer.flatNumber && (
                             <div className="player-flat" data-testid="player-flat">🏠 {livePlayer.flatNumber}</div>
                           )}
@@ -2660,11 +2667,7 @@ export function SportsAuction() {
                           <div className="bid-actions">
                             <button className="bid-sold" onClick={handleSoldPlayer} disabled={!biddingTeamId || isSettlingPlayer}>SOLD!</button>
                             <button className="bid-pass" onClick={handlePassPlayer} disabled={isSettlingPlayer}>PASS</button>
-                            {queuedCount > 0 ? (
-                              <button className="bid-ghost" onClick={handlePassPlayer} disabled={isSettlingPlayer}>NEXT ↻</button>
-                            ) : (
-                              <button className="bid-close" onClick={() => handleStatusChange('COMPLETED')} disabled={isSettlingPlayer}>Close Auction</button>
-                            )}
+                            <button className="bid-ghost" onClick={handlePassPlayer} disabled={isSettlingPlayer || queuedCount === 0} title={queuedCount === 0 ? 'No more players in the queue' : 'Skip to the next player'}>NEXT ↻</button>
                           </div>
                           <div className="bid-actions-secondary">
                             <button className="bid-ghost" onClick={handleUndoLastAuctionAction} disabled={isSettlingPlayer || isUndoingAuctionAction} title="Go back one step: undo the latest bid, sale or pass"><RotateCcw size={15} aria-hidden="true" />Back</button>
