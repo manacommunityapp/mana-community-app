@@ -1004,44 +1004,46 @@
 .auction-hub-wrapper .bid-expired { font-size: 13px; font-weight: 700; color: #b91c1c; }
 
 /* Controls: SOLD leads; Pass and Next share a row with it; Back and Assign sit under, same width */
-.auction-hub-wrapper .bid-controls { display: grid; gap: 8px; width: 100%; }
-.auction-hub-wrapper .bid-controls .bid-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; max-width: none; }
+.auction-hub-wrapper .bid-controls { display: grid; gap: 10px; width: 100%; }
+.auction-hub-wrapper .bid-controls .bid-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; max-width: none; }
 .auction-hub-wrapper .bid-controls .bid-sold { grid-column: 1 / -1; }
 .auction-hub-wrapper .bid-controls .bid-actions > button {
-  min-height: 48px;
+  min-height: 60px;
   padding: 0 8px;
-  border-radius: 14px;
-  font-size: 15px;
+  border-radius: 16px;
+  font-size: 18px;
+  font-weight: 800;
   line-height: 1.15;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   text-align: center;
 }
-.auction-hub-wrapper .bid-controls .bid-sold { min-height: 56px; font-size: 20px; letter-spacing: 0.01em; box-shadow: 0 8px 18px -8px rgba(79, 70, 229, 0.6); }
+.auction-hub-wrapper .bid-controls .bid-sold { min-height: 72px; font-size: 26px; letter-spacing: 0.01em; box-shadow: 0 8px 18px -8px rgba(79, 70, 229, 0.6); }
 .auction-hub-wrapper .bid-controls .bid-pass { background: #fff; color: #b91c1c; border: 1.5px solid #fecaca; }
 .auction-hub-wrapper .bid-controls .bid-pass:hover:not(:disabled) { background: #fef2f2; color: #991b1b; }
 .auction-hub-wrapper .bid-controls .bid-close { background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: #fff; border: none; font-weight: 800; cursor: pointer; }
-.auction-hub-wrapper .bid-actions-secondary { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.auction-hub-wrapper .bid-actions-secondary { display: grid; grid-template-columns: 1fr; gap: 10px; }
 .auction-hub-wrapper .bid-ghost {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 0 8px;
+  gap: 8px;
+  min-height: 54px;
+  padding: 0 10px;
   text-align: center;
   line-height: 1.15;
-  border-radius: 12px;
+  border-radius: 14px;
   background: #fff;
   border: 1px solid #cbd5e1;
   color: #475569;
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 700;
   cursor: pointer;
   transition: border-color 0.15s, color 0.15s, background 0.15s;
 }
-.auction-hub-wrapper .bid-controls .bid-actions > .bid-ghost { min-height: 48px; border-radius: 14px; font-size: 14px; }
+.auction-hub-wrapper .bid-controls .bid-actions > .bid-ghost { min-height: 60px; border-radius: 16px; font-size: 17px; }
+.auction-hub-wrapper .bid-ghost svg { width: 19px; height: 19px; }
 .auction-hub-wrapper .bid-ghost svg { flex: 0 0 auto; }
 .auction-hub-wrapper .bid-ghost:hover:not(:disabled) { border-color: var(--gold); color: var(--gold); background: rgba(99, 102, 241, 0.05); }
 .auction-hub-wrapper .bid-ghost:disabled,
@@ -1059,14 +1061,14 @@
   .auction-hub-wrapper .bid-actions-secondary { grid-template-columns: 1fr 1fr; }
   .auction-hub-wrapper .player-portrait__caption .player-flat { font-size: 15px; padding: 3px 10px; }
   .auction-hub-wrapper .bid-controls .bid-actions { grid-template-columns: 1fr 1fr; }
-  .auction-hub-wrapper .bid-actions-secondary > button, .auction-hub-wrapper .bid-controls .bid-actions > button { font-size: 15px; }
+  .auction-hub-wrapper .bid-actions-secondary > button, .auction-hub-wrapper .bid-controls .bid-actions > button { font-size: 17px; }
   .auction-hub-wrapper .player-spotlight .bid-box { padding: 12px 10px 12px; border-radius: 18px; }
   .auction-hub-wrapper .player-spotlight .bid-lbl { font-size: 13px; }
   .auction-hub-wrapper .player-spotlight .bid-team { font-size: 13.5px; }
   .auction-hub-wrapper .bid-next__amt { font-size: 18px; }
   .auction-hub-wrapper .player-portrait__caption .player-name-big { font-size: 20px; }
   .auction-hub-wrapper .bid-controls .bid-actions { grid-template-columns: 1fr 1fr; }
-  .auction-hub-wrapper .bid-controls .bid-sold { grid-column: 1 / -1; min-height: 58px; }
+  .auction-hub-wrapper .bid-controls .bid-sold { grid-column: 1 / -1; min-height: 76px; font-size: 28px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .auction-hub-wrapper .player-portrait__dot { animation: none; }
