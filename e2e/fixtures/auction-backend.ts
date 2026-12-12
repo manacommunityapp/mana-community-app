@@ -285,8 +285,10 @@ export class FakeAuction {
       if (path === `${live}/players`) return ok(this.players.map((p) => this.playerView(p)));
       if (path === `${live}/history`) return ok(this.history);
       if (path === `${live}/current-player`) {
+        // Like the server: with nobody on the block, the next queued player is only previewed.
         const selling = this.players.find((p) => p.status === "SELLING");
-        return selling ? ok(this.liveView(selling)) : fail("No player is currently being auctioned", 404);
+        const preview = selling ?? this.players.find((p) => p.status === "QUEUED");
+        return preview ? ok(this.liveView(preview)) : fail("No more players in queue", 404);
       }
       if (path === `${live}/random-player`) {
         // Like the server, a player already on the block is returned again.

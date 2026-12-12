@@ -468,6 +468,14 @@ export function SportsAuction() {
         if (config.status === "LIVE" || config.status === "ACTIVE") {
           auctionService.getCurrentPlayer(configIdToFetch)
             .then(async (player) => {
+              // With nobody on the block the server only previews the next queued player. That
+              // player cannot be bid on, sold or passed until they are picked, so do not show them as live.
+              if (player.status !== 'SELLING') {
+                setLivePlayer(null);
+                setBiddingTeamId(null);
+                setLiveBidHistory([]);
+                return;
+              }
               setLivePlayer(player);
               if (player.currentBidTeamName) {
                 const matchedTeam = hydratedTeams.find(
@@ -859,7 +867,7 @@ export function SportsAuction() {
         setTeams(nextTeams.map((team: any, index: number) => mapTeamData(team, index)));
         setAuctionStats(nextStats);
         setAuctionStatus(config.status);
-        const player = current ?? null;
+        const player = current && current.status === 'SELLING' ? current : null;
         setLivePlayer(player);
         if (!player) {
           setBiddingTeamId(null);

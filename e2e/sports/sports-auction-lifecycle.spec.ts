@@ -199,6 +199,41 @@ test.describe("Player on the block", () => {
   });
 });
 
+// ── Nobody on the block ───────────────────────────────────────────────────────
+
+test.describe("Nobody on the block", () => {
+  test("the next queued player is previewed by the server but not shown as live", async ({ page }) => {
+    // E.g. after a draw failed: the auction is live, every player is still queued.
+    const auction = await openAuction(page, { config: { status: "LIVE" } });
+
+    await expect(message(page, "Ready for the Next Player")).toBeVisible();
+    await expect(soldButton(page)).toHaveCount(0);
+    await expect(passButton(page)).toHaveCount(0);
+    await expect(onTheBlock(page)).toHaveCount(0);
+    expect(auction.player(101).status).toBe("QUEUED");
+  });
+
+  test("Pick Next Player puts them on the block, and Pass then works", async ({ page }) => {
+    const auction = await openAuction(page, { config: { status: "LIVE" } });
+
+    await button(page, /Pick Next Player \(3\)/).click();
+    await expect(onTheBlock(page)).toHaveText("Rohit Verma");
+    await passButton(page).click();
+
+    await expect(onTheBlock(page)).toHaveText("Imran Sheikh");
+    expect(auction.sent("POST /auction/live/101/pass")).toHaveLength(1);
+  });
+
+  test("a player who is on the block is still restored after a reload", async ({ page }) => {
+    const auction = await openAuction(page, { config: { status: "LIVE" } });
+    auction.player(101).status = "SELLING";
+    await page.reload();
+
+    await expect(onTheBlock(page)).toHaveText("Rohit Verma");
+    await expect(passButton(page)).toBeVisible();
+  });
+});
+
 // ── Age is not shown ──────────────────────────────────────────────────────────
 
 test.describe("Player age", () => {
