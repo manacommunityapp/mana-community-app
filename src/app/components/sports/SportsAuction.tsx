@@ -129,7 +129,7 @@ export function SportsAuction() {
   const canViewPlayerPool    = Boolean(isRoleAdminOrSportsAdmin || hasAnyPermission(VIEW_PLAYER_POOL, CREATE_EDIT_PLAYER_POOL));
   const canEditPlayerPool    = Boolean(isRoleAdminOrSportsAdmin || hasPermission(CREATE_EDIT_PLAYER_POOL));
   const canViewRegistrations = hasAnyPermission(VIEW_EVENT_REGISTRATIONS,  CREATE_EDIT_EVENT_REGISTRATIONS);
-  const canViewResults       = hasAnyPermission(VIEW_AUCTION_RESULTS,       CREATE_EDIT_AUCTION_RESULTS);
+  const canViewResults       = Boolean(isRoleAdminOrSportsAdmin || hasAnyPermission(VIEW_AUCTION_RESULTS, CREATE_EDIT_AUCTION_RESULTS));
   // Flats and phone numbers are for organisers.
   const canExportContacts    = Boolean(canEditTeams || hasPermission(CREATE_EDIT_AUCTION_RESULTS));
   const isAdmin              = Boolean(isRoleAdminOrSportsAdmin || hasPermission(CREATE_EDIT_SPORTS_MAIN));
@@ -1259,6 +1259,8 @@ export function SportsAuction() {
   const handleExportPoster = async (format: 'image' | 'pdf') => {
     if (teams.length === 0) { toast.error('No results to export'); return; }
     const results = buildAuctionResults(seasonName, teams, players);
+    // Until the auction is closed, players still waiting are not "unsold".
+    if (auctionStatus !== 'COMPLETED') results.unsold = [];
     setIsExportingResults(true);
     try {
       await (format === 'pdf' ? exportResultsPdf(results) : exportResultsImage(results));
@@ -2984,6 +2986,8 @@ export function SportsAuction() {
                     {showAddTeam ? '✕ Cancel' : '+ Create Team'}
                   </button>
                 )}
+                <button className="btn btn-outline min-h-[44px] sm:min-h-0" onClick={() => handleExportPoster('image')} disabled={isExportingResults}>Export Image ↗</button>
+                <button className="btn btn-outline min-h-[44px] sm:min-h-0" onClick={() => handleExportPoster('pdf')} disabled={isExportingResults}>Export PDF ↗</button>
                 <button className="btn btn-outline min-h-[44px] sm:min-h-0" onClick={handleExportTeams}>Export CSV ↗</button>
               </div>
             </div>
@@ -3069,6 +3073,9 @@ export function SportsAuction() {
                         <div className="ml-auto text-right"><div className="font-extrabold text-base sm:text-lg text-emerald-600">{team.players?.length || 0}</div><div className="text-xs text-[var(--muted)] uppercase font-bold">Squad</div></div>
                       </div>
                       <div className="prog-bar mb-3"><div className="prog-fill" style={{ width: `${pct}%`, background: team.color || 'var(--gold)' }}></div></div>
+                      {canExportContacts && (
+                        <AuctionTeamExport teamId={team.id} teamName={team.teamName || team.name || 'Team'} color={team.colorHex || team.color} seasonName={seasonName} />
+                      )}
 
                       {team.players && team.players.length > 0 ? (
                         <div className="mt-3 pt-3 border-t border-slate-100">
