@@ -9,6 +9,11 @@ import {
   AuctionSoldCelebrationModal,
   PlayerAvatar,
   AuctionRtmModal,
+  AuctionCaptainManager,
+  AuctionTeamExport,
+  buildAuctionResults,
+  exportResultsImage,
+  exportResultsPdf,
   type RtmPromptData,
 } from "./auction";
 import { AuctionConfigModal, parseDisputeCommitteeIds } from "./AuctionConfigModal";
@@ -125,6 +130,8 @@ export function SportsAuction() {
   const canEditPlayerPool    = Boolean(isRoleAdminOrSportsAdmin || hasPermission(CREATE_EDIT_PLAYER_POOL));
   const canViewRegistrations = hasAnyPermission(VIEW_EVENT_REGISTRATIONS,  CREATE_EDIT_EVENT_REGISTRATIONS);
   const canViewResults       = hasAnyPermission(VIEW_AUCTION_RESULTS,       CREATE_EDIT_AUCTION_RESULTS);
+  // Flats and phone numbers are for organisers.
+  const canExportContacts    = Boolean(canEditTeams || hasPermission(CREATE_EDIT_AUCTION_RESULTS));
   const isAdmin              = Boolean(isRoleAdminOrSportsAdmin || hasPermission(CREATE_EDIT_SPORTS_MAIN));
 
   // Kept for backward compat with any code that still references isAuctionAdmin
@@ -962,6 +969,8 @@ export function SportsAuction() {
         colorHex: newTeamColorHex || '#D4A017'
       });
       toast.success("Team created successfully!");
+      // The new captain leaves the player pool.
+      auctionService.getPlayers(selectedConfigId).then(setPlayers).catch(() => {});
       setShowAddTeam(false);
       setNewTeamName("");
       setNewTeamLogoUrl(undefined);
@@ -1051,6 +1060,19 @@ export function SportsAuction() {
     } finally {
       setIsResettingAuction(false);
     }
+  };
+
+  // A captain change moves teams on and off the auction and takes the new captain out of the pool.
+  const reloadTeamsAndPlayers = async () => {
+    if (!selectedConfigId) return;
+    const [nextPlayers, nextTeams, nextStats] = await Promise.allSettled([
+      auctionService.getPlayers(selectedConfigId),
+      auctionService.getTeamsSummary(selectedConfigId),
+      auctionService.getAuctionStats(selectedConfigId, true),
+    ]);
+    if (nextPlayers.status === 'fulfilled') setPlayers(nextPlayers.value);
+    if (nextTeams.status === 'fulfilled') setTeams(nextTeams.value.map((team: any, idx: number) => mapTeamData(team, idx)));
+    if (nextStats.status === 'fulfilled') setAuctionStats(nextStats.value);
   };
 
   const handleWithdrawPlayer = async (player: AuctionPlayer) => {
@@ -1230,6 +1252,22 @@ export function SportsAuction() {
     a.href = url; a.download = `auction-results-${seasonName.replace(/\s+/g, '-')}.csv`; a.click();
     URL.revokeObjectURL(url);
     toast.success('Auction results CSV downloaded');
+  };
+
+  const [isExportingResults, setIsExportingResults] = useState(false);
+
+  const handleExportPoster = async (format: 'image' | 'pdf') => {
+    if (teams.length === 0) { toast.error('No results to export'); return; }
+    const results = buildAuctionResults(seasonName, teams, players);
+    setIsExportingResults(true);
+    try {
+      await (format === 'pdf' ? exportResultsPdf(results) : exportResultsImage(results));
+      toast.success(`Auction results ${format === 'pdf' ? 'PDF' : 'image'} downloaded`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to export the auction results');
+    } finally {
+      setIsExportingResults(false);
+    }
   };
 
   const finalizeSold = async (targetTeamId: number, isRtmMatch: boolean = false, assignAmount?: number): Promise<boolean> => {
@@ -3061,74 +3099,26 @@ export function SportsAuction() {
                   </div>
                 )}
               </div>
-              {/* Captain Nominations Panel */}
+              {/* Captain management */}
               <div>
-                <div className="card" style={{ marginBottom: 16 }}>
-                  <div className="sec-title">👑 Captain Nominations</div>
-                  <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 16 }}>
-                    Players can nominate themselves as team captains. Admins confirm nominations below.
-                  </div>
-                  {teams.filter(t => t.captainNomination && !t.captainConfirmation).length > 0 ? (
-                    <div style={{ display: 'grid', gap: 10 }}>
-                      {teams.filter(t => t.captainNomination && !t.captainConfirmation).map(team => (
-                        <div key={team.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', background: 'rgba(245,158,11,0.06)', borderRadius: 8, border: '1px solid rgba(245,158,11,0.15)' }}>
-                          <div>
-                            <div style={{ fontWeight: 600, fontSize: 13 }}>{team.captainUser?.fullName || (team.captainUser as any)?.name || team.ownerName || 'Unknown'}</div>
-                            <div style={{ fontSize: 11, color: 'var(--muted)' }}>Nominated for: {team.name}</div>
-                          </div>
-                          {canEditTeams && (
-                            <div style={{ display: 'flex', gap: 6 }}>
-                              <button className="btn btn-gold btn-sm" style={{ padding: '4px 12px', fontSize: 11 }} onClick={async () => {
-                                try {
-                                  await auctionService.confirmCaptainByTeamId(team.id, true);
-                                  toast.success(`Captain confirmed for ${team.name}`);
-                                  setTeams(prev => prev.map(t => t.id === team.id ? { ...t, captainConfirmation: true } : t));
-                                } catch (err: any) { toast.error(err?.message || 'Failed to confirm'); }
-                              }}>✓ Confirm</button>
-                              <button className="btn btn-outline btn-sm" style={{ padding: '4px 12px', fontSize: 11, color: 'var(--red)', borderColor: 'var(--red)' }} onClick={async () => {
-                                try {
-                                  await auctionService.confirmCaptainByTeamId(team.id, false);
-                                  toast.info(`Captain nomination rejected for ${team.name}`);
-                                  setTeams(prev => prev.map(t => t.id === team.id ? { ...t, captainNomination: false } : t));
-                                } catch (err: any) { toast.error(err?.message || 'Failed to reject'); }
-                              }}>✕ Reject</button>
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div style={{ textAlign: 'center', padding: '24px 16px', color: 'var(--muted)', fontSize: 12 }}>
-                      {teams.filter(t => t.captainConfirmation).length > 0 ? (
-                        <>
-                          <div style={{ fontSize: 24, marginBottom: 8 }}>✅</div>
-                          All captain nominations have been confirmed.
-                        </>
-                      ) : (
-                        <>
-                          <div style={{ fontSize: 24, marginBottom: 8 }}>📋</div>
-                          No pending captain nominations.
-                        </>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* Confirmed Captains */}
-                {teams.filter(t => t.captainConfirmation).length > 0 && (
+                {canEditTeams && selectedConfigId ? (
+                  <AuctionCaptainManager
+                    key={selectedConfigId}
+                    configId={selectedConfigId}
+                    auctionStatus={auctionStatus}
+                    users={communityUsers}
+                    refreshKey={teams.map(t => t.id).join(',')}
+                    onAddCaptain={() => { setShowAddTeam(true); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                    onChanged={() => { void reloadTeamsAndPlayers(); }}
+                  />
+                ) : (
                   <div className="card">
-                    <div className="sec-title" style={{ color: 'var(--green)' }}>✅ Confirmed Captains</div>
+                    <div className="sec-title" style={{ color: 'var(--green)' }}>✅ Captains</div>
                     <div style={{ display: 'grid', gap: 8 }}>
-                      {teams.filter(t => t.captainConfirmation).map(team => (
-                        <div key={team.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', background: 'rgba(34,197,94,0.05)', borderRadius: 8, border: '1px solid rgba(34,197,94,0.12)' }}>
-                          <div style={{ width: 28, height: 28, borderRadius: '50%', background: team.color || 'var(--gold)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700 }}>
-                            {(team.captainUser?.fullName || (team.captainUser as any)?.name || team.ownerName || 'C').charAt(0).toUpperCase()}
-                          </div>
-                          <div style={{ flex: 1 }}>
-                            <div style={{ fontSize: 13, fontWeight: 600 }}>{team.captainUser?.fullName || (team.captainUser as any)?.name || team.ownerName}</div>
-                            <div style={{ fontSize: 10, color: 'var(--muted)' }}>Captain — {team.name}</div>
-                          </div>
-                          <span className="tag tag-green" style={{ fontSize: 9 }}>Confirmed</span>
+                      {teams.map(team => (
+                        <div key={team.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 13 }}>
+                          <span style={{ fontWeight: 600 }}>{team.ownerName}</span>
+                          <span style={{ color: 'var(--muted)' }}>{team.name}</span>
                         </div>
                       ))}
                     </div>
@@ -3394,9 +3384,17 @@ export function SportsAuction() {
                   </select>
                 </div>
                 {auctionStatus === 'COMPLETED' && (
-                  <button className="btn btn-outline btn-sm" onClick={handleExportResults} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <Download size={14} /> Export CSV
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    <button className="btn btn-gold btn-sm flex items-center gap-1.5 min-h-[36px]" onClick={() => handleExportPoster('image')} disabled={isExportingResults}>
+                      <Download size={14} /> Image
+                    </button>
+                    <button className="btn btn-gold btn-sm flex items-center gap-1.5 min-h-[36px]" onClick={() => handleExportPoster('pdf')} disabled={isExportingResults}>
+                      <Download size={14} /> PDF
+                    </button>
+                    <button className="btn btn-outline btn-sm flex items-center gap-1.5 min-h-[36px]" onClick={handleExportResults}>
+                      <Download size={14} /> CSV
+                    </button>
+                  </div>
                 )}
               </div>
             </div>
@@ -3425,7 +3423,7 @@ export function SportsAuction() {
                     <div style={{ fontSize: 11, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 1 }}>Players Sold</div>
                   </div>
                   <div className="card" style={{ textAlign: 'center', padding: '16px 12px' }}>
-                    <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--red)' }}>{players.filter(p => p.status === 'PASSED').length}</div>
+                    <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--red)' }}>{buildAuctionResults(seasonName, teams, players).unsold.length}</div>
                     <div style={{ fontSize: 11, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 1 }}>Unsold</div>
                   </div>
                   <div className="card" style={{ textAlign: 'center', padding: '16px 12px' }}>
@@ -3480,6 +3478,16 @@ export function SportsAuction() {
                     <div className="card card-gold mb-3 sm:mb-4" style={{ padding: '16px 18px' }}>
                       <div className="sec-title" style={{ margin: '0 0 14px', display: 'flex', alignItems: 'center', gap: 6 }}>
                         <Trophy size={15} style={{ color: 'var(--gold)' }} /> Auction Highlights
+                      </div>
+
+                      {/* Spotlight: the costliest buy */}
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-amber-400 bg-gradient-to-r from-amber-100 via-amber-50 to-orange-100 px-4 sm:px-6 py-4 mb-4 shadow-md">
+                        <div className="min-w-0">
+                          <div className="text-xs font-extrabold uppercase tracking-widest text-amber-700">⭐ Top buy of the auction</div>
+                          <div className="text-2xl sm:text-3xl font-extrabold text-slate-900 break-words">{(mostExpensive as any).playerName || mostExpensive.name}</div>
+                          <div className="text-sm font-semibold text-slate-600">{getTeamName(mostExpensive)}</div>
+                        </div>
+                        <div className="text-3xl sm:text-4xl font-extrabold text-amber-700">₹{(mostExpensive.soldPrice || 0).toLocaleString('en-IN')}</div>
                       </div>
 
                       {/* Highlight Cards */}
@@ -3607,20 +3615,28 @@ export function SportsAuction() {
                           </div>
                         </div>
 
+                        {canExportContacts && (
+                          <AuctionTeamExport teamId={team.id} teamName={team.teamName || team.name || 'Team'} color={team.colorHex || team.color} seasonName={seasonName} />
+                        )}
+
                         <div className="bg-black/20 rounded-lg p-2">
                           <div className="text-xs text-[var(--gold)] mb-2 pl-1 font-semibold">
                             Players ({teamPlayers.length})
                           </div>
-                          {teamPlayers.length > 0 ? teamPlayers.map(p => {
+                          {teamPlayers.length > 0 ? [...teamPlayers].sort((a, b) => (b.soldPrice || 0) - (a.soldPrice || 0)).map((p, index) => {
                             return (
-                              <SportsPlayerProfileCard
-                                key={p.id}
-                                player={p}
-                                cricHeroesProfile={cricHeroesProfiles[p.id]}
-                                familyRelation={familyRelationMap[(p.name || (p as any).playerName || '').toLowerCase()]}
-                                kycVerified={!!p.verifiedAt}
-                                compact
-                              />
+                              <div key={p.id} className={index === 0 ? 'rounded-xl ring-2 ring-amber-400 bg-amber-50 mb-1' : ''}>
+                                {index === 0 && (
+                                  <div className="text-[10px] font-extrabold uppercase tracking-widest text-amber-700 px-2 pt-1">⭐ Top pick</div>
+                                )}
+                                <SportsPlayerProfileCard
+                                  player={p}
+                                  cricHeroesProfile={cricHeroesProfiles[p.id]}
+                                  familyRelation={familyRelationMap[(p.name || (p as any).playerName || '').toLowerCase()]}
+                                  kycVerified={!!p.verifiedAt}
+                                  compact
+                                />
+                              </div>
                             );
                           }) : (
                             <div className="text-xs text-[var(--muted)] text-center py-5">No players assigned yet.</div>

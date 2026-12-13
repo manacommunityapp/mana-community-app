@@ -143,6 +143,26 @@ export const auctionService = {
     return apiClient.get(`/auction/live/bids/${playerId}`);
   },
 
+  /** GET /api/auction/teams/{configId}/all — every team, including those without a confirmed captain */
+  async getAllTeams(configId: number): Promise<AuctionTeam[]> {
+    return apiClient.get<AuctionTeam[]>(`/auction/teams/${configId}/all`, { bypassCache: true });
+  },
+
+  /** PUT /api/auction/teams/{teamId}/captain — assign or replace a team's captain */
+  async assignCaptain(teamId: number, userId: number): Promise<AuctionTeam> {
+    return apiClient.put<AuctionTeam>(`/auction/teams/${teamId}/captain?userId=${userId}`);
+  },
+
+  /** DELETE /api/auction/teams/{teamId}/captain — withdraw a team's captain */
+  async withdrawCaptain(teamId: number): Promise<AuctionTeam> {
+    return apiClient.delete(`/auction/teams/${teamId}/captain`);
+  },
+
+  /** GET /api/auction/teams/{teamId}/contacts — names, flats and phones of a squad (organisers only) */
+  async getTeamContacts(teamId: number): Promise<Array<{ playerId: number | null; name: string; flatNumber: string | null; phone: string | null; captain: boolean }>> {
+    return apiClient.get(`/auction/teams/${teamId}/contacts`, { bypassCache: true });
+  },
+
   /** GET /api/auction/teams/nominated/{eventId} — get nominated captains */
   async getNominatedCaptains(eventId: number): Promise<AuctionTeam[]> {
     return apiClient.get<AuctionTeam[]>(`/auction/teams/nominated/${eventId}`);
