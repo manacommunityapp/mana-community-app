@@ -1,6 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   exportTournamentPaymentsToCSV,
+  exportPlayersToCSV,
+  exportPlayersToExcel,
+  exportPlayersToPDF,
+  playerContactNumber,
   exportTournamentPaymentsToExcel,
   exportTournamentPaymentsToPDF,
   exportScheduleToCSV,
@@ -576,5 +580,66 @@ describe("sportsExportUtils - Schedule Exports with Flat Details", () => {
       expect(html).toContain("15-Nov-2026");
       expect(html).toContain("06:30 PM");
     });
+  });
+});
+
+describe("sportsExportUtils - Player export contact numbers", () => {
+  let content = "";
+  let written = "";
+
+  beforeEach(() => {
+    content = "";
+    written = "";
+    globalThis.Blob = vi.fn().mockImplementation(function (parts: any[]) {
+      content = parts.join("");
+      return { parts };
+    }) as any;
+    globalThis.URL.createObjectURL = vi.fn().mockReturnValue("blob:mock-url");
+    globalThis.URL.revokeObjectURL = vi.fn();
+    (globalThis as any).document = {
+      createElement: () => ({ setAttribute: () => {}, click: () => {} }),
+      body: { appendChild: () => {}, removeChild: () => {} },
+    };
+    (globalThis as any).window = {
+      open: () => ({ document: { write: (html: string) => { written = html; }, close: () => {} }, focus: () => {}, print: () => {} }),
+    };
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  const players = [
+    { playerName: "Ravi Rao", flatNumber: "A-101", phone: "+91 98765 43210" },
+    { playerName: "Meera Nair", flatNumber: "B-202", user: { phone: "9000000002" } },
+    { playerName: "Child Rao", familyMember: { phone: "9000000003" }, user: { phone: "9000000099" } },
+    { playerName: "No Phone" },
+  ];
+
+  it("takes the registration number first, then the family member's, then the account's", () => {
+    expect(players.map(playerContactNumber)).toEqual(["+91 98765 43210", "9000000002", "9000000003", "—"]);
+  });
+
+  it("CSV has a Contact Number column next to the flat", () => {
+    exportPlayersToCSV(players, "Event");
+    const [header, first, , third, fourth] = content.replace("\uFEFF", "").split("\r\n");
+    expect(header).toContain("Flat / Unit No,Contact Number,Age");
+    expect(first).toContain('"A-101","+91 98765 43210"');
+    expect(third).toContain('"9000000003"');
+    expect(third).not.toContain("9000000099");
+    expect(fourth).toContain('"No Phone"');
+  });
+
+  it("Excel keeps the number as text", () => {
+    exportPlayersToExcel(players, "Event");
+    expect(content).toContain("<th>Contact Number</th>");
+    expect(content).toContain("mso-number-format:'\\@';\">+91 98765 43210</td>");
+    expect(content).toContain(">9000000002</td>");
+  });
+
+  it("the PDF roster has a Contact No. column", () => {
+    exportPlayersToPDF(players, "Event");
+    expect(written).toContain("<th>Contact No.</th>");
+    expect(written).toContain("+91 98765 43210");
+    expect(written).toContain("9000000002");
+    expect(written).toContain("A4 landscape");
   });
 });
