@@ -220,6 +220,8 @@ export function SportsAuction() {
   // Search / Filter State
   const [playerSearchQuery, setPlayerSearchQuery] = useState("");
   const [playerStatusFilter, setPlayerStatusFilter] = useState<string>("ALL");
+  const [teamsTournamentFilter, setTeamsTournamentFilter] = useState<string>("");
+  const [teamsCategoryFilter, setTeamsCategoryFilter] = useState<string>("ALL");
   const [isResettingAuction, setIsResettingAuction] = useState(false);
   const [isUndoingAuctionAction, setIsUndoingAuctionAction] = useState(false);
   const [isSettlingPlayer, setIsSettlingPlayer] = useState(false);
@@ -523,7 +525,7 @@ export function SportsAuction() {
 
   // Fetch community events and event map only when a tab that needs them is active
   const eventsLoadedRef = useRef(false);
-  const needsEvents = activeTab === 'overview' || activeTab === 'config' || activeTab === 'live' || activeTab === 'registrations' || activeTab === 'results';
+  const needsEvents = activeTab === 'overview' || activeTab === 'config' || activeTab === 'teams' || activeTab === 'live' || activeTab === 'registrations' || activeTab === 'results';
   useEffect(() => {
     if (eventsLoadedRef.current || !needsEvents) return;
     eventsLoadedRef.current = true;
@@ -2976,7 +2978,35 @@ export function SportsAuction() {
         )}
 
         {/* TEAMS */}
-        {activeTab === 'teams' && (
+        {activeTab === 'teams' && (() => {
+          const eventTournaments = Array.from(new Set(
+            auctionEvents
+              .map(ev => (ev.tournament?.name || (ev as any).tournamentName || '').trim())
+              .filter(Boolean)
+          ));
+          const tournamentOptions = eventTournaments.length > 0
+            ? eventTournaments
+            : Array.from(new Set(availableConfigs.map(c => (c.seasonName || '').trim()).filter(Boolean)));
+
+          const filteredTeamEvents = teamsTournamentFilter
+            ? auctionEventMap.filter(ev => {
+                const fullEv = auctionEvents.find(ae => ae.id === ev.id);
+                const tName = (fullEv?.tournament?.name || (fullEv as any)?.tournamentName || '').trim();
+                if (tName) return tName === teamsTournamentFilter;
+                return availableConfigs.some(c => c.eventId === ev.id && (c.seasonName || '').trim() === teamsTournamentFilter);
+              })
+            : auctionEventMap;
+
+          const eventCategoryNames = Array.from(new Set(
+            auctionEvents.map(ev => (ev.categoryName || '').trim()).filter(Boolean)
+          ));
+          const playerCategories = Array.from(new Set([
+            ...categories,
+            ...teams.flatMap(t => (t.players || []).map(pl => (pl.category || '').trim()).filter(Boolean)),
+          ]));
+          const categoryOptions = Array.from(new Set([...playerCategories, ...eventCategoryNames]));
+
+          return (
           <div className="page active">
             <div className="page-hdr">
               <div><div className="page-title">Teams Dashboard</div><div className="page-sub">{teams.length} / {totalTeamsConfig} teams configured · Configured purse: ₹{budgetPerTeamConfig.toLocaleString('en-IN')} / team</div></div>
@@ -2989,6 +3019,90 @@ export function SportsAuction() {
                 <button className="btn btn-outline min-h-[44px] sm:min-h-0" onClick={() => handleExportPoster('image')} disabled={isExportingResults}>Export Image ↗</button>
                 <button className="btn btn-outline min-h-[44px] sm:min-h-0" onClick={() => handleExportPoster('pdf')} disabled={isExportingResults}>Export PDF ↗</button>
                 <button className="btn btn-outline min-h-[44px] sm:min-h-0" onClick={handleExportTeams}>Export CSV ↗</button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3 mb-4 sm:mb-5">
+              <div className="flex flex-col gap-1">
+                <span className="text-[10px] sm:text-xs font-semibold text-[var(--muted)] uppercase tracking-wider">Tournament</span>
+                <select
+                  aria-label="Tournament"
+                  className="fselect w-full py-1.5 px-3 text-xs"
+                  value={teamsTournamentFilter}
+                  onChange={e => {
+                    const val = e.target.value;
+                    setTeamsTournamentFilter(val);
+                    setTeamsCategoryFilter("ALL");
+                    if (val) {
+                      const matchingEv = auctionEvents.find(ev => (ev.tournament?.name || (ev as any).tournamentName || '').trim() === val);
+                      if (matchingEv) {
+                        setSelectedEventId(matchingEv.id);
+                        const cfg = availableConfigs.find(c => c.eventId === matchingEv.id);
+                        if (cfg) setSelectedConfigId(cfg.id);
+                      } else {
+                        const cfg = availableConfigs.find(c => (c.seasonName || '').trim() === val);
+                        if (cfg) {
+                          setSelectedConfigId(cfg.id);
+                          if (cfg.eventId) setSelectedEventId(cfg.eventId);
+                        }
+                      }
+                    }
+                  }}
+                >
+                  <option value="">All Tournaments</option>
+                  {tournamentOptions.map(t => (
+                    <option key={t} value={t}>{t}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <span className="text-[10px] sm:text-xs font-semibold text-[var(--muted)] uppercase tracking-wider">Category</span>
+                <select
+                  aria-label="Category"
+                  className="fselect w-full py-1.5 px-3 text-xs"
+                  value={teamsCategoryFilter}
+                  onChange={e => {
+                    const val = e.target.value;
+                    setTeamsCategoryFilter(val);
+                    if (val !== 'ALL' && !playerCategories.some(c => c.toLowerCase() === val.toLowerCase())) {
+                      const matchingEv = auctionEvents.find(ev => (ev.categoryName || '').trim().toLowerCase() === val.toLowerCase());
+                      if (matchingEv) {
+                        setSelectedEventId(matchingEv.id);
+                        const cfg = availableConfigs.find(c => c.eventId === matchingEv.id);
+                        if (cfg) setSelectedConfigId(cfg.id);
+                      }
+                    }
+                  }}
+                >
+                  <option value="ALL">All Categories</option>
+                  {categoryOptions.map(cat => (
+                    <option key={cat} value={cat}>{cat}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <span className="text-[10px] sm:text-xs font-semibold text-[var(--muted)] uppercase tracking-wider">Sports Event</span>
+                <select
+                  aria-label="Sports Event"
+                  className="fselect w-full py-1.5 px-3 text-xs"
+                  value={selectedEventId || ''}
+                  onChange={e => {
+                    const eid = e.target.value ? Number(e.target.value) : null;
+                    setSelectedEventId(eid);
+                    setTeamsCategoryFilter("ALL");
+                    if (eid) {
+                      const firstConfig = availableConfigs.find(c => c.eventId === eid);
+                      if (firstConfig) setSelectedConfigId(firstConfig.id);
+                    }
+                  }}
+                >
+                  <option value="">All Events</option>
+                  {filteredTeamEvents.map(ev => (
+                    <option key={ev.id} value={ev.id}>{ev.name}</option>
+                  ))}
+                </select>
               </div>
             </div>
 
@@ -3077,25 +3191,33 @@ export function SportsAuction() {
                         <AuctionTeamExport teamId={team.id} teamName={team.teamName || team.name || 'Team'} color={team.colorHex || team.color} seasonName={seasonName} />
                       )}
 
-                      {team.players && team.players.length > 0 ? (
-                        <div className="mt-3 pt-3 border-t border-slate-100">
-                          <div className="text-xs font-bold text-[var(--muted)] uppercase mb-2 tracking-wide">Purchased Squad ({team.players.length})</div>
-                          <div className="flex flex-wrap gap-1.5">
-                            {team.players.map((pl, pIdx) => (
-                              <div key={pIdx} className="flex items-center gap-1.5 bg-slate-50 py-1 px-2 rounded-lg border border-slate-200 text-xs">
-                                <span className="text-slate-900 font-semibold">{pl.name}</span>
-                                {(pl as any).id && cricHeroesProfiles[(pl as any).id] && <CheckCircle size={10} style={{ color: '#22c55e', flexShrink: 0 }} />}
-                                {pl.category && <span className="text-[10px] text-[var(--muted)] bg-slate-200 py-px px-1.5 rounded font-semibold">{pl.category}</span>}
-                                <span className="text-emerald-600 font-bold text-[10px]">₹{(pl.soldPrice || 0).toLocaleString('en-IN')}</span>
-                              </div>
-                            ))}
+                      {(() => {
+                        const isPlayerCatFilter = teamsCategoryFilter !== 'ALL' && playerCategories.some(c => c.toLowerCase() === teamsCategoryFilter.toLowerCase());
+                        const visiblePlayers = isPlayerCatFilter
+                          ? (team.players || []).filter(pl => (pl.category || '').trim().toLowerCase() === teamsCategoryFilter.toLowerCase())
+                          : (team.players || []);
+                        return visiblePlayers.length > 0 ? (
+                          <div className="mt-3 pt-3 border-t border-slate-100">
+                            <div className="text-xs font-bold text-[var(--muted)] uppercase mb-2 tracking-wide">Purchased Squad ({visiblePlayers.length})</div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {visiblePlayers.map((pl, pIdx) => (
+                                <div key={pIdx} className="flex items-center gap-1.5 bg-slate-50 py-1 px-2 rounded-lg border border-slate-200 text-xs">
+                                  <span className="text-slate-900 font-semibold">{pl.name}</span>
+                                  {(pl as any).id && cricHeroesProfiles[(pl as any).id] && <CheckCircle size={10} style={{ color: '#22c55e', flexShrink: 0 }} />}
+                                  {pl.category && <span className="text-[10px] text-[var(--muted)] bg-slate-200 py-px px-1.5 rounded font-semibold">{pl.category}</span>}
+                                  <span className="text-emerald-600 font-bold text-[10px]">₹{(pl.soldPrice || 0).toLocaleString('en-IN')}</span>
+                                </div>
+                              ))}
+                            </div>
                           </div>
-                        </div>
-                      ) : (
-                        <div className="mt-3 pt-3 border-t border-slate-100 text-xs text-[var(--muted)] italic text-center">
-                          No players purchased yet
-                        </div>
-                      )}
+                        ) : (
+                          <div className="mt-3 pt-3 border-t border-slate-100 text-xs text-[var(--muted)] italic text-center">
+                            {isPlayerCatFilter && (team.players?.length || 0) > 0
+                              ? `No players in ${teamsCategoryFilter} category`
+                              : 'No players purchased yet'}
+                          </div>
+                        );
+                      })()}
                     </div>
                   );
                 }) : (
@@ -3142,7 +3264,8 @@ export function SportsAuction() {
               )}
             </div>
           </div>
-        )}
+          );
+        })()}
 
         {activeTab === 'players' && (
           <div className="page active">
