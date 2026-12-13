@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { getSportEmoji } from "./ViewPlayersModal";
 import { groupRegistrationsByPlayer } from "./TournamentSection";
-import { getPartnerDetails } from "./sportsPartnerUtils";
+import { getPartnerDetails, withPartnerContacts } from "./sportsPartnerUtils";
 import type { TournamentRegistration } from "../../../../types/api";
 
 describe("ViewPlayersModal: getSportEmoji", () => {
@@ -397,3 +397,22 @@ describe("sportsPartnerUtils: getPartnerDetails", () => {
   });
 });
 
+describe("withPartnerContacts", () => {
+  it("fills in a partner's number that is only on the partner's own registration", () => {
+    const regs = [
+      { id: 1, playerName: "Asha Rao", partnerName: "Dev Nair", status: "CONFIRMED", matchType: "DOUBLES" },
+      { id: 2, playerName: "Dev Nair", phone: "9000000007", status: "CONFIRMED", matchType: "DOUBLES" },
+    ] as any;
+    expect(withPartnerContacts(regs)[0].partnerPhone).toBe("9000000007");
+  });
+
+  it("leaves a number that is already there, and players without a partner, as they are", () => {
+    const regs = [
+      { id: 1, playerName: "Asha Rao", partnerName: "Dev Nair", partnerPhone: "9111111111", status: "CONFIRMED" },
+      { id: 2, playerName: "Solo Player", status: "CONFIRMED" },
+    ] as any;
+    const out = withPartnerContacts(regs);
+    expect(out[0].partnerPhone).toBe("9111111111");
+    expect(out[1].partnerPhone).toBeUndefined();
+  });
+});

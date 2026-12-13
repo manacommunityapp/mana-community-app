@@ -296,3 +296,15 @@ export function getPartnerDetails(
     isFamilyMember,
   };
 }
+
+/**
+ * Registrations as they should be exported: a partner's number that is only known from another
+ * registration (the way the players list finds it) is filled in, so the file matches the screen.
+ */
+export function withPartnerContacts(registrations: TournamentRegistration[], event?: any): TournamentRegistration[] {
+  return registrations.map((reg) => {
+    if (reg.partnerPhone) return reg;
+    const partner = getPartnerDetails(reg, registrations, event);
+    return partner.hasPartner && partner.phone ? { ...reg, partnerPhone: partner.phone } : reg;
+  });
+}
