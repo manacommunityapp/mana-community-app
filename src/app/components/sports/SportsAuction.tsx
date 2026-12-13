@@ -3443,7 +3443,6 @@ export function SportsAuction() {
                                 key={p.id}
                                 player={p}
                                 cricHeroesProfile={cricHeroesProfiles[p.id]}
-                                familyRelation={familyRelationMap[(p.name || (p as any).playerName || '').toLowerCase()]}
                                 kycVerified={!!p.verifiedAt}
                                 compact
                               />
