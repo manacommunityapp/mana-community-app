@@ -32,6 +32,8 @@ export interface ExportablePlayer {
   fullName?: string;
   email?: string;
   flatNumber?: string;
+  phone?: string;
+  familyMember?: { name?: string; phone?: string } | null;
   age?: number;
   gender?: string;
   role?: string;
@@ -44,7 +46,7 @@ export interface ExportablePlayer {
   sportName?: string;
   registeredAt?: string | Date;
   proposedTeamName?: string;
-  user?: { fullName?: string; email?: string };
+  user?: { fullName?: string; email?: string; phone?: string };
   matchFormat?: string;
   matchType?: string;
   partnerName?: string;
@@ -54,6 +56,12 @@ export interface ExportablePlayer {
   partnerConfirmationStatus?: string;
   partner?: { fullName?: string; name?: string; flatNo?: string; phone?: string };
   partnerFamilyMember?: { name?: string; relation?: string };
+}
+
+/** The number to reach a player on: the one given at registration, else the family member's or account's. */
+export function playerContactNumber(p: ExportablePlayer): string {
+  const number = p.phone || p.familyMember?.phone || p.user?.phone || "";
+  return String(number).trim() || "—";
 }
 
 export function extractPartnerExportDetails(p: ExportablePlayer): { partnerName: string; partnerContact: string; partnerStatus: string } {
@@ -109,6 +117,7 @@ export function exportPlayersToCSV(players: ExportablePlayer[], title = "Player_
     "Player Name",
     "Category",
     "Flat / Unit No",
+    "Contact Number",
     "Age",
     "Gender",
     "Role / Type",
@@ -126,6 +135,7 @@ export function exportPlayersToCSV(players: ExportablePlayer[], title = "Player_
     const pName = p.playerName || p.user?.fullName || p.fullName || "—";
     const cat = p.categoryName || p.category?.name || "—";
     const flat = p.flatNumber || "—";
+    const contact = playerContactNumber(p);
     const age = p.age ?? "—";
     const gender = p.gender || p.category?.gender || "—";
     const role = p.role || "—";
@@ -141,6 +151,7 @@ export function exportPlayersToCSV(players: ExportablePlayer[], title = "Player_
       escapeCSV(pName),
       escapeCSV(cat),
       escapeCSV(flat),
+      escapeCSV(contact),
       escapeCSV(age),
       escapeCSV(gender),
       escapeCSV(role),
@@ -166,6 +177,7 @@ export function exportPlayersToExcel(players: ExportablePlayer[], title = "Playe
     "Player Name",
     "Category",
     "Flat / Unit No",
+    "Contact Number",
     "Age",
     "Gender",
     "Role",
@@ -190,8 +202,8 @@ export function exportPlayersToExcel(players: ExportablePlayer[], title = "Playe
 </head>
 <body>
 <table>
-  <tr><td colspan="14" class="title-row">${title} — Registered Players Roster</td></tr>
-  <tr><td colspan="14">Generated on: ${format(new Date(), "MMMM d, yyyy h:mm a")} | Total: ${players.length} Players</td></tr>
+  <tr><td colspan="15" class="title-row">${title} — Registered Players Roster</td></tr>
+  <tr><td colspan="15">Generated on: ${format(new Date(), "MMMM d, yyyy h:mm a")} | Total: ${players.length} Players</td></tr>
   <tr></tr>
   <tr>${headers.map((h) => `<th>${h}</th>`).join("")}</tr>`;
 
@@ -199,6 +211,7 @@ export function exportPlayersToExcel(players: ExportablePlayer[], title = "Playe
     const pName = p.playerName || p.user?.fullName || p.fullName || "—";
     const cat = p.categoryName || p.category?.name || "—";
     const flat = p.flatNumber || "—";
+    const contact = playerContactNumber(p);
     const age = p.age ?? "—";
     const gender = p.gender || p.category?.gender || "—";
     const role = p.role || "—";
@@ -213,6 +226,7 @@ export function exportPlayersToExcel(players: ExportablePlayer[], title = "Playe
       <td><b>${pName}</b></td>
       <td>${cat}</td>
       <td>${flat}</td>
+      <td style="mso-number-format:'\\@';">${escapeHtml(contact)}</td>
       <td>${age}</td>
       <td>${gender}</td>
       <td>${role}</td>
@@ -252,6 +266,7 @@ export function exportPlayersToPDF(players: ExportablePlayer[], title = "Tournam
       <td style="font-weight:600; color:#0f172a;">${escapeHtml(p.playerName || p.user?.fullName || "—")}</td>
       <td>${escapeHtml(p.categoryName || p.category?.name || "—")}</td>
       <td style="font-weight:600;">${escapeHtml(p.flatNumber || "—")}</td>
+      <td style="white-space:nowrap;">${escapeHtml(playerContactNumber(p))}</td>
       <td>${escapeHtml(p.age ?? "—")}</td>
       <td>${escapeHtml(p.gender || p.category?.gender || "—")}</td>
       <td>${escapeHtml(p.role || "—")}</td>
@@ -271,7 +286,7 @@ export function exportPlayersToPDF(players: ExportablePlayer[], title = "Tournam
 <head>
   <title>${escapeHtml(title)} — Player Roster</title>
   <style>
-    @page { size: A4 portrait; margin: 12mm 15mm; }
+    @page { size: A4 landscape; margin: 12mm 12mm; }
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1e293b; margin: 0; padding: 20px; }
     .header { border-bottom: 2px solid #4f46e5; padding-bottom: 12px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: flex-end; }
     .header h1 { margin: 0; font-size: 20px; color: #1e1b4b; text-transform: uppercase; letter-spacing: 0.5px; }
@@ -320,6 +335,7 @@ export function exportPlayersToPDF(players: ExportablePlayer[], title = "Tournam
         <th>Player Name</th>
         <th>Category</th>
         <th>Flat / Unit</th>
+        <th>Contact No.</th>
         <th>Age</th>
         <th>Gender</th>
         <th>Role</th>

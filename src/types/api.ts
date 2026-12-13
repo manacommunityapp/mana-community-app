@@ -518,6 +518,10 @@ export interface AuctionPlayer {
   cricHeroesId?: string;
   cricHeroesUrl?: string;
   verifiedAt?: string;
+  /** Link to the player's profile picture; absent when initials are shown. */
+  profilePicUrl?: string | null;
+  /** Block and flat of the player's household, e.g. "Block B, Flat 1008". */
+  flatNumber?: string | null;
 }
 
 export interface AuctionTeam {
@@ -643,6 +647,9 @@ export interface PlayerWithBidResponse {
   currentBidTeamName: string;
   queueOrder: number;
   status: string;
+  profilePicUrl?: string | null;
+  /** Block and flat of the player's household, e.g. "Block B, Flat 1008". */
+  flatNumber?: string | null;
 }
 
 export interface AuctionStatsResponse {
@@ -704,6 +711,8 @@ export interface AuctionConfigRequest {
   unsoldRule?: string;
   categories?: string[];
   committeeMembers?: string[];
+  /** Players every team must have before any team may buy more. 0 turns it off. */
+  squadLimit?: number;
 }
 
 export interface AuctionConfigResponse {
@@ -728,6 +737,8 @@ export interface AuctionConfigResponse {
   status: string;
   categories: string[];
   committeeMembers: string[];
+  /** Players every team must have before any team may buy more; 0 or absent means no limit. */
+  squadLimit?: number;
   createdAt?: string;
   updatedAt?: string;
 }

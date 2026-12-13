@@ -36,6 +36,7 @@ const BASE_CONFIG = {
   bidIncrementThreshold: 2000,
   bidIncrementAbove: 1000,
   bidTimerSeconds: 30,
+  squadLimit: 0,
   rtmEnabled: false,
   unsoldRule: "RESERVE_POOL",
   status: "DRAFT",
@@ -54,6 +55,8 @@ export interface FakeTeam {
   captainNomination: boolean;
   captainConfirmation: boolean;
   eventId: number;
+  /** False for a team whose captain is nominated but not confirmed; the auction screens do not list it. */
+  confirmed?: boolean;
 }
 
 export interface FakePlayer {
@@ -67,6 +70,8 @@ export interface FakePlayer {
   soldPrice?: number;
   assignedTeamId?: number;
   previousTeamId?: number;
+  profilePicUrl?: string;
+  flatNumber?: string;
 }
 
 interface Bid {
@@ -107,6 +112,14 @@ export const defaultPlayers = () => [
   player(103, "Kiran Rao", "All-rounder", "All-rounders"),
 ];
 
+/** An admin by role who has not been given the explicit live-auction permission. */
+const ADMIN_WITHOUT_LIVE_PERMISSION = {
+  ...MOCK_USER_WITH_PROFILE,
+  role: "ADMIN",
+  roles: ["ADMIN"],
+  enabledModules: ["SPORTS"],
+};
+
 /** A resident who may watch the live auction but not run it. */
 const VIEWER = {
   ...MOCK_USER_WITH_PROFILE,
@@ -121,6 +134,9 @@ export interface FakeAuctionOptions {
   teams?: FakeTeam[];
   players?: FakePlayer[];
   viewer?: boolean;
+  adminWithoutLivePermission?: boolean;
+  /** Confirmed event registrations, which include captains; defaults to the pool size. */
+  registrationCount?: number;
 }
 
 export class FakeAuction {
@@ -135,9 +151,11 @@ export class FakeAuction {
   private failures = new Map<string, string>();
   private nextId = 1000;
   private user: typeof ADMIN;
+  private registrationCount?: number;
 
   constructor(options: FakeAuctionOptions = {}) {
-    this.user = options.viewer ? VIEWER : ADMIN;
+    this.registrationCount = options.registrationCount;
+    this.user = options.viewer ? VIEWER : options.adminWithoutLivePermission ? ADMIN_WITHOUT_LIVE_PERMISSION : ADMIN;
     this.config = { ...BASE_CONFIG, ...options.config };
     this.teams = options.teams ?? defaultTeams();
     this.players = options.players ?? defaultPlayers();
@@ -207,18 +225,34 @@ export class FakeAuction {
       queueOrder: 1,
       status: p.status,
       previousTeamId: p.previousTeamId,
+      profilePicUrl: p.profilePicUrl ?? null,
+      flatNumber: p.flatNumber ?? null,
     };
   }
 
+  /** Like the server: captains are not auctioned, and only teams with a confirmed captain take part. */
   private stats() {
+    const auctionable = this.players.filter((p) => p.status !== "WITHDRAWN" && p.role.toLowerCase() !== "captain");
+    const playing = this.teams.filter((t) => t.confirmed !== false);
     return {
-      totalPlayers: this.players.length,
+      totalPlayers: auctionable.length,
       soldPlayers: this.players.filter((p) => p.status === "SOLD").length,
-      queuedPlayers: this.players.filter((p) => p.status === "QUEUED").length,
-      totalTeams: this.teams.length,
-      totalBudget: this.teams.reduce((s, t) => s + t.totalBudget, 0),
-      totalSpent: this.teams.reduce((s, t) => s + t.spent, 0),
+      queuedPlayers: auctionable.filter((p) => p.status === "QUEUED").length,
+      totalTeams: playing.length,
+      totalBudget: playing.reduce((s, t) => s + t.totalBudget, 0),
+      totalSpent: playing.reduce((s, t) => s + t.spent, 0),
     };
+  }
+
+  /** Like the server: a team at the squad limit waits until every other team has reached it. */
+  private squadLimitMessage(teamId: number): string | null {
+    const limit = this.config.squadLimit;
+    if (!limit) return null;
+    const count = (id: number) => this.players.filter((p) => p.status === "SOLD" && p.assignedTeamId === id).length;
+    const below = this.teams.filter((t) => t.id !== teamId && count(t.id) < limit).length;
+    return count(teamId) >= limit && below > 0
+      ? `Squad limit reached: every team must have ${limit} players before extra players can be auctioned (${below} still below ${limit}).`
+      : null;
   }
 
   private remember(action: string, playerId: number) {
@@ -256,12 +290,14 @@ export class FakeAuction {
       if (path === "/auction/config/all" || path === "/auction/config") return ok([this.config]);
       if (path === c) return ok(this.config);
       if (path === `${c}/stats`) return ok(this.stats());
-      if (path === `${c}/registration-count`) return ok(this.players.length);
+      if (path === `${c}/registration-count`) return ok(this.registrationCount ?? this.players.length);
       if (path === `${live}/players`) return ok(this.players.map((p) => this.playerView(p)));
       if (path === `${live}/history`) return ok(this.history);
       if (path === `${live}/current-player`) {
+        // Like the server: with nobody on the block, the next queued player is only previewed.
         const selling = this.players.find((p) => p.status === "SELLING");
-        return selling ? ok(this.liveView(selling)) : fail("No player is currently being auctioned", 404);
+        const preview = selling ?? this.players.find((p) => p.status === "QUEUED");
+        return preview ? ok(this.liveView(preview)) : fail("No more players in queue", 404);
       }
       if (path === `${live}/random-player`) {
         // Like the server, a player already on the block is returned again.
@@ -281,7 +317,9 @@ export class FakeAuction {
             .map((b) => ({ teamName: this.team(b.teamId).teamName, bidAmount: b.amount, bidAt: new Date().toISOString() }))
         );
       }
-      if (path === `/auction/teams/${CONFIG_ID}`) return ok(this.teams.map((t) => this.teamView(t)));
+      if (path === `/auction/teams/${CONFIG_ID}`) {
+        return ok(this.teams.filter((t) => t.confirmed !== false).map((t) => this.teamView(t)));
+      }
       if (path === "/cricheroes/profiles" || path.startsWith("/cricheroes/config/")) return ok({});
       if (path.startsWith("/cricheroes/profile/")) return fail("Not linked", 404);
       const event = {
@@ -293,7 +331,7 @@ export class FakeAuction {
       };
       if (path === `/sports/events/${EVENT_ID}`) return ok(event);
       if (path === "/sports/events/community") return ok([event]);
-      if (path === `/sports/tournaments/${EVENT_ID}/confirmed-count`) return ok(this.players.length);
+      if (path === `/sports/tournaments/${EVENT_ID}/confirmed-count`) return ok(this.registrationCount ?? this.players.length);
       if (path === `/sports/tournaments/${EVENT_ID}/registrations`) {
         return ok(
           this.players.map((p) => ({
@@ -325,11 +363,17 @@ export class FakeAuction {
       this.log(`STATUS_${this.config.status}`);
       return ok(this.config);
     }
+    if (key === "POST /auction/config") {
+      // A new configuration; the fake keeps serving the existing one.
+      return ok({ ...this.config, ...body, id: CONFIG_ID + 1, status: "DRAFT" });
+    }
     if (key === `PUT ${c}`) {
       Object.assign(this.config, body);
       return ok(this.config);
     }
     if (key === "POST /auction/live/bid") {
+      const blocked = this.squadLimitMessage(body.teamId);
+      if (blocked) return fail(blocked, 409);
       this.remember("BID_PLACED", body.playerId);
       this.bids.push({ playerId: body.playerId, teamId: body.teamId, amount: body.bidAmount });
       this.log("BID_PLACED", body.playerId, body.teamId, body.bidAmount);
@@ -338,6 +382,8 @@ export class FakeAuction {
     if (key === "POST /auction/live/sold") {
       const lead = this.leadingBid(body.playerId);
       if (!lead) return fail("No bid has been placed");
+      const blocked = this.squadLimitMessage(body.teamId);
+      if (blocked) return fail(blocked, 409);
       this.remember("PLAYER_SOLD", body.playerId);
       const sold = this.player(body.playerId);
       Object.assign(sold, { status: "SOLD", soldPrice: lead.amount, assignedTeamId: body.teamId });
@@ -345,6 +391,30 @@ export class FakeAuction {
       if (body.rtmUsed) this.team(body.teamId).rtmCardsRemaining -= 1;
       this.log("PLAYER_SOLD", body.playerId, body.teamId, lead.amount);
       return ok(this.playerView(sold));
+    }
+    if (key === "POST /auction/live/assign") {
+      // Like the server: any team with room and budget, at an amount the organiser enters.
+      if (this.config.status !== "LIVE") return fail("Auction is not LIVE", 409);
+      const target = this.player(body.playerId);
+      if (!["SELLING", "QUEUED", "PASSED"].includes(target.status)) {
+        return fail(`Player ${target.name} cannot be assigned in status ${target.status}`, 409);
+      }
+      if (body.amount < target.basePrice) return fail(`The amount must be at least the base price of ₹${target.basePrice}`, 409);
+      const buyer = this.team(body.teamId);
+      const largestSquad = Math.ceil(this.config.totalPlayers / this.config.totalTeams);
+      const squad = this.players.filter((p) => p.status === "SOLD" && p.assignedTeamId === buyer.id).length;
+      if (squad >= largestSquad) return fail(`Team squad is full (maximum ${largestSquad} players)`, 409);
+      const waiting = this.squadLimitMessage(buyer.id);
+      if (waiting) return fail(waiting, 409);
+      // The budget a leading bid was holding is released.
+      if (body.amount > buyer.totalBudget - buyer.spent) {
+        return fail(`Team budget insufficient. Available: ₹${buyer.totalBudget - buyer.spent}`, 409);
+      }
+      this.remember("PLAYER_SOLD", target.id);
+      Object.assign(target, { status: "SOLD", soldPrice: body.amount, assignedTeamId: buyer.id });
+      buyer.spent += body.amount;
+      this.log("PLAYER_SOLD", target.id, buyer.id, body.amount);
+      return ok(this.playerView(target));
     }
     if ((m = key.match(/^POST \/auction\/live\/(\d+)\/pass$/))) {
       const id = Number(m[1]);

@@ -91,6 +91,8 @@ export function validateAuctionConfigForm(form: {
   bidIncrementAbove: number;
   bidTimerSeconds: number;
   categories: string[];
+  /** Players every team must have before any team may buy more; 0 or empty means no limit. */
+  squadLimit?: number;
 }): string | null {
   if (!form.seasonName?.trim()) return "Season Name is required (e.g. 'Season 2026').";
   if (form.totalTeams < 2 || form.totalTeams > 20) return "Total participating teams must be between 2 and 20.";
@@ -103,6 +105,12 @@ export function validateAuctionConfigForm(form: {
   if (form.bidIncrementAbove < 100) return "Increment above threshold must be at least ₹100.";
   if (form.bidTimerSeconds < 10 || form.bidTimerSeconds > 600) return "Bid timer must be between 10 and 600 seconds.";
   if (!form.categories || form.categories.length === 0) return "At least one player category must be defined.";
+  const squadLimit = Number(form.squadLimit) || 0;
+  if (squadLimit < 0 || !Number.isInteger(squadLimit)) return "Players limit per team must be a whole number (0 for no limit).";
+  const largestSquad = Math.ceil(form.totalPlayers / form.totalTeams);
+  if (squadLimit > largestSquad) {
+    return `Players limit per team (${squadLimit}) cannot be more than a team can hold (${largestSquad} for ${form.totalTeams} teams and ${form.totalPlayers} players).`;
+  }
   return null;
 }
 
@@ -280,6 +288,7 @@ export const AuctionConfigModal: React.FC<AuctionConfigModalProps> = ({
   const [bidIncrementThreshold, setBidIncrementThreshold] = useState<number>(10000);
   const [bidIncrementAbove, setBidIncrementAbove] = useState<number>(5000);
   const [bidTimerSeconds, setBidTimerSeconds] = useState<number>(30);
+  const [squadLimit, setSquadLimit] = useState<number>(0);
   const [rtmEnabled, setRtmEnabled] = useState<boolean>(true);
   const [unsoldRule, setUnsoldRule] = useState<string>("ROTATION_AUCTION");
   const [categories, setCategories] = useState<string[]>(["Batsmen", "Bowlers", "All-rounders", "Wicket-Keepers"]);
@@ -422,6 +431,7 @@ export const AuctionConfigModal: React.FC<AuctionConfigModalProps> = ({
       setBidIncrementThreshold(editingConfig.bidIncrementThreshold || 10000);
       setBidIncrementAbove(editingConfig.bidIncrementAbove || 5000);
       setBidTimerSeconds(editingConfig.bidTimerSeconds || 30);
+      setSquadLimit(editingConfig.squadLimit || 0);
       setRtmEnabled(editingConfig.rtmEnabled ?? true);
       setUnsoldRule(editingConfig.unsoldRule || "ROTATION_AUCTION");
       setCategories(
@@ -463,6 +473,7 @@ export const AuctionConfigModal: React.FC<AuctionConfigModalProps> = ({
       setBidIncrementThreshold(10000);
       setBidIncrementAbove(5000);
       setBidTimerSeconds(30);
+      setSquadLimit(0);
       setRtmEnabled(true);
       setUnsoldRule("ROTATION_AUCTION");
       setCategories(["Batsmen", "Bowlers", "All-rounders", "Wicket-Keepers"]);
@@ -585,6 +596,7 @@ export const AuctionConfigModal: React.FC<AuctionConfigModalProps> = ({
       bidIncrementAbove,
       bidTimerSeconds,
       categories,
+      squadLimit,
     });
   };
 
@@ -620,6 +632,7 @@ export const AuctionConfigModal: React.FC<AuctionConfigModalProps> = ({
       bidIncrementThreshold: Number(bidIncrementThreshold),
       bidIncrementAbove: Number(bidIncrementAbove),
       bidTimerSeconds: Number(bidTimerSeconds),
+      squadLimit: Number(squadLimit) || 0,
       rtmEnabled,
       unsoldRule,
       categories,
@@ -1004,6 +1017,28 @@ export const AuctionConfigModal: React.FC<AuctionConfigModalProps> = ({
                     ₹{budgetPerTeam.toLocaleString("en-IN")} ({(budgetPerTeam / 100000).toFixed(1)} Lakhs)
                   </span>
                 </div>
+              </div>
+
+              {/* Squad limit */}
+              <div className="p-3.5 bg-white border border-slate-200 rounded-xl space-y-1.5 shadow-2xs">
+                <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5" htmlFor="auction-squad-limit">
+                  <Users size={14} className="text-violet-600" /> Players Limit Per Team
+                </label>
+                <input
+                  id="auction-squad-limit"
+                  type="number"
+                  min={0}
+                  step={1}
+                  placeholder="0 = no limit"
+                  className="w-full sm:max-w-[200px] px-3 py-2 text-xs bg-slate-50/50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none font-bold text-slate-800"
+                  value={squadLimit || ""}
+                  onChange={(e) => setSquadLimit(Number(e.target.value))}
+                />
+                <span className="text-[11px] text-slate-500 block">
+                  {Number(squadLimit) > 0
+                    ? `A team that reaches ${squadLimit} players stops bidding until every team has ${squadLimit}. Then the extra players can be auctioned to any team.`
+                    : "Leave empty to let any team keep bidding. Set a number to fill every team to that size before extra players are auctioned."}
+                </span>
               </div>
 
               {/* Squad & Economy Preview Card */}
