@@ -131,6 +131,15 @@ export const PRESERVED_LOGOUT_KEYS: readonly string[] = [
   STORAGE_KEYS.APP_PREFERENCES,
 ];
 
+/** The signed-in user's id, or "" when nobody is. Offline data is tagged with it. */
+export function currentUserId(): string {
+  try {
+    return String(JSON.parse(safeStorage.getItem(STORAGE_KEYS.USER) ?? "null")?.userId ?? "");
+  } catch {
+    return "";
+  }
+}
+
 /**
  * Clears all user-scoped personal and session data upon logout.
  *

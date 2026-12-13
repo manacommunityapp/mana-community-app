@@ -107,3 +107,18 @@ describe("authService - forgot password & reset password", () => {
     expect(result).toEqual(mockResponse);
   });
 });
+
+describe("authService - change password", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("shows the server's refusal and tries no other route", async () => {
+    (apiClient.post as any).mockRejectedValueOnce(new Error("User not found"));
+
+    await expect(authService.changePassword({ currentPassword: "old", newPassword: "new" }))
+      .rejects.toThrow("User not found");
+    expect(apiClient.post).toHaveBeenCalledTimes(1);
+    expect(apiClient.get).not.toHaveBeenCalled();
+  });
+});

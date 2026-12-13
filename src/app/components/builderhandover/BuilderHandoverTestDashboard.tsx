@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { CheckCircle, XCircle, Clock, HardHat, Camera, Wrench, IndianRupee, FileCheck, ShieldAlert, ArrowRight, Building2, Landmark } from 'lucide-react';
 import { builderHandoverTestService, type BuilderHandoverDashboard, type SnagListTest, type CorpusFundTest } from '../../../services/builderhandover/builderHandoverTestService';
+import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 const DEMO_SNAG_TESTS: SnagListTest[] = [
   { id: 1, communityId: 'COMM-001', testCaseCode: 'SNG-001', testCaseName: 'Cracked tile logged with photo annotation', scenario: 'CRACK_TILE_LOGGED_WITH_PHOTO', flatNumber: 'Tower A - 302', roomName: 'Master Bedroom', defectType: 'Cracked floor tile', severity: 'Medium', photoAnnotated: true, assignedContractor: 'RK Tiles & Flooring', contractorTrade: 'Civil', slaDays: 7, actualDays: 5, slaBreached: false, reinspectionDone: true, signedOff: true, possessionBlocked: false, testResult: 'PASS', failureReason: '' },
@@ -46,6 +47,7 @@ const formatCurrency = (amount: number) => {
 
 const BuilderHandoverTestDashboard: React.FC = () => {
   const [data, setData] = useState<BuilderHandoverDashboard>(DEMO_DASHBOARD);
+  useSampleDataNotice(isSample(data, DEMO_DASHBOARD));
   const [activeTab, setActiveTab] = useState<TabKey>('snag');
   const [loading, setLoading] = useState(false);
 

@@ -19,6 +19,7 @@ import { Label } from "../ui/label";
 import { Textarea } from "../ui/textarea";
 import { Switch } from "../ui/switch";
 import { cn } from "../ui/utils";
+import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 /* ════════════════════════════════════════════════════════
    1. EMAIL NOTIFICATIONS
@@ -1576,6 +1577,7 @@ const ACTIONS = [
 
 export function ConditionalLogicSettings() {
   const [rules, setRules] = useState<ConditionalRule[]>(MOCK_RULES);
+  useSampleDataNotice(isSample(rules, MOCK_RULES));
   const [editingRule, setEditingRule] = useState<ConditionalRule | null>(null);
 
   const toggleRule = (id: string) => {

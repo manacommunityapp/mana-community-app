@@ -5,6 +5,7 @@ import {
   buildPrintableSummary,
 } from "../../constants/insurance";
 import type { CatalogueItem } from "../../types/insurance";
+import { escapeHtml } from "../../utils/sanitize";
 
 interface InsuranceCompareTabProps {
   shortlist: CatalogueItem[];
@@ -27,7 +28,7 @@ export const InsuranceCompareTab: React.FC<InsuranceCompareTabProps> = ({
     const text = buildPrintableSummary(shortlist);
     const w = window.open("", "_blank");
     if (w) {
-      w.document.write(`<pre style="font-family: monospace; white-space: pre-wrap; padding: 20px;">${text}</pre>`);
+      w.document.write(`<pre style="font-family: monospace; white-space: pre-wrap; padding: 20px;">${escapeHtml(text)}</pre>`);
       w.document.close();
       w.print();
     }

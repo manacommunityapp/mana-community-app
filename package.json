@@ -1,5 +1,5 @@
 {
-  "name": "my-react-app",
+  "name": "mana-community-app",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -10,7 +10,7 @@
     "dev:prod": "vite --mode production",
     "build": "vite build",
     "type-check": "tsc -b",
-    "lint": "eslint .",
+    "lint": "eslint . --cache",
     "preview": "vite preview",
     "perf:budget": "node scripts/check-bundle-budget.mjs",
     "perf:lighthouse": "node scripts/run-lighthouse.mjs",

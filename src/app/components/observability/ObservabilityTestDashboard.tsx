@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Activity, Gauge, Rocket, Bell, CheckCircle, XCircle, Clock, AlertTriangle } from 'lucide-react';
+import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 interface ApiLatencyTest {
   id: number; testCaseCode: string; testCaseName: string; scenario: string;
@@ -55,6 +56,7 @@ const tabs = ['API Latency & SLA', 'Release Telemetry & Rollout', 'Alerts & Esca
 
 export default function ObservabilityTestDashboard() {
   const [data, setData] = useState<Dashboard>(DEMO);
+  useSampleDataNotice(isSample(data, DEMO));
   const [tab, setTab] = useState(0);
 
   useEffect(() => {

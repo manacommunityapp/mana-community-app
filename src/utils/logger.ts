@@ -1,4 +1,3 @@
-import { safeStorage, STORAGE_KEYS } from "./storage";
 
 // Plain const object instead of an enum so the file is type-erasable
 // (tsconfig `erasableSyntaxOnly`); numeric values preserve level ordering.
@@ -112,21 +111,15 @@ function flush() {
   if (BUFFER.length === 0) return;
 
   const batch = BUFFER.splice(0);
-  const hasSession =
-    Boolean(safeStorage.getItem(STORAGE_KEYS.USER)) ||
-    Boolean(safeStorage.getItem(STORAGE_KEYS.LAST_ACTIVITY));
-  if (!hasSession) return;
-
   const body = JSON.stringify(batch);
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     "X-Platform": "web",
   };
 
-  if (navigator.sendBeacon) {
-    const blob = new Blob([body], { type: "application/json" });
-    navigator.sendBeacon("/api/frontend-logs", blob);
-  } else {
+  // The beacon reports false when the browser would not queue it.
+  const queued = navigator.sendBeacon?.("/api/frontend-logs", new Blob([body], { type: "application/json" }));
+  if (!queued) {
     fetch("/api/frontend-logs", {
       method: "POST",
       headers,

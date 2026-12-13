@@ -10,10 +10,9 @@ import { PilotProvider } from './contexts/PilotContext.tsx'
 import { createLogger } from './utils/logger.ts'
 import axios from 'axios'
 import { installAxiosContextInterceptor } from './services/common/apiClient.ts'
-import { enforceHttps, validateEnvConfig } from './utils/security.ts'
+import { enforceHttps } from './utils/security.ts'
 
 enforceHttps();
-validateEnvConfig();
 installAxiosContextInterceptor(axios);
 
 const log = createLogger("Global");

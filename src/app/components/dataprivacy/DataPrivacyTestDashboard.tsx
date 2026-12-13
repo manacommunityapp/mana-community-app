@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Lock, Eye, Shield, Camera, CheckCircle, XCircle, Clock, AlertTriangle } from 'lucide-react';
+import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 interface DpdpConsentTest {
   id: number; testCaseCode: string; testCaseName: string; scenario: string;
@@ -53,6 +54,7 @@ const tabs = ['DPDP Consent & Retention', 'CCTV Forensics & Chain of Custody', '
 
 export default function DataPrivacyTestDashboard() {
   const [data, setData] = useState<Dashboard>(DEMO);
+  useSampleDataNotice(isSample(data, DEMO));
   const [tab, setTab] = useState(0);
 
   useEffect(() => {

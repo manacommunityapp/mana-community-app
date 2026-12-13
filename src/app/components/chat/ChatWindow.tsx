@@ -22,7 +22,7 @@ interface ChatWindowProps {
   messages: Message[];
   onToggleDetails: () => void;
   onBack?: () => void;
-  onSendMessage?: (text: string) => void;
+  onSendMessage?: (text: string) => void | Promise<boolean>;
   forceShowBack?: boolean;
   isTyping?: boolean;
 }
@@ -58,8 +58,12 @@ export function ChatWindow({
   const handleSend = () => {
     const text = inputValue.trim();
     if (!text) return;
-    onSendMessage?.(text);
+    const sent = onSendMessage?.(text);
     setInputValue("");
+    // Put the text back if it did not go, unless something new has been typed since.
+    void Promise.resolve(sent).then((ok) => {
+      if (ok === false) setInputValue((current) => current || text);
+    });
     inputRef.current?.focus();
   };
 

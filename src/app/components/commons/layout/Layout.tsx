@@ -410,7 +410,6 @@ export function Layout() {
   // AuthContext fetches /users/me on boot and populates user.permissions
   const permissions = user?.permissions || [];
   const enabledModules = user?.enabledModules;
-  const loadingPermissions = !!user && !user.permissions;
 
   const labelToModule: Record<string, string | string[]> = {
     "Community Feed": "COMMUNITY_FEED",
@@ -466,6 +465,7 @@ export function Layout() {
     "Vehicle Care": "HOME_SERVICES",
     "Property OS (CPOS)": "CPOS",
     "Food & Dining": "FOOD_OS",
+    "Mana Fresh": "FOOD_OS",
     "Fresh Kitchen": "FOOD_OS",
     "Daily Basket": "FOOD_OS",
     "Wellness Nutrition": ["FOOD_OS", "HEALTH"],
@@ -629,7 +629,7 @@ export function Layout() {
     if (bypassCommunityModuleGate) return true;
 
     // Wait for /users/me enabledModules instead of flashing disabled links during boot
-    if (!Array.isArray(enabledModules) || (!isSuperAdmin && loadingPermissions)) return false;
+    if (!Array.isArray(enabledModules)) return false;
 
     // Community module gate: If the community has this module disabled, nobody (including SuperAdmin in community scope) should see it
     const moduleConfig = labelToModule[label];
@@ -692,7 +692,7 @@ export function Layout() {
     if (label === "Movie Night") return isModuleEnabled(["ENTERTAINMENT", "MOVIES"]);
     if (label === "Food & Dining") return isModuleEnabled("FOOD_OS");
     if (label === "Fresh Kitchen") return isModuleEnabled("FOOD_OS");
-    if (label === "Fresh") return isModuleEnabled("FOOD_OS");
+    if (label === "Fresh" || label === "Mana Fresh") return isModuleEnabled("FOOD_OS");
     if (label === "Daily Basket") return isModuleEnabled("FOOD_OS");
     if (label === "Wellness Nutrition") return isModuleEnabled(["FOOD_OS", "HEALTH"]);
     if (label === "Kitty & Social Circles" || label === "Social Circles") return isModuleEnabled("SOCIAL_CIRCLES");
@@ -713,7 +713,7 @@ export function Layout() {
 
   const filteredAdminLinks = adminLinks.filter((link) => {
     if (isSuperAdmin) return true;
-    if (loadingPermissions || !Array.isArray(enabledModules)) return false;
+    if (!Array.isArray(enabledModules)) return false;
     return permissions.includes(VIEW_ADMIN);
   });
 
@@ -735,11 +735,11 @@ export function Layout() {
 
   const canAccessAdminHubMenu =
     isSuperAdmin ||
-    (!loadingPermissions && isAnyAdmin && permissions.includes(VIEW_ADMIN));
+    (isAnyAdmin && permissions.includes(VIEW_ADMIN));
 
   const handleLogout = () => {
+    // logout() leaves for /login itself, once the server has ended the session.
     logout();
-    navigate("/login");
   };
 
   const displayName = user?.fullName ?? "Community Member";
@@ -751,7 +751,7 @@ export function Layout() {
                  : "Verified Member";
 
   return (
-    <ChatProvider>
+    <ChatProvider key={user?.userId ?? ""}>
       <div className="h-[100dvh] min-h-0 bg-background flex font-sans text-foreground overflow-hidden">
         {/* Mobile Backdrop */}
         {isMobileSidebarOpen && (

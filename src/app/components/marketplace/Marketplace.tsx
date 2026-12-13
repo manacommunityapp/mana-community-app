@@ -26,6 +26,7 @@ import {
 import { showSuccess, showError } from "../../../utils/ToastUtils";
 import { unifiedPaymentService } from "../../../services/payments/unifiedPaymentService";
 import { automationService, type MarketplaceListingScreenResponse } from "../../../services/automation/automationService";
+import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -428,6 +429,7 @@ function RequestsView() {
   const { user } = useAuth();
   const { startConversation } = useChat();
   const [requests, setRequests] = useState<ProductRequestItem[]>(MOCK_REQUESTS);
+  useSampleDataNotice(isSample(requests, MOCK_REQUESTS));
   const [showNewRequestModal, setShowNewRequestModal] = useState(false);
   const [selectedRequest, setSelectedRequest] = useState<ProductRequestItem | null>(null);
   const [offerPrice, setOfferPrice] = useState<number | "">("");
@@ -725,6 +727,7 @@ function RequestsView() {
 function GroupBuyingView() {
   const { addItem } = useCart();
   const [campaigns, setCampaigns] = useState<GroupOrderItem[]>(MOCK_GROUP_ORDERS);
+  useSampleDataNotice(isSample(campaigns, MOCK_GROUP_ORDERS));
   const [joinModalItem, setJoinModalItem] = useState<GroupOrderItem | null>(null);
   const [joinQty, setJoinQty] = useState(1);
 
@@ -1013,6 +1016,7 @@ function DisputesView() {
   const { isAnyAdmin, hasPermission } = useAuth();
   const isAdmin = isAnyAdmin || hasPermission(VIEW_ADMIN);
   const [disputes, setDisputes] = useState<DisputeItem[]>(MOCK_DISPUTES);
+  useSampleDataNotice(isSample(disputes, MOCK_DISPUTES));
   const [showFileModal, setShowFileModal] = useState(false);
 
   const [orderNum, setOrderNum] = useState("ORD-9428-MC");
@@ -1214,6 +1218,7 @@ function DisputesView() {
 function MarketplaceAdminHub() {
   const [activeAdminTab, setActiveAdminTab] = useState<"metrics" | "safety" | "audit" | "privacy">("metrics");
   const [auditLogs] = useState<MarketplaceAuditLog[]>(MOCK_AUDIT_LOGS);
+  useSampleDataNotice(isSample(auditLogs, MOCK_AUDIT_LOGS));
   const [safetyRules, setSafetyRules] = useState([
     { id: 1, name: "Prohibit Weapons & Firearm Replicas", enabled: true, category: "Safety" },
     { id: 2, name: "Prohibit Hazardous Fireworks & Flammables", enabled: true, category: "Safety" },
@@ -1379,6 +1384,7 @@ function MarketplaceAdminHub() {
 
 function ModerationView() {
   const [reports, setReports] = useState<ReportedListingResponse[]>(MOCK_REPORTS);
+  useSampleDataNotice(isSample(reports, MOCK_REPORTS));
   const [loading, setLoading] = useState(false);
 
   const handleDismiss = (id: number) => {

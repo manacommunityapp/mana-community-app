@@ -6,6 +6,7 @@ import { eventTaskService, type EventTaskResponse } from "../../../services/even
 import { eventService, type EventResponse } from "../../../services/events/eventService";
 import { showError } from "../../../utils/ToastUtils";
 import { automationService, type EventProposalScreenerResponse } from "../../../services/automation/automationService";
+import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 // Mock data — shown when toggle is "Mock Data"; live API used otherwise
 const milestones = [
@@ -61,6 +62,7 @@ export function EventsPlanning() {
   const { useMock } = useEventMock();
   const [filter, setFilter] = useState("All");
   const [mockTaskList, setMockTaskList] = useState(mockTasks);
+  useSampleDataNotice(isSample(mockTaskList, mockTasks));
   const [liveTasks, setLiveTasks] = useState<TaskItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");

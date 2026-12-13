@@ -5,6 +5,7 @@ import {
   CheckCircle2, Clock, AlertCircle, X, Check
 } from "lucide-react";
 import { toast } from "react-toastify";
+import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 interface Proposal {
   id: string;
@@ -24,6 +25,7 @@ const MOCK_PROPOSALS: Proposal[] = [];
 
 export function ProposalsHub() {
   const [proposals, setProposals] = useState<Proposal[]>(MOCK_PROPOSALS);
+  useSampleDataNotice(isSample(proposals, MOCK_PROPOSALS));
   const [activeCategory, setActiveCategory] = useState<string>("ALL");
   const [modalOpen, setModalOpen] = useState(false);
 

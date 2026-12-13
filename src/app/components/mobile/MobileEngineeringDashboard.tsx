@@ -9,6 +9,7 @@ import type {
   WakeReliabilityReport, OemReliability, StrategyRanking, DualChannelResult,
   CameraPipelineConfig, ScanSimulationResult, StartupAnalysis, OptimizationStep
 } from '../../../services/mobile/mobileEngineeringService';
+import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 // === Demo Data ===
 const DEMO_REPORT: WakeReliabilityReport = {
@@ -39,6 +40,7 @@ const reliabilityBg = (r: number) => r >= 95 ? 'bg-green-500' : r >= 85 ? 'bg-bl
 // === Battery Panel ===
 const BatteryPanel: React.FC = () => {
   const [report, setReport] = useState<WakeReliabilityReport>(DEMO_REPORT);
+  useSampleDataNotice(isSample(report, DEMO_REPORT));
   const [selectedOem, setSelectedOem] = useState<string | null>(null);
   const [dualResult, setDualResult] = useState<DualChannelResult | null>(null);
   const [simLog, setSimLog] = useState<string[]>([]);
