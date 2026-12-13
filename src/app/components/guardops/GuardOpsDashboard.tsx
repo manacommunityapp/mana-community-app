@@ -8,6 +8,7 @@ import {
   guardOpsService, type HandoverDashboard, type SyncDashboard, type GamificationEvent,
   type ShiftHandover, type HandoverChecklistItem, type DeltaSyncCursor, type GuardProfile, type SyncProtocolSpec
 } from '../../../services/guardops/guardOpsService';
+import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 // ═══════════════════ DEMO DATA ═══════════════════
 
@@ -117,8 +118,11 @@ function StatCard({ icon: Icon, label, value, color, sub }: { icon: React.Elemen
 export default function GuardOpsDashboard() {
   const [tab, setTab] = useState<'handover' | 'sync' | 'gamification' | 'architecture'>('handover');
   const [handover, setHandover] = useState<HandoverDashboard>(DEMO_HANDOVER);
+  useSampleDataNotice(isSample(handover, DEMO_HANDOVER));
   const [sync, setSync] = useState<SyncDashboard>(DEMO_SYNC);
+  useSampleDataNotice(isSample(sync, DEMO_SYNC));
   const [gamification, setGamification] = useState<GamificationEvent[]>(DEMO_GAMIFICATION);
+  useSampleDataNotice(isSample(gamification, DEMO_GAMIFICATION));
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {

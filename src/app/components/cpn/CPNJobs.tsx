@@ -5,6 +5,7 @@ import {
   Star, Users, CheckCircle, Share2,
   ChevronRight, ExternalLink, FileText, Send, Award, TrendingUp
 } from "lucide-react";
+import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 interface Job {
   id: number;
@@ -219,6 +220,7 @@ function JobDetailPanel({ job, onClose, onApply, onSave }: { job: Job | null; on
 
 export function CPNJobs() {
   const [jobs, setJobs] = useState(MOCK_JOBS);
+  useSampleDataNotice(isSample(jobs, MOCK_JOBS));
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState("all");

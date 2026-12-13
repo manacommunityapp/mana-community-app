@@ -157,6 +157,7 @@ const AdminRetentionPolicies = lazyRoute(() => import("./components/privacy/admi
 const ArchitectureDocs = lazyRoute(() => import("./components/architecture/ArchitectureDocs"), "ArchitectureDocs");
 import { RootErrorElement } from "./components/commons/error/RootErrorElement";
 import { PermissionGuard } from "./components/commons/guards/PermissionGuard";
+import { RequireAuth } from "./components/commons/guards/RequireAuth";
 import { useAuth } from "../contexts/AuthContext";
 import { ConsentGate } from "../components/privacy/ConsentGate";
 const PlatformRevenueDashboard = lazyRoute(() => import("./components/platform/BusinessRevenueDashboard"));
@@ -777,15 +778,15 @@ export const router = createBrowserRouter([
   },
   {
     path: "/kyc-verification",
-    Component: KYCVerification,
+    element: <RequireAuth><KYCVerification /></RequireAuth>,
   },
   {
     path: "/profile/kyc",
-    element: <KycWizardPage />,
+    element: <RequireAuth><KycWizardPage /></RequireAuth>,
   },
   {
     path: "/items/:id",
-    Component: AssetCheckout,
+    element: <RequireAuth><AssetCheckout /></RequireAuth>,
   },
   {
     path: "/event-register/:eventId?",
@@ -825,7 +826,7 @@ export const router = createBrowserRouter([
   },
   {
     path: "/",
-    Component: Layout,
+    element: <RequireAuth><Layout /></RequireAuth>,
     errorElement: <RootErrorElement />,
     children: [
       { 
@@ -2103,7 +2104,6 @@ export const router = createBrowserRouter([
       // ── Home Service Live Technician Tracker ────────
       { path: "services/track", element: <PermissionGuard permission={VIEW_HOME_SERVICE} requiredModule="HOME_SERVICES"><ServiceTechnicianTracker /></PermissionGuard> },
       { path: "services/track/:id", element: <PermissionGuard permission={VIEW_HOME_SERVICE} requiredModule="HOME_SERVICES"><ServiceTechnicianTracker /></PermissionGuard> },
-      { path: "home-services/tracking/:id", element: <PermissionGuard permission={VIEW_HOME_SERVICE} requiredModule="HOME_SERVICES"><ServiceTechnicianTracker /></PermissionGuard> },
       // ── ManaKit Everyday Tools ────────
       { path: "manakit", element: <PermissionGuard requiredModule="MANAKIT_TOOLS"><MKitDashboard /></PermissionGuard> },
       { path: "mkit", element: <PermissionGuard requiredModule="MANAKIT_TOOLS"><MKitDashboard /></PermissionGuard> },

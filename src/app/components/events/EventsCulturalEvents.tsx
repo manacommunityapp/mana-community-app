@@ -10,6 +10,7 @@ import { TimePicker } from "../ui/time-picker";
 import { DatePicker } from "../ui/date-picker";
 import { formatIndianTime, formatIndianDate, formatIndianDateTime } from "../../../utils/indianDateTimeUtils";
 import { analyticsService } from "../../../services/analytics/analyticsService";
+import { apiClient } from "../../../services/common/apiClient";
 
 type CulturalEvent = {
   id: number;
@@ -313,9 +314,9 @@ export function EventsCulturalEvents() {
       return;
     }
     try {
-      const updated = await fetch(`/api/events/cultural/registrations/${reg.id}/checkin`, { method: "PATCH" })
-        .then(r => r.json());
-      setRegistrations(prev => prev.map(r => r.id === reg.id ? { ...r, ...updated } : r));
+      const updated = await apiClient.patch<Partial<CulturalRegistration> | undefined>(
+        `/events/cultural/registrations/${reg.id}/checkin`);
+      setRegistrations(prev => prev.map(r => r.id === reg.id ? { ...r, checkedIn: true, ...updated } : r));
     } catch (err: any) { setError(err?.message || "Check-in failed"); }
   };
 
@@ -325,10 +326,7 @@ export function EventsCulturalEvents() {
       setRegistrations(prev => prev.map(r => r.id === reg.id ? { ...r, status: "CANCELLED" } : r)); return;
     }
     try {
-      await fetch(`/api/events/cultural/registrations/${reg.id}/cancel`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reason: "Cancelled by admin" }),
-      });
+      await apiClient.post(`/events/cultural/registrations/${reg.id}/cancel`, { reason: "Cancelled by admin" });
       setRegistrations(prev => prev.map(r => r.id === reg.id ? { ...r, status: "CANCELLED" } : r));
     } catch (err: any) { setError(err?.message || "Failed to cancel"); }
   };

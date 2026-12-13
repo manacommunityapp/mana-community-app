@@ -5,6 +5,7 @@ import {
   ClipboardCheck, ArrowUpCircle, Package, Building2, Activity
 } from 'lucide-react';
 import { assetAuditApi, type AssetDashboardSummary, type HousekeepingDashboard, type SocietyAsset, type AssetInspection, type HousekeepingTask } from '../../../services/assetaudit/assetAuditService';
+import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 // ─── Demo Fallback Data ───
 
@@ -406,7 +407,9 @@ const HousekeepingPanel: React.FC<{ data: HousekeepingDashboard }> = ({ data }) 
 const AssetAuditDashboard: React.FC = () => {
   const [tab, setTab] = useState<'assets' | 'housekeeping'>('assets');
   const [assetData, setAssetData] = useState<AssetDashboardSummary>(DEMO_ASSET_DASHBOARD);
+  useSampleDataNotice(isSample(assetData, DEMO_ASSET_DASHBOARD));
   const [hkData, setHkData] = useState<HousekeepingDashboard>(DEMO_HK_DASHBOARD);
+  useSampleDataNotice(isSample(hkData, DEMO_HK_DASHBOARD));
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {

@@ -4,6 +4,7 @@ import {
   Info, Calendar, CreditCard, Package
 } from 'lucide-react';
 import { dailySubscriptionTestService, type SubscriptionDashboard } from '../../../services/dailysubscription/dailySubscriptionTestService';
+import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 const DEMO: SubscriptionDashboard = {
   totalTests: 9, passed: 6, failed: 3, pending: 0, passRate: 66.7,
@@ -42,6 +43,7 @@ function StatCard({ icon: Icon, label, value, color }: { icon: React.ElementType
 export default function DailySubscriptionTestDashboard() {
   const [tab, setTab] = useState<'cutoff' | 'wallet' | 'rider' | 'architecture'>('cutoff');
   const [data, setData] = useState<SubscriptionDashboard>(DEMO);
+  useSampleDataNotice(isSample(data, DEMO));
   const [loading, setLoading] = useState(true);
 
   useEffect(() => { (async () => { try { setData(await dailySubscriptionTestService.getDashboard()); } catch {} finally { setLoading(false); } })(); }, []);

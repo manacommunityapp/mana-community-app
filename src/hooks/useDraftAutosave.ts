@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { currentUserId } from "../utils/storage";
 
 const DB_NAME = "mana_erp_drafts_v1";
 const DB_VERSION = 1;
@@ -8,6 +9,8 @@ export interface DraftEnvelope<T> {
   draftKey: string;
   updatedAt: string;
   data: T;
+  /** Who was typing it; another user on the same device never sees it. */
+  ownerId?: string;
 }
 
 export interface FieldChangeEntry {
@@ -59,6 +62,11 @@ function openDraftDb(): Promise<IDBDatabase> {
 }
 
 export async function readDraftFromStore<T>(draftKey: string): Promise<DraftEnvelope<T> | null> {
+  const draft = await readAnyDraft<T>(draftKey);
+  return draft?.ownerId && draft.ownerId !== currentUserId() ? null : draft;
+}
+
+async function readAnyDraft<T>(draftKey: string): Promise<DraftEnvelope<T> | null> {
   if (typeof indexedDB !== "undefined") {
     try {
       const db = await openDraftDb();
@@ -92,6 +100,7 @@ export async function writeDraftToStore<T>(draftKey: string, data: T): Promise<D
     draftKey,
     updatedAt: new Date().toISOString(),
     data,
+    ownerId: currentUserId(),
   };
   if (typeof indexedDB !== "undefined") {
     try {
@@ -137,6 +146,32 @@ export async function deleteDraftFromStore(draftKey: string): Promise<void> {
   }
   if (typeof localStorage !== "undefined") {
     localStorage.removeItem(`mana_draft_${draftKey}`);
+  }
+}
+
+/** Removes every saved draft from this device. */
+export async function clearAllDrafts(): Promise<void> {
+  if (typeof indexedDB !== "undefined") {
+    try {
+      const db = await openDraftDb();
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const tx = db.transaction(STORE_NAME, "readwrite");
+          tx.objectStore(STORE_NAME).clear();
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      } finally {
+        db.close();
+      }
+    } catch {
+      // ignore
+    }
+  }
+  if (typeof localStorage !== "undefined") {
+    Object.keys(localStorage)
+      .filter((key) => key.startsWith("mana_draft_"))
+      .forEach((key) => localStorage.removeItem(key));
   }
 }
 

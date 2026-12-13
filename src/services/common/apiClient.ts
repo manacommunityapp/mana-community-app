@@ -1,6 +1,6 @@
 import { safeStorage, STORAGE_KEYS, clearUserStorage } from "../../utils/storage";
 import { createLogger, setCorrelationId, setTraceId } from "../../utils/logger";
-import { canAccessEndpoint } from "../../utils/permissionUtils";
+import { canAccessEndpoint, getServerGrants } from "../../utils/permissionUtils";
 import { requestQueue } from "../../lib/requestQueue";
 import { ApiError, setLastCorrelationId, getLastCorrelationId, setLastTraceId, getLastTraceId, type ApiResponseEnvelope } from "./apiTypes";
 export type { PageResponse, ApiResponseEnvelope } from "./apiTypes";
@@ -134,6 +134,7 @@ export function authenticatedFetch(input: RequestInfo | URL, init: RequestInit =
 }
 
 export function removeToken(): void {
+  apiClient.clearCache();
   clearUserStorage();
 }
 
@@ -654,7 +655,13 @@ async function request<T>(path: string, init: RequestInitLike, isRetry = false):
   const traceId = getLastTraceId() || "";
 
   // Pre-flight permission and module access check before sending the request
-  const access = canAccessEndpoint(path, init.method, getStoredUser());
+  // Permissions are judged on what the server reported, never on the stored blob. Until that
+  // has arrived the request is sent and the server decides.
+  const signedIn = Boolean(getStoredUser());
+  const grants = signedIn ? getServerGrants() : null;
+  const access = signedIn && !grants
+    ? { allowed: true as const }
+    : canAccessEndpoint(path, init.method, grants);
   if (!access.allowed) {
     log.warn(`Pre-flight Access Check blocked ${init.method} ${path}: ${access.reason} - ${access.message}`, { correlationId, traceId });
     throw new ApiClientError({
@@ -821,9 +828,13 @@ export const apiClient = {
   async get<T>(path: string, options?: RequestOptions): Promise<T> {
     const finalPath = appendQueryParams(path, options?.params);
     const now = Date.now();
-    const existing = getCache.get(finalPath);
+    const viewer = getStoredUser();
+    const key = `${viewer?.userId ?? ""}:${viewer?.communityId ?? ""}|${finalPath}`;
+    const existing = getCache.get(key);
 
-    if (!options?.bypassCache && existing && existing.expiresAt > now) {
+    // A request with an abort signal belongs to its caller: sharing it would let one component's
+    // cancel reject everyone else's.
+    if (!options?.signal && !options?.bypassCache && existing && existing.expiresAt > now) {
       return existing.promise as Promise<T>;
     }
 
@@ -835,14 +846,19 @@ export const apiClient = {
       retries: options?.retries,
     }).catch((err) => {
       // Remove immediately on error so failed requests aren't cached or blocking retries
-      getCache.delete(finalPath);
+      getCache.delete(key);
       throw err;
     });
 
-    getCache.set(finalPath, {
-      promise,
-      expiresAt: now + DEDUPE_TTL_MS,
-    });
+    if (!options?.signal) {
+      getCache.forEach((entry, cached) => {
+        if (entry.expiresAt <= now) getCache.delete(cached);
+      });
+      getCache.set(key, {
+        promise,
+        expiresAt: now + DEDUPE_TTL_MS,
+      });
+    }
 
     return promise;
   },

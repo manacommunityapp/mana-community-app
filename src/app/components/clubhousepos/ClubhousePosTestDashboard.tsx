@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Coffee, Ticket, Zap, CheckCircle, XCircle, Clock, AlertTriangle } from 'lucide-react';
+import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 interface PosTabAuthTest {
   id: number; testCaseCode: string; testCaseName: string; scenario: string;
@@ -54,6 +55,7 @@ const tabs = ['Clubhouse POS & Flat Tab', 'Guest Pass Quotas & QR', 'EV Charger 
 
 export default function ClubhousePosTestDashboard() {
   const [data, setData] = useState<Dashboard>(DEMO);
+  useSampleDataNotice(isSample(data, DEMO));
   const [tab, setTab] = useState(0);
 
   useEffect(() => { fetch('/api/clubhouse-pos-test/dashboard').then(r => r.json()).then(setData).catch(() => setData(DEMO)); }, []);

@@ -4,6 +4,7 @@ import {
   Info, Shield, Key, ArrowUpDown
 } from 'lucide-react';
 import { tenantKycTestService, type TenantKycDashboard } from '../../../services/tenantkyc/tenantKycTestService';
+import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 const DEMO: TenantKycDashboard = {
   totalTests: 8, passed: 5, failed: 3, pending: 0, passRate: 62.5,
@@ -41,6 +42,7 @@ function StatCard({ icon: Icon, label, value, color }: { icon: React.ElementType
 export default function TenantKycTestDashboard() {
   const [tab, setTab] = useState<'moveout' | 'kyc' | 'slots' | 'architecture'>('moveout');
   const [data, setData] = useState<TenantKycDashboard>(DEMO);
+  useSampleDataNotice(isSample(data, DEMO));
   const [loading, setLoading] = useState(true);
 
   useEffect(() => { (async () => { try { setData(await tenantKycTestService.getDashboard()); } catch {} finally { setLoading(false); } })(); }, []);

@@ -14,6 +14,7 @@ import { Badge } from "../ui/badge";
 import { cn } from "../ui/utils";
 import { EventRegistrationFormBuilder, DEFAULT_REGISTRATION_FORM_CONFIG, GANESH_CHATURTHI_FORM_CONFIG, type RegistrationFormConfig } from "./EventRegistrationFormBuilder";
 import { FormSettingsPanel } from "./EventsFormEnhancements";
+import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 /* ─── Types ─── */
 type FormStatus = "draft" | "active" | "closed" | "archived";
@@ -1033,6 +1034,7 @@ function FormBuilderDialog({ form, onClose, onSave }: {
 /* ─── Main Component ─── */
 export function EventsRegistrationForms() {
   const [forms, setForms] = useState<RegistrationForm[]>(MOCK_FORMS);
+  useSampleDataNotice(isSample(forms, MOCK_FORMS));
   const [search, setSearch] = useState("");
   const [filterTab, setFilterTab] = useState<FormStatus | "all">("all");
   const [sortBy, setSortBy] = useState<"name" | "date" | "responses">("date");

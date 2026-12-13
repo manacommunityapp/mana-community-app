@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Building2, DoorOpen, Dumbbell, Receipt, CheckCircle, XCircle, Clock, AlertTriangle } from 'lucide-react';
+import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 interface FederatedGateTest {
   id: number; testCaseCode: string; testCaseName: string; scenario: string;
@@ -53,6 +54,7 @@ const tabs = ['Federated Gates & Access', 'Shared Amenities & Booking', 'Consoli
 
 export default function MegaTownshipTestDashboard() {
   const [data, setData] = useState<Dashboard>(DEMO);
+  useSampleDataNotice(isSample(data, DEMO));
   const [tab, setTab] = useState(0);
 
   useEffect(() => {

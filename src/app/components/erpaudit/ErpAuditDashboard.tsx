@@ -4,6 +4,7 @@ import {
   ArrowRight, Shield, Users, DollarSign, Info, Percent, TrendingUp
 } from 'lucide-react';
 import { erpAuditService, type AuditDashboard, type InvoiceTestCase, type PaymentWebhookTest, type MakerCheckerTest } from '../../../services/erpaudit/erpAuditService';
+import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 const DEMO: AuditDashboard = {
   totalTests: 14, passed: 10, failed: 3, pending: 1, passRate: 71.4,
@@ -60,6 +61,7 @@ function TestRow({ code, name, result, failure }: { code: string; name: string; 
 export default function ErpAuditDashboard() {
   const [tab, setTab] = useState<'invoice' | 'webhook' | 'maker' | 'architecture'>('invoice');
   const [data, setData] = useState<AuditDashboard>(DEMO);
+  useSampleDataNotice(isSample(data, DEMO));
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
