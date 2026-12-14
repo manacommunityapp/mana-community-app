@@ -66,7 +66,7 @@ import { SportsTeamPolicyWizard } from "./SportsTeamPolicyWizard";
 import { SportsClaimShortcut } from "./SportsClaimShortcut";
 import { sportsCricHeroesService } from "../../../services/sports/sportsCricHeroesService";
 import type { CricHeroesPlayerProfile } from "../../../types/sportsCricheroes";
-import { isSafeRedirectUrl } from "../../../utils/sanitize";
+import { isSafeRedirectUrl, sanitizeHref } from "../../../utils/sanitize";
 
 const ALL_SPORTS = [
   { id: "cricket",     icon: "🏏", name: "Cricket",     roles: ["Top-order Batsman", "Middle-order Batsman", "All-Rounder", "Fast Bowler", "Spin Bowler", "Wicket-keeper"] },
@@ -1903,6 +1903,17 @@ export function MySports() {
                             >
                               {chPreviewLoading ? "Loading..." : "Preview"}
                             </button>
+                            {(passport.cricHeroesUrl || "").trim() && !(passport.cricHeroesUrl || "").trim().startsWith("/") && isSafeRedirectUrl((passport.cricHeroesUrl || "").trim()) && (
+                              <a
+                                href={sanitizeHref((passport.cricHeroesUrl || "").trim())}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="px-3 py-2 min-h-[44px] sm:min-h-0 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-xs font-bold text-indigo-700 transition flex items-center justify-center gap-1 whitespace-nowrap"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" />
+                                <span>Open on CricHeroes</span>
+                              </a>
+                            )}
                           </div>
                           {chPreview && (
                             <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/80 space-y-2">
