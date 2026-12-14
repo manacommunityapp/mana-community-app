@@ -13,6 +13,8 @@ export const MOCK_USER = {
   communityId: 1,
   communityName: "Le Community",
   roles: ["ADMIN"],
+  // The app hides a section unless the signed-in user lists it as enabled.
+  enabledModules: ["SPORTS", "EVENTS", "COMMUNITY_FEED", "ADMIN_HUB"],
   permissions: [
     "View Sports Main",
     "Create/Edit Sports Main",
@@ -77,7 +79,7 @@ export async function injectAuth(page: Page): Promise<void> {
         JSON.stringify({
           analytics: true,
           marketing: true,
-          version: "2026-10-13-v1",
+          version: "2026-10-27-v1",
           timestamp: new Date().toISOString(),
         })
       );
@@ -1010,7 +1012,7 @@ export async function injectAuthWithProfile(page: Page): Promise<void> {
         JSON.stringify({
           analytics: true,
           marketing: true,
-          version: "2026-10-13-v1",
+          version: "2026-10-27-v1",
           timestamp: new Date().toISOString(),
         })
       );

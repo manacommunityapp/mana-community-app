@@ -1,7 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const usePreview = process.env.E2E_USE_PREVIEW === "1" || !!process.env.CI;
-const baseURL = usePreview ? "http://localhost:4173" : "http://localhost:5173";
+// E2E_PORT runs the tests on a port of their own, for when something else already has the usual one.
+const port = Number(process.env.E2E_PORT) || (usePreview ? 4173 : 5173);
+const baseURL = `http://localhost:${port}`;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -25,10 +27,10 @@ export default defineConfig({
   ],
   webServer: {
     command: usePreview
-      ? "npx vite preview --port 4173 --strictPort --host localhost"
-      : "npm run dev",
+      ? `npx vite preview --port ${port} --strictPort --host localhost`
+      : `npm run dev -- --port ${port} --strictPort`,
     url: baseURL,
-    reuseExistingServer: !usePreview && !process.env.CI,
+    reuseExistingServer: !usePreview && !process.env.CI && !process.env.E2E_PORT,
     timeout: 120_000,
   },
 });
