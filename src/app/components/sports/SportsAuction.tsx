@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { safeStorage } from "../../../utils/storage";
 import { useParams, useSearchParams, useNavigate as useRouterNavigate } from "react-router";
 import { toast } from "sonner";
-import { Gavel, TrendingUp, CheckCircle, Trophy, LayoutDashboard, Activity, Settings, Users, Search, FileText, CalendarDays, ExternalLink, Timer, Download, Volume2, VolumeX, Sparkles, Lock, Plus, Edit3, Sliders, Tag, IndianRupee, Filter, ArrowRight, Clock, Shield, RotateCcw, Maximize2, Minimize2, X, UserPlus } from "lucide-react";
+import { Gavel, TrendingUp, CheckCircle, Trophy, LayoutDashboard, Activity, Settings, Users, Search, FileText, CalendarDays, ExternalLink, Timer, Download, Volume2, VolumeX, Sparkles, Lock, Plus, Edit3, Sliders, Tag, IndianRupee, Filter, ArrowRight, Clock, Shield, RotateCcw, Maximize2, Minimize2, X, UserPlus, History } from "lucide-react";
 import {
   auctionAudio,
   PlayerSkillRadarChart,
@@ -15,12 +15,15 @@ import {
   createSpreadRefresh,
   listsToLoad,
   AuctionTeamExport,
+  AuctionBidLedger,
+  AuctionHighlightsBoard,
   buildAuctionResults,
   exportResultsImage,
   exportResultsPdf,
   type RtmPromptData,
 } from "./auction";
 import { AuctionConfigModal, parseDisputeCommitteeIds } from "./AuctionConfigModal";
+import { SportsSquadAppearanceGrid } from "./SportsSquadAppearanceGrid";
 import { TeamImageUploader } from "./teams/TeamImageUploader";
 import { setCachedTeamLogo, getCachedTeamLogo } from "./teams/teamImageUtils";
 import { auctionService } from "../../../services/sports/auctionService";
@@ -1834,6 +1837,7 @@ export function SportsAuction() {
           {canViewPlayerPool      && <NavItem id="players"       label="Player Pool" icon={Search} />}
           {canViewRegistrations   && <NavItem id="registrations" label="Registrations" icon={FileText} />}
           {canViewResults         && <NavItem id="results"       label="Auction Results" icon={Trophy} />}
+          {(canViewLiveAuction || canViewResults) && <NavItem id="ledger" label="Bid Ledger" icon={History} />}
         </div>
         <div className="nav-section" style={{ borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 12, marginTop: 8 }}>
           <div className="nav-label">Quick Links</div>
@@ -3717,6 +3721,9 @@ export function SportsAuction() {
               </div>
             ) : (
               <>
+                <div style={{ marginBottom: 16 }}>
+                  <AuctionHighlightsBoard players={players} teams={teams} />
+                </div>
                 {/* Summary Stats */}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12, marginBottom: 16 }}>
                   <div className="card" style={{ textAlign: 'center', padding: '16px 12px' }}>
@@ -3950,8 +3957,37 @@ export function SportsAuction() {
                     );
                   })}
                 </div>
+                <div className="mt-4">
+                  <AuctionBidLedger
+                    entries={auctionHistory}
+                    seasonName={seasonName}
+                    onRefresh={() => auctionService.getActionHistory(configId).then(setAuctionHistory).catch(() => toast.error('Could not refresh bid ledger'))}
+                  />
+                </div>
+                {selectedConfigId && sport.includes('cricket') && (
+                  <div className="mt-4">
+                    <SportsSquadAppearanceGrid configId={selectedConfigId} />
+                  </div>
+                )}
               </>
             )}
+          </div>
+        )}
+
+        {/* BID LEDGER (Read-only) */}
+        {activeTab === 'ledger' && (
+          <div className="page active">
+            <div className="page-hdr">
+              <div>
+                <div className="page-title">Bid &amp; Action Ledger</div>
+                <div className="page-sub">Read-only record of all bids, sales, and auction actions for {seasonName}</div>
+              </div>
+            </div>
+            <AuctionBidLedger
+              entries={auctionHistory}
+              seasonName={seasonName}
+              onRefresh={() => auctionService.getActionHistory(configId).then(setAuctionHistory).catch(() => toast.error('Could not refresh bid ledger'))}
+            />
           </div>
         )}
 

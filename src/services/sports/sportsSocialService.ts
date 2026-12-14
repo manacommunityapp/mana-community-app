@@ -1,3 +1,4 @@
+import { apiClient } from "../common/apiClient";
 import type {
   SportsFeedPost,
   FeedComment,
@@ -385,6 +386,31 @@ export const sportsSocialService = {
     const posts = loadJson(STORAGE_FEED, SEED_FEED);
     if (!sport || sport === "ALL") return posts;
     return posts.filter((p) => p.sport === sport);
+  },
+
+  async fetchFeed(sport?: string): Promise<SportsFeedPost[]> {
+    const query = sport && sport !== "ALL" ? `?sport=${encodeURIComponent(sport)}` : "";
+    return apiClient.get<SportsFeedPost[]>(`/api/sports/dugout/posts${query}`);
+  },
+
+  async createPostApi(data: Omit<SportsFeedPost, "id" | "likes" | "comments" | "shares" | "likedByMe" | "createdAt">): Promise<SportsFeedPost> {
+    return apiClient.post<SportsFeedPost>("/api/sports/dugout/posts", data);
+  },
+
+  async toggleLikeApi(postId: string): Promise<{ liked: boolean; likes: number }> {
+    return apiClient.post<{ liked: boolean; likes: number }>(`/api/sports/dugout/posts/${postId}/like`);
+  },
+
+  async sharePostApi(postId: string): Promise<{ shares: number }> {
+    return apiClient.post<{ shares: number }>(`/api/sports/dugout/posts/${postId}/share`);
+  },
+
+  async fetchComments(postId: string): Promise<FeedComment[]> {
+    return apiClient.get<FeedComment[]>(`/api/sports/dugout/posts/${postId}/comments`);
+  },
+
+  async addCommentApi(postId: string, content: string): Promise<FeedComment> {
+    return apiClient.post<FeedComment>(`/api/sports/dugout/posts/${postId}/comments`, { content });
   },
 
   likePost(postId: string): SportsFeedPost | undefined {

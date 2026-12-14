@@ -7,3 +7,4 @@ export * from './AuctionCaptainManager';
 export * from './auctionResults';
 export * from './AuctionTeamExport';
 export * from './viewerUpdates';
+export * from './AuctionBidLedger';

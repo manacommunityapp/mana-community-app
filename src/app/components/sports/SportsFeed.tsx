@@ -245,7 +245,11 @@ export function SportsFeed() {
   });
 
   useEffect(() => {
-    setPosts(sportsSocialService.getFeed(sportFilter === "ALL" ? undefined : sportFilter));
+    let cancelled = false;
+    sportsSocialService.fetchFeed(sportFilter === "ALL" ? undefined : sportFilter)
+      .then((list) => { if (!cancelled) setPosts(list); })
+      .catch(() => { if (!cancelled) setPosts([]); });
+    return () => { cancelled = true; };
   }, [sportFilter]);
 
   // ── derived views ──────────────────────────────────────────────────────────
@@ -266,15 +270,23 @@ export function SportsFeed() {
     setConfettiActive(true);
   }
 
-  function handleLike(postId: string) {
-    const updated = sportsSocialService.likePost(postId);
-    if (updated) setPosts(prev => prev.map(p => p.id === postId ? updated : p));
+  async function handleLike(postId: string) {
+    try {
+      const res = await sportsSocialService.toggleLikeApi(postId);
+      setPosts(prev => prev.map(p => p.id === postId ? { ...p, likedByMe: res.liked, likes: res.likes } : p));
+    } catch {
+      toast.error("Could not update like");
+    }
   }
 
-  function handleShare(postId: string) {
-    sportsSocialService.sharePost(postId);
-    toast.success("Post shared!");
-    setPosts(sportsSocialService.getFeed(sportFilter === "ALL" ? undefined : sportFilter));
+  async function handleShare(postId: string) {
+    try {
+      const res = await sportsSocialService.sharePostApi(postId);
+      setPosts(prev => prev.map(p => p.id === postId ? { ...p, shares: res.shares } : p));
+      toast.success("Post shared!");
+    } catch {
+      toast.error("Could not share post");
+    }
   }
 
   function toggleComments(postId: string) {
@@ -283,21 +295,27 @@ export function SportsFeed() {
     } else {
       setExpandedComments(postId);
       if (!comments[postId]) {
-        setComments(prev => ({ ...prev, [postId]: sportsSocialService.getComments(postId) }));
+        sportsSocialService.fetchComments(postId)
+          .then(list => setComments(prev => ({ ...prev, [postId]: list })))
+          .catch(() => {});
       }
     }
   }
 
-  function handleAddComment(postId: string) {
+  async function handleAddComment(postId: string) {
     if (!commentInput.trim()) return;
-    const c = sportsSocialService.addComment(postId, "me", "You", commentInput.trim());
-    setComments(prev => ({ ...prev, [postId]: [...(prev[postId] || []), c] }));
-    setCommentInput("");
-    setPosts(sportsSocialService.getFeed(sportFilter === "ALL" ? undefined : sportFilter));
-    toast.success("Comment added");
+    try {
+      const c = await sportsSocialService.addCommentApi(postId, commentInput.trim());
+      setComments(prev => ({ ...prev, [postId]: [...(prev[postId] || []), c] }));
+      setPosts(prev => prev.map(p => p.id === postId ? { ...p, comments: p.comments + 1 } : p));
+      setCommentInput("");
+      toast.success("Comment added");
+    } catch {
+      toast.error("Could not add comment");
+    }
   }
 
-  function handleCreatePost(e: React.FormEvent) {
+  async function handleCreatePost(e: React.FormEvent) {
     e.preventDefault();
     if (!createForm.title.trim() || !createForm.content.trim()) return;
 
@@ -319,21 +337,24 @@ export function SportsFeed() {
         }
       : undefined;
 
-    sportsSocialService.createPost({
-      type: createType,
-      authorId: "me",
-      authorName: "You",
-      sport: sportFilter === "ALL" ? "CRICKET" : sportFilter,
-      title: createForm.title,
-      content: createForm.content,
-      scorecard,
-      tags: tagArr,
-    });
-
-    setPosts(sportsSocialService.getFeed(sportFilter === "ALL" ? undefined : sportFilter));
-    setShowCreate(false);
-    setCreateForm({ title: "", content: "", teamA: "", teamB: "", scoreA: "", scoreB: "", result: "", venue: "", playerOfMatch: "", tags: "" });
-    toast.success("Posted!");
+    try {
+      const created = await sportsSocialService.createPostApi({
+        type: createType,
+        authorId: "me",
+        authorName: "You",
+        sport: sportFilter === "ALL" ? "CRICKET" : sportFilter,
+        title: createForm.title,
+        content: createForm.content,
+        scorecard,
+        tags: tagArr,
+      });
+      setPosts(prev => [created, ...prev]);
+      setShowCreate(false);
+      setCreateForm({ title: "", content: "", teamA: "", teamB: "", scoreA: "", scoreB: "", result: "", venue: "", playerOfMatch: "", tags: "" });
+      toast.success("Posted to Dugout!");
+    } catch {
+      toast.error("Failed to publish post");
+    }
   }
 
   const postListProps = {
