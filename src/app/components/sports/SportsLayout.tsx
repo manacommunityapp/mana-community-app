@@ -1,5 +1,5 @@
-import { NavLink, Outlet, useLocation } from "react-router";
-import { LayoutDashboard, Medal, CalendarDays, Gavel, ShieldCog, BarChart3, Trophy, ChevronRight, Award, Shield, Users, Dumbbell, Newspaper, MessageSquare, ShieldCheck, Flame } from "lucide-react";
+import { Link, NavLink, Outlet, useLocation } from "react-router";
+import { LayoutDashboard, Medal, CalendarDays, Gavel, ShieldCog, BarChart3, Trophy, ChevronRight, Award, Shield, Users, Dumbbell, Newspaper, MessageSquare, ShieldCheck, Flame, Plus } from "lucide-react";
 import { SportsNotificationBell } from "./SportsNotificationBell";
 import { useAuth } from "../../../contexts/AuthContext";
 import {
@@ -117,76 +117,66 @@ export function SportsLayout() {
     })
   );
 
+  const sectionLabel = activeItem?.label ?? "Dashboard";
+
   return (
-    <div className="flex flex-col gap-1.5 sm:gap-2 h-full min-h-0 text-xs sports-module">
-      {/* Breadcrumb + page header in a single horizontal row */}
-      <div className="shrink-0 flex items-center justify-between gap-2.5 border-b border-slate-100">
-        {/* Left: Breadcrumbs */}
-        <div className="flex items-center gap-1.5 text-xs text-slate-500 font-medium">
-          <NavLink to="/" className="hover:underline hover:text-indigo-600 transition-colors">
+    <div className="flex flex-col gap-2 h-full min-h-0 text-left text-xs sports-module">
+      {/* Breadcrumb row */}
+      <div className="shrink-0 flex items-center justify-between gap-2.5 px-1">
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-medium">
+          <NavLink to="/" className="hover:underline hover:text-primary transition-colors">
             Home
           </NavLink>
-          <ChevronRight className="h-3 w-3 text-slate-300" />
-          <NavLink to="/sports" className="hover:underline font-semibold text-indigo-600 transition-colors">
+          <ChevronRight className="h-3 w-3 text-muted-foreground/60" />
+          <NavLink to="/sports" className="hover:underline font-semibold text-primary transition-colors">
             Sports
           </NavLink>
           {activeItem && activeItem.label !== "Dashboard" && (
             <>
-              <ChevronRight className="h-3 w-3 text-slate-300" />
-              <NavLink to={activeItem.to} className="hover:underline font-bold text-indigo-600 transition-colors">
+              <ChevronRight className="h-3 w-3 text-muted-foreground/60" />
+              <NavLink to={activeItem.to} className="hover:underline font-bold text-primary transition-colors">
                 {activeItem.label}
               </NavLink>
             </>
           )}
         </div>
-
-        {/* Right: Page Header + Notification Bell */}
-        <div className="flex items-center gap-2.5">
-<div
-            className="h-8 w-8 rounded-xl flex items-center justify-center flex-shrink-0"
-            style={{ background: "linear-gradient(135deg, #f59e0b, #ef4444)" }}
-          >
-            <Trophy className="h-4 w-4 text-white" />
-          </div>
-          <div className="text-left hidden sm:block">
-            <h3 className="text-xs font-bold leading-tight m-0 mb-0" style={{ color: "#0d0d2b" }}>Sports</h3>
-            <p className="text-xs m-0" style={{ color: "#6b7094" }}>
-              Leagues, teams, schedules &amp; player auctions
-            </p>
-          </div>
-        </div>
+        <SportsNotificationBell />
       </div>
 
-      {/* Sports sub-nav pill bar */}
-      <div className="w-full shrink-0">
-        <div 
-          className="flex items-center gap-1 sm:gap-1.5 p-0.5 sm:p-1 rounded-xl sm:rounded-2xl bg-white/95 backdrop-blur-md border border-indigo-100 shadow-[0_2px_8px_rgba(99,102,241,0.05)] overflow-x-auto w-full hide-scrollbar"
-        >
+      {/* Module hero — Figma "Sports Hub" banner, shared by every sports page */}
+      <section className="shrink-0 rounded-2xl border-l-4 border-gold bg-[var(--sidebar)]">
+        <div className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+            <div className="grid h-11 w-11 flex-shrink-0 place-items-center rounded-xl bg-gold-soft text-gold sm:h-12 sm:w-12">
+              <Trophy className="h-5 w-5 sm:h-6 sm:w-6" />
+            </div>
+            <div className="min-w-0">
+              <p className="m-0 text-[10px] font-bold uppercase tracking-widest text-gold">Module</p>
+              <p className="m-0 text-lg font-extrabold leading-tight text-white sm:text-xl">Sports Hub</p>
+              <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] font-medium text-sidebar-foreground">
+                Leagues · Teams · Schedules · Auctions
+                <div className="chip-flat" data-tone="gold">{sectionLabel}</div>
+              </div>
+            </div>
+          </div>
+          <Link to="/sports/tournaments" className="btn-flat btn-flat--gold flex-shrink-0">
+            <Plus className="h-4 w-4" />
+            <span className="hidden sm:inline">Register Team</span>
+            <span className="sm:hidden">Register</span>
+          </Link>
+        </div>
+      </section>
+
+      {/* Figma section tabs */}
+      <div
+        className="shrink-0 overflow-hidden rounded-2xl border border-line bg-surface-1"
+        style={{ boxShadow: "var(--shadow-1)" }}
+      >
+        <div className="tabs-flat">
           {visibleNav.map(({ to, label, icon: Icon, end }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={end}
-              className="flex-1 min-w-[90px] sm:min-w-0 select-none group"
-            >
-              {({ isActive }) => (
-                <div
-                  className={`w-full min-h-[32px] sm:min-h-[34px] flex items-center justify-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-[8px] sm:rounded-[10px] text-xs font-semibold whitespace-nowrap transition-all duration-200 cursor-pointer ${
-                    isActive
-                      ? "bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-[0_3px_10px_-3px_rgba(99,102,241,0.4)] font-bold"
-                      : "text-slate-500 group-hover:text-indigo-600 group-hover:bg-indigo-50/80 font-semibold"
-                  }`}
-                >
-                  <Icon
-                    className={`w-3.5 h-3.5 sm:w-4 sm:h-4 flex-shrink-0 transition-colors ${
-                      isActive
-                        ? "text-white"
-                        : "text-slate-400 group-hover:text-indigo-600"
-                    }`}
-                  />
-                  <span>{label}</span>
-                </div>
-              )}
+            <NavLink key={to} to={to} end={end} className="tab-flat">
+              <Icon className="h-4 w-4 shrink-0" />
+              {label}
             </NavLink>
           ))}
         </div>

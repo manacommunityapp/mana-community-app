@@ -906,7 +906,7 @@ function TournamentCard({
           <button
             type="button"
             onClick={onViewDetails}
-            className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 transition-all hover:border-slate-300 hover:bg-slate-50 sm:flex-none"
+            className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 transition-all hover:border-slate-300 hover:bg-slate-50 sm:flex-none"
           >
             <Info className="h-3.5 w-3.5 text-slate-500" />
             <span>Details</span>
@@ -916,7 +916,7 @@ function TournamentCard({
             <button
               type="button"
               onClick={onOpenPaymentContacts}
-              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-indigo-200/90 bg-indigo-50/60 hover:bg-indigo-100/80 px-3 py-2.5 text-xs font-bold text-indigo-700 transition-all shadow-2xs hover:shadow-xs active:scale-[0.98] sm:flex-none"
+              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-indigo-200/90 bg-indigo-50/60 hover:bg-indigo-100/80 px-3 py-2.5 text-xs font-bold text-indigo-700 transition-all shadow-2xs hover:shadow-xs active:scale-[0.98] sm:flex-none"
               title="View tournament fee payment coordinators & contact details"
             >
               <CreditCard className="h-3.5 w-3.5 text-indigo-600" />
@@ -927,7 +927,7 @@ function TournamentCard({
           {(isOpen || canAdminRegister) && onRegister && (
             <button
               onClick={onRegister}
-              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700 active:scale-[0.98] sm:flex-none"
+              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700 active:scale-[0.98] sm:flex-none"
             >
               <span>Register</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
@@ -937,7 +937,7 @@ function TournamentCard({
           {(isOpen || canAdminRegister) && onRegisterOthers && (
             <button
               onClick={onRegisterOthers}
-              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2.5 text-xs font-bold text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-100 active:scale-[0.98] sm:flex-none"
+              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2.5 text-xs font-bold text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-100 active:scale-[0.98] sm:flex-none"
             >
               <Users className="h-3.5 w-3.5" />
               <span>Register Others</span>
@@ -1482,7 +1482,7 @@ function MyTournamentCard({
           <button
             type="button"
             onClick={onViewDetails}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 hover:border-slate-300 shadow-2xs"
+            className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 hover:border-slate-300 shadow-2xs"
             title="View rules and event description"
           >
             <Info className="h-3.5 w-3.5 text-slate-500" />
@@ -1494,7 +1494,7 @@ function MyTournamentCard({
             <button
               type="button"
               onClick={() => onOpenPaymentContacts(resolvedTournamentCard)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 hover:border-slate-300 shadow-2xs"
+              className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 hover:border-slate-300 shadow-2xs"
               title="View tournament fee payment coordinators & contact details"
             >
               <CreditCard className="h-3.5 w-3.5 text-indigo-600" />
@@ -1526,7 +1526,7 @@ function MyTournamentCard({
             <button
               type="button"
               onClick={onRegister}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-bold text-white shadow-2xs transition hover:bg-indigo-700"
+              className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl bg-indigo-600 px-3 py-2 text-xs font-bold text-white shadow-2xs transition hover:bg-indigo-700"
             >
               <span>Register</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
@@ -1537,7 +1537,7 @@ function MyTournamentCard({
             <button
               type="button"
               onClick={onRegisterOthers}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-100"
+              className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-100"
             >
               <Users className="h-3.5 w-3.5" />
               <span>Register Others</span>

@@ -2663,30 +2663,6 @@ export function SportsSchedule() {
 
   return (
     <div className="space-y-5 p-4 text-left sm:p-6">
-      {/* Module hero — mirrors the Figma "Sports Hub" banner */}
-      <section className="rounded-2xl border-l-4 border-gold bg-[var(--sidebar)]">
-        <div className="flex flex-col gap-4 px-5 py-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex min-w-0 items-center gap-4">
-            <div className="grid h-12 w-12 flex-shrink-0 place-items-center rounded-xl bg-gold-soft text-gold">
-              <Trophy className="h-6 w-6" />
-            </div>
-            <div className="min-w-0">
-              <p className="m-0 text-[11px] font-bold uppercase tracking-widest text-gold">Module</p>
-              <p className="m-0 text-xl font-extrabold leading-tight text-white">Sports Hub</p>
-              <div className="m-0 mt-0.5 flex flex-wrap items-center gap-2 text-xs font-medium text-sidebar-foreground">
-                Leagues · Teams · Schedules · Auctions
-                <div className="chip-flat" data-tone="gold">Schedule</div>
-              </div>
-            </div>
-          </div>
-          <Link to="/sports/tournaments" className="btn-flat btn-flat--gold flex-shrink-0">
-            <Plus className="h-4 w-4" />
-            <span className="hidden sm:inline">Register Team</span>
-            <span className="sm:hidden">Register</span>
-          </Link>
-        </div>
-      </section>
-
       {/* Section navigation — Figma pill tabs */}
       <nav aria-label="Schedule sections">
         <div className="flex items-center gap-2 overflow-x-auto pb-1 hide-scrollbar">
