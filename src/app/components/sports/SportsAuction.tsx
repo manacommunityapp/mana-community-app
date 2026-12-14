@@ -10,6 +10,9 @@ import {
   PlayerAvatar,
   AuctionRtmModal,
   AuctionCaptainManager,
+  applyBidToPlayer,
+  applyBidToTeams,
+  createSpreadRefresh,
   AuctionTeamExport,
   buildAuctionResults,
   exportResultsImage,
@@ -75,6 +78,9 @@ const mapTeamData = (summary: any, idx: number): AuctionTeam => {
     players: summary.players || [],
   };
 };
+
+/** Longest a viewer waits before reloading after a sale or a reconnect. */
+const VIEWER_REFRESH_SPREAD_MS = 8000;
 
 export { parseDisputeCommitteeIds };
 
@@ -712,9 +718,24 @@ export function SportsAuction() {
     return true;
   }, [selectedConfigId, startBidTimer, stopBidTimer]);
 
+  // Viewers follow the auction from the pushed events; see auction/viewerUpdates.
+  const biddingTeamIdRef = useRef<number | null>(biddingTeamId);
+  biddingTeamIdRef.current = biddingTeamId;
+  const incrementRulesRef = useRef({ threshold: bidIncrementThreshold, below: bidIncrementDefault, above: bidIncrementAbove });
+  incrementRulesRef.current = { threshold: bidIncrementThreshold, below: bidIncrementDefault, above: bidIncrementAbove };
+
   // ─── WebSocket: subscribe to live auction events ───────────────────────
   useEffect(() => {
     if (!selectedConfigId) return;
+    const spread = createSpreadRefresh(VIEWER_REFRESH_SPREAD_MS);
+    // The organiser reloads at once. Everyone else takes turns.
+    const reload = (kind: string, run: () => void) => (canEditLiveAuction ? run() : spread.schedule(kind, run));
+    const reloadTeams = () => reload('teams', () => {
+      auctionService.getTeamsSummary(selectedConfigId).then(t => setTeams(t.map((s: any, i: number) => mapTeamData(s, i)))).catch(() => {});
+    });
+    const reloadStats = () => reload('stats', () => {
+      auctionService.getAuctionStats(selectedConfigId).then(s => setAuctionStats(s)).catch(() => {});
+    });
 
     const unsub = stompClient.subscribe(`/topic/sports-auction/${selectedConfigId}`, (data: unknown) => {
       const event = data as AuctionEvent;
@@ -729,8 +750,23 @@ export function SportsAuction() {
               ...filtered
             ];
           });
-          auctionService.getCurrentPlayer(selectedConfigId).then(p => setLivePlayer(p)).catch(() => {});
-          auctionService.getTeamsSummary(selectedConfigId).then(t => setTeams(t.map((s: any, i: number) => mapTeamData(s, i)))).catch(() => {});
+          const onBlock = livePlayerRef.current;
+          if (canEditLiveAuction || !onBlock || onBlock.playerId !== bid.playerId) {
+            // A viewer lands here only after missing the event that put this player up.
+            reload('player', () => {
+              auctionService.getCurrentPlayer(selectedConfigId).then(p => setLivePlayer(p)).catch(() => {});
+            });
+            reloadTeams();
+          } else {
+            const leader = biddingTeamIdRef.current;
+            const previous = leader != null && onBlock.currentBid > 0 ? { teamId: leader, amount: onBlock.currentBid } : null;
+            const updated = applyBidToPlayer(onBlock, bid, incrementRulesRef.current);
+            // Set the refs too: the next bid may arrive before React has re-rendered.
+            livePlayerRef.current = updated;
+            biddingTeamIdRef.current = bid.teamId;
+            setLivePlayer(updated);
+            setTeams(prev => applyBidToTeams(prev, bid, previous));
+          }
           auctionAudio.playBidDing();
           resetBidTimer();
           break;
@@ -759,14 +795,14 @@ export function SportsAuction() {
           });
           toast.success(`🎉 ${sold.playerName} SOLD to ${sold.teamName} for ₹${sold.soldPrice?.toLocaleString('en-IN')}!`);
           setBiddingTeamId(null);
-          auctionService.getTeamsSummary(selectedConfigId).then(t => setTeams(t.map((s: any, i: number) => mapTeamData(s, i)))).catch(() => {});
+          reloadTeams();
           setPlayers(prev => prev.map(p =>
             p.id === sold.playerId
               ? { ...p, status: 'SOLD', soldPrice: sold.soldPrice, assignedTeam: { id: sold.teamId, teamName: sold.teamName } as any }
               : p
           ));
           stopBidTimer();
-          auctionService.getAuctionStats(selectedConfigId).then(s => setAuctionStats(s)).catch(() => {});
+          reloadStats();
           break;
         }
         case 'PLAYER_PASSED': {
@@ -777,9 +813,9 @@ export function SportsAuction() {
           setPlayers(prev => prev.map(p =>
             p.id === passed.playerId ? { ...p, status: nextStatus } : p
           ));
-          auctionService.getTeamsSummary(selectedConfigId).then(t => setTeams(t.map((s: any, i: number) => mapTeamData(s, i)))).catch(() => {});
+          reloadTeams();
           stopBidTimer();
-          auctionService.getAuctionStats(selectedConfigId).then(s => setAuctionStats(s)).catch(() => {});
+          reloadStats();
           break;
         }
         case 'PLAYER_WITHDRAWN': {
@@ -797,15 +833,17 @@ export function SportsAuction() {
           toast.info(withdrawn.refundAmount > 0
             ? `${withdrawn.playerName} withdrawn — ₹${withdrawn.refundAmount.toLocaleString('en-IN')} refunded to ${withdrawn.teamName}`
             : `${withdrawn.playerName} withdrawn from the auction`);
-          auctionService.getTeamsSummary(selectedConfigId).then(t => setTeams(t.map((s: any, i: number) => mapTeamData(s, i)))).catch(() => {});
-          auctionService.getAuctionStats(selectedConfigId).then(s => setAuctionStats(s)).catch(() => {});
+          reloadTeams();
+          reloadStats();
           break;
         }
         case 'PLAYER_UNDONE': {
           const undone = event.payload as AuctionUndoResponse;
-          void applyAuctionUndo(undone).then((applied) => {
-            if (applied) toast.info(`Undid ${undone.playerName}'s last auction ${undone.undoneAction === 'BID_PLACED' ? 'bid' : undone.undoneAction === 'PLAYER_SOLD' ? 'sale' : 'pass'}`);
-          }).catch(() => toast.error('Auction state was reverted, but this screen could not refresh. Reload the auction.'));
+          reload(`undo-${undone.undoLogId}`, () => {
+            void applyAuctionUndo(undone).then((applied) => {
+              if (applied) toast.info(`Undid ${undone.playerName}'s last auction ${undone.undoneAction === 'BID_PLACED' ? 'bid' : undone.undoneAction === 'PLAYER_SOLD' ? 'sale' : 'pass'}`);
+            }).catch(() => toast.error('Auction state was reverted, but this screen could not refresh. Reload the auction.'));
+          });
           break;
         }
         case 'AUCTION_RESET': {
@@ -814,9 +852,9 @@ export function SportsAuction() {
           setLiveBidHistory([]);
           setBiddingTeamId(null);
           stopBidTimer();
-          auctionService.getPlayers(selectedConfigId).then(setPlayers).catch(() => {});
-          auctionService.getTeamsSummary(selectedConfigId).then(t => setTeams(t.map((s: any, i: number) => mapTeamData(s, i)))).catch(() => {});
-          auctionService.getAuctionStats(selectedConfigId).then(setAuctionStats).catch(() => {});
+          reload('players', () => { auctionService.getPlayers(selectedConfigId).then(setPlayers).catch(() => {}); });
+          reloadTeams();
+          reloadStats();
           toast.success('Auction reset — player pool and team budgets restored');
           break;
         }
@@ -833,7 +871,7 @@ export function SportsAuction() {
       setWsConnected(true);
       // A disconnected tab may have missed sold/pass/withdraw/bid events. Rehydrate
       // from server state before allowing further organizer actions.
-      void Promise.all([
+      reload('reconnect', () => void Promise.all([
         auctionService.getPlayers(selectedConfigId),
         auctionService.getTeamsSummary(selectedConfigId),
         auctionService.getAuctionStats(selectedConfigId),
@@ -868,13 +906,13 @@ export function SportsAuction() {
         else stopBidTimer();
       }).catch(() => {
         toast.error('Reconnected, but auction state could not be refreshed. Reload before continuing.');
-      });
+      }));
     });
     const unsubDisconnect = stompClient.onDisconnect(() => setWsConnected(false));
     setWsConnected(stompClient.connected);
 
-    return () => { unsub(); unsubConnect(); unsubDisconnect(); };
-  }, [selectedConfigId, startBidTimer, resetBidTimer, stopBidTimer, applyAuctionUndo]);
+    return () => { spread.cancel(); unsub(); unsubConnect(); unsubDisconnect(); };
+  }, [selectedConfigId, startBidTimer, resetBidTimer, stopBidTimer, applyAuctionUndo, canEditLiveAuction]);
 
   // ─── Handlers ─────────────────────────────────────────────────────────
   const nav = (tab: string) => setActiveTab(tab);
