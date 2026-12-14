@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { authService } from "./authService";
-import { apiClient } from "./apiClient";
+import { apiClient, ApiClientError } from "./apiClient";
 import { encryptPasswordPayload } from "../../utils/cryptoUtils";
 
 vi.mock("./apiClient", async (importOriginal) => {
@@ -86,6 +86,22 @@ describe("authService - forgot password & reset password", () => {
       identifier: "user@example.com",
       encryptedPassword: "encrypted-blob",
     });
+  });
+
+  it("login retries with a fresh key and surfaces the retry's own error", async () => {
+    authService.clearCachedPublicKey();
+    (apiClient.get as any)
+      .mockResolvedValueOnce({ publicKey: "OLD_KEY" })
+      .mockResolvedValueOnce({ publicKey: "NEW_KEY" });
+    (apiClient.post as any)
+      .mockRejectedValueOnce(new ApiClientError({ status: 400, error: "DECRYPTION_FAILED", message: "stale key" }))
+      .mockRejectedValueOnce(new ApiClientError({ status: 401, error: "INVALID_CREDENTIALS", message: "Invalid password" }));
+
+    await expect(authService.login({ identifier: "user@example.com", password: "wrong" }))
+      .rejects.toThrow("Invalid password");
+
+    expect(encryptPasswordPayload).toHaveBeenLastCalledWith("wrong", "NEW_KEY");
+    expect(apiClient.post).toHaveBeenCalledTimes(2);
   });
 
   it("login falls back to standard (unencrypted) transport when client-side encryption itself fails", async () => {

@@ -102,8 +102,12 @@ export const authService = {
                 identifier: data.identifier,
                 encryptedPassword: freshEncrypted,
               });
-            } catch {
-              throw new Error("Encryption key expired. Please try logging in again.");
+            } catch (retryErr: unknown) {
+              // Wrong password, rate limit etc. must reach the user as they are.
+              if (retryErr instanceof ApiClientError && retryErr.error === "DECRYPTION_FAILED") {
+                throw new Error("Encryption key expired. Please try logging in again.");
+              }
+              throw retryErr;
             }
           }
           throw err;
