@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useLocation } from "react-router";
-import { LayoutDashboard, Medal, CalendarDays, Gavel, ShieldCog, BarChart3, Trophy, ChevronRight, Award, Shield, Users, Dumbbell, Newspaper, MessageSquare, ShieldCheck } from "lucide-react";
+import { LayoutDashboard, Medal, CalendarDays, Gavel, ShieldCog, BarChart3, Trophy, ChevronRight, Award, Shield, Users, Dumbbell, Newspaper, MessageSquare, ShieldCheck, Flame } from "lucide-react";
 import { SportsNotificationBell } from "./SportsNotificationBell";
 import { useAuth } from "../../../contexts/AuthContext";
 import {
@@ -15,6 +15,7 @@ import {
   CREATE_EDIT_AUCTION_CONFIG,
   CREATE_EDIT_PLAYER_POOL,
   CREATE_EDIT_EVENT_REGISTRATIONS,
+  VIEW_FAN_PICKS,
 } from "../../../constants/permissions";
 
 export const sportsNav = [
@@ -22,11 +23,13 @@ export const sportsNav = [
   { to: "/sports/my-sports", label: "My Sports", icon: Medal },
   { to: "/sports/tournaments", label: "Tournaments", icon: Trophy },
   { to: "/sports/schedule", label: "Schedule", icon: CalendarDays },
+  { to: "/sports/fan-picks", label: "Fan Picks", icon: Trophy },
   { to: "/sports/trainers", label: "Trainers", icon: Dumbbell },
   { to: "/sports/my-teams", label: "My Teams", icon: Shield },
+  { to: "/sports/fan-zone", label: "Fan Zone", icon: Flame },
   { to: "/sports/auction", label: "Auction", icon: Gavel },
   { to: "/sports/badges", label: "Badges", icon: Award },
-  { to: "/sports/feed", label: "Feed", icon: Newspaper },
+  { to: "/sports/feed", label: "Dugout", icon: Newspaper },
   { to: "/sports/find-players", label: "Find Players", icon: Users },
   { to: "/sports/messages", label: "Messages", icon: MessageSquare },
   { to: "/sports/insurance", label: "Insurance", icon: ShieldCheck },
@@ -55,6 +58,8 @@ export function isSportsNavItemVisible(label: string, ctx: SportsNavFilterContex
       return canAccessAdminSportsTabs || ctx.hasPermission(VIEW_SPORTS_MAIN);
     case "My Teams":
       return ctx.hasAnyPermission(VIEW_SPORTS_MAIN, VIEW_LIVE_AUCTION);
+    case "Fan Zone":
+      return ctx.hasPermission(VIEW_SPORTS_MAIN);
     case "Trainers":
       return ctx.isSuperAdmin;
     case "Badges":
@@ -75,8 +80,11 @@ export function isSportsNavItemVisible(label: string, ctx: SportsNavFilterContex
         CREATE_EDIT_PLAYER_POOL,
         CREATE_EDIT_EVENT_REGISTRATIONS
       );
+    case "Fan Picks":
+      return ctx.hasAnyPermission(VIEW_FAN_PICKS, VIEW_SPORTS_MAIN);
     case "Feed":
-      return ctx.isSuperAdmin;
+    case "Dugout":
+      return ctx.hasPermission(VIEW_SPORTS_MAIN);
     case "Find Players":
       return ctx.isSuperAdmin;
     case "Messages":

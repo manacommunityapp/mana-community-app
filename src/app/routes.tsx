@@ -88,6 +88,8 @@ const TrustedVisitorsManagement = lazyRoute(() => import("./components/visitors/
 const GroupInviteManagement = lazyRoute(() => import("./components/visitors/GroupInviteManagement"), "GroupInviteManagement");
 const SportsChallengesHub = lazyRoute(() => import("./components/sports/SportsChallengesHub"), "SportsChallengesHub");
 const SportsRankingsHub = lazyRoute(() => import("./components/sports/SportsRankingsHub"), "SportsRankingsHub");
+const SportsFanHub = lazyRoute(() => import("./components/sports/SportsFanHub"), "SportsFanHub");
+const PublicTournamentMicrosite = lazyRoute(() => import("./components/sports/PublicTournamentMicrosite"), "PublicTournamentMicrosite");
 const EventsAccessManagement = lazyRoute(() => import("./components/events/EventsAccessManagement"), "EventsAccessManagement");
 const AdminAccessManagement = lazyRoute(() => import("./components/admin/AdminAccessManagement"), "AdminAccessManagement");
 const EventEditor = lazyRoute(() => import("./components/events/EventEditor"), "EventEditor");
@@ -208,6 +210,7 @@ const SportsTrainers = lazyRoute(() => import("./components/sports/SportsTrainer
 const SportsExternalPublicRegister = lazyRoute(() => import("./components/sports/SportsExternalPublicRegister"), "SportsExternalPublicRegister");
 const SportsVenueBrowse = lazyRoute(() => import("./components/sports/venues/SportsVenueBrowse"), "SportsVenueBrowse");
 const SportsFeed = lazyRoute(() => import("./components/sports/SportsFeed"), "SportsFeed");
+const SportsFanPicks = lazyRoute(() => import("./components/sports/SportsFanPicks"), "SportsFanPicks");
 const SportsMatchmaking = lazyRoute(() => import("./components/sports/SportsMatchmaking"), "SportsMatchmaking");
 const SportsMessages = lazyRoute(() => import("./components/sports/SportsMessages"), "SportsMessages");
 const SportsInsuranceWidget = lazyRoute(() => import("./components/sports/SportsInsuranceWidget"), "SportsInsuranceWidget");
@@ -796,6 +799,34 @@ export const router = createBrowserRouter([
     Component: SportsExternalPublicRegister,
   },
   {
+    path: "/sports/live/:tournamentId",
+    element: <PublicTournamentMicrosite section="schedule" />,
+  },
+  {
+    path: "/sports/live/:tournamentId/schedule",
+    element: <PublicTournamentMicrosite section="schedule" />,
+  },
+  {
+    path: "/sports/live/:tournamentId/stats",
+    element: <PublicTournamentMicrosite section="stats" />,
+  },
+  {
+    path: "/sports/live/:tournamentId/teams",
+    element: <PublicTournamentMicrosite section="teams" />,
+  },
+  {
+    path: "/sports/live/:tournamentId/prizes",
+    element: <PublicTournamentMicrosite section="prizes" />,
+  },
+  {
+    path: "/sports/live/:tournamentId/auction",
+    element: <PublicTournamentMicrosite section="auction" />,
+  },
+  {
+    path: "/sports/live/:tournamentId/match/:matchId",
+    element: <PublicTournamentMicrosite section="schedule" />,
+  },
+  {
     path: "/education/apply/:code",
     Component: PublicAdmissionForm,
   },
@@ -862,7 +893,11 @@ export const router = createBrowserRouter([
           },
           {
             path: "feed",
-            element: <PermissionGuard superAdminOnly requiredModule="SPORTS"><SportsFeed /></PermissionGuard>
+            element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><SportsFeed /></PermissionGuard>
+          },
+          {
+            path: "fan-picks",
+            element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><SportsFanPicks /></PermissionGuard>
           },
           {
             path: "find-players",
@@ -987,6 +1022,10 @@ export const router = createBrowserRouter([
           {
             path: "rankings",
             element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><SportsRankingsHub /></PermissionGuard>,
+          },
+          {
+            path: "fan-zone",
+            element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><SportsFanHub /></PermissionGuard>,
           },
         ],
       },

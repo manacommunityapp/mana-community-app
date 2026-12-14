@@ -6,3 +6,5 @@ export * from './PlayerAvatar';
 export * from './AuctionCaptainManager';
 export * from './auctionResults';
 export * from './AuctionTeamExport';
+export * from './AuctionBidLedger';
+export * from './AuctionHighlightsBoard';
