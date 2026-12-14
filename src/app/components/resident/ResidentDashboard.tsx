@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import {
   residentDashboardService,
+  normalizeRecentActivity,
   type ResidentDashboardSnapshot,
 } from "@/services/residentDashboardService";
 
@@ -90,6 +91,9 @@ export default function ResidentDashboard() {
   }
 
   const { dues, household, activeRequests, bookings, wallet, communityPulse, recentActivity, kyc } = snap;
+  const paymentHistory = Array.isArray(dues?.paymentHistory) ? dues.paymentHistory : [];
+  const confirmedBookings = Array.isArray(bookings?.confirmed) ? bookings.confirmed : [];
+  const activityItems = normalizeRecentActivity(recentActivity);
   const duesOverdue = dues.overdueCount > 0;
   const duesSoon = !duesOverdue && dues.nextDueDate
     ? (new Date(dues.nextDueDate).getTime() - Date.now()) / 86400000 < 7
@@ -176,7 +180,7 @@ export default function ResidentDashboard() {
             </p>
           )}
           <div className="space-y-1">
-            {dues.paymentHistory.slice(0, 3).map((p, i) => (
+            {paymentHistory.slice(0, 3).map((p, i) => (
               <div key={i} className="flex items-center justify-between text-xs text-gray-500">
                 <span>{new Date(p.date).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span>
                 <span>{fmtCurrency(p.amount)}</span>
@@ -298,14 +302,14 @@ export default function ResidentDashboard() {
             </h2>
             <Link to="/bookings" className="text-xs text-blue-600 hover:underline">Book →</Link>
           </div>
-          {bookings.confirmed.length === 0 && bookings.pendingApproval === 0 ? (
+          {confirmedBookings.length === 0 && bookings.pendingApproval === 0 ? (
             <p className="text-sm text-gray-400">
               No upcoming bookings.{" "}
               <Link to="/bookings" className="text-blue-600 hover:underline">Book an amenity →</Link>
             </p>
           ) : (
             <div className="space-y-1.5">
-              {bookings.confirmed.slice(0, 3).map((b, i) => (
+              {confirmedBookings.slice(0, 3).map((b, i) => (
                 <div key={i} className="flex items-center justify-between text-sm">
                   <span className="font-medium text-gray-800 dark:text-gray-200">{b.amenityName}</span>
                   <span className="text-gray-500 text-xs">{b.date} · {b.slot}</span>
@@ -349,11 +353,11 @@ export default function ResidentDashboard() {
         <h2 className="font-semibold text-gray-900 dark:text-white mb-3 flex items-center gap-2">
           <Clock size={16} className="text-gray-500" /> Recent Activity
         </h2>
-        {recentActivity.length === 0 ? (
+        {activityItems.length === 0 ? (
           <p className="text-sm text-gray-400">No recent activity.</p>
         ) : (
           <div className="space-y-3">
-            {recentActivity.slice(0, 5).map((a, i) => {
+            {activityItems.slice(0, 5).map((a, i) => {
               const Icon = ACTIVITY_ICONS[a.type] ?? ACTIVITY_ICONS.DEFAULT;
               return (
                 <div key={i} className="flex items-start gap-3">
