@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { applyBidToPlayer, applyBidToTeams, createSpreadRefresh } from "./viewerUpdates";
+import { applyBidToPlayer, applyBidToTeams, createSpreadRefresh, listsToLoad } from './viewerUpdates';
 import type { AuctionBidResponse, AuctionTeam, PlayerWithBidResponse } from "../../../../types/api";
 
 const bid = (teamId: number, bidAmount: number) => ({ teamId, bidAmount, teamName: `T${teamId}` }) as AuctionBidResponse;
@@ -53,5 +53,22 @@ describe("createSpreadRefresh", () => {
     vi.advanceTimersByTime(2000);
     expect(run).not.toHaveBeenCalled();
     vi.useRealTimers();
+  });
+});
+
+describe('what the auction page loads', () => {
+  it('keeps the large lists away from someone watching the live tab', () => {
+    expect(listsToLoad(false, 'live')).toEqual({ eventDetails: false, registrations: false, members: false });
+    expect(listsToLoad(false, 'results')).toEqual({ eventDetails: false, registrations: false, members: false });
+  });
+
+  it('loads what a viewer opens, never the members', () => {
+    expect(listsToLoad(false, 'players')).toMatchObject({ registrations: true, members: false });
+    expect(listsToLoad(false, 'registrations')).toMatchObject({ registrations: true, members: false });
+    expect(listsToLoad(false, 'overview')).toMatchObject({ eventDetails: true, members: false });
+  });
+
+  it('gives organisers everything', () => {
+    expect(listsToLoad(true, 'live')).toEqual({ eventDetails: true, registrations: true, members: true });
   });
 });

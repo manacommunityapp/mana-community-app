@@ -24,13 +24,14 @@
  *   --hold SECONDS         time to keep watching after that (default 300)
  *   --spread SECONDS       window the app spreads reloads over (default 8)
  *   --sockets-per-account  live connections per account, at most 5 (default 4)
- *   --trimmed              skip the event, registration and member lists, to compare
+ *   --organiser-page       also load the event, registration and member lists organisers load
  *   --allow-production     required to point this at manacommunityhub.com
  *
  * Needs Node 22 or newer. No packages to install.
  */
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { fetchPublicKey, signIn, sleep } from "./sign-in.mjs";
 
 const { values: opt } = parseArgs({
   options: {
@@ -42,7 +43,7 @@ const { values: opt } = parseArgs({
     hold: { type: "string", default: "300" },
     spread: { type: "string", default: "8" },
     "sockets-per-account": { type: "string", default: "4" },
-    trimmed: { type: "boolean", default: false },
+    "organiser-page": { type: "boolean", default: false },
     "allow-production": { type: "boolean", default: false },
     help: { type: "boolean", default: false },
   },
@@ -72,8 +73,6 @@ const RAMP_MS = count("ramp") * 1000;
 const HOLD_MS = count("hold") * 1000;
 const SPREAD_MS = count("spread") * 1000;
 const PER_ACCOUNT = Math.min(5, Math.max(1, count("sockets-per-account")));
-
-const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 function readAccounts() {
   if (opt.accounts) {
@@ -131,42 +130,11 @@ async function get(account, name, path) {
   }
 }
 
-// ── signing in, the way the app does ────────────────────────────────────
-async function encryptPassword(password, pem) {
-  const der = Buffer.from(pem.replace(/-----[^-]+-----/g, "").replace(/\s/g, ""), "base64");
-  const key = await crypto.subtle.importKey("spki", der, { name: "RSA-OAEP", hash: "SHA-256" }, false, ["encrypt"]);
-  const payload = new TextEncoder().encode(JSON.stringify({ p: password, t: Date.now() }));
-  return Buffer.from(await crypto.subtle.encrypt({ name: "RSA-OAEP" }, key, payload)).toString("base64");
-}
-
-async function signIn(account, publicKey) {
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const response = await fetch(`${origin}/api/auth/login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ identifier: account.identifier, encryptedPassword: await encryptPassword(account.password, publicKey) }),
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (response.status === 429) {
-      console.log("  sign-in limit reached, waiting a minute");
-      await sleep(61_000);
-      continue;
-    }
-    const cookies = response.headers.getSetCookie().map((c) => c.split(";")[0]);
-    const token = cookies.find((c) => c.startsWith("access_token="))?.slice("access_token=".length);
-    await response.arrayBuffer();
-    if (!response.ok || !token) return `sign-in answered ${response.status}${token ? "" : " without a session cookie"}`;
-    account.cookie = cookies.join("; ");
-    account.token = token;
-    return null;
-  }
-  return "still limited after several waits";
-}
-
 // ── what a viewer's page loads ──────────────────────────────────────────
 async function openPage(viewer, auction) {
   const { account } = viewer;
   const c = auction.id;
+  const full = opt["organiser-page"];
   const me = await get(account, "who am I", "/users/me");
   const community = me?.communityId ?? auction.communityId;
   await Promise.all([
@@ -181,12 +149,8 @@ async function openPage(viewer, auction) {
     get(account, "registration count", `/auction/config/${c}/registration-count`),
     get(account, "cricheroes profiles", `/cricheroes/profiles/${c}`),
     get(account, "action history", `/auction/live/${c}/history`),
-    ...(opt.trimmed || !community
-      ? []
-      : [
-          get(account, "community events", `/sports/events/community?communityId=${community}`),
-          get(account, "event names", `/sports/tournament-list-map?communityId=${community}`),
-        ]),
+    ...(community ? [get(account, "event names", `/sports/tournament-list-map?communityId=${community}`)] : []),
+    ...(community && full ? [get(account, "community events", `/sports/events/community?communityId=${community}`)] : []),
   ]);
   const extra = [];
   if (["LIVE", "ACTIVE"].includes(auction.status)) {
@@ -196,10 +160,10 @@ async function openPage(viewer, auction) {
       ),
     );
   }
-  if (!opt.trimmed && auction.eventId) {
+  if (auction.eventId) extra.push(get(account, "confirmed count", `/sports/tournaments/${auction.eventId}/confirmed-count`));
+  if (full && auction.eventId) {
     extra.push(
       get(account, "event", `/sports/events/${auction.eventId}`),
-      get(account, "confirmed count", `/sports/tournaments/${auction.eventId}/confirmed-count`),
       get(account, "event registrations", `/sports/tournaments/${auction.eventId}/registrations`),
     );
     if (community) extra.push(get(account, "community members", `/users/community/${community}`));
@@ -314,11 +278,14 @@ function report(viewersStarted) {
   console.log("\nRequest                    sent  failed   typical     95%    worst      MB");
   let sent = 0;
   let failed = 0;
+  let refused = 0;
   for (const [name, stat] of requests) {
     const times = [...stat.times].sort((a, b) => a - b);
     const errors = [...stat.errors.values()].reduce((a, b) => a + b, 0);
     sent += times.length;
-    failed += errors;
+    const forbidden = [...stat.errors].reduce((n, [reason, hits]) => (reason.startsWith("403") ? n + hits : n), 0);
+    refused += forbidden;
+    failed += errors - forbidden;
     const seconds = (ms) => `${(ms / 1000).toFixed(2)}s`.padStart(8);
     console.log(
       `${name.padEnd(24)}${String(times.length).padStart(6)}${String(errors).padStart(8)}  ${seconds(percentile(times, 50))}${seconds(percentile(times, 95))}${seconds(times.at(-1) ?? 0)}${(stat.bytes / 1e6).toFixed(1).padStart(8)}`,
@@ -327,6 +294,7 @@ function report(viewersStarted) {
     if (percentile(times, 95) > 3000) problems.push(`${name}: 1 in 20 took over ${(percentile(times, 95) / 1000).toFixed(1)}s`);
   }
   if (failed) problems.push(`${failed} of ${sent} requests failed`);
+  if (refused) console.log(`\n${refused} requests were not allowed for these accounts (403). A resident gets the same, so they are not counted as failures.`);
 
   console.log(`\nLive connections: ${sockets.connected} of ${sockets.wanted} connected, ${sockets.dropped} dropped`);
   for (const [reason, n] of sockets.failed) console.log(`    ${n} x ${reason}`);
@@ -364,15 +332,13 @@ function report(viewersStarted) {
 const accounts = readAccounts();
 if (!accounts.length) stop("No accounts. Pass --accounts FILE, or set LOAD_IDENTIFIER and LOAD_PASSWORD.");
 
-const keyResponse = await fetch(`${origin}/api/auth/public-key`, { signal: AbortSignal.timeout(30_000) });
-if (!keyResponse.ok) stop(`Could not reach ${origin}: public key answered ${keyResponse.status}`);
-const { publicKey } = await keyResponse.json();
+const publicKey = await fetchPublicKey(origin);
 
 const wantedAccounts = Math.min(accounts.length, Math.ceil(VIEWERS / PER_ACCOUNT));
 console.log(`Signing in ${wantedAccounts} account(s) to ${origin}`);
 const signedIn = [];
 for (const [index, account] of accounts.slice(0, wantedAccounts).entries()) {
-  const problem = await signIn(account, publicKey);
+  const problem = await signIn(origin, account, publicKey);
   if (problem) console.log(`  account ${index + 1}: ${problem}`);
   else signedIn.push(account);
 }
@@ -426,4 +392,6 @@ clearInterval(progress);
 for (const viewer of viewers) viewer.waiting.forEach(clearTimeout);
 const code = report(started);
 open.forEach((ws) => ws.close());
-setTimeout(() => process.exit(code), 500);
+process.exitCode = code;
+// Ends by itself once everything has closed; this is only for something left hanging.
+setTimeout(() => process.exit(code), 5000).unref();

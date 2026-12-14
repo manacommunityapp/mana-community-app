@@ -13,6 +13,7 @@ import {
   applyBidToPlayer,
   applyBidToTeams,
   createSpreadRefresh,
+  listsToLoad,
   AuctionTeamExport,
   buildAuctionResults,
   exportResultsImage,
@@ -140,6 +141,9 @@ export function SportsAuction() {
   const canExportContacts    = Boolean(canEditTeams || hasPermission(CREATE_EDIT_AUCTION_RESULTS));
   const isAdmin              = Boolean(isRoleAdminOrSportsAdmin || hasPermission(CREATE_EDIT_SPORTS_MAIN));
 
+  // People who run or set up the auction, as opposed to people watching it.
+  const managesAuction       = Boolean(canViewAuctionConfig || canEditLiveAuction || canEditTeams || canEditPlayerPool || isAdmin);
+
   // Kept for backward compat with any code that still references isAuctionAdmin
   const isAuctionAdmin = canEditAuctionConfig || canEditLiveAuction || isRoleAdminOrSportsAdmin;
   const { eventId } = useParams();
@@ -156,6 +160,8 @@ export function SportsAuction() {
       return next;
     }, { replace: true });
   };
+
+  const { eventDetails: needsEventDetails, registrations: needsRegistrations, members: needsMembers } = listsToLoad(managesAuction, activeTab);
 
   // Config State
   const [sport, setSport] = useState("cricket");
@@ -451,6 +457,8 @@ export function SportsAuction() {
             const matchedUser = communityUsers.find(u => u.name?.toLowerCase().trim() === String(name).toLowerCase().trim());
             return { id: matchedUser?.id ?? 0, name };
           }));
+        } else if (!managesAuction) {
+          setCommittee([]);
         }
 
         if (config.status === "LIVE" || config.status === "ACTIVE") {
@@ -532,41 +540,73 @@ export function SportsAuction() {
     if (match) setSelectedConfigId(match.id);
   }, [activeTab, availableConfigs, selectedConfigId]);
 
-  // Fetch community events and event map only when a tab that needs them is active
+  // Fetch event names, and the events themselves where they are shown, only when a tab needs them
   const eventsLoadedRef = useRef(false);
+  const eventDetailsLoadedRef = useRef(false);
   const needsEvents = activeTab === 'overview' || activeTab === 'config' || activeTab === 'teams' || activeTab === 'live' || activeTab === 'registrations' || activeTab === 'results';
   useEffect(() => {
     if (eventsLoadedRef.current || !needsEvents) return;
     eventsLoadedRef.current = true;
-    const isSuperAdmin = user?.role === 'SUPER_ADMIN';
     const communityId = user?.communityId || undefined;
-
-    if (isSuperAdmin) {
-      const fetchEvents = communityId ? sportsService.getCommunityEvents(communityId) : sportsService.getAllTournaments();
-      fetchEvents.then(events => setCommunityEvents(events)).catch(err => console.error("Failed to fetch all events", err));
-      sportsService.getEventMap(communityId).then(map => setEventMap(map)).catch(err => console.error("Failed to fetch event map", err));
-    } else if (communityId) {
-      sportsService.getCommunityEvents(communityId).then(events => setCommunityEvents(events)).catch(err => console.error("Failed to fetch community events", err));
+    if (communityId || user?.role === 'SUPER_ADMIN') {
       sportsService.getEventMap(communityId).then(map => setEventMap(map)).catch(err => console.error("Failed to fetch event map", err));
     }
   }, [user?.communityId, user?.role, needsEvents]);
 
-  // Fetch confirmed player count and committee when selected event changes
   useEffect(() => {
-    let isCurrent = true;
+    if (eventDetailsLoadedRef.current || !needsEvents || !needsEventDetails) return;
+    eventDetailsLoadedRef.current = true;
+    const communityId = user?.communityId || undefined;
+    if (!communityId && user?.role !== 'SUPER_ADMIN') return;
+    const fetchEvents = communityId ? sportsService.getCommunityEvents(communityId) : sportsService.getAllTournaments();
+    fetchEvents.then(events => setCommunityEvents(events)).catch(err => console.error("Failed to fetch community events", err));
+  }, [user?.communityId, user?.role, needsEvents, needsEventDetails]);
+
+  // Fetch confirmed player count when the selected event changes
+  useEffect(() => {
     setRegistrationRows([]);
+    setEventRegistrations([]);
+    setFamilyRelationMap({});
     if (selectedEventId) {
       sportsService.getConfirmedCount(selectedEventId)
         .then(count => setRegistrationCount(count))
         .catch(err => console.error("Failed to fetch registration count", err));
+    } else {
+      setRegistrationCount(0);
+    }
+  }, [selectedEventId]);
 
-      const registrations = sportsService.getEventRegistrations(selectedEventId);
-      setLoadingRegistrations(true);
-      registrations
-        .then(regs => { if (isCurrent) setRegistrationRows(regs); })
-        .catch(() => {})
-        .finally(() => { if (isCurrent) setLoadingRegistrations(false); });
+  // The registrations and, for organisers, the committee
+  useEffect(() => {
+    if (!selectedEventId || !needsRegistrations) {
+      setLoadingRegistrations(false);
+      return;
+    }
+    let isCurrent = true;
+    const registrations = sportsService.getEventRegistrations(selectedEventId);
+    setLoadingRegistrations(true);
+    registrations
+      .then(regs => {
+        if (!isCurrent) return;
+        setRegistrationRows(regs);
+        setEventRegistrations(regs.filter(r => r.status === 'CONFIRMED').map(r => ({
+          id: r.user?.id || r.id,
+          name: r.playerName || r.user?.fullName || 'Unknown',
+          role: r.role || r.category?.name || 'Player'
+        })));
+        const relMap: Record<string, string> = {};
+        for (const r of regs) {
+          if (r.relation && r.relation !== 'Self') {
+            const name = (r.playerName || r.user?.fullName || '').toLowerCase();
+            if (name) relMap[name] = r.relation;
+          }
+        }
+        setFamilyRelationMap(relMap);
+      })
+      .catch(() => {})
+      .finally(() => { if (isCurrent) setLoadingRegistrations(false); });
 
+    if (needsMembers) {
       Promise.all([
         registrations,
         sportsService.getEventById(selectedEventId)
@@ -576,22 +616,11 @@ export function SportsAuction() {
           name: r.playerName || r.user?.fullName || 'Unknown',
           role: r.role || r.category?.name || 'Player'
         }));
-        setEventRegistrations(confirmed);
-
-        const relMap: Record<string, string> = {};
-        for (const r of regs) {
-          if (r.relation && r.relation !== 'Self') {
-            const name = (r.playerName || r.user?.fullName || '').toLowerCase();
-            if (name) relMap[name] = r.relation;
-          }
-        }
-        setFamilyRelationMap(relMap);
 
         // Hydrate committee safely regardless of whether backend returns array, string, or number
         const ids = parseDisputeCommitteeIds(event.disputeCommitteeIds);
         if (ids.length > 0) {
-          const members = confirmed.filter(r => ids.includes(Number(r.id)));
-          setCommittee(members);
+          setCommittee(confirmed.filter(r => ids.includes(Number(r.id))));
         } else {
           setCommittee([]);
         }
@@ -613,24 +642,27 @@ export function SportsAuction() {
             .catch(() => setCommunityUsers([]));
         }
       }).catch(err => console.error("Failed to fetch event data", err));
-    } else {
-      setRegistrationCount(0);
-      setEventRegistrations([]);
-      setLoadingRegistrations(false);
-      if (user?.communityId) {
-        userService.getCommunityUsers(user.communityId)
-          .then(users => {
-            if (isCurrent) {
-              setCommunityUsers(users.map(u => ({ id: u.id, name: u.fullName || 'Unnamed User' })));
-            }
-          })
-          .catch(() => { if (isCurrent) setCommunityUsers([]); });
-      } else {
-        setCommunityUsers([]);
-      }
     }
     return () => { isCurrent = false; };
-  }, [selectedEventId, user?.communityId]);
+  }, [selectedEventId, needsRegistrations, needsMembers]);
+
+  // With no event selected, organisers still pick captains and committee from the community
+  useEffect(() => {
+    if (selectedEventId || !needsMembers) return;
+    let isCurrent = true;
+    if (user?.communityId) {
+      userService.getCommunityUsers(user.communityId)
+        .then(users => {
+          if (isCurrent) {
+            setCommunityUsers(users.map(u => ({ id: u.id, name: u.fullName || 'Unnamed User' })));
+          }
+        })
+        .catch(() => { if (isCurrent) setCommunityUsers([]); });
+    } else {
+      setCommunityUsers([]);
+    }
+    return () => { isCurrent = false; };
+  }, [selectedEventId, needsMembers, user?.communityId]);
 
   // Keep latest teams & timer callbacks in refs for STOMP handler without re-subscribing
   const teamsRef = useRef<AuctionTeam[]>([]);
