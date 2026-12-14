@@ -186,15 +186,12 @@ export function SportsCricHeroesProfileCard({ playerId, playerName, compact = fa
                 <option value="TENNIS">Tennis Ball</option>
                 <option value="LEATHER">Leather Ball</option>
               </select>
-              {preview ? (
-                <button className="btn btn-gold btn-sm" style={{ fontSize: 10, padding: '4px 10px' }} onClick={handleLink} disabled={loading}>
-                  Confirm
-                </button>
-              ) : (
-                <button className="btn btn-outline btn-sm" style={{ fontSize: 10, padding: '4px 10px' }} onClick={handlePreview} disabled={loading || !linkUrl.trim()}>
-                  Preview
-                </button>
-              )}
+              <button className="btn btn-outline btn-sm" style={{ fontSize: 10, padding: '4px 10px' }} onClick={handlePreview} disabled={loading || !linkUrl.trim()}>
+                Preview
+              </button>
+              <button className="btn btn-gold btn-sm" style={{ fontSize: 10, padding: '4px 10px' }} onClick={handleLink} disabled={loading || !linkUrl.trim()}>
+                {preview ? 'Confirm' : 'Link'}
+              </button>
               <button className="btn btn-outline btn-sm" style={{ fontSize: 10, padding: '4px 8px', color: 'var(--muted)' }} onClick={() => { setShowLink(false); setPreview(null); setLinkUrl(""); }}>
                 Cancel
               </button>
