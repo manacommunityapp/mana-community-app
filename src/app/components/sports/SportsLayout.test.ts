@@ -7,7 +7,6 @@ describe('SportsLayout Navigation Access Control', () => {
     'Messages',
     'Insurance',
     'Trainers',
-    'Feed',
     'Badges',
     'Find Players',
   ];
@@ -46,6 +45,8 @@ describe('SportsLayout Navigation Access Control', () => {
       expect(isSportsNavItemVisible('Dashboard', userCtx)).toBe(true);
       expect(isSportsNavItemVisible('Schedule', userCtx)).toBe(true);
       expect(isSportsNavItemVisible('My Teams', userCtx)).toBe(true);
+      expect(isSportsNavItemVisible('Fan Picks', userCtx)).toBe(true);
+      expect(isSportsNavItemVisible('Dugout', userCtx)).toBe(true);
     });
   });
 
