@@ -37,27 +37,42 @@ export function SportsMessages() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    setConversations(sportsSocialService.getConversations());
+    let cancelled = false;
+    sportsSocialService.fetchConversations()
+      .then((list) => { if (!cancelled) setConversations(list); })
+      .catch(() => { if (!cancelled) setConversations([]); });
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
-    if (activeConv) {
-      setMessages(sportsSocialService.getMessages(activeConv));
-      sportsSocialService.markRead(activeConv);
-      setConversations(sportsSocialService.getConversations());
-    }
+    if (!activeConv) return;
+    let cancelled = false;
+    sportsSocialService.fetchMessages(activeConv)
+      .then((msgs) => {
+        if (cancelled) return;
+        setMessages(msgs);
+        setConversations((prev) => prev.map((c) => c.id === activeConv ? { ...c, unreadCount: 0 } : c));
+      })
+      .catch(() => { if (!cancelled) setMessages([]); });
+    return () => { cancelled = true; };
   }, [activeConv]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  function handleSend() {
+  async function handleSend() {
     if (!input.trim() || !activeConv) return;
-    const msg = sportsSocialService.sendMessage(activeConv, input.trim());
-    setMessages((prev) => [...prev, msg]);
+    const text = input.trim();
     setInput("");
-    setConversations(sportsSocialService.getConversations());
+    try {
+      const msg = await sportsSocialService.sendMessageApi(activeConv, text, otherParticipant?.playerName);
+      setMessages((prev) => [...prev, msg]);
+      const refreshed = await sportsSocialService.fetchConversations();
+      setConversations(refreshed);
+    } catch {
+      setInput(text);
+    }
   }
 
   const activeConversation = conversations.find((c) => c.id === activeConv);

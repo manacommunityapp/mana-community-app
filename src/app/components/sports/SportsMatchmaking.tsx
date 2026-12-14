@@ -220,7 +220,8 @@ type MMTab = "discover" | "matches" | "playpals" | "messages";
 
 export function SportsMatchmaking() {
   const [activeTab, setActiveTab] = useState<MMTab>("matches");
-  const [pals, setPals] = useState<PlayPalEntry[]>(loadPals);
+  const [backendProfiles, setBackendProfiles] = useState<MatchmakingProfile[]>([]);
+  const [pals, setPals] = useState<PlayPalEntry[]>([]);
   const [convos, setConvos] = useState<SportsConversation[]>([]);
   const [activeConvo, setActiveConvo] = useState<string | null>(null);
   const [messages, setMessages] = useState<SportsMessage[]>([]);
@@ -234,19 +235,62 @@ export function SportsMatchmaking() {
   const [filterTime, setFilterTime] = useState("");
 
   // Smart match profile
-  const [myProfile, setMyProfile] = useState<MyProfile>(() => {
-    try { return JSON.parse(localStorage.getItem(MY_PROFILE_KEY) || "null") || { sport: "CRICKET", skillLevel: "INTERMEDIATE", preferredTime: "EVENING", availability: ["Saturday", "Sunday"], location: "Whitefield, Bangalore", bio: "" }; }
-    catch { return { sport: "CRICKET", skillLevel: "INTERMEDIATE", preferredTime: "EVENING", availability: ["Saturday", "Sunday"], location: "Whitefield, Bangalore", bio: "" }; }
+  const [myProfile, setMyProfile] = useState<MyProfile>({
+    sport: "CRICKET",
+    skillLevel: "INTERMEDIATE",
+    preferredTime: "EVENING",
+    availability: ["Saturday", "Sunday"],
+    location: "Community",
+    bio: "",
   });
   const [editingProfile, setEditingProfile] = useState(false);
 
   useEffect(() => {
-    setConvos(sportsSocialService.getConversations());
+    let cancelled = false;
+    Promise.all([
+      sportsSocialService.fetchMatchmakingProfiles().catch(() => ({ profiles: [] as MatchmakingProfile[], playpals: [] as string[], myProfile: undefined })),
+      sportsSocialService.fetchConversations().catch(() => [] as SportsConversation[]),
+    ]).then(([mmData, convList]) => {
+      if (cancelled) return;
+      setBackendProfiles(mmData.profiles || []);
+      const palEntries: PlayPalEntry[] = (mmData.playpals || []).map((pid) => {
+        const matched = (mmData.profiles || []).find((p) => p.playerId === String(pid));
+        return {
+          playerId: String(pid),
+          playerName: matched?.playerName || `Player #${pid}`,
+          status: "connected",
+          connectedAt: new Date().toISOString(),
+        };
+      });
+      setPals(palEntries);
+      if (mmData.myProfile && mmData.myProfile.sports?.length) {
+        setMyProfile({
+          sport: mmData.myProfile.sports[0].sport || "CRICKET",
+          skillLevel: mmData.myProfile.sports[0].skillLevel || "INTERMEDIATE",
+          preferredTime: mmData.myProfile.preferredTime || "EVENING",
+          availability: mmData.myProfile.availability || [],
+          location: mmData.myProfile.location || "Community",
+          bio: mmData.myProfile.bio || "",
+        });
+      }
+      setConvos(convList);
+    });
+    return () => { cancelled = true; };
   }, []);
 
-  function saveMyProfile(p: MyProfile) {
+  async function saveMyProfile(p: MyProfile) {
     setMyProfile(p);
-    localStorage.setItem(MY_PROFILE_KEY, JSON.stringify(p));
+    try {
+      await sportsSocialService.saveMatchmakingProfileApi({
+        bio: p.bio,
+        sports: [{ sport: p.sport, skillLevel: p.skillLevel }],
+        availability: p.availability,
+        preferredTime: p.preferredTime,
+      });
+      toast.success("Player profile updated!");
+    } catch {
+      toast.error("Could not save profile");
+    }
   }
 
   // ── PlayPal helpers ───────────────────────────────────────────────────────
@@ -254,51 +298,70 @@ export function SportsMatchmaking() {
     return pals.find(p => p.playerId === playerId)?.status ?? null;
   }
 
-  function handleConnect(profile: MatchmakingProfile) {
-    const updated = [...pals, { playerId: profile.playerId, playerName: profile.playerName, status: "pending_sent" as const, connectedAt: new Date().toISOString() }];
-    setPals(updated); savePals(updated);
-    toast.success(`PlayPal request sent to ${profile.playerName}`);
-  }
-
-  function handleAccept(playerId: string) {
-    const updated = pals.map(p => p.playerId === playerId ? { ...p, status: "connected" as const } : p);
-    setPals(updated); savePals(updated);
-    toast.success("PlayPal connected!");
-  }
-
-  function handleRemove(playerId: string) {
-    const updated = pals.filter(p => p.playerId !== playerId);
-    setPals(updated); savePals(updated);
-    toast.success("Removed from PlayPals");
-  }
-
-  // ── Messaging ─────────────────────────────────────────────────────────────
-  function openConvoWith(profile: MatchmakingProfile) {
-    const existing = convos.find(c => c.type === "DM" && c.participantIds.includes(profile.playerId));
-    if (existing) {
-      setActiveConvo(existing.id);
-      setMessages(sportsSocialService.getMessages(existing.id));
-      sportsSocialService.markRead(existing.id);
-      setActiveTab("messages");
-    } else {
-      toast.info(`Messaging ${profile.playerName} — connect as PlayPal first to unlock DMs`);
+  async function handleConnect(profile: MatchmakingProfile) {
+    try {
+      const res = await sportsSocialService.togglePlaypalApi(profile.playerId);
+      if (res.added) {
+        setPals(prev => [...prev, { playerId: profile.playerId, playerName: profile.playerName, status: "connected", connectedAt: new Date().toISOString() }]);
+        toast.success(`Connected with ${profile.playerName} as PlayPal!`);
+      }
+    } catch {
+      toast.error("Could not connect PlayPal");
     }
   }
 
-  function handleSend() {
+  function handleAccept(playerId: string) {
+    setPals(prev => prev.map(p => p.playerId === playerId ? { ...p, status: "connected" as const } : p));
+    toast.success("PlayPal connected!");
+  }
+
+  async function handleRemove(playerId: string) {
+    try {
+      await sportsSocialService.togglePlaypalApi(playerId);
+      setPals(prev => prev.filter(p => p.playerId !== playerId));
+      toast.success("Removed from PlayPals");
+    } catch {
+      toast.error("Could not remove PlayPal");
+    }
+  }
+
+  // ── Messaging ─────────────────────────────────────────────────────────────
+  async function openConvoWith(profile: MatchmakingProfile) {
+    setActiveConvo(profile.playerId);
+    setActiveTab("messages");
+    try {
+      const msgs = await sportsSocialService.fetchMessages(profile.playerId);
+      setMessages(msgs);
+    } catch {
+      setMessages([]);
+    }
+  }
+
+  async function handleSend() {
     if (!msgInput.trim() || !activeConvo) return;
-    const msg = sportsSocialService.sendMessage(activeConvo, msgInput.trim());
-    setMessages(prev => [...prev, msg]);
+    const text = msgInput.trim();
     setMsgInput("");
-    setConvos(sportsSocialService.getConversations());
+    try {
+      const targetName = backendProfiles.find(p => p.playerId === activeConvo)?.playerName;
+      const msg = await sportsSocialService.sendMessageApi(activeConvo, text, targetName);
+      setMessages(prev => [...prev, msg]);
+      const refreshed = await sportsSocialService.fetchConversations();
+      setConvos(refreshed);
+    } catch {
+      setMsgInput(text);
+      toast.error("Could not send message");
+    }
   }
 
   // ── Derived data ──────────────────────────────────────────────────────────
-  const allProfiles = useMemo(() => sportsSocialService.getProfiles({
-    sport: filterSport || undefined,
-    skillLevel: filterSkill || undefined,
-    preferredTime: filterTime || undefined,
-  }), [filterSport, filterSkill, filterTime]);
+  const allProfiles = useMemo(() => {
+    return backendProfiles.filter(p => {
+      if (filterSport && !p.sports.some(s => s.sport === filterSport)) return false;
+      if (filterSkill && !p.sports.some(s => s.skillLevel === filterSkill)) return false;
+      if (filterTime && p.preferredTime !== filterTime && p.preferredTime !== "FLEXIBLE") return false;
+      return true;
+    });
+  }, [backendProfiles, filterSport, filterSkill, filterTime]);
 
   const filteredProfiles = useMemo(() => {
     if (!searchQ) return allProfiles;
@@ -310,10 +373,31 @@ export function SportsMatchmaking() {
     );
   }, [allProfiles, searchQ]);
 
-  const smartMatches: MatchmakingResult[] = useMemo(
-    () => sportsSocialService.findMatches(myProfile.sport, myProfile.skillLevel),
-    [myProfile.sport, myProfile.skillLevel],
-  );
+  const smartMatches: MatchmakingResult[] = useMemo(() => {
+    return backendProfiles.map(player => {
+      let score = 40;
+      const reasons: string[] = [];
+      const matchingSport = player.sports.find(s => s.sport === myProfile.sport);
+      if (matchingSport) {
+        score += 30;
+        reasons.push(`Plays ${myProfile.sport.toLowerCase().replace("_", " ")}`);
+        if (matchingSport.skillLevel === myProfile.skillLevel) {
+          score += 20;
+          reasons.push("Same skill tier");
+        }
+      }
+      if (player.preferredTime === myProfile.preferredTime || player.preferredTime === "FLEXIBLE") {
+        score += 10;
+        reasons.push("Matching schedule");
+      }
+      return {
+        player,
+        matchScore: Math.min(100, score),
+        matchReasons: reasons,
+        distanceKm: 0,
+      };
+    }).sort((a, b) => b.matchScore - a.matchScore);
+  }, [backendProfiles, myProfile.sport, myProfile.skillLevel, myProfile.preferredTime]);
 
   const connectedPals = pals.filter(p => p.status === "connected");
   const pendingReceived = pals.filter(p => p.status === "pending_received");
@@ -599,7 +683,7 @@ export function SportsMatchmaking() {
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {connectedPals.map(pal => {
-                  const profile = sportsSocialService.getProfiles().find(p => p.playerId === pal.playerId);
+                  const profile = backendProfiles.find(p => p.playerId === pal.playerId);
                   if (!profile) return null;
                   return (
                     <div key={pal.playerId} className="flex items-center gap-3 p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl">
@@ -659,7 +743,11 @@ export function SportsMatchmaking() {
                   const isOnline = conv.participants.some(p => p.playerId !== "me" && p.isOnline);
                   return (
                     <button key={conv.id} type="button"
-                      onClick={() => { setActiveConvo(conv.id); setMessages(sportsSocialService.getMessages(conv.id)); sportsSocialService.markRead(conv.id); }}
+                      onClick={() => {
+                        setActiveConvo(conv.id);
+                        sportsSocialService.fetchMessages(conv.id).then(setMessages).catch(() => setMessages([]));
+                        setConvos(prev => prev.map(c => c.id === conv.id ? { ...c, unreadCount: 0 } : c));
+                      }}
                       className="w-full flex items-center gap-3 p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl hover:border-indigo-200 transition text-left cursor-pointer">
                       <div className="relative flex-shrink-0">
                         <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-400 to-violet-500 flex items-center justify-center text-white text-xs font-bold">

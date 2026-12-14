@@ -1,12 +1,34 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link } from "react-router";
 import {
   ShieldCheck, ChevronRight, ExternalLink, Dumbbell, ShieldAlert, Users,
-  Calendar, Zap, Clock, CheckCircle,
+  Calendar, Zap, Clock, CheckCircle, HeartPulse, FileCheck2, Plus,
 } from "lucide-react";
-import { CATEGORIES } from "../../../constants/insurance";
+import {
+  CATEGORIES,
+  categoryLabel,
+  getSportsCatalogueSeeds,
+  maskPolicyNumber,
+  daysUntil,
+  renewalBucket,
+} from "../../../constants/insurance";
+import { insuranceService } from "../../../services/insuranceService";
+import type { CatalogueItem, InsuranceCategory, PolicyView } from "../../../types/insurance";
+import { SportsTeamPolicyWizard } from "./SportsTeamPolicyWizard";
 
 const SPORTS_CATEGORIES = CATEGORIES.filter((c) => c.group === "SPORTS");
+const HEALTH_CATEGORIES = CATEGORIES.filter((c) =>
+  c.key === "HEALTH" || c.key === "FAMILY_FLOATER" || c.key === "PERSONAL_ACCIDENT"
+);
+const RELEVANT_POLICY_CATEGORIES = new Set<InsuranceCategory>([
+  "HEALTH",
+  "FAMILY_FLOATER",
+  "PARENTS",
+  "PERSONAL_ACCIDENT",
+  "SPORTS_PA",
+  "SPORTS_EVENT_LIABILITY",
+  "SPORTS_TEAM_GROUP",
+]);
 
 type Duration = "per_game" | "monthly" | "annual";
 
@@ -18,7 +40,7 @@ interface PriceTier {
 }
 
 interface SportsPlan {
-  key: string;
+  key: InsuranceCategory;
   title: string;
   tagline: string;
   highlights: string[];
@@ -97,7 +119,15 @@ const DURATION_META: Record<Duration, { label: string; icon: typeof Zap; short: 
   annual:   { label: "Annual",   icon: Calendar, short: "Annual"  },
 };
 
-function PlanCard({ plan }: { plan: SportsPlan }) {
+function PlanCard({
+  plan,
+  catalogueItem,
+  onRequestTeamCover,
+}: {
+  plan: SportsPlan;
+  catalogueItem?: CatalogueItem;
+  onRequestTeamCover?: () => void;
+}) {
   const [duration, setDuration] = useState<Duration>("per_game");
   const [expanded, setExpanded] = useState(false);
   const Icon = plan.icon;
@@ -109,12 +139,23 @@ function PlanCard({ plan }: { plan: SportsPlan }) {
     <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden flex flex-col hover:shadow-lg transition-shadow">
       {/* Gradient header */}
       <div className={`bg-gradient-to-br ${plan.gradient} p-4`}>
-        <div className="flex items-center gap-2 mb-2">
-          <Icon className="w-5 h-5 text-white/90" />
-          <span className="text-[10px] font-bold uppercase tracking-wider text-white/70">Sports Cover</span>
+        <div className="flex items-center justify-between gap-2 mb-2">
+          <div className="flex items-center gap-2">
+            <Icon className="w-5 h-5 text-white/90" />
+            <span className="text-[10px] font-bold uppercase tracking-wider text-white/70">Sports Cover</span>
+          </div>
+          {catalogueItem && (
+            <span className="text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/20 text-white">
+              {catalogueItem.dataSource === "PARTNER" ? "Live Partner" : "Verified Spec"}
+            </span>
+          )}
         </div>
-        <h3 className="text-sm font-black text-white leading-tight">{plan.title}</h3>
-        <p className="text-[11px] text-white/80 mt-1">{plan.tagline}</p>
+        <h3 className="text-sm font-black text-white leading-tight">{catalogueItem?.name || plan.title}</h3>
+        <p className="text-[11px] text-white/80 mt-1">
+          {catalogueItem
+            ? `${catalogueItem.insurerName}${catalogueItem.irdaiRegistrationNo ? ` · IRDAI #${catalogueItem.irdaiRegistrationNo}` : ""}`
+            : plan.tagline}
+        </p>
       </div>
 
       {/* Duration picker */}
@@ -203,23 +244,175 @@ function PlanCard({ plan }: { plan: SportsPlan }) {
             <>Browse Plans <ExternalLink className="w-3 h-3" /></>
           )}
         </Link>
+        {onRequestTeamCover && (
+          <button
+            type="button"
+            onClick={onRequestTeamCover}
+            className="mt-2 w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border border-violet-200 dark:border-violet-800 bg-violet-50 dark:bg-violet-950/30 text-violet-700 dark:text-violet-300 text-[11px] font-bold hover:bg-violet-100 dark:hover:bg-violet-950/50 transition cursor-pointer"
+          >
+            <Users className="w-3.5 h-3.5" /> Request Team Group Quote
+          </button>
+        )}
       </div>
     </div>
   );
 }
 
 export function SportsInsuranceWidget() {
+  const [policies, setPolicies] = useState<PolicyView[]>([]);
+  const [policiesLoading, setPoliciesLoading] = useState(true);
+  const [catalogueByCategory, setCatalogueByCategory] = useState<Partial<Record<InsuranceCategory, CatalogueItem[]>>>({});
+  const [showTeamWizard, setShowTeamWizard] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    insuranceService
+      .policies()
+      .then((data) => {
+        if (!active) return;
+        setPolicies(data.filter((p) => RELEVANT_POLICY_CATEGORIES.has(p.category)));
+      })
+      .catch(() => {
+        // User may not have INSURANCE module access or may have no vault entries yet
+      })
+      .finally(() => {
+        if (active) setPoliciesLoading(false);
+      });
+
+    const sportsCats: InsuranceCategory[] = ["SPORTS_PA", "SPORTS_EVENT_LIABILITY", "SPORTS_TEAM_GROUP"];
+    Promise.all(
+      sportsCats.map(async (cat) => {
+        try {
+          const items = await insuranceService.catalogue(cat);
+          return [cat, items.length > 0 ? items : getSportsCatalogueSeeds(cat)] as const;
+        } catch {
+          return [cat, getSportsCatalogueSeeds(cat)] as const;
+        }
+      })
+    ).then((entries) => {
+      if (!active) return;
+      const next: Partial<Record<InsuranceCategory, CatalogueItem[]>> = {};
+      for (const [cat, items] of entries) {
+        next[cat] = items;
+      }
+      setCatalogueByCategory(next);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
   return (
     <div className="p-3 sm:p-5 max-w-5xl mx-auto space-y-5">
       {/* Header */}
-      <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white shadow-lg shadow-emerald-500/20">
-          <ShieldCheck className="w-5 h-5" />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white shadow-lg shadow-emerald-500/20">
+            <ShieldCheck className="w-5 h-5" />
+          </div>
+          <div>
+            <h1 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white leading-tight">Sports Insurance</h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Connected to your Community Insurance Vault &amp; verified IRDAI catalogue
+            </p>
+          </div>
         </div>
-        <div>
-          <h1 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white leading-tight">Sports Insurance</h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Per game, monthly or annual — your choice</p>
+        <div className="flex items-center gap-2">
+          <Link
+            to="/insurance?tab=policies&action=add-policy"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition"
+          >
+            <Plus className="w-3.5 h-3.5" /> Track Health / PA Policy
+          </Link>
+          <Link
+            to="/insurance"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-emerald-400 transition"
+          >
+            Insurance Hub <ChevronRight className="w-3.5 h-3.5" />
+          </Link>
         </div>
+      </div>
+
+      {/* Existing Health & Sports Policy Vault Integration */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <HeartPulse className="w-4 h-4 text-rose-500" />
+            <h2 className="text-xs font-extrabold text-slate-800 dark:text-white uppercase tracking-wider">
+              Your Active Health &amp; Sports Cover
+            </h2>
+          </div>
+          <div className="flex items-center gap-3 text-[11px] font-bold">
+            <Link to="/insurance?tab=policies" className="text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1">
+              <FileCheck2 className="w-3.5 h-3.5" /> Policy Vault
+            </Link>
+            <Link to="/insurance?tab=claims" className="text-indigo-600 dark:text-indigo-400 hover:underline">
+              Claims Assistance
+            </Link>
+          </div>
+        </div>
+
+        {policiesLoading ? (
+          <p className="text-xs text-slate-400 py-2">Checking your Insurance Vault for active Health &amp; PA policies...</p>
+        ) : policies.length === 0 ? (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50 dark:bg-slate-800/50 rounded-xl p-3 border border-dashed border-slate-200 dark:border-slate-700">
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              No Health, Personal Accident, or Sports policies tracked in your vault yet. Track an existing policy to see renewal status here, or pick a per-game/annual sports cover below.
+            </p>
+            <Link
+              to="/insurance?tab=policies&action=add-policy"
+              className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:border-emerald-400 transition"
+            >
+              + Link Existing Policy
+            </Link>
+          </div>
+        ) : (
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {policies.map((p) => {
+              const bucket = renewalBucket(p);
+              const days = daysUntil(p.expiryDate);
+              return (
+                <Link
+                  key={p.id}
+                  to="/insurance?tab=policies"
+                  className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 hover:border-emerald-300 dark:hover:border-emerald-700 transition space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
+                      {categoryLabel(p.category)}
+                    </span>
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                        bucket === "OVERDUE"
+                          ? "bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300"
+                          : bucket === "DUE_30"
+                          ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                          : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                      }`}
+                    >
+                      {bucket === "OVERDUE"
+                        ? "Overdue"
+                        : bucket === "DUE_30" && days !== null
+                        ? `Due in ${days}d`
+                        : "Active"}
+                    </span>
+                  </div>
+                  <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{p.productName}</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    {p.insurerName} · {maskPolicyNumber(p.maskedPolicyNumber)}
+                  </p>
+                  {p.sumInsured != null && (
+                    <p className="text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                      Sum Insured: &#8377;{p.sumInsured.toLocaleString("en-IN")}
+                    </p>
+                  )}
+                </Link>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Duration explainer strip */}
@@ -237,10 +430,10 @@ export function SportsInsuranceWidget() {
         ))}
       </div>
 
-      {/* Quick category pills */}
-      {SPORTS_CATEGORIES.length > 0 && (
+      {/* Quick category pills (Sports + Health/PA in Insurance Hub) */}
+      {(SPORTS_CATEGORIES.length > 0 || HEALTH_CATEGORIES.length > 0) && (
         <div className="flex flex-wrap gap-2">
-          {SPORTS_CATEGORIES.map((cat) => (
+          {[...SPORTS_CATEGORIES, ...HEALTH_CATEGORIES].map((cat) => (
             <Link
               key={cat.key}
               to={`/insurance?tab=catalogue&category=${cat.key}`}
@@ -256,8 +449,41 @@ export function SportsInsuranceWidget() {
 
       {/* Plan cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {SPORTS_PLANS.map((plan) => <PlanCard key={plan.key} plan={plan} />)}
+        {SPORTS_PLANS.map((plan) => (
+          <PlanCard
+            key={plan.key}
+            plan={plan}
+            catalogueItem={catalogueByCategory[plan.key]?.[0]}
+            onRequestTeamCover={
+              plan.key === "SPORTS_TEAM_GROUP"
+                ? () => setShowTeamWizard((v) => !v)
+                : undefined
+            }
+          />
+        ))}
       </div>
+
+      {/* Inline Team / Club Group Cover Wizard */}
+      {showTeamWizard && (
+        <div className="bg-white dark:bg-slate-900 border border-violet-200 dark:border-violet-800 rounded-2xl p-4 sm:p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-black text-slate-900 dark:text-white">Team / Club Group Policy Request</h2>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Submits directly to Mana Insurance Group Desk with your DPDP consent record
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowTeamWizard(false)}
+              className="text-xs font-bold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
+          <SportsTeamPolicyWizard />
+        </div>
+      )}
 
       {/* Comparison table */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
@@ -319,12 +545,26 @@ export function SportsInsuranceWidget() {
               often exclude sports-related injuries or have sub-limits. Dedicated sports cover bridges this gap —
               covering fractures, ligament tears, concussions, and rehabilitation costs specific to sporting activities.
             </p>
-            <Link
-              to="/insurance"
-              className="inline-flex items-center gap-1 mt-2 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
-            >
-              Go to Insurance Portal <ChevronRight className="w-3 h-3" />
-            </Link>
+            <div className="flex flex-wrap items-center gap-4 mt-2">
+              <Link
+                to="/insurance"
+                className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
+              >
+                Go to Insurance Hub <ChevronRight className="w-3 h-3" />
+              </Link>
+              <Link
+                to="/insurance?tab=policies"
+                className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
+              >
+                Manage Policy Vault <ChevronRight className="w-3 h-3" />
+              </Link>
+              <Link
+                to="/insurance?tab=claims"
+                className="inline-flex items-center gap-1 text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:underline"
+              >
+                Claims Assistance <ChevronRight className="w-3 h-3" />
+              </Link>
+            </div>
           </div>
         </div>
       </div>

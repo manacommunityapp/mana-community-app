@@ -471,6 +471,36 @@ export const sportsSocialService = {
     return comment;
   },
 
+  async fetchMatchmakingProfiles(): Promise<{ profiles: MatchmakingProfile[]; myProfile?: Partial<MatchmakingProfile>; playpals: string[] }> {
+    return apiClient.get("/api/sports/dugout/matchmaking/profiles");
+  },
+
+  async saveMatchmakingProfileApi(payload: {
+    playerName?: string;
+    bio?: string;
+    sports: Array<{ sport: string; skillLevel: MatchmakingSkillLevel; yearsPlaying?: number; preferredPosition?: string }>;
+    availability?: string[];
+    preferredTime: string;
+  }): Promise<MatchmakingProfile> {
+    return apiClient.put("/api/sports/dugout/matchmaking/profile", payload);
+  },
+
+  async togglePlaypalApi(targetUserId: string | number): Promise<{ added: boolean; playpals: string[] }> {
+    return apiClient.post(`/api/sports/dugout/matchmaking/playpals/${targetUserId}`);
+  },
+
+  async fetchConversations(): Promise<SportsConversation[]> {
+    return apiClient.get<SportsConversation[]>("/api/sports/dugout/messages/conversations");
+  },
+
+  async fetchMessages(otherUserId: string | number): Promise<SportsMessage[]> {
+    return apiClient.get<SportsMessage[]>(`/api/sports/dugout/messages/${otherUserId}`);
+  },
+
+  async sendMessageApi(otherUserId: string | number, content: string, recipientName?: string): Promise<SportsMessage> {
+    return apiClient.post<SportsMessage>(`/api/sports/dugout/messages/${otherUserId}`, { content, recipientName });
+  },
+
   // ── Matchmaking ──
   getProfiles(filters?: { sport?: string; skillLevel?: MatchmakingSkillLevel; preferredTime?: string }): MatchmakingProfile[] {
     const profiles = loadJson(STORAGE_MATCHMAKING, SEED_MATCHMAKING);
