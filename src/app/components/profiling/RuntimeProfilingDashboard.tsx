@@ -9,6 +9,7 @@ import {
   type BrowserMemoryAnalysis, type ProfilingRecommendation, type GcEvent,
   type ThreadPoolSnapshot, type EventLoopSnapshot, type BrowserMemorySnapshot
 } from '../../../services/profiling/runtimeProfilingService';
+import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 // ═══════════════════ DEMO DATA ═══════════════════
 
@@ -119,9 +120,13 @@ function StatCard({ icon: Icon, label, value, color, sub }: { icon: React.Elemen
 export default function RuntimeProfilingDashboard() {
   const [tab, setTab] = useState<'jvm' | 'nodejs' | 'browser' | 'recs'>('jvm');
   const [jvm, setJvm] = useState<JvmDashboard>(DEMO_JVM);
+  useSampleDataNotice(isSample(jvm, DEMO_JVM));
   const [nodejs, setNodejs] = useState<EventLoopAnalysis>(DEMO_NODEJS);
+  useSampleDataNotice(isSample(nodejs, DEMO_NODEJS));
   const [browser, setBrowser] = useState<BrowserMemoryAnalysis>(DEMO_BROWSER);
+  useSampleDataNotice(isSample(browser, DEMO_BROWSER));
   const [recs, setRecs] = useState<ProfilingRecommendation[]>(DEMO_RECS);
+  useSampleDataNotice(isSample(recs, DEMO_RECS));
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {

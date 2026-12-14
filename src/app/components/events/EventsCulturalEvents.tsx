@@ -313,9 +313,8 @@ export function EventsCulturalEvents() {
       return;
     }
     try {
-      const updated = await fetch(`/api/events/cultural/registrations/${reg.id}/checkin`, { method: "PATCH" })
-        .then(r => r.json());
-      setRegistrations(prev => prev.map(r => r.id === reg.id ? { ...r, ...updated } : r));
+      const updated = await eventService.checkInCulturalRegistration<CulturalRegistration>(reg.id);
+      setRegistrations(prev => prev.map(r => r.id === reg.id ? { ...r, checkedIn: true, ...updated } : r));
     } catch (err: any) { setError(err?.message || "Check-in failed"); }
   };
 
@@ -325,10 +324,7 @@ export function EventsCulturalEvents() {
       setRegistrations(prev => prev.map(r => r.id === reg.id ? { ...r, status: "CANCELLED" } : r)); return;
     }
     try {
-      await fetch(`/api/events/cultural/registrations/${reg.id}/cancel`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reason: "Cancelled by admin" }),
-      });
+      await eventService.cancelCulturalRegistration(reg.id, "Cancelled by admin");
       setRegistrations(prev => prev.map(r => r.id === reg.id ? { ...r, status: "CANCELLED" } : r));
     } catch (err: any) { setError(err?.message || "Failed to cancel"); }
   };

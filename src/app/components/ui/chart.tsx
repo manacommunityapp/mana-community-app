@@ -47,7 +47,8 @@ function ChartContainer({
   >["children"];
 }) {
   const uniqueId = React.useId();
-  const chartId = `chart-${id || uniqueId.replace(/:/g, "")}`;
+  // The id goes into a CSS selector, so only word characters and dashes are kept.
+  const chartId = `chart-${(id || uniqueId).replace(/[^\w-]/g, "")}`;
 
   return (
     <ChartContext.Provider value={{ config }}>
@@ -84,7 +85,7 @@ const ChartStyle = ({ id, config }: { id: string; config: ChartConfig }) => {
         __html: Object.entries(THEMES)
           .map(
             ([theme, prefix]) => `
-${prefix} [data-chart=${id}] {
+${prefix} [data-chart="${id}"] {
 ${colorConfig
   .map(([key, itemConfig]) => {
     const color =

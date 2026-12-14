@@ -185,15 +185,15 @@ const communityOpsService = {
   getTodayAttendance: () => apiClient.get<StaffAttendanceDto[]>('/staff/attendance/today'),
   getAttendanceReport: (from: string, to: string) =>
     apiClient.get<StaffAttendanceDto[]>(`/staff/attendance/report?from=${from}&to=${to}`),
-  markAttendance: (staffId: number, status: AttendanceStatus, date: string) =>
-    apiClient.post('/staff/attendance/mark', { staffId, status, date }),
-  clockIn: (staffId: number) => apiClient.post('/staff/attendance/clock-in', { staffId }),
-  clockOut: (staffId: number) => apiClient.post('/staff/attendance/clock-out', { staffId }),
-  getPendingLeaves: () => apiClient.get<LeaveRequestDto[]>('/staff/leave/pending'),
-  submitLeave: (req: { staffId: number; fromDate: string; toDate: string; reason: string }) =>
-    apiClient.post<LeaveRequestDto>('/staff/leave', req),
-  reviewLeave: (id: number, approved: boolean, note?: string) =>
-    apiClient.put(`/staff/leave/${id}/review`, { approved, note }),
+  markAttendance: (staffUserId: number, status: AttendanceStatus, notes?: string) =>
+    apiClient.post('/staff/attendance/mark', { staffUserId, status, notes }),
+  clockIn: (staffUserId: number) => apiClient.post('/staff/attendance/clock-in', { staffUserId }),
+  clockOut: (staffUserId: number) => apiClient.post('/staff/attendance/clock-out', { staffUserId }),
+  getPendingLeaves: () => apiClient.get<LeaveRequestDto[]>('/staff/attendance/leave/pending'),
+  submitLeave: (req: { staffUserId: number; leaveType: 'SICK' | 'CASUAL' | 'EARNED' | 'UNPAID'; fromDate: string; toDate: string; reason: string }) =>
+    apiClient.post<LeaveRequestDto>('/staff/attendance/leave', req),
+  reviewLeave: (id: number, approved: boolean, notes?: string) =>
+    apiClient.put(`/staff/attendance/leave/${id}/review`, { approved, notes }),
 
   // Digital passes
   getActivePasses: () => apiClient.get<DigitalPassDto[]>('/digital-pass/my'),
@@ -246,8 +246,11 @@ const communityOpsService = {
   addWatchlistEntry: (req: {
     type: WatchlistType; identifier: string; name?: string; reason: string; severity: WatchlistSeverity;
   }) => apiClient.post<WatchlistEntryDto>('/watchlist', req),
-  checkWatchlist: (query: string) =>
-    apiClient.post<WatchlistCheckResult>('/watchlist/check', { query }),
+  // The server reads `identifier` and answers with the matching entries.
+  checkWatchlist: async (query: string): Promise<WatchlistCheckResult> => {
+    const entries = await apiClient.post<WatchlistEntryDto[]>('/watchlist/check', { identifier: query });
+    return { matched: entries.length > 0, entries };
+  },
   removeWatchlistEntry: (id: number) => apiClient.delete(`/watchlist/${id}`),
 
   // Reports

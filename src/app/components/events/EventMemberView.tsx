@@ -65,6 +65,7 @@ import { useEscapeKey } from "../../../hooks/useEscapeKey";
 import { DatePicker } from "../ui/date-picker";
 import { escapeHtml } from "../../../utils/sanitize";
 import { PaymentStatusBadge } from "../payments/PaymentStatusBadge";
+import { wirePrintWindow } from "../../../utils/printWindow";
 
 interface FamilyMember {
   id: string;
@@ -2069,21 +2070,17 @@ export function EventMemberView() {
     </div>
   </div>
   <div class="no-print" style="text-align: center; margin-top: 24px;">
-    <button onclick="window.print()" style="padding: 12px 28px; background: linear-gradient(to right, #4f46e5, #7c3aed); color: #ffffff; border: none; border-radius: 12px; font-weight: 800; font-size: 13px; cursor: pointer; box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);">
+    <button data-print style="padding: 12px 28px; background: linear-gradient(to right, #4f46e5, #7c3aed); color: #ffffff; border: none; border-radius: 12px; font-weight: 800; font-size: 13px; cursor: pointer; box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);">
       🖨️ Print / Save as PDF
     </button>
   </div>
-  <script>
-    window.onload = function() {
-      setTimeout(function() { window.print(); }, 400);
-    };
-  </script>
 </body>
 </html>
     `;
 
     printWindow.document.write(passHtml);
     printWindow.document.close();
+    wirePrintWindow(printWindow, { autoPrintAfterMs: 400 });
   };
 
   const filteredActivities = activitiesList.filter((a) => {

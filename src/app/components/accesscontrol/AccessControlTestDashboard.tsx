@@ -4,6 +4,7 @@ import {
   Wifi, WifiOff, Eye, Shield, Info, Percent, Clock, Smartphone
 } from 'lucide-react';
 import { accessControlTestService, type AccessTestDashboard } from '../../../services/accesscontrol/accessControlTestService';
+import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 const DEMO: AccessTestDashboard = {
   totalTests: 12, passed: 8, failed: 3, pending: 1, passRate: 66.7,
@@ -43,6 +44,7 @@ function StatCard({ icon: Icon, label, value, color }: { icon: React.ElementType
 export default function AccessControlTestDashboard() {
   const [tab, setTab] = useState<'locks' | 'biometric' | 'vehicle' | 'architecture'>('locks');
   const [data, setData] = useState<AccessTestDashboard>(DEMO);
+  useSampleDataNotice(isSample(data, DEMO));
   const [loading, setLoading] = useState(true);
 
   useEffect(() => { (async () => { try { setData(await accessControlTestService.getDashboard()); } catch {} finally { setLoading(false); } })(); }, []);

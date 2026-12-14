@@ -9,6 +9,7 @@ import type {
   TenantRecord, MoveOutSaga, SagaSummary, DocumentPipelineSummary,
   SlotScheduleSummary, TenantDocument, MoveSlot, StepStatus
 } from '../../../services/tenancy/tenancyWorkflowService';
+import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 // === Demo Fallback Data ===
 const DEMO_TENANTS: TenantRecord[] = [
@@ -76,6 +77,7 @@ const statusColor = (s: string) => {
 // === Saga Panel ===
 const SagaPanel: React.FC<{ tenants: TenantRecord[] }> = ({ tenants }) => {
   const [summary, setSummary] = useState<SagaSummary>(DEMO_SAGA_SUMMARY);
+  useSampleDataNotice(isSample(summary, DEMO_SAGA_SUMMARY));
   const [activeSaga, setActiveSaga] = useState<MoveOutSaga | null>(null);
   const [log, setLog] = useState<string[]>([]);
 
@@ -277,6 +279,7 @@ const SagaPanel: React.FC<{ tenants: TenantRecord[] }> = ({ tenants }) => {
 // === Document Panel ===
 const DocumentPanel: React.FC = () => {
   const [pipeline, setPipeline] = useState<DocumentPipelineSummary>(DEMO_DOC_PIPELINE);
+  useSampleDataNotice(isSample(pipeline, DEMO_DOC_PIPELINE));
 
   useEffect(() => { api.getDocumentPipeline().then(setPipeline).catch(() => {}); }, []);
 
@@ -418,6 +421,7 @@ const DocumentPanel: React.FC = () => {
 // === Slot Panel ===
 const SlotPanel: React.FC = () => {
   const [schedule, setSchedule] = useState<SlotScheduleSummary>(DEMO_SCHEDULE);
+  useSampleDataNotice(isSample(schedule, DEMO_SCHEDULE));
 
   useEffect(() => { api.getDaySchedule(1).then(setSchedule).catch(() => {}); }, []);
 
@@ -557,6 +561,7 @@ const SlotPanel: React.FC = () => {
 const TenancyWorkflowDashboard: React.FC = () => {
   const [tab, setTab] = useState<'saga' | 'documents' | 'slots'>('saga');
   const [tenants, setTenants] = useState<TenantRecord[]>(DEMO_TENANTS);
+  useSampleDataNotice(isSample(tenants, DEMO_TENANTS));
   const [seeded, setSeeded] = useState(false);
 
   useEffect(() => {

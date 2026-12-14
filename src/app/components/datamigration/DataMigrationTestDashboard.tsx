@@ -4,6 +4,7 @@ import {
   Info, FileSpreadsheet, ArrowUpCircle, Languages, Clock
 } from 'lucide-react';
 import { dataMigrationTestService, type MigrationDashboard } from '../../../services/datamigration/dataMigrationTestService';
+import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 const DEMO: MigrationDashboard = {
   totalTests: 12, passed: 5, failed: 7, pending: 0, passRate: 41.7,
@@ -45,6 +46,7 @@ function StatCard({ icon: Icon, label, value, color }: { icon: React.ElementType
 export default function DataMigrationTestDashboard() {
   const [tab, setTab] = useState<'onboarding' | 'upgrade' | 'localization' | 'architecture'>('onboarding');
   const [data, setData] = useState<MigrationDashboard>(DEMO);
+  useSampleDataNotice(isSample(data, DEMO));
   const [loading, setLoading] = useState(true);
 
   useEffect(() => { (async () => { try { setData(await dataMigrationTestService.getDashboard()); } catch {} finally { setLoading(false); } })(); }, []);

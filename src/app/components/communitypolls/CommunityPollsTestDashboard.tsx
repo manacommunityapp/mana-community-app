@@ -4,6 +4,7 @@ import {
   Info, Users, ShieldAlert, Image
 } from 'lucide-react';
 import { communityPollsTestService, type PollsDashboard } from '../../../services/communitypolls/communityPollsTestService';
+import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 const DEMO: PollsDashboard = {
   totalTests: 8, passed: 4, failed: 4, pending: 0, passRate: 50.0,
@@ -41,6 +42,7 @@ function StatCard({ icon: Icon, label, value, color }: { icon: React.ElementType
 export default function CommunityPollsTestDashboard() {
   const [tab, setTab] = useState<'voting' | 'privacy' | 'classifieds' | 'architecture'>('voting');
   const [data, setData] = useState<PollsDashboard>(DEMO);
+  useSampleDataNotice(isSample(data, DEMO));
   const [loading, setLoading] = useState(true);
 
   useEffect(() => { (async () => { try { setData(await communityPollsTestService.getDashboard()); } catch {} finally { setLoading(false); } })(); }, []);

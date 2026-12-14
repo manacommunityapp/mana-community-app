@@ -4,12 +4,19 @@ import { requestQueue, type QueuedRequest } from '../lib/requestQueue';
 export function useRequestQueue() {
   const [pendingCount, setPendingCount] = useState(0);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [failedCount, setFailedCount] = useState(0);
   const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
 
   const refresh = useCallback(async () => {
     const all = await requestQueue.getAll();
     setPendingCount(all.length);
+    setFailedCount((await requestQueue.getFailed()).length);
   }, []);
+
+  const dismissFailed = useCallback(async () => {
+    for (const req of await requestQueue.getFailed()) await requestQueue.remove(req.id);
+    await refresh();
+  }, [refresh]);
 
   useEffect(() => {
     refresh();
@@ -39,5 +46,5 @@ export function useRequestQueue() {
     [refresh],
   );
 
-  return { enqueue, pendingCount, isSyncing, isOnline, sync };
+  return { enqueue, pendingCount, failedCount, dismissFailed, isSyncing, isOnline, sync };
 }

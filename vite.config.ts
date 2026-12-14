@@ -1,4 +1,4 @@
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react, { reactCompilerPreset } from '@vitejs/plugin-react'
 import babel from '@rolldown/plugin-babel'
 import tailwindcss from '@tailwindcss/vite'
@@ -26,6 +26,20 @@ const appVersion: string = pkg.version ?? '0.0.0'
 const gitBranch: string = process.env.GITHUB_REF_NAME || sh('git rev-parse --abbrev-ref HEAD')
 const gitCommit: string = (process.env.GITHUB_SHA || sh('git rev-parse --short HEAD')).slice(0, 12)
 const buildTime: string = new Date().toISOString()
+
+// The one place the policy is written; nginx repeats it for the deployed servers.
+// Only the dev server needs inline scripts, for React's hot-reload preamble.
+const contentSecurityPolicy = (dev: boolean) =>
+  `default-src 'self'; script-src 'self'${dev ? " 'unsafe-inline'" : ''}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https: blob:; connect-src 'self' https: wss: ws:; object-src 'none'; base-uri 'self'; form-action 'self';`
+
+const cspMeta = (): Plugin => ({
+  name: 'mana-csp-meta',
+  transformIndexHtml: (_html, ctx) => [{
+    tag: 'meta',
+    attrs: { 'http-equiv': 'Content-Security-Policy', content: contentSecurityPolicy(Boolean(ctx.server)) },
+    injectTo: 'head-prepend',
+  }],
+})
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
@@ -112,6 +126,7 @@ export default defineConfig(({ mode }) => {
       __BUILD_TIME__: JSON.stringify(buildTime),
     },
     plugins: [
+      cspMeta(),
       react(),
       tailwindcss(),
       babel({
@@ -166,7 +181,7 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       headers: {
-        'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https: blob:; connect-src 'self' https: wss: ws:; object-src 'none'; base-uri 'self'; form-action 'self';",
+        'Content-Security-Policy': contentSecurityPolicy(mode === 'development'),
         'X-Content-Type-Options': 'nosniff',
         'X-Frame-Options': 'DENY',
         'Referrer-Policy': 'strict-origin-when-cross-origin',
@@ -189,7 +204,7 @@ export default defineConfig(({ mode }) => {
     },
     preview: {
       headers: {
-        'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https: blob:; connect-src 'self' https: wss: ws:; object-src 'none'; base-uri 'self'; form-action 'self';",
+        'Content-Security-Policy': contentSecurityPolicy(mode === 'development'),
         'X-Content-Type-Options': 'nosniff',
         'X-Frame-Options': 'DENY',
         'Referrer-Policy': 'strict-origin-when-cross-origin',

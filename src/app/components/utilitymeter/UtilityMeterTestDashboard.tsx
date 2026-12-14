@@ -4,6 +4,7 @@ import {
   Info, Zap, MapPin, Truck
 } from 'lucide-react';
 import { utilityMeterTestService, type UtilityDashboard } from '../../../services/utilitymeter/utilityMeterTestService';
+import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 const DEMO: UtilityDashboard = {
   totalTests: 7, passed: 5, failed: 2, pending: 0, passRate: 71.4,
@@ -38,6 +39,7 @@ function StatCard({ icon: Icon, label, value, color }: { icon: React.ElementType
 export default function UtilityMeterTestDashboard() {
   const [tab, setTab] = useState<'meters' | 'patrol' | 'architecture'>('meters');
   const [data, setData] = useState<UtilityDashboard>(DEMO);
+  useSampleDataNotice(isSample(data, DEMO));
   const [loading, setLoading] = useState(true);
 
   useEffect(() => { (async () => { try { setData(await utilityMeterTestService.getDashboard()); } catch {} finally { setLoading(false); } })(); }, []);

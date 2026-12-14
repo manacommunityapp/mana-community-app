@@ -13,6 +13,7 @@ import { Separator } from "../ui/separator";
 import { Skeleton } from "../ui/skeleton";
 import { ScrollArea } from "../ui/scroll-area";
 import type { FoodRestaurant, MenuItem, MenuCategory } from "../../../types/food";
+import { useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 const mockRestaurant: Partial<FoodRestaurant> = {
   id: 1, name: "Spice Garden", cuisineTypes: "North Indian, Mughlai", rating: 4.5,
@@ -60,6 +61,7 @@ function formatPrice(n: number) {
 }
 
 export function RestaurantDetail() {
+  useSampleDataNotice(true); // this screen has no live data yet
   const { id } = useParams();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);

@@ -3,6 +3,7 @@ import { escapeHtml } from "./sanitize";
 import type { UniqueTournamentPlayer } from "../services/sports/tournamentPaymentService";
 import { formatFlatLabel } from "./sportsValidationUtils";
 import { isTeamSport } from "../app/components/sports/utils/sportsConstants";
+import { wirePrintWindow } from "./printWindow";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -310,7 +311,7 @@ export function exportPlayersToPDF(players: ExportablePlayer[], title = "Tournam
 </head>
 <body>
   <div class="no-print" style="margin-bottom: 15px; text-align: right;">
-    <button onclick="window.print()" style="padding: 8px 16px; background:#4f46e5; color:white; border:none; border-radius:6px; font-weight:bold; cursor:pointer;">🖨️ Print / Save PDF</button>
+    <button data-print style="padding: 8px 16px; background:#4f46e5; color:white; border:none; border-radius:6px; font-weight:bold; cursor:pointer;">🖨️ Print / Save PDF</button>
   </div>
   <div class="header">
     <div>
@@ -365,6 +366,7 @@ export function exportPlayersToPDF(players: ExportablePlayer[], title = "Tournam
 
   printWindow.document.write(content);
   printWindow.document.close();
+  wirePrintWindow(printWindow);
   printWindow.focus();
   setTimeout(() => {
     printWindow.print();
@@ -1111,7 +1113,7 @@ export function exportScheduleToPDF(matches: ExportableMatch[], title = "Tournam
 </head>
 <body>
   <div class="no-print" style="margin-bottom: 15px; text-align: right;">
-    <button onclick="window.print()" style="padding: 8px 16px; background:#4f46e5; color:white; border:none; border-radius:6px; font-weight:bold; cursor:pointer;">🖨️ Print Fixtures / Save PDF</button>
+    <button data-print style="padding: 8px 16px; background:#4f46e5; color:white; border:none; border-radius:6px; font-weight:bold; cursor:pointer;">🖨️ Print Fixtures / Save PDF</button>
   </div>
   <div class="header">
     <div>
@@ -1152,6 +1154,7 @@ export function exportScheduleToPDF(matches: ExportableMatch[], title = "Tournam
 
   printWindow.document.write(content);
   printWindow.document.close();
+  wirePrintWindow(printWindow);
   printWindow.focus();
   setTimeout(() => {
     printWindow.print();
@@ -1257,7 +1260,7 @@ export function exportUmpireScorecardsPDF(matches: ExportableMatch[], title = "M
 </head>
 <body>
   <div class="no-print" style="margin-bottom: 15px; text-align: right;">
-    <button onclick="window.print()" style="padding: 8px 16px; background:#0f172a; color:white; border:none; border-radius:6px; font-weight:bold; cursor:pointer;">🖨️ Print Referee Scorecards</button>
+    <button data-print style="padding: 8px 16px; background:#0f172a; color:white; border:none; border-radius:6px; font-weight:bold; cursor:pointer;">🖨️ Print Referee Scorecards</button>
   </div>
   <h2 style="margin:0 0 12px 0; font-size:16px; text-transform:uppercase;">📝 Official Referee / Umpire Match Scorecards — ${escapeHtml(title)}</h2>
   ${cardsHtml}
@@ -1266,6 +1269,7 @@ export function exportUmpireScorecardsPDF(matches: ExportableMatch[], title = "M
 
   printWindow.document.write(content);
   printWindow.document.close();
+  wirePrintWindow(printWindow);
   printWindow.focus();
   setTimeout(() => {
     printWindow.print();
@@ -1619,8 +1623,8 @@ export function exportListViewToPDF(
       <div class="sub-title">${escapeHtml(communityName)} · Official ${escapeHtml(sportName)} List View Fixtures</div>
     </div>
     <div style="display:flex; gap:10px;">
-      <button class="btn-print" onclick="window.print()">🖨️ Print / Save as PDF</button>
-      <button class="btn-print" style="background:#64748b;" onclick="window.close()">✕ Close</button>
+      <button class="btn-print" data-print>🖨️ Print / Save as PDF</button>
+      <button class="btn-print" style="background:#64748b;" data-close>✕ Close</button>
     </div>
   </div>
 
@@ -1632,6 +1636,7 @@ export function exportListViewToPDF(
 
   printWindow.document.write(content);
   printWindow.document.close();
+  wirePrintWindow(printWindow);
   printWindow.focus();
   setTimeout(() => {
     printWindow.print();
@@ -2179,8 +2184,8 @@ export function exportBracketToPDF(
       <div class="sub-title">${escapeHtml(communityName)} · Official ${escapeHtml(sportName)} Knockout Draw & Bracket</div>
     </div>
     <div style="display:flex; gap:10px;">
-      <button class="btn-print" onclick="window.print()">🖨️ Print / Save as PDF</button>
-      <button class="btn-print" style="background:#64748b;" onclick="window.close()">✕ Close</button>
+      <button class="btn-print" data-print>🖨️ Print / Save as PDF</button>
+      <button class="btn-print" style="background:#64748b;" data-close>✕ Close</button>
     </div>
   </div>
 
@@ -2196,30 +2201,13 @@ export function exportBracketToPDF(
 
   ${thirdPlaceHtml}
 
-  <script>
-    function fitBracketToPage() {
-      var container = document.querySelector('.bracket-container');
-      if (!container) return;
-      var availW = (window.innerWidth && window.innerWidth > 200 ? window.innerWidth : 1100) - 30;
-      var availH = (window.innerHeight && window.innerHeight > 200 ? window.innerHeight : 700) - 40;
-      var w = container.offsetWidth || ${totalBracketWidth};
-      var h = container.offsetHeight || ${bracketHeight};
-      var scaleW = w > availW ? (availW / w) : 1;
-      var scaleH = h > availH ? (availH / h) : 1;
-      var scale = Math.min(scaleW, scaleH, 1);
-      if (scale < 0.98) {
-        container.style.transform = 'scale(' + scale + ')';
-        container.style.transformOrigin = 'top left';
-      }
-    }
-    window.addEventListener('beforeprint', fitBracketToPage);
-    window.addEventListener('load', fitBracketToPage);
-  </script>
 </body>
 </html>`;
 
   printWindow.document.write(content);
   printWindow.document.close();
+  wirePrintWindow(printWindow);
+  fitToPage(printWindow, ".bracket-container", totalBracketWidth, bracketHeight);
   printWindow.focus();
   setTimeout(() => {
     printWindow.print();
@@ -2777,8 +2765,8 @@ export function exportTournamentPaymentsToPDF(
       <b>Print Preview:</b> ${escapeHtml(tournamentName)} (${players.length} participants)
     </div>
     <div style="display:flex; gap:8px;">
-      <button class="btn-print" onclick="window.print()">🖨️ Print / Save as PDF</button>
-      <button class="btn-print" style="background:#64748b;" onclick="window.close()">✕ Close</button>
+      <button class="btn-print" data-print>🖨️ Print / Save as PDF</button>
+      <button class="btn-print" style="background:#64748b;" data-close>✕ Close</button>
     </div>
   </div>
 
@@ -2818,6 +2806,7 @@ export function exportTournamentPaymentsToPDF(
 
   printWindow.document.write(content);
   printWindow.document.close();
+  wirePrintWindow(printWindow);
   printWindow.focus();
   setTimeout(() => {
     printWindow.print();
@@ -2944,7 +2933,27 @@ export function exportMatchScorecardToPDF(state: ExportableMatchScorecard, tourn
 
   printWindow.document.write(html);
   printWindow.document.close();
+  wirePrintWindow(printWindow);
   printWindow.focus();
   setTimeout(() => { printWindow.print(); }, 350);
 }
 
+
+/** Scales a wide printout down to the page, before printing and once loaded. */
+function fitToPage(win: Window, selector: string, width: number, height: number): void {
+  const fit = () => {
+    const container = win.document.querySelector<HTMLElement>(selector);
+    if (!container) return;
+    const availableWidth = (win.innerWidth > 200 ? win.innerWidth : 1100) - 30;
+    const availableHeight = (win.innerHeight > 200 ? win.innerHeight : 700) - 40;
+    const w = container.offsetWidth || width;
+    const h = container.offsetHeight || height;
+    const scale = Math.min(availableWidth / w, availableHeight / h, 1);
+    if (scale < 0.98) {
+      container.style.transform = `scale(${scale})`;
+      container.style.transformOrigin = "top left";
+    }
+  };
+  win.addEventListener("beforeprint", fit);
+  fit();
+}

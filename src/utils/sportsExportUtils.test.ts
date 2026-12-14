@@ -208,11 +208,11 @@ describe("sportsExportUtils - Tournament Payment & Roster Exports", () => {
     const mockFocus = vi.fn();
 
     (globalThis as any).window.open = vi.fn().mockReturnValue({
-      document: {
+      document: { querySelectorAll: () => [], querySelector: () => null,
         write: mockWrite,
         close: mockClose,
       },
-      focus: mockFocus,
+      focus: mockFocus, addEventListener: () => {},
       print: mockPrint,
     });
 
@@ -337,11 +337,11 @@ describe("sportsExportUtils - Schedule Exports with Flat Details", () => {
     const mockFocus = vi.fn();
 
     (globalThis as any).window.open = vi.fn().mockReturnValue({
-      document: {
+      document: { querySelectorAll: () => [], querySelector: () => null,
         write: mockWrite,
         close: mockClose,
       },
-      focus: mockFocus,
+      focus: mockFocus, addEventListener: () => {},
       print: mockPrint,
     });
 
@@ -363,11 +363,11 @@ describe("sportsExportUtils - Schedule Exports with Flat Details", () => {
     const mockFocus = vi.fn();
 
     (globalThis as any).window.open = vi.fn().mockReturnValue({
-      document: {
+      document: { querySelectorAll: () => [], querySelector: () => null,
         write: mockWrite,
         close: mockClose,
       },
-      focus: mockFocus,
+      focus: mockFocus, addEventListener: () => {},
       print: mockPrint,
     });
 
@@ -387,11 +387,11 @@ describe("sportsExportUtils - Schedule Exports with Flat Details", () => {
     const mockFocus = vi.fn();
 
     (globalThis as any).window.open = vi.fn().mockReturnValue({
-      document: {
+      document: { querySelectorAll: () => [], querySelector: () => null,
         write: mockWrite,
         close: mockClose,
       },
-      focus: mockFocus,
+      focus: mockFocus, addEventListener: () => {},
       print: mockPrint,
     });
 
@@ -441,8 +441,10 @@ describe("sportsExportUtils - Schedule Exports with Flat Details", () => {
     expect(html).toContain("<path d=\"M");
     expect(html).toContain("stroke=\"#818cf8\"");
 
-    // Verify auto-fit script
-    expect(html).toContain("fitBracketToPage");
+    // No inline script or handlers
+    // Scaling runs from the app: the pop-up may not run scripts of its own.
+    expect(html).not.toContain("<script");
+    expect(html).not.toContain("onclick=");
 
     // Verify matches and podium
     expect(html).toContain("Player 1");
@@ -525,11 +527,11 @@ describe("sportsExportUtils - Schedule Exports with Flat Details", () => {
     it("exportScheduleToPDF includes dynamic headers, count summary with byes, and blanks BYE match details", () => {
       const mockWrite = vi.fn();
       (globalThis as any).window.open = vi.fn().mockReturnValue({
-        document: {
+        document: { querySelectorAll: () => [], querySelector: () => null,
           write: mockWrite,
           close: vi.fn(),
         },
-        focus: vi.fn(),
+        focus: vi.fn(), addEventListener: () => {},
         print: vi.fn(),
       });
 
@@ -601,7 +603,7 @@ describe("sportsExportUtils - Player export contact numbers", () => {
       body: { appendChild: () => {}, removeChild: () => {} },
     };
     (globalThis as any).window = {
-      open: () => ({ document: { write: (html: string) => { written = html; }, close: () => {} }, focus: () => {}, print: () => {} }),
+      open: () => ({ document: { querySelectorAll: () => [], querySelector: () => null, write: (html: string) => { written = html; }, close: () => {} }, focus: () => {}, addEventListener: () => {}, print: () => {} }),
     };
   });
 
