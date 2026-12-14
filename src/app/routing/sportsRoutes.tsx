@@ -111,6 +111,10 @@ export const sportsRoutes: RouteObject = {
             element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><SportsFanPicks /></PermissionGuard>
           },
           {
+            path: "fan-zone",
+            element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><SportsFanPicks /></PermissionGuard>
+          },
+          {
             path: "find-players",
             element: <PermissionGuard superAdminOnly requiredModule="SPORTS"><SportsMatchmaking /></PermissionGuard>
           },
