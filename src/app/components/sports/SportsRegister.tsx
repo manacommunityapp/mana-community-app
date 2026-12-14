@@ -33,6 +33,7 @@ export { normalizeGender, inferGender, checkCategoryEligibility, type CategoryEl
 import { useCheckoutOptions } from "../../../hooks/payments/useCheckoutOptions";
 import { ManaPayCheckoutModal } from "../payments/unified/ManaPayCheckoutModal";
 import { unifiedPaymentService } from "../../../services/payments/unifiedPaymentService";
+import { safeStorage } from "../../../utils/storage";
 import type { ManaPaymentRecord } from "../../../types/manaPay";
 
 export function detectSport(name: string): string {
@@ -833,7 +834,15 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
       partnerInfo: null,
       captainNomination: false,
       proposedTeamName: "",
-      cricHeroesUrl: "",
+      cricHeroesUrl: (() => {
+        if (isFamilyInit) return "";
+        try {
+          const saved = safeStorage.getItem("mana_player_sports_passport");
+          return saved ? (JSON.parse(saved)?.cricHeroesUrl || "") : "";
+        } catch {
+          return "";
+        }
+      })(),
     };
   });
 

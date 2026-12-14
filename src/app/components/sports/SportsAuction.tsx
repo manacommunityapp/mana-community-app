@@ -779,17 +779,21 @@ export function SportsAuction() {
       switch (event.type) {
         case 'BID_PLACED': {
           const bid = event.payload;
+          const bidAmt = Number(bid.bidAmount ?? 0);
           setBiddingTeamId(bid.teamId);
           setLiveBidHistory(prev => {
             const filtered = prev.filter(e => e.team !== 'Base Price');
+            if (filtered[0]?.team === bid.teamName && filtered[0]?.amount === bidAmt) {
+              return prev;
+            }
             return [
-              { team: bid.teamName, amount: bid.bidAmount, time: new Date(bid.bidAt || event.timestamp).toLocaleTimeString() },
+              { team: bid.teamName, amount: bidAmt, time: new Date(bid.bidAt || event.timestamp).toLocaleTimeString() },
               ...filtered
             ];
           });
           const onBlock = livePlayerRef.current;
-          if (canEditLiveAuction || !onBlock || onBlock.playerId !== bid.playerId) {
-            // A viewer lands here only after missing the event that put this player up.
+          if (!onBlock || onBlock.playerId !== bid.playerId) {
+            // A viewer or organiser lands here only after missing the event that put this player up.
             reload('player', () => {
               auctionService.getCurrentPlayer(selectedConfigId).then(p => setLivePlayer(p)).catch(() => {});
             });
@@ -1260,22 +1264,46 @@ export function SportsAuction() {
       return;
     }
     try {
-      await auctionService.placeBid({
+      const bidRes = await auctionService.placeBid({
         configId,
         playerId: livePlayer.playerId,
         teamId: team.id,
         bidAmount
       });
-      auctionService.getActionHistory(configId).then(setAuctionHistory).catch(() => {});
+      const teamDisplayName = team.teamName || team.name || '';
+      const nextInc = bidAmount >= bidIncrementThreshold ? bidIncrementAbove : bidIncrementDefault;
       setBiddingTeamId(team.id);
-      setLiveBidHistory(prev => [
-        { team: team.teamName, amount: bidAmount, time: new Date().toLocaleTimeString() },
-        ...prev
+      setLiveBidHistory(prev => {
+        const filtered = prev.filter(e => e.team !== 'Base Price');
+        if (filtered[0]?.team === teamDisplayName && filtered[0]?.amount === bidAmount) {
+          return prev;
+        }
+        return [
+          { team: teamDisplayName, amount: bidAmount, time: new Date().toLocaleTimeString() },
+          ...filtered
+        ];
+      });
+      setAuctionHistory(prev => [
+        {
+          id: bidRes?.id || Date.now(),
+          action: 'BID_PLACED',
+          playerId: livePlayer.playerId,
+          playerName: livePlayer.playerName,
+          teamId: team.id,
+          teamName: teamDisplayName,
+          amount: bidAmount,
+          loggedAt: bidRes?.createdAt || new Date().toISOString(),
+        },
+        ...prev,
       ]);
+      setLivePlayer(prev => prev ? {
+        ...prev,
+        currentBid: bidAmount,
+        nextIncrement: nextInc,
+        nextBid: bidAmount + nextInc,
+        currentBidTeamName: teamDisplayName,
+      } : prev);
       auctionAudio.playBidDing();
-      // Refresh live player data from backend to get the updated nextBid
-      const updated = await auctionService.getCurrentPlayer(configId);
-      setLivePlayer(updated);
       resetBidTimer();
       toast.success(`${team.name} bids ₹${bidAmount.toLocaleString('en-IN')}!`);
     } catch (err: any) {
