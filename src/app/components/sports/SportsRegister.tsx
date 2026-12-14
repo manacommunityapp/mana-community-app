@@ -3246,7 +3246,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                       />
                     </div>
 
-                    {(event.sport?.name || event.sportName || "").toLowerCase().includes("cricket") && (
+                    {(event?.sport?.name || event?.sportName || "").toLowerCase().includes("cricket") && (
                       <div className="space-y-1 col-span-2 sm:col-span-3">
                         <label htmlFor="sports-reg-cricheroes-url" className="text-xs font-semibold text-[#6b7094] dark:text-slate-400 flex items-center justify-between truncate">
                           <span>CricHeroes Profile URL <span className="text-[10px] font-normal text-slate-400">(optional)</span></span>
