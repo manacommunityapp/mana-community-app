@@ -442,11 +442,6 @@ function readableErrorMessage(status: number, rawText?: string): string {
     return "Too many attempts. Please slow down and try again shortly.";
   }
 
-  // Check for 502 / 503 / 504 / 520 / 521 / 522 / 524
-  if (status === 502 || status === 503 || status === 504 || status === 520 || status === 521 || status === 522 || status === 524) {
-    return "Our servers are temporarily unreachable or undergoing maintenance. Please try again in a few moments.";
-  }
-
   // Check for HTML or nginx error pages
   if (
     lower.includes("<html") ||
@@ -459,6 +454,9 @@ function readableErrorMessage(status: number, rawText?: string): string {
     lower.includes("bad gateway") ||
     lower.includes("gateway time-out")
   ) {
+    if (status === 502 || status === 503 || status === 504 || status === 520 || status === 521 || status === 522 || status === 524) {
+      return "Our servers are temporarily unreachable or undergoing maintenance. Please try again in a few moments.";
+    }
     return "Unable to connect to the server right now. Please check your network or try again shortly.";
   }
 
@@ -514,6 +512,11 @@ function readableErrorMessage(status: number, rawText?: string): string {
     } catch {
       // ignore
     }
+  }
+
+  // Fallback for 502 / 503 / 504 / 520 / 521 / 522 / 524 when response had no structured JSON error message
+  if (status === 502 || status === 503 || status === 504 || status === 520 || status === 521 || status === 522 || status === 524) {
+    return "Our servers are temporarily unreachable or undergoing maintenance. Please try again in a few moments.";
   }
 
   // If text is a raw string from backend (e.g. "com.manacommunity...DuplicateResourceException: A User with that email already exists.")

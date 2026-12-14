@@ -22,21 +22,55 @@ export function SportsMyTeams() {
   useEffect(() => {
     const load = async () => {
       try {
-        const configs = await auctionService.getAllCommunityConfigs();
         const userId = Number(user?.userId);
-        const allTeams: TeamWithConfig[] = [];
+        const userName = (user?.fullName || "").trim().toLowerCase();
+        const [configs, captainTeams] = await Promise.all([
+          auctionService.getAllCommunityConfigs().catch(() => [] as AuctionConfigResponse[]),
+          auctionService.getCaptainRegistration().catch(() => [] as AuctionTeam[]),
+        ]);
 
-        for (const config of configs) {
-          try {
-            const teamsSummary = await auctionService.getTeamsSummary(config.id);
-            for (const team of teamsSummary) {
-              const isOwner = team.ownerUser?.id === userId;
-              const isPlayer = team.players?.some((p: any) => p.userId === userId || p.playerId === userId);
-              if (isOwner || isPlayer) {
+        const allTeams: TeamWithConfig[] = [];
+        const seenKeys = new Set<string>();
+
+        const summaryResults = await Promise.allSettled(
+          configs.map(async (config) => ({
+            config,
+            teamsSummary: await auctionService.getTeamsSummary(config.id),
+          }))
+        );
+
+        for (const res of summaryResults) {
+          if (res.status !== "fulfilled") continue;
+          const { config, teamsSummary } = res.value;
+          for (const team of teamsSummary) {
+            const t = team as any;
+            const isOwner =
+              (userId > 0 && (Number(t.ownerUserId) === userId || Number(t.captainUserId) === userId || Number(team.ownerUser?.id) === userId)) ||
+              (Boolean(userName) && (team.ownerName || "").trim().toLowerCase() === userName);
+            const isPlayer = team.players?.some((p: any) =>
+              (userId > 0 && (Number(p.userId) === userId || Number(p.playerId) === userId)) ||
+              (Boolean(userName) && (p.name || p.playerName || "").trim().toLowerCase() === userName)
+            );
+            if (isOwner || isPlayer) {
+              const key = `${config.id}-${team.id}`;
+              if (!seenKeys.has(key)) {
+                seenKeys.add(key);
                 allTeams.push({ team, config, isOwner });
               }
             }
-          } catch { /* skip configs with no teams */ }
+          }
+        }
+
+        for (const capTeam of captainTeams) {
+          const capConfigId = Number((capTeam as any).configId);
+          const matchedConfig = configs.find(c => c.id === capConfigId);
+          if (matchedConfig) {
+            const key = `${matchedConfig.id}-${capTeam.id}`;
+            if (!seenKeys.has(key)) {
+              seenKeys.add(key);
+              allTeams.push({ team: capTeam, config: matchedConfig, isOwner: true });
+            }
+          }
         }
 
         setTeams(allTeams);
