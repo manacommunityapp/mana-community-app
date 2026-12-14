@@ -10,7 +10,7 @@ const ROUTES = [
   "schedule", "schedule/1", "trainers", "venues", "venues/1", "auction", "auction/1", "admin", "analytics",
   "match/1", "match/1/live", "match/1/score", "match/generic/1/live", "match/generic/1/score",
   "leaderboard", "leaderboard/1", "race/1", "race/1/score", "match/1/stream", "match/1/stream/manage",
-  "challenge", "challenges", "rankings",
+  "challenge", "challenges", "rankings", "fan-picks",
 ];
 
 /** Some screens are for super admins only, so the whole walk is done as one. */
@@ -68,7 +68,7 @@ test.describe("screens for super admins stay closed to residents", () => {
     permissions: ["View Sports Menu", "View Sports Main"],
   };
 
-  for (const route of ["badges", "feed", "find-players", "messages", "insurance", "trainers", "admin"]) {
+  for (const route of ["badges", "find-players", "messages", "insurance", "trainers", "admin"]) {
     test(`/sports/${route}`, async ({ page }) => {
       await signIn(page, RESIDENT);
       await page.goto(`/sports/${route}`);

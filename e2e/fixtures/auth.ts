@@ -14,7 +14,7 @@ export const MOCK_USER = {
   communityName: "Le Community",
   roles: ["ADMIN"],
   // The app hides a section unless the signed-in user lists it as enabled.
-  enabledModules: ["SPORTS", "EVENTS", "COMMUNITY_FEED", "ADMIN_HUB"],
+  enabledModules: ["SPORTS", "EVENTS", "COMMUNITY_FEED", "ADMIN_HUB", "EDUCATION"],
   permissions: [
     "View Sports Main",
     "Create/Edit Sports Main",
