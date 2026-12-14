@@ -42,3 +42,6 @@ scratch/
 .env.*
 !.env.example
 .eslintcache
+
+# Load test sign-ins: never commit
+scripts/load/*.csv
