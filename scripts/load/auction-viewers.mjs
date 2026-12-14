@@ -24,7 +24,7 @@
  *   --hold SECONDS         time to keep watching after that (default 300)
  *   --spread SECONDS       window the app spreads reloads over (default 8)
  *   --sockets-per-account  live connections per account, at most 5 (default 4)
- *   --trimmed              skip the event, registration and member lists, to compare
+ *   --organiser-page       also load the event, registration and member lists organisers load
  *   --allow-production     required to point this at manacommunityhub.com
  *
  * Needs Node 22 or newer. No packages to install.
@@ -43,7 +43,7 @@ const { values: opt } = parseArgs({
     hold: { type: "string", default: "300" },
     spread: { type: "string", default: "8" },
     "sockets-per-account": { type: "string", default: "4" },
-    trimmed: { type: "boolean", default: false },
+    "organiser-page": { type: "boolean", default: false },
     "allow-production": { type: "boolean", default: false },
     help: { type: "boolean", default: false },
   },
@@ -134,6 +134,7 @@ async function get(account, name, path) {
 async function openPage(viewer, auction) {
   const { account } = viewer;
   const c = auction.id;
+  const full = opt["organiser-page"];
   const me = await get(account, "who am I", "/users/me");
   const community = me?.communityId ?? auction.communityId;
   await Promise.all([
@@ -148,12 +149,8 @@ async function openPage(viewer, auction) {
     get(account, "registration count", `/auction/config/${c}/registration-count`),
     get(account, "cricheroes profiles", `/cricheroes/profiles/${c}`),
     get(account, "action history", `/auction/live/${c}/history`),
-    ...(opt.trimmed || !community
-      ? []
-      : [
-          get(account, "community events", `/sports/events/community?communityId=${community}`),
-          get(account, "event names", `/sports/tournament-list-map?communityId=${community}`),
-        ]),
+    ...(community ? [get(account, "event names", `/sports/tournament-list-map?communityId=${community}`)] : []),
+    ...(community && full ? [get(account, "community events", `/sports/events/community?communityId=${community}`)] : []),
   ]);
   const extra = [];
   if (["LIVE", "ACTIVE"].includes(auction.status)) {
@@ -163,10 +160,10 @@ async function openPage(viewer, auction) {
       ),
     );
   }
-  if (!opt.trimmed && auction.eventId) {
+  if (auction.eventId) extra.push(get(account, "confirmed count", `/sports/tournaments/${auction.eventId}/confirmed-count`));
+  if (full && auction.eventId) {
     extra.push(
       get(account, "event", `/sports/events/${auction.eventId}`),
-      get(account, "confirmed count", `/sports/tournaments/${auction.eventId}/confirmed-count`),
       get(account, "event registrations", `/sports/tournaments/${auction.eventId}/registrations`),
     );
     if (community) extra.push(get(account, "community members", `/users/community/${community}`));
