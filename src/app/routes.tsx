@@ -1,39 +1,20 @@
-import { createBrowserRouter, useParams, useNavigate, Navigate, Outlet } from "react-router";
-import { useState, useEffect } from "react";
+import { sportsRoutes } from "./routing/sportsRoutes";
+import { adminRoutes } from "./routing/adminRoutes";
+import { servicesRoutes } from "./routing/servicesRoutes";
+import { communityRoutes } from "./routing/communityRoutes";
+import { financeRoutes } from "./routing/financeRoutes";
+import { vendorAdminRoutes } from "./routing/vendorAdminRoutes";
+import { vendorPortalRoutes } from "./routing/vendorPortalRoutes";
+import { vendorMarketplaceRoutes } from "./routing/vendorMarketplaceRoutes";
+import { foodRoutes } from "./routing/foodRoutes";
+import { cpnRoutes } from "./routing/cpnRoutes";
+import { hrmRoutes } from "./routing/hrmRoutes";
+import { BreakfastComboCustomizer, Chat, DailyBasketManager, DiningReservations, FaceAttendanceKiosk, FreshKitchenHub, GeneratorMaintenanceDashboard, ManaFreshPage, VendorProductionCapacityView, WaterMaintenanceDashboard } from "./routing/shared";
+import { createBrowserRouter, useParams, Navigate, Outlet } from "react-router";
+
 import { lazyRoute } from "./lazyRoute";
-import { useHrmOrg } from "../contexts/HrmOrgContext";
-const HrmLayout = lazyRoute(() => import("./components/hrm/HrmLayout"), "HrmLayout");
-const HrmDashboard = lazyRoute(() => import("./components/hrm/HrmDashboard"), "HrmDashboard");
-const EmployeeDirectory = lazyRoute(() => import("./components/hrm/EmployeeDirectory"), "EmployeeDirectory");
-const EmployeeProfile = lazyRoute(() => import("./components/hrm/EmployeeProfile"), "EmployeeProfile");
-const AttendanceManagement = lazyRoute(() => import("./components/hrm/AttendanceManagement"), "AttendanceManagement");
-const LeaveManagement = lazyRoute(() => import("./components/hrm/LeaveManagement"), "LeaveManagement");
-const ShiftManagement = lazyRoute(() => import("./components/hrm/ShiftManagement"), "ShiftManagement");
-const HrmSettings = lazyRoute(() => import("./components/hrm/HrmSettings"), "HrmSettings");
-const OrgHierarchy = lazyRoute(() => import("./components/hrm/OrgHierarchy"), "OrgHierarchy");
-const RecruitmentBoard = lazyRoute(() => import("./components/hrm/RecruitmentBoard"), "RecruitmentBoard");
-const PerformanceManagement = lazyRoute(() => import("./components/hrm/PerformanceManagement"), "PerformanceManagement");
-const LearningDevelopment = lazyRoute(() => import("./components/hrm/LearningDevelopment"), "LearningDevelopment");
-const PayrollManagement = lazyRoute(() => import("./components/hrm/PayrollManagement"));
-const ExpenseManagement = lazyRoute(() => import("./components/hrm/ExpenseManagement"));
-const AssetManagement = lazyRoute(() => import("./components/hrm/AssetManagement"));
-const TasksBoard = lazyRoute(() => import("./components/hrm/TasksBoard"));
-const HelpDesk = lazyRoute(() => import("./components/hrm/HelpDesk"));
-const HrAnalyticsDashboard = lazyRoute(() => import("./components/hrm/HrAnalyticsDashboard"));
-const ComplianceAlerts = lazyRoute(() => import("./components/hrm/ComplianceAlerts"));
-const AuditTrailViewer = lazyRoute(() => import("./components/hrm/AuditTrailViewer"));
-const RoleManagement = lazyRoute(() => import("./components/hrm/RoleManagement"));
-const CustomReportBuilder = lazyRoute(() => import("./components/hrm/CustomReportBuilder"));
-const SkillPassport = lazyRoute(() => import("./components/hrm/SkillPassport"));
-const WorkforcePool = lazyRoute(() => import("./components/hrm/WorkforcePool"));
-const JobBoard = lazyRoute(() => import("./components/hrm/JobBoard"));
-const DutyHandover = lazyRoute(() => import("./components/hrm/DutyHandover"));
-const IntegrationSettings = lazyRoute(() => import("./components/hrm/IntegrationSettings"));
-const ForecastDashboard = lazyRoute(() => import("./components/hrm/ForecastDashboard"));
+
 const BiometricTurnstileMonitor = lazyRoute(() => import("./components/access/BiometricTurnstileMonitor"), "BiometricTurnstileMonitor");
-const FaceAttendanceKiosk = lazyRoute(() => import("./components/access/FaceAttendanceKiosk"), "FaceAttendanceKiosk");
-const ContractorWorkforceManagement = lazyRoute(() => import("./components/hrm/ContractorWorkforceManagement"), "ContractorWorkforceManagement");
-const AiTimeGuardDashboard = lazyRoute(() => import("./components/hrm/AiTimeGuardDashboard"), "AiTimeGuardDashboard");
 const OfflineSyncManager = lazyRoute(() => import("./components/sync/OfflineSyncManager"), "OfflineSyncManager");
 const SmartMeterDashboard = lazyRoute(() => import("./components/iot/SmartMeterDashboard"), "SmartMeterDashboard");
 const NotificationPreferenceCenter = lazyRoute(() => import("./components/notification/NotificationPreferenceCenter"), "NotificationPreferenceCenter");
@@ -68,7 +49,6 @@ const DonationsPage = lazyRoute(() => import("./components/marketplace/Donations
 const LostAndFoundPage = lazyRoute(() => import("./components/marketplace/LostAndFoundPage"), "LostAndFoundPage");
 const CreateListingPage = lazyRoute(() => import("./components/marketplace/CreateListingPage"), "CreateListingPage");
 const Jobs = lazyRoute(() => import("./components/jobs/Jobs"), "Jobs");
-const Events = lazyRoute(() => import("./components/events/Events.legacy"), "Events");
 const EventsLayout = lazyRoute(() => import("./components/events/EventsLayout"), "EventsLayout");
 const EventsDashboard = lazyRoute(() => import("./components/events/EventsDashboard"), "EventsDashboard");
 const EventDashboardWrapper = lazyRoute(() => import("./components/events/EventDashboardWrapper"), "EventDashboardWrapper");
@@ -86,10 +66,7 @@ const EventsPoojaSeva = lazyRoute(() => import("./components/events/EventsPoojaS
 const EventsMealTokens = lazyRoute(() => import("./components/events/EventsMealTokens"), "EventsMealTokens");
 const TrustedVisitorsManagement = lazyRoute(() => import("./components/visitors/TrustedVisitorsManagement"), "TrustedVisitorsManagement");
 const GroupInviteManagement = lazyRoute(() => import("./components/visitors/GroupInviteManagement"), "GroupInviteManagement");
-const SportsChallengesHub = lazyRoute(() => import("./components/sports/SportsChallengesHub"), "SportsChallengesHub");
-const SportsRankingsHub = lazyRoute(() => import("./components/sports/SportsRankingsHub"), "SportsRankingsHub");
 const EventsAccessManagement = lazyRoute(() => import("./components/events/EventsAccessManagement"), "EventsAccessManagement");
-const AdminAccessManagement = lazyRoute(() => import("./components/admin/AdminAccessManagement"), "AdminAccessManagement");
 const EventEditor = lazyRoute(() => import("./components/events/EventEditor"), "EventEditor");
 const EventPublicRegistration = lazyRoute(() => import("./components/events/EventPublicRegistration"), "EventPublicRegistration");
 const Login = lazyRoute(() => import("./components/commons/login/Login"), "Login");
@@ -113,47 +90,19 @@ const CommunityManagerDashboard = lazyRoute(() => import("./components/community
 const PrivacyPage = lazyRoute(() => import("./components/commons/privacy/PrivacyPage"), "PrivacyPage");
 const TermsPage = lazyRoute(() => import("./components/commons/privacy/TermsPage"), "TermsPage");
 const AdminDashboard = lazyRoute(() => import("./components/admin/AdminDashboard"), "AdminDashboard");
-const BusinessRevenueDashboard = lazyRoute(() => import("./components/admin/BusinessRevenueDashboard"), "BusinessRevenueDashboard");
-const SmartDashboard = lazyRoute(() => import("./components/commons/SmartDashboard"), "SmartDashboard");
-const AdminHub = lazyRoute(() => import("./components/admin/AdminHub"), "AdminHub");
-const ExpensesDashboard = lazyRoute(() => import("./components/finance/ExpensesDashboard"), "ExpensesDashboard");
-const Chat = lazyRoute(() => import("./components/chat/Chat"), "Chat");
 const AppFlowChatbot = lazyRoute(() => import("./components/chat/AppFlowChatbot"));
 const AssetCheckout = lazyRoute(() => import("./components/assets/AssetCheckout"), "AssetCheckout");
 const ExpenseUpload = lazyRoute(() => import("./components/assets/ExpenseUpload"), "ExpenseUpload");
 const TreasurerQueue = lazyRoute(() => import("./components/assets/TreasurerQueue"), "TreasurerQueue");
-const InventoryDashboard = lazyRoute(() => import("./components/inventory/InventoryDashboard"), "InventoryDashboard");
-const InventoryManagement = lazyRoute(() => import("./components/inventory/InventoryManagement"), "InventoryManagement");
-
-// Community Management grouped pages
-const ProcurementDashboard = lazyRoute(() => import("./components/community/ProcurementDashboard"), "ProcurementDashboard");
-const MaintenanceDashboard = lazyRoute(() => import("./components/community/MaintenanceDashboard"), "MaintenanceDashboard");
-const AssetAuditDashboard = lazyRoute(() => import("./components/community/AssetAuditDashboard"), "AssetAuditDashboard");
 
 // Finance Management grouped pages
 const InvoicesDashboard = lazyRoute(() => import("./components/finance/InvoicesDashboard"), "InvoicesDashboard");
-const BudgetDashboard = lazyRoute(() => import("./components/finance/BudgetDashboard"), "BudgetDashboard");
-const FinancialReports = lazyRoute(() => import("./components/finance/FinancialReports"), "FinancialReports");
-const LedgerFinance = lazyRoute(() => import("./components/finance/LedgerFinance"), "LedgerFinance");
 const MyMoneyDashboard = lazyRoute(() => import("./components/finance/personal/MyMoneyDashboard"), "MyMoneyDashboard");
-const EventBudgetsView = lazyRoute(() => import("./components/finance/budget/EventBudgetsView"), "EventBudgetsView");
-const TournamentBudgetsView = lazyRoute(() => import("./components/finance/budget/TournamentBudgetsView"), "TournamentBudgetsView");
 const ManaSplitHub = lazyRoute(() => import("./components/split/ManaSplitHub"), "ManaSplitHub");
-const AdminCreateUser = lazyRoute(() => import("./components/admin/AdminCreateUser"), "AdminCreateUser");
-const AdminBulkUpload = lazyRoute(() => import("./components/admin/AdminBulkUpload"), "AdminBulkUpload");
-const AdminVenues = lazyRoute(() => import("./components/admin/AdminVenues"), "AdminVenues");
-const AdminCommunity = lazyRoute(() => import("./components/admin/AdminCommunity"), "AdminCommunity");
-const AdminRoleManagement = lazyRoute(() => import("./components/admin/AdminRoleManagement"), "AdminRoleManagement");
 const LogsDashboard = lazyRoute(() => import("./components/admin/LogsDashboard"), "LogsDashboard");
 const PlatformOperationsConsole = lazyRoute(() => import("./components/admin/PlatformOperationsConsole"), "PlatformOperationsConsole");
-const AuditTrail = lazyRoute(() => import("./components/admin/AuditTrail"), "AuditTrail");
-const EmailTemplateBuilder = lazyRoute(() => import("./components/admin/EmailTemplateBuilder"), "EmailTemplateBuilder");
-const EmailTemplatesTab = lazyRoute(() => import("./components/admin/EmailTemplatesTab"), "EmailTemplatesTab");
 const ProfileDashboard = lazyRoute(() => import("./components/profile/ProfileDashboard"), "ProfileDashboard");
 const PrivacyHub = lazyRoute(() => import("./components/privacy/PrivacyHub"), "PrivacyHub");
-const PrivacyAdminHub = lazyRoute(() => import("./components/privacy/admin/PrivacyAdminHub"), "PrivacyAdminHub");
-const AdminDeletionRequests = lazyRoute(() => import("./components/privacy/admin/AdminDeletionRequests"), "AdminDeletionRequests");
-const AdminRetentionPolicies = lazyRoute(() => import("./components/privacy/admin/AdminRetentionPolicies"), "AdminRetentionPolicies");
 const ArchitectureDocs = lazyRoute(() => import("./components/architecture/ArchitectureDocs"), "ArchitectureDocs");
 import { RootErrorElement } from "./components/commons/error/RootErrorElement";
 import { PermissionGuard } from "./components/commons/guards/PermissionGuard";
@@ -169,188 +118,7 @@ function MKitDashboardRoute() {
   if (!user) return <MKitDashboard />;
   return <PermissionGuard requiredModule="MANAKIT_TOOLS"><MKitDashboard /></PermissionGuard>;
 }
-
-// CPN (Community Professional Network) pages
-const CPNHub = lazyRoute(() => import("./components/cpn/CPNHub"), "CPNHub");
-const CPNFeed = lazyRoute(() => import("./components/cpn/CPNFeed"), "CPNFeed");
-const CPNJobs = lazyRoute(() => import("./components/cpn/CPNJobs"), "CPNJobs");
-const CPNMentorship = lazyRoute(() => import("./components/cpn/CPNMentorship"), "CPNMentorship");
-const CPNAIAssistant = lazyRoute(() => import("./components/cpn/CPNAIAssistant"), "CPNAIAssistant");
-const MyProfessionalProfile = lazyRoute(() => import("./components/cpn/MyProfessionalProfile"), "MyProfessionalProfile");
-const ProfessionalDirectory = lazyRoute(() => import("./components/cpn/ProfessionalDirectory"), "ProfessionalDirectory");
-const CPNReferrals = lazyRoute(() => import("./components/cpn/CPNSubViews"), "CPNReferrals");
-const CPNFreelance = lazyRoute(() => import("./components/cpn/CPNSubViews"), "CPNFreelance");
-const CPNLearning = lazyRoute(() => import("./components/cpn/CPNSubViews"), "CPNLearning");
-const CPNCompanies = lazyRoute(() => import("./components/cpn/CPNSubViews"), "CPNCompanies");
-const CPNBusiness = lazyRoute(() => import("./components/cpn/CPNSubViews"), "CPNBusiness");
-const CPNStartups = lazyRoute(() => import("./components/cpn/CPNSubViews"), "CPNStartups");
-const CPNCollaborate = lazyRoute(() => import("./components/cpn/CPNSubViews"), "CPNCollaborate");
-const CPNResume = lazyRoute(() => import("./components/cpn/CPNSubViews"), "CPNResume");
-const CPNGamification = lazyRoute(() => import("./components/cpn/CPNSubViews"), "CPNGamification");
-const CPNAnalytics = lazyRoute(() => import("./components/cpn/CPNSubViews"), "CPNAnalytics");
-const CPNNetwork = lazyRoute(() => import("./components/cpn/CPNSubViews"), "CPNNetwork");
-
-// Sports pages
-const SportsLayout = lazyRoute(() => import("./components/sports/SportsLayout"), "SportsLayout");
-const SportsDashboard = lazyRoute(() => import("./components/sports/SportsDashboard"), "SportsDashboard");
-const SportsSchedule = lazyRoute(() => import("./components/sports/SportsSchedule"), "SportsSchedule");
-const SportsAuction = lazyRoute(() => import("./components/sports/SportsAuction"), "SportsAuction");
-const SportsAdmin = lazyRoute(() => import("./components/sports/admin/SportsAdmin"), "SportsAdmin");
-const SportsRegister = lazyRoute(() => import("./components/sports/SportsRegister"), "SportsRegister");
-const SportsMultiRegister = lazyRoute(() => import("./components/sports/SportsMultiRegister"), "SportsMultiRegister");
-const MySports = lazyRoute(() => import("./components/sports/MySports"), "MySports");
-const SportsAnalytics = lazyRoute(() => import("./components/sports/SportsAnalytics"), "SportsAnalytics");
-const SportsTournamentBrowse = lazyRoute(() => import("./components/sports/SportsTournamentBrowse"), "SportsTournamentBrowse");
-const SportsMyTeams = lazyRoute(() => import("./components/sports/SportsMyTeams"), "SportsMyTeams");
-const SportsBadgeShowcase = lazyRoute(() => import("./components/sports/SportsBadgeShowcase"), "SportsBadgeShowcase");
-const SportsMyAuctions = lazyRoute(() => import("./components/sports/SportsMyAuctions"), "SportsMyAuctions");
-const SportsTeamRegistration = lazyRoute(() => import("./components/sports/SportsTeamRegistration"), "SportsTeamRegistration");
-const SportsTrainers = lazyRoute(() => import("./components/sports/SportsTrainers"), "SportsTrainers");
 const SportsExternalPublicRegister = lazyRoute(() => import("./components/sports/SportsExternalPublicRegister"), "SportsExternalPublicRegister");
-const SportsVenueBrowse = lazyRoute(() => import("./components/sports/venues/SportsVenueBrowse"), "SportsVenueBrowse");
-const SportsFeed = lazyRoute(() => import("./components/sports/SportsFeed"), "SportsFeed");
-const SportsMatchmaking = lazyRoute(() => import("./components/sports/SportsMatchmaking"), "SportsMatchmaking");
-const SportsMessages = lazyRoute(() => import("./components/sports/SportsMessages"), "SportsMessages");
-const SportsInsuranceWidget = lazyRoute(() => import("./components/sports/SportsInsuranceWidget"), "SportsInsuranceWidget");
-const SportsVenueDetail = lazyRoute(() => import("./components/sports/venues/SportsVenueDetail"), "SportsVenueDetail");
-
-function TeamRegisterPage() {
-  const { eventId } = useParams();
-  const navigate = useNavigate();
-  return <SportsTeamRegistration eventId={Number(eventId)} onClose={() => navigate(-1)} />;
-}
-
-function OrgChartPage() {
-  const { activeOrgId } = useHrmOrg();
-  if (!activeOrgId) return null;
-  return <OrgHierarchy orgId={activeOrgId} />;
-}
-
-function HrmRecruitmentPage() {
-  const { activeOrgId } = useHrmOrg();
-  if (!activeOrgId) return null;
-  return <RecruitmentBoard orgId={activeOrgId} />;
-}
-
-function HrmPerformancePage() {
-  const { activeOrgId } = useHrmOrg();
-  const [employeeId, setEmployeeId] = useState<number | null>(null);
-  useEffect(() => {
-    if (!activeOrgId) return;
-    import("../services/hrm/hrmService").then(({ hrmService }) =>
-      hrmService.getMyProfile(activeOrgId).then(emp => setEmployeeId(emp.id)).catch(() => {})
-    );
-  }, [activeOrgId]);
-  if (!activeOrgId || !employeeId) return null;
-  return <PerformanceManagement orgId={activeOrgId} employeeId={employeeId} />;
-}
-
-function HrmLearningPage() {
-  const { activeOrgId } = useHrmOrg();
-  const [employeeId, setEmployeeId] = useState<number | null>(null);
-  useEffect(() => {
-    if (!activeOrgId) return;
-    import("../services/hrm/hrmService").then(({ hrmService }) =>
-      hrmService.getMyProfile(activeOrgId).then(emp => setEmployeeId(emp.id)).catch(() => {})
-    );
-  }, [activeOrgId]);
-  if (!activeOrgId || !employeeId) return null;
-  return <LearningDevelopment orgId={activeOrgId} employeeId={employeeId} />;
-}
-
-function HrmPayrollPage() {
-  const { activeOrgId } = useHrmOrg();
-  if (!activeOrgId) return null;
-  return <PayrollManagement orgId={activeOrgId} isHrAdmin />;
-}
-
-function HrmExpensePage() {
-  const { activeOrgId } = useHrmOrg();
-  if (!activeOrgId) return null;
-  return <ExpenseManagement orgId={activeOrgId} isHrAdmin />;
-}
-
-function HrmAssetPage() {
-  const { activeOrgId } = useHrmOrg();
-  if (!activeOrgId) return null;
-  return <AssetManagement orgId={activeOrgId} isHrAdmin />;
-}
-
-function HrmTasksPage() {
-  const { activeOrgId } = useHrmOrg();
-  if (!activeOrgId) return null;
-  return <TasksBoard orgId={activeOrgId} isHrAdmin />;
-}
-
-function HrmHelpDeskPage() {
-  const { activeOrgId } = useHrmOrg();
-  if (!activeOrgId) return null;
-  return <HelpDesk orgId={activeOrgId} isHrAdmin />;
-}
-
-function HrmAnalyticsPage() {
-  const { activeOrgId } = useHrmOrg();
-  if (!activeOrgId) return null;
-  return <HrAnalyticsDashboard orgId={activeOrgId} />;
-}
-
-function HrmCompliancePage() {
-  const { activeOrgId } = useHrmOrg();
-  if (!activeOrgId) return null;
-  return <ComplianceAlerts orgId={activeOrgId} />;
-}
-
-function HrmAuditPage() {
-  const { activeOrgId } = useHrmOrg();
-  if (!activeOrgId) return null;
-  return <AuditTrailViewer orgId={activeOrgId} />;
-}
-
-function HrmRolesPage() {
-  const { activeOrgId } = useHrmOrg();
-  if (!activeOrgId) return null;
-  return <RoleManagement orgId={activeOrgId} />;
-}
-
-function HrmReportsPage() {
-  const { activeOrgId } = useHrmOrg();
-  if (!activeOrgId) return null;
-  return <CustomReportBuilder orgId={activeOrgId} />;
-}
-
-function HrmSkillPassportPage() {
-  return <SkillPassport />;
-}
-
-function HrmWorkforcePoolPage() {
-  return <WorkforcePool />;
-}
-
-function HrmJobBoardPage() {
-  return <JobBoard />;
-}
-
-function HrmDutyHandoverPage() {
-  return <DutyHandover />;
-}
-
-function HrmIntegrationsPage() {
-  return <IntegrationSettings />;
-}
-
-function HrmForecastingPage() {
-  return <ForecastDashboard />;
-}
-const MatchDetailPage = lazyRoute(() => import("./components/sports/pages/SportsRoutePages"), "MatchDetailPage");
-const MatchLivePage = lazyRoute(() => import("./components/sports/pages/SportsRoutePages"), "MatchLivePage");
-const MatchScorePage = lazyRoute(() => import("./components/sports/pages/SportsRoutePages"), "MatchScorePage");
-const GenericMatchLivePage = lazyRoute(() => import("./components/sports/pages/SportsRoutePages"), "GenericMatchLivePage");
-const GenericMatchScorePage = lazyRoute(() => import("./components/sports/pages/SportsRoutePages"), "GenericMatchScorePage");
-const LeaderboardPage = lazyRoute(() => import("./components/sports/pages/SportsRoutePages"), "LeaderboardPage");
-const RaceResultsPage = lazyRoute(() => import("./components/sports/pages/SportsRoutePages"), "RaceResultsPage");
-const RaceScorePage = lazyRoute(() => import("./components/sports/pages/SportsRoutePages"), "RaceScorePage");
-const MatchStreamPage = lazyRoute(() => import("./components/sports/pages/SportsRoutePages"), "MatchStreamPage");
-const MatchStreamControlPage = lazyRoute(() => import("./components/sports/pages/SportsRoutePages"), "MatchStreamControlPage");
 const VisitorManagement = lazyRoute(() => import("./components/visitors/VisitorManagement"), "VisitorManagement");
 const ParkingManagement = lazyRoute(() => import("./components/parking/ParkingManagement"), "ParkingManagement");
 const GuardManagement = lazyRoute(() => import("./components/guard/GuardManagement"), "GuardManagement");
@@ -358,117 +126,14 @@ const GuardShiftHandover = lazyRoute(() => import("./components/guard/GuardShift
 const ParcelRoom = lazyRoute(() => import("./components/parcels/ParcelRoom"), "ParcelRoom");
 const StaffManagement = lazyRoute(() => import("./components/staff/StaffManagement"), "StaffManagement");
 const MaintenanceScheduleAdmin = lazyRoute(() => import("./components/maintenance/MaintenanceScheduleAdmin"), "MaintenanceScheduleAdmin");
-const GeneratorMaintenanceDashboard = lazyRoute(() => import("./components/maintenance/GeneratorMaintenanceDashboard"), "GeneratorMaintenanceDashboard");
-const WaterMaintenanceDashboard = lazyRoute(() => import("./components/maintenance/WaterMaintenanceDashboard"), "WaterMaintenanceDashboard");
 const AccessCardsManagement = lazyRoute(() => import("./components/access/AccessCardsManagement"), "AccessCardsManagement");
 const NoticeBoard = lazyRoute(() => import("./components/notices/NoticeBoard"), "NoticeBoard");
 const ResourceBookingDashboard = lazyRoute(() => import("./components/bookings/ResourceBookingDashboard"), "ResourceBookingDashboard");
-const ResourceAdmin = lazyRoute(() => import("./components/bookings/admin/ResourceAdmin"), "ResourceAdmin");
 const Helpdesk = lazyRoute(() => import("./components/helpdesk/Helpdesk"), "Helpdesk");
 const Polling = lazyRoute(() => import("./components/polling/Polling"), "Polling");
-
-// Vendor Management System pages
-const VendorAdminLayout = lazyRoute(() => import("./components/vendor/admin/VendorAdminLayout"), "VendorAdminLayout");
-const VendorAdminDashboard = lazyRoute(() => import("./components/vendor/admin/VendorDashboard"), "VendorDashboard");
-const VendorDirectory = lazyRoute(() => import("./components/vendor/admin/VendorDirectory"), "VendorDirectory");
-const VendorRegistrations = lazyRoute(() => import("./components/vendor/admin/VendorRegistrations"), "VendorRegistrations");
-const VendorCategories = lazyRoute(() => import("./components/vendor/admin/VendorCategories"), "VendorCategories");
-const WorkOrdersManagement = lazyRoute(() => import("./components/vendor/admin/WorkOrdersManagement"), "WorkOrdersManagement");
-const ContractsManagement = lazyRoute(() => import("./components/vendor/admin/ContractsManagement"), "ContractsManagement");
-const PaymentsManagement = lazyRoute(() => import("./components/vendor/admin/PaymentsManagement"), "PaymentsManagement");
-const VendorAnalytics = lazyRoute(() => import("./components/vendor/admin/VendorAnalytics"), "VendorAnalytics");
-const VendorPortalLayout = lazyRoute(() => import("./components/vendor/portal/VendorPortalLayout"), "VendorPortalLayout");
-const VendorPortalDashboard = lazyRoute(() => import("./components/vendor/portal/VendorPortalDashboard"), "VendorPortalDashboard");
-const MyServices = lazyRoute(() => import("./components/vendor/portal/MyServices"), "MyServices");
-const MyBookings = lazyRoute(() => import("./components/vendor/portal/MyBookings"), "MyBookings");
-const MyAvailability = lazyRoute(() => import("./components/vendor/portal/MyAvailability"), "MyAvailability");
-const MyPayments = lazyRoute(() => import("./components/vendor/portal/MyPayments"), "MyPayments");
-const MyDocuments = lazyRoute(() => import("./components/vendor/portal/MyDocuments"), "MyDocuments");
-const MyRatings = lazyRoute(() => import("./components/vendor/portal/MyRatings"), "MyRatings");
-const VendorProfile = lazyRoute(() => import("./components/vendor/portal/VendorProfile"), "VendorProfile");
-const VendorMerchantPayments = lazyRoute(() => import("./components/vendor/portal/VendorMerchantPayments"), "VendorMerchantPayments");
-const VendorProductCatalog = lazyRoute(() => import("./components/vendor/portal/VendorProductCatalog"), "VendorProductCatalog");
-const VendorInventoryLedger = lazyRoute(() => import("./components/vendor/portal/VendorInventoryLedger"), "VendorInventoryLedger");
-const VendorGroceryOrders = lazyRoute(() => import("./components/vendor/portal/VendorGroceryOrders"), "VendorGroceryOrders");
-const VendorVerification = lazyRoute(() => import("./components/vendor/portal/VendorVerification"), "VendorVerification");
-const ServiceMarketplace = lazyRoute(() => import("./components/vendor/marketplace/ServiceMarketplace"), "ServiceMarketplace");
-const VendorProfilePublic = lazyRoute(() => import("./components/vendor/marketplace/VendorProfilePublic"), "VendorProfilePublic");
-const BookingFlow = lazyRoute(() => import("./components/vendor/marketplace/BookingFlow"), "BookingFlow");
-const MyBookingsResident = lazyRoute(() => import("./components/vendor/marketplace/MyBookingsResident"), "MyBookingsResident");
-const FavoriteVendors = lazyRoute(() => import("./components/vendor/marketplace/FavoriteVendors"), "FavoriteVendors");
 const VendorApplication = lazyRoute(() => import("./components/vendor/portal/VendorApplication"), "VendorApplication");
-const SportsVendorDashboard = lazyRoute(() => import("./components/vendor/portal/sports/SportsVendorDashboard"), "SportsVendorDashboard");
-const SportsVenueManager = lazyRoute(() => import("./components/vendor/portal/sports/SportsVenueManager"), "SportsVenueManager");
-const SportsSlotCalendar = lazyRoute(() => import("./components/vendor/portal/sports/SportsSlotCalendar"), "SportsSlotCalendar");
-const SportsBookingManager = lazyRoute(() => import("./components/vendor/portal/sports/SportsBookingManager"), "SportsBookingManager");
-const SportsPricingMatrix = lazyRoute(() => import("./components/vendor/portal/sports/SportsPricingMatrix"), "SportsPricingMatrix");
-const SportsCoachingPortal = lazyRoute(() => import("./components/vendor/portal/sports/SportsCoachingPortal"), "SportsCoachingPortal");
-const SportsMembershipsPortal = lazyRoute(() => import("./components/vendor/portal/sports/SportsMembershipsPortal"), "SportsMembershipsPortal");
-const SportsEventsOrganizerPortal = lazyRoute(() => import("./components/vendor/portal/sports/SportsEventsOrganizerPortal"), "SportsEventsOrganizerPortal");
-const SportsSuppliersPortal = lazyRoute(() => import("./components/vendor/portal/sports/SportsSuppliersPortal"), "SportsSuppliersPortal");
-const SportsIntelligencePortal = lazyRoute(() => import("./components/vendor/portal/sports/SportsIntelligencePortal"), "SportsIntelligencePortal");
-const SportsMultiVenuePortal = lazyRoute(() => import("./components/vendor/portal/sports/SportsMultiVenuePortal"), "SportsMultiVenuePortal");
-
-// Commerce pages
-const VendorCommerceProfile = lazyRoute(() => import("./components/commerce/vendors/VendorCommerceProfile"), "VendorCommerceProfile");
-const CommerceVendorDirectory = lazyRoute(() => import("./components/commerce/vendors/CommerceVendorDirectory"), "CommerceVendorDirectory");
-const CommerceProductCatalog = lazyRoute(() => import("./components/commerce/products/CommerceProductCatalog"));
-const MyCommerceProfile = lazyRoute(() => import("./components/commerce/customer/MyCommerceProfile"));
-const LoyaltyWallet = lazyRoute(() => import("./components/commerce/customer/LoyaltyWallet"));
-const MyOrders = lazyRoute(() => import("./components/commerce/orders/MyOrders"));
-const VendorOrderManagement = lazyRoute(() => import("./components/commerce/orders/VendorOrderManagement"));
-const VendorSettlements = lazyRoute(() => import("./components/vendor/portal/VendorSettlements"), "VendorSettlements");
-const CommerceAnalyticsDashboard = lazyRoute(() => import("./components/commerce/vendors/CommerceAnalyticsDashboard"));
-const FlashSaleManagement = lazyRoute(() => import("./components/commerce/vendors/FlashSaleManagement"));
-const VendorRatingsDashboard = lazyRoute(() => import("./components/commerce/vendors/VendorRatingsDashboard"));
-const DisputeManagement = lazyRoute(() => import("./components/commerce/vendors/DisputeManagement"));
-const CommissionRulesManager = lazyRoute(() => import("./components/commerce/vendors/CommissionRulesManager"));
-const SubscriptionManagement = lazyRoute(() => import("./components/commerce/customer/SubscriptionManagement"));
-const ReturnExchangeManagement = lazyRoute(() => import("./components/commerce/orders/ReturnExchangeManagement"));
-const WalletDashboard = lazyRoute(() => import("./components/commerce/customer/WalletDashboard"));
-const BulkOrderManagement = lazyRoute(() => import("./components/commerce/orders/BulkOrderManagement"));
-const CouponManagement = lazyRoute(() => import("./components/commerce/vendors/CouponManagement"));
-
-// Food & Lifestyle OS pages
-const DeliverySlotManager = lazyRoute(() => import("./components/food/DeliverySlotManager"), "DeliverySlotManager");
-const StockManager = lazyRoute(() => import("./components/food/StockManager"), "StockManager");
-const RecurringBasketManager = lazyRoute(() => import("./components/food/RecurringBasketManager"), "RecurringBasketManager");
-const DeliveryBatchView = lazyRoute(() => import("./components/food/DeliveryBatchView"), "DeliveryBatchView");
-const RefundManager = lazyRoute(() => import("./components/food/RefundManager"), "RefundManager");
-const VendorPrepAnalytics = lazyRoute(() => import("./components/food/VendorPrepAnalytics"), "VendorPrepAnalytics");
-const FoodLayout = lazyRoute(() => import("./components/food/FoodLayout"), "FoodLayout");
-const FoodDashboard = lazyRoute(() => import("./components/food/FoodDashboard"), "FoodDashboard");
-const RestaurantBrowse = lazyRoute(() => import("./components/food/RestaurantBrowse"), "RestaurantBrowse");
-const RestaurantDetail = lazyRoute(() => import("./components/food/RestaurantDetail"), "RestaurantDetail");
-const HomeChefMarketplace = lazyRoute(() => import("./components/food/HomeChefMarketplace"), "HomeChefMarketplace");
-const FoodOrders = lazyRoute(() => import("./components/food/FoodOrders"), "FoodOrders");
-const MealSubscriptions = lazyRoute(() => import("./components/food/MealSubscriptions"), "MealSubscriptions");
-const GroceryMarketplace = lazyRoute(() => import("./components/food/GroceryMarketplace"), "GroceryMarketplace");
-const RecipePlatform = lazyRoute(() => import("./components/food/RecipePlatform"), "RecipePlatform");
-const NutritionTracker = lazyRoute(() => import("./components/food/NutritionTracker"), "NutritionTracker");
-const DiningReservations = lazyRoute(() => import("./components/food/DiningReservations"), "DiningReservations");
-const FoodEvents = lazyRoute(() => import("./components/food/FoodEvents"), "FoodEvents");
-const SmartPantry = lazyRoute(() => import("./components/food/SmartPantry"), "SmartPantry");
-const CateringPlatform = lazyRoute(() => import("./components/food/CateringPlatform"), "CateringPlatform");
-const FoodProfile = lazyRoute(() => import("./components/food/FoodProfile"), "FoodProfile");
-const FoodAnalyticsDashboard = lazyRoute(() => import("./components/food/FoodAnalyticsDashboard"), "FoodAnalyticsDashboard");
-const FreshKitchenHub = lazyRoute(() => import("./components/fresh-kitchen/FreshKitchenHub"), "FreshKitchenHub");
-const BreakfastComboCustomizer = lazyRoute(() => import("./components/fresh-kitchen/BreakfastComboCustomizer"), "BreakfastComboCustomizer");
-const DailyBasketManager = lazyRoute(() => import("./components/fresh-kitchen/DailyBasketManager"), "DailyBasketManager");
-const VendorProductionCapacityView = lazyRoute(() => import("./components/vendor/portal/VendorProductionCapacityView"), "VendorProductionCapacityView");
 const WellnessHub = lazyRoute(() => import("./components/wellness/WellnessHub"), "WellnessHub");
 const DietitianReviewPortal = lazyRoute(() => import("./components/wellness/DietitianReviewPortal"), "DietitianReviewPortal");
-const FreshVendorCapabilityManager = lazyRoute(() => import("./components/fresh/vendor/FreshVendorCapabilityManager"), "FreshVendorCapabilityManager");
-const FreshVendorStaffManager = lazyRoute(() => import("./components/fresh/vendor/FreshVendorStaffManager"), "FreshVendorStaffManager");
-const FreshVendorVerificationHub = lazyRoute(() => import("./components/fresh/admin/FreshVendorVerificationHub"), "FreshVendorVerificationHub");
-const FreshAdminDashboard = lazyRoute(() => import("./components/fresh/admin/FreshAdminDashboard"));
-const FreshProductCatalogEditor = lazyRoute(() => import("./components/fresh/vendor/FreshProductCatalogEditor"));
-const FreshPricingApprovalHub = lazyRoute(() => import("./components/fresh/admin/FreshPricingApprovalHub"));
-const FreshProcessingProductionHub = lazyRoute(() => import("./components/fresh/vendor/FreshProcessingProductionHub"));
-const FreshDispatchRoutingHub = lazyRoute(() => import("./components/fresh/vendor/FreshDispatchRoutingHub"));
-const FreshVendorSettlementLedger = lazyRoute(() => import("./components/fresh/vendor/FreshVendorSettlementLedger"));
-const ManaFreshPage = lazyRoute(() => import("./components/fresh/ManaFreshPage"), "ManaFreshPage");
-const FreshFulfilmentOrderDesk = lazyRoute(() => import("./components/fresh/admin/FreshFulfilmentOrderDesk"), "FreshFulfilmentOrderDesk");
 
 // CPOS (Community Property Operating System) modules
 const CPOSDashboardPage = lazyRoute(() => import("./components/cpos/dashboard/DashboardPage"));
@@ -495,20 +160,6 @@ const CPOSDripSequencesPage = lazyRoute(() => import("./components/cpos/crm/Drip
 const CPOSCustomReportPage = lazyRoute(() => import("./components/cpos/crm/CustomReportPage"));
 const CPOSRentalDashboard = lazyRoute(() => import("./components/cpos/rental/RentalDashboard"));
 const CPOSLeasePage = lazyRoute(() => import("./components/cpos/rental/LeasePage"));
-
-// CPN (Community Professional Network) modules
-
-
-// Service Platform pages
-const ServicesLayout = lazyRoute(() => import("./components/services/ServicesLayout"), "ServicesLayout");
-const ServiceBrowse = lazyRoute(() => import("./components/services/ServiceBrowse"), "ServiceBrowse");
-const MyRequests = lazyRoute(() => import("./components/services/MyRequests"), "MyRequests");
-const ProviderDashboard = lazyRoute(() => import("./components/services/ProviderDashboard"), "ProviderDashboard");
-const AdminServices = lazyRoute(() => import("./components/services/AdminServices"), "AdminServices");
-const InstaHelp = lazyRoute(() => import("./components/services/InstaHelp"), "InstaHelp");
-const InteriorsMarketplace = lazyRoute(() => import("./components/services/InteriorsMarketplace"), "InteriorsMarketplace");
-const InteriorProjects = lazyRoute(() => import("./components/services/InteriorProjects"), "InteriorProjects");
-const InteriorVendors = lazyRoute(() => import("./components/services/InteriorVendors"), "InteriorVendors");
 // Home Services (Community Help) pages
 const HomeServicesLayout = lazyRoute(() => import("./components/home-services/HomeServicesLayout"), "HomeServicesLayout");
 const HomeServicesDashboard = lazyRoute(() => import("./components/home-services/HomeServicesDashboard"), "HomeServicesDashboard");
@@ -670,8 +321,6 @@ const PaymentsHub = lazyRoute(() => import("./components/payments/PaymentsHub"))
 const HomeServicesHub = lazyRoute(() => import("./components/home-services/HomeServicesHub"));
 const OpsControlRoom = lazyRoute(() => import("./components/community-ops/OpsControlRoom"), "OpsControlRoom");
 const OpsDashboardLive = lazyRoute(() => import("./components/community-ops/OpsDashboardLive"), "OpsDashboardLive");
-const OrderTrackingPage = lazyRoute(() => import("./components/commerce/orders/OrderTrackingPage"));
-const HomeChefOnboarding = lazyRoute(() => import("./components/food/HomeChefOnboarding"), "HomeChefOnboarding");
 const StaffAttendance = lazyRoute(() => import("./components/community-ops/StaffAttendance"), "StaffAttendance");
 const DigitalPassManager = lazyRoute(() => import("./components/community-ops/DigitalPassManager"), "DigitalPassManager");
 const ParcelManager = lazyRoute(() => import("./components/community-ops/ParcelManager"), "ParcelManager");
@@ -681,7 +330,6 @@ const WatchlistManager = lazyRoute(() => import("./components/community-ops/Watc
 const RwaReports = lazyRoute(() => import("./components/community-ops/RwaReports"), "RwaReports");
 const CommerceDashboard = lazyRoute(() => import("./components/commerce/CommerceDashboard"), "CommerceDashboard");
 const ManaCommerceHub = lazyRoute(() => import("./components/commerce/ManaCommerceHub"), "ManaCommerceHub");
-const SettlementManagement = lazyRoute(() => import("./components/commerce/vendors/SettlementManagement"));
 const MobileRechargeHub = lazyRoute(() => import("./components/recharge/MobileRechargeHub"), "MobileRechargeHub");
 
 // Mana Academy
@@ -717,33 +365,7 @@ const BylawsRulesPanel = lazyRoute(() => import("./components/governance/BylawsR
 const PartnerEcosystemDashboard = lazyRoute(() => import("./components/admin/PartnerEcosystemDashboard"), "PartnerEcosystemDashboard");
 
 // Permission constants
-import {
-  VIEW_FEED, VIEW_SPORTS_MENU, VIEW_EVENT_REGISTRATIONS,
-  VIEW_LIVE_AUCTION, VIEW_AUCTION_CONFIG, VIEW_TEAMS_DASHBOARD,
-  VIEW_PLAYER_POOL, VIEW_AUCTION_RESULTS,
-  CREATE_EDIT_SPORTS_MAIN, VIEW_ADMIN, BULK_UPLOAD, MANAGE_COMMUNITIES,
-  MANAGE_ROLES, VIEW_MARKETPLACE, CREATE_LISTING, VIEW_JOBS, VIEW_EVENTS, REGISTER_EVENT,
-  VIEW_EVENT_DASHBOARD, VIEW_EVENT_SCHEDULE, VIEW_EVENT_REGISTRATION, VIEW_EVENT_PEOPLE,
-  VIEW_EVENT_FUNDRAISING, VIEW_EVENT_OPERATIONS, VIEW_EVENT_MEDIA, VIEW_EVENT_GALLERY,
-  VIEW_EVENT_REPORTS, CREATE_EVENT, MANAGE_EVENT_DASHBOARD, MANAGE_EVENT_FORMS,
-  VIEW_VISITORS, VIEW_SAFETY, VIEW_PARKING, MANAGE_PARKING, VIEW_GUARDS, MANAGE_GUARDS,
-  VIEW_NOTICES, VIEW_AMENITIES, VIEW_TICKETS, VIEW_POLLS,
-  VIEW_VENDOR_MANAGEMENT, MANAGE_VENDORS, BOOK_VENDOR_SERVICE,
-  MANAGE_WORK_ORDERS, MANAGE_CONTRACTS, MANAGE_VENDOR_PAYMENTS,
-  VIEW_VENDOR_ANALYTICS,
-  VIEW_RESOURCE_BOOKING, MANAGE_RESOURCES,
-  VIEW_FOOD_RESTAURANTS, VIEW_FOOD_ORDERS, VIEW_FOOD_SUBSCRIPTIONS,
-  VIEW_FOOD_GROCERY, VIEW_FOOD_RECIPES, VIEW_FOOD_NUTRITION,
-  VIEW_FOOD_DINING, VIEW_FOOD_EVENTS, VIEW_FOOD_PANTRY,
-  VIEW_FOOD_CATERING, VIEW_FOOD_PROFILE, VIEW_FOOD_ANALYTICS,
-  VIEW_FOOD_HOME_CHEFS,
-  VIEW_SERVICE_CATALOG, VIEW_SERVICE_REQUESTS, MANAGE_SERVICE_CATALOG,
-  VIEW_HOME_SERVICE, MANAGE_HOME_HELP, MANAGE_WORKER,
-  VIEW_EMERGENCY, VIEW_GROUP_BUYING, VIEW_TRIPS, VIEW_DISCOVER, VIEW_MAINTENANCE_DUES, PAY_MAINTENANCE_DUES,
-  VIEW_COMMERCE_VENDORS, VIEW_COMMERCE_PRODUCTS, VIEW_COMMERCE_ORDERS, MANAGE_COMMERCE_ORDERS,
-  VIEW_COMMERCE_INVENTORY, VIEW_COMMERCE_ANALYTICS, VIEW_COMMERCE_SETTLEMENTS,
-  VIEW_HRM,
-} from "../constants/permissions";
+import { VIEW_FEED, VIEW_ADMIN, VIEW_MARKETPLACE, CREATE_LISTING, VIEW_JOBS, VIEW_EVENTS, REGISTER_EVENT, VIEW_EVENT_DASHBOARD, VIEW_EVENT_SCHEDULE, VIEW_EVENT_REGISTRATION, VIEW_EVENT_PEOPLE, VIEW_EVENT_FUNDRAISING, VIEW_EVENT_OPERATIONS, VIEW_EVENT_MEDIA, VIEW_EVENT_GALLERY, VIEW_EVENT_REPORTS, CREATE_EVENT, MANAGE_EVENT_DASHBOARD, MANAGE_EVENT_FORMS, VIEW_VISITORS, VIEW_SAFETY, VIEW_PARKING, MANAGE_PARKING, VIEW_GUARDS, MANAGE_GUARDS, VIEW_NOTICES, VIEW_TICKETS, VIEW_POLLS, VIEW_RESOURCE_BOOKING, VIEW_FOOD_DINING, VIEW_HOME_SERVICE, MANAGE_WORKER, VIEW_EMERGENCY, VIEW_GROUP_BUYING, VIEW_TRIPS, VIEW_DISCOVER, VIEW_MAINTENANCE_DUES, PAY_MAINTENANCE_DUES } from "../constants/permissions";
 
 // Kitty Party & Social Circles pages
 const KittyPartyDashboard = lazyRoute(() => import("./components/kitty/kittyPartyDashboard"), "KittyPartyDashboard");
@@ -758,6 +380,10 @@ function HealthSubRouteRedirect() {
   const { tab } = useParams();
   return <Navigate to={`/health?tab=${tab || 'doctors'}`} replace />;
 }
+
+// The same roles the server accepts for the operations screens.
+const STAFF_ADMIN_ROLES = ["ADMIN", "SUPER_ADMIN", "COMMUNITY_ADMIN", "SOCIETY_ADMIN", "ESTATE_MANAGER", "FACILITY_MANAGER", "FACILITY_ADMIN", "MANAGER", "STAFF"];
+const SECURITY_DESK_ROLES = [...STAFF_ADMIN_ROLES, "GUARD", "SECURITY", "SECURITY_GUARD", "SECURITY_STAFF"];
 
 export const router = createBrowserRouter([
   // These showed a design prototype of sign-up filled with example people; they now open the real one.
@@ -837,229 +463,8 @@ export const router = createBrowserRouter([
         path: "feed", 
         element: <PermissionGuard permission={VIEW_FEED} requiredModule="COMMUNITY_FEED"><Feed /></PermissionGuard> 
       },
-      {
-        path: "sports",
-        Component: SportsLayout,
-        children: [
-          { 
-            index: true, 
-            element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><SportsDashboard /></PermissionGuard> 
-          },
-          { 
-            path: "my-sports", 
-            element: <PermissionGuard sportsAdminOnly permission={VIEW_EVENT_REGISTRATIONS} requiredModule="SPORTS"><MySports /></PermissionGuard> 
-          },
-          {
-            path: "tournaments",
-            element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><SportsTournamentBrowse /></PermissionGuard>
-          },
-          {
-            path: "my-teams",
-            element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><SportsMyTeams /></PermissionGuard>
-          },
-          {
-            path: "badges",
-            element: <PermissionGuard superAdminOnly requiredModule="SPORTS"><SportsBadgeShowcase /></PermissionGuard>
-          },
-          {
-            path: "feed",
-            element: <PermissionGuard superAdminOnly requiredModule="SPORTS"><SportsFeed /></PermissionGuard>
-          },
-          {
-            path: "find-players",
-            element: <PermissionGuard superAdminOnly requiredModule="SPORTS"><SportsMatchmaking /></PermissionGuard>
-          },
-          {
-            path: "messages",
-            element: <PermissionGuard superAdminOnly requiredModule="SPORTS"><SportsMessages /></PermissionGuard>
-          },
-          {
-            path: "insurance",
-            element: <PermissionGuard superAdminOnly requiredModule="SPORTS"><SportsInsuranceWidget /></PermissionGuard>
-          },
-          {
-            path: "my-auctions",
-            element: <PermissionGuard anyPermissions={[VIEW_LIVE_AUCTION, VIEW_AUCTION_CONFIG]} requiredModule="SPORTS"><SportsMyAuctions /></PermissionGuard>
-          },
-          {
-            path: "team-register/:eventId",
-            element: <PermissionGuard permission={VIEW_EVENT_REGISTRATIONS} requiredModule="SPORTS"><TeamRegisterPage /></PermissionGuard>
-          },
-          {
-            path: "register",
-            element: <PermissionGuard permission={VIEW_EVENT_REGISTRATIONS} requiredModule="SPORTS"><MySports /></PermissionGuard>
-          },
-          {
-            path: "register/:eventUuid",
-            element: <PermissionGuard permission={VIEW_EVENT_REGISTRATIONS} requiredModule="SPORTS"><SportsRegister /></PermissionGuard>
-          },
-          {
-            path: "register-tournament/:tournamentId",
-            element: <PermissionGuard permission={VIEW_EVENT_REGISTRATIONS} requiredModule="SPORTS"><SportsMultiRegister /></PermissionGuard>
-          },
-          {
-            path: "schedule",
-            element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><SportsSchedule /></PermissionGuard>
-          },
-          {
-            path: "schedule/:eventId",
-            element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><SportsSchedule /></PermissionGuard>
-          },
-          {
-            path: "trainers",
-            element: <PermissionGuard superAdminOnly requiredModule="SPORTS"><SportsTrainers /></PermissionGuard>
-          },
-          {
-            path: "venues",
-            element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><SportsVenueBrowse /></PermissionGuard>
-          },
-          {
-            path: "venues/:venueId",
-            element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><SportsVenueDetail /></PermissionGuard>
-          },
-          {
-            path: "auction",
-            element: <PermissionGuard anyPermissions={[VIEW_LIVE_AUCTION, VIEW_AUCTION_CONFIG, VIEW_TEAMS_DASHBOARD, VIEW_PLAYER_POOL, VIEW_EVENT_REGISTRATIONS, VIEW_AUCTION_RESULTS]} requiredModule="SPORTS"><SportsAuction /></PermissionGuard>
-          },
-          {
-            path: "auction/:eventId",
-            element: <PermissionGuard anyPermissions={[VIEW_LIVE_AUCTION, VIEW_AUCTION_CONFIG, VIEW_TEAMS_DASHBOARD, VIEW_PLAYER_POOL, VIEW_EVENT_REGISTRATIONS, VIEW_AUCTION_RESULTS]} requiredModule="SPORTS"><SportsAuction /></PermissionGuard>
-          },
-          { 
-            path: "admin", 
-            element: <PermissionGuard permission={CREATE_EDIT_SPORTS_MAIN} requiredModule="SPORTS"><SportsAdmin /></PermissionGuard> 
-          },
-          {
-            path: "analytics",
-            element: <PermissionGuard sportsAdminOnly requiredModule="SPORTS"><SportsAnalytics /></PermissionGuard>
-          },
-          {
-            path: "match/:matchId",
-            element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><MatchDetailPage /></PermissionGuard>,
-          },
-          {
-            path: "match/:matchId/live",
-            element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><MatchLivePage /></PermissionGuard>,
-          },
-          {
-            path: "match/:matchId/score",
-            element: <PermissionGuard permission={CREATE_EDIT_SPORTS_MAIN} requiredModule="SPORTS"><MatchScorePage /></PermissionGuard>,
-          },
-          {
-            path: "match/generic/:matchId/live",
-            element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><GenericMatchLivePage /></PermissionGuard>,
-          },
-          {
-            path: "match/generic/:matchId/score",
-            element: <PermissionGuard permission={CREATE_EDIT_SPORTS_MAIN} requiredModule="SPORTS"><GenericMatchScorePage /></PermissionGuard>,
-          },
-          {
-            path: "leaderboard",
-            element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><LeaderboardPage /></PermissionGuard>,
-          },
-          {
-            path: "leaderboard/:tournamentId",
-            element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><LeaderboardPage /></PermissionGuard>,
-          },
-          {
-            path: "race/:matchId",
-            element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><RaceResultsPage /></PermissionGuard>,
-          },
-          {
-            path: "race/:matchId/score",
-            element: <PermissionGuard permission={CREATE_EDIT_SPORTS_MAIN} requiredModule="SPORTS"><RaceScorePage /></PermissionGuard>,
-          },
-          {
-            path: "match/:matchId/stream",
-            element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><MatchStreamPage /></PermissionGuard>,
-          },
-          {
-            path: "match/:matchId/stream/manage",
-            element: <PermissionGuard permission={CREATE_EDIT_SPORTS_MAIN} requiredModule="SPORTS"><MatchStreamControlPage /></PermissionGuard>,
-          },
-          {
-            path: "challenge",
-            element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><SportsChallengesHub /></PermissionGuard>,
-          },
-          {
-            path: "challenges",
-            element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><SportsChallengesHub /></PermissionGuard>,
-          },
-          {
-            path: "rankings",
-            element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><SportsRankingsHub /></PermissionGuard>,
-          },
-        ],
-      },
-      {
-        path: "admin",
-        children: [
-          { 
-            index: true, 
-            element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN_HUB"><AdminHub /></PermissionGuard> 
-          },
-          { 
-            path: "dashboards", 
-            element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN_HUB"><SmartDashboard /></PermissionGuard> 
-          },
-          {
-            path: "business",
-            element: <PermissionGuard superAdminOnly><BusinessRevenueDashboard /></PermissionGuard>
-          },
-          { 
-            path: "create-user", 
-            element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN_HUB"><AdminCreateUser /></PermissionGuard> 
-          },
-          { 
-            path: "bulk-upload", 
-            element: <PermissionGuard permission={BULK_UPLOAD} requiredModule="ADMIN_HUB"><AdminBulkUpload /></PermissionGuard> 
-          },
-          { 
-            path: "venues", 
-            element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN_HUB"><AdminVenues /></PermissionGuard> 
-          },
-          { 
-            path: "create-community", 
-            element: <PermissionGuard permission={MANAGE_COMMUNITIES} requiredModule="ADMIN_HUB"><AdminCommunity /></PermissionGuard> 
-          },
-          { 
-            path: "roles", 
-            element: <PermissionGuard permission={MANAGE_ROLES} requiredModule="ADMIN_HUB"><AdminRoleManagement /></PermissionGuard> 
-          },
-          {
-            path: "access-roles",
-            element: <PermissionGuard permission={MANAGE_ROLES} requiredModule="ADMIN_HUB"><AdminAccessManagement /></PermissionGuard>
-          },
-          {
-            path: "audit-logs",
-            element: <PermissionGuard superAdminOnly><AuditTrail /></PermissionGuard>
-          },
-          {
-            path: "expenses",
-            element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN_HUB"><ExpensesDashboard /></PermissionGuard>
-          },
-          {
-            path: "email-gallery",
-            element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN_HUB"><EmailTemplatesTab /></PermissionGuard>
-          },
-          {
-            path: "email-templates",
-            element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN_HUB"><EmailTemplateBuilder /></PermissionGuard>
-          },
-          {
-            path: "privacy",
-            element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN_HUB"><PrivacyAdminHub /></PermissionGuard>
-          },
-          {
-            path: "deletion-requests",
-            element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN_HUB"><AdminDeletionRequests /></PermissionGuard>
-          },
-          {
-            path: "retention-policies",
-            element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN_HUB"><AdminRetentionPolicies /></PermissionGuard>
-          },
-        ]
-      },
+      sportsRoutes,
+      adminRoutes,
       {
         path: "marketplace",
         element: <PermissionGuard permission={VIEW_MARKETPLACE} requiredModule="MARKETPLACE"><MarketplaceLayout /></PermissionGuard>,
@@ -1078,31 +483,7 @@ export const router = createBrowserRouter([
           { path: "create", Component: CreateListingPage },
         ],
       },
-      {
-        path: "services",
-        element: <PermissionGuard permission={VIEW_SERVICE_CATALOG} requiredModule="SERVICE_PLATFORM"><ServicesLayout /></PermissionGuard>,
-        children: [
-          { index: true, Component: ServiceBrowse },
-          { path: "interiors", Component: InteriorsMarketplace },
-            { path: "interiors/vendors", Component: InteriorVendors },
-          { path: "interiors/projects", Component: InteriorProjects },
-          { path: "interiors/projects/:id", Component: InteriorProjects },
-          {
-            path: "requests",
-            element: <PermissionGuard permission={VIEW_SERVICE_REQUESTS} requiredModule="SERVICE_PLATFORM"><MyRequests /></PermissionGuard>,
-          },
-          {
-            path: "requests/:id",
-            element: <PermissionGuard permission={VIEW_SERVICE_REQUESTS} requiredModule="SERVICE_PLATFORM"><MyRequests /></PermissionGuard>,
-          },
-          { path: "insta-help", Component: InstaHelp },
-          { path: "provider", Component: ProviderDashboard },
-          {
-            path: "admin",
-            element: <PermissionGuard permission={MANAGE_SERVICE_CATALOG} requiredModule="SERVICE_PLATFORM"><AdminServices /></PermissionGuard>,
-          },
-        ],
-      },
+      servicesRoutes,
       {
         path: "home-services",
         element: <PermissionGuard permission={VIEW_HOME_SERVICE} requiredModule="HOME_SERVICES"><HomeServicesLayout /></PermissionGuard>,
@@ -1234,404 +615,16 @@ export const router = createBrowserRouter([
           { path: ":id/meals", element: <PermissionGuard anyPermissions={[VIEW_EVENTS, REGISTER_EVENT]}><EventsMealTokens /></PermissionGuard> },
         ],
       },
-      {
-        path: "community",
-        children: [
-          {
-            path: "inventory",
-            element: <PermissionGuard requiredModule="COMMUNITY_MGMT"><InventoryDashboard /></PermissionGuard>
-          },
-          {
-            path: "inventory-management",
-            element: <PermissionGuard requiredModule="COMMUNITY_MGMT"><InventoryManagement /></PermissionGuard>
-          },
-          {
-            path: "procurement",
-            element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="COMMUNITY_MGMT"><ProcurementDashboard /></PermissionGuard>
-          },
-          {
-            path: "maintenance",
-            element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="COMMUNITY_MGMT"><MaintenanceDashboard /></PermissionGuard>
-          },
-          {
-            path: "generator-maintenance",
-            element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="COMMUNITY_MGMT"><GeneratorMaintenanceDashboard /></PermissionGuard>
-          },
-          {
-            path: "water-maintenance",
-            element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="COMMUNITY_MGMT"><WaterMaintenanceDashboard /></PermissionGuard>
-          },
-          {
-            path: "audit",
-            element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="COMMUNITY_MGMT"><AssetAuditDashboard /></PermissionGuard>
-          },
-          {
-            path: "resource-booking",
-            element: <PermissionGuard permission={MANAGE_RESOURCES} requiredModule="BOOKINGS"><ResourceAdmin /></PermissionGuard>
-          }
-        ]
-      },
-      {
-        path: "finance",
-        children: [
-          {
-            path: "expenses",
-            element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="FINANCE_MGMT"><LedgerFinance section="expense" /></PermissionGuard>
-          },
-          {
-            path: "invoices",
-            element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="FINANCE_MGMT"><LedgerFinance section="invoice" /></PermissionGuard>
-          },
-          {
-            path: "accounting",
-            element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="FINANCE_MGMT"><LedgerFinance section="accounting" /></PermissionGuard>
-          },
-          {
-            path: "brs",
-            element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="FINANCE_MGMT"><LedgerFinance section="accounting" /></PermissionGuard>
-          },
-          {
-            path: "reconciliation",
-            element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="FINANCE_MGMT"><LedgerFinance section="accounting" /></PermissionGuard>
-          },
-          {
-            path: "budget",
-            element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="FINANCE_MGMT"><BudgetDashboard /></PermissionGuard>
-          },
-          {
-            path: "event-budgets",
-            element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="FINANCE_MGMT"><EventBudgetsView /></PermissionGuard>
-          },
-          {
-            path: "tournament-budgets",
-            element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="FINANCE_MGMT"><TournamentBudgetsView /></PermissionGuard>
-          },
-          {
-            path: "reports",
-            element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="FINANCE_MGMT"><FinancialReports /></PermissionGuard>
-          }
-        ]
-      },
+      communityRoutes,
+      financeRoutes,
       {
         path: "vendor-apply",
         Component: VendorApplication,
       },
-      {
-        path: "vendor-admin",
-        element: <PermissionGuard permission={MANAGE_VENDORS} requiredModule="VENDOR_MANAGEMENT"><VendorAdminLayout /></PermissionGuard>,
-        children: [
-          { index: true, Component: VendorAdminDashboard },
-          { path: "vendors", Component: VendorDirectory },
-          { path: "registrations", element: <PermissionGuard permission={MANAGE_VENDORS}><VendorRegistrations /></PermissionGuard> },
-          { path: "fresh", Component: FreshAdminDashboard },
-          { path: "fresh/dashboard", Component: FreshAdminDashboard },
-          { path: "fresh-dashboard", Component: FreshAdminDashboard },
-          { path: "fresh-capabilities", Component: FreshVendorVerificationHub },
-          { path: "fresh/capabilities", Component: FreshVendorVerificationHub },
-          { path: "fresh/pricing", Component: FreshPricingApprovalHub },
-          { path: "fresh-pricing", Component: FreshPricingApprovalHub },
-          { path: "fresh/dispatch", Component: FreshDispatchRoutingHub },
-          { path: "fresh-dispatch", Component: FreshDispatchRoutingHub },
-          { path: "fresh/fulfilment", Component: FreshFulfilmentOrderDesk },
-          { path: "fresh-fulfilment", Component: FreshFulfilmentOrderDesk },
-          { path: "fresh/settlements", Component: FreshVendorSettlementLedger },
-          { path: "fresh-settlements", Component: FreshVendorSettlementLedger },
-          { path: "categories", element: <PermissionGuard permission={MANAGE_VENDORS}><VendorCategories /></PermissionGuard> },
-          { path: "work-orders", element: <PermissionGuard permission={MANAGE_WORK_ORDERS}><WorkOrdersManagement /></PermissionGuard> },
-          { path: "contracts", element: <PermissionGuard permission={MANAGE_CONTRACTS}><ContractsManagement /></PermissionGuard> },
-          { path: "payments", element: <PermissionGuard permission={MANAGE_VENDOR_PAYMENTS}><PaymentsManagement /></PermissionGuard> },
-          { path: "analytics", element: <PermissionGuard permission={VIEW_VENDOR_ANALYTICS}><VendorAnalytics /></PermissionGuard> },
-          {
-            path: "commerce-vendors",
-            element: (
-              <PermissionGuard permission={VIEW_COMMERCE_VENDORS} requiredModule="COMMERCE">
-                <CommerceVendorDirectory />
-              </PermissionGuard>
-            ),
-          },
-          {
-            path: "commerce-catalog",
-            element: (
-              <PermissionGuard permission={VIEW_COMMERCE_PRODUCTS} requiredModule="COMMERCE">
-                <CommerceProductCatalog />
-              </PermissionGuard>
-            ),
-          },
-          {
-            path: "commerce-orders",
-            element: (
-              <PermissionGuard permission={MANAGE_COMMERCE_ORDERS} requiredModule="COMMERCE">
-                <VendorOrderManagement />
-              </PermissionGuard>
-            ),
-          },
-        ],
-      },
-      {
-        path: "vendor-portal",
-        element: (
-          <PermissionGuard vendorOnly permission={VIEW_VENDOR_MANAGEMENT}>
-            <VendorPortalLayout />
-          </PermissionGuard>
-        ),
-        children: [
-          { index: true, Component: VendorPortalDashboard },
-          { path: "sports", Component: SportsVendorDashboard },
-          { path: "sports/venues", Component: SportsVenueManager },
-          { path: "sports/calendar", Component: SportsSlotCalendar },
-          { path: "sports/bookings", Component: SportsBookingManager },
-          { path: "sports/pricing", Component: SportsPricingMatrix },
-          { path: "sports/coaching", Component: SportsCoachingPortal },
-          { path: "sports/memberships", Component: SportsMembershipsPortal },
-          { path: "sports/events", Component: SportsEventsOrganizerPortal },
-          { path: "sports/suppliers", Component: SportsSuppliersPortal },
-          { path: "sports/intelligence", Component: SportsIntelligencePortal },
-          { path: "sports/branches", Component: SportsMultiVenuePortal },
-          { path: "services", Component: MyServices },
-          { path: "bookings", Component: MyBookings },
-          { path: "availability", Component: MyAvailability },
-          { path: "production-capacity", Component: VendorProductionCapacityView },
-          { path: "capacity", Component: VendorProductionCapacityView },
-          { path: "fresh-capabilities", Component: FreshVendorCapabilityManager },
-          { path: "fresh/capabilities", Component: FreshVendorCapabilityManager },
-          { path: "fresh-staff", Component: FreshVendorStaffManager },
-          { path: "fresh/staff", Component: FreshVendorStaffManager },
-          { path: "fresh/catalog", Component: FreshProductCatalogEditor },
-          { path: "fresh-catalog", Component: FreshProductCatalogEditor },
-          { path: "fresh/production", Component: FreshProcessingProductionHub },
-          { path: "fresh-production", Component: FreshProcessingProductionHub },
-          { path: "fresh/dispatch", Component: FreshDispatchRoutingHub },
-          { path: "fresh-dispatch", Component: FreshDispatchRoutingHub },
-          { path: "fresh/fulfilment", Component: FreshFulfilmentOrderDesk },
-          { path: "fresh-fulfilment", Component: FreshFulfilmentOrderDesk },
-          { path: "fresh/settlements", Component: FreshVendorSettlementLedger },
-          { path: "fresh-settlements", Component: FreshVendorSettlementLedger },
-          {
-            path: "products",
-            element: (
-              <PermissionGuard permission={VIEW_COMMERCE_PRODUCTS} requiredModule="COMMERCE">
-                <VendorProductCatalog />
-              </PermissionGuard>
-            ),
-          },
-          {
-            path: "inventory",
-            element: (
-              <PermissionGuard permission={VIEW_COMMERCE_INVENTORY} requiredModule="COMMERCE">
-                <VendorInventoryLedger />
-              </PermissionGuard>
-            ),
-          },
-          { path: "payments", Component: MyPayments },
-          { path: "merchant-payments", Component: VendorMerchantPayments },
-          { path: "verification", Component: VendorVerification },
-          { path: "documents", Component: MyDocuments },
-          { path: "ratings", Component: MyRatings },
-          { path: "profile", Component: VendorProfile },
-          {
-            path: "commerce-profile",
-            element: (
-              <PermissionGuard permission={VIEW_VENDOR_MANAGEMENT} requiredModule="COMMERCE">
-                <VendorCommerceProfile />
-              </PermissionGuard>
-            ),
-          },
-          {
-            path: "commerce-products",
-            element: (
-              <PermissionGuard permission={VIEW_COMMERCE_PRODUCTS} requiredModule="COMMERCE">
-                <CommerceProductCatalog />
-              </PermissionGuard>
-            ),
-          },
-          {
-            path: "my-commerce-profile",
-            element: (
-              <PermissionGuard requiredModule="COMMERCE">
-                <MyCommerceProfile />
-              </PermissionGuard>
-            ),
-          },
-          {
-            path: "loyalty-wallet",
-            element: (
-              <PermissionGuard requiredModule="COMMERCE">
-                <LoyaltyWallet />
-              </PermissionGuard>
-            ),
-          },
-          {
-            path: "my-orders",
-            element: (
-              <PermissionGuard permission={VIEW_COMMERCE_ORDERS} requiredModule="COMMERCE">
-                <MyOrders />
-              </PermissionGuard>
-            ),
-          },
-          {
-            path: "orders/:orderId/track",
-            element: (
-              <PermissionGuard permission={VIEW_COMMERCE_ORDERS} requiredModule="COMMERCE">
-                <OrderTrackingPage />
-              </PermissionGuard>
-            ),
-          },
-          {
-            path: "order-management",
-            element: (
-              <PermissionGuard permission={MANAGE_COMMERCE_ORDERS} requiredModule="COMMERCE">
-                <VendorOrderManagement />
-              </PermissionGuard>
-            ),
-          },
-          {
-            path: "grocery-orders",
-            element: (
-              <PermissionGuard permission={MANAGE_COMMERCE_ORDERS} requiredModule="COMMERCE">
-                <VendorGroceryOrders />
-              </PermissionGuard>
-            ),
-          },
-          {
-            path: "settlement-management",
-            element: (
-              <PermissionGuard permission={VIEW_COMMERCE_SETTLEMENTS} requiredModule="COMMERCE">
-                <VendorSettlements />
-              </PermissionGuard>
-            ),
-          },
-          {
-            path: "admin-settlements",
-            element: (
-              <PermissionGuard permission={VIEW_COMMERCE_SETTLEMENTS} requiredModule="COMMERCE">
-                <SettlementManagement />
-              </PermissionGuard>
-            ),
-          },
-          {
-            path: "commerce-analytics",
-            element: (
-              <PermissionGuard permission={VIEW_COMMERCE_ANALYTICS} requiredModule="COMMERCE">
-                <CommerceAnalyticsDashboard />
-              </PermissionGuard>
-            ),
-          },
-          {
-            path: "flash-sales",
-            element: (
-              <PermissionGuard permission={MANAGE_COMMERCE_ORDERS} requiredModule="COMMERCE">
-                <FlashSaleManagement />
-              </PermissionGuard>
-            ),
-          },
-          {
-            path: "vendor-ratings",
-            element: (
-              <PermissionGuard permission={MANAGE_COMMERCE_ORDERS} requiredModule="COMMERCE">
-                <VendorRatingsDashboard />
-              </PermissionGuard>
-            ),
-          },
-          {
-            path: "dispute-management",
-            element: (
-              <PermissionGuard permission={MANAGE_COMMERCE_ORDERS} requiredModule="COMMERCE">
-                <DisputeManagement />
-              </PermissionGuard>
-            ),
-          },
-          {
-            path: "commission-rules",
-            element: (
-              <PermissionGuard permission={MANAGE_COMMERCE_ORDERS} requiredModule="COMMERCE">
-                <CommissionRulesManager />
-              </PermissionGuard>
-            ),
-          },
-          {
-            path: "subscriptions",
-            element: <SubscriptionManagement />,
-          },
-          {
-            path: "returns",
-            element: <ReturnExchangeManagement />,
-          },
-          {
-            path: "wallet",
-            element: <WalletDashboard />,
-          },
-          {
-            path: "bulk-orders",
-            element: <BulkOrderManagement />,
-          },
-          {
-            path: "coupon-management",
-            element: (
-              <PermissionGuard permission={MANAGE_COMMERCE_ORDERS} requiredModule="COMMERCE">
-                <CouponManagement />
-              </PermissionGuard>
-            ),
-          },
-        ],
-      },
-      {
-        path: "vendor-marketplace",
-        children: [
-          {
-            index: true,
-            element: <PermissionGuard permission={BOOK_VENDOR_SERVICE} requiredModule="VENDOR_MANAGEMENT"><ServiceMarketplace /></PermissionGuard>,
-          },
-          {
-            path: "vendor/:vendorId",
-            element: <PermissionGuard permission={BOOK_VENDOR_SERVICE} requiredModule="VENDOR_MANAGEMENT"><VendorProfilePublic /></PermissionGuard>,
-          },
-          {
-            path: "vendor/:vendorId/book/:serviceId",
-            element: <PermissionGuard permission={BOOK_VENDOR_SERVICE} requiredModule="VENDOR_MANAGEMENT"><BookingFlow /></PermissionGuard>,
-          },
-          {
-            path: "my-bookings",
-            element: <PermissionGuard permission={BOOK_VENDOR_SERVICE} requiredModule="VENDOR_MANAGEMENT"><MyBookingsResident /></PermissionGuard>,
-          },
-          {
-            path: "favorites",
-            element: <PermissionGuard permission={BOOK_VENDOR_SERVICE} requiredModule="VENDOR_MANAGEMENT"><FavoriteVendors /></PermissionGuard>,
-          },
-        ],
-      },
-      {
-        path: "food",
-        element: <PermissionGuard permission={VIEW_FOOD_RESTAURANTS} requiredModule="FOOD_OS"><FoodLayout /></PermissionGuard>,
-        children: [
-          { index: true, Component: FoodDashboard },
-          { path: "restaurants", Component: RestaurantBrowse },
-          { path: "restaurants/:restaurantId", Component: RestaurantDetail },
-          { path: "home-chefs", element: <PermissionGuard permission={VIEW_FOOD_HOME_CHEFS}><HomeChefMarketplace /></PermissionGuard> },
-          { path: "become-seller", element: <HomeChefOnboarding /> },
-          { path: "orders", element: <PermissionGuard permission={VIEW_FOOD_ORDERS}><FoodOrders /></PermissionGuard> },
-          { path: "subscriptions", element: <PermissionGuard permission={VIEW_FOOD_SUBSCRIPTIONS}><MealSubscriptions /></PermissionGuard> },
-          { path: "grocery", element: <PermissionGuard permission={VIEW_FOOD_GROCERY}><GroceryMarketplace /></PermissionGuard> },
-          { path: "recipes", element: <PermissionGuard permission={VIEW_FOOD_RECIPES}><RecipePlatform /></PermissionGuard> },
-          { path: "nutrition", element: <PermissionGuard permission={VIEW_FOOD_NUTRITION}><NutritionTracker /></PermissionGuard> },
-          { path: "dining", element: <PermissionGuard permission={VIEW_FOOD_DINING}><DiningReservations /></PermissionGuard> },
-          { path: "table-booking", element: <PermissionGuard permission={VIEW_FOOD_DINING}><DiningReservations /></PermissionGuard> },
-          { path: "events", element: <PermissionGuard permission={VIEW_FOOD_EVENTS}><FoodEvents /></PermissionGuard> },
-          { path: "pantry", element: <PermissionGuard permission={VIEW_FOOD_PANTRY}><SmartPantry /></PermissionGuard> },
-          { path: "catering", element: <PermissionGuard permission={VIEW_FOOD_CATERING}><CateringPlatform /></PermissionGuard> },
-          { path: "profile", element: <PermissionGuard permission={VIEW_FOOD_PROFILE}><FoodProfile /></PermissionGuard> },
-          { path: "analytics", element: <PermissionGuard permission={VIEW_FOOD_ANALYTICS}><FoodAnalyticsDashboard /></PermissionGuard> },
-          { path: "fresh-kitchen", Component: FreshKitchenHub },
-          { path: "fresh-kitchen/combos/:id", Component: BreakfastComboCustomizer },
-          { path: "fresh", Component: ManaFreshPage },
-          { path: "daily-basket", Component: DailyBasketManager },
-          { path: "slots", element: <DeliverySlotManager /> },
-          { path: "stock", element: <StockManager /> },
-          { path: "baskets", element: <RecurringBasketManager /> },
-          { path: "batches", element: <DeliveryBatchView /> },
-          { path: "refunds", element: <RefundManager /> },
-          { path: "prep-analytics", element: <VendorPrepAnalytics /> },
-        ],
-      },
+      vendorAdminRoutes,
+      vendorPortalRoutes,
+      vendorMarketplaceRoutes,
+      foodRoutes,
       {
         path: "chat",
         element: <Chat />,
@@ -1664,32 +657,7 @@ export const router = createBrowserRouter([
         path: "my-data",
         Component: PrivacyHub
       },
-      {
-        path: "cpn",
-        element: <PermissionGuard permission={VIEW_JOBS} requiredModule="JOBS"><CPNHub /></PermissionGuard>,
-        children: [
-          { index: true, element: <CPNFeed /> },
-          { path: "feed", element: <CPNFeed /> },
-          { path: "directory", element: <ProfessionalDirectory /> },
-          { path: "profile", element: <MyProfessionalProfile /> },
-          { path: "network", element: <CPNNetwork /> },
-          { path: "jobs", element: <CPNJobs /> },
-          { path: "referrals", element: <CPNReferrals /> },
-          { path: "freelance", element: <CPNFreelance /> },
-          { path: "mentorship", element: <CPNMentorship /> },
-          { path: "learning", element: <CPNLearning /> },
-          { path: "companies", element: <CPNCompanies /> },
-          { path: "business", element: <CPNBusiness /> },
-          { path: "startups", element: <CPNStartups /> },
-          { path: "events", element: <Events /> },
-          { path: "collaborate", element: <CPNCollaborate /> },
-          { path: "resume", element: <CPNResume /> },
-          { path: "ai-assistant", element: <CPNAIAssistant /> },
-          { path: "messages", element: <Chat /> },
-          { path: "gamification", element: <CPNGamification /> },
-          { path: "analytics", element: <CPNAnalytics /> },
-        ]
-      },
+      cpnRoutes,
       {
         path: "architecture",
         element: <PermissionGuard permission={VIEW_ADMIN}><ArchitectureDocs /></PermissionGuard>,
@@ -2000,15 +968,15 @@ export const router = createBrowserRouter([
       { path: "payments-ops", element: <PaymentsHub /> },
       { path: "home-services-hub", element: <HomeServicesHub /> },
       // ── Community Operations ─────────────────────────────────────────────
-      { path: "ops/control-room", element: <OpsControlRoom /> },
+      { path: "ops/control-room", element: <PermissionGuard anyRoles={SECURITY_DESK_ROLES}><OpsControlRoom /></PermissionGuard> },
       { path: "ops/dashboard", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN_HUB"><OpsDashboardLive /></PermissionGuard> },
-      { path: "ops/attendance", element: <StaffAttendance /> },
+      { path: "ops/attendance", element: <PermissionGuard anyRoles={STAFF_ADMIN_ROLES}><StaffAttendance /></PermissionGuard> },
       { path: "ops/passes", element: <DigitalPassManager /> },
       { path: "ops/parcels", element: <ParcelManager /> },
       { path: "ops/move-requests", element: <MoveRequestManager /> },
       { path: "ops/assets", element: <AssetMaintenance /> },
-      { path: "ops/watchlist", element: <WatchlistManager /> },
-      { path: "ops/reports", element: <RwaReports /> },
+      { path: "ops/watchlist", element: <PermissionGuard anyRoles={SECURITY_DESK_ROLES}><WatchlistManager /></PermissionGuard> },
+      { path: "ops/reports", element: <PermissionGuard anyRoles={STAFF_ADMIN_ROLES}><RwaReports /></PermissionGuard> },
       { path: "ops/integrations", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN_HUB"><PartnerEcosystemDashboard /></PermissionGuard> },
       // ── Mana Governance (Community Decisions, Meetings & Voting) ────────
       {
@@ -2028,42 +996,7 @@ export const router = createBrowserRouter([
         ],
       },
       // ── Mana HRM (Human Resource Management) ────────
-      {
-        path: "hrm",
-        element: <PermissionGuard permission={VIEW_HRM} requiredModule="HRM"><HrmLayout /></PermissionGuard>,
-        children: [
-          { index: true, element: <HrmDashboard /> },
-          { path: "employees", element: <EmployeeDirectory /> },
-          { path: "employees/:employeeId", element: <EmployeeProfile /> },
-          { path: "attendance", element: <AttendanceManagement /> },
-          { path: "leaves", element: <LeaveManagement /> },
-          { path: "shifts", element: <ShiftManagement /> },
-          { path: "recruitment", element: <HrmRecruitmentPage /> },
-          { path: "performance", element: <HrmPerformancePage /> },
-          { path: "learning", element: <HrmLearningPage /> },
-          { path: "payroll", element: <HrmPayrollPage /> },
-          { path: "expenses", element: <HrmExpensePage /> },
-          { path: "assets", element: <HrmAssetPage /> },
-          { path: "tasks", element: <HrmTasksPage /> },
-          { path: "helpdesk", element: <HrmHelpDeskPage /> },
-          { path: "analytics", element: <HrmAnalyticsPage /> },
-          { path: "compliance", element: <HrmCompliancePage /> },
-          { path: "audit", element: <HrmAuditPage /> },
-          { path: "roles", element: <HrmRolesPage /> },
-          { path: "reports", element: <HrmReportsPage /> },
-          { path: "skill-passport",  element: <HrmSkillPassportPage /> },
-          { path: "workforce-pool",  element: <HrmWorkforcePoolPage /> },
-          { path: "contractors",     element: <ContractorWorkforceManagement /> },
-          { path: "timeguard",       element: <AiTimeGuardDashboard /> },
-          { path: "kiosk",           element: <FaceAttendanceKiosk /> },
-          { path: "job-board",       element: <HrmJobBoardPage /> },
-          { path: "duty-handover",   element: <HrmDutyHandoverPage /> },
-          { path: "integrations",    element: <HrmIntegrationsPage /> },
-          { path: "forecasting",     element: <HrmForecastingPage /> },
-          { path: "settings", element: <HrmSettings /> },
-          { path: "org-chart", element: <OrgChartPage /> },
-        ],
-      },
+      hrmRoutes,
       // ── Mobile Recharge & Route Aliases / Parity Redirects ────────
       { path: "recharge", element: <PermissionGuard anyModules={["PAYMENTS", "FINANCE_MGMT"]}><MobileRechargeHub /></PermissionGuard> },
       { path: "facilities", element: <Navigate to="/bookings" replace /> },

@@ -11,6 +11,7 @@ import { Badge } from "../ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { Skeleton } from "../ui/skeleton";
 import type { FoodRestaurant } from "../../../types/food";
+import { useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 const mockRestaurants: Partial<FoodRestaurant>[] = [
   { id: 1, name: "Spice Garden", cuisineTypes: "North Indian, Mughlai", rating: 4.5, totalRatings: 230, avgDeliveryTime: 35, featured: true, status: "APPROVED", deliveryEnabled: true, dineInEnabled: true, address: "Block A, Community Center" },
@@ -33,6 +34,7 @@ const sortOptions = [
 ];
 
 export function RestaurantBrowse() {
+  useSampleDataNotice(true); // this screen has no live data yet
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [restaurants, setRestaurants] = useState<Partial<FoodRestaurant>[]>([]);

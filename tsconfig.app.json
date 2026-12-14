@@ -21,6 +21,8 @@
 
 
     /* Linting */
+    // TypeScript 6 has this on by default; stated so it stays on.
+    "strict": true,
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "erasableSyntaxOnly": true,

@@ -11,6 +11,7 @@ import { Skeleton } from "../ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { Input } from "../ui/input";
 import type { DailyNutritionSummary, WeightLog, MealPlan, Nutritionist } from "../../../types/food";
+import { useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 function formatPrice(n: number) {
   return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(n);
@@ -64,6 +65,7 @@ const mockNutritionists: Partial<Nutritionist>[] = [
 ];
 
 export function NutritionTracker() {
+  useSampleDataNotice(true); // this screen has no live data yet
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("overview");
   const [waterGlasses, setWaterGlasses] = useState(mockWaterIntake.current);

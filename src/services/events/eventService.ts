@@ -618,6 +618,15 @@ export const eventService = {
     ];
   },
 
+  /** Marks a cultural-event registration as arrived. The server may answer with no body. */
+  async checkInCulturalRegistration<T extends object>(registrationId: number | string): Promise<Partial<T> | undefined> {
+    return apiClient.patch<Partial<T> | undefined>(`/events/cultural/registrations/${registrationId}/checkin`);
+  },
+
+  async cancelCulturalRegistration(registrationId: number | string, reason: string): Promise<void> {
+    await apiClient.post(`/events/cultural/registrations/${registrationId}/cancel`, { reason });
+  },
+
   async createCulturalCategory(name: string, description?: string): Promise<{ id: number; name: string; description?: string }> {
     try {
       return await apiClient.post<{ id: number; name: string; description?: string }>("/events/cultural-categories", { name, description });
