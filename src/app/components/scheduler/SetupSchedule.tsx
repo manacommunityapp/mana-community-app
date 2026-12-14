@@ -12,6 +12,7 @@ import { escapeHtml } from '../../../utils/sanitize';
 
 
 import { sportsService } from '../../../services/sports/sportsService';
+import { auctionService } from '../../../services/sports/auctionService';
 import { automationService } from '../../../services/automation/automationService';
 import type { TournamentTypeInfo, EventInfo, ConfigInfo, TournamentDropdownItem } from '../../../services/sports/tournamentService';
 import type { Venue, EventRegistration, SportsEvent } from '../../../types/api';
@@ -28,6 +29,12 @@ import {
   pairOpenPoolPlayers,
   getRegistrationPlayerName,
 } from './doublesPairingUtils';
+import {
+  type TeamParticipantItem,
+  isTeamWiseEvent,
+  findMatchingAuctionConfigs,
+  resolveTeamsForEvent,
+} from './teamScheduleUtils';
 import {
   exportUmpireScorecardsPDF,
   exportBracketToPDF,
@@ -866,10 +873,16 @@ export function SetupSchedule({
   const [openPoolPairs, setOpenPoolPairs] = useState<DoublesTeamPair[]>([]);
   const [unpairedPoolPlayers, setUnpairedPoolPlayers] = useState<EventRegistration[]>([]);
   const [savingPairsToDb, setSavingPairsToDb] = useState(false);
+  const [eventTeams, setEventTeams] = useState<TeamParticipantItem[]>([]);
+  const [teamsLoading, setTeamsLoading] = useState(false);
 
   const selectedEventObj = useMemo(() => {
     return events.find(e => e.id.toString() === selectedEvent);
   }, [events, selectedEvent]);
+
+  const isTeamEvent = useMemo(() => {
+    return isTeamWiseEvent(selectedEventObj);
+  }, [selectedEventObj]);
 
   const isDoublesEvent = useMemo(() => {
     if (!selectedEventObj) return false;
@@ -1284,6 +1297,54 @@ export function SetupSchedule({
   };
 
 
+  const loadTeamsForEvent = async (
+    eventIdNum: number,
+    configId?: number | null,
+    eventMeta?: { name?: string; sportName?: string; sportId?: number } | null,
+    registrations: EventRegistration[] = []
+  ): Promise<TeamParticipantItem[]> => {
+    setTeamsLoading(true);
+    try {
+      const [allAuctionConfigsRes, configTeamsRes, nominatedCaptainsRes] = await Promise.allSettled([
+        auctionService.getAllCommunityConfigs(),
+        configId ? tournamentService.getConfigTeams(configId) : Promise.resolve([]),
+        auctionService.getNominatedCaptains(eventIdNum),
+      ]);
+
+      const allAuctionConfigs = allAuctionConfigsRes.status === 'fulfilled' ? allAuctionConfigsRes.value : [];
+      const matchingAuctionConfigs = findMatchingAuctionConfigs(allAuctionConfigs, eventIdNum, eventMeta);
+
+      let auctionTeams: any[] = [];
+      if (matchingAuctionConfigs.length > 0) {
+        const summaries = await Promise.allSettled(
+          matchingAuctionConfigs.map(cfg => auctionService.getTeamsSummary(cfg.id))
+        );
+        summaries.forEach(res => {
+          if (res.status === 'fulfilled' && Array.isArray(res.value)) {
+            auctionTeams = auctionTeams.concat(res.value);
+          }
+        });
+      }
+
+      const resolved = resolveTeamsForEvent({
+        auctionTeams,
+        configTeams: configTeamsRes.status === 'fulfilled' ? configTeamsRes.value : [],
+        nominatedCaptainTeams: nominatedCaptainsRes.status === 'fulfilled' ? nominatedCaptainsRes.value : [],
+        registrations,
+      });
+
+      setEventTeams(resolved);
+      return resolved;
+    } catch (err) {
+      console.warn('[SetupSchedule] Failed to load teams for event:', err);
+      const fallback = resolveTeamsForEvent({ registrations });
+      setEventTeams(fallback);
+      return fallback;
+    } finally {
+      setTeamsLoading(false);
+    }
+  };
+
   const handleEventChange = async (id: string) => {
 
     setSelectedEvent(id);
@@ -1291,6 +1352,7 @@ export function SetupSchedule({
     setOpenPoolPairs([]);
     setUnpairedPoolPlayers([]);
     setAllParticipantOptions([]);
+    setEventTeams([]);
     const ev = events.find(e => e.id.toString() === id);
     if (ev) {
       if (ev.eventDateStart) setStartDate(ev.eventDateStart);
@@ -1304,6 +1366,7 @@ export function SetupSchedule({
       setConfirmedRegistrations([]);
       setOpenPoolPairs([]);
       setUnpairedPoolPlayers([]);
+      setEventTeams([]);
       setCurrentConfigId(null);
       return;
     }
@@ -1315,9 +1378,11 @@ export function SetupSchedule({
       sportsService.getEventRegistrations(Number(id)),
     ]);
 
+    const fullEvent = fullEventResult.status === 'fulfilled' ? fullEventResult.value : null;
+
     // Format — sports_event.tournament_type is authoritative
-    if (fullEventResult.status === 'fulfilled') {
-      const fe = fullEventResult.value;
+    if (fullEvent) {
+      const fe = fullEvent;
       let resolved = (fe.tournamentType as string | undefined)
         ?? configs.find(c => c.eventId === Number(id))?.tournamentType
         ?? '';
@@ -1331,51 +1396,70 @@ export function SetupSchedule({
       if (fallback) setFormat(fallback);
     }
 
-    // Number of Participants — COUNT of CONFIRMED rows in sports_event_registration
-    if (confirmedResult.status === 'fulfilled') {
-      setParticipants(String(confirmedResult.value));
-    } else if (ev && ev.totalTeams > 0) {
-      setParticipants(ev.totalTeams.toString());
-    }
+    const existingConfig = configs.find(c => c.eventId === Number(id));
+    const confirmedRegs: EventRegistration[] = registrationsResult.status === 'fulfilled'
+      ? registrationsResult.value.filter(
+          (r: EventRegistration) => r.status === 'CONFIRMED' || r.status === 'REGISTERED'
+        )
+      : [];
 
-    // Store confirmed registrations for populating participant slots with real player data
-    if (registrationsResult.status === 'fulfilled') {
-      const confirmed = registrationsResult.value.filter(
-        (r: EventRegistration) => r.status === 'CONFIRMED' || r.status === 'REGISTERED'
-      );
-      setConfirmedRegistrations(confirmed);
+    const isTeamEv = isTeamWiseEvent(ev, fullEvent);
 
-      // If format is doubles, partition into fixed pairs and open pool, and auto-pair open pool
-      const rawFmt = ev?.formats || ev?.format;
-      const fmtList = Array.isArray(rawFmt) ? rawFmt : (rawFmt ? [rawFmt] : []);
-      const isEvDoubles = fmtList.some((f: any) => String(f).toUpperCase().includes('DOUBLES')) ||
-        Boolean(ev && ev.minPlayers === 2 && ev.maxPlayers === 2) ||
-        Boolean(ev?.name && ev.name.toLowerCase().includes('doubles'));
+    if (isTeamEv) {
+      setConfirmedRegistrations(confirmedRegs);
+      setOpenPoolPairs([]);
+      setUnpairedPoolPlayers([]);
+      const resolvedTeams = await loadTeamsForEvent(Number(id), existingConfig?.id, ev || fullEvent, confirmedRegs);
+      if (resolvedTeams.length > 0) {
+        setParticipants(String(resolvedTeams.length));
+      } else if (ev && ev.totalTeams > 0) {
+        setParticipants(ev.totalTeams.toString());
+      } else {
+        setParticipants('');
+      }
+    } else {
+      // Number of Participants — COUNT of CONFIRMED rows in sports_event_registration
+      if (confirmedResult.status === 'fulfilled') {
+        setParticipants(String(confirmedResult.value));
+      } else if (ev && ev.totalTeams > 0) {
+        setParticipants(ev.totalTeams.toString());
+      }
 
-      if (isEvDoubles && confirmed.length > 0) {
-        const isMixed = fmtList.some((f: any) => String(f).toUpperCase().includes('MIXED')) ||
-          Boolean(ev?.name && ev.name.toLowerCase().includes('mixed'));
-        const { fixedPairs, openPool } = partitionDoublesRegistrations(confirmed, ev);
-        const { pairedTeams, unpairedPlayers } = pairOpenPoolPlayers(openPool, { isMixedDoubles: isMixed });
-        setOpenPoolPairs(pairedTeams);
-        setUnpairedPoolPlayers(unpairedPlayers);
+      // Store confirmed registrations for populating participant slots with real player data
+      if (registrationsResult.status === 'fulfilled') {
+        setConfirmedRegistrations(confirmedRegs);
 
-        const totalTeams = fixedPairs.length + pairedTeams.length;
-        if (totalTeams > 0) {
-          setParticipants(String(totalTeams));
+        // If format is doubles, partition into fixed pairs and open pool, and auto-pair open pool
+        const rawFmt = ev?.formats || ev?.format;
+        const fmtList = Array.isArray(rawFmt) ? rawFmt : (rawFmt ? [rawFmt] : []);
+        const isEvDoubles = fmtList.some((f: any) => String(f).toUpperCase().includes('DOUBLES')) ||
+          Boolean(ev && ev.minPlayers === 2 && ev.maxPlayers === 2) ||
+          Boolean(ev?.name && ev.name.toLowerCase().includes('doubles'));
+
+        if (isEvDoubles && confirmedRegs.length > 0) {
+          const isMixed = fmtList.some((f: any) => String(f).toUpperCase().includes('MIXED')) ||
+            Boolean(ev?.name && ev.name.toLowerCase().includes('mixed'));
+          const { fixedPairs, openPool } = partitionDoublesRegistrations(confirmedRegs, ev);
+          const { pairedTeams, unpairedPlayers } = pairOpenPoolPlayers(openPool, { isMixedDoubles: isMixed });
+          setOpenPoolPairs(pairedTeams);
+          setUnpairedPoolPlayers(unpairedPlayers);
+
+          const totalTeams = fixedPairs.length + pairedTeams.length;
+          if (totalTeams > 0) {
+            setParticipants(String(totalTeams));
+          }
+        } else {
+          setOpenPoolPairs([]);
+          setUnpairedPoolPlayers([]);
         }
       } else {
+        setConfirmedRegistrations([]);
         setOpenPoolPairs([]);
         setUnpairedPoolPlayers([]);
       }
-    } else {
-      setConfirmedRegistrations([]);
-      setOpenPoolPairs([]);
-      setUnpairedPoolPlayers([]);
     }
 
     // Associate existing tournament config if one already exists for this event
-    const existingConfig = configs.find(c => c.eventId === Number(id));
     if (existingConfig) {
       setCurrentConfigId(existingConfig.id);
       if (existingConfig.seedingOrder) {
@@ -1540,18 +1624,27 @@ export function SetupSchedule({
       setOpenPoolPairs([]);
       setUnpairedPoolPlayers([]);
       setAllParticipantOptions([]);
+      setEventTeams([]);
       const ev = events.find(e => e.id === target.eventId);
       if (ev) {
         if (ev.tournamentId) setSelectedTournamentFilter(String(ev.tournamentId));
         if (ev.sportName) setSelectedSportFilter(ev.sportName);
       }
 
-      // Fetch confirmed registrations
-      sportsService.getEventRegistrations(target.eventId).then(regs => {
+      // Fetch confirmed registrations (and teams for team-wise events)
+      sportsService.getEventRegistrations(target.eventId).then(async regs => {
         const confirmed = (regs || []).filter(
           (r: EventRegistration) => r.status === 'CONFIRMED' || r.status === 'REGISTERED'
         );
         setConfirmedRegistrations(confirmed);
+
+        if (isTeamWiseEvent(ev)) {
+          const resolvedTeams = await loadTeamsForEvent(target.eventId, target.id, ev, confirmed);
+          if (resolvedTeams.length > 0 && !target.totalTeams) {
+            setParticipants(String(resolvedTeams.length));
+          }
+          return;
+        }
 
         const rawFmt = ev?.formats || ev?.format;
         const fmtList = Array.isArray(rawFmt) ? rawFmt : (rawFmt ? [rawFmt] : []);
@@ -1573,6 +1666,13 @@ export function SetupSchedule({
         }
       }).catch(err => {
         console.warn('[SetupSchedule] Error loading registrations for config event:', err);
+        if (isTeamWiseEvent(ev)) {
+          void loadTeamsForEvent(target.eventId, target.id, ev, []).then(resolvedTeams => {
+            if (resolvedTeams.length > 0 && !target.totalTeams) {
+              setParticipants(String(resolvedTeams.length));
+            }
+          });
+        }
       });
     }
 
@@ -1647,6 +1747,7 @@ export function SetupSchedule({
     setCurrentConfigId(null);
     setCurrentConfigStatus('');
     setSelectedEvent('');
+    setEventTeams([]);
     setFormat('');
     setParticipants('8');
     setStartDate('');
@@ -1897,7 +1998,9 @@ export function SetupSchedule({
       totalTeams: Number(participants),
       numberOfGroups: isGroupKnockout ? Number(numberOfGroups) || 2 : null,
       teamsAdvancingPerGroup: isGroupKnockout ? Math.min(2, Math.max(1, Math.floor(Number(participants) / (Number(numberOfGroups) || 2)))) : null,
-      teamIds: [],
+      teamIds: isTeamWiseEvent(ev)
+        ? eventTeams.map(t => t.teamId).filter((id): id is number => id != null && id > 0)
+        : [],
       thirdPlaceMatch: isGroupKnockout ? playoffThirdPlace : thirdPlace,
       seedingOrder: isGroupKnockout ? playoffSeedingOrder : seedingOrder,
       byesFirstRoundOnly,
@@ -1981,6 +2084,42 @@ export function SetupSchedule({
     const ev = events.find(e => e.id.toString() === selectedEvent);
     const fmt = ev ? formatParticipantFormat(ev) : '';
     const isDoubles = fmt.toLowerCase().includes('doubles') || Boolean(ev && ev.minPlayers === 2 && ev.maxPlayers === 2);
+    const isTeamEv = isTeamWiseEvent(ev);
+
+    if (isTeamEv) {
+      const currentOrder = orderOverride || (isGroupKnockout ? playoffSeedingOrder : seedingOrder);
+      const orderedTeams = currentOrder === 'RANKING'
+        ? eventTeams.slice().sort((a, b) => {
+            const seedA = a.seed != null ? Number(a.seed) : Number.POSITIVE_INFINITY;
+            const seedB = b.seed != null ? Number(b.seed) : Number.POSITIVE_INFINITY;
+            if (seedA !== seedB) return seedA - seedB;
+            return (b.rating ?? 0) - (a.rating ?? 0);
+          })
+        : eventTeams;
+
+      for (let i = 0; i < count; i++) {
+        if (customLines[i]) {
+          allParts.push({
+            id: `P${i + 1}`,
+            name: customLines[i],
+          });
+        } else if (i < orderedTeams.length) {
+          const team = orderedTeams[i];
+          allParts.push({
+            id: `P${i + 1}`,
+            name: team.name,
+            flatNumber: team.flatNumber,
+            phone: team.phone || '',
+            rating: team.rating ?? null,
+            seed: team.seed ?? null,
+            seedRank: i + 1,
+          });
+        } else {
+          allParts.push({ id: `P${i + 1}`, name: `Team ${i + 1}` });
+        }
+      }
+      return allParts;
+    }
 
     if (isDoubles) {
       const isMixed = fmt.toLowerCase().includes('mixed') || Boolean(ev?.name && ev.name.toLowerCase().includes('mixed'));
@@ -2064,7 +2203,7 @@ export function SetupSchedule({
   };
 
   useEffect(() => {
-    if (!selectedEvent || confirmedRegistrations.length === 0) {
+    if (!selectedEvent || (confirmedRegistrations.length === 0 && eventTeams.length === 0 && !useCustomNames)) {
       setAllParticipantOptions([]);
       return;
     }
@@ -2073,6 +2212,7 @@ export function SetupSchedule({
   }, [
     selectedEvent,
     confirmedRegistrations,
+    eventTeams,
     participants,
     seedingOrder,
     playoffSeedingOrder,
@@ -3875,10 +4015,16 @@ export function SetupSchedule({
             {/* Participants */}
             <div>
               <label className={labelCls}>
-                Number of Participants <span className="text-red-400">*</span>
+                {isTeamEvent ? 'Number of Teams' : 'Number of Participants'} <span className="text-red-400">*</span>
                 {selectedEvent && (
                   <span className="ml-2 normal-case tracking-normal font-normal text-[#4f46e5]/60">
-                    · {isRegistrationOpenStatus(selectedEventObj?.status) ? 'editable while registration is open' : 'from sports_event_registration'}
+                    · {isTeamEvent
+                      ? (eventTeams.length > 0
+                        ? 'from Auction / Manual Teams'
+                        : 'no teams found yet — enter count or use custom names')
+                      : (isRegistrationOpenStatus(selectedEventObj?.status)
+                        ? 'editable while registration is open'
+                        : 'from sports_event_registration')}
                   </span>
                 )}
               </label>
@@ -3887,16 +4033,92 @@ export function SetupSchedule({
                 min="2"
                 max="128"
                 value={participants}
-                readOnly={!!selectedEvent && !isRegistrationOpenStatus(selectedEventObj?.status)}
+                readOnly={!!selectedEvent && !isRegistrationOpenStatus(selectedEventObj?.status) && !(isTeamEvent && eventTeams.length === 0)}
                 onChange={e => {
-                  if (!selectedEvent || isRegistrationOpenStatus(selectedEventObj?.status)) {
+                  if (!selectedEvent || isRegistrationOpenStatus(selectedEventObj?.status) || (isTeamEvent && eventTeams.length === 0)) {
                     setParticipants(e.target.value);
                   }
                 }}
-                className={`${inputCls} ${selectedEvent && !isRegistrationOpenStatus(selectedEventObj?.status) ? 'opacity-60 cursor-not-allowed' : ''}`}
-                placeholder="Number of Participants"
+                className={`${inputCls} ${!!selectedEvent && !isRegistrationOpenStatus(selectedEventObj?.status) && !(isTeamEvent && eventTeams.length === 0) ? 'opacity-60 cursor-not-allowed' : ''}`}
+                placeholder={isTeamEvent ? 'Number of Teams' : 'Number of Participants'}
               />
             </div>
+
+            {/* Team-Wise Event Teams Card */}
+            {isTeamEvent && selectedEvent && (
+              <div className="flex flex-col gap-2.5 p-4 rounded-xl bg-gradient-to-br from-indigo-50/70 via-white to-emerald-50/40 border border-indigo-200/80 shadow-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <div className="w-8 h-8 rounded-lg bg-[#4f46e5]/10 flex items-center justify-center text-[#4f46e5] shrink-0">
+                      <Users className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h4 className="text-xs font-bold text-slate-800">
+                        {teamsLoading
+                          ? 'Loading Teams...'
+                          : eventTeams.length > 0
+                            ? `${eventTeams.length} Team${eventTeams.length === 1 ? '' : 's'} Ready for Scheduling`
+                            : 'No Teams Generated Yet'}
+                      </h4>
+                      <p className="text-[11px] text-slate-500">
+                        {eventTeams.length > 0
+                          ? 'Fixtures will be scheduled using these teams (from Auction Teams / Manual Teams).'
+                          : 'Create teams in Auction Hub or Teams Registration, or enter custom team names below.'}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {!teamsLoading && eventTeams.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1">
+                    {eventTeams.map((team, idx) => (
+                      <div
+                        key={`ev-team-${team.teamId ?? idx}-${team.name}`}
+                        className="flex items-center justify-between p-2 rounded-lg bg-white/90 border border-indigo-100 shadow-2xs"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 shrink-0"
+                              style={team.colorHex ? { backgroundColor: `${team.colorHex}20`, color: team.colorHex } : undefined}
+                            >
+                              #{idx + 1}
+                            </span>
+                            <p className="text-xs font-semibold text-slate-800 truncate" title={team.name}>
+                              {team.name}
+                            </p>
+                          </div>
+                          {(team.captainName || team.ownerName) && (
+                            <p className="text-[10px] text-slate-500 truncate pl-6">
+                              {team.captainName ? `Capt: ${team.captainName}` : `Owner: ${team.ownerName}`}
+                            </p>
+                          )}
+                        </div>
+                        <span className="ml-2 text-[10px] font-medium text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded shrink-0">
+                          {team.source === 'AUCTION'
+                            ? 'Auction'
+                            : team.source === 'CONFIG_TEAMS'
+                              ? 'Config'
+                              : team.source === 'NOMINATED_CAPTAINS'
+                                ? 'Captain'
+                                : 'Registered'}
+                          {team.playerCount != null && team.playerCount > 0 ? ` · ${team.playerCount}p` : ''}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {!teamsLoading && eventTeams.length === 0 && (
+                  <div className="flex items-start gap-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-800">
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                    <span>
+                      No auction teams or manually created teams were found for this event. You can still set a team count above (or paste team names below) to generate a schedule.
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Doubles Open Pool Auto-Pairing Card */}
             {isDoublesEvent && selectedEvent && (
