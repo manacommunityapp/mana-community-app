@@ -345,6 +345,8 @@ export class FakeAuction {
         );
       }
       if (path === "/users/community/1") return ok([{ id: 7, fullName: "Sana Iyer", communityId: 1 }]);
+      // The results screen reads both lists, so an empty array is not a stand-in for this one.
+      if (path === "/sports/fan-picks/squad-appearances") return ok({ matches: [], players: [] });
       return null;
     }
 

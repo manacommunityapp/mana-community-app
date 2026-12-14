@@ -43,5 +43,9 @@ scratch/
 !.env.example
 .eslintcache
 
+# Reports of the real-server browser tests
+playwright-report-live/
+test-results-live/
+
 # Load test sign-ins: never commit
 scripts/load/*.csv
