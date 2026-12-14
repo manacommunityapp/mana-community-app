@@ -3,6 +3,8 @@ import {
   ShieldCheck, X, Trophy, Star, Zap, TrendingUp,
   MapPin, Calendar, Award, ChevronRight,
 } from "lucide-react";
+import { sportsCricHeroesService } from "../../../services/sports/sportsCricHeroesService";
+import type { CricHeroesPlayerProfile } from "../../../types/sportsCricheroes";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 export type PlayerRole = "Batsman" | "Bowler" | "All-rounder" | "WK-Batsman";
@@ -298,11 +300,67 @@ export function CricketPlayerProfileModal({
   );
 }
 
+export function mapCricHeroesToCricketPlayerDetail(profile: CricHeroesPlayerProfile): CricketPlayerDetail {
+  const roleMap: Record<string, PlayerRole> = {
+    Batter: "Batsman",
+    Bowler: "Bowler",
+    "All-Rounder": "All-rounder",
+    "Wicket Keeper": "WK-Batsman",
+  };
+  const parsedHs = parseInt(String(profile.batting?.highestScore || "0").replace(/\D/g, ""), 10) || 0;
+  return {
+    id: profile.cricheroesId,
+    name: profile.bio?.fullName || "Player",
+    community: "CricHeroes Linked",
+    role: roleMap[profile.bio?.primaryRole] || "All-rounder",
+    batHand: profile.bio?.battingStyle === "Left Hand Bat" ? "Left-hand bat" : "Right-hand bat",
+    verified: Boolean(profile.verifiedAt),
+    rank: 1,
+    rankScope: "Local",
+    since: profile.verifiedAt ? String(new Date(profile.verifiedAt).getFullYear()) : "Linked",
+    batting: {
+      matches: profile.batting?.matches ?? 0,
+      innings: profile.batting?.innings ?? 0,
+      notOuts: 0,
+      runs: profile.batting?.runs ?? 0,
+      highScore: parsedHs,
+      avg: profile.batting?.average ?? 0,
+      sr: profile.batting?.strikeRate ?? 0,
+      hundreds: profile.batting?.hundreds ?? 0,
+      fifties: profile.batting?.fifties ?? 0,
+      fours: profile.batting?.fours ?? 0,
+      sixes: profile.batting?.sixes ?? 0,
+    },
+    bowling: (profile.bowling?.wickets ?? 0) > 0 || (profile.bowling?.overs ?? 0) > 0
+      ? {
+          overs: profile.bowling?.overs ?? 0,
+          wickets: profile.bowling?.wickets ?? 0,
+          runs: 0,
+          avg: profile.bowling?.average ?? 0,
+          economy: profile.bowling?.economy ?? 0,
+          sr: profile.bowling?.strikeRate ?? 0,
+          fiveWickets: profile.bowling?.fiveWickets ?? 0,
+          best: profile.bowling?.bestFigures || "-",
+        }
+      : null,
+    milestones: [],
+  };
+}
+
 // ── Trigger hook: returns [open fn, modal JSX] ───────────────────────────────
 export function useCricketPlayerProfile() {
   const [active, setActive] = useState<CricketPlayerDetail | null>(null);
 
-  const open = (name: string) => {
+  const open = (name: string, playerId?: number) => {
+    if (playerId) {
+      sportsCricHeroesService.getProfile(playerId)
+        .then(profile => setActive(mapCricHeroesToCricketPlayerDetail(profile)))
+        .catch(() => {
+          const p = PLAYER_PROFILES[name];
+          if (p) setActive(p);
+        });
+      return;
+    }
     const p = PLAYER_PROFILES[name];
     if (p) setActive(p);
   };

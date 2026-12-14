@@ -645,6 +645,7 @@ interface RegistrationFormData {
   partnerInfo?: SelectedPartnerInfo | null;
   captainNomination?: boolean;
   proposedTeamName?: string;
+  cricHeroesUrl?: string;
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -805,6 +806,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
         partnerInfo: null,
         captainNomination: false,
         proposedTeamName: "",
+        cricHeroesUrl: "",
       };
     }
     return {
@@ -831,6 +833,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
       partnerInfo: null,
       captainNomination: false,
       proposedTeamName: "",
+      cricHeroesUrl: "",
     };
   });
 
@@ -1960,6 +1963,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                   formData.captainNomination && formData.proposedTeamName
                     ? formData.proposedTeamName.trim()
                     : undefined,
+                cricHeroesUrl: formData.cricHeroesUrl?.trim() || undefined,
                 recaptchaToken,
               });
             }
@@ -2038,6 +2042,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
             partnerFamilyMemberId: isDoubles && (formData.partnerInfo?.familyMemberId || formData.partnerFamilyMemberId) ? Number(formData.partnerInfo?.familyMemberId || formData.partnerFamilyMemberId) : undefined,
             captainNomination: formData.captainNomination || undefined,
             proposedTeamName: formData.captainNomination && formData.proposedTeamName ? formData.proposedTeamName.trim() : undefined,
+            cricHeroesUrl: formData.cricHeroesUrl?.trim() || undefined,
             recaptchaToken,
           });
         }
@@ -3240,6 +3245,23 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                         }`}
                       />
                     </div>
+
+                    {(event.sport?.name || event.sportName || "").toLowerCase().includes("cricket") && (
+                      <div className="space-y-1 col-span-2 sm:col-span-3">
+                        <label htmlFor="sports-reg-cricheroes-url" className="text-xs font-semibold text-[#6b7094] dark:text-slate-400 flex items-center justify-between truncate">
+                          <span>CricHeroes Profile URL <span className="text-[10px] font-normal text-slate-400">(optional)</span></span>
+                        </label>
+                        <input
+                          id="sports-reg-cricheroes-url"
+                          name="cricHeroesUrl"
+                          type="url"
+                          value={formData.cricHeroesUrl || ""}
+                          onChange={handleInputChange}
+                          placeholder="https://cricheroes.com/player-profile/..."
+                          className="w-full bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 sm:py-1.5 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 transition-all duration-200"
+                        />
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
