@@ -11,6 +11,7 @@ import { Skeleton } from "../ui/skeleton";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import type { SubscriptionPlan, FoodSubscription } from "../../../types/food";
+import { useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 const mockPlans: Partial<SubscriptionPlan>[] = [
   { id: 1, name: "Healthy Breakfast Box", planType: "BREAKFAST", targetAudience: "Health Conscious", monthlyPrice: 3500, pricePerMeal: 150, minDays: 20, includesWeekends: false, active: true, description: "Start your day right with nutritious breakfast options" },
@@ -48,6 +49,7 @@ function formatPrice(n: number) {
 }
 
 export function MealSubscriptions() {
+  useSampleDataNotice(true); // this screen has no live data yet
   const [loading, setLoading] = useState(true);
   const [typeFilter, setTypeFilter] = useState("all");
   const [audienceFilter, setAudienceFilter] = useState("all");

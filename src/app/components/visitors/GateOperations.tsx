@@ -329,8 +329,11 @@ function Checkpoints() {
                   const sheet = window.open("", "_blank", "width=480,height=620");
                   if (!sheet) throw new Error("Allow pop-ups to print the label.");
                   const safe = (text: string) => text.replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`);
-                  sheet.document.write(`<title>${safe(c.name)}</title><body style="font-family:sans-serif;text-align:center"><h2>${safe(c.name)}</h2><p>${safe(c.location ?? "")}</p><img src="${url}" width="360" height="360" alt="Checkpoint tag" onload="window.print()"></body>`);
+                  sheet.document.write(`<title>${safe(c.name)}</title><body style="font-family:sans-serif;text-align:center"><h2>${safe(c.name)}</h2><p>${safe(c.location ?? "")}</p><img src="${url}" width="360" height="360" alt="Checkpoint tag"></body>`);
                   sheet.document.close();
+                  const tag = sheet.document.querySelector("img");
+                  if (tag?.complete) sheet.print();
+                  else tag?.addEventListener("load", () => sheet.print(), { once: true });
                 }, "Label opened. Print it and fix it at the checkpoint.")}>Print label</button>
             </span>
           </div>

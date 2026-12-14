@@ -9,6 +9,7 @@ import type {
   ViolationResult, ViolationCheckResult, NotificationAction
 } from '../../../services/parking/parkingEvService';
 import * as api from '../../../services/parking/parkingEvService';
+import { useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 type Tab = 'visitor' | 'ev' | 'violation';
 
@@ -50,6 +51,7 @@ export function ParkingEvDashboard() {
 }
 
 function VisitorPanel() {
+  useSampleDataNotice(true); // this screen has no live data yet
   const [result, setResult] = useState<AllocationResult | null>(null);
   const [form, setForm] = useState({ vehicleNumber: 'KA-01-AB-1234', vehicleType: 'SEDAN', visitorName: 'Rahul Sharma', hostFlat: 'A-401', preferredBasement: '' });
   const [loading, setLoading] = useState(false);
@@ -159,6 +161,7 @@ function VisitorPanel() {
 }
 
 function EvChargingPanel() {
+  useSampleDataNotice(true); // this screen has no live data yet
   const [reserveResult, setReserveResult] = useState<ReservationResult | null>(null);
   const [endResult, setEndResult] = useState<SessionEndResult | null>(null);
   const [form, setForm] = useState({ flatNumber: 'A-301', vehicleNumber: 'KA-01-EV-5678' });

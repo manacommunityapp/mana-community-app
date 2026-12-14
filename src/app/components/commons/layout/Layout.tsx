@@ -21,6 +21,7 @@ import {
   PAY_MAINTENANCE_DUES, VIEW_PARKING,
 } from "../../../../constants/permissions";
 import { ChatProvider } from "../../../../contexts/ChatContext";
+import { crashSafeQueue } from "../../../../services/sync/crashSafeQueue";
 import { NotificationBell } from "./NotificationBell";
 import { MobileHeaderActions } from "./MobileFloatingActions";
 import { profileService } from "../../../../services/common/profileService";
@@ -737,7 +738,12 @@ export function Layout() {
     isSuperAdmin ||
     (isAnyAdmin && permissions.includes(VIEW_ADMIN));
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    // Gate records stay on the device until sent; say so before someone else takes it over.
+    const unsent = await crashSafeQueue.getAll().then((entries) => entries.length).catch(() => 0);
+    if (unsent > 0 && !window.confirm(
+      `${unsent} gate record${unsent === 1 ? " has" : "s have"} not reached the server yet. ` +
+      "They stay on this device and are sent once it is back online. Sign out anyway?")) return;
     // logout() leaves for /login itself, once the server has ended the session.
     logout();
   };

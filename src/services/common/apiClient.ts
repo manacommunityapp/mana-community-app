@@ -411,7 +411,23 @@ export function stripExceptionPrefix(msg?: string): string {
   return clean || msg.trim();
 }
 
+const SERVER_ERROR_MESSAGE = "A server error occurred. Please try again in a few moments.";
+
+/** Database, class-name and stack-trace text describes the server, not what the user can do. */
+const INTERNAL_DETAIL = /SQL|JDBC|Hibernate|could not execute|constraint \[|violates [\w -]*constraint|\b(?:org|java|javax|jakarta|com)\.[a-z]+\.[\w.$]+|\binsert into\b|\bdelete from\b|\bupdate \S+ set\b|\.java:\d+/i;
+
 function sanitizeErrorMessage(status: number, rawText?: string): string {
+  const message = readableErrorMessage(status, rawText);
+  return INTERNAL_DETAIL.test(message) ? fallbackErrorMessage(status) : message;
+}
+
+function fallbackErrorMessage(status: number): string {
+  if (status >= 500) return SERVER_ERROR_MESSAGE;
+  if (status === 409) return "A resource with these details already exists.";
+  return `Request failed (${status}). Please try again later.`;
+}
+
+function readableErrorMessage(status: number, rawText?: string): string {
   const text = (rawText || "").trim();
   const lower = text.toLowerCase();
 
@@ -445,6 +461,9 @@ function sanitizeErrorMessage(status: number, rawText?: string): string {
   ) {
     return "Unable to connect to the server right now. Please check your network or try again shortly.";
   }
+
+  // An unexpected server fault: whatever it says was written for developers.
+  if (status >= 500) return SERVER_ERROR_MESSAGE;
 
   // Try parsing JSON error response
   if (text.startsWith("{") || text.startsWith("[")) {
@@ -519,10 +538,6 @@ function sanitizeErrorMessage(status: number, rawText?: string): string {
 
   if (status === 409) {
     return "A resource with these details already exists.";
-  }
-
-  if (status >= 500) {
-    return "A server error occurred. Please try again in a few moments.";
   }
 
   return `Request failed (${status}). Please try again later.`;

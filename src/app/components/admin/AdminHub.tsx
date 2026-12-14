@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, lazy, Suspense } from "react";
 import { useSearchParams } from "react-router";
 import {
   LayoutDashboard,
@@ -64,7 +64,6 @@ import { PlatformOperationsConsole } from "./PlatformOperationsConsole";
 import { AdminSportsMeta } from "./AdminSportsMeta";
 import { EmailTemplatesTab } from "./EmailTemplatesTab";
 import { NoticeBoard } from "../notices/NoticeBoard";
-import { EmailTemplateBuilder } from "./EmailTemplateBuilder";
 import { EmailDeliveryLogTab } from "./EmailDeliveryLogTab";
 import { PrivacyAdminHub } from "../privacy/admin/PrivacyAdminHub";
 import { SuperAdminPaymentSettings } from "./SuperAdminPaymentSettings";
@@ -81,6 +80,10 @@ import {
 } from "../../../constants/modules";
 import type { UserResponse, CommunityResponse } from "../../../types/api";
 import type { Venue } from "../../../types/api";
+
+// The editor behind it is about 1.5 MB, so it loads only when its tab is opened.
+const EmailTemplateBuilder = lazy(() =>
+  import("./EmailTemplateBuilder").then((m) => ({ default: m.EmailTemplateBuilder })));
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface AdminOverviewData {
@@ -890,7 +893,11 @@ export function AdminHub() {
         {activeTab === "community" && <AdminCommunity />}
         {activeTab === "announcements" && <NoticeBoard />}
         {activeTab === "email-gallery" && <EmailTemplatesTab />}
-        {activeTab === "email-templates" && <EmailTemplateBuilder />}
+        {activeTab === "email-templates" && (
+          <Suspense fallback={<div className="p-10 text-center text-sm text-slate-500">Loading the email builder…</div>}>
+            <EmailTemplateBuilder />
+          </Suspense>
+        )}
         {activeTab === "email-logs" && <EmailDeliveryLogTab />}
         {activeTab === "directory" && <AdminDirectory />}
         {activeTab === "sports-meta" && <AdminSportsMeta isTab />}

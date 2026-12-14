@@ -13,6 +13,8 @@ interface PermissionGuardProps {
   superAdminOnly?: boolean;
   /** Restrict strictly to admin roles (ADMIN, COMMUNITY_ADMIN, SUPER_ADMIN) */
   adminOnly?: boolean;
+  /** Only users holding one of these roles; super admins always pass. */
+  anyRoles?: string[];
   /** Restrict strictly to admin or sports admin roles (SPORTS_ADMIN, ADMIN, COMMUNITY_ADMIN, SUPER_ADMIN) */
   sportsAdminOnly?: boolean;
   /** Restrict strictly to vendor roles (VENDOR, SPORTS_VENDOR, VENDOR_ADMIN, or admin override) */
@@ -23,7 +25,7 @@ interface PermissionGuardProps {
   anyModules?: string[];
 }
 
-export function PermissionGuard({ children, permission, anyPermissions, superAdminOnly, adminOnly, sportsAdminOnly, vendorOnly, requiredModule, anyModules }: PermissionGuardProps) {
+export function PermissionGuard({ children, permission, anyPermissions, superAdminOnly, adminOnly, sportsAdminOnly, vendorOnly, anyRoles, requiredModule, anyModules }: PermissionGuardProps) {
   const { user, isSuperAdmin, isAdmin, isSportsAdmin, authSyncStatus } = useAuth();
 
   if (!user) {
@@ -78,6 +80,11 @@ export function PermissionGuard({ children, permission, anyPermissions, superAdm
   // superAdminOnly views are never accessible to non-super-admins, regardless of permissions
   if (superAdminOnly) {
     return denyOrWait();
+  }
+  if (anyRoles) {
+    const roles = (user.roles?.length ? user.roles : (user.role ?? "").split(","))
+      .map((role) => role.trim().toUpperCase().replace(/^ROLE_/, ""));
+    if (!anyRoles.some((role) => roles.includes(role))) return denyOrWait();
   }
   // adminOnly views are restricted strictly to users with admin roles
   if (adminOnly && !isAdmin) {
