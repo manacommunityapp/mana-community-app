@@ -35,7 +35,7 @@ import {
   CREATE_EDIT_SPORTS_MAIN,
 } from "../../../constants/permissions";
 import type { AuctionPlayer, AuctionTeam, PlayerWithBidResponse, AuctionStatsResponse, EventRegistration, AuctionEvent, AuctionConfigResponse, AuctionUndoResponse } from "../../../types/api";
-import type { CricHeroesPlayerProfile } from "../../../types/sportsCricheroes";
+import type { CricHeroesPlayerProfile, FormatScope } from "../../../types/sportsCricheroes";
 import { sportsCricHeroesService } from "../../../services/sports/sportsCricHeroesService";
 import { SportsCricHeroesProfileCard } from "./SportsCricHeroesProfileCard";
 import { SportsPlayerComparisonModal } from "./SportsPlayerComparisonModal";
@@ -263,6 +263,9 @@ export function SportsAuction() {
   // CricHeroes Integration State
   const [cricHeroesProfiles, setCricHeroesProfiles] = useState<Record<number, CricHeroesPlayerProfile>>({});
   const [showComparison, setShowComparison] = useState(false);
+  const [expandedPoolCricHeroesId, setExpandedPoolCricHeroesId] = useState<number | null>(null);
+  const [bulkLinkingCricHeroes, setBulkLinkingCricHeroes] = useState(false);
+  const [bulkCricHeroesScope, setBulkCricHeroesScope] = useState<FormatScope>("OVERALL");
   const [familyRelationMap, setFamilyRelationMap] = useState<Record<string, string>>({});
 
   // Fetch available configs on mount — scoped to user's community
@@ -2808,6 +2811,13 @@ export function SportsAuction() {
                           onProfileLinked={(profile) => {
                             setCricHeroesProfiles(prev => ({ ...prev, [livePlayer.playerId]: profile }));
                           }}
+                          onProfileUnlinked={() => {
+                            setCricHeroesProfiles(prev => {
+                              const next = { ...prev };
+                              delete next[livePlayer.playerId];
+                              return next;
+                            });
+                          }}
                         />
                       )}
                     </div>
@@ -3271,8 +3281,43 @@ export function SportsAuction() {
           <div className="page active">
             <div className="page-hdr">
               <div><div className="page-title">Player Pool</div><div className="page-sub">{eventRegistrations.length} Confirmed Participants from Registration</div></div>
-              <div className="flex gap-3 items-center">
+              <div className="flex flex-wrap gap-2 items-center">
                  <span className="text-[10px] sm:text-[13px] text-[var(--muted)]">Pool for Event ID: {selectedEventId || 'None'}</span>
+                 {canEditPlayerPool && selectedConfigId && sport.includes('cricket') && (
+                   <div className="flex items-center gap-1.5">
+                     <select
+                       aria-label="Bulk Link Format Scope"
+                       className="fselect py-1 px-2 text-xs"
+                       value={bulkCricHeroesScope}
+                       onChange={e => setBulkCricHeroesScope(e.target.value as FormatScope)}
+                     >
+                       <option value="OVERALL">Overall</option>
+                       <option value="TENNIS">Tennis Ball</option>
+                       <option value="LEATHER">Leather Ball</option>
+                     </select>
+                     <button
+                       type="button"
+                       className="btn btn-outline btn-sm flex items-center gap-1.5"
+                       disabled={bulkLinkingCricHeroes || players.length === 0}
+                       onClick={async () => {
+                         if (!selectedConfigId) return;
+                         setBulkLinkingCricHeroes(true);
+                         try {
+                           const res = await sportsCricHeroesService.bulkLink(selectedConfigId, bulkCricHeroesScope);
+                           toast.success(`Linked ${res.linked} player(s)${res.failed ? ` (${res.failed} unmatched)` : ''}`);
+                           const refreshed = await sportsCricHeroesService.getLinkedProfiles(selectedConfigId);
+                           setCricHeroesProfiles(refreshed);
+                         } catch (err: any) {
+                           toast.error(err?.message || 'Bulk link failed');
+                         } finally {
+                           setBulkLinkingCricHeroes(false);
+                         }
+                       }}
+                     >
+                       {bulkLinkingCricHeroes ? 'Linking...' : '🏏 Bulk Link CricHeroes'}
+                     </button>
+                   </div>
+                 )}
                  {canEditPlayerPool && selectedConfigId && (
                    <label className="btn btn-outline btn-sm cursor-pointer flex items-center gap-1.5">
                      <Download size={14} style={{ transform: 'rotate(180deg)' }} /> Upload CSV
@@ -3368,10 +3413,42 @@ export function SportsAuction() {
                           familyRelation={familyRelationMap[(p.name || '').toLowerCase()]}
                           kycVerified={!!p.verifiedAt}
                         />
-                        {canEditLiveAuction && p.status !== 'WITHDRAWN' && (
-                          <button className="btn btn-outline btn-sm text-[var(--red)] border-[var(--red)] mt-1 min-h-[36px]" onClick={() => handleWithdrawPlayer(p)} disabled={withdrawingPlayerId === p.id || isResettingAuction}>
-                            {withdrawingPlayerId === p.id ? 'Withdrawing…' : p.status === 'SOLD' ? `Withdraw & refund ₹${Number(p.soldPrice || 0).toLocaleString('en-IN')}` : 'Withdraw from auction'}
-                          </button>
+                        <div className="flex flex-wrap gap-2 items-center mt-1">
+                          {canEditPlayerPool && sport.includes('cricket') && (
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm min-h-[36px]"
+                              onClick={() => setExpandedPoolCricHeroesId(expandedPoolCricHeroesId === p.id ? null : p.id)}
+                            >
+                              {expandedPoolCricHeroesId === p.id
+                                ? 'Hide CricHeroes'
+                                : cricHeroesProfiles[p.id]
+                                  ? '🏏 Manage CricHeroes'
+                                  : '🔗 Link CricHeroes'}
+                            </button>
+                          )}
+                          {canEditLiveAuction && p.status !== 'WITHDRAWN' && (
+                            <button className="btn btn-outline btn-sm text-[var(--red)] border-[var(--red)] min-h-[36px]" onClick={() => handleWithdrawPlayer(p)} disabled={withdrawingPlayerId === p.id || isResettingAuction}>
+                              {withdrawingPlayerId === p.id ? 'Withdrawing…' : p.status === 'SOLD' ? `Withdraw & refund ₹${Number(p.soldPrice || 0).toLocaleString('en-IN')}` : 'Withdraw from auction'}
+                            </button>
+                          )}
+                        </div>
+                        {canEditPlayerPool && sport.includes('cricket') && expandedPoolCricHeroesId === p.id && (
+                          <SportsCricHeroesProfileCard
+                            playerId={p.id}
+                            playerName={p.name}
+                            canEdit
+                            onProfileLinked={(profile) => {
+                              setCricHeroesProfiles(prev => ({ ...prev, [p.id]: profile }));
+                            }}
+                            onProfileUnlinked={() => {
+                              setCricHeroesProfiles(prev => {
+                                const next = { ...prev };
+                                delete next[p.id];
+                                return next;
+                              });
+                            }}
+                          />
                         )}
                       </div>
                     )) : (
