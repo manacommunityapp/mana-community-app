@@ -33,6 +33,7 @@ export { normalizeGender, inferGender, checkCategoryEligibility, type CategoryEl
 import { useCheckoutOptions } from "../../../hooks/payments/useCheckoutOptions";
 import { ManaPayCheckoutModal } from "../payments/unified/ManaPayCheckoutModal";
 import { unifiedPaymentService } from "../../../services/payments/unifiedPaymentService";
+import { safeStorage } from "../../../utils/storage";
 import type { ManaPaymentRecord } from "../../../types/manaPay";
 
 export function detectSport(name: string): string {
@@ -833,7 +834,15 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
       partnerInfo: null,
       captainNomination: false,
       proposedTeamName: "",
-      cricHeroesUrl: "",
+      cricHeroesUrl: (() => {
+        if (isFamilyInit) return "";
+        try {
+          const saved = safeStorage.getItem("mana_player_sports_passport");
+          return saved ? (JSON.parse(saved)?.cricHeroesUrl || "") : "";
+        } catch {
+          return "";
+        }
+      })(),
     };
   });
 
@@ -3246,7 +3255,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                       />
                     </div>
 
-                    {(event.sport?.name || event.sportName || "").toLowerCase().includes("cricket") && (
+                    {(event?.sport?.name || event?.sportName || "").toLowerCase().includes("cricket") && (
                       <div className="space-y-1 col-span-2 sm:col-span-3">
                         <label htmlFor="sports-reg-cricheroes-url" className="text-xs font-semibold text-[#6b7094] dark:text-slate-400 flex items-center justify-between truncate">
                           <span>CricHeroes Profile URL <span className="text-[10px] font-normal text-slate-400">(optional)</span></span>
