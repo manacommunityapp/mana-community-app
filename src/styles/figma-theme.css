@@ -573,3 +573,13 @@
     }
   }
 }
+
+/* ─── Sports module compatibility ─────────────────────────────────────────────
+ * The legacy `.sports-module span` clamp in theme.css forces every span to
+ * 10px with !important. Unlayered + higher specificity so the Figma controls
+ * keep their own type scale (nested spans inherit the control's font-size).
+ * ------------------------------------------------------------------------- */
+.sports-module .btn-flat span,
+.sports-module .chip-flat span {
+  font-size: inherit !important;
+}
