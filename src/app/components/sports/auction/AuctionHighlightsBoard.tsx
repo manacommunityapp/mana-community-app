@@ -3,12 +3,12 @@ import { Crown, TrendingUp, Users, Wallet } from "lucide-react";
 
 export interface HighlightPlayerInput {
   id: number;
-  name?: string;
-  playerName?: string;
-  role?: string;
-  playerRole?: string;
-  category?: string;
-  status?: string;
+  name?: string | null;
+  playerName?: string | null;
+  role?: string | null;
+  playerRole?: string | null;
+  category?: string | null;
+  status?: string | null;
   basePrice?: number | null;
   soldPrice?: number | null;
   assignedTeamName?: string | null;
