@@ -1,0 +1,575 @@
+/* ─── Figma Make Theme — "Sports Scheduler Page" ─────────────────────────────
+ * Extracted from the live Figma Make preview:
+ * https://www.figma.com/make/aLx2wJGLBIIZd8D6dU8fzC/Sports-Scheduler-Page
+ *
+ * The preview renders the "NexusApp" community super-app. Its design system is
+ * a light, indigo/violet "clean slate" theme with dark-indigo hero surfaces,
+ * amber/gold accents and per-sport colours.
+ *
+ * This file is imported after ./theme.css so the Figma tokens override the
+ * base palette while the existing Mana/Groww tokens remain available.
+ * ------------------------------------------------------------------------- */
+
+:root {
+  /* ── Core surfaces & text ─────────────────────────────────────────────── */
+  --background: #f4f5fb;
+  --foreground: #0d0d2b;
+  --card: #ffffff;
+  --card-foreground: #0d0d2b;
+  --popover: #ffffff;
+  --popover-foreground: #0d0d2b;
+
+  /* ── Brand ────────────────────────────────────────────────────────────── */
+  --primary: #4f46e5;
+  --primary-soft: #eef0ff;
+  --primary-foreground: #ffffff;
+  --violet: #7c3aed;
+  --secondary: #ede9fe;
+  --secondary-foreground: #4c1d95;
+  --accent: #ddd6fe;
+  --accent-foreground: #3730a3;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+
+  /* ── Lines, inputs & focus ────────────────────────────────────────────── */
+  --border: #6366f12e;
+  --input: transparent;
+  --input-background: #ffffff;
+  --switch-background: #c7d2fe;
+  --ring: #818cf8;
+
+  /* ── Charts ───────────────────────────────────────────────────────────── */
+  --chart-1: #6366f1;
+  --chart-2: #8b5cf6;
+  --chart-3: #06b6d4;
+  --chart-4: #f59e0b;
+  --chart-5: #10b981;
+
+  /* ── Shape ────────────────────────────────────────────────────────────── */
+  --radius: 1rem;
+  --radius-control: 0.75rem;
+
+  /* ── Surfaces used by the Figma components ────────────────────────────── */
+  --surface-1: #ffffff;
+  --surface-2: #f5f7ff;
+  --surface-3: #e8edf8;
+  --line: #dfe3f3;
+  --line-strong: #c7cdea;
+
+  /* ── Semantic status colours ──────────────────────────────────────────── */
+  --success: #059669;
+  --success-soft: #d1fae5;
+  --warning: #b45309;
+  --warning-soft: #fef3c7;
+  --live: #dc2626;
+  --live-soft: #fee2e2;
+  --info: #4f46e5;
+  --info-soft: #e0e7ff;
+  --gold: #b45309;
+  --gold-soft: #fef3c7;
+
+  /* ── Sport colours ────────────────────────────────────────────────────── */
+  --sport-basketball: #d97706;
+  --sport-soccer: #059669;
+  --sport-volleyball: #4f46e5;
+
+  /* ── Gradients & elevation ────────────────────────────────────────────── */
+  --brand-gradient: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+  --hero-gradient: linear-gradient(120deg, #1e1b4b 0%, #312e81 55%, #4c1d95 100%);
+  --shadow-1: 0 1px 2px #1e1b4b0f;
+  --shadow-2: 0 4px 14px -4px #1e1b4b24, 0 1px 2px #1e1b4b0d;
+  --shadow-3: 0 16px 32px -12px #4f46e547, 0 2px 6px #1e1b4b0f;
+
+  /* ── Motion ───────────────────────────────────────────────────────────── */
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --dur-fast: 0.12s;
+  --dur: 0.16s;
+
+  /* ── Sidebar ──────────────────────────────────────────────────────────── */
+  --sidebar: #1e1b4b;
+  --sidebar-foreground: #c7d2fe;
+  --sidebar-primary: #6366f1;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #2e2a6e;
+  --sidebar-accent-foreground: #e0e7ff;
+  --sidebar-border: #6366f140;
+  --sidebar-ring: #818cf8;
+}
+
+.dark {
+  --background: #0d0d1f;
+  --foreground: #e8eaf6;
+  --card: #16163a;
+  --card-foreground: #e8eaf6;
+  --popover: #16163a;
+  --popover-foreground: #e8eaf6;
+  --primary: #818cf8;
+  --primary-foreground: #0d0d2b;
+  --secondary: #2e2a6e;
+  --secondary-foreground: #c7d2fe;
+  --muted: #1e1b4b;
+  --muted-foreground: #8b8fc8;
+  --accent: #2e2a6e;
+  --accent-foreground: #c7d2fe;
+  --destructive: #7f1d1d;
+  --destructive-foreground: #fca5a5;
+  --border: #6366f140;
+  --input: #6366f126;
+  --ring: #6366f1;
+
+  --surface-1: #16163a;
+  --surface-2: #1b1b45;
+  --surface-3: #25255a;
+  --line: #2c2c64;
+  --line-strong: #3d3d82;
+
+  --success: #34d399;
+  --success-soft: #0b3a2e;
+  --warning: #fbbf24;
+  --warning-soft: #3d2a07;
+  --live: #f87171;
+  --live-soft: #461414;
+  --info: #a5b4fc;
+  --info-soft: #26265f;
+  --gold: #fbbf24;
+  --gold-soft: #3d2a07;
+
+  --sport-basketball: #fbbf24;
+  --sport-soccer: #34d399;
+  --sport-volleyball: #a5b4fc;
+
+  --primary-soft: #26265f;
+  --hero-gradient: linear-gradient(120deg, #0d0b2a 0%, #1e1b4b 60%, #2e1065 100%);
+  --shadow-1: 0 1px 2px #0006;
+  --shadow-2: 0 4px 14px -4px #00000080;
+  --shadow-3: 0 16px 32px -12px #0009;
+
+  --chart-1: #818cf8;
+  --chart-2: #a78bfa;
+  --chart-3: #22d3ee;
+  --chart-4: #fbbf24;
+  --chart-5: #34d399;
+
+  --sidebar: #0d0b2a;
+  --sidebar-foreground: #c7d2fe;
+  --sidebar-primary: #818cf8;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #1e1b4b;
+  --sidebar-accent-foreground: #e0e7ff;
+  --sidebar-border: #6366f133;
+  --sidebar-ring: #6366f1;
+}
+
+/* Expose the Figma semantic tokens as Tailwind utilities:
+ * bg-surface-2, border-line, text-gold, bg-sport-soccer, ... */
+@theme inline {
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-primary-soft: var(--primary-soft);
+  --color-violet: var(--violet);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-live: var(--live);
+  --color-live-soft: var(--live-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-gold: var(--gold);
+  --color-gold-soft: var(--gold-soft);
+  --color-sport-basketball: var(--sport-basketball);
+  --color-sport-soccer: var(--sport-soccer);
+  --color-sport-volleyball: var(--sport-volleyball);
+}
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--info-soft);
+    color: var(--foreground);
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+}
+
+@layer utilities {
+  .bg-brand-gradient {
+    background-image: var(--brand-gradient);
+  }
+
+  .bg-hero-gradient {
+    background-image: var(--hero-gradient);
+  }
+}
+
+/* ─── Figma component primitives ─────────────────────────────────────────────
+ * These classes are the shared building blocks used throughout the Figma Make
+ * app. They are additive: existing Tailwind utilities still win because this
+ * block lives in the components layer.
+ * ------------------------------------------------------------------------- */
+@layer components {
+  .card-flat {
+    background: var(--surface-1);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    transition: border-color var(--dur) var(--ease);
+    box-shadow: var(--shadow-1);
+    padding: 1.5rem;
+  }
+
+  .card-flat:hover {
+    border-color: var(--line-strong);
+  }
+
+  .card-lift {
+    transition:
+      transform var(--dur) var(--ease),
+      box-shadow var(--dur) var(--ease),
+      border-color var(--dur) var(--ease);
+  }
+
+  .card-lift:hover {
+    box-shadow: var(--shadow-3);
+    border-color: color-mix(in oklab, var(--primary) 35%, var(--line));
+    transform: translateY(-2px);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .card-lift:hover {
+      transform: none;
+    }
+  }
+
+  .card-flat--inset {
+    background: var(--surface-2);
+    border-color: transparent;
+  }
+
+  .btn-flat {
+    border-radius: var(--radius-control);
+    white-space: nowrap;
+    background: var(--primary);
+    min-height: 2.75rem;
+    color: var(--primary-foreground);
+    transition:
+      background-color var(--dur-fast) var(--ease),
+      border-color var(--dur-fast) var(--ease),
+      transform var(--dur-fast) var(--ease);
+    border: 1px solid transparent;
+    justify-content: center;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0 1.25rem;
+    font-size: 0.875rem;
+    font-weight: 700;
+    display: inline-flex;
+  }
+
+  .btn-flat:hover {
+    background: color-mix(in oklab, var(--primary) 88%, black);
+  }
+
+  .btn-flat:active {
+    transform: translateY(1px);
+  }
+
+  .btn-flat--gold {
+    background: var(--gold);
+    color: var(--surface-1);
+  }
+
+  .btn-flat--gold:hover {
+    background: color-mix(in oklab, var(--gold) 88%, black);
+  }
+
+  .btn-flat--outline {
+    color: var(--foreground);
+    border-color: var(--line-strong);
+    background: none;
+  }
+
+  .btn-flat--outline:hover {
+    background: var(--surface-2);
+  }
+
+  .btn-flat--ghost {
+    color: var(--muted-foreground);
+    background: none;
+  }
+
+  .btn-flat--ghost:hover {
+    background: var(--surface-2);
+    color: var(--foreground);
+  }
+
+  .btn-flat:disabled {
+    opacity: 0.5;
+    pointer-events: none;
+  }
+
+  .field-flat {
+    background: var(--surface-1);
+    width: 100%;
+    min-height: 2.75rem;
+    color: var(--foreground);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-control);
+    transition: border-color var(--dur-fast) var(--ease);
+    padding: 0 0.875rem;
+  }
+
+  .field-flat:hover {
+    border-color: var(--muted-foreground);
+  }
+
+  .field-flat:focus-visible {
+    border-color: var(--ring);
+    outline-offset: 0;
+  }
+
+  .field-flat[aria-invalid='true'] {
+    border-color: var(--live);
+  }
+
+  .chip-flat {
+    background: var(--surface-2);
+    min-height: 1.75rem;
+    color: var(--muted-foreground);
+    transition:
+      background-color var(--dur-fast) var(--ease),
+      color var(--dur-fast) var(--ease);
+    border-radius: 9999px;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0 0.75rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    display: inline-flex;
+  }
+
+  .chip-flat[data-tone='success'] {
+    background: var(--success-soft);
+    color: var(--success);
+  }
+
+  .chip-flat[data-tone='warning'] {
+    background: var(--warning-soft);
+    color: var(--warning);
+  }
+
+  .chip-flat[data-tone='live'] {
+    background: var(--live-soft);
+    color: var(--live);
+  }
+
+  .chip-flat[data-tone='info'] {
+    background: var(--info-soft);
+    color: var(--info);
+  }
+
+  .chip-flat[data-tone='gold'] {
+    background: var(--gold-soft);
+    color: var(--gold);
+  }
+
+  .chip-flat[data-sport='basketball'] {
+    background: color-mix(in oklab, var(--sport-basketball) 14%, var(--surface-1));
+    color: var(--sport-basketball);
+  }
+
+  .chip-flat[data-sport='soccer'] {
+    background: color-mix(in oklab, var(--sport-soccer) 14%, var(--surface-1));
+    color: var(--sport-soccer);
+  }
+
+  .chip-flat[data-sport='volleyball'] {
+    background: color-mix(in oklab, var(--sport-volleyball) 14%, var(--surface-1));
+    color: var(--sport-volleyball);
+  }
+
+  .chip-flat[aria-pressed='true'],
+  .chip-flat[data-active='true'] {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+
+  .tabs-flat {
+    border-bottom: 1px solid var(--line);
+    scrollbar-width: none;
+    gap: 1.5rem;
+    padding-inline: 1rem;
+    display: flex;
+    overflow-x: auto;
+    mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      rgb(0 0 0) 1rem,
+      rgb(0 0 0) calc(100% - 1.5rem),
+      transparent 100%
+    );
+  }
+
+  .tabs-flat::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tab-flat {
+    white-space: nowrap;
+    min-height: 2.75rem;
+    color: var(--muted-foreground);
+    transition:
+      color var(--dur-fast) var(--ease),
+      border-color var(--dur-fast) var(--ease);
+    border-bottom: 2px solid transparent;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: -1px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    display: inline-flex;
+  }
+
+  .tab-flat:hover {
+    color: var(--foreground);
+  }
+
+  .tab-flat[aria-current='page'],
+  .tab-flat[aria-selected='true'] {
+    color: var(--foreground);
+    border-bottom-color: var(--gold);
+  }
+
+  .stat-flat__icon {
+    border-radius: var(--radius-control);
+    background: var(--info-soft);
+    width: 2.5rem;
+    height: 2.5rem;
+    color: var(--info);
+    place-items: center;
+    display: grid;
+  }
+
+  .stat-flat__icon[data-tone='live'] {
+    background: var(--live-soft);
+    color: var(--live);
+  }
+
+  .stat-flat__icon[data-tone='warning'] {
+    background: var(--warning-soft);
+    color: var(--warning);
+  }
+
+  .stat-flat__icon[data-tone='success'] {
+    background: var(--success-soft);
+    color: var(--success);
+  }
+
+  .table-flat {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 0.875rem;
+  }
+
+  .table-flat th {
+    text-align: left;
+    color: var(--muted-foreground);
+    border-bottom: 1px solid var(--line-strong);
+    padding: 0.75rem 1rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+
+  .table-flat td {
+    border-bottom: 1px solid var(--line);
+    padding: 0.875rem 1rem;
+  }
+
+  .table-flat tbody tr:hover {
+    background: var(--surface-2);
+  }
+
+  .live-dot {
+    background: var(--live);
+    border-radius: 9999px;
+    width: 0.5rem;
+    height: 0.5rem;
+    display: inline-block;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .live-dot {
+      animation: live-blink 1.4s steps(2, jump-none) infinite;
+    }
+  }
+
+  @keyframes live-blink {
+    50% {
+      opacity: 0.35;
+    }
+  }
+
+  .fixture-row {
+    border-left: 4px solid var(--sport, var(--line-strong));
+  }
+
+  [data-sport='basketball'] {
+    --sport: var(--sport-basketball);
+  }
+
+  [data-sport='soccer'] {
+    --sport: var(--sport-soccer);
+  }
+
+  [data-sport='volleyball'] {
+    --sport: var(--sport-volleyball);
+  }
+
+  .score-dock {
+    flex-direction: column;
+    gap: 1.5rem;
+    display: flex;
+  }
+
+  @media (max-width: 1023px) {
+    .score-dock {
+      z-index: 20;
+      padding: 0.75rem 0.75rem calc(0.75rem + env(safe-area-inset-bottom));
+      background: var(--background);
+      border-top: 2px solid var(--line-strong);
+      margin-top: auto;
+      gap: 0.75rem;
+      margin-inline: -0.75rem;
+      position: sticky;
+      bottom: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .score-pop {
+      animation: score-pop 0.22s var(--ease);
+    }
+  }
+
+  @keyframes score-pop {
+    0% {
+      opacity: 0.4;
+      transform: translateY(-6px);
+    }
+    100% {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
