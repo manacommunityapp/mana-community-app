@@ -958,7 +958,6 @@ export function SportsDashboard() {
         console.warn("Could not load family members in SportsDashboard:", err);
       }
     };
-    loadFamily();
     window.addEventListener("mana_family_updated", loadFamily);
     return () => window.removeEventListener("mana_family_updated", loadFamily);
   }, []);
@@ -1299,13 +1298,28 @@ export function SportsDashboard() {
     return confirmedTeamRegistrations.filter(r => isRegistrationForMember(r, upcomingFamilyFilter));
   }, [confirmedTeamRegistrations, upcomingFamilyFilter, isRegistrationForMember]);
 
+  const fetchSeqRef = useRef(0);
+
   const fetchData = useCallback(async () => {
     if (!user?.userId) return;
+    const currentFetchId = ++fetchSeqRef.current;
     setLoading(true);
     setError(null);
     try {
-      // Trigger parallel granular fetch requests
-      const [statsData, upcomingData, openTournamentsData, closedTournamentsData, myRegsData, notificationsData, communityTournamentsData, configsData, partnerInvitesData] = await Promise.all([
+      // Trigger all independent requests in a single parallel wave
+      const [
+        statsData,
+        upcomingData,
+        openTournamentsData,
+        closedTournamentsData,
+        myRegsData,
+        notificationsData,
+        communityTournamentsData,
+        configsData,
+        partnerInvitesData,
+        captainRegs,
+        fetchedFamilyMembers,
+      ] = await Promise.all([
         sportsDashboardService.getStats(),
         sportsDashboardService.getUpcomingEvents(),
         sportsDashboardService.getOpenTournaments(),
@@ -1315,7 +1329,13 @@ export function SportsDashboard() {
         sportsService.getCommunityTournaments(user?.communityId).catch(() => [] as any[]),
         tournamentService.getConfigs().catch(() => [] as ConfigInfo[]),
         sportsService.getPartnerInvitations("PENDING").catch(() => [] as any[]),
+        auctionService.getCaptainRegistration().catch(() => [] as any[]),
+        familyService.getFamilyMembers(true).catch(() => [] as FamilyMember[]),
       ]);
+      setCaptainRegistration(Array.isArray(captainRegs) ? captainRegs : []);
+      if (Array.isArray(fetchedFamilyMembers) && fetchedFamilyMembers.length > 0) {
+        setFamilyMembers(fetchedFamilyMembers);
+      }
 
       const fmtRange = (start: string | null, end: string | null) =>
         start && end ? `${format(new Date(start), "MMM d")} - ${format(new Date(end), "MMM d")}` : "TBD";
@@ -1602,95 +1622,44 @@ export function SportsDashboard() {
       // Re-populate closedRegs flat array just in case there are single fallback items
       setClosedRegs(closedTournamentsData.flatMap(t => t.events).map(mapClosedEventCard));
 
-      // Captain registrations (auction domain — separate concern, kept as-is)
-      let captainRegs: any[] = [];
-      try {
-        captainRegs = await auctionService.getCaptainRegistration();
-        setCaptainRegistration(captainRegs);
-      } catch {
-        setCaptainRegistration([]);
-      }
+      const activeRegCount = fetchedMyRegs.filter(r =>
+        isActiveRegistrationStatus(r.status) && !withdrawnRegistrationIds.has(Number(r.id))
+      ).length;
 
-      // Map my upcoming events
-      const mappedMyEvents = upcomingData.map(e => {
-        let exactTargetDate: Date | undefined;
-        if (e.eventDateStart) {
-          try {
-            if (e.startTime) {
-              const datePart = e.eventDateStart.includes("T") ? e.eventDateStart.split("T")[0] : e.eventDateStart;
-              const combined = new Date(`${datePart}T${e.startTime.length === 5 ? `${e.startTime}:00` : e.startTime}`);
-              if (!isNaN(combined.getTime())) {
-                exactTargetDate = combined;
-              }
-            }
-            if (!exactTargetDate) {
-              const parsed = new Date(e.eventDateStart);
-              if (!isNaN(parsed.getTime())) {
-                exactTargetDate = parsed;
-              }
-            }
-          } catch {
-            exactTargetDate = undefined;
+      // Stats (server-computed counts) — set immediately before background match loading
+      setStats([
+        { id: 1, value: activeRegCount, label: "Your Registrations", badge: "Live Updates", badgeType: "orange", color: "#f97316", icon: Trophy },
+        { id: 2, value: statsData.liveEvents, label: "Live Events", badge: statsData.liveEvents > 0 ? "● Running" : "None live", badgeType: "green", color: "#10b981", icon: Zap },
+        { id: 3, value: openTournamentsData ? totalOpenNonDraftEvents : statsData.openRegistrations, label: "Open Registrations", badge: "Join now", badgeType: "blue", color: "#3b82f6", icon: CalendarDays },
+        { id: 4, value: statsData.upcomingTournaments, label: "Upcoming Tournaments", badge: "Register", badgeType: "purple", color: "#8b5cf6", icon: Trophy },
+      ] as any);
+
+      // Database notifications — set immediately before background match loading
+      setNotifications(notificationsData.map(n => ({
+        id: n.id,
+        icon: n.icon || "🔔",
+        iconBg: n.priority === "HIGH" ? "rgba(239,68,68,0.15)" : "rgba(99,102,241,0.15)",
+        iconColor: n.priority === "HIGH" ? "#ef4444" : "#6366f1",
+        text: n.title,
+        bold: n.body || "",
+        textAfter: "",
+        time: n.createdAt ? format(new Date(n.createdAt), "MMM d, h:mm a") : "Recent"
+      })));
+
+      // Hydrate scheduled matches in the background so initial dashboard render is not blocked by N+1 match fetches
+      const activeFamilyMembersOnly = getFamilyMembersOnly(
+        Array.isArray(fetchedFamilyMembers) && fetchedFamilyMembers.length > 0 ? fetchedFamilyMembers : familyMembers,
+        user?.fullName
+      );
+      void (async () => {
+        if (!configsData || configsData.length === 0) {
+          if (fetchSeqRef.current === currentFetchId) {
+            setLiveEvents([]);
+            setNextMatch(null);
           }
+          return;
         }
-
-        const matchingReg = fetchedMyRegs.find(r =>
-          isActiveRegistrationStatus(r.status) &&
-          !withdrawnRegistrationIds.has(Number(r.id)) &&
-          r.eventId === e.id &&
-          (e.familyMemberId == null || String(r.familyMemberId) === String(e.familyMemberId))
-        ) || fetchedMyRegs.find(r =>
-          isActiveRegistrationStatus(r.status) &&
-          !withdrawnRegistrationIds.has(Number(r.id)) &&
-          r.eventId === e.id
-        );
-        const regPlayerName = e.playerName || matchingReg?.playerName;
-        const regRelation = e.relation || matchingReg?.relation;
-        const regFamId = e.familyMemberId != null ? e.familyMemberId : matchingReg?.familyMemberId;
-
-        let registrantBadge: string | undefined;
-        const isSelfEvent = isSelfRelationOrMember(regRelation, regFamId, regPlayerName, user?.fullName);
-        if (!isSelfEvent && regPlayerName) {
-          if (regRelation && !isSelfRelationOrMember(regRelation)) {
-            registrantBadge = `👥 ${regPlayerName} (${regRelation})`;
-          } else {
-            registrantBadge = `👤 ${regPlayerName}`;
-          }
-        }
-
-        return {
-          id: e.id,
-          name: e.name,
-          subtitle: e.tournamentName ? `${e.tournamentName} · ${e.sportName ?? ""}` : (e.sportName ?? ""),
-          venue: e.venueName ?? "TBD",
-          category: e.categoryName ?? "General",
-          registrantBadge,
-          playerName: regPlayerName,
-          relation: regRelation,
-          familyMemberId: regFamId,
-          status: (e.registrationStatus === "LIVE" ? "LIVE" : e.registrationStatus === "COMPLETED" ? "COMPLETED" : "UPCOMING") as any,
-          statusText: e.registrationStatus === "LIVE" ? "LIVE NOW"
-            : e.registrationStatus === "COMPLETED" ? (exactTargetDate ? format(exactTargetDate, "MMM d, h:mm a") : "Completed")
-            : (exactTargetDate && exactTargetDate.getTime() <= Date.now()) ? format(exactTargetDate, "MMM d, h:mm a")
-            : "Upcoming",
-          statusSub: e.registrationStatus === "LIVE" ? "In Progress"
-            : e.registrationStatus === "COMPLETED" ? "Completed"
-            : "Confirmed ✓",
-          dotColor: e.registrationStatus === "LIVE" ? "#10b981" : "#f97316",
-          timeColor: e.registrationStatus === "LIVE" ? "#10b981" : "#f97316",
-          targetDate: exactTargetDate,
-          isScheduledMatch: false,
-        };
-      });
-
-      // Fetch scheduled matches for tournament configurations
-      const activeFamilyMembers = familyMembers.length > 0 ? familyMembers : await familyService.getFamilyMembers().catch(() => [] as FamilyMember[]);
-      if (familyMembers.length === 0 && activeFamilyMembers.length > 0) {
-        setFamilyMembers(activeFamilyMembers);
-      }
-
-      const scheduledMatchesRaw: { config: ConfigInfo; match: any }[] = [];
-      if (configsData && configsData.length > 0) {
+        const scheduledMatchesRaw: { config: ConfigInfo; match: any }[] = [];
         const matchResults = await Promise.allSettled(
           configsData
             .filter(cfg => canAccessAdminSports || cfg.status !== "DRAFT")
@@ -1698,6 +1667,7 @@ export function SportsDashboard() {
               tournamentService.getMatchesByConfigId(cfg.id).then(matches => ({ cfg, matches }))
             )
         );
+        if (fetchSeqRef.current !== currentFetchId) return;
         matchResults.forEach(res => {
           if (res.status === "fulfilled" && Array.isArray(res.value?.matches)) {
             const propagatedMatches = propagateByeAdvancements(res.value.matches);
@@ -1709,7 +1679,6 @@ export function SportsDashboard() {
             });
           }
         });
-      }
 
       // Map scheduled matches belonging to the logged-in user or family members
       const norm = (str?: string | null) => (str || "").trim().toLowerCase();
@@ -1747,9 +1716,9 @@ export function SportsDashboard() {
           isSelfMatch = true;
         }
 
-        // 2. Check genuine family members by name (strictly familyMembersOnly, excluding self/head)
+        // 2. Check genuine family members by name (strictly activeFamilyMembersOnly, excluding self/head)
         if (!isSelfMatch) {
-          for (const fm of familyMembersOnly) {
+          for (const fm of activeFamilyMembersOnly) {
             const fmName = norm(fm.name);
             if (fmName && (hasNameInA(fmName) || hasNameInB(fmName))) {
               matchedMember = fm;
@@ -1767,7 +1736,7 @@ export function SportsDashboard() {
                 (!r.familyMemberId && isSelfRelationOrMember(r.relation, null, r.playerName, user?.fullName)))
             );
             const familyMemberMatch = !isSelfReg
-              ? familyMembersOnly.find(f =>
+              ? activeFamilyMembersOnly.find(f =>
                   (r.familyMemberId != null && String(f.id) === String(r.familyMemberId)) ||
                   (r.playerName && norm(f.name) === norm(r.playerName))
                 )
@@ -1925,19 +1894,8 @@ export function SportsDashboard() {
         return timeA - timeB;
       });
 
+      if (fetchSeqRef.current !== currentFetchId) return;
       setLiveEvents(finalEventsList);
-
-      const activeRegCount = fetchedMyRegs.filter(r =>
-        isActiveRegistrationStatus(r.status) && !withdrawnRegistrationIds.has(Number(r.id))
-      ).length;
-
-      // Stats (server-computed counts)
-      setStats([
-        { id: 1, value: activeRegCount, label: "Your Registrations", badge: "Live Updates", badgeType: "orange", color: "#f97316", icon: Trophy },
-        { id: 2, value: statsData.liveEvents, label: "Live Events", badge: statsData.liveEvents > 0 ? "● Running" : "None live", badgeType: "green", color: "#10b981", icon: Zap },
-        { id: 3, value: openTournamentsData ? totalOpenNonDraftEvents : statsData.openRegistrations, label: "Open Registrations", badge: "Join now", badgeType: "blue", color: "#3b82f6", icon: CalendarDays },
-        { id: 4, value: statsData.upcomingTournaments, label: "Upcoming Tournaments", badge: "Register", badgeType: "purple", color: "#8b5cf6", icon: Trophy },
-      ] as any);
 
       // Next match (prioritizes concrete scheduled fixtures over generic registration events)
       const upcoming = finalEventsList
@@ -1953,18 +1911,7 @@ export function SportsDashboard() {
       } else {
         setNextMatch(null);
       }
-
-      // Database notifications
-      setNotifications(notificationsData.map(n => ({
-        id: n.id,
-        icon: n.icon || "🔔",
-        iconBg: n.priority === "HIGH" ? "rgba(239,68,68,0.15)" : "rgba(99,102,241,0.15)",
-        iconColor: n.priority === "HIGH" ? "#ef4444" : "#6366f1",
-        text: n.title,
-        bold: n.body || "",
-        textAfter: "",
-        time: n.createdAt ? format(new Date(n.createdAt), "MMM d, h:mm a") : "Recent"
-      })));
+      })().catch(() => {});
 
     } catch {
       setError("Could not load live events.");
@@ -2029,11 +1976,30 @@ export function SportsDashboard() {
     const handleRegUpdate = () => {
       fetchData();
     };
+    const handleNotifUpdate = async () => {
+      try {
+        const [notificationsData, partnerInvitesData] = await Promise.all([
+          sportsDashboardService.getNotifications(),
+          sportsService.getPartnerInvitations("PENDING").catch(() => [] as any[]),
+        ]);
+        setPendingPartnerInvites(Array.isArray(partnerInvitesData) ? partnerInvitesData : []);
+        setNotifications(notificationsData.map(n => ({
+          id: n.id,
+          icon: n.icon || "🔔",
+          iconBg: n.priority === "HIGH" ? "rgba(239,68,68,0.15)" : "rgba(99,102,241,0.15)",
+          iconColor: n.priority === "HIGH" ? "#ef4444" : "#6366f1",
+          text: n.title,
+          bold: n.body || "",
+          textAfter: "",
+          time: n.createdAt ? format(new Date(n.createdAt), "MMM d, h:mm a") : "Recent"
+        })));
+      } catch {}
+    };
     window.addEventListener("mana_registrations_updated", handleRegUpdate);
-    window.addEventListener("mana_notifications_updated", handleRegUpdate);
+    window.addEventListener("mana_notifications_updated", handleNotifUpdate);
     return () => {
       window.removeEventListener("mana_registrations_updated", handleRegUpdate);
-      window.removeEventListener("mana_notifications_updated", handleRegUpdate);
+      window.removeEventListener("mana_notifications_updated", handleNotifUpdate);
     };
   }, [fetchData]);
 
