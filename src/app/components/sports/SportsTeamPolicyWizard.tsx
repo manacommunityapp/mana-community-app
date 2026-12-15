@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link } from "react-router";
 import {
   Users, ShieldCheck, ChevronRight, CheckCircle, AlertCircle,
-  Loader2, Building2, Hash, Dumbbell, FileText, ExternalLink,
+  Loader2, Building2, Hash, Dumbbell, FileText, ExternalLink, Sparkles,
 } from "lucide-react";
 import { insuranceService } from "../../../services/insuranceService";
+import { auctionService } from "../../../services/sports/auctionService";
 import { INSURANCE_NOTICE_VERSION } from "../../../constants/insurance";
 import type { GroupEnquiryView } from "../../../types/insurance";
 
@@ -41,6 +42,44 @@ export function SportsTeamPolicyWizard() {
   const [result, setResult] = useState<GroupEnquiryView | null>(null);
   const [consentId, setConsentId] = useState<number | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [suggestedTeams, setSuggestedTeams] = useState<Array<{ id: number; name: string; sport: string; memberCount: number }>>([]);
+
+  useEffect(() => {
+    let active = true;
+    auctionService.getAllCommunityConfigs()
+      .then(async (configs) => {
+        if (!active || !Array.isArray(configs) || configs.length === 0) return;
+        const results = await Promise.allSettled(
+          configs.slice(0, 6).map(async (cfg) => ({
+            cfg,
+            teams: await auctionService.getTeamsSummary(cfg.id),
+          }))
+        );
+        if (!active) return;
+        const collected: Array<{ id: number; name: string; sport: string; memberCount: number }> = [];
+        const seen = new Set<string>();
+        for (const r of results) {
+          if (r.status !== "fulfilled") continue;
+          const matchedSport = SPORTS_LIST.find(
+            (s) => s.toLowerCase() === (r.value.cfg.sportName || "").trim().toLowerCase()
+          ) || "Other";
+          for (const t of r.value.teams || []) {
+            const name = (t.teamName || t.name || "").trim();
+            if (!name || seen.has(name.toLowerCase())) continue;
+            seen.add(name.toLowerCase());
+            collected.push({
+              id: t.id,
+              name,
+              sport: matchedSport,
+              memberCount: Math.max(2, t.players?.length || 11),
+            });
+          }
+        }
+        setSuggestedTeams(collected);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   function set<K extends keyof FormState>(key: K, val: FormState[K]) {
     setForm((f) => ({ ...f, [key]: val }));
@@ -182,6 +221,35 @@ export function SportsTeamPolicyWizard() {
       {/* Step: Form */}
       {step === "form" && (
         <div className="space-y-4">
+          {suggestedTeams.length > 0 && (
+            <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 dark:bg-indigo-950/20 p-2.5 space-y-1.5">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold text-indigo-800 dark:text-indigo-300">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Quick-fill from your community teams</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {suggestedTeams.slice(0, 6).map((st) => (
+                  <button
+                    key={`${st.id}-${st.name}`}
+                    type="button"
+                    onClick={() => {
+                      setForm((f) => ({
+                        ...f,
+                        teamName: st.name,
+                        sport: st.sport,
+                        memberCount: String(st.memberCount),
+                      }));
+                      setErrors({});
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-700 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 transition cursor-pointer"
+                  >
+                    {st.name} · {st.sport} ({st.memberCount})
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Team name */}
           <div>
             <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">

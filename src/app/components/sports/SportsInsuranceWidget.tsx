@@ -11,8 +11,10 @@ import {
   maskPolicyNumber,
   daysUntil,
   renewalBucket,
+  mergeHealthWalletPolicy,
 } from "../../../constants/insurance";
 import { insuranceService } from "../../../services/insuranceService";
+import { healthService } from "../../../services/healthService";
 import type { CatalogueItem, InsuranceCategory, PolicyView } from "../../../types/insurance";
 import { SportsTeamPolicyWizard } from "./SportsTeamPolicyWizard";
 
@@ -267,14 +269,18 @@ export function SportsInsuranceWidget() {
   useEffect(() => {
     let active = true;
 
-    insuranceService
-      .policies()
-      .then((data) => {
+    Promise.allSettled([
+      insuranceService.policies(),
+      healthService.getBenefitWallet(),
+    ])
+      .then(([policiesRes, walletRes]) => {
         if (!active) return;
-        setPolicies(data.filter((p) => RELEVANT_POLICY_CATEGORIES.has(p.category)));
-      })
-      .catch(() => {
-        // User may not have INSURANCE module access or may have no vault entries yet
+        const vaultPolicies =
+          policiesRes.status === "fulfilled" && Array.isArray(policiesRes.value)
+            ? policiesRes.value.filter((p) => RELEVANT_POLICY_CATEGORIES.has(p.category))
+            : [];
+        const wallet = walletRes.status === "fulfilled" ? walletRes.value : null;
+        setPolicies(mergeHealthWalletPolicy(vaultPolicies, wallet));
       })
       .finally(() => {
         if (active) setPoliciesLoading(false);
@@ -345,6 +351,9 @@ export function SportsInsuranceWidget() {
             </h2>
           </div>
           <div className="flex items-center gap-3 text-[11px] font-bold">
+            <Link to="/health" className="text-rose-600 dark:text-rose-400 hover:underline flex items-center gap-1">
+              <HeartPulse className="w-3.5 h-3.5" /> Health Portal
+            </Link>
             <Link to="/insurance?tab=policies" className="text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1">
               <FileCheck2 className="w-3.5 h-3.5" /> Policy Vault
             </Link>
@@ -376,7 +385,7 @@ export function SportsInsuranceWidget() {
               return (
                 <Link
                   key={p.id}
-                  to="/insurance?tab=policies"
+                  to={p.id === -1 ? "/health" : "/insurance?tab=policies"}
                   className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 hover:border-emerald-300 dark:hover:border-emerald-700 transition space-y-1.5"
                 >
                   <div className="flex items-center justify-between gap-2">

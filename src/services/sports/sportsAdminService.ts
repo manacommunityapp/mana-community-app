@@ -20,6 +20,9 @@ export interface AdminEventRow {
   minAge: number | null;
   maxAge: number | null;
   maxParticipants: number | null;
+  minPlayers?: number | null;
+  maxPlayers?: number | null;
+  requiredTeams?: number | null;
   registrationStatus: string | null;
   auctionStatus: string | null;
   sport: AdminSportRef | null;

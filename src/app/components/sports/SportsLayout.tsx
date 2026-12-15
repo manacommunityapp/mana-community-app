@@ -15,7 +15,6 @@ import {
   CREATE_EDIT_AUCTION_CONFIG,
   CREATE_EDIT_PLAYER_POOL,
   CREATE_EDIT_EVENT_REGISTRATIONS,
-  VIEW_FAN_PICKS,
 } from "../../../constants/permissions";
 
 export const sportsNav = [
@@ -57,7 +56,7 @@ export function isSportsNavItemVisible(label: string, ctx: SportsNavFilterContex
     case "Schedule":
       return canAccessAdminSportsTabs || ctx.hasPermission(VIEW_SPORTS_MAIN);
     case "My Teams":
-      return ctx.hasAnyPermission(VIEW_SPORTS_MAIN, VIEW_LIVE_AUCTION);
+      return false;
     case "Fan Zone":
       return ctx.hasPermission(VIEW_SPORTS_MAIN);
     case "Trainers":
@@ -81,14 +80,14 @@ export function isSportsNavItemVisible(label: string, ctx: SportsNavFilterContex
         CREATE_EDIT_EVENT_REGISTRATIONS
       );
     case "Fan Picks":
-      return ctx.hasAnyPermission(VIEW_FAN_PICKS, VIEW_SPORTS_MAIN);
+      return false;
     case "Feed":
     case "Dugout":
-      return ctx.hasPermission(VIEW_SPORTS_MAIN);
+      return false;
     case "Find Players":
       return ctx.isSuperAdmin;
     case "Messages":
-      return ctx.isSuperAdmin;
+      return false;
     case "Insurance":
       return ctx.isSuperAdmin;
     case "Analytics":

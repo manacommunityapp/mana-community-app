@@ -40,6 +40,12 @@ test.describe("Sports Analytics", () => {
     await expect(page.getByText(/Matches/i).first()).toBeVisible();
   });
 
+  test("renders the team formation and partner matching section", async ({ page }) => {
+    await expect(page.getByText(/Team formation & partner requirements/i)).toBeVisible();
+    await expect(page.getByText("Open partner requests", { exact: true })).toBeVisible();
+    await expect(page.getByText("Awaiting confirmation", { exact: true })).toBeVisible();
+  });
+
   // ── Chart content ───────────────────────────────────────────────────────────
 
   test("renders sports breakdown chart with recharts SVG", async ({ page }) => {

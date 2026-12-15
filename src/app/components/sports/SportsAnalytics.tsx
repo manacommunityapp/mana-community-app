@@ -8,9 +8,6 @@ import {
   Legend,
   AreaChart,
   Area,
-  PieChart,
-  Pie,
-  Cell,
   ResponsiveContainer,
 } from "recharts";
 import {
@@ -31,8 +28,6 @@ import {
   IndianRupee,
   X,
   MapPin,
-  Building2,
-  Sparkles,
   ShieldAlert,
 } from "lucide-react";
 import { useState, useEffect, useCallback, useMemo } from "react";
@@ -41,6 +36,9 @@ import { useAuth } from "../../../contexts/AuthContext";
 import { analyticsService } from "../../../services/admin/analyticsService";
 import type { AnalyticsData } from "../../../services/admin/analyticsService";
 import { CricketAnalyticsSection } from "./CricketAnalyticsCharts";
+import { SportsTeamFormationSection } from "./SportsTeamFormationSection";
+import { SportsRegistrationInsights } from "./SportsRegistrationInsights";
+import { inferTeamSize } from "../../../services/sports/sportsTeamFormationAnalytics";
 import { formatFlatLabel } from "../../../utils/sportsValidationUtils";
 import { PaymentStatusBadge } from "../payments/PaymentStatusBadge";
 
@@ -167,6 +165,8 @@ export function SportsAnalytics() {
       add("Tournament payments", data.paymentInventory);
       add("Matches", data.matchInventory);
       add("Teams and squads", data.teamInventory);
+      add("Team formation", data.teamFormation.rows);
+      add("Partner matching", [{ ...data.teamFormation.partner }]);
       const blob = new Blob(["\uFEFF" + sections.join("\r\n")], { type: "text/csv;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -186,7 +186,11 @@ export function SportsAnalytics() {
   const readinessRows = useMemo(() => {
     if (!data?.eventInventory) return [];
     return data.eventInventory.map((evt) => {
-      const target = evt.capacity ?? 0;
+      // An explicitly configured team target wins over the raw entry capacity:
+      // 3 target teams in a doubles event needs 6 confirmed entries.
+      const teamSize = inferTeamSize({ formats: evt.formats, minPlayers: evt.minPlayers });
+      const targetTeams = Number(evt.requiredTeams ?? 0);
+      const target = targetTeams > 0 && teamSize > 1 ? targetTeams * teamSize : evt.capacity ?? 0;
       const confirmed = evt.confirmed ?? 0;
       const pending = evt.pending ?? 0;
       const gap = target > 0 ? Math.max(0, target - confirmed) : 0;
@@ -297,7 +301,6 @@ export function SportsAnalytics() {
     monthlyEvents,
     sportShare,
     participationTrend,
-    demographics,
     venueUtilization,
     sportLeaders,
     standings,
@@ -310,6 +313,7 @@ export function SportsAnalytics() {
     registrationInventory,
     matchInventory,
     teamInventory,
+    teamFormation,
     dataWarnings,
   } = data;
 
@@ -610,6 +614,15 @@ export function SportsAnalytics() {
         </button>
       </div>
 
+      {/* Registration intelligence: growth, sport mix, demographics and residence reach */}
+      <SportsRegistrationInsights registrations={registrationInventory} />
+
+      {/* Team formation targets, registration gaps and partner matching */}
+      <SportsTeamFormationSection
+        analytics={teamFormation}
+        onSelectEvent={(eventId) => setSelectedEventId(String(eventId))}
+      />
+
       <section id="registered-players" className="scroll-mt-4 overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm">
         <div className="flex flex-col gap-3 border-b border-border/60 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
           <div>
@@ -867,97 +880,6 @@ export function SportsAnalytics() {
             ))}</div> : <div className="rounded-xl border border-dashed border-border p-5 text-center text-xs text-muted-foreground">No events match these filters.</div>}
           </div>
 
-          {/* Gender Demographics Donut */}
-          <div className="bg-card border border-border/80 rounded-2xl p-5 shadow-sm">
-            <h3 className="text-xs font-bold text-foreground mb-1 flex items-center gap-2">
-              <Users className="w-4 h-4 text-pink-500" />
-              Gender Demographics
-            </h3>
-            <p className="text-xs text-muted-foreground mb-4">
-              Distribution from gender values recorded on registrations
-            </p>
-
-            {demographics.gender.length ? <ResponsiveContainer width="100%" height={150}>
-              <PieChart>
-                <Pie
-                  data={demographics.gender}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={42}
-                  outerRadius={65}
-                  paddingAngle={4}
-                  dataKey="value"
-                >
-                  {demographics.gender.map((entry) => (
-                    <Cell key={entry.name} fill={entry.color} />
-                  ))}
-                </Pie>
-                <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(value: any) => [`${value}%`, "Share"]} />
-              </PieChart>
-            </ResponsiveContainer> : <div className="flex h-32 items-center justify-center text-xs text-muted-foreground">Gender details are not included in the available registration data.</div>}
-
-            <div className="grid grid-cols-3 gap-2 mt-2 pt-2 border-t border-border/50 text-center">
-              {demographics.gender.map((g) => (
-                <div key={g.name} className="p-1.5 rounded-lg bg-muted/40">
-                  <p className="text-xs text-muted-foreground font-medium">{g.name}</p>
-                  <p className="text-xs font-bold text-foreground mt-0.5">{g.value}%</p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Age Group Distribution */}
-          <div className="bg-card border border-border/80 rounded-2xl p-5 shadow-sm">
-            <h3 className="text-xs font-bold text-foreground mb-1 flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-amber-500" />
-              Age Category Distribution
-            </h3>
-            <p className="text-xs text-muted-foreground mb-4">
-              Community athletes segmented by age brackets
-            </p>
-
-            {demographics.ageGroups.length ? <div className="space-y-3">
-              {demographics.ageGroups.map((a) => (
-                <div key={a.group}>
-                  <div className="flex items-center justify-between text-xs mb-1 font-medium">
-                    <span className="text-muted-foreground">{a.group}</span>
-                    <span className="text-foreground font-bold">{a.percentage}% ({a.count} players)</span>
-                  </div>
-                  <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all duration-500"
-                      style={{ width: `${a.percentage}%`, backgroundColor: a.color }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div> : <div className="rounded-xl border border-dashed border-border p-5 text-center text-xs text-muted-foreground">No participant ages are available.</div>}
-          </div>
-
-          {/* Tower / Block Participation Leaderboard */}
-          <div className="bg-card border border-border/80 rounded-2xl p-5 shadow-sm">
-            <h3 className="text-xs font-bold text-foreground mb-1 flex items-center gap-2">
-              <Building2 className="w-4 h-4 text-indigo-500" />
-              Residence participation
-            </h3>
-            <p className="text-xs text-muted-foreground mb-3">
-              Registration counts by recorded flat number
-            </p>
-
-            {demographics.blockDistribution.length ? <div className="space-y-2.5">
-              {demographics.blockDistribution.map((b, i) => (
-                <div key={b.block} className="flex items-center justify-between p-2 rounded-xl bg-muted/30 text-xs">
-                  <div className="flex items-center gap-2">
-                    <span className="w-4 h-4 rounded-full bg-primary/10 text-primary text-[10px] font-bold flex items-center justify-center">
-                      {i + 1}
-                    </span>
-                    <span className="font-semibold text-foreground">{b.block}</span>
-                  </div>
-                  <span className="font-bold text-primary">{b.players} athletes</span>
-                </div>
-              ))}
-            </div> : <div className="rounded-xl border border-dashed border-border p-5 text-center text-xs text-muted-foreground">No flat numbers were provided in registrations.</div>}
-          </div>
         </div>
       </div>
 
