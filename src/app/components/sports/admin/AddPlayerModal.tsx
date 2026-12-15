@@ -726,13 +726,11 @@ export function AddPlayerModal({
                           <label className="mb-1.5 text-center text-xs font-medium text-[#94a3b8] leading-4">Avatar</label>
                           <div className="relative overflow-hidden rounded-xl w-14 h-14 border border-[#2a3a5c] bg-[#0c1220] flex items-center justify-center shadow-inner group">
                             {form.avatarUrl ? (
-                              <img
-                                src={form.avatarUrl}
+                              <AuthenticatedImage
+                                src={resolveImageUrl(form.avatarUrl)}
                                 className="w-full h-full object-cover"
-                                alt="Profile"
-                                onError={(e) => {
-                                  (e.target as HTMLElement).style.display = "none";
-                                }}
+                                alt={form.playerName || "Profile"}
+                                renderFallback={() => <User className="w-6 h-6 text-[#64748b]" />}
                               />
                             ) : (
                               <User className="w-6 h-6 text-[#64748b]" />

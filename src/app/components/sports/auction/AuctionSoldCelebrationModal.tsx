@@ -1,11 +1,13 @@
 import React, { useEffect, useRef } from 'react';
 import { Gavel, Sparkles, Trophy, X, Crown, CheckCircle2 } from 'lucide-react';
 import { auctionAudio } from './AuctionAudioEffects';
+import { PlayerAvatar } from './PlayerAvatar';
 
 interface AuctionSoldCelebrationModalProps {
   playerName: string;
   playerRole?: string;
   category?: string;
+  playerPhotoUrl?: string | null;
   soldPrice: number;
   teamName: string;
   teamEmoji?: string;
@@ -17,6 +19,7 @@ export const AuctionSoldCelebrationModal: React.FC<AuctionSoldCelebrationModalPr
   playerName,
   playerRole = 'Player',
   category,
+  playerPhotoUrl,
   soldPrice,
   teamName,
   teamEmoji = '🏆',
@@ -154,6 +157,18 @@ export const AuctionSoldCelebrationModal: React.FC<AuctionSoldCelebrationModalPr
             <Gavel className="w-4 h-4 text-amber-400 rotate-12" />
             <span>HAMMER DOWN • SOLD!</span>
           </div>
+          {playerPhotoUrl && (
+            <div className="flex justify-center pt-1">
+              <PlayerAvatar
+                imageUrl={playerPhotoUrl}
+                name={playerName}
+                className="w-20 h-20 rounded-full overflow-hidden border-2 flex items-center justify-center bg-slate-800 text-xl font-black text-white shadow-lg"
+                style={{ borderColor: teamColor }}
+              >
+                {(playerName.match(/\b\w/g) || []).join('').substring(0, 2).toUpperCase() || 'P'}
+              </PlayerAvatar>
+            </div>
+          )}
           <h2 className="text-xs font-black tracking-tight text-white uppercase drop-shadow-md">
             {playerName}
           </h2>

@@ -200,6 +200,8 @@ export function SportsAuction() {
   // Live Auction State
   const [isLiveExpanded, setIsLiveExpanded] = useState(false);
   const [players, setPlayers] = useState<AuctionPlayer[]>([]);
+  const playersRef = useRef<AuctionPlayer[]>(players);
+  playersRef.current = players;
   const [teams, setTeams] = useState<AuctionTeam[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -266,6 +268,7 @@ export function SportsAuction() {
     playerName: string;
     playerRole?: string;
     category?: string;
+    playerPhotoUrl?: string | null;
     soldPrice: number;
     teamName: string;
     teamEmoji?: string;
@@ -592,11 +595,19 @@ export function SportsAuction() {
       .then(regs => {
         if (!isCurrent) return;
         setRegistrationRows(regs);
-        setEventRegistrations(regs.filter(r => r.status === 'CONFIRMED').map(r => ({
-          id: r.user?.id || r.id,
-          name: r.playerName || r.user?.fullName || 'Unknown',
-          role: r.role || r.category?.name || 'Player'
-        })));
+        setEventRegistrations(regs.filter(r => r.status === 'CONFIRMED').map(r => {
+          const isFamilyReg = Boolean((r as any).familyMemberId || (r as any).familyMember) ||
+            Boolean(r.relation && !r.relation.toLowerCase().includes('self'));
+          const famAvatar = (r as any).familyMember?.photoUrl || (r as any).familyMember?.avatar;
+          const famPhoto = typeof famAvatar === 'string' && /^(https?:\/\/|\/)/.test(famAvatar.trim()) ? famAvatar.trim() : null;
+          const resolvedPhoto = (r as any).profilePicUrl || (isFamilyReg ? famPhoto : (r.user as any)?.profilePicUrl || null);
+          return {
+            id: r.user?.id || r.id,
+            name: r.playerName || r.user?.fullName || 'Unknown',
+            role: r.role || r.category?.name || 'Player',
+            profilePicUrl: resolvedPhoto,
+          };
+        }));
         const relMap: Record<string, string> = {};
         for (const r of regs) {
           if (r.relation && r.relation !== 'Self') {
@@ -816,7 +827,9 @@ export function SportsAuction() {
           break;
         }
         case 'PLAYER_PICKED': {
-          const player = event.payload as PlayerWithBidResponse;
+          const rawPlayer = event.payload as PlayerWithBidResponse;
+          const fallbackPhoto = playersRef.current.find(pl => pl.id === rawPlayer.playerId)?.profilePicUrl;
+          const player = rawPlayer.profilePicUrl ? rawPlayer : { ...rawPlayer, profilePicUrl: fallbackPhoto ?? null };
           setLivePlayer(player);
           setLiveBidHistory([{ team: "Base Price", amount: player.basePrice, time: new Date(event.timestamp).toLocaleTimeString() }]);
           setBiddingTeamId(null);
@@ -828,10 +841,16 @@ export function SportsAuction() {
         case 'PLAYER_SOLD': {
           const sold = event.payload;
           const soldTeamObj = teamsRef.current.find(t => t.id === sold.teamId);
+          const soldPhoto =
+            sold.profilePicUrl ||
+            (livePlayerRef.current?.playerId === sold.playerId ? livePlayerRef.current?.profilePicUrl : null) ||
+            playersRef.current.find(p => p.id === sold.playerId)?.profilePicUrl ||
+            null;
           setSoldCelebration({
             playerName: sold.playerName,
             playerRole: sold.playerRole || 'Player',
             category: sold.category,
+            playerPhotoUrl: soldPhoto,
             soldPrice: sold.soldPrice,
             teamName: sold.teamName || soldTeamObj?.name || 'Team',
             teamEmoji: soldTeamObj?.emoji || '🏆',
@@ -1395,6 +1414,7 @@ export function SportsAuction() {
         playerName: livePlayer.playerName,
         playerRole: (isRtmMatch ? '⚡ RTM MATCHED • ' : '') + (livePlayer.playerRole || livePlayer.category || 'Player'),
         category: livePlayer.category,
+        playerPhotoUrl: livePlayer.profilePicUrl || players.find(p => p.id === livePlayer.playerId)?.profilePicUrl || null,
         soldPrice: soldFor,
         teamName: soldTeam?.name || soldTeam?.teamName || 'Team',
         teamEmoji: soldTeam?.emoji || '🏆',
@@ -1746,7 +1766,7 @@ export function SportsAuction() {
               const role = (p as any).playerRole || p.role;
               return (
                 <li key={p.id} className="squad__player" data-testid="squad-player">
-                  <div className="squad__avatar" aria-hidden="true">{(name.match(/\b\w/g) || []).join('').substring(0, 2).toUpperCase()}</div>
+                  <PlayerAvatar className="squad__avatar" imageUrl={p.profilePicUrl} name={name}>{(name.match(/\b\w/g) || []).join('').substring(0, 2).toUpperCase()}</PlayerAvatar>
                   <div className="squad__who">
                     <div className="squad__pname">{name}</div>
                     <div className="squad__sub">
@@ -2771,7 +2791,7 @@ export function SportsAuction() {
                     <div className="player-spotlight">
                       <div className="player-hero">
                       <div className="player-portrait">
-                        <PlayerAvatar className="player-ring" portrait imageUrl={livePlayer.profilePicUrl} name={livePlayer.playerName}>{(livePlayer.playerName.match(/\b\w/g) || []).join('').substring(0, 2).toUpperCase()}</PlayerAvatar>
+                        <PlayerAvatar className="player-ring" portrait imageUrl={livePlayer.profilePicUrl || players.find(p => p.id === livePlayer.playerId)?.profilePicUrl} name={livePlayer.playerName}>{(livePlayer.playerName.match(/\b\w/g) || []).join('').substring(0, 2).toUpperCase()}</PlayerAvatar>
                         <div className="player-portrait__live" data-testid="on-the-block"><span className="player-portrait__dot" />On the block</div>
                         <div className="player-portrait__caption">
                           <div className="player-name-big">{livePlayer.playerName}</div>
@@ -3472,7 +3492,7 @@ export function SportsAuction() {
                     );
                     return filtered.length > 0 ? filtered.map(p => (
                       <div key={p.id} className="player-row bg-[rgba(212,160,23,0.05)] border border-[rgba(212,160,23,0.1)] min-h-[48px] sm:min-h-0">
-                        <div className="player-avatar av-bat !bg-[var(--gold)] !text-black">{p.name[0].toUpperCase()}</div>
+                        <PlayerAvatar className="player-avatar av-bat !bg-[var(--gold)] !text-black overflow-hidden" imageUrl={p.profilePicUrl || players.find(pl => (pl.name || '').toLowerCase() === (p.name || '').toLowerCase())?.profilePicUrl} name={p.name}>{p.name[0].toUpperCase()}</PlayerAvatar>
                         <div className="flex-1">
                           <div className="text-[12px] sm:text-[13px] font-semibold text-[var(--text)]">{p.name}</div>
                           <div className="text-xs text-[var(--muted)]">Role: {p.role}</div>
@@ -4323,6 +4343,7 @@ export function SportsAuction() {
           playerName={soldCelebration.playerName}
           playerRole={soldCelebration.playerRole}
           category={soldCelebration.category}
+          playerPhotoUrl={soldCelebration.playerPhotoUrl}
           soldPrice={soldCelebration.soldPrice}
           teamName={soldCelebration.teamName}
           teamEmoji={soldCelebration.teamEmoji}
