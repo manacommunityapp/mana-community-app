@@ -58,6 +58,20 @@ export interface SquadAppearanceGridResponse {
   players: SquadAppearancePlayer[];
 }
 
+export interface MatchPollOptionResult {
+  option: string;
+  votes: number;
+  percent: number;
+}
+
+export interface MatchPollResponse {
+  question: string;
+  options: MatchPollOptionResult[];
+  totalVotes: number;
+  myVote?: string | null;
+  custom: boolean;
+}
+
 export interface FanMatchCard {
   matchId: number;
   tournamentName: string;
@@ -82,6 +96,7 @@ export interface FanMatchCard {
   powerPickCount: number;
   canPick: boolean;
   myPick?: FanPickResponse | null;
+  matchPoll?: MatchPollResponse | null;
 }
 
 export interface FanBadge {
