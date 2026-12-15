@@ -194,7 +194,8 @@ export function resolveImageUrl(url?: string | null, fallback: string = ""): str
     if (isS3Url) {
       const hasSignature = trimmed.includes("X-Amz-Signature") || trimmed.includes("X-Amz-Date");
       const isExpired = hasSignature && isPresignedUrlExpired(trimmed);
-      const isOurBucket = trimmed.includes("manacommunityhub");
+      const isOurBucket =
+        trimmed.includes("manacommunity") || trimmed.includes("manacommunityhub");
 
       if (!hasSignature || isExpired || isOurBucket) {
         try {
@@ -202,6 +203,8 @@ export function resolveImageUrl(url?: string | null, fallback: string = ""): str
           let s3Key = parsed.pathname.replace(/^\/+/, "");
           if (s3Key.startsWith("manacommunityhub/")) {
             s3Key = s3Key.substring("manacommunityhub/".length);
+          } else if (s3Key.startsWith("manacommunity/")) {
+            s3Key = s3Key.substring("manacommunity/".length);
           }
           if (s3Key) {
             return `/api/files/${s3Key}`;

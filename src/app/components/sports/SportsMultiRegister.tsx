@@ -7,7 +7,7 @@ import {
   ArrowUpRight, UserCheck, Plus, X, UserPlus, ChevronDown, ChevronUp, Edit3, Pencil, Crown,
   UserMinus, Lock, Eye, EyeOff
 } from "lucide-react";
-import { toast, Toaster } from "sonner";
+import { toast } from "sonner";
 import { sportsService } from "../../../services/sports/sportsService";
 import { sportsDashboardService, type DashboardTournamentCard, type DashboardMyRegistration } from "../../../services/sports/sportsDashboardService";
 import { auctionService } from "../../../services/sports/auctionService";
@@ -4809,8 +4809,6 @@ export function SportsMultiRegister() {
           </div>
         </div>
       )}
-
-      <Toaster richColors position="top-right" />
     </div>
   );
 }

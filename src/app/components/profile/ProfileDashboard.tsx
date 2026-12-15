@@ -63,7 +63,7 @@ import {
   Car,
   Upload,
 } from "lucide-react";
-import { toast, Toaster } from "sonner";
+import { toast } from "sonner";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import { apiClient } from "../../../services/common/apiClient";
@@ -84,6 +84,7 @@ import { AuthenticatedImage } from "../commons/AuthenticatedImage";
 import {
   extractApiErrorDetails,
   isPhotoUrlValue,
+  toPersistedPhotoUrl,
   validateFamilyMemberForm,
   validateMemberPhotoFile,
 } from "../../../utils/familyPhotoValidation";
@@ -778,7 +779,6 @@ export function ProfileDashboard() {
     const validation = await validateMemberPhotoFile(file);
     if (!validation.valid) {
       setMemberPhotoError(validation.error);
-      toast.error(validation.error);
       if (memberPhotoInputRef.current) memberPhotoInputRef.current.value = "";
       return;
     }
@@ -811,9 +811,10 @@ export function ProfileDashboard() {
         throw new Error("Photo upload completed without a valid image URL. Please try again.");
       }
 
+      const persistedPhotoUrl = toPersistedPhotoUrl(uploadRes.url);
       setMemberForm((prev) => ({
         ...prev,
-        photoUrl: uploadRes.url,
+        photoUrl: persistedPhotoUrl,
       }));
       toast.success("Photo uploaded! Click Save to keep this photo.");
     } catch (err) {
@@ -822,7 +823,6 @@ export function ProfileDashboard() {
         "Failed to upload family member photo. Please try again."
       );
       setMemberPhotoError(details.message);
-      toast.error(details.message);
     } finally {
       setUploadingMemberPhoto(false);
       if (memberPhotoInputRef.current) memberPhotoInputRef.current.value = "";
@@ -861,7 +861,6 @@ export function ProfileDashboard() {
       setMemberFormErrors(validation.fieldErrors);
       const summary = validation.summary || "Please fix the highlighted fields before saving.";
       setMemberSubmitError(summary);
-      toast.error(summary);
       return;
     }
 
@@ -949,7 +948,6 @@ export function ProfileDashboard() {
       if (details.fieldErrors) {
         setMemberFormErrors((prev) => ({ ...prev, ...details.fieldErrors }));
       }
-      toast.error(details.message);
     } finally {
       setIsSavingMember(false);
     }
@@ -1051,7 +1049,6 @@ export function ProfileDashboard() {
     const validation = await validateMemberPhotoFile(file);
     if (!validation.valid) {
       setAvatarUploadError(validation.error);
-      toast.error(validation.error);
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
@@ -1071,13 +1068,14 @@ export function ProfileDashboard() {
         throw new Error("Photo upload completed without a valid image URL. Please try again.");
       }
 
+      const persistedUrl = toPersistedPhotoUrl(uploadRes.url);
       const res = await profileService.updateProfile({
         ...formData,
         skills: profile.skills,
-        profilePicUrl: uploadRes.url,
+        profilePicUrl: persistedUrl,
       });
 
-      const resolvedUrl = res.profilePicUrl || uploadRes.url;
+      const resolvedUrl = res.profilePicUrl || persistedUrl;
       setProfile({ ...res, profilePicUrl: resolvedUrl });
       setImageError(false);
       setAvatarUploadError(null);
@@ -1100,7 +1098,6 @@ export function ProfileDashboard() {
       console.error("Failed to upload avatar:", err);
       const details = extractApiErrorDetails(err, "Failed to update profile picture. Please try again.");
       setAvatarUploadError(details.message);
-      toast.error(details.message);
     } finally {
       setUploadingAvatar(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -1344,8 +1341,6 @@ export function ProfileDashboard() {
 
   return (
     <div className="space-y-3 sm:space-y-4">
-      <Toaster position="top-center" richColors />
-
       {/* Profile Header */}
       <div className="bg-card rounded-xl sm:rounded-2xl border border-border px-3.5 sm:px-5 lg:px-6 pb-0 pt-3 sm:pt-4 shadow-xs">
         <div className="max-w-5xl mx-auto">
