@@ -124,6 +124,7 @@ export function SportsAnalytics() {
         format: selectedFormat,
         eventId: selectedEventId,
         year: selectedYear,
+        forceRefresh: isManualRefresh,
       });
       setData(result);
 

@@ -1,3 +1,4 @@
+import { apiClient } from "../common/apiClient";
 import { sportsAdminService, type AdminEventRow, type AdminRegistrationRow } from "../sports/sportsAdminService";
 import { sportsEventService } from "../sports/sportsEventService";
 import { tournamentService, type ConfigInfo } from "../sports/tournamentService";
@@ -80,25 +81,320 @@ function makeStandings(configs: ConfigInfo[], matchesByConfig: Map<number, any[]
   return result;
 }
 
-export const analyticsService = {
-  async getAnalyticsData(filter?: { timeRange?: string; sport?: string; tournamentId?: number | string; gender?: string; format?: string; eventId?: number | string; year?: number | string }): Promise<AnalyticsData> {
+interface RawSportsAnalyticsSnapshot {
+  fetchedAt: number;
+  overview: Awaited<ReturnType<typeof sportsAdminService.getOverview>>;
+  configResult: { configs: ConfigInfo[]; available: boolean };
+  auctionResult: { configs: AuctionConfigResponse[]; available: boolean };
+  eventPageResult: { events: SportsEvent[]; available: boolean };
+  sourceEvents: AdminEventRow[];
+  summaryRegistrations: AdminRegistrationRow[];
+  eventGroups: Map<string, AdminEventRow[]>;
+  ambiguousKeys: Set<string>;
+  registrationRowsNeedNameMatching: boolean;
+  detailedRegistrationResults: Array<{ eventId: number; rows: EventRegistration[]; loaded: boolean }>;
+  paymentResultsByTournamentId: Map<number, { tournament: any; payments: Record<string, TournamentPlayerPayment>; source: TournamentPaymentsSource; serverPlayerKeys: string[] }>;
+  matchResultsByConfigId: Map<number, { configId: number; matches: any[]; loaded: boolean }>;
+  finalDetailsByMatchId: Map<string, any>;
+  teamResultsByConfigId: Map<number, { config: AuctionConfigResponse; teams: AuctionTeam[]; loaded: boolean }>;
+}
+
+const RAW_SNAPSHOT_TTL_MS = 60_000;
+let rawSnapshotCache: RawSportsAnalyticsSnapshot | null = null;
+let rawSnapshotInFlight: Promise<RawSportsAnalyticsSnapshot> | null = null;
+
+const normalizeReg = (value: string | null | undefined) => String(value || "").trim().toLowerCase();
+const regSummaryKey = (name: string | null | undefined, sport: string | null | undefined) => `${normalizeReg(name)}|${normalizeReg(sport)}`;
+
+interface BackendDashboardDataPayload {
+  tournaments: Array<{
+    id: number;
+    name: string;
+    registrationStatus?: string | null;
+    maxParticipants?: number | null;
+    eventDateStart?: string | null;
+    eventDateEnd?: string | null;
+  }>;
+  events: Array<{
+    id: number;
+    name: string;
+    eventDateStart?: string | null;
+    eventDateEnd?: string | null;
+    format?: string[] | null;
+    tournamentType?: string | null;
+    gender?: string | null;
+    minAge?: number | null;
+    maxAge?: number | null;
+    maxParticipants?: number | null;
+    registrationStatus?: string | null;
+    auctionStatus?: string | null;
+    sportName?: string | null;
+    tournamentId?: number | null;
+    venueName?: string | null;
+    venueCity?: string | null;
+  }>;
+  registrations: Array<{
+    id: number;
+    eventId?: number | null;
+    userId?: number | null;
+    familyMemberId?: number | null;
+    participantName?: string | null;
+    gender?: string | null;
+    age?: number | null;
+    categoryName?: string | null;
+    flatNumber?: string | null;
+    relation?: string | null;
+    role?: string | null;
+    status?: string | null;
+    registeredAt?: string | null;
+  }>;
+  payments: Array<{
+    id: number;
+    tournamentId: number;
+    tournamentName?: string | null;
+    playerKey: string;
+    playerName?: string | null;
+    flatNumber?: string | null;
+    paymentStatus: string;
+    amount: number;
+    paymentMode?: string | null;
+    transactionRef?: string | null;
+    paidAt?: string | null;
+    markedByUserName?: string | null;
+  }>;
+  scheduleConfigs: Array<{
+    id: number;
+    eventId?: number | null;
+    tournamentName?: string | null;
+    sportName?: string | null;
+    eventName?: string | null;
+  }>;
+  matches: Array<{
+    id: number;
+    configId: number;
+    stage?: string | null;
+    status?: string | null;
+    scheduledAt?: string | null;
+    homeTeam?: string | null;
+    awayTeam?: string | null;
+    scoreTeamA?: string | null;
+    scoreTeamB?: string | null;
+    winnerName?: string | null;
+    winnerSide?: string | null;
+    venueName?: string | null;
+    teamAId?: number | null;
+    teamBId?: number | null;
+    winnerTeamId?: number | null;
+  }>;
+  teams: Array<{
+    id: number;
+    configId: number;
+    tournamentName?: string | null;
+    eventName?: string | null;
+    sportName?: string | null;
+    teamName?: string | null;
+    captainName?: string | null;
+    players?: string[] | null;
+  }>;
+}
+
+async function tryBuildSnapshotFromDashboardEndpoint(): Promise<RawSportsAnalyticsSnapshot | null> {
+  try {
+    const d = await apiClient.get<BackendDashboardDataPayload>("/api/sports/analytics/dashboard-data");
+    if (!d || !Array.isArray(d.events) || !Array.isArray(d.tournaments)) return null;
+
+    const sourceEvents: AdminEventRow[] = d.events.map((e) => ({
+      id: e.id,
+      name: e.name,
+      eventDateStart: e.eventDateStart || null,
+      eventDateEnd: e.eventDateEnd || null,
+      format: e.format || null,
+      tournamentType: e.tournamentType || null,
+      gender: e.gender || null,
+      minAge: e.minAge ?? null,
+      maxAge: e.maxAge ?? null,
+      maxParticipants: e.maxParticipants ?? null,
+      registrationStatus: e.registrationStatus || null,
+      auctionStatus: e.auctionStatus || null,
+      sport: e.sportName ? { name: e.sportName, icon: null, iconUrl: null } : null,
+      tournamentId: e.tournamentId ?? null,
+      venue: e.venueName ? { name: e.venueName, city: e.venueCity || undefined } : null,
+    }));
+
+    const eventById = new Map(sourceEvents.map((e) => [Number(e.id), e]));
+    const eventsByTournament = new Map<number, AdminEventRow[]>();
+    sourceEvents.forEach((ev) => {
+      if (ev.tournamentId != null) {
+        const tid = Number(ev.tournamentId);
+        eventsByTournament.set(tid, [...(eventsByTournament.get(tid) || []), ev]);
+      }
+    });
+
+    const summaryRegistrations: AdminRegistrationRow[] = (d.registrations || []).map((r) => {
+      const ev = r.eventId != null ? eventById.get(Number(r.eventId)) : undefined;
+      return {
+        id: r.id,
+        eventId: r.eventId ?? null,
+        userId: r.userId ?? null,
+        familyMemberId: r.familyMemberId ?? null,
+        participantName: r.participantName ?? null,
+        gender: r.gender ?? null,
+        age: r.age ?? null,
+        categoryName: r.categoryName ?? null,
+        playerName: r.participantName ?? null,
+        flatNumber: r.flatNumber ?? null,
+        relation: r.relation ?? null,
+        role: r.role ?? null,
+        status: r.status || "CONFIRMED",
+        eventName: ev?.name ?? "",
+        sportName: ev?.sport?.name ?? "",
+        registeredAt: r.registeredAt ?? null,
+        email: null,
+        proposedTeamName: null,
+      };
+    });
+
+    const eventGroups = new Map<string, AdminEventRow[]>();
+    sourceEvents.forEach((event) => {
+      const key = regSummaryKey(event.name, event.sport?.name);
+      eventGroups.set(key, [...(eventGroups.get(key) || []), event]);
+    });
+
+    const paymentMap = new Map<number, { tournament: any; payments: Record<string, TournamentPlayerPayment>; source: TournamentPaymentsSource; serverPlayerKeys: string[] }>();
+    d.tournaments.forEach((t) => {
+      paymentMap.set(Number(t.id), {
+        tournament: { ...t, events: eventsByTournament.get(Number(t.id)) || [] },
+        payments: {},
+        source: "SERVER",
+        serverPlayerKeys: [],
+      });
+    });
+    (d.payments || []).forEach((p) => {
+      const tid = Number(p.tournamentId);
+      const entry = paymentMap.get(tid);
+      if (!entry || !p.playerKey) return;
+      entry.serverPlayerKeys.push(p.playerKey);
+      entry.payments[p.playerKey] = {
+        id: p.id,
+        tournamentId: tid,
+        playerKey: p.playerKey,
+        playerName: p.playerName || "Participant",
+        flatNumber: p.flatNumber || "",
+        paymentStatus: p.paymentStatus as any,
+        amount: p.amount ?? 0,
+        paymentMode: (p.paymentMode || "OTHER") as any,
+        transactionRef: p.transactionRef || "",
+        paidAt: p.paidAt || "",
+        markedByUserName: p.markedByUserName || "—",
+      } as TournamentPlayerPayment;
+    });
+
+    const configs: ConfigInfo[] = (d.scheduleConfigs || []).map((c) => ({
+      id: c.id,
+      eventId: c.eventId ?? 0,
+      tournamentName: c.tournamentName || "",
+      sportName: c.sportName || "",
+      eventName: c.eventName || "",
+    } as ConfigInfo));
+
+    const matchMap = new Map<number, { configId: number; matches: any[]; loaded: boolean }>();
+    configs.forEach((c) => matchMap.set(c.id, { configId: c.id, matches: [], loaded: true }));
+    (d.matches || []).forEach((m) => {
+      const bucket = matchMap.get(m.configId);
+      if (!bucket) return;
+      bucket.matches.push({
+        id: m.id,
+        matchId: m.id,
+        stage: m.stage || "",
+        status: m.status || "",
+        scheduledAt: m.scheduledAt || "",
+        homeTeamName: m.homeTeam || "",
+        awayTeamName: m.awayTeam || "",
+        teamA: m.teamAId ? { id: m.teamAId, name: m.homeTeam } : undefined,
+        teamB: m.teamBId ? { id: m.teamBId, name: m.awayTeam } : undefined,
+        winner: m.winnerTeamId ? { id: m.winnerTeamId, name: m.winnerName } : undefined,
+        winnerSide: m.winnerSide,
+        scoreTeamA: m.scoreTeamA,
+        scoreTeamB: m.scoreTeamB,
+        winnerName: m.winnerName || "",
+        venueName: m.venueName || "",
+      });
+    });
+
+    const auctionConfigsMap = new Map<number, AuctionConfigResponse>();
+    const teamsMap = new Map<number, { config: AuctionConfigResponse; teams: AuctionTeam[]; loaded: boolean }>();
+    (d.teams || []).forEach((t) => {
+      if (!auctionConfigsMap.has(t.configId)) {
+        const cfg = {
+          id: t.configId,
+          seasonName: t.tournamentName || "",
+          eventName: t.eventName || "",
+          sportName: t.sportName || "",
+        } as AuctionConfigResponse;
+        auctionConfigsMap.set(t.configId, cfg);
+        teamsMap.set(t.configId, { config: cfg, teams: [], loaded: true });
+      }
+      teamsMap.get(t.configId)!.teams.push({
+        id: t.id,
+        teamName: t.teamName || "",
+        ownerName: t.captainName || "",
+        captainUser: t.captainName ? { fullName: t.captainName } : undefined,
+        players: (t.players || []).map((name) => ({ name })),
+      } as unknown as AuctionTeam);
+    });
+
+    return {
+      fetchedAt: Date.now(),
+      overview: {
+        tournaments: d.tournaments.map((t) => ({ ...t, events: eventsByTournament.get(Number(t.id)) || [] })) as any,
+        events: sourceEvents,
+        registrations: summaryRegistrations,
+      } as any,
+      configResult: { configs, available: true },
+      auctionResult: { configs: Array.from(auctionConfigsMap.values()), available: true },
+      eventPageResult: { events: sourceEvents as any, available: true },
+      sourceEvents,
+      summaryRegistrations,
+      eventGroups,
+      ambiguousKeys: new Set<string>(),
+      registrationRowsNeedNameMatching: false,
+      detailedRegistrationResults: [],
+      paymentResultsByTournamentId: paymentMap,
+      matchResultsByConfigId: matchMap,
+      finalDetailsByMatchId: new Map(),
+      teamResultsByConfigId: teamsMap,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function loadRawAnalyticsSnapshot(forceRefresh = false): Promise<RawSportsAnalyticsSnapshot> {
+  if (!forceRefresh && rawSnapshotCache && Date.now() - rawSnapshotCache.fetchedAt < RAW_SNAPSHOT_TTL_MS) {
+    return rawSnapshotCache;
+  }
+  if (!forceRefresh && rawSnapshotInFlight) {
+    return rawSnapshotInFlight;
+  }
+
+  const run = async (): Promise<RawSportsAnalyticsSnapshot> => {
+    // Fast path: 1 single custom-projection endpoint replaces 25-40+ N+1 REST calls
+    const singleShot = await tryBuildSnapshotFromDashboardEndpoint();
+    if (singleShot) {
+      rawSnapshotCache = singleShot;
+      return singleShot;
+    }
+
     const [overview, configResult, auctionResult, eventPageResult] = await Promise.all([
       sportsAdminService.getOverview(),
       tournamentService.getConfigsForAnalytics().then((configs) => ({ configs, available: true })).catch(() => ({ configs: [] as ConfigInfo[], available: false })),
       auctionService.getAllCommunityConfigs().then((configs) => ({ configs, available: true })).catch(() => ({ configs: [] as AuctionConfigResponse[], available: false })),
       sportsEventService.getAllSportsEventsPaged().then((events) => ({ events, available: true })).catch(() => ({ events: [] as SportsEvent[], available: false })),
     ]);
-    const now = new Date();
-    const dataWarnings: string[] = [];
+
     const configs = configResult.configs;
     const auctionConfigs = auctionResult.configs;
     const pagedEvents = eventPageResult.events;
-    const completeEventListAvailable = eventPageResult.available && (pagedEvents.length > 0 || !(overview.events || []).length);
-    if (!completeEventListAvailable) dataWarnings.push("Could not load the full paginated sports event list. The dashboard is using the admin overview, which may omit venue details and is limited to 100 events.");
-    if (!configResult.available) dataWarnings.push("Tournament schedule configurations could not be loaded. Match and standings sections may be incomplete.");
-    if (!auctionResult.available) dataWarnings.push("Auction configurations could not be loaded. Team and squad records may be incomplete.");
-    // The admin overview intentionally returns lean registration rows with eventName/sportName,
-    // while the full event endpoint includes venue details and is paginated (the overview caps at 100).
     const sourceEvents: AdminEventRow[] = pagedEvents.length ? pagedEvents.map((event) => {
       const fullEvent = event as SportsEvent & { tournamentId?: number | null };
       return {
@@ -111,26 +407,118 @@ export const analyticsService = {
         venue: event.venue ? { name: event.venue.name, city: event.venue.city } : event.venueName ? { name: event.venueName } : null,
       };
     }) : overview.events || [];
+
     const registrationSource = Array.isArray(overview.registrations)
       ? overview.registrations
       : [...(overview.confirmedRegistrations || []), ...(overview.pendingRegistrations || [])];
     const summaryRegistrations: AdminRegistrationRow[] = registrationSource
       .filter((registration) => statusIs(registration.status, "PENDING", "REGISTERED", "CONFIRMED"));
-    const normalize = (value: string | null | undefined) => String(value || "").trim().toLowerCase();
-    const summaryKey = (name: string | null | undefined, sport: string | null | undefined) => `${normalize(name)}|${normalize(sport)}`;
+
     const eventGroups = new Map<string, AdminEventRow[]>();
-    sourceEvents.forEach((event) => { const key = summaryKey(event.name, event.sport?.name); eventGroups.set(key, [...(eventGroups.get(key) || []), event]); });
+    sourceEvents.forEach((event) => {
+      const key = regSummaryKey(event.name, event.sport?.name);
+      eventGroups.set(key, [...(eventGroups.get(key) || []), event]);
+    });
     const ambiguousKeys = new Set([...eventGroups.entries()].filter(([, grouped]) => grouped.length > 1).map(([key]) => key));
     const registrationRowsNeedNameMatching = summaryRegistrations.some((registration) => registration.eventId == null);
     const ambiguousEvents = registrationRowsNeedNameMatching
-      ? sourceEvents.filter((event) => ambiguousKeys.has(summaryKey(event.name, event.sport?.name)))
+      ? sourceEvents.filter((event) => ambiguousKeys.has(regSummaryKey(event.name, event.sport?.name)))
       : [];
-    // When an older backend response has no eventId, use event-specific lookups for
-    // duplicate event/sport names to preserve the correct registration association.
-    const detailedRegistrationResults = await Promise.all(ambiguousEvents.map(async (event) => {
-      try { return { eventId: event.id, rows: await sportsEventService.getEventRegistrations(event.id), loaded: true }; }
-      catch { return { eventId: event.id, rows: [] as EventRegistration[], loaded: false }; }
+
+    // Run all secondary fetches in a single parallel batch instead of sequential waterfalls
+    const [detailedRegistrationResults, allPaymentResults, allMatchResults, allTeamResults] = await Promise.all([
+      Promise.all(ambiguousEvents.map(async (event) => {
+        try { return { eventId: event.id, rows: await sportsEventService.getEventRegistrations(event.id), loaded: true }; }
+        catch { return { eventId: event.id, rows: [] as EventRegistration[], loaded: false }; }
+      })),
+      Promise.all((overview.tournaments || []).map(async (tournament) => {
+        try {
+          const result = await tournamentPaymentService.getPaymentsWithSource(tournament.id);
+          return { tournament, ...result };
+        } catch {
+          return { tournament, payments: {} as Record<string, TournamentPlayerPayment>, source: "LOCAL" as const, serverPlayerKeys: [] as string[] };
+        }
+      })),
+      Promise.all(configs.map(async (config) => {
+        try { return { configId: config.id, matches: await tournamentService.getMatchesByConfigIdForAnalytics(config.id), loaded: true }; }
+        catch { return { configId: config.id, matches: [] as any[], loaded: false }; }
+      })),
+      Promise.all(auctionConfigs.map(async (config) => {
+        try { return { config, teams: await auctionService.getTeamsSummary(config.id), loaded: true }; }
+        catch { return { config, teams: [] as AuctionTeam[], loaded: false }; }
+      })),
+    ]);
+
+    const isCompleted = (match: any) => statusIs(match.status, "COMPLETED", "FINISHED", "RESULT_RECORDED");
+    const stageLabel = (match: any) => String(match.stage || match.roundName || match.round || match.matchType || "").replace(/[_-]/g, " ").trim();
+    const isFinal = (match: any) => /\bfinal\b/i.test(stageLabel(match)) && !/\b(semi|quarter|preliminary)\b/i.test(stageLabel(match));
+    const finalsNeedingDetail = allMatchResults
+      .flatMap((r) => r.matches)
+      .filter((match: any) => isCompleted(match) && isFinal(match)
+        && !String(match.winnerName || match.winnerTeamName || match.winner?.name || "").trim()
+        && Number.isFinite(Number(match.id ?? match.matchId)));
+    const finalDetailResults = await Promise.all(finalsNeedingDetail.map(async (match: any) => {
+      try { return { id: String(match.id ?? match.matchId), detail: await tournamentService.getMatchDetailForAnalytics(Number(match.id ?? match.matchId)) }; }
+      catch { return { id: String(match.id ?? match.matchId), detail: null }; }
     }));
+
+    const snapshot: RawSportsAnalyticsSnapshot = {
+      fetchedAt: Date.now(),
+      overview,
+      configResult,
+      auctionResult,
+      eventPageResult,
+      sourceEvents,
+      summaryRegistrations,
+      eventGroups,
+      ambiguousKeys,
+      registrationRowsNeedNameMatching,
+      detailedRegistrationResults,
+      paymentResultsByTournamentId: new Map(allPaymentResults.map((r) => [Number(r.tournament.id), r])),
+      matchResultsByConfigId: new Map(allMatchResults.map((r) => [r.configId, r])),
+      finalDetailsByMatchId: new Map(finalDetailResults.map(({ id, detail }) => [id, detail])),
+      teamResultsByConfigId: new Map(allTeamResults.map((r) => [r.config.id, r])),
+    };
+    rawSnapshotCache = snapshot;
+    return snapshot;
+  };
+
+  rawSnapshotInFlight = run().finally(() => {
+    rawSnapshotInFlight = null;
+  });
+  return rawSnapshotInFlight;
+}
+
+export const analyticsService = {
+  async getAnalyticsData(filter?: { timeRange?: string; sport?: string; tournamentId?: number | string; gender?: string; format?: string; eventId?: number | string; year?: number | string; forceRefresh?: boolean }): Promise<AnalyticsData> {
+    const snapshot = await loadRawAnalyticsSnapshot(Boolean(filter?.forceRefresh));
+    const {
+      overview,
+      configResult,
+      auctionResult,
+      eventPageResult,
+      sourceEvents,
+      summaryRegistrations,
+      eventGroups,
+      ambiguousKeys,
+      registrationRowsNeedNameMatching,
+      detailedRegistrationResults,
+      paymentResultsByTournamentId,
+      matchResultsByConfigId,
+      finalDetailsByMatchId,
+      teamResultsByConfigId,
+    } = snapshot;
+    const now = new Date();
+    const dataWarnings: string[] = [];
+    const configs = configResult.configs;
+    const auctionConfigs = auctionResult.configs;
+    const pagedEvents = eventPageResult.events;
+    const completeEventListAvailable = eventPageResult.available && (pagedEvents.length > 0 || !(overview.events || []).length);
+    if (!completeEventListAvailable) dataWarnings.push("Could not load the full paginated sports event list. The dashboard is using the admin overview, which may omit venue details and is limited to 100 events.");
+    if (!configResult.available) dataWarnings.push("Tournament schedule configurations could not be loaded. Match and standings sections may be incomplete.");
+    if (!auctionResult.available) dataWarnings.push("Auction configurations could not be loaded. Team and squad records may be incomplete.");
+    const normalize = normalizeReg;
+    const summaryKey = regSummaryKey;
     const detailedEventIds = new Set(detailedRegistrationResults.filter((result) => result.loaded).map((result) => result.eventId));
     const fullyLoadedAmbiguousKeys = new Set([...eventGroups.entries()]
       .filter(([key, grouped]) => ambiguousKeys.has(key) && grouped.every((event) => detailedEventIds.has(event.id)))
@@ -246,14 +634,14 @@ export const analyticsService = {
         || tournament.events?.some((event) => matchesSport(event.sport?.name))
         || sourceEvents.some((event) => matchesSport(event.sport?.name) && tournamentIdByEventId.get(Number(event.id)) === Number(tournament.id)))
     );
-    const paymentResults = await Promise.all(paymentTournaments.map(async (tournament) => {
-      try {
-        const result = await tournamentPaymentService.getPaymentsWithSource(tournament.id);
-        return { tournament, ...result };
-      } catch {
-        return { tournament, payments: {} as Record<string, TournamentPlayerPayment>, source: "LOCAL" as const, serverPlayerKeys: [] as string[] };
+    const paymentResults = paymentTournaments.map((tournament) =>
+      paymentResultsByTournamentId.get(Number(tournament.id)) || {
+        tournament,
+        payments: {} as Record<string, TournamentPlayerPayment>,
+        source: "LOCAL" as const,
+        serverPlayerKeys: [] as string[],
       }
-    }));
+    );
     if (paymentResults.some((result) => result.source !== "SERVER")) {
       dataWarnings.push("The payments API was unavailable for one or more tournaments. Browser-local payment rows are shown as unverified and excluded from collected totals.");
     }
@@ -302,10 +690,9 @@ export const analyticsService = {
 
     const relatedConfigs = configs.filter((config) => matchesSport(config.sportName || eventMap.get(Number(config.eventId))?.sport?.name) &&
       (eventIds.has(Number(config.eventId)) || !hasEventScopeFilter && (!filter?.sport || filter.sport === "ALL") && (!filter?.timeRange || filter.timeRange === "ALL") && selectedTournamentId == null && selectedYear == null));
-    const matchResults = await Promise.all(relatedConfigs.map(async (config) => {
-      try { return { configId: config.id, matches: await tournamentService.getMatchesByConfigIdForAnalytics(config.id), loaded: true }; }
-      catch { return { configId: config.id, matches: [] as any[], loaded: false }; }
-    }));
+    const matchResults = relatedConfigs.map((config) =>
+      matchResultsByConfigId.get(config.id) || { configId: config.id, matches: [] as any[], loaded: false }
+    );
     if (matchResults.some((result) => !result.loaded)) dataWarnings.push("One or more saved match schedules could not be loaded from the tournament service.");
     const matchesByConfig = new Map<number, any[]>(matchResults.map((result) => [result.configId, result.matches]));
     const scopedMatches = relatedConfigs.flatMap((config) => (matchesByConfig.get(config.id) || []).filter((match: any) => {
@@ -315,14 +702,6 @@ export const analyticsService = {
     const isCompletedMatch = (match: any) => statusIs(match.status, "COMPLETED", "FINISHED", "RESULT_RECORDED");
     const getStage = (match: any) => String(match.stage || match.roundName || match.round || match.matchType || "").replace(/[_-]/g, " ").trim();
     const isFinalMatch = (match: any) => /\bfinal\b/i.test(getStage(match)) && !/\b(semi|quarter|preliminary)\b/i.test(getStage(match));
-    const finalMatchesNeedingDetails = scopedMatches.filter(({ match }: any) => isCompletedMatch(match) && isFinalMatch(match)
-      && !String(match.winnerName || match.winnerTeamName || match.winner?.name || "").trim()
-      && Number.isFinite(Number(match.id ?? match.matchId)));
-    const finalDetailResults = await Promise.all(finalMatchesNeedingDetails.map(async ({ match }: any) => {
-      try { return { id: String(match.id ?? match.matchId), detail: await tournamentService.getMatchDetailForAnalytics(Number(match.id ?? match.matchId)) }; }
-      catch { return { id: String(match.id ?? match.matchId), detail: null }; }
-    }));
-    const finalDetailsByMatchId = new Map(finalDetailResults.map(({ id, detail }) => [id, detail]));
     const matchInventory: SportsAnalyticsMatchRow[] = scopedMatches.map(({ config, match }: any) => {
       const event = eventMap.get(Number(config.eventId));
       const detail = finalDetailsByMatchId.get(String(match.id ?? match.matchId));
@@ -343,10 +722,9 @@ export const analyticsService = {
         isFinal: isFinalMatch(match), isCompleted: isCompletedMatch(match) };
     });
     const relatedAuctions = auctionConfigs.filter((config) => matchesSport(config.sportName) && (eventIds.has(Number(config.eventId)) || !hasEventScopeFilter && (!filter?.sport || filter.sport === "ALL") && (!filter?.timeRange || filter.timeRange === "ALL") && selectedTournamentId == null && selectedYear == null));
-    const teamResults = await Promise.all(relatedAuctions.map(async (config) => {
-      try { return { config, teams: await auctionService.getTeamsSummary(config.id), loaded: true }; }
-      catch { return { config, teams: [] as AuctionTeam[], loaded: false }; }
-    }));
+    const teamResults = relatedAuctions.map((config) =>
+      teamResultsByConfigId.get(config.id) || { config, teams: [] as AuctionTeam[], loaded: false }
+    );
     if (teamResults.some((result) => !result.loaded)) dataWarnings.push("One or more auction team rosters could not be loaded.");
     const teamInventory: SportsAnalyticsTeamRow[] = teamResults.flatMap(({ config, teams }) => teams.map((team, index) => ({ id: team.id || config.id * 10000 + index, team: label(team.teamName || team.name),
       tournament: label(config.seasonName), event: label(config.eventName || eventMap.get(Number(config.eventId))?.name), sport: label(config.sportName),
