@@ -61,6 +61,7 @@ import {
   Flame,
   Share2,
   Car,
+  Upload,
 } from "lucide-react";
 import { toast, Toaster } from "sonner";
 import { clsx, type ClassValue } from "clsx";
@@ -80,6 +81,12 @@ import type { UserProfileResponse, UserActivityItem } from "../../../types/api";
 import { resolveUserAvatar } from "../../../utils/imageUrlUtils";
 import { ProfileImageModal } from "../commons/ProfileImageModal";
 import { AuthenticatedImage } from "../commons/AuthenticatedImage";
+import {
+  extractApiErrorDetails,
+  isPhotoUrlValue,
+  validateFamilyMemberForm,
+  validateMemberPhotoFile,
+} from "../../../utils/familyPhotoValidation";
 import { PrivacySettingsTab } from "../privacy/PrivacySettingsTab";
 import { canAccessModule } from "../../../utils/permissionUtils";
 import { safeStorage, STORAGE_KEYS } from "../../../utils/storage";
@@ -195,39 +202,27 @@ const sessions = [
   { id: 3, device: "Firefox on Windows", location: "Hyderabad, IN", lastActive: "3 days ago", isCurrent: false },
 ];
 
-export const isAvatarUrl = (val?: string): boolean => {
-  if (!val || typeof val !== "string") return false;
-  return (
-    val.startsWith("http://") ||
-    val.startsWith("https://") ||
-    val.startsWith("data:image/") ||
-    val.startsWith("/api/files/") ||
-    val.startsWith("/") ||
-    val.includes("amazonaws.com")
-  );
-};
+export const isAvatarUrl = (val?: string): boolean => isPhotoUrlValue(val);
 
 export const renderFamilyAvatar = (member: FamilyMember, defaultInitial?: string) => {
-  const avatarVal = (member as any).avatar || member.photoUrl;
+  const avatarVal = isPhotoUrlValue(member.photoUrl)
+    ? member.photoUrl
+    : (member as any).avatar || member.photoUrl;
+  const fallbackLabel = (defaultInitial || member.name?.charAt(0) || "?").toUpperCase();
   if (isAvatarUrl(avatarVal)) {
     return (
-      <img
+      <AuthenticatedImage
         src={avatarVal}
         alt={member.name}
         className="w-full h-full object-cover"
-        onError={(e) => {
-          e.currentTarget.style.display = "none";
-          if (e.currentTarget.parentElement) {
-            e.currentTarget.parentElement.innerText = (defaultInitial || member.name?.charAt(0) || "?").toUpperCase();
-          }
-        }}
+        renderFallback={() => <span>{fallbackLabel}</span>}
       />
     );
   }
   if (avatarVal && avatarVal.length <= 4) {
     return avatarVal;
   }
-  return (defaultInitial || member.name?.charAt(0) || "?").toUpperCase();
+  return fallbackLabel;
 };
 
 export function ProfileDashboard() {
@@ -250,8 +245,10 @@ export function ProfileDashboard() {
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [avatarUploadError, setAvatarUploadError] = useState<string | null>(null);
   const [imageError, setImageError] = useState(false);
   const [showImageModal, setShowImageModal] = useState(false);
+  const [imageModalData, setImageModalData] = useState<{ imageUrl?: string; name?: string; subtitle?: string } | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -613,7 +610,7 @@ export function ProfileDashboard() {
 
       // Synchronize into Family Table as Self (Head)
       if (res.fullName) {
-        familyService.syncUserProfile(res.fullName, res.dob, res.gender, res.phone, res.email);
+        familyService.syncUserProfile(res.fullName, res.dob, res.gender, res.phone, res.email, res.profilePicUrl);
       }
 
       if (isSilent) toast.success("Profile refreshed from database!");
@@ -658,17 +655,24 @@ export function ProfileDashboard() {
 
   const [familyMembers, setFamilyMembers] = useState<FamilyMember[]>([]);
   const [loadingFamily, setLoadingFamily] = useState(false);
+  const [familyLoadError, setFamilyLoadError] = useState<string | null>(null);
   const [familySearch, setFamilySearch] = useState("");
   const [familyFilterRelation, setFamilyFilterRelation] = useState<string>("ALL");
   const [isFamilyModalOpen, setIsFamilyModalOpen] = useState(false);
   const [editingMember, setEditingMember] = useState<FamilyMember | null>(null);
   const [isSavingMember, setIsSavingMember] = useState(false);
+  const [uploadingMemberPhoto, setUploadingMemberPhoto] = useState(false);
+  const [memberPhotoError, setMemberPhotoError] = useState<string | null>(null);
+  const [memberFormErrors, setMemberFormErrors] = useState<Record<string, string>>({});
+  const [memberSubmitError, setMemberSubmitError] = useState<string | null>(null);
+  const memberPhotoInputRef = useRef<HTMLInputElement>(null);
   const [memberForm, setMemberForm] = useState<Partial<FamilyMember> & { avatar?: string }>({
     name: "",
     relation: "Spouse",
     dob: "",
     gender: "Female",
     avatar: "👩",
+    photoUrl: undefined,
     phone: "",
     email: "",
     bloodGroup: "",
@@ -680,10 +684,13 @@ export function ProfileDashboard() {
 
   const loadFamilyMembers = useCallback(async (forceRefresh = false) => {
     setLoadingFamily(true);
+    setFamilyLoadError(null);
     try {
       const data = await familyService.getFamilyMembers(forceRefresh);
       setFamilyMembers(data);
     } catch (err) {
+      const details = extractApiErrorDetails(err, "Unable to load family members from the server.");
+      setFamilyLoadError(details.message);
       console.warn("Error loading family members:", err);
     } finally {
       setLoadingFamily(false);
@@ -705,12 +712,16 @@ export function ProfileDashboard() {
 
   const handleOpenAddFamily = () => {
     setEditingMember(null);
+    setMemberPhotoError(null);
+    setMemberFormErrors({});
+    setMemberSubmitError(null);
     setMemberForm({
       name: "",
       relation: "Spouse",
       dob: "",
       gender: "Female",
       avatar: "👩",
+      photoUrl: undefined,
       phone: "",
       email: "",
       bloodGroup: "",
@@ -724,8 +735,13 @@ export function ProfileDashboard() {
 
   const handleOpenEditFamily = (member: FamilyMember) => {
     setEditingMember(member);
-    const rawAvatar = (member as any).avatar || member.avatar || (member as any).photoUrl;
-    const isUrl = isAvatarUrl(rawAvatar);
+    setMemberPhotoError(null);
+    setMemberFormErrors({});
+    setMemberSubmitError(null);
+    const rawPhoto = isAvatarUrl(member.photoUrl) ? member.photoUrl : undefined;
+    const rawAvatar = (member as any).avatar || member.avatar;
+    const avatarIsUrl = isAvatarUrl(rawAvatar);
+    const resolvedPhotoUrl = rawPhoto || (avatarIsUrl ? rawAvatar : undefined);
     const rawDob = member.dob || (member as any).dateOfBirth || (member as any).birthDate || "";
     const cleanDob = formatToDateString(rawDob);
     setMemberForm({
@@ -734,7 +750,8 @@ export function ProfileDashboard() {
       age: member.age,
       dob: cleanDob || "",
       gender: member.gender || "Male",
-      avatar: !isUrl && rawAvatar && rawAvatar.length <= 4 ? rawAvatar : (member.gender === "Female" ? "👩" : "👨"),
+      photoUrl: resolvedPhotoUrl,
+      avatar: !avatarIsUrl && rawAvatar && rawAvatar.length <= 4 ? rawAvatar : (member.gender === "Female" ? "👩" : "👨"),
       phone: member.phone || (member as any).mobile || "",
       email: member.email || "",
       bloodGroup: member.bloodGroup || (member as any).blood || "",
@@ -746,16 +763,109 @@ export function ProfileDashboard() {
     setIsFamilyModalOpen(true);
   };
 
+  const handleMemberPhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setMemberPhotoError(null);
+    setMemberFormErrors((prev) => {
+      if (!prev.photoUrl) return prev;
+      const next = { ...prev };
+      delete next.photoUrl;
+      return next;
+    });
+
+    const validation = await validateMemberPhotoFile(file);
+    if (!validation.valid) {
+      setMemberPhotoError(validation.error);
+      toast.error(validation.error);
+      if (memberPhotoInputRef.current) memberPhotoInputRef.current.value = "";
+      return;
+    }
+
+    setUploadingMemberPhoto(true);
+    try {
+      const ownerId =
+        (user as any)?.id || user?.userId || profile?.userId || "member";
+      const isEditingSelf =
+        editingMember &&
+        (String(editingMember.id) === "fam-self" ||
+          String(editingMember.id) === "self" ||
+          editingMember.relation?.toLowerCase().includes("self") ||
+          editingMember.relation?.toLowerCase().includes("head"));
+      const moduleId = isEditingSelf
+        ? String(ownerId)
+        : editingMember?.id
+        ? `family-${editingMember.id}`
+        : `family-${ownerId}-${Date.now()}`;
+
+      const uploadRes = await fileUploadService.upload(
+        file,
+        "USER",
+        moduleId,
+        undefined,
+        isEditingSelf ? "profile-avatar" : "family-member-photo"
+      );
+
+      if (!uploadRes?.url) {
+        throw new Error("Photo upload completed without a valid image URL. Please try again.");
+      }
+
+      setMemberForm((prev) => ({
+        ...prev,
+        photoUrl: uploadRes.url,
+      }));
+      toast.success("Photo uploaded! Click Save to keep this photo.");
+    } catch (err) {
+      const details = extractApiErrorDetails(
+        err,
+        "Failed to upload family member photo. Please try again."
+      );
+      setMemberPhotoError(details.message);
+      toast.error(details.message);
+    } finally {
+      setUploadingMemberPhoto(false);
+      if (memberPhotoInputRef.current) memberPhotoInputRef.current.value = "";
+    }
+  };
+
+  const handleRemoveMemberPhoto = () => {
+    setMemberPhotoError(null);
+    setMemberFormErrors((prev) => {
+      if (!prev.photoUrl) return prev;
+      const next = { ...prev };
+      delete next.photoUrl;
+      return next;
+    });
+    setMemberForm((prev) => ({
+      ...prev,
+      photoUrl: "",
+      avatar:
+        prev.avatar && !isAvatarUrl(prev.avatar)
+          ? prev.avatar
+          : prev.gender === "Female"
+          ? "👩"
+          : "👨",
+    }));
+  };
+
   const handleSaveFamilyMember = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!memberForm.name?.trim()) {
-      toast.error("Please enter a name for the family member");
+    setMemberSubmitError(null);
+
+    const validation = validateFamilyMemberForm(memberForm, {
+      isEditing: Boolean(editingMember),
+      isUploadingPhoto: uploadingMemberPhoto,
+    });
+    if (!validation.valid) {
+      setMemberFormErrors(validation.fieldErrors);
+      const summary = validation.summary || "Please fix the highlighted fields before saving.";
+      setMemberSubmitError(summary);
+      toast.error(summary);
       return;
     }
-    if (!editingMember && !memberForm.dob?.trim()) {
-      toast.error("Please select a date of birth for the family member");
-      return;
-    }
+
+    setMemberFormErrors({});
     setIsSavingMember(true);
     try {
       // Derive age from dob so age-based stats remain accurate
@@ -787,12 +897,15 @@ export function ProfileDashboard() {
         );
 
         if (isSelf) {
+          const nextProfilePic =
+            payload.photoUrl !== undefined ? (payload.photoUrl || undefined) : undefined;
           // familyService persists Self through /profile before syncing the local profile state.
           updateUser({
             fullName: payload.name?.trim(),
             phone: payload.phone?.trim(),
             gender: payload.gender,
             dateOfBirth: payload.dob,
+            ...(payload.photoUrl !== undefined ? { profilePicUrl: nextProfilePic } : {}),
           });
 
           setFormData((prev) => ({
@@ -811,6 +924,7 @@ export function ProfileDashboard() {
                   phone: payload.phone?.trim() || prev.phone,
                   dob: payload.dob || prev.dob,
                   gender: payload.gender || prev.gender,
+                  ...(payload.photoUrl !== undefined ? { profilePicUrl: nextProfilePic } : {}),
                 }
               : prev
           );
@@ -829,8 +943,13 @@ export function ProfileDashboard() {
       }
       setIsFamilyModalOpen(false);
       await loadFamilyMembers(true);
-    } catch (err: any) {
-      toast.error(err?.message || "Failed to save family member");
+    } catch (err: unknown) {
+      const details = extractApiErrorDetails(err, "Failed to save family member. Please try again.");
+      setMemberSubmitError(details.message);
+      if (details.fieldErrors) {
+        setMemberFormErrors((prev) => ({ ...prev, ...details.fieldErrors }));
+      }
+      toast.error(details.message);
     } finally {
       setIsSavingMember(false);
     }
@@ -842,8 +961,9 @@ export function ProfileDashboard() {
         await familyService.deleteFamilyMember(id);
         toast.success(`Removed ${name} from family members`);
         await loadFamilyMembers(true);
-      } catch (err: any) {
-        toast.error(err?.message || "Failed to delete family member");
+      } catch (err: unknown) {
+        const details = extractApiErrorDetails(err, "Failed to delete family member.");
+        toast.error(details.message);
       }
     }
   };
@@ -854,8 +974,9 @@ export function ProfileDashboard() {
       await familyService.updateFamilyMember(member.id, { emergencyContact: updated });
       toast.success(updated ? `Marked ${member.name} as emergency contact` : `Removed ${member.name} from emergency contacts`);
       await loadFamilyMembers(true);
-    } catch (err: any) {
-      toast.error("Failed to update emergency contact status");
+    } catch (err: unknown) {
+      const details = extractApiErrorDetails(err, "Failed to update emergency contact status.");
+      toast.error(details.message);
     }
   };
 
@@ -909,13 +1030,14 @@ export function ProfileDashboard() {
 
       // Synchronize updated details across Family table
       if (res.fullName) {
-        familyService.syncUserProfile(res.fullName, res.dob, res.gender, res.phone, res.email);
+        familyService.syncUserProfile(res.fullName, res.dob, res.gender, res.phone, res.email, res.profilePicUrl);
       }
 
       toast.success("Profile saved and synchronized successfully!");
-    } catch (err) {
+    } catch (err: unknown) {
       console.error("Error updating profile in database:", err);
-      toast.error("Failed to update profile in database.");
+      const details = extractApiErrorDetails(err, "Failed to update profile in database.");
+      toast.error(details.message);
     } finally {
       setSaving(false);
     }
@@ -924,40 +1046,61 @@ export function ProfileDashboard() {
   const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !profile) return;
+
+    setAvatarUploadError(null);
+    const validation = await validateMemberPhotoFile(file);
+    if (!validation.valid) {
+      setAvatarUploadError(validation.error);
+      toast.error(validation.error);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
+
     setUploadingAvatar(true);
 
     try {
-      let finalUrl = "";
-      try {
-        const uploadUserId = (user as any)?.id ? String((user as any).id) : (user?.userId ? String(user.userId) : (profile?.userId ? String(profile.userId) : "avatar"));
-        const uploadRes = await fileUploadService.upload(file, "USER", uploadUserId);
-        finalUrl = uploadRes.url;
-      } catch {
-        // Fallback: convert file to local Base64 data-URI if cloud upload is not configured
-        finalUrl = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result as string);
-          reader.onerror = reject;
-          reader.readAsDataURL(file);
-        });
+      const uploadUserId = (user as any)?.id
+        ? String((user as any).id)
+        : user?.userId
+        ? String(user.userId)
+        : profile?.userId
+        ? String(profile.userId)
+        : "avatar";
+      const uploadRes = await fileUploadService.upload(file, "USER", uploadUserId, undefined, "profile-avatar");
+      if (!uploadRes?.url) {
+        throw new Error("Photo upload completed without a valid image URL. Please try again.");
       }
 
       const res = await profileService.updateProfile({
         ...formData,
         skills: profile.skills,
-        profilePicUrl: finalUrl,
+        profilePicUrl: uploadRes.url,
       });
 
-      setProfile(res);
+      const resolvedUrl = res.profilePicUrl || uploadRes.url;
+      setProfile({ ...res, profilePicUrl: resolvedUrl });
       setImageError(false);
+      setAvatarUploadError(null);
       updateUser({
         fullName: res.fullName,
-        profilePicUrl: res.profilePicUrl || finalUrl,
+        profilePicUrl: resolvedUrl,
       });
+      if (res.fullName || profile.fullName) {
+        familyService.syncUserProfile(
+          res.fullName || profile.fullName,
+          res.dob || profile.dob,
+          res.gender || profile.gender,
+          res.phone || profile.phone,
+          res.email || profile.email,
+          resolvedUrl
+        );
+      }
       toast.success("Profile picture updated!");
-    } catch (err) {
+    } catch (err: unknown) {
       console.error("Failed to upload avatar:", err);
-      toast.error("Failed to update profile picture.");
+      const details = extractApiErrorDetails(err, "Failed to update profile picture. Please try again.");
+      setAvatarUploadError(details.message);
+      toast.error(details.message);
     } finally {
       setUploadingAvatar(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -1215,6 +1358,7 @@ export function ProfileDashboard() {
                 className={`w-14 h-14 sm:w-18 sm:h-18 md:w-20 md:h-20 rounded-xl sm:rounded-2xl overflow-hidden border-2 sm:border-3 border-card shadow-sm sm:shadow-md ring-2 sm:ring-3 ring-primary/20 bg-muted flex items-center justify-center relative ${userAvatar && !imageError ? "cursor-pointer hover:ring-primary/50 hover:scale-[1.02] transition-all" : ""}`}
                 onClick={() => {
                   if (userAvatar && !imageError) {
+                    setImageModalData(null);
                     setShowImageModal(true);
                   }
                 }}
@@ -1251,7 +1395,13 @@ export function ProfileDashboard() {
               >
                 <Camera className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5" />
               </button>
-              <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarChange} />
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/bmp"
+                className="hidden"
+                onChange={handleAvatarChange}
+              />
             </div>
 
             {/* Name + Role + Meta + Actions */}
@@ -1343,6 +1493,26 @@ export function ProfileDashboard() {
               </div>
             </div>
           </div>
+
+          {avatarUploadError && (
+            <div
+              role="alert"
+              className="mb-2.5 flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-destructive/10 border border-destructive/30 text-destructive text-[11px] font-medium"
+            >
+              <div className="flex items-center gap-1.5 min-w-0">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{avatarUploadError}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAvatarUploadError(null)}
+                className="p-0.5 rounded hover:bg-destructive/15 shrink-0 cursor-pointer"
+                aria-label="Dismiss photo upload error"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
 
           {/* Stats Bar — 6 cols on both mobile and desktop with touch-safe padding */}
           <div className="grid grid-cols-6 gap-1 sm:gap-2 mt-1.5 sm:mt-2.5 mb-1.5 sm:mb-3">
@@ -1752,6 +1922,25 @@ export function ProfileDashboard() {
                 </div>
               </div>
 
+              {familyLoadError && (
+                <div
+                  role="alert"
+                  className="bg-destructive/10 border border-destructive/30 text-destructive rounded-xl px-3 py-2.5 flex items-center justify-between gap-2 text-xs"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    <span className="truncate">{familyLoadError}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => loadFamilyMembers(true)}
+                    className="px-2.5 py-1 rounded-lg bg-destructive/15 hover:bg-destructive/25 font-semibold text-[11px] shrink-0 cursor-pointer"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+
               {/* Members Grid */}
               {loadingFamily ? (
                 <div className="py-6 text-center text-xs text-muted-foreground">
@@ -1806,6 +1995,7 @@ export function ProfileDashboard() {
                       {filtered.map((member) => {
                         const isSelf = member.relation.toLowerCase().includes("self") || member.relation.toLowerCase().includes("head") || String(member.id) === "fam-self";
                         const isFemale = member.gender === "Female";
+                        const memberPhoto = isAvatarUrl(member.photoUrl) ? member.photoUrl : (isAvatarUrl(member.avatar) ? member.avatar : undefined);
                         return (
                           <div
                             key={member.id}
@@ -1818,16 +2008,31 @@ export function ProfileDashboard() {
                               {/* Top Bar: Avatar + Name + Relation + Actions */}
                               <div className="flex items-start justify-between gap-1.5">
                                 <div className="flex items-start gap-2 min-w-0">
-                                  <div className={cn(
-                                    "w-7 h-7 sm:w-8 sm:h-8 rounded-lg font-bold flex items-center justify-center text-xs sm:text-sm shrink-0 shadow-2xs overflow-hidden",
-                                    isSelf
-                                      ? "bg-gradient-to-br from-indigo-500 to-indigo-700 text-white"
-                                      : isFemale
-                                      ? "bg-gradient-to-br from-pink-400 to-rose-600 text-white"
-                                      : "bg-gradient-to-br from-blue-500 to-cyan-600 text-white"
-                                  )}>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (memberPhoto) {
+                                        setImageModalData({
+                                          imageUrl: memberPhoto,
+                                          name: member.name,
+                                          subtitle: member.relation,
+                                        });
+                                        setShowImageModal(true);
+                                      }
+                                    }}
+                                    title={memberPhoto ? `View ${member.name}'s photo` : undefined}
+                                    className={cn(
+                                      "w-9 h-9 sm:w-10 sm:h-10 rounded-lg font-bold flex items-center justify-center text-xs sm:text-sm shrink-0 shadow-2xs overflow-hidden",
+                                      memberPhoto ? "cursor-pointer hover:ring-2 hover:ring-primary/50 transition-all" : "cursor-default",
+                                      isSelf
+                                        ? "bg-gradient-to-br from-indigo-500 to-indigo-700 text-white"
+                                        : isFemale
+                                        ? "bg-gradient-to-br from-pink-400 to-rose-600 text-white"
+                                        : "bg-gradient-to-br from-blue-500 to-cyan-600 text-white"
+                                    )}
+                                  >
                                     {renderFamilyAvatar(member)}
-                                  </div>
+                                  </button>
 
                                   <div className="min-w-0">
                                     <div className="flex items-center gap-1 flex-wrap">
@@ -1992,7 +2197,96 @@ export function ProfileDashboard() {
                     </button>
                   </div>
 
-                  <form onSubmit={handleSaveFamilyMember} className="space-y-2">
+                  <form onSubmit={handleSaveFamilyMember} noValidate className="space-y-2.5">
+                    {memberSubmitError && (
+                      <div
+                        role="alert"
+                        className="flex items-start gap-2 p-2 rounded-lg bg-destructive/10 border border-destructive/30 text-destructive text-[11px] font-medium"
+                      >
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                        <span>{memberSubmitError}</span>
+                      </div>
+                    )}
+
+                    {/* Member Photo Upload & Preview */}
+                    <div className="p-2.5 rounded-xl bg-muted/30 border border-border/70 space-y-2">
+                      <div className="flex items-center gap-3">
+                        <div className="w-14 h-14 rounded-xl bg-muted border border-border overflow-hidden flex items-center justify-center text-2xl shrink-0 relative">
+                          {isAvatarUrl(memberForm.photoUrl) ? (
+                            <AuthenticatedImage
+                              src={memberForm.photoUrl}
+                              alt={memberForm.name || "Family member"}
+                              className="w-full h-full object-cover"
+                              renderFallback={() => <span>{memberForm.avatar || "👤"}</span>}
+                            />
+                          ) : (
+                            <span>{memberForm.avatar || "👤"}</span>
+                          )}
+                          {uploadingMemberPhoto && (
+                            <div className="absolute inset-0 bg-black/55 flex items-center justify-center">
+                              <Loader2 className="w-4 h-4 text-white animate-spin" />
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex-1 min-w-0 space-y-1">
+                          <div className="text-[10px] font-bold text-foreground">
+                            Member Photo
+                          </div>
+                          <p className="text-[9.5px] text-muted-foreground leading-snug">
+                            Shown in Family Directory and Sports Auctions. JPG, PNG, WebP, GIF up to 5 MB.
+                          </p>
+                          <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                            <button
+                              type="button"
+                              disabled={uploadingMemberPhoto || isSavingMember}
+                              onClick={() => memberPhotoInputRef.current?.click()}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 text-[10.5px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              {uploadingMemberPhoto ? (
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                              ) : (
+                                <Upload className="w-3 h-3" />
+                              )}
+                              <span>
+                                {uploadingMemberPhoto
+                                  ? "Uploading..."
+                                  : isAvatarUrl(memberForm.photoUrl)
+                                  ? "Change Photo"
+                                  : "Upload Photo"}
+                              </span>
+                            </button>
+                            {isAvatarUrl(memberForm.photoUrl) && (
+                              <button
+                                type="button"
+                                disabled={uploadingMemberPhoto || isSavingMember}
+                                onClick={handleRemoveMemberPhoto}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-border bg-background hover:bg-muted text-muted-foreground hover:text-destructive text-[10.5px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                <span>Remove</span>
+                              </button>
+                            )}
+                          </div>
+                          <input
+                            ref={memberPhotoInputRef}
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/bmp"
+                            className="hidden"
+                            onChange={handleMemberPhotoChange}
+                            data-testid="family-member-photo-input"
+                          />
+                        </div>
+                      </div>
+
+                      {(memberPhotoError || memberFormErrors.photoUrl) && (
+                        <p role="alert" className="text-[10.5px] text-destructive font-medium flex items-center gap-1">
+                          <XCircle className="w-3 h-3 shrink-0" />
+                          <span>{memberPhotoError || memberFormErrors.photoUrl}</span>
+                        </p>
+                      )}
+                    </div>
+
                     <div>
                       <label className="block text-[9.5px] font-bold text-muted-foreground uppercase tracking-wider mb-0.5">
                         Full Name *
@@ -2002,9 +2296,25 @@ export function ProfileDashboard() {
                         required
                         placeholder="Enter member's full name"
                         value={memberForm.name || ""}
-                        onChange={(e) => setMemberForm({ ...memberForm, name: e.target.value })}
-                        className="w-full px-2.5 py-1 bg-[var(--mana-bg-input)] border border-border rounded-lg text-xs focus:ring-1 focus:ring-primary/30 outline-none"
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setMemberForm({ ...memberForm, name: val });
+                          if (memberFormErrors.name) {
+                            setMemberFormErrors((prev) => {
+                              const next = { ...prev };
+                              delete next.name;
+                              return next;
+                            });
+                          }
+                        }}
+                        className={cn(
+                          "w-full px-2.5 py-1 bg-[var(--mana-bg-input)] border rounded-lg text-xs focus:ring-1 focus:ring-primary/30 outline-none",
+                          memberFormErrors.name ? "border-destructive" : "border-border"
+                        )}
                       />
+                      {memberFormErrors.name && (
+                        <p className="text-[10px] text-destructive font-medium mt-0.5">{memberFormErrors.name}</p>
+                      )}
                     </div>
 
                     <div className="grid grid-cols-2 gap-2">
@@ -2063,7 +2373,16 @@ export function ProfileDashboard() {
                         </label>
                         <DatePicker
                           value={memberForm.dob || ""}
-                          onChange={(val) => setMemberForm((prev) => ({ ...prev, dob: val || undefined }))}
+                          onChange={(val) => {
+                            setMemberForm((prev) => ({ ...prev, dob: val || undefined }));
+                            if (memberFormErrors.dob) {
+                              setMemberFormErrors((prev) => {
+                                const next = { ...prev };
+                                delete next.dob;
+                                return next;
+                              });
+                            }
+                          }}
                           max={new Date().toISOString().split("T")[0]}
                           placeholder="Select DOB..."
                           className="w-full"
@@ -2071,6 +2390,9 @@ export function ProfileDashboard() {
                           commitOnDone
                           required={!editingMember}
                         />
+                        {memberFormErrors.dob && (
+                          <p className="text-[10px] text-destructive font-medium mt-0.5">{memberFormErrors.dob}</p>
+                        )}
                       </div>
 
                       <div>
@@ -2096,9 +2418,24 @@ export function ProfileDashboard() {
                           type="tel"
                           placeholder="e.g. +91 98765 43210"
                           value={memberForm.phone || ""}
-                          onChange={(e) => setMemberForm({ ...memberForm, phone: e.target.value })}
-                          className="w-full px-2 py-1 bg-[var(--mana-bg-input)] border border-border rounded-lg text-xs focus:ring-1 focus:ring-primary/30 outline-none"
+                          onChange={(e) => {
+                            setMemberForm({ ...memberForm, phone: e.target.value });
+                            if (memberFormErrors.phone) {
+                              setMemberFormErrors((prev) => {
+                                const next = { ...prev };
+                                delete next.phone;
+                                return next;
+                              });
+                            }
+                          }}
+                          className={cn(
+                            "w-full px-2 py-1 bg-[var(--mana-bg-input)] border rounded-lg text-xs focus:ring-1 focus:ring-primary/30 outline-none",
+                            memberFormErrors.phone ? "border-destructive" : "border-border"
+                          )}
                         />
+                        {memberFormErrors.phone && (
+                          <p className="text-[10px] text-destructive font-medium mt-0.5">{memberFormErrors.phone}</p>
+                        )}
                       </div>
 
                       <div>
@@ -2148,6 +2485,34 @@ export function ProfileDashboard() {
 
                     <div>
                       <label className="block text-[9.5px] font-bold text-muted-foreground uppercase tracking-wider mb-0.5">
+                        Email (Optional)
+                      </label>
+                      <input
+                        type="email"
+                        placeholder="e.g. member@example.com"
+                        value={memberForm.email || ""}
+                        onChange={(e) => {
+                          setMemberForm({ ...memberForm, email: e.target.value });
+                          if (memberFormErrors.email) {
+                            setMemberFormErrors((prev) => {
+                              const next = { ...prev };
+                              delete next.email;
+                              return next;
+                            });
+                          }
+                        }}
+                        className={cn(
+                          "w-full px-2 py-1 bg-[var(--mana-bg-input)] border rounded-lg text-xs focus:ring-1 focus:ring-primary/30 outline-none",
+                          memberFormErrors.email ? "border-destructive" : "border-border"
+                        )}
+                      />
+                      {memberFormErrors.email && (
+                        <p className="text-[10px] text-destructive font-medium mt-0.5">{memberFormErrors.email}</p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="block text-[9.5px] font-bold text-muted-foreground uppercase tracking-wider mb-0.5">
                         Avatar Icon
                       </label>
                       <div className="flex items-center gap-1 flex-wrap">
@@ -2192,7 +2557,7 @@ export function ProfileDashboard() {
                       </button>
                       <button
                         type="submit"
-                        disabled={isSavingMember}
+                        disabled={isSavingMember || uploadingMemberPhoto}
                         className="px-3.5 py-1 bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 text-white font-bold rounded-lg text-xs shadow-2xs transition-all cursor-pointer disabled:opacity-60 flex items-center gap-1"
                       >
                         {isSavingMember ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
@@ -3677,10 +4042,13 @@ export function ProfileDashboard() {
       {/* Enlarged Profile Photo Modal */}
       <ProfileImageModal
         isOpen={showImageModal}
-        onClose={() => setShowImageModal(false)}
-        imageUrl={userAvatar}
-        name={profile?.fullName || user?.fullName}
-        subtitle={unitDisplay || "Community Resident"}
+        onClose={() => {
+          setShowImageModal(false);
+          setImageModalData(null);
+        }}
+        imageUrl={imageModalData ? imageModalData.imageUrl : userAvatar}
+        name={imageModalData ? imageModalData.name : (profile?.fullName || user?.fullName)}
+        subtitle={imageModalData ? imageModalData.subtitle : (unitDisplay || "Community Resident")}
       />
     </div>
   );

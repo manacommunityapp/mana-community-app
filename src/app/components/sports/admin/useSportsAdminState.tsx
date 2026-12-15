@@ -25,6 +25,7 @@ import { isTeamSport, getDefaultMinPlayers, PREDEFINED_SPORTS, BasketballIcon, S
 import type { RegistrationNotifConfig } from "./RegistrationOpenModal";
 import type { AnnouncementConfig } from "./TournamentAnnouncementModal";
 import { isValidIndianPhone, isValidEmail, validateEventDates } from "../sportsValidation";
+import { isPhotoUrlValue } from "../../../../utils/familyPhotoValidation";
 
 const toast = {
   success: (msg: string) => showSuccess(msg),
@@ -917,12 +918,18 @@ export function useSportsAdminState() {
       }
       if (!memberAge) memberAge = 18;
 
+      const familyPhoto = isPhotoUrlValue(familyMember.photoUrl)
+        ? familyMember.photoUrl
+        : isPhotoUrlValue(familyMember.avatar)
+        ? familyMember.avatar
+        : undefined;
+
       const newCard = {
         id: Math.random().toString(),
         playerName: familyMember.name,
         playerEmail: familyMember.email || resident.email || "",
         categoryId: resolveDefaultCategory(),
-        avatarUrl: DEFAULT_AVATAR_URL,
+        avatarUrl: familyPhoto || DEFAULT_AVATAR_URL,
         matchType: resolveDefaultMatchType(),
         gender: familyMember.gender || "",
         age: memberAge,
