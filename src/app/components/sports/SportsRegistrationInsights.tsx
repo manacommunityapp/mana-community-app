@@ -29,21 +29,13 @@ import {
   Users,
 } from "lucide-react";
 import type { SportsAnalyticsRegistrationRow } from "../../../services/admin/analyticsService";
+import { SportsChartTooltip } from "./SportsChartTooltip";
 import {
   buildRegistrationInsights,
   DAILY_WINDOW_DAYS,
   type InsightSlice,
 } from "../../../services/sports/sportsRegistrationInsights";
 
-const TOOLTIP_STYLE = {
-  background: "#12132d",
-  border: "1px solid rgba(99, 102, 241, 0.3)",
-  borderRadius: "14px",
-  color: "#e8eaf6",
-  boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.5)",
-  padding: "10px 14px",
-};
-const TOOLTIP_LABEL = { color: "#e8eaf6", fontWeight: 700, marginBottom: "4px" };
 const AXIS_TICK = { fill: "#8b8fc8", fontSize: 11, fontWeight: 500 };
 
 const TONE_GRADIENTS: Record<string, string> = {
@@ -236,12 +228,14 @@ export function SportsRegistrationInsights({ registrations }: { registrations: S
                   <YAxis yAxisId="daily" tick={AXIS_TICK} axisLine={false} tickLine={false} allowDecimals={false} />
                   <YAxis yAxisId="cumulative" orientation="right" tick={AXIS_TICK} axisLine={false} tickLine={false} allowDecimals={false} />
                   <Tooltip
-                    contentStyle={TOOLTIP_STYLE}
-                    labelStyle={TOOLTIP_LABEL}
-                    labelFormatter={(label, payload) => {
-                      const weekday = (payload?.[0]?.payload as { weekday?: string } | undefined)?.weekday;
-                      return weekday ? `${weekday} · ${String(label)}` : String(label);
-                    }}
+                    content={
+                      <SportsChartTooltip
+                        labelFormatter={(label, payload) => {
+                          const weekday = (payload?.[0]?.payload as { weekday?: string } | undefined)?.weekday;
+                          return weekday ? `${weekday} · ${String(label)}` : String(label);
+                        }}
+                      />
+                    }
                   />
                   <Legend wrapperStyle={{ fontSize: "11px", color: "#8b8fc8", paddingTop: "8px" }} />
                   <Bar yAxisId="daily" dataKey="count" name="Daily sign-ups" fill="#818cf8" radius={[3, 3, 0, 0]} barSize={10} isAnimationActive={false} />
@@ -293,12 +287,14 @@ export function SportsRegistrationInsights({ registrations }: { registrations: S
                         ))}
                       </Pie>
                       <Tooltip
-                        contentStyle={TOOLTIP_STYLE}
-                        labelStyle={TOOLTIP_LABEL}
-                        formatter={(value, name) => [
-                          `${value} · ${statusTotal ? Math.round((Number(value) / statusTotal) * 100) : 0}%`,
-                          name,
-                        ]}
+                        content={
+                          <SportsChartTooltip
+                            formatter={(value, name) => [
+                              `${value} · ${statusTotal ? Math.round((Number(value) / statusTotal) * 100) : 0}%`,
+                              name,
+                            ]}
+                          />
+                        }
                       />
                     </PieChart>
                   </ResponsiveContainer>
@@ -350,7 +346,7 @@ export function SportsRegistrationInsights({ registrations }: { registrations: S
                   <CartesianGrid strokeDasharray="3 3" stroke="rgba(99, 102, 241, 0.08)" horizontal={false} />
                   <XAxis type="number" tick={AXIS_TICK} axisLine={false} tickLine={false} allowDecimals={false} />
                   <YAxis type="category" dataKey="name" width={106} tick={AXIS_TICK} axisLine={false} tickLine={false} />
-                  <Tooltip contentStyle={TOOLTIP_STYLE} labelStyle={TOOLTIP_LABEL} formatter={(value) => `${value} registrations`} />
+                  <Tooltip content={<SportsChartTooltip formatter={(value) => `${String(value)} registrations`} />} />
                   <Bar dataKey="value" name="Registrations" radius={[0, 6, 6, 0]} barSize={16} isAnimationActive={false}>
                     {insights.sportRegistrations.map((slice) => (
                       <Cell key={slice.name} fill={slice.color} />
@@ -393,12 +389,14 @@ export function SportsRegistrationInsights({ registrations }: { registrations: S
                         ))}
                       </Pie>
                       <Tooltip
-                        contentStyle={TOOLTIP_STYLE}
-                        labelStyle={TOOLTIP_LABEL}
-                        formatter={(value, name) => [
-                          `${value} · ${genderTotal ? Math.round((Number(value) / genderTotal) * 100) : 0}%`,
-                          name,
-                        ]}
+                        content={
+                          <SportsChartTooltip
+                            formatter={(value, name) => [
+                              `${value} · ${genderTotal ? Math.round((Number(value) / genderTotal) * 100) : 0}%`,
+                              name,
+                            ]}
+                          />
+                        }
                       />
                     </PieChart>
                   </ResponsiveContainer>
@@ -430,12 +428,14 @@ export function SportsRegistrationInsights({ registrations }: { registrations: S
                   <XAxis dataKey="label" tick={AXIS_TICK} axisLine={false} tickLine={false} minTickGap={18} />
                   <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} allowDecimals={false} />
                   <Tooltip
-                    contentStyle={TOOLTIP_STYLE}
-                    labelStyle={TOOLTIP_LABEL}
-                    labelFormatter={(label, payload) => {
-                      const weekday = (payload?.[0]?.payload as { weekday?: string } | undefined)?.weekday;
-                      return weekday ? `${weekday} · ${String(label)}` : String(label);
-                    }}
+                    content={
+                      <SportsChartTooltip
+                        labelFormatter={(label, payload) => {
+                          const weekday = (payload?.[0]?.payload as { weekday?: string } | undefined)?.weekday;
+                          return weekday ? `${weekday} · ${String(label)}` : String(label);
+                        }}
+                      />
+                    }
                   />
                   <Legend wrapperStyle={{ fontSize: "11px", color: "#8b8fc8", paddingTop: "8px" }} />
                   <Line type="monotone" dataKey="count" name="Daily sign-ups" stroke="#6366f1" strokeWidth={2.5} dot={false} activeDot={{ r: 5 }} isAnimationActive={false} />
@@ -464,12 +464,14 @@ export function SportsRegistrationInsights({ registrations }: { registrations: S
                     <XAxis dataKey="group" tick={AXIS_TICK} axisLine={false} tickLine={false} />
                     <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} allowDecimals={false} />
                     <Tooltip
-                      contentStyle={TOOLTIP_STYLE}
-                      labelStyle={TOOLTIP_LABEL}
-                      formatter={(value, name, item) => [
-                        `${value} · ${(item?.payload as { percentage?: number } | undefined)?.percentage ?? 0}%`,
-                        name,
-                      ]}
+                      content={
+                        <SportsChartTooltip
+                          formatter={(value, name, item) => [
+                            `${value} · ${(item?.payload as { percentage?: number } | undefined)?.percentage ?? 0}%`,
+                            name,
+                          ]}
+                        />
+                      }
                     />
                     <Bar dataKey="count" name="Participants" radius={[6, 6, 0, 0]} barSize={38} isAnimationActive={false}>
                       {insights.ageGroups.map((group) => (
@@ -512,7 +514,7 @@ export function SportsRegistrationInsights({ registrations }: { registrations: S
                   <CartesianGrid strokeDasharray="3 3" stroke="rgba(20, 184, 166, 0.12)" horizontal={false} />
                   <XAxis type="number" tick={AXIS_TICK} axisLine={false} tickLine={false} allowDecimals={false} />
                   <YAxis type="category" dataKey="name" width={112} tick={AXIS_TICK} axisLine={false} tickLine={false} />
-                  <Tooltip contentStyle={TOOLTIP_STYLE} labelStyle={TOOLTIP_LABEL} formatter={(value) => `${value} registrations`} />
+                  <Tooltip content={<SportsChartTooltip formatter={(value) => `${String(value)} registrations`} />} />
                   <Bar dataKey="value" name="Registrations" radius={[0, 6, 6, 0]} barSize={14} isAnimationActive={false}>
                     {insights.blockParticipation.map((slice) => (
                       <Cell key={slice.name} fill={slice.color} />

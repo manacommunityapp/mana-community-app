@@ -386,6 +386,15 @@ export const sportsEventService = {
     return this.getTournamentRegistrations(eventId, latestOnly);
   },
 
+  /** GET /api/sports/events/registrations/batch?eventIds=... — single batch call across multiple events */
+  async getRegistrationsBatch(eventIds: number[]): Promise<EventRegistration[]> {
+    const uniqueIds = Array.from(new Set(eventIds.filter((id) => Number.isFinite(id))));
+    if (uniqueIds.length === 0) return [];
+    return apiClient.get<EventRegistration[]>(
+      `/sports/events/registrations/batch?eventIds=${uniqueIds.join(",")}`
+    );
+  },
+
   /** GET /api/sports/tournaments/{tournamentId}/all-registrations — batch load registrations across events */
   async getAllTournamentRegistrations(
     tournamentId: number,

@@ -61,6 +61,7 @@ export interface AdminRegistrationRow {
   eventName: string | null;
   sportName: string | null;
   registeredAt: string | null;
+  verifiedAt?: string | null;
   proposedTeamName: string | null;
 }
 

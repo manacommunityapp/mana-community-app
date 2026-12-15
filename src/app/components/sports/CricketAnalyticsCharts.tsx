@@ -6,13 +6,9 @@ import { Activity, Target, TrendingUp, User, Zap, Medal, Trophy, BarChart2, Glob
 import { useState, useEffect, useMemo } from "react";
 import { useCricketPlayerProfile, type CricketPlayerDetail } from "./CricketPlayerProfile";
 import { apiClient } from "../../../services/common/apiClient";
+import { SportsChartTooltip } from "./SportsChartTooltip";
 
 // ── Shared tooltip/axis styles (match SportsAnalytics) ─────────────────────
-const TOOLTIP_STYLE = {
-  background: "#12132d", border: "1px solid rgba(99,102,241,0.3)", borderRadius: "14px",
-  color: "#e8eaf6", boxShadow: "0 10px 25px -5px rgba(0,0,0,0.5)", padding: "10px 14px",
-};
-const TOOLTIP_LABEL = { color: "#e8eaf6", fontWeight: 700, marginBottom: "4px" };
 const AXIS_TICK = { fill: "#8b8fc8", fontSize: 11, fontWeight: 500 };
 
 // ── Types ───────────────────────────────────────────────────────────────────
@@ -121,10 +117,10 @@ export function ManhattanChart({ balls, team1, team2 }: { balls: BallEvent[]; te
           <CartesianGrid strokeDasharray="3 3" stroke="rgba(99,102,241,0.08)" vertical={false} />
           <XAxis dataKey="over" tick={AXIS_TICK} axisLine={false} tickLine={false} label={{ value: "Over", position: "insideBottom", offset: -2, fill: "#8b8fc8", fontSize: 10 }} />
           <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} allowDecimals={false} />
-          <Tooltip contentStyle={TOOLTIP_STYLE} labelStyle={TOOLTIP_LABEL} labelFormatter={(v) => `Over ${v}`} formatter={(val: unknown, name?: unknown): [string | number, string] => [
-            typeof val === "number" || typeof val === "string" ? val : "—",
+          <Tooltip content={<SportsChartTooltip labelFormatter={(v) => `Over ${String(v)}`} formatter={(val, name) => [
+            typeof val === "number" || typeof val === "string" ? val : "-",
             String(name ?? ""),
-          ]} />
+          ]} />} />
           <Legend wrapperStyle={{ fontSize: "11px", color: "#8b8fc8", paddingTop: "8px" }} />
           <Bar dataKey={team1} fill="#6366f1" radius={[3, 3, 0, 0]} maxBarSize={18} />
           <Bar dataKey={team2} fill="#f59e0b" radius={[3, 3, 0, 0]} maxBarSize={18} />
@@ -157,10 +153,10 @@ export function WormChart({ balls, team1, team2 }: { balls: BallEvent[]; team1: 
           <CartesianGrid strokeDasharray="3 3" stroke="rgba(99,102,241,0.08)" vertical={false} />
           <XAxis dataKey="over" tick={AXIS_TICK} axisLine={false} tickLine={false} label={{ value: "Over", position: "insideBottom", offset: -2, fill: "#8b8fc8", fontSize: 10 }} />
           <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} allowDecimals={false} />
-          <Tooltip contentStyle={TOOLTIP_STYLE} labelStyle={TOOLTIP_LABEL} labelFormatter={(v) => `Over ${v}`} formatter={(val: unknown, name?: unknown): [string | number, string] => [
-            typeof val === "number" || typeof val === "string" ? val : "—",
+          <Tooltip content={<SportsChartTooltip labelFormatter={(v) => `Over ${String(v)}`} formatter={(val, name) => [
+            typeof val === "number" || typeof val === "string" ? val : "-",
             String(name ?? ""),
-          ]} />
+          ]} />} />
           <Legend wrapperStyle={{ fontSize: "11px", color: "#8b8fc8", paddingTop: "8px" }} />
           <Line connectNulls dataKey={team1} stroke="#6366f1" strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} />
           <Line connectNulls dataKey={team2} stroke="#f59e0b" strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} />
@@ -697,7 +693,7 @@ export function PerformanceIndices({ liveIndices }: { liveIndices?: PerformanceI
           <CartesianGrid strokeDasharray="3 3" stroke="rgba(99,102,241,0.08)" vertical={false} />
           <XAxis dataKey="name" tick={AXIS_TICK} axisLine={false} tickLine={false} />
           <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} domain={[0, 100]} />
-          <Tooltip contentStyle={TOOLTIP_STYLE} labelStyle={TOOLTIP_LABEL} />
+          <Tooltip content={<SportsChartTooltip />} />
           {view === "allrounder" ? (
             <>
               <Bar dataKey="Batting"   fill="#6366f1" radius={[3,3,0,0]} maxBarSize={16} />
