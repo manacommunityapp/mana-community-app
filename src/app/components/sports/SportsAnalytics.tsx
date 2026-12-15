@@ -35,7 +35,7 @@ import {
   Sparkles,
   ShieldAlert,
 } from "lucide-react";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { toast } from "sonner";
 import { useAuth } from "../../../contexts/AuthContext";
 import { analyticsService } from "../../../services/admin/analyticsService";
@@ -182,6 +182,54 @@ export function SportsAnalytics() {
   };
 
   // ── Access check ─────────────────────────────────────────────────────────
+  const readinessRows = useMemo(() => {
+    if (!data?.eventInventory) return [];
+    return data.eventInventory.map((evt) => {
+      const target = evt.capacity ?? 0;
+      const confirmed = evt.confirmed ?? 0;
+      const pending = evt.pending ?? 0;
+      const gap = target > 0 ? Math.max(0, target - confirmed) : 0;
+      const progress = target > 0 ? Math.min(100, Math.round((confirmed / target) * 100)) : confirmed > 0 ? 100 : 0;
+      const hasVenue = Boolean(evt.venue && evt.venue !== "—" && evt.venue !== "TBD");
+      const issues: string[] = [];
+      if (!hasVenue) issues.push("No venue");
+      if (target > 0 && gap > 0) issues.push(`${gap} slots open`);
+      if (pending > 0) issues.push(`${pending} pending`);
+      const readinessStatus =
+        issues.length === 0 && confirmed > 0
+          ? "READY"
+          : progress >= 75 && hasVenue
+          ? "ALMOST_READY"
+          : "NEEDS_ATTENTION";
+      return { ...evt, target, confirmed, pending, gap, progress, hasVenue, issues, readinessStatus };
+    });
+  }, [data?.eventInventory]);
+
+  const stageSchedulingRows = useMemo(() => {
+    const matches = data?.matchInventory ?? [];
+    const groups = new Map<string, { stage: string; total: number; completed: number; live: number; upcoming: number }>();
+    for (const m of matches) {
+      const rawStage = String(m.stage || "Group / League").toUpperCase();
+      const bucket =
+        rawStage.includes("FINAL") && !rawStage.includes("SEMI") && !rawStage.includes("QUARTER")
+          ? "Finals"
+          : rawStage.includes("SEMI")
+          ? "Semi-Finals"
+          : rawStage.includes("QUARTER")
+          ? "Quarter-Finals"
+          : "Group / League";
+      const cur = groups.get(bucket) ?? { stage: bucket, total: 0, completed: 0, live: 0, upcoming: 0 };
+      cur.total += 1;
+      const st = String(m.status || "").toUpperCase();
+      if (m.isCompleted || st === "COMPLETED" || st === "WALKOVER" || st === "FORFEITED") cur.completed += 1;
+      else if (st === "LIVE" || st === "IN_PROGRESS") cur.live += 1;
+      else cur.upcoming += 1;
+      groups.set(bucket, cur);
+    }
+    const order = ["Group / League", "Quarter-Finals", "Semi-Finals", "Finals"];
+    return order.map((k) => groups.get(k)).filter((x): x is NonNullable<typeof x> => Boolean(x));
+  }, [data?.matchInventory]);
+
   if (!canAccess) {
     return (
       <div className="min-h-[50vh] flex flex-col items-center justify-center text-center p-8 bg-white border border-slate-200 rounded-2xl shadow-sm max-w-lg mx-auto mt-12 animate-in fade-in duration-300">
@@ -1100,6 +1148,135 @@ export function SportsAnalytics() {
               </div>
             ))}
           </div> : <div className="mt-4 rounded-xl border border-dashed border-border p-5 text-center text-xs text-muted-foreground">No venue details are recorded for the selected events.</div>}
+        </div>
+      </div>
+
+      {/* Event Readiness & Stage-wise Scheduling Analytics */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 mt-6">
+        <div className="lg:col-span-7 bg-card border border-border/80 rounded-2xl p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 className="text-xs font-bold text-foreground flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4 text-amber-500" />
+                Event Readiness &amp; Gap Monitor
+              </h3>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Capacity target, pending approvals, and venue readiness per event
+              </p>
+            </div>
+            <div className="flex items-center gap-2 text-[10px] font-bold">
+              <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600">
+                {readinessRows.filter((r) => r.readinessStatus === "READY").length} Ready
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600">
+                {readinessRows.filter((r) => r.readinessStatus === "NEEDS_ATTENTION").length} Attention
+              </span>
+            </div>
+          </div>
+          {readinessRows.length > 0 ? (
+            <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+              {readinessRows.slice(0, 12).map((evt) => (
+                <div key={evt.id} className="p-3 rounded-xl bg-muted/20 border border-border/60 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-foreground truncate">{evt.name}</p>
+                      <p className="text-[11px] text-muted-foreground truncate">
+                        {evt.sport} · {evt.venue || "No venue"}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                        evt.readinessStatus === "READY"
+                          ? "bg-emerald-500/15 text-emerald-600"
+                          : evt.readinessStatus === "ALMOST_READY"
+                          ? "bg-sky-500/15 text-sky-600"
+                          : "bg-amber-500/15 text-amber-600"
+                      }`}
+                    >
+                      {evt.readinessStatus === "READY"
+                        ? "Ready"
+                        : evt.readinessStatus === "ALMOST_READY"
+                        ? "Almost Ready"
+                        : "Needs Attention"}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                    <span>
+                      {evt.confirmed}
+                      {evt.target > 0 ? ` / ${evt.target} confirmed` : " confirmed"}
+                      {evt.gap > 0 ? ` · Gap: ${evt.gap}` : ""}
+                    </span>
+                    <span className="font-bold text-foreground">{evt.progress}%</span>
+                  </div>
+                  <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${
+                        evt.readinessStatus === "READY"
+                          ? "bg-emerald-500"
+                          : evt.readinessStatus === "ALMOST_READY"
+                          ? "bg-sky-500"
+                          : "bg-amber-500"
+                      }`}
+                      style={{ width: `${evt.progress}%` }}
+                    />
+                  </div>
+                  {evt.issues.length > 0 && (
+                    <p className="text-[10px] text-amber-600 font-medium">
+                      Action needed: {evt.issues.join(" · ")}
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-xl border border-dashed border-border p-5 text-center text-xs text-muted-foreground">
+              No events match the selected filters.
+            </div>
+          )}
+        </div>
+
+        <div className="lg:col-span-5 bg-card border border-border/80 rounded-2xl p-5 shadow-sm">
+          <div className="mb-3">
+            <h3 className="text-xs font-bold text-foreground flex items-center gap-2">
+              <Calendar className="w-4 h-4 text-indigo-500" />
+              Stage-wise Scheduling Progress
+            </h3>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Match completion across Group, Quarter-Finals, Semi-Finals &amp; Finals
+            </p>
+          </div>
+          {stageSchedulingRows.length > 0 ? (
+            <div className="space-y-3">
+              {stageSchedulingRows.map((row) => {
+                const pct = row.total > 0 ? Math.round((row.completed / row.total) * 100) : 0;
+                return (
+                  <div key={row.stage} className="p-3 rounded-xl bg-muted/20 border border-border/60 space-y-1.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-foreground">{row.stage}</span>
+                      <span className="font-bold text-indigo-500">
+                        {row.completed}/{row.total} ({pct}%)
+                      </span>
+                    </div>
+                    <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
+                      <div
+                        className="bg-indigo-500 h-full rounded-full transition-all duration-500"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    <div className="flex items-center gap-3 text-[10px] text-muted-foreground">
+                      <span>Completed: {row.completed}</span>
+                      <span>Live: {row.live}</span>
+                      <span>Upcoming: {row.upcoming}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="rounded-xl border border-dashed border-border p-5 text-center text-xs text-muted-foreground">
+              No scheduled matches recorded for the selected filters.
+            </div>
+          )}
         </div>
       </div>
 
