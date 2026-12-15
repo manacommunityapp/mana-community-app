@@ -3,8 +3,9 @@ import {
   LineChart, Line, ResponsiveContainer, Legend,
 } from "recharts";
 import { Activity, Target, TrendingUp, User, Zap, Medal, Trophy, BarChart2, Globe, MapPin, ArrowUp, ArrowDown, Minus } from "lucide-react";
-import { useState } from "react";
-import { useCricketPlayerProfile } from "./CricketPlayerProfile";
+import { useState, useEffect, useMemo } from "react";
+import { useCricketPlayerProfile, type CricketPlayerDetail } from "./CricketPlayerProfile";
+import { apiClient } from "../../../services/common/apiClient";
 
 // ── Shared tooltip/axis styles (match SportsAnalytics) ─────────────────────
 const TOOLTIP_STYLE = {
@@ -567,8 +568,18 @@ export function PlayerRankings({ onPlayerClick }: { onPlayerClick?: (name: strin
 }
 
 // ── Tournament Leaderboard ───────────────────────────────────────────────────
-export function TournamentLeaderboard({ onPlayerClick }: { onPlayerClick?: (name: string) => void }) {
+export function TournamentLeaderboard({
+  onPlayerClick,
+  battingRows,
+  bowlingRows,
+}: {
+  onPlayerClick?: (name: string) => void;
+  battingRows?: Array<{ rank: number; name: string; team: string; runs: number; avg?: number; sr?: number; matches: number }>;
+  bowlingRows?: Array<{ rank: number; name: string; team: string; wickets: number; bowlAvg?: number; economy?: number; matches: number }>;
+}) {
   const [tab, setTab] = useState<"batting" | "bowling">("batting");
+  const effectiveBatting = battingRows ?? BATTING_LEADERBOARD;
+  const effectiveBowling = bowlingRows ?? BOWLING_LEADERBOARD;
 
   return (
     <div className="bg-card border border-border/80 rounded-2xl p-5 shadow-sm">
@@ -596,7 +607,7 @@ export function TournamentLeaderboard({ onPlayerClick }: { onPlayerClick?: (name
               <tr>{["#", "Player", "Team", "Runs", "Avg", "SR", "M"].map(h => <th key={h} className="px-3 py-2 font-bold">{h}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-border/40">
-              {BATTING_LEADERBOARD.map(r => (
+              {effectiveBatting.map(r => (
                 <tr key={r.name} className="hover:bg-muted/20">
                   <td className="px-3 py-2.5"><RankBadge rank={r.rank} /></td>
                   <td className="px-3 py-2.5 font-semibold text-foreground">
@@ -617,7 +628,7 @@ export function TournamentLeaderboard({ onPlayerClick }: { onPlayerClick?: (name
               <tr>{["#", "Player", "Team", "Wkts", "Avg", "Econ", "M"].map(h => <th key={h} className="px-3 py-2 font-bold">{h}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-border/40">
-              {BOWLING_LEADERBOARD.map(r => (
+              {effectiveBowling.map(r => (
                 <tr key={r.name} className="hover:bg-muted/20">
                   <td className="px-3 py-2.5"><RankBadge rank={r.rank} /></td>
                   <td className="px-3 py-2.5 font-semibold text-foreground">
@@ -715,10 +726,215 @@ export function PerformanceIndices() {
   );
 }
 
+interface CricketAnalyticsApiSummary {
+  totalScorecards: number;
+  battingLeaderboard: Array<{
+    rank: number;
+    playerName: string;
+    teamName: string;
+    matches: number;
+    innings: number;
+    runs: number;
+    balls: number;
+    fours: number;
+    sixes: number;
+    highestScore: number;
+    average: number;
+    strikeRate: number;
+    hundreds: number;
+    fifties: number;
+  }>;
+  bowlingLeaderboard: Array<{
+    rank: number;
+    playerName: string;
+    teamName: string;
+    matches: number;
+    overs: number;
+    runsConceded: number;
+    wickets: number;
+    average: number;
+    economy: number;
+    strikeRate: number;
+    bestFigures: string;
+  }>;
+}
+
 // ── Main exported section ────────────────────────────────────────────────────
 export function CricketAnalyticsSection() {
-  const demo = generateDemoData(42);
   const { open: openProfile, modal: profileModal } = useCricketPlayerProfile();
+  const [summary, setSummary] = useState<CricketAnalyticsApiSummary | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    apiClient
+      .get<CricketAnalyticsApiSummary>("/api/sports/analytics/cricket")
+      .then((res) => {
+        if (active) setSummary(res);
+      })
+      .catch(() => {
+        if (active) setSummary({ totalScorecards: 0, battingLeaderboard: [], bowlingLeaderboard: [] });
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const liveBattingRows = useMemo(
+    () =>
+      (summary?.battingLeaderboard ?? []).map((b) => ({
+        rank: b.rank,
+        name: b.playerName,
+        team: b.teamName || "—",
+        runs: b.runs,
+        avg: b.average,
+        sr: b.strikeRate,
+        matches: b.matches,
+      })),
+    [summary?.battingLeaderboard]
+  );
+
+  const liveBowlingRows = useMemo(
+    () =>
+      (summary?.bowlingLeaderboard ?? []).map((b) => ({
+        rank: b.rank,
+        name: b.playerName,
+        team: b.teamName || "—",
+        wickets: b.wickets,
+        bowlAvg: b.average,
+        economy: b.economy,
+        matches: b.matches,
+      })),
+    [summary?.bowlingLeaderboard]
+  );
+
+  const { livePlayers, liveProfileMap } = useMemo(() => {
+    const playerMap = new Map<string, PlayerCareer>();
+    const profileMap: Record<string, CricketPlayerDetail> = {};
+
+    for (const b of summary?.battingLeaderboard ?? []) {
+      playerMap.set(b.playerName, {
+        name: b.playerName,
+        matches: b.matches,
+        battingRuns: b.runs,
+        battingAvg: b.average,
+        strikeRate: b.strikeRate,
+        hundreds: b.hundreds,
+        fifties: b.fifties,
+        wickets: 0,
+        bowlingAvg: 0,
+        economy: 0,
+      });
+      profileMap[b.playerName] = {
+        id: `bat-${b.rank}-${b.playerName}`,
+        name: b.playerName,
+        community: b.teamName || "Community",
+        role: "Batsman",
+        batHand: "Right-hand bat",
+        verified: true,
+        rank: b.rank,
+        rankScope: "Local",
+        since: "Live",
+        batting: {
+          matches: b.matches,
+          innings: b.innings,
+          notOuts: 0,
+          runs: b.runs,
+          highScore: b.highestScore,
+          avg: b.average,
+          sr: b.strikeRate,
+          hundreds: b.hundreds,
+          fifties: b.fifties,
+          fours: b.fours,
+          sixes: b.sixes,
+        },
+        bowling: null,
+        milestones: [],
+      };
+    }
+
+    for (const bw of summary?.bowlingLeaderboard ?? []) {
+      const existing = playerMap.get(bw.playerName);
+      if (existing) {
+        existing.wickets = bw.wickets;
+        existing.bowlingAvg = bw.average;
+        existing.economy = bw.economy;
+        existing.matches = Math.max(existing.matches, bw.matches);
+      } else {
+        playerMap.set(bw.playerName, {
+          name: bw.playerName,
+          matches: bw.matches,
+          battingRuns: 0,
+          battingAvg: 0,
+          strikeRate: 0,
+          hundreds: 0,
+          fifties: 0,
+          wickets: bw.wickets,
+          bowlingAvg: bw.average,
+          economy: bw.economy,
+        });
+      }
+
+      const existingProf = profileMap[bw.playerName];
+      const bowlingBlock = {
+        overs: bw.overs,
+        wickets: bw.wickets,
+        runs: bw.runsConceded,
+        avg: bw.average,
+        economy: bw.economy,
+        sr: bw.strikeRate,
+        fiveWickets: 0,
+        best: bw.bestFigures || "-",
+      };
+      if (existingProf) {
+        existingProf.role = "All-rounder";
+        existingProf.bowling = bowlingBlock;
+      } else {
+        profileMap[bw.playerName] = {
+          id: `bowl-${bw.rank}-${bw.playerName}`,
+          name: bw.playerName,
+          community: bw.teamName || "Community",
+          role: "Bowler",
+          batHand: "Right-hand bat",
+          verified: true,
+          rank: bw.rank,
+          rankScope: "Local",
+          since: "Live",
+          batting: {
+            matches: bw.matches,
+            innings: 0,
+            notOuts: 0,
+            runs: 0,
+            highScore: 0,
+            avg: 0,
+            sr: 0,
+            hundreds: 0,
+            fifties: 0,
+            fours: 0,
+            sixes: 0,
+          },
+          bowling: bowlingBlock,
+          milestones: [],
+        };
+      }
+    }
+
+    return {
+      livePlayers: Array.from(playerMap.values()),
+      liveProfileMap: profileMap,
+    };
+  }, [summary]);
+
+  const handlePlayerClick = (name: string) => {
+    openProfile(name, undefined, liveProfileMap[name]);
+  };
+
+  const hasLiveData = Boolean(
+    summary && (summary.totalScorecards > 0 || liveBattingRows.length > 0 || liveBowlingRows.length > 0)
+  );
 
   return (
     <section className="space-y-5">
@@ -731,37 +947,44 @@ export function CricketAnalyticsSection() {
             🏏 Cricket Analytics
           </h3>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Advanced match visualizations — connect to live scoring for real match data
+            {hasLiveData
+              ? "Aggregated from submitted community cricket scorecards"
+              : "Submit cricket scorecards in tournament matches to populate live player stats"}
           </p>
         </div>
-        <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-600 border border-amber-200/60">
-          Demo data
+        <span
+          className={`text-[10px] font-bold px-2.5 py-1 rounded-full border ${
+            hasLiveData
+              ? "bg-emerald-500/10 text-emerald-600 border-emerald-200/60"
+              : "bg-slate-500/10 text-slate-600 border-slate-200/60"
+          }`}
+        >
+          {loading
+            ? "Loading..."
+            : hasLiveData
+            ? `Live (${summary?.totalScorecards ?? 0} scorecards)`
+            : "No scorecards yet"}
         </span>
       </div>
 
-      {/* Rankings + Leaderboard side by side */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <PlayerRankings onPlayerClick={openProfile} />
-        <TournamentLeaderboard onPlayerClick={openProfile} />
-      </div>
-
-      {/* Performance Index full width */}
-      <PerformanceIndices />
-
-      {/* Manhattan + Worm side by side */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <ManhattanChart balls={demo.balls} team1={demo.team1} team2={demo.team2} />
-        <WormChart balls={demo.balls} team1={demo.team1} team2={demo.team2} />
-      </div>
-
-      {/* Wagon Wheel + Pitch Map side by side */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        <WagonWheel balls={demo.balls} />
-        <PitchMap balls={demo.balls} />
-      </div>
-
-      {/* Player Career Stats full width */}
-      <PlayerCareerStats players={demo.players} />
+      {!loading && !hasLiveData ? (
+        <div className="bg-card border border-dashed border-border rounded-2xl p-8 text-center space-y-2">
+          <Trophy className="w-8 h-8 text-muted-foreground mx-auto opacity-50" />
+          <p className="text-sm font-bold text-foreground">No cricket scorecards recorded yet</p>
+          <p className="text-xs text-muted-foreground max-w-md mx-auto">
+            Once match scorecards are saved in Cricket tournaments, top batsmen, bowlers, and clickable player career profiles will appear here automatically.
+          </p>
+        </div>
+      ) : (
+        <>
+          <TournamentLeaderboard
+            onPlayerClick={handlePlayerClick}
+            battingRows={liveBattingRows}
+            bowlingRows={liveBowlingRows}
+          />
+          {livePlayers.length > 0 && <PlayerCareerStats players={livePlayers} />}
+        </>
+      )}
     </section>
   );
 }
