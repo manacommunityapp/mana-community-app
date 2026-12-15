@@ -34,6 +34,7 @@ import {
   isTeamWiseEvent,
   findMatchingAuctionConfigs,
   resolveTeamsForEvent,
+  orderRoundRobinMatchesAvoidingBackToBack,
 } from './teamScheduleUtils';
 import {
   exportUmpireScorecardsPDF,
@@ -1996,8 +1997,12 @@ export function SetupSchedule({
       eventId: selectedEvent ? Number(selectedEvent) : null,
       tournamentType: format,
       totalTeams: Number(participants),
-      numberOfGroups: isGroupKnockout ? Number(numberOfGroups) || 2 : null,
-      teamsAdvancingPerGroup: isGroupKnockout ? Math.min(2, Math.max(1, Math.floor(Number(participants) / (Number(numberOfGroups) || 2)))) : null,
+      numberOfGroups: isGroupKnockout ? (Number(numberOfGroups) || 1) : null,
+      teamsAdvancingPerGroup: isGroupKnockout
+        ? (generatedGroups[0]?.proceeders
+            ? Number(generatedGroups[0].proceeders)
+            : Math.min(2, Math.max(1, Math.floor(Number(participants) / (Number(numberOfGroups) || 1)))))
+        : null,
       teamIds: isTeamWiseEvent(ev)
         ? eventTeams.map(t => t.teamId).filter((id): id is number => id != null && id > 0)
         : [],
@@ -2223,13 +2228,15 @@ export function SetupSchedule({
   ]);
 
   const buildGroupsState = (overrideNumGroups?: number) => {
-    const numGroups = overrideNumGroups ?? (isRoundRobin ? 1 : (Number(numberOfGroups) || 2));
+    const numGroups = overrideNumGroups ?? (isRoundRobin ? 1 : (Number(numberOfGroups) || 1));
     const numParticipants = Number(participants) || 8;
     const allParts = buildParticipantList(numParticipants);
     setAllParticipantOptions(allParts);
 
     const defaultProceeders = isGroupKnockout
-      ? String(Math.min(2, Math.max(1, Math.floor(numParticipants / numGroups))))
+      ? (numGroups === 1
+          ? String(Math.min(2, numParticipants))
+          : String(Math.min(2, Math.max(1, Math.floor(numParticipants / numGroups)))))
       : '1';
 
     const groups: typeof generatedGroups = [];
@@ -2457,7 +2464,7 @@ export function SetupSchedule({
     const numRounds = Number(group.rounds) || 1;
     for (let r = 1; r <= numRounds; r++) {
       const legMatches = matches.map(m => r % 2 === 0 ? { home: m.away, away: m.home } : m);
-      finalMatches.push(...legMatches);
+      finalMatches.push(...orderRoundRobinMatchesAvoidingBackToBack(legMatches));
     }
     return finalMatches;
   };
@@ -4308,12 +4315,12 @@ export function SetupSchedule({
                 <label className={labelCls}>Number of Groups <span className="text-red-400">*</span></label>
                 <input
                   type="number"
-                  min="2"
+                  min="1"
                   max="8"
                   value={numberOfGroups}
                   onChange={e => setNumberOfGroups(e.target.value)}
                   className={inputCls}
-                  placeholder="Number of Groups"
+                  placeholder="Number of Groups (1 for single group + knockout)"
                 />
               </div>
             )}
@@ -5194,7 +5201,7 @@ export function SetupSchedule({
           <div className="text-center pt-2 pb-4">
             <button
               onClick={isGroupKnockout ? handleScheduleGroups : handleGenerate}
-              disabled={generating || isBlockedByOtherConfig || selectedVenues.length === 0 || venuesNeedingCourt().length > 0 || (isGroupKnockout && Number(numberOfGroups) < 2)}
+              disabled={generating || isBlockedByOtherConfig || selectedVenues.length === 0 || venuesNeedingCourt().length > 0 || (isGroupKnockout && Number(numberOfGroups) < 1)}
               className="inline-flex items-center justify-center gap-2 mx-auto px-8 py-3.5 rounded-2xl font-bold text-white transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed shadow-[0_4px_24px_rgba(99,102,241,0.35)] hover:shadow-[0_6px_32px_rgba(99,102,241,0.5)] cursor-pointer text-sm"
               style={{ background: "linear-gradient(135deg,#4f46e5,#7c3aed)" }}
             >
@@ -5206,8 +5213,8 @@ export function SetupSchedule({
             {isBlockedByOtherConfig && (
               <p className="text-xs text-amber-700 mt-2 font-semibold">A different tournament configuration already exists for this event — generation is disabled.</p>
             )}
-            {isGroupKnockout && Number(numberOfGroups) < 2 && (
-              <p className="text-xs text-amber-700 mt-2 font-semibold">Group + Knockout requires at least 2 groups.</p>
+            {isGroupKnockout && Number(numberOfGroups) < 1 && (
+              <p className="text-xs text-amber-700 mt-2 font-semibold">Group + Knockout requires at least 1 group.</p>
             )}
             {selectedVenues.length === 0 && (
               <p className="text-xs text-amber-700 mt-2 font-semibold">Select at least one venue in Venue Configuration to generate the schedule.</p>
@@ -5410,10 +5417,38 @@ export function SetupSchedule({
                                     <input
                                       type="number"
                                       min="0"
+                                      max={group.participants.length}
                                       value={group.proceeders}
                                       onChange={e => updateGroupConfig(gIdx, 'proceeders', e.target.value)}
                                       className="w-full bg-white border border-[rgba(99,102,241,0.12)] rounded-lg px-3 py-2 text-sm text-[#0d0d2b] focus:outline-none focus:border-[#4f46e5] transition-colors"
                                     />
+                                    {generatedGroups.length === 1 && (
+                                      <div className="flex flex-wrap gap-1.5 mt-1.5">
+                                        {[
+                                          { count: 2, label: 'Final Only (Top 2)' },
+                                          { count: 4, label: 'Semis + Final (Top 4)' },
+                                          { count: 8, label: 'Quarters + Semis + Final (Top 8)' },
+                                        ]
+                                          .filter(opt => group.participants.length >= opt.count)
+                                          .map(opt => {
+                                            const active = Number(group.proceeders) === opt.count;
+                                            return (
+                                              <button
+                                                key={opt.count}
+                                                type="button"
+                                                onClick={() => updateGroupConfig(gIdx, 'proceeders', String(opt.count))}
+                                                className={`px-2 py-1 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
+                                                  active
+                                                    ? 'bg-[#4f46e5] text-white border-[#4f46e5]'
+                                                    : 'bg-white text-[#4f46e5] border-[#4f46e5]/30 hover:bg-[#4f46e5]/10'
+                                                }`}
+                                              >
+                                                {opt.label}
+                                              </button>
+                                            );
+                                          })}
+                                      </div>
+                                    )}
                                     <button
                                       type="button"
                                       onClick={() => {

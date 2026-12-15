@@ -284,3 +284,92 @@ export function resolveTeamsForEvent(params: {
 
   return merged;
 }
+
+/**
+ * Orders a list of round-robin matches so that no team/participant plays
+ * back-to-back in consecutive slots wherever mathematically avoidable.
+ * Uses a greedy lookahead that avoids teams from the immediately preceding match
+ * and prefers teams that have waited the longest since their last match.
+ */
+export function orderRoundRobinMatchesAvoidingBackToBack<
+  T extends { home: { id: string; name: string }; away: { id: string; name: string } }
+>(matches: T[]): T[] {
+  if (matches.length <= 2) return [...matches];
+
+  // For typical group sizes (up to ~8 teams = 28 matches), try bounded backtracking
+  // to guarantee a zero-back-to-back ordering whenever one exists (e.g. 5+ teams).
+  if (matches.length <= 30) {
+    const n = matches.length;
+    const used = new Array<boolean>(n).fill(false);
+    const path: T[] = [];
+    let steps = 0;
+    const MAX_STEPS = 5000;
+
+    const dfs = (prevHomeId: string | null, prevAwayId: string | null): boolean => {
+      if (path.length === n) return true;
+      if (++steps > MAX_STEPS) return false;
+
+      for (let i = 0; i < n; i++) {
+        if (used[i]) continue;
+        const m = matches[i];
+        if (
+          prevHomeId !== null &&
+          (m.home.id === prevHomeId ||
+            m.home.id === prevAwayId ||
+            m.away.id === prevHomeId ||
+            m.away.id === prevAwayId)
+        ) {
+          continue;
+        }
+        used[i] = true;
+        path.push(m);
+        if (dfs(m.home.id, m.away.id)) return true;
+        path.pop();
+        used[i] = false;
+      }
+      return false;
+    };
+
+    if (dfs(null, null)) {
+      return path;
+    }
+  }
+
+  const remaining = [...matches];
+  const ordered: T[] = [];
+  const lastPlayedIndex = new Map<string, number>();
+
+  while (remaining.length > 0) {
+    const slotIdx = ordered.length;
+    const prevMatch = slotIdx > 0 ? ordered[slotIdx - 1] : null;
+    const prevTeams = prevMatch ? new Set([prevMatch.home.id, prevMatch.away.id]) : new Set<string>();
+
+    let bestIdx = 0;
+    let bestScore = -Infinity;
+
+    for (let i = 0; i < remaining.length; i++) {
+      const candidate = remaining[i];
+      const hId = candidate.home.id;
+      const aId = candidate.away.id;
+
+      const touchesPrev = prevTeams.has(hId) || prevTeams.has(aId);
+      const hWait = lastPlayedIndex.has(hId) ? slotIdx - lastPlayedIndex.get(hId)! : 1000;
+      const aWait = lastPlayedIndex.has(aId) ? slotIdx - lastPlayedIndex.get(aId)! : 1000;
+
+      // Primary priority: avoid back-to-back with immediately previous match.
+      // Secondary priority: maximize minimum rest since either team last played.
+      const score = (touchesPrev ? -100000 : 0) + Math.min(hWait, aWait) * 100 + (hWait + aWait);
+      if (score > bestScore) {
+        bestScore = score;
+        bestIdx = i;
+      }
+    }
+
+    const [chosen] = remaining.splice(bestIdx, 1);
+    ordered.push(chosen);
+    lastPlayedIndex.set(chosen.home.id, slotIdx);
+    lastPlayedIndex.set(chosen.away.id, slotIdx);
+  }
+
+  return ordered;
+}

@@ -5,7 +5,9 @@ import {
   normalizeAuctionTeams,
   groupRegistrationsIntoTeams,
   resolveTeamsForEvent,
+  orderRoundRobinMatchesAvoidingBackToBack,
 } from "./teamScheduleUtils";
+import { buildPlayoffBracket } from "./playoffSchedule";
 import type { AuctionConfigResponse, AuctionTeam, EventRegistration } from "../../../types/api";
 
 describe("SetupSchedule - Team-Wise Event Scheduling (Volleyball, Cricket, etc.)", () => {
@@ -179,6 +181,91 @@ describe("SetupSchedule - Team-Wise Event Scheduling (Volleyball, Cricket, etc.)
       expect(resolved[2].source).toBe("CONFIG_TEAMS");
       expect(resolved[3].source).toBe("NOMINATED_CAPTAINS");
       expect(resolved[4].source).toBe("TEAM_REGISTRATION");
+    });
+  });
+
+  describe("orderRoundRobinMatchesAvoidingBackToBack", () => {
+    it("orders 5-team single round-robin (10 matches) with zero back-to-back matches", () => {
+      const teams = [
+        { id: "P1", name: "Chethan Team" },
+        { id: "P2", name: "Rising stars" },
+        { id: "P3", name: "Spikers" },
+        { id: "P4", name: "Team Sandeep" },
+        { id: "P5", name: "Spike warriors" },
+      ];
+      const allPairs: Array<{ home: { id: string; name: string }; away: { id: string; name: string } }> = [];
+      for (let i = 0; i < teams.length; i++) {
+        for (let j = i + 1; j < teams.length; j++) {
+          allPairs.push({ home: teams[i], away: teams[j] });
+        }
+      }
+
+      const ordered = orderRoundRobinMatchesAvoidingBackToBack(allPairs);
+      expect(ordered).toHaveLength(10);
+
+      for (let i = 1; i < ordered.length; i++) {
+        const prev = ordered[i - 1];
+        const curr = ordered[i];
+        const prevIds = new Set([prev.home.id, prev.away.id]);
+        expect(prevIds.has(curr.home.id)).toBe(false);
+        expect(prevIds.has(curr.away.id)).toBe(false);
+      }
+    });
+  });
+
+  describe("Single Group + Knockout bracket generation", () => {
+    const baseInput = {
+      numGroups: 1,
+      seedingOrder: "TRADITIONAL" as const,
+      thirdPlaceMatch: false,
+      startDate: "2026-12-20",
+      startTime: "08:00 AM",
+      matchDurationMinutes: 30,
+      breakMinutes: 10,
+      venueId: 1,
+      courtId: "1",
+    };
+
+    it("supports 1 group with Top 2 advancing directly to Final (Rank #1 vs Rank #2)", () => {
+      const bracket = buildPlayoffBracket({
+        ...baseInput,
+        proceedersPerGroup: 2,
+      });
+
+      expect(bracket).toHaveLength(1);
+      expect(bracket[0].round).toBe("FINAL");
+      expect(bracket[0].home.id).toBe("G1-W1");
+      expect(bracket[0].away.id).toBe("G1-W2");
+    });
+
+    it("supports 1 group with Top 4 advancing to Semifinals (#1 vs #4, #2 vs #3) + Final", () => {
+      const bracket = buildPlayoffBracket({
+        ...baseInput,
+        proceedersPerGroup: 4,
+      });
+
+      expect(bracket).toHaveLength(3);
+      const semis = bracket.filter((m) => m.round === "SEMI_FINAL");
+      const finals = bracket.filter((m) => m.round === "FINAL");
+      expect(semis).toHaveLength(2);
+      expect(finals).toHaveLength(1);
+
+      expect(semis[0].home.id).toBe("G1-W1");
+      expect(semis[0].away.id).toBe("G1-W4");
+      expect(semis[1].home.id).toBe("G1-W2");
+      expect(semis[1].away.id).toBe("G1-W3");
+    });
+
+    it("supports 1 group with Top 8 advancing to Quarterfinals + Semifinals + Final", () => {
+      const bracket = buildPlayoffBracket({
+        ...baseInput,
+        proceedersPerGroup: 8,
+      });
+
+      expect(bracket).toHaveLength(7);
+      expect(bracket.filter((m) => m.round === "QUARTER_FINAL")).toHaveLength(4);
+      expect(bracket.filter((m) => m.round === "SEMI_FINAL")).toHaveLength(2);
+      expect(bracket.filter((m) => m.round === "FINAL")).toHaveLength(1);
     });
   });
 });
