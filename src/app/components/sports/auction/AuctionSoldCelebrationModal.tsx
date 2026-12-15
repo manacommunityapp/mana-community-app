@@ -24,14 +24,18 @@ export const AuctionSoldCelebrationModal: React.FC<AuctionSoldCelebrationModalPr
   onClose,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  // The parent passes a new onClose on every render (once a second while the bid
+  // timer runs), so it is read through a ref to keep it from restarting the effect.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
-  // Play hammer sold sound and fire confetti particles on mount
+  // Play hammer sold sound and fire confetti particles for each sale
   useEffect(() => {
     auctionAudio.playHammerSold();
 
     // Auto-dismiss after 4.5 seconds
     const dismissTimer = setTimeout(() => {
-      onClose();
+      onCloseRef.current();
     }, 4500);
 
     // Canvas Confetti Particles Simulation
@@ -107,7 +111,7 @@ export const AuctionSoldCelebrationModal: React.FC<AuctionSoldCelebrationModalPr
       clearTimeout(dismissTimer);
       cancelAnimationFrame(animationFrameId);
     };
-  }, [teamColor, onClose]);
+  }, [playerName, soldPrice, teamColor]);
 
   return (
     <div

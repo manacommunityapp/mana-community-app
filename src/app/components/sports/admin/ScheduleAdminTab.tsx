@@ -8,7 +8,8 @@ import { venueService } from "../../../../services/bookings/venueService";
 import { getEventOperationalPhase, getPhaseMeta } from "../../../../utils/sportsPhaseUtils";
 import { useAuth } from "../../../../contexts/AuthContext";
 import type { Venue } from "../../../../types/api";
-import { showError, showSuccess } from "../../../../utils/ToastUtils";
+import { showError, showSuccess, showWarning } from "../../../../utils/ToastUtils";
+import { attachContactNumbers } from "../../scheduler/scheduleContacts";
 import {
   ScheduleExportModal,
   getMatchStage,
@@ -356,6 +357,33 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
     });
   }, [configs, schedulePhaseFilter]);
 
+  // Saved matches have no phone numbers, so they are joined in from the registrations before exporting.
+  const openExportModal = async (
+    cfg: ConfigInfo,
+    cfgMatches: MatchRow[],
+    defaultStage: TournamentStageKey,
+    defaultFormat?: 'csv' | 'excel' | 'pdf'
+  ) => {
+    let exportMatches = cfgMatches;
+    if (cfg.eventId) {
+      try {
+        const registrations = await sportsService.getEventRegistrations(cfg.eventId);
+        const event = schedulerEvents.find(ev => ev.id === cfg.eventId);
+        exportMatches = attachContactNumbers(cfgMatches, registrations, event);
+      } catch {
+        showWarning("Could not load player contact numbers. They will be blank in this export.");
+      }
+    }
+    setExportModalState({
+      isOpen: true,
+      tournamentName: cfg.tournamentName || 'Tournament',
+      matches: exportMatches,
+      defaultStage,
+      sportName: cfg.sportName || detectSportName(cfg.tournamentName) || detectSportName(cfg.eventName) || 'Tournament',
+      defaultFormat,
+    });
+  };
+
   const toggleExpand = async (configId: number) => {
     if (expandedId === configId) {
       setExpandedId(null);
@@ -668,15 +696,7 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
                   const isAllSelected = uncompletedDisplayed.length > 0 && uncompletedDisplayed.every(m => selectedList.includes(m.id));
 
                   const handleExportQuick = (format: 'csv' | 'excel' | 'pdf') => {
-                    const resolvedSport = cfg.sportName || detectSportName(cfg.tournamentName) || detectSportName(cfg.eventName) || 'Tournament';
-                    setExportModalState({
-                      isOpen: true,
-                      tournamentName: cfg.tournamentName || 'Tournament',
-                      matches: cfgMatches,
-                      defaultStage: activeStage,
-                      sportName: resolvedSport,
-                      defaultFormat: format,
-                    });
+                    void openExportModal(cfg, cfgMatches, activeStage, format);
                   };
 
                   return (
@@ -717,16 +737,7 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
                           {/* Advanced Stage-wise Export Modal Trigger */}
                           <button
                             type="button"
-                            onClick={() => {
-                              const resolvedSport = cfg.sportName || detectSportName(cfg.tournamentName) || detectSportName(cfg.eventName) || 'Tournament';
-                              setExportModalState({
-                                isOpen: true,
-                                tournamentName: cfg.tournamentName || 'Tournament',
-                                matches: cfgMatches,
-                                defaultStage: activeStage,
-                                sportName: resolvedSport,
-                              });
-                            }}
+                            onClick={() => void openExportModal(cfg, cfgMatches, activeStage)}
                             className="px-2.5 py-1 text-[11px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg border border-indigo-200 transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
                             title="Open stage-wise export modal with options for CSV, Excel, PDF & separate files"
                           >
@@ -1213,16 +1224,7 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
                         </span>
                         <button
                           type="button"
-                          onClick={() => {
-                            const resolvedSport = cfg.sportName || detectSportName(cfg.tournamentName) || detectSportName(cfg.eventName) || 'Tournament';
-                            setExportModalState({
-                              isOpen: true,
-                              tournamentName: cfg.tournamentName || 'Tournament',
-                              matches: cfgMatches,
-                              defaultStage: activeStage,
-                              sportName: resolvedSport,
-                            });
-                          }}
+                          onClick={() => void openExportModal(cfg, cfgMatches, activeStage)}
                           className="text-[11px] font-medium text-indigo-600 hover:text-indigo-800 hover:underline flex items-center gap-1 cursor-pointer"
                         >
                           <Download className="w-3 h-3" /> Stage-Wise Export Options →

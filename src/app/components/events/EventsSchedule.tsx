@@ -44,6 +44,7 @@ import { showError, showSuccess } from "../../../utils/ToastUtils";
 import { formatIndianTime, formatIndianDate, formatIndianDateTime } from "../../../utils/indianDateTimeUtils";
 import { resolveEventImage } from "../../../utils/imageUrlUtils";
 import { AuthenticatedImage } from "../commons/AuthenticatedImage";
+import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 /* ─── Types ─── */
 type EventStatus = "upcoming" | "ongoing" | "completed" | "draft" | "cancelled";
@@ -2164,6 +2165,7 @@ function EventsList() {
   const { user, hasPermission, isAdmin, isSuperAdmin } = useAuth();
   const { useMock } = useEventMock();
   const [events, setEvents] = useState<EventItem[]>(MOCK_EVENTS);
+  useSampleDataNotice(isSample(events, MOCK_EVENTS));
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [filterTab, setFilterTab] = useState<EventStatus | "all">("all");

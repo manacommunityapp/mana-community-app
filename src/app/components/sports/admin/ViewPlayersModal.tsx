@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 import { format } from "date-fns";
 import type { TournamentRegistration } from "../../../../types/api";
-import { getPartnerDetails } from "./sportsPartnerUtils";
+import { getPartnerDetails, withPartnerContacts } from "./sportsPartnerUtils";
 import { formatFlatLabel } from "../../../../utils/sportsValidationUtils";
 import { SportsPartnerSelector, type SelectedPartnerInfo } from "../SportsPartnerSelector";
 import { sportsRankingService } from "../../../../services/sports/sportsRankingService";
@@ -468,7 +468,7 @@ export function ViewPlayersModal({
                     <button
                       type="button"
                       onClick={() => {
-                        exportPlayersToExcel(registrations || [], eventName);
+                        exportPlayersToExcel(withPartnerContacts(registrations || [], event), eventName);
                         setExportDropdownOpen(false);
                       }}
                       className="w-full px-3 py-2 text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer transition-colors"
@@ -479,7 +479,7 @@ export function ViewPlayersModal({
                     <button
                       type="button"
                       onClick={() => {
-                        exportPlayersToCSV(registrations || [], eventName);
+                        exportPlayersToCSV(withPartnerContacts(registrations || [], event), eventName);
                         setExportDropdownOpen(false);
                       }}
                       className="w-full px-3 py-2 text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer transition-colors"
@@ -490,7 +490,7 @@ export function ViewPlayersModal({
                     <button
                       type="button"
                       onClick={() => {
-                        exportPlayersToPDF(registrations || [], eventName);
+                        exportPlayersToPDF(withPartnerContacts(registrations || [], event), eventName);
                         setExportDropdownOpen(false);
                       }}
                       className="w-full px-3 py-2 text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer transition-colors"

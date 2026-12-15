@@ -16,6 +16,7 @@ import { Textarea } from "../ui/textarea";
 import { Separator } from "../ui/separator";
 import { ScrollArea } from "../ui/scroll-area";
 import type { FoodRecipe } from "../../../types/food";
+import { useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 const mockRecipes: Partial<FoodRecipe>[] = [
   { id: 1, title: "Butter Chicken", cuisineType: "North Indian", mealType: "Dinner", difficulty: "MEDIUM", totalTime: 45, calories: 450, avgRating: 4.7, totalRatings: 125, isVeg: false, isVegan: false, authorName: "Chef Priya", viewCount: 2300, likeCount: 180, servings: 4, description: "Rich and creamy butter chicken made with tender marinated chicken pieces.", instructions: "1. Marinate chicken\n2. Grill in tandoor\n3. Make gravy\n4. Simmer together", ingredients: [{ id: 1, ingredientName: "Chicken", quantity: 500, unit: "gm", isOptional: false }, { id: 2, ingredientName: "Butter", quantity: 100, unit: "gm", isOptional: false }, { id: 3, ingredientName: "Tomato puree", quantity: 200, unit: "ml", isOptional: false }, { id: 4, ingredientName: "Cream", quantity: 100, unit: "ml", isOptional: false }], status: "APPROVED", createdAt: "2026-06-15" },
@@ -34,6 +35,7 @@ const difficultyColors: Record<string, string> = {
 };
 
 export function RecipePlatform() {
+  useSampleDataNotice(true); // this screen has no live data yet
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [cuisineFilter, setCuisineFilter] = useState("All");

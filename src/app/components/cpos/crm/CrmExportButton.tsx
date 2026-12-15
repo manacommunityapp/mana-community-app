@@ -7,6 +7,7 @@ import TableChartIcon from '@mui/icons-material/TableChart';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
 import Papa from 'papaparse';
 import type { Lead } from './crmData';
+import { wirePrintWindow } from '../../../../utils/printWindow';
 
 interface CsvRow {
   [key: string]: string | number | null | undefined;
@@ -80,12 +81,11 @@ function openPrintWindow(leads: Lead[], title: string) {
     </thead>
     <tbody>${rows}</tbody>
   </table>
-  <script>window.onload = function() { window.print(); }<\/script>
 </body>
 </html>`;
 
   const win = window.open('', '_blank');
-  if (win) { win.document.write(html); win.document.close(); }
+  if (win) { win.document.write(html); win.document.close(); wirePrintWindow(win, { autoPrintAfterMs: 0 }); }
 }
 
 interface Props {

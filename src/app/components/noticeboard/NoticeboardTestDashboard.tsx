@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { CheckCircle, XCircle, Clock, Megaphone, Mail, Bell, Users, Monitor, Send, Globe, ArrowRight, Eye, FileText } from 'lucide-react';
 import { noticeboardTestService, type NoticeboardDashboard, type NoticeDeliveryTest, type AudienceSegmentTest, type DigitalSignageTest } from '../../../services/noticeboard/noticeboardTestService';
+import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 const DEMO_DELIVERY: NoticeDeliveryTest[] = [
   { id: 1, communityId: 'COMM-001', testCaseCode: 'NTD-001', testCaseName: 'AGM notice — 30-day legal delivery with read receipts', scenario: 'AGM_NOTICE_30_DAY_LEGAL', noticeType: 'AGM Notice', noticeTitle: 'Annual General Meeting — 15 April 2024', targetResidents: 240, deliveredCount: 238, readCount: 195, acknowledgedCount: 180, deliveryRate: 99.2, readRate: 81.3, channelUsed: 'Push+Email+WhatsApp', pushSent: true, smsSent: false, emailSent: true, whatsappSent: true, retryAttempts: 2, legalReadReceipt: true, testResult: 'PASS', failureReason: '' },
@@ -54,6 +55,7 @@ const ChannelBadges: React.FC<{ push: boolean; sms: boolean; email: boolean; wha
 
 const NoticeboardTestDashboard: React.FC = () => {
   const [data, setData] = useState<NoticeboardDashboard>(DEMO_DASHBOARD);
+  useSampleDataNotice(isSample(data, DEMO_DASHBOARD));
   const [activeTab, setActiveTab] = useState<TabKey>('delivery');
   const [loading, setLoading] = useState(false);
 

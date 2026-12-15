@@ -109,22 +109,17 @@ export const ENDPOINT_ACCESS_RULES: EndpointAccessRule[] = [
 ];
 
 /**
- * Reads role names out of the signed access token in storage.
- *
- * SECURITY: decoding a JWT client-side is NOT verification. The value of doing
- * it is that a user cannot change their roles without forging a signature the
- * Spring Boot backend verifies, whereas the `mana_user` localStorage blob can be
- * rewritten from the DevTools console in one line. Returns null when there is no
- * token (or it is unreadable), in which case the caller-supplied user object is
- * used as-is — requests without a token are rejected by the server anyway.
+ * Roles, permissions and modules as the server reported them in this page load. Held in memory,
+ * so editing the stored `mana_user` blob in DevTools grants nothing.
  */
-/**
- * Web authentication uses HttpOnly cookies so tokens are not readable from JS.
- * Authorization roles and permissions on the client are populated exclusively from
- * the authenticated `/api/users/me` response held in AuthContext.
- */
-function resolveAuthorizationIdentity(user: StoredUser): StoredUser {
-  return user;
+let serverGrants: StoredUser | null = null;
+
+export function setServerGrants(user: StoredUser | null): void {
+  serverGrants = user;
+}
+
+export function getServerGrants(): StoredUser | null {
+  return serverGrants;
 }
 
 export function isUserSuperAdmin(user?: StoredUser | null): boolean {
@@ -208,10 +203,7 @@ export function canAccessEndpoint(
     return { allowed: false, reason: "UNAUTHENTICATED", message: "User is not logged in." };
   }
 
-  // Roles come from the signed token, never from the writable `mana_user` blob.
-  const identity = resolveAuthorizationIdentity(user);
-
-  if (isUserSuperAdmin(identity)) {
+  if (isUserSuperAdmin(user)) {
     return { allowed: true };
   }
 

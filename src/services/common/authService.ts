@@ -102,8 +102,12 @@ export const authService = {
                 identifier: data.identifier,
                 encryptedPassword: freshEncrypted,
               });
-            } catch {
-              throw new Error("Encryption key expired. Please try logging in again.");
+            } catch (retryErr: unknown) {
+              // Wrong password, rate limit etc. must reach the user as they are.
+              if (retryErr instanceof ApiClientError && retryErr.error === "DECRYPTION_FAILED") {
+                throw new Error("Encryption key expired. Please try logging in again.");
+              }
+              throw retryErr;
             }
           }
           throw err;
@@ -141,65 +145,19 @@ export const authService = {
   },
 
   /**
-   * POST /api/auth/change-password — update user password for authenticated session.
-   * Gracefully tries primary and fallback routes (POST/PUT /auth/change-password, /users/change-password, /users/{id}).
+   * POST /api/auth/change-password — change the signed-in user's password. The server checks the
+   * current password, so no other route is tried: every failure is shown to the user.
    */
   async changePassword(data: ChangePasswordRequest): Promise<ChangePasswordResponse> {
-    const payload = {
+    const res = await apiClient.post<{ success?: boolean; message?: string } | string>("/auth/change-password", {
       currentPassword: data.currentPassword,
       oldPassword: data.currentPassword,
       newPassword: data.newPassword,
       confirmPassword: data.confirmPassword || data.newPassword,
       password: data.newPassword,
-    };
-
-    const isEndpointMissing = (err: unknown) => {
-      const msg = ((err instanceof Error ? err.message : "") || "").toLowerCase();
-      return msg.includes("404") || msg.includes("not found") || msg.includes("405") || msg.includes("method not allowed");
-    };
-
-    const unwrapResponse = (res: any): ChangePasswordResponse => {
-      if (typeof res === "string") return { success: true, message: res };
-      if (res && res.message) return { success: res.success ?? true, message: res.message };
-      return { success: true, message: "Password changed successfully" };
-    };
-
-    // 1. Try POST /auth/change-password
-    try {
-      return unwrapResponse(await apiClient.post<any>("/auth/change-password", payload));
-    } catch (err: unknown) {
-      if (!isEndpointMissing(err)) throw err;
-    }
-
-    // 2. Try PUT /auth/change-password
-    try {
-      return unwrapResponse(await apiClient.put<any>("/auth/change-password", payload));
-    } catch (err: unknown) {
-      if (!isEndpointMissing(err)) throw err;
-    }
-
-    // 3. Try POST /users/change-password
-    try {
-      return unwrapResponse(await apiClient.post<any>("/users/change-password", payload));
-    } catch (err: unknown) {
-      if (!isEndpointMissing(err)) throw err;
-    }
-
-    // 4. Try PUT /users/{me.id} fallback
-    try {
-      const me = await apiClient.get<any>("/users/me");
-      if (me && me.id) {
-        const res = await apiClient.put<any>(`/users/${me.id}`, {
-          password: data.newPassword,
-          currentPassword: data.currentPassword,
-        });
-        if (res) return { success: true, message: "Password changed successfully" };
-      }
-    } catch (err: unknown) {
-      if (!isEndpointMissing(err)) throw err;
-    }
-
-    throw new Error("Password change is not available. Please contact your administrator.");
+    });
+    if (typeof res === "string") return { success: true, message: res };
+    return { success: res?.success ?? true, message: res?.message || "Password changed successfully" };
   },
 
   /**

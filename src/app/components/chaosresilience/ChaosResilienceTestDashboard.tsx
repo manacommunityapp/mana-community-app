@@ -4,6 +4,7 @@ import {
   Info, Wifi, Smartphone, MemoryStick
 } from 'lucide-react';
 import { chaosResilienceTestService, type ChaosDashboard } from '../../../services/chaosresilience/chaosResilienceTestService';
+import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 const DEMO: ChaosDashboard = {
   totalTests: 8, passed: 5, failed: 3, pending: 0, passRate: 62.5,
@@ -41,6 +42,7 @@ function StatCard({ icon: Icon, label, value, color }: { icon: React.ElementType
 export default function ChaosResilienceTestDashboard() {
   const [tab, setTab] = useState<'outage' | 'compat' | 'soak' | 'architecture'>('outage');
   const [data, setData] = useState<ChaosDashboard>(DEMO);
+  useSampleDataNotice(isSample(data, DEMO));
   const [loading, setLoading] = useState(true);
 
   useEffect(() => { (async () => { try { setData(await chaosResilienceTestService.getDashboard()); } catch {} finally { setLoading(false); } })(); }, []);

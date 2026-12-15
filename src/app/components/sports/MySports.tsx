@@ -64,6 +64,9 @@ import { SportsMatchmaking } from "./SportsMatchmaking";
 import { SportsMessaging } from "./SportsMessaging";
 import { SportsTeamPolicyWizard } from "./SportsTeamPolicyWizard";
 import { SportsClaimShortcut } from "./SportsClaimShortcut";
+import { sportsCricHeroesService } from "../../../services/sports/sportsCricHeroesService";
+import type { CricHeroesPlayerProfile } from "../../../types/sportsCricheroes";
+import { isSafeRedirectUrl, sanitizeHref } from "../../../utils/sanitize";
 
 const ALL_SPORTS = [
   { id: "cricket",     icon: "🏏", name: "Cricket",     roles: ["Top-order Batsman", "Middle-order Batsman", "All-Rounder", "Fast Bowler", "Spin Bowler", "Wicket-keeper"] },
@@ -153,6 +156,7 @@ interface PlayerPassport {
   sportRoles: Record<string, string>;
   preferredSlots: string[];
   bio: string;
+  cricHeroesUrl?: string;
 }
 
 const DEFAULT_PASSPORT: PlayerPassport = {
@@ -264,6 +268,8 @@ export function MySports() {
     };
   });
   const [passportSaved, setPassportSaved] = useState(false);
+  const [chPreview, setChPreview] = useState<CricHeroesPlayerProfile | null>(null);
+  const [chPreviewLoading, setChPreviewLoading] = useState(false);
 
   const displayName = user?.fullName ?? "Player";
   const userInitials = user?.fullName
@@ -451,8 +457,39 @@ export function MySports() {
     }
   };
 
+  const handlePreviewCricHeroes = async () => {
+    const raw = (passport.cricHeroesUrl || "").trim();
+    if (!raw) return;
+    if (raw.startsWith("/") || !isSafeRedirectUrl(raw)) {
+      toast.error("Enter a valid http(s) CricHeroes profile URL");
+      return;
+    }
+    setChPreviewLoading(true);
+    try {
+      let targetUrl = raw;
+      if (!raw.includes("/player-profile/")) {
+        try {
+          const resolved = await sportsCricHeroesService.resolveUrl(raw);
+          if (resolved?.resolvedUrl) targetUrl = resolved.resolvedUrl;
+        } catch {}
+      }
+      const p = await sportsCricHeroesService.previewProfile(targetUrl);
+      setChPreview(p);
+    } catch (err: any) {
+      toast.error(err?.message || "Could not preview CricHeroes profile");
+      setChPreview(null);
+    } finally {
+      setChPreviewLoading(false);
+    }
+  };
+
   const handleSavePassport = () => {
-    safeStorage.setItem("mana_player_sports_passport", JSON.stringify(passport));
+    const chUrl = (passport.cricHeroesUrl || "").trim();
+    if (chUrl && (chUrl.startsWith("/") || !isSafeRedirectUrl(chUrl))) {
+      toast.error("Enter a valid http(s) CricHeroes profile URL");
+      return;
+    }
+    safeStorage.setItem("mana_player_sports_passport", JSON.stringify({ ...passport, cricHeroesUrl: chUrl }));
     setPassportSaved(true);
     toast.success("Player Settings saved successfully!");
     setTimeout(() => setPassportSaved(false), 2500);
@@ -1838,6 +1875,75 @@ export function MySports() {
                               );
                             })}
                           </div>
+                        </div>
+
+                        {/* CricHeroes Profile URL */}
+                        <div className="space-y-2">
+                          <label htmlFor="mysports-cricheroes-url" className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
+                            CricHeroes Profile URL <span className="text-[10px] font-normal normal-case text-slate-400">(optional · auto-filled on Cricket registration)</span>
+                          </label>
+                          <div className="flex flex-col sm:flex-row gap-2">
+                            <input
+                              id="mysports-cricheroes-url"
+                              type="url"
+                              value={passport.cricHeroesUrl || ""}
+                              onChange={e => {
+                                const val = e.target.value;
+                                setPassport(p => ({ ...p, cricHeroesUrl: val }));
+                                if (!val.trim()) setChPreview(null);
+                              }}
+                              placeholder="https://cricheroes.com/player-profile/..."
+                              className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 sm:py-2 text-[13px] sm:text-xs font-semibold text-slate-800 outline-none focus:border-indigo-500 min-h-[44px] sm:min-h-0"
+                            />
+                            <button
+                              type="button"
+                              onClick={handlePreviewCricHeroes}
+                              disabled={chPreviewLoading || !(passport.cricHeroesUrl || "").trim()}
+                              className="px-4 py-2 min-h-[44px] sm:min-h-0 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 transition cursor-pointer disabled:opacity-50"
+                            >
+                              {chPreviewLoading ? "Loading..." : "Preview"}
+                            </button>
+                            {(passport.cricHeroesUrl || "").trim() && !(passport.cricHeroesUrl || "").trim().startsWith("/") && isSafeRedirectUrl((passport.cricHeroesUrl || "").trim()) && (
+                              <a
+                                href={sanitizeHref((passport.cricHeroesUrl || "").trim())}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="px-3 py-2 min-h-[44px] sm:min-h-0 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-xs font-bold text-indigo-700 transition flex items-center justify-center gap-1 whitespace-nowrap"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" />
+                                <span>Open on CricHeroes</span>
+                              </a>
+                            )}
+                          </div>
+                          {chPreview && (
+                            <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/80 space-y-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <div>
+                                  <div className="text-xs font-extrabold text-slate-900">{chPreview.bio?.fullName}</div>
+                                  <div className="text-[11px] text-slate-600">{chPreview.bio?.primaryRole} · {chPreview.bio?.battingStyle}</div>
+                                </div>
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Verified Preview</span>
+                              </div>
+                              <div className="grid grid-cols-4 gap-2 text-center">
+                                <div className="bg-white rounded-lg p-1.5 border border-amber-100">
+                                  <div className="text-xs font-extrabold text-slate-900">{chPreview.batting?.matches ?? 0}</div>
+                                  <div className="text-[10px] text-slate-500">Matches</div>
+                                </div>
+                                <div className="bg-white rounded-lg p-1.5 border border-amber-100">
+                                  <div className="text-xs font-extrabold text-slate-900">{chPreview.batting?.runs ?? 0}</div>
+                                  <div className="text-[10px] text-slate-500">Runs</div>
+                                </div>
+                                <div className="bg-white rounded-lg p-1.5 border border-amber-100">
+                                  <div className="text-xs font-extrabold text-slate-900">{chPreview.bowling?.wickets ?? 0}</div>
+                                  <div className="text-[10px] text-slate-500">Wickets</div>
+                                </div>
+                                <div className="bg-white rounded-lg p-1.5 border border-amber-100">
+                                  <div className="text-xs font-extrabold text-slate-900">{(chPreview.batting?.strikeRate ?? 0).toFixed(1)}</div>
+                                  <div className="text-[10px] text-slate-500">SR</div>
+                                </div>
+                              </div>
+                            </div>
+                          )}
                         </div>
 
                         {/* Save Action */}

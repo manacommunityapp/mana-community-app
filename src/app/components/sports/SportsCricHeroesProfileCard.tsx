@@ -7,6 +7,7 @@ import type {
   CricHeroesPlayerProfile,
   PlayerRating,
   RecentInning,
+  FormatScope,
 } from "../../../types/sportsCricheroes";
 import { TIER_CONFIG, BADGE_CONFIG } from "../../../types/sportsCricheroes";
 import { sanitizeHref, isSafeRedirectUrl } from "../../../utils/sanitize";
@@ -27,14 +28,16 @@ interface SportsCricHeroesProfileCardProps {
   compact?: boolean;
   canEdit?: boolean;
   onProfileLinked?: (profile: CricHeroesPlayerProfile) => void;
+  onProfileUnlinked?: () => void;
 }
 
-export function SportsCricHeroesProfileCard({ playerId, playerName, compact = false, canEdit = false, onProfileLinked }: SportsCricHeroesProfileCardProps) {
+export function SportsCricHeroesProfileCard({ playerId, playerName, compact = false, canEdit = false, onProfileLinked, onProfileUnlinked }: SportsCricHeroesProfileCardProps) {
   const [profile, setProfile] = useState<CricHeroesPlayerProfile | null>(null);
   const [rating, setRating] = useState<PlayerRating | null>(null);
   const [loading, setLoading] = useState(false);
   const [showLink, setShowLink] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
+  const [formatScope, setFormatScope] = useState<FormatScope>("OVERALL");
   const [preview, setPreview] = useState<CricHeroesPlayerProfile | null>(null);
   const [showDetails, setShowDetails] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -53,6 +56,17 @@ export function SportsCricHeroesProfileCard({ playerId, playerName, compact = fa
     return () => { cancelled = true; };
   }, [playerId]);
 
+  const resolveIfShortUrl = async (rawUrl: string): Promise<string> => {
+    const trimmed = rawUrl.trim();
+    if (trimmed.includes("/player-profile/")) return trimmed;
+    try {
+      const resolved = await sportsCricHeroesService.resolveUrl(trimmed);
+      return resolved?.resolvedUrl || trimmed;
+    } catch {
+      return trimmed;
+    }
+  };
+
   const handlePreview = async () => {
     if (!linkUrl.trim()) return;
     // Reject dangerous schemes (javascript:, data:, ...) before the value can be
@@ -63,7 +77,8 @@ export function SportsCricHeroesProfileCard({ playerId, playerName, compact = fa
     }
     setLoading(true);
     try {
-      const p = await sportsCricHeroesService.previewProfile(linkUrl.trim());
+      const targetUrl = await resolveIfShortUrl(linkUrl);
+      const p = await sportsCricHeroesService.previewProfile(targetUrl);
       setPreview(p);
     } catch (err: any) {
       toast.error(err?.message || "Invalid CricHeroes URL");
@@ -80,7 +95,12 @@ export function SportsCricHeroesProfileCard({ playerId, playerName, compact = fa
     }
     setLoading(true);
     try {
-      const result = await sportsCricHeroesService.linkProfile({ playerId, cricHeroesUrl: linkUrl.trim() });
+      const targetUrl = await resolveIfShortUrl(linkUrl);
+      const result = await sportsCricHeroesService.linkProfile({
+        playerId,
+        cricHeroesUrl: targetUrl,
+        formatScope,
+      });
       setProfile(result.profile);
       setRating(computeLocalRating(result.profile));
       setShowLink(false);
@@ -100,6 +120,7 @@ export function SportsCricHeroesProfileCard({ playerId, playerName, compact = fa
       await sportsCricHeroesService.unlinkProfile(playerId);
       setProfile(null);
       setRating(null);
+      onProfileUnlinked?.();
       toast.success("CricHeroes profile unlinked");
     } catch (err: any) {
       toast.error(err?.message || "Failed to unlink");
@@ -147,23 +168,30 @@ export function SportsCricHeroesProfileCard({ playerId, playerName, compact = fa
         {showLink ? (
           <div>
             <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--gold)', marginBottom: 8 }}>Link CricHeroes Profile</div>
-            <div style={{ display: 'flex', gap: 6 }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <input
-                style={{ flex: 1, fontSize: 11, padding: '6px 10px', borderRadius: 6, border: '1px solid rgba(212,160,23,0.2)', background: 'rgba(0,0,0,0.02)', color: 'var(--text)' }}
+                style={{ flex: 1, minWidth: 160, fontSize: 11, padding: '6px 10px', borderRadius: 6, border: '1px solid rgba(212,160,23,0.2)', background: 'rgba(0,0,0,0.02)', color: 'var(--text)' }}
                 placeholder="https://cricheroes.com/player-profile/..."
                 value={linkUrl}
                 onChange={e => setLinkUrl(e.target.value)}
                 onKeyDown={e => e.key === 'Enter' && (preview ? handleLink() : handlePreview())}
               />
-              {preview ? (
-                <button className="btn btn-gold btn-sm" style={{ fontSize: 10, padding: '4px 10px' }} onClick={handleLink} disabled={loading}>
-                  Confirm
-                </button>
-              ) : (
-                <button className="btn btn-outline btn-sm" style={{ fontSize: 10, padding: '4px 10px' }} onClick={handlePreview} disabled={loading || !linkUrl.trim()}>
-                  Preview
-                </button>
-              )}
+              <select
+                aria-label="Stats Format Scope"
+                value={formatScope}
+                onChange={e => setFormatScope(e.target.value as FormatScope)}
+                style={{ fontSize: 10, padding: '4px 8px', borderRadius: 6, border: '1px solid rgba(212,160,23,0.2)', background: 'rgba(0,0,0,0.02)', color: 'var(--text)' }}
+              >
+                <option value="OVERALL">Overall</option>
+                <option value="TENNIS">Tennis Ball</option>
+                <option value="LEATHER">Leather Ball</option>
+              </select>
+              <button className="btn btn-outline btn-sm" style={{ fontSize: 10, padding: '4px 10px' }} onClick={handlePreview} disabled={loading || !linkUrl.trim()}>
+                Preview
+              </button>
+              <button className="btn btn-gold btn-sm" style={{ fontSize: 10, padding: '4px 10px' }} onClick={handleLink} disabled={loading || !linkUrl.trim()}>
+                {preview ? 'Confirm' : 'Link'}
+              </button>
               <button className="btn btn-outline btn-sm" style={{ fontSize: 10, padding: '4px 8px', color: 'var(--muted)' }} onClick={() => { setShowLink(false); setPreview(null); setLinkUrl(""); }}>
                 Cancel
               </button>

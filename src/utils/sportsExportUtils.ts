@@ -3,6 +3,7 @@ import { escapeHtml } from "./sanitize";
 import type { UniqueTournamentPlayer } from "../services/sports/tournamentPaymentService";
 import { formatFlatLabel } from "./sportsValidationUtils";
 import { isTeamSport } from "../app/components/sports/utils/sportsConstants";
+import { wirePrintWindow } from "./printWindow";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -32,6 +33,8 @@ export interface ExportablePlayer {
   fullName?: string;
   email?: string;
   flatNumber?: string;
+  phone?: string;
+  familyMember?: { name?: string; phone?: string } | null;
   age?: number;
   gender?: string;
   role?: string;
@@ -44,7 +47,7 @@ export interface ExportablePlayer {
   sportName?: string;
   registeredAt?: string | Date;
   proposedTeamName?: string;
-  user?: { fullName?: string; email?: string };
+  user?: { fullName?: string; email?: string; phone?: string };
   matchFormat?: string;
   matchType?: string;
   partnerName?: string;
@@ -54,6 +57,12 @@ export interface ExportablePlayer {
   partnerConfirmationStatus?: string;
   partner?: { fullName?: string; name?: string; flatNo?: string; phone?: string };
   partnerFamilyMember?: { name?: string; relation?: string };
+}
+
+/** The number to reach a player on: the one given at registration, else the family member's or account's. */
+export function playerContactNumber(p: ExportablePlayer): string {
+  const number = p.phone || p.familyMember?.phone || p.user?.phone || "";
+  return String(number).trim() || "—";
 }
 
 export function extractPartnerExportDetails(p: ExportablePlayer): { partnerName: string; partnerContact: string; partnerStatus: string } {
@@ -109,6 +118,7 @@ export function exportPlayersToCSV(players: ExportablePlayer[], title = "Player_
     "Player Name",
     "Category",
     "Flat / Unit No",
+    "Contact Number",
     "Age",
     "Gender",
     "Role / Type",
@@ -126,6 +136,7 @@ export function exportPlayersToCSV(players: ExportablePlayer[], title = "Player_
     const pName = p.playerName || p.user?.fullName || p.fullName || "—";
     const cat = p.categoryName || p.category?.name || "—";
     const flat = p.flatNumber || "—";
+    const contact = playerContactNumber(p);
     const age = p.age ?? "—";
     const gender = p.gender || p.category?.gender || "—";
     const role = p.role || "—";
@@ -141,6 +152,7 @@ export function exportPlayersToCSV(players: ExportablePlayer[], title = "Player_
       escapeCSV(pName),
       escapeCSV(cat),
       escapeCSV(flat),
+      escapeCSV(contact),
       escapeCSV(age),
       escapeCSV(gender),
       escapeCSV(role),
@@ -166,6 +178,7 @@ export function exportPlayersToExcel(players: ExportablePlayer[], title = "Playe
     "Player Name",
     "Category",
     "Flat / Unit No",
+    "Contact Number",
     "Age",
     "Gender",
     "Role",
@@ -190,8 +203,8 @@ export function exportPlayersToExcel(players: ExportablePlayer[], title = "Playe
 </head>
 <body>
 <table>
-  <tr><td colspan="14" class="title-row">${title} — Registered Players Roster</td></tr>
-  <tr><td colspan="14">Generated on: ${format(new Date(), "MMMM d, yyyy h:mm a")} | Total: ${players.length} Players</td></tr>
+  <tr><td colspan="15" class="title-row">${title} — Registered Players Roster</td></tr>
+  <tr><td colspan="15">Generated on: ${format(new Date(), "MMMM d, yyyy h:mm a")} | Total: ${players.length} Players</td></tr>
   <tr></tr>
   <tr>${headers.map((h) => `<th>${h}</th>`).join("")}</tr>`;
 
@@ -199,6 +212,7 @@ export function exportPlayersToExcel(players: ExportablePlayer[], title = "Playe
     const pName = p.playerName || p.user?.fullName || p.fullName || "—";
     const cat = p.categoryName || p.category?.name || "—";
     const flat = p.flatNumber || "—";
+    const contact = playerContactNumber(p);
     const age = p.age ?? "—";
     const gender = p.gender || p.category?.gender || "—";
     const role = p.role || "—";
@@ -213,6 +227,7 @@ export function exportPlayersToExcel(players: ExportablePlayer[], title = "Playe
       <td><b>${pName}</b></td>
       <td>${cat}</td>
       <td>${flat}</td>
+      <td style="mso-number-format:'\\@';">${escapeHtml(contact)}</td>
       <td>${age}</td>
       <td>${gender}</td>
       <td>${role}</td>
@@ -252,6 +267,7 @@ export function exportPlayersToPDF(players: ExportablePlayer[], title = "Tournam
       <td style="font-weight:600; color:#0f172a;">${escapeHtml(p.playerName || p.user?.fullName || "—")}</td>
       <td>${escapeHtml(p.categoryName || p.category?.name || "—")}</td>
       <td style="font-weight:600;">${escapeHtml(p.flatNumber || "—")}</td>
+      <td style="white-space:nowrap;">${escapeHtml(playerContactNumber(p))}</td>
       <td>${escapeHtml(p.age ?? "—")}</td>
       <td>${escapeHtml(p.gender || p.category?.gender || "—")}</td>
       <td>${escapeHtml(p.role || "—")}</td>
@@ -271,7 +287,7 @@ export function exportPlayersToPDF(players: ExportablePlayer[], title = "Tournam
 <head>
   <title>${escapeHtml(title)} — Player Roster</title>
   <style>
-    @page { size: A4 portrait; margin: 12mm 15mm; }
+    @page { size: A4 landscape; margin: 12mm 12mm; }
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1e293b; margin: 0; padding: 20px; }
     .header { border-bottom: 2px solid #4f46e5; padding-bottom: 12px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: flex-end; }
     .header h1 { margin: 0; font-size: 20px; color: #1e1b4b; text-transform: uppercase; letter-spacing: 0.5px; }
@@ -295,7 +311,7 @@ export function exportPlayersToPDF(players: ExportablePlayer[], title = "Tournam
 </head>
 <body>
   <div class="no-print" style="margin-bottom: 15px; text-align: right;">
-    <button onclick="window.print()" style="padding: 8px 16px; background:#4f46e5; color:white; border:none; border-radius:6px; font-weight:bold; cursor:pointer;">🖨️ Print / Save PDF</button>
+    <button data-print style="padding: 8px 16px; background:#4f46e5; color:white; border:none; border-radius:6px; font-weight:bold; cursor:pointer;">🖨️ Print / Save PDF</button>
   </div>
   <div class="header">
     <div>
@@ -320,6 +336,7 @@ export function exportPlayersToPDF(players: ExportablePlayer[], title = "Tournam
         <th>Player Name</th>
         <th>Category</th>
         <th>Flat / Unit</th>
+        <th>Contact No.</th>
         <th>Age</th>
         <th>Gender</th>
         <th>Role</th>
@@ -349,6 +366,7 @@ export function exportPlayersToPDF(players: ExportablePlayer[], title = "Tournam
 
   printWindow.document.write(content);
   printWindow.document.close();
+  wirePrintWindow(printWindow);
   printWindow.focus();
   setTimeout(() => {
     printWindow.print();
@@ -996,7 +1014,7 @@ export function exportScheduleToExcel(matches: ExportableMatch[], title = "Tourn
       <td class="flat-cell">${t1Flat !== "—" ? t1Flat : "—"}</td>
       <td><b>${t2}</b></td>
       <td class="flat-cell">${t2Flat !== "—" ? t2Flat : "—"}</td>
-      ${includeContactNumbers ? `<td>${escapeHtml(t1Phone)}</td><td>${escapeHtml(t2Phone)}</td>` : ""}
+      ${includeContactNumbers ? `<td style="mso-number-format:'\\@';">${escapeHtml(t1Phone)}</td><td style="mso-number-format:'\\@';">${escapeHtml(t2Phone)}</td>` : ""}
       <td>${score}</td>
       <td>${status}</td>
       <td>${winner}</td>
@@ -1009,9 +1027,9 @@ export function exportScheduleToExcel(matches: ExportableMatch[], title = "Tourn
   triggerDownload(html, `${sanitizedTitle}_${format(new Date(), "yyyyMMdd")}.xls`, "application/vnd.ms-excel");
 }
 
-export function exportScheduleToPDF(matches: ExportableMatch[], title = "Tournament Fixtures", communityName = "Community Sports", isTeamEvent?: boolean, includeContactNumbers = false) {
+export function exportScheduleToPDF(matches: ExportableMatch[], title = "Tournament Fixtures", communityName = "Community Sports", isTeamEvent?: boolean, includeContactNumbers = false, targetWindow?: Window | null) {
   const orderedMatches = sortExportMatches(matches);
-  const printWindow = window.open("", "_blank", "width=900,height=700");
+  const printWindow = targetWindow || window.open("", "_blank", "width=900,height=700");
   if (!printWindow) {
     alert("Please allow popups to print/export PDF");
     return;
@@ -1095,7 +1113,7 @@ export function exportScheduleToPDF(matches: ExportableMatch[], title = "Tournam
 </head>
 <body>
   <div class="no-print" style="margin-bottom: 15px; text-align: right;">
-    <button onclick="window.print()" style="padding: 8px 16px; background:#4f46e5; color:white; border:none; border-radius:6px; font-weight:bold; cursor:pointer;">🖨️ Print Fixtures / Save PDF</button>
+    <button data-print style="padding: 8px 16px; background:#4f46e5; color:white; border:none; border-radius:6px; font-weight:bold; cursor:pointer;">🖨️ Print Fixtures / Save PDF</button>
   </div>
   <div class="header">
     <div>
@@ -1136,6 +1154,7 @@ export function exportScheduleToPDF(matches: ExportableMatch[], title = "Tournam
 
   printWindow.document.write(content);
   printWindow.document.close();
+  wirePrintWindow(printWindow);
   printWindow.focus();
   setTimeout(() => {
     printWindow.print();
@@ -1241,7 +1260,7 @@ export function exportUmpireScorecardsPDF(matches: ExportableMatch[], title = "M
 </head>
 <body>
   <div class="no-print" style="margin-bottom: 15px; text-align: right;">
-    <button onclick="window.print()" style="padding: 8px 16px; background:#0f172a; color:white; border:none; border-radius:6px; font-weight:bold; cursor:pointer;">🖨️ Print Referee Scorecards</button>
+    <button data-print style="padding: 8px 16px; background:#0f172a; color:white; border:none; border-radius:6px; font-weight:bold; cursor:pointer;">🖨️ Print Referee Scorecards</button>
   </div>
   <h2 style="margin:0 0 12px 0; font-size:16px; text-transform:uppercase;">📝 Official Referee / Umpire Match Scorecards — ${escapeHtml(title)}</h2>
   ${cardsHtml}
@@ -1250,6 +1269,7 @@ export function exportUmpireScorecardsPDF(matches: ExportableMatch[], title = "M
 
   printWindow.document.write(content);
   printWindow.document.close();
+  wirePrintWindow(printWindow);
   printWindow.focus();
   setTimeout(() => {
     printWindow.print();
@@ -1603,8 +1623,8 @@ export function exportListViewToPDF(
       <div class="sub-title">${escapeHtml(communityName)} · Official ${escapeHtml(sportName)} List View Fixtures</div>
     </div>
     <div style="display:flex; gap:10px;">
-      <button class="btn-print" onclick="window.print()">🖨️ Print / Save as PDF</button>
-      <button class="btn-print" style="background:#64748b;" onclick="window.close()">✕ Close</button>
+      <button class="btn-print" data-print>🖨️ Print / Save as PDF</button>
+      <button class="btn-print" style="background:#64748b;" data-close>✕ Close</button>
     </div>
   </div>
 
@@ -1616,6 +1636,7 @@ export function exportListViewToPDF(
 
   printWindow.document.write(content);
   printWindow.document.close();
+  wirePrintWindow(printWindow);
   printWindow.focus();
   setTimeout(() => {
     printWindow.print();
@@ -2163,8 +2184,8 @@ export function exportBracketToPDF(
       <div class="sub-title">${escapeHtml(communityName)} · Official ${escapeHtml(sportName)} Knockout Draw & Bracket</div>
     </div>
     <div style="display:flex; gap:10px;">
-      <button class="btn-print" onclick="window.print()">🖨️ Print / Save as PDF</button>
-      <button class="btn-print" style="background:#64748b;" onclick="window.close()">✕ Close</button>
+      <button class="btn-print" data-print>🖨️ Print / Save as PDF</button>
+      <button class="btn-print" style="background:#64748b;" data-close>✕ Close</button>
     </div>
   </div>
 
@@ -2180,30 +2201,13 @@ export function exportBracketToPDF(
 
   ${thirdPlaceHtml}
 
-  <script>
-    function fitBracketToPage() {
-      var container = document.querySelector('.bracket-container');
-      if (!container) return;
-      var availW = (window.innerWidth && window.innerWidth > 200 ? window.innerWidth : 1100) - 30;
-      var availH = (window.innerHeight && window.innerHeight > 200 ? window.innerHeight : 700) - 40;
-      var w = container.offsetWidth || ${totalBracketWidth};
-      var h = container.offsetHeight || ${bracketHeight};
-      var scaleW = w > availW ? (availW / w) : 1;
-      var scaleH = h > availH ? (availH / h) : 1;
-      var scale = Math.min(scaleW, scaleH, 1);
-      if (scale < 0.98) {
-        container.style.transform = 'scale(' + scale + ')';
-        container.style.transformOrigin = 'top left';
-      }
-    }
-    window.addEventListener('beforeprint', fitBracketToPage);
-    window.addEventListener('load', fitBracketToPage);
-  </script>
 </body>
 </html>`;
 
   printWindow.document.write(content);
   printWindow.document.close();
+  wirePrintWindow(printWindow);
+  fitToPage(printWindow, ".bracket-container", totalBracketWidth, bracketHeight);
   printWindow.focus();
   setTimeout(() => {
     printWindow.print();
@@ -2761,8 +2765,8 @@ export function exportTournamentPaymentsToPDF(
       <b>Print Preview:</b> ${escapeHtml(tournamentName)} (${players.length} participants)
     </div>
     <div style="display:flex; gap:8px;">
-      <button class="btn-print" onclick="window.print()">🖨️ Print / Save as PDF</button>
-      <button class="btn-print" style="background:#64748b;" onclick="window.close()">✕ Close</button>
+      <button class="btn-print" data-print>🖨️ Print / Save as PDF</button>
+      <button class="btn-print" style="background:#64748b;" data-close>✕ Close</button>
     </div>
   </div>
 
@@ -2802,6 +2806,7 @@ export function exportTournamentPaymentsToPDF(
 
   printWindow.document.write(content);
   printWindow.document.close();
+  wirePrintWindow(printWindow);
   printWindow.focus();
   setTimeout(() => {
     printWindow.print();
@@ -2928,7 +2933,27 @@ export function exportMatchScorecardToPDF(state: ExportableMatchScorecard, tourn
 
   printWindow.document.write(html);
   printWindow.document.close();
+  wirePrintWindow(printWindow);
   printWindow.focus();
   setTimeout(() => { printWindow.print(); }, 350);
 }
 
+
+/** Scales a wide printout down to the page, before printing and once loaded. */
+function fitToPage(win: Window, selector: string, width: number, height: number): void {
+  const fit = () => {
+    const container = win.document.querySelector<HTMLElement>(selector);
+    if (!container) return;
+    const availableWidth = (win.innerWidth > 200 ? win.innerWidth : 1100) - 30;
+    const availableHeight = (win.innerHeight > 200 ? win.innerHeight : 700) - 40;
+    const w = container.offsetWidth || width;
+    const h = container.offsetHeight || height;
+    const scale = Math.min(availableWidth / w, availableHeight / h, 1);
+    if (scale < 0.98) {
+      container.style.transform = `scale(${scale})`;
+      container.style.transformOrigin = "top left";
+    }
+  };
+  win.addEventListener("beforeprint", fit);
+  fit();
+}

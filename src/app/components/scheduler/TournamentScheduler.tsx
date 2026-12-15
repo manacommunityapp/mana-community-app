@@ -41,6 +41,9 @@ import {
   isPlaceholderBracketSlot,
   type PlayoffMatchDraft,
 } from "./playoffSchedule";
+import { attachContactNumbers } from "./scheduleContacts";
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "../ui/dropdown-menu";
+import { isPlaceholderOrTbd } from "../../../utils/sportsValidationUtils";
 
 export interface TournamentSchedulerProps {
   onEditSchedule?: (config: ConfigInfo) => void;
@@ -79,6 +82,7 @@ export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps
   const [stageModalDefaultStage, setStageModalDefaultStage] = useState<TournamentStageKey>("ALL");
   const [playoffSubView, setPlayoffSubView] = useState<"cards" | "bracket">("cards");
   const [showByesInBracket, setShowByesInBracket] = useState(true);
+  const [contactDownloadId, setContactDownloadId] = useState<number | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState<{ msg: string; type: "success" | "error" | "info" } | null>(null);
@@ -607,6 +611,99 @@ export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps
     setViewLoading(false);
   };
 
+  const downloadScheduleWithContacts = async (config: ConfigInfo, format: "pdf" | "csv" | "excel") => {
+    if (!config.eventId) {
+      showToast("This configuration has no event, so there are no player contacts to include.", "error");
+      return;
+    }
+    // Browsers only allow a new window straight from the click, so open the PDF window before loading data.
+    const pdfWindow = format === "pdf" ? window.open("", "_blank", "width=900,height=700") : null;
+    if (format === "pdf" && !pdfWindow) {
+      showToast("Allow pop-ups for this site to open the PDF.", "error");
+      return;
+    }
+    if (pdfWindow) pdfWindow.document.body.textContent = "Preparing schedule…";
+    setContactDownloadId(config.id);
+    try {
+      const [savedMatches, registrations] = await Promise.all([
+        tournamentService.getSavedMatchesByConfigId(config.id, true),
+        sportsService.getEventRegistrations(config.eventId),
+      ]);
+      if (!savedMatches?.length) {
+        pdfWindow?.close();
+        showToast("No matches saved for this schedule yet.", "error");
+        return;
+      }
+      const event = events.find((item) => item.id === config.eventId);
+      const resolvedSport = config.sportName || event?.sportName || detectSportName(config.tournamentName) || detectSportName(config.eventName) || "Tournament";
+      const matches = reconstructKnockoutByes(
+        savedMatches.map((m: any) => ({ ...m, sport: m.sport || m.sportName || resolvedSport })),
+        config
+      );
+      const exportData = prepareExportableMatches(attachContactNumbers(matches, registrations, event), "ALL", resolvedSport);
+      const isTeam = isTeamBasedSchedule(matches, config.tournamentName || event?.name || config.eventName, isTeamSport(resolvedSport));
+      const name = config.tournamentName || "Tournament";
+      if (format === "pdf") exportScheduleToPDF(exportData, `${name} - Schedule With Contacts`, "Community Sports", isTeam, true, pdfWindow);
+      else if (format === "csv") exportScheduleToCSV(exportData, `${name}_Schedule_With_Contacts`, isTeam, true);
+      else exportScheduleToExcel(exportData, `${name}_Schedule_With_Contacts`, isTeam, true);
+
+      const withoutNumber = new Set<string>();
+      exportData.filter((m) => !m.isBye).forEach((m) => {
+        if (!m.team1Phone && !isPlaceholderOrTbd(m.team1)) withoutNumber.add(m.team1);
+        if (!m.team2Phone && !isPlaceholderOrTbd(m.team2)) withoutNumber.add(m.team2);
+      });
+      const done = format === "pdf" ? "PDF view opened" : "Schedule downloaded";
+      showToast(
+        withoutNumber.size
+          ? `${done}. No contact number found for ${withoutNumber.size} participant${withoutNumber.size === 1 ? "" : "s"}.`
+          : `${done} with contact numbers`,
+        withoutNumber.size ? "info" : "success"
+      );
+    } catch {
+      pdfWindow?.close();
+      showToast("Could not download the schedule with contact numbers.", "error");
+    } finally {
+      setContactDownloadId(null);
+    }
+  };
+
+  const renderContactDownloadButton = (config: ConfigInfo, compact = false) => {
+    const busy = contactDownloadId === config.id;
+    const formats = [
+      { format: "pdf", label: "PDF", Icon: Printer },
+      { format: "csv", label: "CSV", Icon: FileText },
+      { format: "excel", label: "Excel (.xls)", Icon: FileSpreadsheet },
+    ] as const;
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            disabled={contactDownloadId !== null}
+            aria-label={`Download ${config.tournamentName} schedule with player contact numbers`}
+            title="Download the full schedule with player contact numbers"
+            className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-sky-200 bg-sky-50 px-2.5 ${compact ? "w-full py-2" : "py-1.5"} text-xs font-bold text-sky-700 transition hover:border-sky-300 hover:bg-sky-100 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50`}
+          >
+            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+            <span>Schedule + Contacts</span>
+            <ChevronDown className="h-3 w-3" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align={compact ? "center" : "start"} className="min-w-[10rem] border-slate-200 bg-white">
+          {formats.map(({ format, label, Icon }) => (
+            <DropdownMenuItem
+              key={format}
+              onSelect={() => void downloadScheduleWithContacts(config, format)}
+              className="cursor-pointer text-xs font-semibold text-slate-700"
+            >
+              <Icon className="h-3.5 w-3.5" /> {label}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  };
+
   return (
     <div className="mx-auto w-full max-w-[1440px] space-y-4 text-left">
       {toast && (
@@ -711,6 +808,7 @@ export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps
                       renderBroadcastButton(c, true)
                     )}
                   </div>
+                  {renderContactDownloadButton(c, true)}
                 </div>
               ))}
             </div>
@@ -753,9 +851,12 @@ export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps
                         </span>
                       </td>
                       <td className="px-4 py-3">
-                        <button onClick={() => void openScheduleDetails(c)} aria-label={`View ${c.tournamentName} schedule details`} className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-bold text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-100">
-                          <Eye className="h-3.5 w-3.5" /> View
-                        </button>
+                        <div className="flex flex-col items-start gap-1.5">
+                          <button onClick={() => void openScheduleDetails(c)} aria-label={`View ${c.tournamentName} schedule details`} className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-bold text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-100">
+                            <Eye className="h-3.5 w-3.5" /> View
+                          </button>
+                          {renderContactDownloadButton(c)}
+                        </div>
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-1.5">
@@ -1401,7 +1502,7 @@ export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps
               isOpen={showStageExportModal}
               onClose={() => setShowStageExportModal(false)}
               tournamentName={viewingConfig.tournamentName || "Tournament"}
-              matches={viewMatches}
+              matches={attachContactNumbers(viewMatches, viewPlayers, event)}
               defaultStage={stageModalDefaultStage}
               sportName={viewingConfig.sportName || event?.sportName || detectSportName(viewingConfig.tournamentName) || detectSportName(viewingConfig.eventName)}
               isTeamEvent={isTeamEventTournament}

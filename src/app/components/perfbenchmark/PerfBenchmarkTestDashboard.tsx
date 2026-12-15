@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { CheckCircle, XCircle, Clock, Gauge, Zap, Activity, Shield, Server, ArrowRight, Globe, BarChart3, Timer } from 'lucide-react';
 import { perfBenchmarkTestService, type PerfBenchmarkDashboard, type LoadTestResult, type SyntheticMonitorTest, type FrontendPerfTest } from '../../../services/perfbenchmark/perfBenchmarkTestService';
+import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 const DEMO_LOAD: LoadTestResult[] = [
   { id: 1, communityId: 'COMM-001', testCaseCode: 'LDT-001', testCaseName: 'Dashboard — 100 concurrent users', scenario: 'DASHBOARD_100_CONCURRENT', endpointPath: '/api/dashboard', concurrentUsers: 100, requestsPerSecond: 200, p50LatencyMs: 45, p95LatencyMs: 180, p99LatencyMs: 320, targetP95Ms: 200, errorRate: 0.0, throughputRps: 195, toolUsed: 'k6', durationMinutes: 10, slaBreached: false, testResult: 'PASS', failureReason: '' },
@@ -45,6 +46,7 @@ const StatusBadge: React.FC<{ result: string }> = ({ result }) => {
 
 const PerfBenchmarkTestDashboard: React.FC = () => {
   const [data, setData] = useState<PerfBenchmarkDashboard>(DEMO_DASHBOARD);
+  useSampleDataNotice(isSample(data, DEMO_DASHBOARD));
   const [activeTab, setActiveTab] = useState<TabKey>('load');
   const [loading, setLoading] = useState(false);
 

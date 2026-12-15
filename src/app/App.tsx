@@ -7,13 +7,12 @@ import "react-toastify/dist/ReactToastify.css";
 import { ConsentBanner } from "./components/commons/privacy/ConsentBanner";
 import { PendingSyncBanner } from "./components/commons/PendingSyncBanner";
 import { initRequestQueueSync } from "../lib/requestQueue";
-import { apiClient } from "../services/common/apiClient";
+import { replayQueuedRequest } from "../services/common/replayQueuedRequest";
 import { showApiError } from "./components/commons/ApiErrorToast";
+import { SampleDataBanner } from "./components/commons/SampleDataBanner";
 
-// Replay queued writes when the browser comes back online
-initRequestQueueSync(async (req) => {
-  await apiClient.post(req.url, req.body, req.headers);
-});
+// Replay queued writes on start-up and when the browser comes back online
+initRequestQueueSync(replayQueuedRequest);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -33,6 +32,7 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
+      <SampleDataBanner />
       <Toaster position="top-right" richColors closeButton />
       <ToastContainer
         position="top-right"

@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from "react";
+import { createContext, useContext, useState, useCallback, useEffect, useLayoutEffect, type ReactNode } from "react";
 import {
   removeToken,
   getStoredUser,
@@ -12,6 +12,9 @@ import { communityService } from "../services/community/communityService";
 import { syncModuleCatalog } from "../constants/modules";
 import { safeStorage } from "../utils/storage";
 import type { LoginRequest, RegisterRequest } from "../types/api";
+import { clearAllDrafts } from "../hooks/useDraftAutosave";
+import { setServerGrants } from "../utils/permissionUtils";
+import { flushRequestQueue } from "../lib/requestQueue";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -267,11 +270,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
-    // Best-effort server-side audit; never block local logout on it.
-    void authService.logout();
-    removeToken();
-    setUser(null);
-    window.location.href = "/login";
+    void (async () => {
+      // Leaving the page aborts a request in flight, and the server session would stay valid.
+      // Wait for it, but never keep the user signed in here because the server is slow.
+      await Promise.race([
+        authService.logout(),
+        new Promise((resolve) => setTimeout(resolve, LOGOUT_TIMEOUT_MS)),
+      ]);
+      await clearAllDrafts().catch(() => {});
+      removeToken();
+      setUser(null);
+      window.location.href = "/login";
+    })();
   }, []);
 
   const refreshUser = useCallback(async (): Promise<void> => {
@@ -304,8 +314,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setAuthSyncStatus("ready");
     } catch (err) {
       console.warn("Failed to refresh user profile:", err);
+      setAuthSyncStatus("error");
     }
   }, [updateUser]);
+
+  // Layout effects run before any child's data fetch, so requests see the current grants.
+  useLayoutEffect(() => {
+    setServerGrants(authSyncStatus === "ready" ? user : null);
+  }, [user, authSyncStatus]);
+
+  useEffect(() => {
+    if (user?.userId) flushRequestQueue();
+  }, [user?.userId]);
+
+  // A failed sync would otherwise last until the window is focused again.
+  useEffect(() => {
+    if (authSyncStatus !== "error") return;
+    const retry = setTimeout(() => void refreshUser(), SYNC_RETRY_MS);
+    const onOnline = () => void refreshUser();
+    window.addEventListener("online", onOnline);
+    return () => {
+      clearTimeout(retry);
+      window.removeEventListener("online", onOnline);
+    };
+  }, [authSyncStatus, refreshUser]);
 
   // Re-check community module entitlements whenever a signed-in user returns to
   // the app, so changes made by an administrator appear without a fresh login.
@@ -422,6 +454,9 @@ export function useAuth(): AuthContextValue {
  * `enabledModules`, `menuPermissions`) are kept empty/undefined until the
  * mounted `useEffect` verifies the HttpOnly cookie session via `/users/me`.
  */
+const LOGOUT_TIMEOUT_MS = 3000;
+const SYNC_RETRY_MS = 5000;
+
 function restoreSession(): AuthUser | null {
   const stored = getStoredUser();
   const userId = String(stored?.userId ?? "").trim();

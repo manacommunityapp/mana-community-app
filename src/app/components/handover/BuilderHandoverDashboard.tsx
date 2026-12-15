@@ -9,6 +9,7 @@ import {
   builderHandoverApi, type SnagDashboard, type CutoverDashboard, type SnagItem, type FlatInspection,
   type CorpusFundTransaction, type CutoverSnapshot
 } from '../../../services/handover/builderHandoverService';
+import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 // ─── Demo Data ───
 
@@ -324,7 +325,9 @@ const CorpusPanel: React.FC<{ data: CutoverDashboard }> = ({ data }) => {
 const BuilderHandoverDashboard: React.FC = () => {
   const [tab, setTab] = useState<'snags' | 'corpus'>('snags');
   const [snagData, setSnagData] = useState<SnagDashboard>(DEMO_SNAG);
+  useSampleDataNotice(isSample(snagData, DEMO_SNAG));
   const [corpusData, setCorpusData] = useState<CutoverDashboard>(DEMO_CORPUS);
+  useSampleDataNotice(isSample(corpusData, DEMO_CORPUS));
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {

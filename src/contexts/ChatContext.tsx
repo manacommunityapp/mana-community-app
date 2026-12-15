@@ -7,6 +7,7 @@ import {
   useRef,
   type ReactNode,
 } from "react";
+import { toast } from "sonner";
 import { chatService } from "../services/chat/chatService";
 import { stompClient } from "../services/chat/stompClient";
 import { getStoredUser } from "../services/common/apiClient";
@@ -34,7 +35,8 @@ interface ChatContextType {
   /** Call once to hydrate conversations/contacts and start real-time listeners. */
   initialize: () => void;
   selectConversation: (id: string | null) => void;
-  sendMessage: (text: string) => void;
+  /** Resolves false when the message was not sent. */
+  sendMessage: (text: string) => Promise<boolean>;
   clearUnread: (id: string) => void;
   /** contactId is the backend user id (as a string). */
   startConversation: (contactId: string) => void;
@@ -144,6 +146,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   // Track the active conversation inside callbacks/intervals without re-binding.
   const activeConvRef = useRef<string | null>(null);
   activeConvRef.current = activeConvId;
+  const conversationsRef = useRef(conversations);
+  conversationsRef.current = conversations;
 
   const initializedRef = useRef(false);
   const [initialized, setInitialized] = useState(false);
@@ -253,11 +257,12 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         const convId = String(evt.conversationId);
         const fromSelf = String(evt.senderId) === currentUserId;
 
+        // Outside the state updater, which React may run twice.
+        if (!conversationsRef.current.some((c) => c.id === convId)) {
+          void refreshConversations(); // brand-new thread — fetch it once
+          return;
+        }
         setConversations((prev) => {
-          if (!prev.some((c) => c.id === convId)) {
-            refreshConversations(); // brand-new thread — fetch it once
-            return prev;
-          }
           const updated = prev.map((c) =>
             c.id === convId
               ? {
@@ -337,7 +342,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const sendMessage = useCallback(
     async (text: string) => {
       const convId = activeConvRef.current;
-      if (!convId || !text.trim()) return;
+      if (!convId || !text.trim()) return false;
 
       try {
         const dto = await chatService.sendMessage(Number(convId), text.trim());
@@ -350,8 +355,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
               : c
           )
         );
+        return true;
       } catch {
-        // ignore — message not sent
+        toast.error("Your message was not sent. Please try again.");
+        return false;
       }
     },
     [currentUserId, appendMessage]

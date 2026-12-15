@@ -91,6 +91,8 @@ export function validateAuctionConfigForm(form: {
   bidIncrementAbove: number;
   bidTimerSeconds: number;
   categories: string[];
+  /** Players every team must have before any team may buy more; 0 or empty means no limit. */
+  squadLimit?: number;
 }): string | null {
   if (!form.seasonName?.trim()) return "Season Name is required (e.g. 'Season 2026').";
   if (form.totalTeams < 2 || form.totalTeams > 20) return "Total participating teams must be between 2 and 20.";
@@ -101,8 +103,14 @@ export function validateAuctionConfigForm(form: {
   if (form.bidIncrementDefault < 100) return "Default bid increment must be at least ₹100.";
   if (form.bidIncrementThreshold < 0) return "Increment threshold cannot be negative.";
   if (form.bidIncrementAbove < 100) return "Increment above threshold must be at least ₹100.";
-  if (form.bidTimerSeconds < 10 || form.bidTimerSeconds > 120) return "Bid timer must be between 10 and 120 seconds.";
+  if (form.bidTimerSeconds < 10 || form.bidTimerSeconds > 600) return "Bid timer must be between 10 and 600 seconds.";
   if (!form.categories || form.categories.length === 0) return "At least one player category must be defined.";
+  const squadLimit = Number(form.squadLimit) || 0;
+  if (squadLimit < 0 || !Number.isInteger(squadLimit)) return "Players limit per team must be a whole number (0 for no limit).";
+  const largestSquad = Math.ceil(form.totalPlayers / form.totalTeams);
+  if (squadLimit > largestSquad) {
+    return `Players limit per team (${squadLimit}) cannot be more than a team can hold (${largestSquad} for ${form.totalTeams} teams and ${form.totalPlayers} players).`;
+  }
   return null;
 }
 
@@ -188,12 +196,10 @@ export function extractEventMetrics(ev: any): EventSyncMetrics {
   }
 
   // 2. Extract Total Players
-  // Priority: explicit totalPlayers -> maxParticipants -> registeredCount -> spots string -> registrations array -> maxPlayers
+  // Priority: explicit totalPlayers -> actual registrations -> spots string -> maxPlayers -> maxParticipants (capacity, last resort)
   let players: number | undefined = undefined;
   if (typeof ev.totalPlayers === "number" && ev.totalPlayers > 0) {
     players = ev.totalPlayers;
-  } else if (typeof ev.maxParticipants === "number" && ev.maxParticipants > 0) {
-    players = ev.maxParticipants;
   } else if (typeof ev.registeredCount === "number" && ev.registeredCount > 0) {
     players = ev.registeredCount;
   } else if (typeof ev.registrationCount === "number" && ev.registrationCount > 0) {
@@ -209,6 +215,9 @@ export function extractEventMetrics(ev: any): EventSyncMetrics {
     }
   } else if (typeof ev.maxPlayers === "number" && ev.maxPlayers > 0) {
     players = ev.maxPlayers;
+  } else if (typeof ev.maxParticipants === "number" && ev.maxParticipants > 0) {
+    // maxParticipants is the event capacity (not actual registrations) — use only as last resort
+    players = ev.maxParticipants;
   }
 
   if (players !== undefined) {
@@ -279,6 +288,7 @@ export const AuctionConfigModal: React.FC<AuctionConfigModalProps> = ({
   const [bidIncrementThreshold, setBidIncrementThreshold] = useState<number>(10000);
   const [bidIncrementAbove, setBidIncrementAbove] = useState<number>(5000);
   const [bidTimerSeconds, setBidTimerSeconds] = useState<number>(30);
+  const [squadLimit, setSquadLimit] = useState<number>(0);
   const [rtmEnabled, setRtmEnabled] = useState<boolean>(true);
   const [unsoldRule, setUnsoldRule] = useState<string>("ROTATION_AUCTION");
   const [categories, setCategories] = useState<string[]>(["Batsmen", "Bowlers", "All-rounders", "Wicket-Keepers"]);
@@ -362,27 +372,31 @@ export const AuctionConfigModal: React.FC<AuctionConfigModalProps> = ({
       if (eventDetails.status === "fulfilled" && eventDetails.value) {
         const fullMetrics = extractEventMetrics(eventDetails.value);
         if (fullMetrics.eventName) eventName = fullMetrics.eventName;
-        if (fullMetrics.totalTeams && !enrichedTeams) enrichedTeams = fullMetrics.totalTeams;
-        if (fullMetrics.totalPlayers && !enrichedPlayers) enrichedPlayers = fullMetrics.totalPlayers;
+        // Only use event metadata for teams/players if we have no live count yet
+        if (fullMetrics.totalTeams && enrichedTeams == null) enrichedTeams = fullMetrics.totalTeams;
+        if (fullMetrics.totalPlayers && enrichedPlayers == null) enrichedPlayers = fullMetrics.totalPlayers;
       }
 
-      if (nominatedCaptains.status === "fulfilled" && Array.isArray(nominatedCaptains.value) && nominatedCaptains.value.length >= 2) {
-        enrichedTeams = Math.min(20, Math.max(2, nominatedCaptains.value.length));
+      // Nominated captains = actual teams registered — always takes precedence over metadata
+      if (nominatedCaptains.status === "fulfilled" && Array.isArray(nominatedCaptains.value) && nominatedCaptains.value.length >= 1) {
+        enrichedTeams = Math.min(20, Math.max(1, nominatedCaptains.value.length));
       }
 
       if (registrations.status === "fulfilled" && Array.isArray(registrations.value)) {
         const activeRegs = registrations.value.filter(
           (r: any) => r.status !== "CANCELLED" && r.status !== "REJECTED" && r.status !== "WITHDRAWN"
         );
-        if (activeRegs.length >= 1 && (!enrichedPlayers || activeRegs.length > enrichedPlayers)) {
+        // Always prefer actual registration count — it is the real DB value, not a capacity ceiling
+        if (activeRegs.length >= 1) {
           enrichedPlayers = Math.min(500, activeRegs.length);
         }
       }
 
-      if (enrichedTeams && enrichedTeams !== appliedTeams) {
+      // Always apply enriched values when real API data is available
+      if (enrichedTeams != null) {
         setTotalTeams(enrichedTeams);
       }
-      if (enrichedPlayers && enrichedPlayers !== appliedPlayers) {
+      if (enrichedPlayers != null) {
         setTotalPlayers(enrichedPlayers);
       }
 
@@ -417,6 +431,7 @@ export const AuctionConfigModal: React.FC<AuctionConfigModalProps> = ({
       setBidIncrementThreshold(editingConfig.bidIncrementThreshold || 10000);
       setBidIncrementAbove(editingConfig.bidIncrementAbove || 5000);
       setBidTimerSeconds(editingConfig.bidTimerSeconds || 30);
+      setSquadLimit(editingConfig.squadLimit || 0);
       setRtmEnabled(editingConfig.rtmEnabled ?? true);
       setUnsoldRule(editingConfig.unsoldRule || "ROTATION_AUCTION");
       setCategories(
@@ -458,6 +473,7 @@ export const AuctionConfigModal: React.FC<AuctionConfigModalProps> = ({
       setBidIncrementThreshold(10000);
       setBidIncrementAbove(5000);
       setBidTimerSeconds(30);
+      setSquadLimit(0);
       setRtmEnabled(true);
       setUnsoldRule("ROTATION_AUCTION");
       setCategories(["Batsmen", "Bowlers", "All-rounders", "Wicket-Keepers"]);
@@ -580,6 +596,7 @@ export const AuctionConfigModal: React.FC<AuctionConfigModalProps> = ({
       bidIncrementAbove,
       bidTimerSeconds,
       categories,
+      squadLimit,
     });
   };
 
@@ -615,6 +632,7 @@ export const AuctionConfigModal: React.FC<AuctionConfigModalProps> = ({
       bidIncrementThreshold: Number(bidIncrementThreshold),
       bidIncrementAbove: Number(bidIncrementAbove),
       bidTimerSeconds: Number(bidTimerSeconds),
+      squadLimit: Number(squadLimit) || 0,
       rtmEnabled,
       unsoldRule,
       categories,
@@ -1001,6 +1019,28 @@ export const AuctionConfigModal: React.FC<AuctionConfigModalProps> = ({
                 </div>
               </div>
 
+              {/* Squad limit */}
+              <div className="p-3.5 bg-white border border-slate-200 rounded-xl space-y-1.5 shadow-2xs">
+                <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5" htmlFor="auction-squad-limit">
+                  <Users size={14} className="text-violet-600" /> Players Limit Per Team
+                </label>
+                <input
+                  id="auction-squad-limit"
+                  type="number"
+                  min={0}
+                  step={1}
+                  placeholder="0 = no limit"
+                  className="w-full sm:max-w-[200px] px-3 py-2 text-xs bg-slate-50/50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none font-bold text-slate-800"
+                  value={squadLimit || ""}
+                  onChange={(e) => setSquadLimit(Number(e.target.value))}
+                />
+                <span className="text-[11px] text-slate-500 block">
+                  {Number(squadLimit) > 0
+                    ? `A team that reaches ${squadLimit} players stops bidding until every team has ${squadLimit}. Then the extra players can be auctioned to any team.`
+                    : "Leave empty to let any team keep bidding. Set a number to fill every team to that size before extra players are auctioned."}
+                </span>
+              </div>
+
               {/* Squad & Economy Preview Card */}
               <div className="p-3.5 bg-gradient-to-r from-indigo-50/80 to-blue-50/50 border border-indigo-100 rounded-xl">
                 <div className="flex items-center gap-2 mb-2">
@@ -1144,7 +1184,7 @@ export const AuctionConfigModal: React.FC<AuctionConfigModalProps> = ({
                     <Clock size={14} className="text-amber-600" /> Real-Time Countdown Timer (seconds)
                   </label>
                   <div className="flex items-center gap-1.5">
-                    {[15, 30, 45, 60].map((sec) => (
+                    {[15, 30, 45, 60, 600].map((sec) => (
                       <button
                         key={sec}
                         type="button"
@@ -1164,7 +1204,7 @@ export const AuctionConfigModal: React.FC<AuctionConfigModalProps> = ({
                   <input
                     type="number"
                     min={10}
-                    max={120}
+                    max={600}
                     className="w-28 px-3 py-1.5 text-xs bg-slate-50/50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none font-bold"
                     value={bidTimerSeconds}
                     onChange={(e) => setBidTimerSeconds(Number(e.target.value))}

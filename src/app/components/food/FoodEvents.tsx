@@ -13,6 +13,7 @@ import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Textarea } from "../ui/textarea";
 import type { FoodEvent, FoodEventRegistration } from "../../../types/food";
+import { useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 function formatPrice(n: number) {
   return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(n);
@@ -40,6 +41,7 @@ const mockRegistrations: (FoodEventRegistration & { eventName: string; eventDate
 ];
 
 export function FoodEvents() {
+  useSampleDataNotice(true); // this screen has no live data yet
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("upcoming");
   const [selectedEvent, setSelectedEvent] = useState<FoodEvent | null>(null);

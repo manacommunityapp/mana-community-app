@@ -49,6 +49,10 @@ export interface RecentActivityItem {
   timestamp: string;
 }
 
+export interface RecentActivity {
+  items: RecentActivityItem[];
+}
+
 export interface KycStatus {
   isVerified: boolean;
   verificationMethod?: string;
@@ -67,15 +71,27 @@ export interface ResidentDashboardSnapshot {
   bookings: UpcomingBookings;
   wallet: WalletSummary;
   communityPulse: CommunityPulse;
-  recentActivity: RecentActivityItem[];
+  recentActivity: RecentActivityItem[] | RecentActivity;
   kyc: KycStatus;
 }
 
+export function normalizeRecentActivity(
+  recentActivity: RecentActivityItem[] | RecentActivity | null | undefined
+): RecentActivityItem[] {
+  if (Array.isArray(recentActivity)) return recentActivity;
+  if (recentActivity && Array.isArray(recentActivity.items)) return recentActivity.items;
+  return [];
+}
+
 export const residentDashboardService = {
-  getSnapshot(communityId: number): Promise<ResidentDashboardSnapshot> {
-    return apiClient.get<ResidentDashboardSnapshot>(
+  async getSnapshot(communityId: number): Promise<ResidentDashboardSnapshot> {
+    const snap = await apiClient.get<ResidentDashboardSnapshot>(
       `/api/resident/dashboard/snapshot?communityId=${communityId}`
     );
+    return {
+      ...snap,
+      recentActivity: normalizeRecentActivity(snap.recentActivity),
+    };
   },
 
   refreshSnapshot(communityId: number): Promise<void> {

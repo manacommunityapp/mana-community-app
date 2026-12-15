@@ -10,6 +10,10 @@ const statusColors: Record<AttendanceStatus, { bg: string; color: string }> = {
   ON_LEAVE: { bg: '#F3F4F6', color: '#374151' },
 };
 
+/** The server sends an instant; show it as a clock time. */
+const timeOf = (instant?: string, missing = '—') =>
+  instant ? new Date(instant).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : missing;
+
 export function StaffAttendance() {
   const [tab, setTab] = useState<Tab>('today');
   const [attendance, setAttendance] = useState<StaffAttendanceDto[]>([]);
@@ -40,7 +44,7 @@ export function StaffAttendance() {
   const downloadCsv = () => {
     const headers = 'Staff Name,Role,Shift,Date,Clock In,Clock Out,Status';
     const rows = reportData.map(r =>
-      `"${r.staffName}","${r.role}","${r.shift}","${r.date}","${r.clockIn ?? ''}","${r.clockOut ?? ''}","${r.status}"`
+      `"${r.staffName}","${r.role}","${r.shift}","${r.date}","${timeOf(r.clockIn, '')}","${timeOf(r.clockOut, '')}","${r.status}"`
     );
     const csv = [headers, ...rows].join('\n');
     const a = document.createElement('a');
@@ -89,8 +93,8 @@ export function StaffAttendance() {
                     <td style={{ padding: '10px 12px', fontWeight: 600, color: '#111827' }}>{r.staffName}</td>
                     <td style={{ padding: '10px 12px', color: '#374151' }}>{r.role}</td>
                     <td style={{ padding: '10px 12px', color: '#374151' }}>{r.shift}</td>
-                    <td style={{ padding: '10px 12px', color: '#374151' }}>{r.clockIn ?? '—'}</td>
-                    <td style={{ padding: '10px 12px', color: '#374151' }}>{r.clockOut ?? '—'}</td>
+                    <td style={{ padding: '10px 12px', color: '#374151' }}>{timeOf(r.clockIn)}</td>
+                    <td style={{ padding: '10px 12px', color: '#374151' }}>{timeOf(r.clockOut)}</td>
                     <td style={{ padding: '10px 12px' }}>
                       <span style={{ padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600, ...statusColors[r.status] }}>
                         {r.status.replace('_', ' ')}
@@ -141,8 +145,8 @@ export function StaffAttendance() {
                     <td style={{ padding: '10px 12px', fontWeight: 600 }}>{r.staffName}</td>
                     <td style={{ padding: '10px 12px' }}>{r.date}</td>
                     <td style={{ padding: '10px 12px' }}>{r.shift}</td>
-                    <td style={{ padding: '10px 12px' }}>{r.clockIn ?? '—'}</td>
-                    <td style={{ padding: '10px 12px' }}>{r.clockOut ?? '—'}</td>
+                    <td style={{ padding: '10px 12px' }}>{timeOf(r.clockIn)}</td>
+                    <td style={{ padding: '10px 12px' }}>{timeOf(r.clockOut)}</td>
                     <td style={{ padding: '10px 12px' }}>
                       <span style={{ padding: '3px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600, ...statusColors[r.status] }}>{r.status}</span>
                     </td>

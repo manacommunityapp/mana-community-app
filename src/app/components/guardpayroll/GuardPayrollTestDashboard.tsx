@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ShieldCheck, Clock, Wallet, MapPin, CheckCircle, XCircle, AlertTriangle } from 'lucide-react';
+import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 interface ShiftHandoverTest {
   id: number; testCaseCode: string; testCaseName: string; scenario: string;
@@ -54,6 +55,7 @@ const tabList = ['Shift Handover & Checklist', 'Attendance & Payroll', 'Patrol C
 
 export default function GuardPayrollTestDashboard() {
   const [data, setData] = useState<Dashboard>(DEMO);
+  useSampleDataNotice(isSample(data, DEMO));
   const [tab, setTab] = useState(0);
 
   useEffect(() => {

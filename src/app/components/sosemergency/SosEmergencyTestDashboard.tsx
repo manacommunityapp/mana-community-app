@@ -4,6 +4,7 @@ import {
   Baby, Volume2, Wifi, WifiOff, Info, Percent, MapPin, Bell
 } from 'lucide-react';
 import { sosEmergencyTestService, type SosDashboard } from '../../../services/sosemergency/sosEmergencyTestService';
+import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 const DEMO: SosDashboard = {
   totalTests: 10, passed: 7, failed: 3, pending: 0, passRate: 70.0,
@@ -43,6 +44,7 @@ function StatCard({ icon: Icon, label, value, color }: { icon: React.ElementType
 export default function SosEmergencyTestDashboard() {
   const [tab, setTab] = useState<'child' | 'panic' | 'broadcast' | 'architecture'>('child');
   const [data, setData] = useState<SosDashboard>(DEMO);
+  useSampleDataNotice(isSample(data, DEMO));
   const [loading, setLoading] = useState(true);
 
   useEffect(() => { (async () => { try { setData(await sosEmergencyTestService.getDashboard()); } catch {} finally { setLoading(false); } })(); }, []);
