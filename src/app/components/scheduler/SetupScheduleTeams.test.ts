@@ -268,4 +268,32 @@ describe("SetupSchedule - Team-Wise Event Scheduling (Volleyball, Cricket, etc.)
       expect(bracket.filter((m) => m.round === "FINAL")).toHaveLength(1);
     });
   });
+
+  describe("Two Groups + Knockout bracket generation (2 groups of 3 teams -> Semis + Final)", () => {
+    it("creates cross-over Semifinals (Group A #1 vs Group B #2, Group A #2 vs Group B #1) + Final", () => {
+      const bracket = buildPlayoffBracket({
+        numGroups: 2,
+        proceedersPerGroup: 2,
+        seedingOrder: "TRADITIONAL",
+        thirdPlaceMatch: false,
+        startDate: "2026-12-20",
+        startTime: "08:00 AM",
+        matchDurationMinutes: 30,
+        breakMinutes: 10,
+        venueId: 1,
+        courtId: "1",
+      });
+
+      expect(bracket).toHaveLength(3);
+      const semis = bracket.filter((m) => m.round === "SEMI_FINAL");
+      const finals = bracket.filter((m) => m.round === "FINAL");
+      expect(semis).toHaveLength(2);
+      expect(finals).toHaveLength(1);
+
+      expect(semis[0].home.id).toBe("G1-W1");
+      expect(semis[0].away.id).toBe("G2-W2");
+      expect(semis[1].home.id).toBe("G1-W2");
+      expect(semis[1].away.id).toBe("G2-W1");
+    });
+  });
 });

@@ -5422,13 +5422,20 @@ export function SetupSchedule({
                                       onChange={e => updateGroupConfig(gIdx, 'proceeders', e.target.value)}
                                       className="w-full bg-white border border-[rgba(99,102,241,0.12)] rounded-lg px-3 py-2 text-sm text-[#0d0d2b] focus:outline-none focus:border-[#4f46e5] transition-colors"
                                     />
-                                    {generatedGroups.length === 1 && (
+                                    {(generatedGroups.length === 1 || generatedGroups.length === 2) && (
                                       <div className="flex flex-wrap gap-1.5 mt-1.5">
-                                        {[
-                                          { count: 2, label: 'Final Only (Top 2)' },
-                                          { count: 4, label: 'Semis + Final (Top 4)' },
-                                          { count: 8, label: 'Quarters + Semis + Final (Top 8)' },
-                                        ]
+                                        {(generatedGroups.length === 1
+                                          ? [
+                                              { count: 2, label: 'Final Only (Top 2)' },
+                                              { count: 4, label: 'Semis + Final (Top 4)' },
+                                              { count: 8, label: 'Quarters + Semis + Final (Top 8)' },
+                                            ]
+                                          : [
+                                              { count: 1, label: 'Final Only (Top 1/grp)' },
+                                              { count: 2, label: 'Semis + Final (Top 2/grp)' },
+                                              { count: 4, label: 'Quarters + Semis + Final (Top 4/grp)' },
+                                            ]
+                                        )
                                           .filter(opt => group.participants.length >= opt.count)
                                           .map(opt => {
                                             const active = Number(group.proceeders) === opt.count;
