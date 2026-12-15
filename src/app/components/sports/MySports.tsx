@@ -70,6 +70,7 @@ import { SportsMessaging } from "./SportsMessaging";
 import { SportsTeamPolicyWizard } from "./SportsTeamPolicyWizard";
 import { SportsClaimShortcut } from "./SportsClaimShortcut";
 import { SportsBadgeShowcase } from "./SportsBadgeShowcase";
+import { SportsInsuranceWidget } from "./SportsInsuranceWidget";
 import { sportsCricHeroesService } from "../../../services/sports/sportsCricHeroesService";
 import type { CricHeroesPlayerProfile } from "../../../types/sportsCricheroes";
 import { isSafeRedirectUrl, sanitizeHref } from "../../../utils/sanitize";
@@ -103,6 +104,7 @@ const TABS = [
   { id: "messages",    label: "Messages",        icon: MessageCircle, group: "Social & Club" },
   { id: "community",   label: "My Community",    icon: Building2,     group: "Social & Club" },
   { id: "finance",     label: "Finance",         icon: Wallet,        group: "Account & Gear" },
+  { id: "insurance",   label: "Insurance",       icon: Shield,        group: "Account & Gear" },
   { id: "team-policy", label: "Team Policy",     icon: ShieldCheck,   group: "Account & Gear" },
   { id: "claim",       label: "File Claim",      icon: ShieldAlert,   group: "Account & Gear" },
   { id: "settings",    label: "Settings",        icon: Settings,      group: "Account & Gear" },
@@ -1912,6 +1914,13 @@ export function MySports() {
                   {activeTab === "messages" && (
                     <div className="text-left animate-fade-in-up">
                       <SportsMessaging />
+                    </div>
+                  )}
+
+                  {/* ════════════════════ INSURANCE TAB ════════════════════ */}
+                  {activeTab === "insurance" && (
+                    <div className="text-left animate-fade-in-up">
+                      <SportsInsuranceWidget />
                     </div>
                   )}
 

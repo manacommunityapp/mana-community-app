@@ -3,17 +3,16 @@ import { isSportsNavItemVisible, sportsNav, type SportsNavFilterContext } from '
 import { VIEW_SPORTS_MAIN, VIEW_EVENT_REGISTRATIONS } from '../../../constants/permissions';
 
 describe('SportsLayout Navigation Access Control', () => {
-  const restrictedMenus = [
-    'Insurance',
-    'Badges',
-    'Find Players',
-  ];
+  const restrictedMenus: string[] = [];
 
   const hiddenMenus = [
     'Fan Picks',
     'Messages',
     'Dugout',
     'My Teams',
+    'Insurance',
+    'Find Players',
+    'Badges',
   ];
 
   const createMockContext = (overrides?: Partial<SportsNavFilterContext>): SportsNavFilterContext => ({

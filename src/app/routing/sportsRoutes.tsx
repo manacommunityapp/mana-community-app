@@ -29,8 +29,6 @@ const SportsAnalytics = lazyRoute(() => import("../components/sports/SportsAnaly
 
 const SportsTournamentBrowse = lazyRoute(() => import("../components/sports/SportsTournamentBrowse"), "SportsTournamentBrowse");
 
-const SportsBadgeShowcase = lazyRoute(() => import("../components/sports/SportsBadgeShowcase"), "SportsBadgeShowcase");
-
 const SportsMyAuctions = lazyRoute(() => import("../components/sports/SportsMyAuctions"), "SportsMyAuctions");
 
 const SportsTeamRegistration = lazyRoute(() => import("../components/sports/SportsTeamRegistration"), "SportsTeamRegistration");
@@ -41,11 +39,7 @@ const SportsVenueBrowse = lazyRoute(() => import("../components/sports/venues/Sp
 
 const SportsFanPicks = lazyRoute(() => import("../components/sports/SportsFanPicks"), "SportsFanPicks");
 
-const SportsMatchmaking = lazyRoute(() => import("../components/sports/SportsMatchmaking"), "SportsMatchmaking");
-
 const SportsMessages = lazyRoute(() => import("../components/sports/SportsMessages"), "SportsMessages");
-
-const SportsInsuranceWidget = lazyRoute(() => import("../components/sports/SportsInsuranceWidget"), "SportsInsuranceWidget");
 
 const SportsVenueDetail = lazyRoute(() => import("../components/sports/venues/SportsVenueDetail"), "SportsVenueDetail");
 
@@ -97,7 +91,7 @@ export const sportsRoutes: RouteObject = {
           },
           {
             path: "badges",
-            element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><SportsBadgeShowcase /></PermissionGuard>
+            element: <Navigate to="/sports/my-sports?tab=badges" replace />
           },
           {
             path: "feed",
@@ -113,7 +107,7 @@ export const sportsRoutes: RouteObject = {
           },
           {
             path: "find-players",
-            element: <PermissionGuard superAdminOnly requiredModule="SPORTS"><SportsMatchmaking /></PermissionGuard>
+            element: <Navigate to="/sports/my-sports?tab=matchmaking" replace />
           },
           {
             path: "messages",
@@ -121,7 +115,7 @@ export const sportsRoutes: RouteObject = {
           },
           {
             path: "insurance",
-            element: <PermissionGuard superAdminOnly requiredModule="SPORTS"><SportsInsuranceWidget /></PermissionGuard>
+            element: <Navigate to="/sports/my-sports?tab=insurance" replace />
           },
           {
             path: "my-auctions",

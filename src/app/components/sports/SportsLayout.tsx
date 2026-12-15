@@ -62,7 +62,7 @@ export function isSportsNavItemVisible(label: string, ctx: SportsNavFilterContex
     case "Trainers":
       return canAccessAdminSportsTabs || ctx.hasAnyPermission(VIEW_SPORTS_MAIN, VIEW_EVENT_REGISTRATIONS);
     case "Badges":
-      return ctx.isSuperAdmin;
+      return false;
     case "Auction":
       return ctx.hasAnyPermission(
         VIEW_AUCTION_CONFIG,
@@ -85,11 +85,11 @@ export function isSportsNavItemVisible(label: string, ctx: SportsNavFilterContex
     case "Dugout":
       return false;
     case "Find Players":
-      return ctx.isSuperAdmin;
+      return false;
     case "Messages":
       return false;
     case "Insurance":
-      return ctx.isSuperAdmin;
+      return false;
     case "Analytics":
       return canAccessAdminSportsTabs;
     default:

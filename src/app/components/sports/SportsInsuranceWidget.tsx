@@ -268,9 +268,10 @@ export function SportsInsuranceWidget() {
 
   useEffect(() => {
     let active = true;
+    const enableInsuranceApi = import.meta.env.VITE_ENABLE_INSURANCE_API === "true";
 
     Promise.allSettled([
-      insuranceService.policies(),
+      enableInsuranceApi ? insuranceService.policies() : Promise.resolve([] as PolicyView[]),
       healthService.getBenefitWallet(),
     ])
       .then(([policiesRes, walletRes]) => {
@@ -289,6 +290,9 @@ export function SportsInsuranceWidget() {
     const sportsCats: InsuranceCategory[] = ["SPORTS_PA", "SPORTS_EVENT_LIABILITY", "SPORTS_TEAM_GROUP"];
     Promise.all(
       sportsCats.map(async (cat) => {
+        if (!enableInsuranceApi) {
+          return [cat, getSportsCatalogueSeeds(cat)] as const;
+        }
         try {
           const items = await insuranceService.catalogue(cat);
           return [cat, items.length > 0 ? items : getSportsCatalogueSeeds(cat)] as const;

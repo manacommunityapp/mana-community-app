@@ -45,7 +45,7 @@ export const sportsEnhancedService = {
 
   // ── Badges ────────────────────────────────────────────────────
   async getAllBadges(): Promise<Badge[]> {
-    return apiClient.get<Badge[]>('/sports/badges');
+    return apiClient.get<Badge[]>('/sports/badge');
   },
 
   // ── Match Photos ───────────────────────────────────────────────
