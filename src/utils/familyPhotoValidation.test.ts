@@ -9,6 +9,7 @@ import {
   MAX_MEMBER_PHOTO_SIZE_BYTES,
   extractApiErrorDetails,
   isPhotoUrlValue,
+  toPersistedPhotoUrl,
   validateFamilyMemberForm,
   validateMemberPhotoFile,
   validateStoredPhotoUrl,
@@ -22,6 +23,18 @@ describe("isPhotoUrlValue", () => {
     expect(isPhotoUrlValue("👩")).toBe(false);
     expect(isPhotoUrlValue("")).toBe(false);
     expect(isPhotoUrlValue(undefined)).toBe(false);
+  });
+});
+
+describe("toPersistedPhotoUrl", () => {
+  it("shortens pre-signed S3 URLs to a durable /api/files/ path", () => {
+    const presigned =
+      "https://manacommunity.s3.eu-north-1.amazonaws.com/users/family-154/family-member-photo/original/a60118942783427bb632bf7e3afa30b6_1797354783151.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20261215T171303Z&X-Amz-SignedHeaders=host&X-Amz-Credential=AKIA%2F20261215%2Feu-north-1%2Fs3%2Faws4_request&X-Amz-Expires=3600&X-Amz-Signature=deadbeef";
+    expect(toPersistedPhotoUrl(presigned)).toBe(
+      "/api/files/users/family-154/family-member-photo/original/a60118942783427bb632bf7e3afa30b6_1797354783151.jpg"
+    );
+    expect(toPersistedPhotoUrl("/api/media/abc-123")).toBe("/api/media/abc-123");
+    expect(toPersistedPhotoUrl("https://cdn.example.com/avatar.png")).toBe("https://cdn.example.com/avatar.png");
   });
 });
 

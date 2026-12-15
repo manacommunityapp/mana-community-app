@@ -1,5 +1,5 @@
 import { apiClient, getStoredUser, storeUser } from "./apiClient";
-import { isPhotoUrlValue } from "../../utils/familyPhotoValidation";
+import { isPhotoUrlValue, toPersistedPhotoUrl } from "../../utils/familyPhotoValidation";
 
 export interface FamilyMember {
   id: string | number;
@@ -176,44 +176,76 @@ function resolveMemberAvatarAndPhoto(
   gender?: string,
   age?: number,
   existing?: FamilyMember
-): { avatar: string; photoUrl?: string; clearPhoto: boolean } {
+): { avatar: string; photoUrl?: string; clearPhoto: boolean; emojiFallback: string } {
   const defaultEmoji =
     gender === "Female" ? ((age || 30) < 18 ? "👧" : "👩") : ((age || 30) < 18 ? "👦" : "👨");
 
   const hasPhotoField = Object.prototype.hasOwnProperty.call(data, "photoUrl");
-  const rawPhoto = typeof data.photoUrl === "string" ? data.photoUrl.trim() : "";
+  const rawPhoto = typeof data.photoUrl === "string" ? toPersistedPhotoUrl(data.photoUrl) : "";
   const rawAvatar = typeof data.avatar === "string" ? data.avatar.trim() : "";
+  const normalizedAvatarUrl = isPhotoUrlValue(rawAvatar) ? toPersistedPhotoUrl(rawAvatar) : "";
+  const emojiFallback =
+    (rawAvatar && !isPhotoUrlValue(rawAvatar) ? rawAvatar : undefined) ||
+    (existing?.avatar && !isPhotoUrlValue(existing.avatar) ? existing.avatar : undefined) ||
+    defaultEmoji;
 
   if (rawPhoto && isPhotoUrlValue(rawPhoto)) {
-    return { avatar: rawPhoto, photoUrl: rawPhoto, clearPhoto: false };
+    return { avatar: rawPhoto, photoUrl: rawPhoto, clearPhoto: false, emojiFallback };
   }
-  if (rawAvatar && isPhotoUrlValue(rawAvatar) && !(hasPhotoField && rawPhoto === "")) {
-    return { avatar: rawAvatar, photoUrl: rawAvatar, clearPhoto: false };
+  if (normalizedAvatarUrl && !(hasPhotoField && rawPhoto === "")) {
+    return { avatar: normalizedAvatarUrl, photoUrl: normalizedAvatarUrl, clearPhoto: false, emojiFallback };
   }
 
   // Explicitly cleared photoUrl ("") -> fall back to chosen emoji/default icon
   if (hasPhotoField && rawPhoto === "") {
-    const emoji = rawAvatar && !isPhotoUrlValue(rawAvatar) ? rawAvatar : defaultEmoji;
-    return { avatar: emoji, photoUrl: undefined, clearPhoto: true };
+    return { avatar: emojiFallback, photoUrl: undefined, clearPhoto: true, emojiFallback };
   }
 
   // Partial update that didn't touch photoUrl or avatar -> keep existing
   if (!hasPhotoField && data.avatar === undefined && existing) {
-    const existingPhoto =
+    const existingPhotoRaw =
       existing.photoUrl && isPhotoUrlValue(existing.photoUrl)
         ? existing.photoUrl
         : isPhotoUrlValue(existing.avatar)
         ? existing.avatar
         : undefined;
+    const existingPhoto = existingPhotoRaw ? toPersistedPhotoUrl(existingPhotoRaw) : undefined;
     return {
-      avatar: existingPhoto || existing.avatar || defaultEmoji,
+      avatar: existingPhoto || existing.avatar || emojiFallback,
       photoUrl: existingPhoto,
       clearPhoto: false,
+      emojiFallback,
     };
   }
 
-  const emoji = rawAvatar || (existing?.avatar && !isPhotoUrlValue(existing.avatar) ? existing.avatar : defaultEmoji);
-  return { avatar: emoji, photoUrl: undefined, clearPhoto: false };
+  return { avatar: emojiFallback, photoUrl: undefined, clearPhoto: false, emojiFallback };
+}
+
+function isValueTooLongError(err: any): boolean {
+  const code = String(err?.error || err?.response?.data?.error || "").toUpperCase();
+  if (code === "VALUE_TOO_LONG") return true;
+  const msg = String(err?.message || err?.response?.data?.message || "").toLowerCase();
+  return msg.includes("value_too_long") || msg.includes("values is too long") || msg.includes("too long");
+}
+
+async function sendWithAvatarLengthFallback<T, P extends { avatar?: string; photoUrl?: string }>(
+  payload: P,
+  emojiFallback: string,
+  send: (body: P) => Promise<T>
+): Promise<T> {
+  try {
+    return await send(payload);
+  } catch (err: any) {
+    if (
+      payload.photoUrl &&
+      payload.avatar &&
+      isPhotoUrlValue(payload.avatar) &&
+      isValueTooLongError(err)
+    ) {
+      return await send({ ...payload, avatar: emojiFallback });
+    }
+    throw err;
+  }
 }
 
 function getInMemoryOrSelf(): FamilyMember[] {
@@ -425,7 +457,13 @@ export const familyService = {
       status: "ACTIVE",
     };
 
-    const serverRes = unwrapFamilyMemberResponse(await apiClient.post<any>("/users/family-members", serverPayload));
+    const serverRes = unwrapFamilyMemberResponse(
+      await sendWithAvatarLengthFallback(
+        serverPayload,
+        resolvedVisual.emojiFallback,
+        (body) => apiClient.post<any>("/users/family-members", body)
+      )
+    );
     if (serverRes && serverRes.id != null) {
       newMember.id = serverRes.id;
       if (serverRes.dob) newMember.dob = serverRes.dob;
@@ -543,7 +581,13 @@ export const familyService = {
     };
 
     if (isRealNumericId) {
-      const serverRes = unwrapFamilyMemberResponse(await apiClient.put<any>(`/users/family-members/${id}`, serverPayload));
+      const serverRes = unwrapFamilyMemberResponse(
+        await sendWithAvatarLengthFallback(
+          serverPayload,
+          resolvedVisual.emojiFallback,
+          (body) => apiClient.put<any>(`/users/family-members/${id}`, body)
+        )
+      );
       if (serverRes?.dob) updatedMember.dob = serverRes.dob;
       if (serverRes?.age) updatedMember.age = serverRes.age;
       if (serverRes?.avatar) updatedMember.avatar = serverRes.avatar;
@@ -555,7 +599,13 @@ export const familyService = {
       updatedMember.photoUrl = serverPhoto;
     } else if (!isSelf) {
       // A temporary local ID means the original add did not return a server ID; retry creation before committing edits.
-      const serverRes = unwrapFamilyMemberResponse(await apiClient.post<any>("/users/family-members", serverPayload));
+      const serverRes = unwrapFamilyMemberResponse(
+        await sendWithAvatarLengthFallback(
+          serverPayload,
+          resolvedVisual.emojiFallback,
+          (body) => apiClient.post<any>("/users/family-members", body)
+        )
+      );
       if (serverRes?.id != null) {
         updatedMember.id = serverRes.id;
       }
@@ -713,11 +763,19 @@ export const familyService = {
 
     let rawRes: any;
     try {
-      rawRes = await apiClient.post<any>(`/users/${userId}/family-members`, serverPayload);
+      rawRes = await sendWithAvatarLengthFallback(
+        serverPayload,
+        resolvedVisual.emojiFallback,
+        (body) => apiClient.post<any>(`/users/${userId}/family-members`, body)
+      );
     } catch (err: any) {
       const status = err?.status ?? err?.response?.status;
       if (status === 404 || status === 405) {
-        rawRes = await apiClient.post<any>("/users/family-members", serverPayload);
+        rawRes = await sendWithAvatarLengthFallback(
+          serverPayload,
+          resolvedVisual.emojiFallback,
+          (body) => apiClient.post<any>("/users/family-members", body)
+        );
       } else {
         throw err;
       }
@@ -789,17 +847,29 @@ export const familyService = {
     let rawRes: any;
     if (targetUserId != null) {
       try {
-        rawRes = await apiClient.put<any>(`/users/${targetUserId}/family-members/${memberId}`, payload);
+        rawRes = await sendWithAvatarLengthFallback(
+          payload,
+          resolvedVisual.emojiFallback,
+          (body) => apiClient.put<any>(`/users/${targetUserId}/family-members/${memberId}`, body)
+        );
       } catch (err: any) {
         const status = err?.status ?? err?.response?.status;
         if (status === 404 || status === 405) {
-          rawRes = await apiClient.put<any>(`/users/family-members/${memberId}`, payload);
+          rawRes = await sendWithAvatarLengthFallback(
+            payload,
+            resolvedVisual.emojiFallback,
+            (body) => apiClient.put<any>(`/users/family-members/${memberId}`, body)
+          );
         } else {
           throw err;
         }
       }
     } else {
-      rawRes = await apiClient.put<any>(`/users/family-members/${memberId}`, payload);
+      rawRes = await sendWithAvatarLengthFallback(
+        payload,
+        resolvedVisual.emojiFallback,
+        (body) => apiClient.put<any>(`/users/family-members/${memberId}`, body)
+      );
     }
     const serverRes = unwrapFamilyMemberResponse(rawRes);
     return {

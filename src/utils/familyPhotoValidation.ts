@@ -52,6 +52,57 @@ export function isPhotoUrlValue(val?: string | null): boolean {
 }
 
 /**
+ * Converts long/expiring AWS S3 pre-signed upload URLs into a short, durable
+ * `/api/files/<s3Key>` path so backend VARCHAR column limits (e.g. 255 chars)
+ * are not exceeded and saved photos do not expire after 1 hour.
+ */
+export function toPersistedPhotoUrl(url?: string | null): string {
+  if (!url || typeof url !== "string") return "";
+  const trimmed = url.trim();
+  if (!trimmed) return "";
+
+  if (trimmed.startsWith("s3://")) {
+    const withoutPrefix = trimmed.slice(5);
+    const firstSlash = withoutPrefix.indexOf("/");
+    if (firstSlash !== -1) {
+      const key = withoutPrefix.slice(firstSlash + 1).replace(/^\/+/, "");
+      if (key) return `/api/files/${key}`;
+    }
+    return trimmed;
+  }
+
+  if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+    if (trimmed.includes("localhost:") && trimmed.includes("/api/")) {
+      return trimmed.slice(trimmed.indexOf("/api/"));
+    }
+
+    const isS3Url =
+      trimmed.includes(".s3.") ||
+      trimmed.includes(".s3-") ||
+      trimmed.includes(".s3.amazonaws.com") ||
+      trimmed.includes("s3.amazonaws.com/");
+    if (isS3Url) {
+      try {
+        const parsed = new URL(trimmed);
+        let s3Key = parsed.pathname.replace(/^\/+/, "");
+        if (s3Key.startsWith("manacommunityhub/")) {
+          s3Key = s3Key.substring("manacommunityhub/".length);
+        } else if (s3Key.startsWith("manacommunity/")) {
+          s3Key = s3Key.substring("manacommunity/".length);
+        }
+        if (s3Key) {
+          return `/api/files/${s3Key}`;
+        }
+      } catch {
+        // Keep original URL if parsing fails
+      }
+    }
+  }
+
+  return trimmed;
+}
+
+/**
  * Validates a profile/family member photo before uploading to S3/Media Service.
  * Performs empty-file, MIME/extension, 5 MB limit, and browser image-decode checks.
  */

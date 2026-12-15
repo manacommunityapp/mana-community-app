@@ -48,7 +48,7 @@ import {
   Droplets,
   PlusCircle,
 } from "lucide-react";
-import { toast, Toaster } from "sonner";
+import { toast } from "sonner";
 import { userService } from "../../../services/common/userService";
 import type { UserStatsResponse, RoleDetailsItem } from "../../../services/common/userService";
 import { familyService } from "../../../services/common/familyService";
@@ -1009,8 +1009,6 @@ export function AdminRoleManagement() {
     return category.permissions.every((perm) => !!rolePerms[perm]);
   };  return (
     <div className="space-y-3.5 sm:space-y-4 w-full pb-6">
-      <Toaster position="top-center" richColors />
-
       {/* HEADER */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">

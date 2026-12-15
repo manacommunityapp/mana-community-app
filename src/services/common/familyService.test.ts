@@ -261,4 +261,68 @@ describe("familyService - photo URL persistence and clearing", () => {
     );
     expect(updated.photoUrl).toBe("/api/media/self-pic");
   });
+
+  it("shortens pre-signed S3 photo URLs to /api/files/... before saving", async () => {
+    const presigned =
+      "https://manacommunity.s3.eu-north-1.amazonaws.com/users/family-154/family-member-photo/original/abc.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=deadbeef";
+    const expectedShort = "/api/files/users/family-154/family-member-photo/original/abc.jpg";
+    (apiClient.put as any).mockResolvedValueOnce({
+      id: 154,
+      name: "Meera Rao",
+      relation: "Daughter",
+      avatar: expectedShort,
+      photoUrl: expectedShort,
+    });
+
+    const updated = await familyService.updateFamilyMember(154, {
+      name: "Meera Rao",
+      relation: "Daughter",
+      photoUrl: presigned,
+    });
+
+    expect(apiClient.put).toHaveBeenCalledWith(
+      "/users/family-members/154",
+      expect.objectContaining({
+        avatar: expectedShort,
+        photoUrl: expectedShort,
+      })
+    );
+    expect(updated.photoUrl).toBe(expectedShort);
+  });
+
+  it("falls back to emoji avatar while keeping photoUrl if backend returns VALUE_TOO_LONG", async () => {
+    const shortUrl = "/api/files/users/family-154/family-member-photo/original/abc.jpg";
+    (apiClient.put as any)
+      .mockRejectedValueOnce(
+        Object.assign(new Error("One of the provided values is too long. Please shorten it and try again."), {
+          status: 400,
+          error: "VALUE_TOO_LONG",
+        })
+      )
+      .mockResolvedValueOnce({
+        id: 154,
+        name: "Meera Rao",
+        relation: "Daughter",
+        avatar: "👩",
+        photoUrl: shortUrl,
+      });
+
+    const updated = await familyService.updateFamilyMember(154, {
+      name: "Meera Rao",
+      relation: "Daughter",
+      gender: "Female",
+      dob: "2017-04-10",
+      photoUrl: shortUrl,
+    });
+
+    expect(apiClient.put).toHaveBeenNthCalledWith(
+      2,
+      "/users/family-members/154",
+      expect.objectContaining({
+        avatar: "👧",
+        photoUrl: shortUrl,
+      })
+    );
+    expect(updated.photoUrl).toBe(shortUrl);
+  });
 });

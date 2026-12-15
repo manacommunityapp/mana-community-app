@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router";
 import { Loader2, ArrowLeft, Info, Mail, ShieldCheck, CheckCircle2, Trophy, Calendar, AlertTriangle, ArrowUpRight, UserCheck, Check, X, Plus, UserPlus, Upload, FileUp, AlertCircle, FileText, Crown, Users, ChevronDown, MapPin, Building2, Search, HeartPulse } from "lucide-react";
-import { toast, Toaster } from "sonner";
+import { toast } from "sonner";
 import { sportsService } from "../../../services/sports/sportsService";
 import { sportsDashboardService, type DashboardEventCard } from "../../../services/sports/sportsDashboardService";
 import { auctionService } from "../../../services/sports/auctionService";
@@ -3985,7 +3985,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                 </div>
                 <button
                   type="button"
-                  onClick={() => navigate("/sports/insurance")}
+                  onClick={() => navigate("/sports/my-sports?tab=insurance")}
                   className="shrink-0 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 hover:underline cursor-pointer"
                 >
                   Details →
@@ -4432,7 +4432,6 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
             }}
           />
         )}
-        <Toaster richColors position="top-right" />
       </>
     );
   }
@@ -4470,7 +4469,6 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
           }}
         />
       )}
-      <Toaster richColors position="top-right" />
     </>
   );
 }
