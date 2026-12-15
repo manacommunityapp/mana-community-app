@@ -15,6 +15,7 @@ const event = (overrides: Partial<TeamFormationEventInput> = {}): TeamFormationE
   formats: ["DOUBLES"],
   capacity: 6,
   minPlayers: null,
+  requiredTeams: null,
   registered: 4,
   confirmed: 4,
   pending: 0,
@@ -89,10 +90,38 @@ describe("buildTeamFormationAnalytics", () => {
     const analytics = buildTeamFormationAnalytics([event({ capacity: null })]);
 
     expect(analytics.rows[0].requiredTeams).toBeNull();
+    expect(analytics.rows[0].targetSource).toBeNull();
     expect(analytics.rows[0].gap).toBeNull();
     expect(analytics.rows[0].status).toBe("SETUP");
     expect(analytics.totals.eventsWithTarget).toBe(0);
     expect(analytics.totals.needsIntervention).toBe(1);
+  });
+
+  it("prefers the explicitly configured target over the capacity-derived target", () => {
+    const analytics = buildTeamFormationAnalytics([event({ capacity: 6, requiredTeams: 5 })]);
+
+    expect(analytics.rows[0].requiredTeams).toBe(5);
+    expect(analytics.rows[0].targetSource).toBe("CONFIGURED");
+    expect(analytics.rows[0].gap).toBe(3);
+    expect(analytics.rows[0].status).toBe("SHORT");
+  });
+
+  it("accepts a configured target even when capacity is missing", () => {
+    const analytics = buildTeamFormationAnalytics([event({ capacity: null, requiredTeams: 2, confirmed: 4, registered: 4 })]);
+
+    expect(analytics.rows[0].requiredTeams).toBe(2);
+    expect(analytics.rows[0].targetSource).toBe("CONFIGURED");
+    expect(analytics.rows[0].gap).toBe(0);
+    expect(analytics.rows[0].status).toBe("READY");
+    expect(analytics.totals.eventsWithTarget).toBe(1);
+    expect(analytics.totals.needsIntervention).toBe(0);
+  });
+
+  it("labels capacity-derived targets as derived", () => {
+    const analytics = buildTeamFormationAnalytics([event({ capacity: 6, requiredTeams: null })]);
+
+    expect(analytics.rows[0].requiredTeams).toBe(3);
+    expect(analytics.rows[0].targetSource).toBe("DERIVED");
   });
 
   it("marks events that met their target as ready", () => {
@@ -150,6 +179,51 @@ describe("buildTeamFormationAnalytics", () => {
     expect(analytics.totals.playersLookingForPartner).toBe(1);
     expect(analytics.totals.playersAvailableToJoin).toBe(2);
     expect(analytics.totals.needsIntervention).toBe(2);
+  });
+
+  it("folds pending pool requests into the awaiting-confirmation bucket", () => {
+    const analytics = buildTeamFormationAnalytics(
+      [event({ id: 1, capacity: 6, confirmed: 4 })],
+      [
+        { id: 10, eventId: 1, status: "REGISTERED", partnerStatus: "OPEN" },
+        { id: 11, eventId: 1, status: "REGISTERED", partnerStatus: "OPEN" },
+      ],
+      [{ eventId: 1, pendingRequests: 3, acceptedRequests: 1, declinedRequests: 2 }],
+    );
+
+    expect(analytics.rows[0].pendingPartnerRequests).toBe(3);
+    expect(analytics.rows[0].awaitingConfirmation).toBe(3);
+    expect(analytics.partner).toMatchObject({
+      openRequests: 5,
+      matched: 0,
+      awaitingConfirmation: 3,
+      unmatched: 2,
+      declined: 0,
+    });
+    expect(analytics.totals.playersLookingForPartner).toBe(2);
+  });
+
+  it("adds pool requests to named partner invitations", () => {
+    const analytics = buildTeamFormationAnalytics(
+      [event({ id: 1 })],
+      [{ id: 10, eventId: 1, status: "REGISTERED", partnerStatus: "PENDING" }],
+      [{ eventId: 1, pendingRequests: 2 }],
+    );
+
+    expect(analytics.rows[0].awaitingConfirmation).toBe(3);
+    expect(analytics.rows[0].pendingPartnerRequests).toBe(2);
+  });
+
+  it("ignores pool request counts for non-doubles events", () => {
+    const analytics = buildTeamFormationAnalytics(
+      [event({ id: 2, formats: ["LEAGUE"], sport: "Cricket", minPlayers: 11, capacity: 22, confirmed: 11 })],
+      [],
+      [{ eventId: 2, pendingRequests: 4 }],
+    );
+
+    expect(analytics.rows[0].pendingPartnerRequests).toBe(0);
+    expect(analytics.rows[0].awaitingConfirmation).toBe(0);
+    expect(analytics.partner.awaitingConfirmation).toBe(0);
   });
 
   it("excludes individual events from team formation but counts them", () => {

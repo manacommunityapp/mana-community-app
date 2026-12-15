@@ -7,6 +7,7 @@ import {
   buildTeamFormationAnalytics,
   inferTeamSize,
   type PartnerRegistrationInput,
+  type PartnerRequestCountInput,
   type TeamFormationAnalytics,
 } from "../sports/sportsTeamFormationAnalytics";
 import type { EventRegistration, SportsEvent, AuctionConfigResponse, AuctionTeam } from "../../types/api";
@@ -22,10 +23,10 @@ export interface VenueUtilizationEntry { name: string; eventsCount: number; perc
 export interface SportLeaderEntry { rank: number; name: string; category: string; metricLabel: string; metricValue: string | number; subMetric?: string; sport: string; avatar: string; color: string }
 export interface StandingRow { rank: number; team: string; w: number; l: number; d: number; pts: number; pct: number; form?: ("W" | "L" | "D")[] }
 export interface SportsAnalyticsFilterEvent { id: number; tournamentId: number | null; tournament: string; name: string; sport: string; gender: string; formats: string[] }
-export interface SportsAnalyticsEventRow { id: number; tournament: string; name: string; sport: string; gender: string; formats: string[]; date: string; venue: string; status: string; capacity: number | null; minPlayers?: number | null; maxPlayers?: number | null; registered: number; confirmed: number; pending: number }
+export interface SportsAnalyticsEventRow { id: number; tournament: string; name: string; sport: string; gender: string; formats: string[]; date: string; venue: string; status: string; capacity: number | null; minPlayers?: number | null; maxPlayers?: number | null; requiredTeams?: number | null; registered: number; confirmed: number; pending: number }
 export interface SportsAnalyticsTournamentRow { id: number; name: string; status: string; startDate: string | null; endDate: string | null; sports: string[]; eventCount: number; registrations: number; registeredUsers: number }
 export interface SportsAnalyticsPaymentRow { id: number | string; tournamentId: number; tournament: string; playerKey: string; playerName: string; flatNumber: string; paymentStatus: "PAID" | "WAIVED"; amount: number; paymentMode: string; transactionRef: string; paidAt: string; markedBy: string; source: TournamentPaymentsSource }
-export interface SportsAnalyticsRegistrationRow { id: number; participant: string; relation: string; event: string; tournament: string; sport: string; category: string; status: string; flat: string; registeredAt: string; eventId?: number | null; partnerStatus?: string | null; partnerName?: string | null }
+export interface SportsAnalyticsRegistrationRow { id: number; participant: string; relation: string; event: string; tournament: string; sport: string; category: string; status: string; flat: string; registeredAt: string; eventId?: number | null; partnerStatus?: string | null; partnerName?: string | null; gender?: string | null; age?: number | null }
 export interface SportsAnalyticsMatchRow { id: number | string; tournament: string; event: string; sport: string; stage: string; homeTeam: string; awayTeam: string; score: string; winner: string; scheduledAt: string; venue: string; status: string; isFinal: boolean; isCompleted: boolean }
 export interface SportsAnalyticsTeamRow { id: number; team: string; tournament: string; event: string; sport: string; captain: string; players: string[]; playerCount: number }
 export interface ParticipationTrendRow { month: string; players: number; events: number }
@@ -113,6 +114,7 @@ export const analyticsService = {
         format: event.format || null, tournamentType: typeof event.tournamentType === "string" ? event.tournamentType : null,
         gender: event.gender || null, minAge: event.minAge ?? null, maxAge: event.maxAge ?? null, maxParticipants: event.maxParticipants ?? null,
         minPlayers: event.minPlayers ?? null, maxPlayers: event.maxPlayers ?? null,
+        requiredTeams: event.requiredTeams ?? null,
         registrationStatus: (event as any).registrationStatus || (event as any).status || event.tournament?.registrationStatus || null, auctionStatus: event.auctionStatus || null,
         sport: event.sport ? { name: event.sport.name || event.sportName || null, icon: event.sport.icon || null, iconUrl: event.sport.iconUrl || null } : event.sportName ? { name: event.sportName, icon: null, iconUrl: null } : null,
         tournamentId: fullEvent.tournamentId ?? event.tournament?.id ?? null,
@@ -300,16 +302,22 @@ export const analyticsService = {
       return { id: event.id, tournament: tournaments.find((tournament) => eventBelongsToTournament(event, tournament.id))?.name || "—", name: event.name,
         sport: label(event.sport?.name), date: label(event.eventDateStart), venue: label(event.venue?.name), status: label(event.registrationStatus), capacity: event.maxParticipants,
         minPlayers: event.minPlayers, maxPlayers: event.maxPlayers,
+        requiredTeams: event.requiredTeams ?? null,
         gender: label(event.gender), formats: eventFormats(event), registered: entries.length, confirmed: entries.filter((row) => statusIs(row.status, "REGISTERED", "CONFIRMED")).length, pending: entries.filter((row) => statusIs(row.status, "PENDING")).length };
     });
     const registrationInventory: SportsAnalyticsRegistrationRow[] = registrations.map((registration) => {
       const event = eventMap.get(Number(registration.event?.id));
-      return { id: registration.id, participant: label(registration.playerName || (registration as any).familyMember?.name || registration.user?.fullName), relation: label(registration.relation || (registration as any).familyMember?.relation), event: label(event?.name),
+      const familyMember = (registration as any).familyMember as { relation?: string; gender?: string; age?: number } | undefined;
+      const rawAge = registration.age ?? familyMember?.age;
+      const age = rawAge != null && Number.isFinite(Number(rawAge)) ? Number(rawAge) : null;
+      const gender = familyMember?.gender || registration.gender || (registration.user as any)?.gender || null;
+      return { id: registration.id, participant: label(registration.playerName || familyMember?.name || registration.user?.fullName), relation: label(registration.relation || familyMember?.relation), event: label(event?.name),
         tournament: event ? tournaments.find((row) => eventBelongsToTournament(event, row.id))?.name || "—" : "—", sport: label(event?.sport?.name), category: label(registration.category?.name || registration.role),
         status: registration.status, flat: label(registration.flatNumber), registeredAt: label(registration.registeredAt),
         eventId: event?.id ?? registration.event?.id ?? null,
         partnerStatus: registration.partnerConfirmationStatus || registration.partnerStatus || null,
-        partnerName: registration.partnerName || registration.partner?.fullName || registration.partnerFamilyMember?.name || null };
+        partnerName: registration.partnerName || registration.partner?.fullName || registration.partnerFamilyMember?.name || null,
+        gender, age };
     });
 
     // Partner matching needs partnerStatus / partnerConfirmationStatus, which the lean
@@ -340,10 +348,17 @@ export const analyticsService = {
         id: row.id,
         eventId,
         status: row.status,
-        partnerStatus: row.partnerConfirmationStatus || row.partnerStatus || null,
+        partnerStatus: row.partnerConfirmationStatus || (row.lookingForPartner ? "OPEN" : row.partnerStatus) || null,
       })),
     );
-    const teamFormation = buildTeamFormationAnalytics(eventInventory, partnerRegistrations);
+    const scopedTeamEventIds = teamFormingEventIds.slice(0, PARTNER_EVENT_FETCH_LIMIT);
+    let partnerRequestCounts: PartnerRequestCountInput[] = [];
+    try {
+      partnerRequestCounts = await sportsEventService.getPartnerRequestSummary(scopedTeamEventIds);
+    } catch {
+      dataWarnings.push("Open partner-request counts could not be loaded. Awaiting-confirmation figures may exclude pool requests.");
+    }
+    const teamFormation = buildTeamFormationAnalytics(eventInventory, partnerRegistrations, partnerRequestCounts);
 
     const relatedConfigs = configs.filter((config) => matchesSport(config.sportName || eventMap.get(Number(config.eventId))?.sport?.name) &&
       (eventIds.has(Number(config.eventId)) || !hasEventScopeFilter && (!filter?.sport || filter.sport === "ALL") && (!filter?.timeRange || filter.timeRange === "ALL") && selectedTournamentId == null && selectedYear == null));

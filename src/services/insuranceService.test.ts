@@ -14,6 +14,8 @@ import {
   normaliseRegNo,
   categoryLabel,
   categoryFromParam,
+  healthWalletToPolicyView,
+  mergeHealthWalletPolicy,
 } from "../constants/insurance";
 import type { CatalogueItem } from "../types/insurance";
 
@@ -207,5 +209,40 @@ describe("Insurance Constants & Helper Logic", () => {
     expect(categoryLabel("MOTOR_CAR")).toBe("Car Insurance");
     expect(categoryFromParam("motor_car")).toBe("MOTOR_CAR");
     expect(categoryFromParam("invalid")).toBeUndefined();
+  });
+
+  it("healthWalletToPolicyView and mergeHealthWalletPolicy integrate Health Benefit Wallet without duplicates", () => {
+    const wallet: any = {
+      totalAllowance: 8000,
+      remainingAllowance: 5900,
+      reimbursementActive: true,
+      program: {
+        programId: "PRG-MANA-CORP-2026",
+        sponsorName: "Mana Residency RWA",
+        policyNumber: "POL-MANA-89410-X",
+        planName: "Family Health & Preventive Care Pass (Tier-1)",
+        validUntil: "2026-12-31",
+        coveredMembers: [
+          { id: "fam-1", name: "User 1", relation: "Self", age: 34, cashlessCardNumber: "MANA-HC-001" },
+          { id: "fam-2", name: "User 2", relation: "Spouse", age: 32, cashlessCardNumber: "MANA-HC-002" },
+        ],
+        tpaHelpdeskNumber: "+91-1800-419-MANA",
+      },
+    };
+
+    const mapped = healthWalletToPolicyView(wallet);
+    expect(mapped.id).toBe(-1);
+    expect(mapped.category).toBe("FAMILY_FLOATER");
+    expect(mapped.maskedPolicyNumber).toBe("POL-MANA-89410-X");
+    expect(mapped.sumInsured).toBe(8000);
+
+    // Adds wallet policy when vault is empty (e.g. /api/insurance/policies 404)
+    const mergedEmpty = mergeHealthWalletPolicy([], wallet);
+    expect(mergedEmpty).toHaveLength(1);
+    expect(mergedEmpty[0].maskedPolicyNumber).toBe("POL-MANA-89410-X");
+
+    // Avoids duplicating if policyNumber already exists in vault
+    const mergedDup = mergeHealthWalletPolicy([mapped], wallet);
+    expect(mergedDup).toHaveLength(1);
   });
 });

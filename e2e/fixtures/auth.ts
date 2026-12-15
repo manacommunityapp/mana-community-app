@@ -1063,6 +1063,11 @@ export async function mockAnalyticsRoutes(page: Page): Promise<void> {
   await page.route("**/api/sports/dashboard/upcoming**", async (route: Route) => {
     await route.fulfill({ status: 200, json: [] });
   });
+
+  // Partner-pool request counts folded into the team formation widget
+  await page.route("**/api/sports/partner-pool/requests/summary**", async (route: Route) => {
+    await route.fulfill({ status: 200, json: [] });
+  });
 }
 
 // ── Mock tournaments browse routes ────────────────────────────────────────────

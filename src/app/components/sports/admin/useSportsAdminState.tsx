@@ -78,6 +78,7 @@ export interface SportEventState {
   format?: string;
   minPlayers?: number;
   maxPlayers?: number;
+  requiredTeams?: number;
   tournamentType?: string;
   minAge?: number;
   maxAge?: number;
@@ -1472,6 +1473,7 @@ export function useSportsAdminState() {
             format: Array.isArray(e.format) ? e.format.join(",") : (e.format || (isTeam ? "TEAM" : "SINGLES")),
             minPlayers: e.minPlayers || (isTeam ? getDefaultMinPlayers(e.sport?.name || "") : undefined),
             maxPlayers: e.maxPlayers || (isTeam ? getDefaultMinPlayers(e.sport?.name || "") + 4 : undefined),
+            requiredTeams: e.requiredTeams ?? undefined,
             tournamentType: e.tournamentType || "",
             eventId: e.id,
           };
@@ -1810,6 +1812,7 @@ export function useSportsAdminState() {
       format: Array.isArray(ev.format) ? ev.format.join(",") : (ev.format || (isTeam ? "TEAM" : "SINGLES")),
       minPlayers: ev.minPlayers,
       maxPlayers: ev.maxPlayers,
+      requiredTeams: ev.requiredTeams ?? undefined,
       tournamentType: ev.tournamentType || "",
       eventId: primaryEvent?.id ?? ev.id,
     };
@@ -2487,6 +2490,7 @@ export function useSportsAdminState() {
       formats: isTeam ? ["TEAM"] : [],
       minPlayers: isTeam ? String(getDefaultMinPlayers(sportName)) : "",
       maxPlayers: isTeam ? String(getDefaultMinPlayers(sportName) + 4) : "",
+      requiredTeams: "",
       minAge: "",
       maxAge: "",
       tournamentType: "",
@@ -2737,6 +2741,7 @@ export function useSportsAdminState() {
         formats: resolvedFormats,
         minPlayers: e.minPlayers != null ? String(e.minPlayers) : "",
         maxPlayers: e.maxPlayers != null ? String(e.maxPlayers) : "",
+        requiredTeams: e.requiredTeams != null ? String(e.requiredTeams) : "",
         minAge: e.minAge != null ? String(e.minAge) : "",
         maxAge: e.maxAge != null ? String(e.maxAge) : "",
         tournamentType: e.tournamentType || "",
@@ -3277,6 +3282,13 @@ export function useSportsAdminState() {
         } else {
           if (!ev.formats || ev.formats.length === 0) { toast.error("Participant Type is required"); return; }
         }
+        if (ev.requiredTeams != null && String(ev.requiredTeams).trim() !== "") {
+          const targetTeams = Number(ev.requiredTeams);
+          if (!Number.isInteger(targetTeams) || targetTeams <= 0) {
+            toast.error(`Target Teams for "${ev.eventName || 'Event'}" must be a positive whole number`);
+            return;
+          }
+        }
         if (!ev.contactName?.trim()) { toast.error("Contact Name is required"); return; }
         if (!ev.contactNumber?.trim()) { toast.error("Contact Number is required"); return; }
         if (!isValidIndianPhone(ev.contactNumber)) { toast.error(`Contact Number for "${ev.eventName || 'Event'}" must be a valid 10-digit Indian mobile number`); return; }
@@ -3350,6 +3362,9 @@ export function useSportsAdminState() {
             maxAge: ev.maxAge !== "" && ev.maxAge != null && !isNaN(parseInt(ev.maxAge, 10)) ? parseInt(ev.maxAge, 10) : undefined,
             minPlayers: isTeam ? parseInt(ev.minPlayers) : undefined,
             maxPlayers: isTeam ? parseInt(ev.maxPlayers) : undefined,
+            requiredTeams: ev.requiredTeams != null && String(ev.requiredTeams).trim() !== "" && !isNaN(parseInt(ev.requiredTeams, 10))
+              ? parseInt(ev.requiredTeams, 10)
+              : undefined,
             gender: ev.gender || "ALL",
             playersBorn: ev.playersBorn?.trim() ? ev.playersBorn.trim() : undefined,
             format: isTeam ? ["TEAM"] : (ev.formats && ev.formats.length > 0 ? ev.formats : ["SINGLES"]),

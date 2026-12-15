@@ -274,6 +274,8 @@ export interface SportsEvent {
   dueTime?: string;
   minPlayers?: number;
   maxPlayers?: number;
+  /** Optional explicit target number of teams; analytics derives one when unset. */
+  requiredTeams?: number | null;
   gender?: string;
   playersBorn?: string;
   disputeCommitteeIds?: string | number[] | (string | number)[];
@@ -324,6 +326,7 @@ export interface SportsEventRequest {
   dueTime?: string;
   minPlayers?: number;
   maxPlayers?: number;
+  requiredTeams?: number;
   gender?: string;
   playersBorn?: string;
   sponsors?: Sponsor[];
@@ -365,6 +368,8 @@ export interface RegistrationRequest {
   avgScore?: number;
   partnerUserId?: number | null;
   partnerFamilyMemberId?: number | string | null;
+  /** True when a solo doubles entry opts into the open partner pool. */
+  lookingForPartner?: boolean;
   captainNomination?: boolean;
   proposedTeamName?: string;
   playerName?: string;
@@ -418,9 +423,64 @@ export interface EventRegistration {
   partnerStatus?: string;
   partnerConfirmationStatus?: string;
   partnerDeclineReason?: string;
+  /** True when this solo doubles entry is in the open partner pool. */
+  lookingForPartner?: boolean;
   familyMember?: { id?: number; name?: string; relation?: string; gender?: string; age?: number };
   familyMemberId?: number | string | null;
   notes?: string;
+}
+
+export interface PartnerPoolEntry {
+  registrationId: number;
+  eventId: number | null;
+  eventName: string | null;
+  sportName: string | null;
+  playerName: string;
+  flatNumber: string | null;
+  gender: string | null;
+  age: number | null;
+  categoryName: string | null;
+  matchType: string | null;
+  registeredAt: string | null;
+  pendingRequests: number;
+  requestSent: boolean;
+}
+
+export interface PartnerRequest {
+  id: number;
+  eventId: number | null;
+  eventName: string | null;
+  sportName: string | null;
+  targetRegistrationId: number | null;
+  targetPlayerName: string;
+  targetFlatNumber: string | null;
+  targetGender: string | null;
+  requesterUserId: number | null;
+  requesterFamilyMemberId: number | null;
+  requesterName: string;
+  requesterFlatNumber: string | null;
+  requesterGender: string | null;
+  requesterIsFamilyMember: boolean;
+  message: string | null;
+  status: "REQUESTED" | "ACCEPTED" | "DECLINED" | "CANCELLED" | "EXPIRED";
+  declineReason: string | null;
+  createdAt: string | null;
+  respondedAt: string | null;
+  expiresAt: string | null;
+  canRespond: boolean;
+  canCancel: boolean;
+  outgoing: boolean;
+}
+
+/** Per-event partner-request counts used by the analytics dashboard. */
+export interface PartnerRequestSummary {
+  eventId: number;
+  pendingRequests: number;
+  acceptedRequests: number;
+  declinedRequests: number;
+  cancelledRequests: number;
+  expiredRequests: number;
+  totalRequests: number;
 }
 
 export interface SportsPlayerRanking {
@@ -801,6 +861,8 @@ export interface SportFormEvent {
   formats: string[];
   minPlayers: string;
   maxPlayers: string;
+  /** Optional explicit target number of teams. Empty string = derive from capacity. */
+  requiredTeams: string;
   minAge: string;
   maxAge: string;
   tournamentType: string;

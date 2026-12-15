@@ -10,9 +10,10 @@ import { InsuranceClaimsTab } from "./InsuranceClaimsTab";
 import { InsuranceGroupTab } from "./InsuranceGroupTab";
 import { InsuranceConsentsTab } from "./InsuranceConsentsTab";
 import { AddPolicyModal, ClaimModal, GroupModal } from "./InsuranceModals";
-import { CATEGORIES, getSportsCatalogueSeeds, sortCatalogue, INSURANCE_NOTICE_VERSION } from "../../constants/insurance";
+import { CATEGORIES, getSportsCatalogueSeeds, sortCatalogue, INSURANCE_NOTICE_VERSION, mergeHealthWalletPolicy } from "../../constants/insurance";
 import type { SortKey } from "../../constants/insurance";
 import { insuranceService } from "../../services/insuranceService";
+import { healthService } from "../../services/healthService";
 import type {
   CatalogueItem,
   PolicyView,
@@ -163,10 +164,15 @@ export const InsurancePortal: React.FC = () => {
   const loadPolicies = async () => {
     setPoliciesLoading(true);
     try {
-      const data = await insuranceService.policies();
-      setPolicies(data);
-    } catch {
-      // Gracefully silent
+      const [policiesRes, walletRes] = await Promise.allSettled([
+        insuranceService.policies(),
+        healthService.getBenefitWallet(),
+      ]);
+      const vaultPolicies = policiesRes.status === "fulfilled" && Array.isArray(policiesRes.value)
+        ? policiesRes.value
+        : [];
+      const wallet = walletRes.status === "fulfilled" ? walletRes.value : null;
+      setPolicies(mergeHealthWalletPolicy(vaultPolicies, wallet));
     } finally {
       setPoliciesLoading(false);
     }

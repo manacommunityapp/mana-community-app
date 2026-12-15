@@ -11,12 +11,16 @@
  *   minimum players (team sports), otherwise 1 (individual events).
  * - teams formed: confirmed players ÷ squad size, rounded up, so a half-filled
  *   squad still counts as a team that exists.
- * - required teams: configured event capacity ÷ squad size. Events without a
- *   capacity cannot have a target and are surfaced as needing administrator
+ * - required teams: the event's explicitly configured target when the organiser
+ *   set one, otherwise configured event capacity ÷ squad size. Events with
+ *   neither cannot have a target and are surfaced as needing administrator
  *   intervention.
  */
 
 export type TeamFormationStatus = "READY" | "SHORT" | "SETUP";
+
+/** Where the row's team target came from. */
+export type TeamTargetSource = "CONFIGURED" | "DERIVED";
 
 export interface TeamFormationEventInput {
   id: number;
@@ -26,6 +30,8 @@ export interface TeamFormationEventInput {
   formats: string[];
   capacity: number | null;
   minPlayers?: number | null;
+  /** Explicit target number of teams configured by the organiser, if any. */
+  requiredTeams?: number | null;
   registered: number;
   confirmed: number;
   pending: number;
@@ -40,6 +46,14 @@ export interface PartnerRegistrationInput {
   partnerStatus?: string | null;
 }
 
+/** Per-event request counts loaded from the partner-pool summary endpoint. */
+export interface PartnerRequestCountInput {
+  eventId: number;
+  pendingRequests?: number | null;
+  acceptedRequests?: number | null;
+  declinedRequests?: number | null;
+}
+
 export interface TeamFormationRow {
   eventId: number;
   event: string;
@@ -51,10 +65,14 @@ export interface TeamFormationRow {
   pendingPlayers: number;
   teamsFormed: number;
   requiredTeams: number | null;
+  /** CONFIGURED when the organiser set a target, DERIVED when capacity was used. */
+  targetSource: TeamTargetSource | null;
   gap: number | null;
   incompleteTeams: number;
   matchedPartners: number;
   awaitingConfirmation: number;
+  /** Pending open-pool asks, included in awaitingConfirmation. */
+  pendingPartnerRequests: number;
   openPoolPlayers: number;
   declinedPartners: number;
   status: TeamFormationStatus;
@@ -148,6 +166,7 @@ const toCount = (value: number | null | undefined) => {
 export function buildTeamFormationAnalytics(
   events: TeamFormationEventInput[],
   partnerRegistrations: PartnerRegistrationInput[] = [],
+  partnerRequestCounts: PartnerRequestCountInput[] = [],
 ): TeamFormationAnalytics {
   const partnerByEvent = new Map<number, { matched: number; awaiting: number; unmatched: number; declined: number }>();
 
@@ -167,17 +186,32 @@ export function buildTeamFormationAnalytics(
     partnerByEvent.set(eventId, current);
   });
 
+  // Pending pool asks are an additional "awaiting an answer" signal on top of the
+  // named partner invitations carried by the registrations themselves.
+  const pendingRequestsByEvent = new Map<number, number>();
+  partnerRequestCounts.forEach((count) => {
+    const eventId = Number(count.eventId);
+    if (!Number.isFinite(eventId)) return;
+    const pending = toCount(count.pendingRequests);
+    if (pending > 0) pendingRequestsByEvent.set(eventId, (pendingRequestsByEvent.get(eventId) ?? 0) + pending);
+  });
+
   const rows: TeamFormationRow[] = events
     .map((event) => {
       const teamSize = inferTeamSize(event);
       const confirmedPlayers = toCount(event.confirmed);
       const capacity = toCount(event.capacity);
+      const configuredTarget = Math.round(toCount(event.requiredTeams));
       const teamsFormed = teamSize > 1 ? Math.ceil(confirmedPlayers / teamSize) : 0;
-      const requiredTeams = teamSize > 1 && capacity > 0 ? Math.ceil(capacity / teamSize) : null;
+      const derivedTarget = teamSize > 1 && capacity > 0 ? Math.ceil(capacity / teamSize) : null;
+      const requiredTeams = teamSize > 1 ? (configuredTarget > 0 ? configuredTarget : derivedTarget) : null;
+      const targetSource: TeamTargetSource | null =
+        requiredTeams == null ? null : configuredTarget > 0 ? "CONFIGURED" : "DERIVED";
       const gap = requiredTeams == null ? null : Math.max(0, requiredTeams - teamsFormed);
       const partners = teamSize === 2
         ? partnerByEvent.get(Number(event.id)) ?? { matched: 0, awaiting: 0, unmatched: 0, declined: 0 }
         : { matched: 0, awaiting: 0, unmatched: 0, declined: 0 };
+      const pendingPartnerRequests = teamSize === 2 ? pendingRequestsByEvent.get(Number(event.id)) ?? 0 : 0;
 
       const status: TeamFormationStatus = requiredTeams == null ? "SETUP" : gap === 0 ? "READY" : "SHORT";
 
@@ -192,10 +226,12 @@ export function buildTeamFormationAnalytics(
         pendingPlayers: toCount(event.pending),
         teamsFormed,
         requiredTeams,
+        targetSource,
         gap,
         incompleteTeams: teamSize > 1 && confirmedPlayers > 0 && confirmedPlayers % teamSize !== 0 ? 1 : 0,
         matchedPartners: partners.matched,
-        awaitingConfirmation: partners.awaiting,
+        awaitingConfirmation: partners.awaiting + pendingPartnerRequests,
+        pendingPartnerRequests,
         openPoolPlayers: partners.unmatched,
         declinedPartners: partners.declined,
         status,

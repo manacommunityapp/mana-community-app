@@ -56,6 +56,7 @@ import { formatFlatLabel } from "../../../utils/sportsValidationUtils";
 import { venueService } from "../../../services/bookings/venueService";
 import { familyService, type FamilyMember } from "../../../services/common/familyService";
 import { SportsPartnerSelector, type SelectedPartnerInfo } from "./SportsPartnerSelector";
+import { SportsPartnerHub } from "./SportsPartnerHub";
 import type { SportMeta, AuctionTeam, CommunityResponse, Venue } from "../../../types/api";
 import { sportsTrainerApi } from "../../../services/sports/sportsTrainerService";
 import type { TrainerSlot, TrainerSlotBooking, AcademyInstructor } from "../../../types/academy";
@@ -418,6 +419,7 @@ export function MySports() {
             partnerUserId,
             partnerName: partnerModalState.selectedPartner?.name || (partnerUserId || partnerFamilyMemberId ? "Nominated Partner" : null),
             partnerStatus: partnerUserId || partnerFamilyMemberId ? "PENDING" : "LOOKING_FOR_PARTNER",
+            lookingForPartner: !partnerUserId && !partnerFamilyMemberId,
           };
         }
         return r;
@@ -965,6 +967,12 @@ export function MySports() {
                       {/* Pending Doubles Partner Invitations */}
                       {renderPartnerInvitationsBanner()}
 
+                      <SportsPartnerHub
+                        registrations={registrations}
+                        currentUserId={user?.userId || (user as any)?.id}
+                        onChanged={fetchCoreData}
+                      />
+
                       {/* Next Upcoming Match Hero Card */}
                       {nextMatch && (
                         <div className="bg-gradient-to-r from-slate-900 to-indigo-950 rounded-xl sm:rounded-2xl p-3 sm:p-5 text-white shadow-md border border-indigo-500/20 space-y-2 sm:space-y-3">
@@ -1091,6 +1099,12 @@ export function MySports() {
                     <div className="space-y-4 text-left animate-fade-in-up">
                       {/* Pending Doubles Partner Invitations Banner */}
                       {renderPartnerInvitationsBanner()}
+
+                      <SportsPartnerHub
+                        registrations={registrations}
+                        currentUserId={user?.userId || (user as any)?.id}
+                        onChanged={fetchCoreData}
+                      />
 
                       {/* Search & Filter Bar */}
                       <div className="bg-white rounded-xl sm:rounded-2xl p-2.5 sm:p-4 border border-slate-100 shadow-sm flex flex-col sm:flex-row gap-2 sm:gap-3 items-stretch sm:items-center justify-between">
@@ -1272,10 +1286,17 @@ export function MySports() {
                                         })()
                                       ) : (
                                         <div className="flex items-center gap-1.5">
-                                          <span className="text-[10px] px-2 py-0.5 rounded-full font-bold inline-flex items-center gap-1 bg-purple-50 text-purple-700 border border-purple-200">
-                                            <Sparkles className="w-3 h-3 text-purple-600" />
-                                            <span>Open Pairing Pool</span>
-                                          </span>
+                                          {reg.lookingForPartner ? (
+                                            <span className="text-[10px] px-2 py-0.5 rounded-full font-bold inline-flex items-center gap-1 bg-purple-50 text-purple-700 border border-purple-200">
+                                              <Sparkles className="w-3 h-3 text-purple-600" />
+                                              <span>Looking for partner</span>
+                                            </span>
+                                          ) : (
+                                            <span className="text-[10px] px-2 py-0.5 rounded-full font-bold inline-flex items-center gap-1 bg-slate-50 text-slate-600 border border-slate-200">
+                                              <Users className="w-3 h-3 text-slate-500" />
+                                              <span>No partner yet</span>
+                                            </span>
+                                          )}
                                         </div>
                                       )}
 

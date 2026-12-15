@@ -28,6 +28,8 @@ export interface RegistrationListItem {
   partnerUserId?: number | null;
   partnerName?: string | null;
   partnerStatus?: string | null;
+  /** True when this solo doubles entry is in the open partner pool. */
+  lookingForPartner?: boolean;
   age: number | null;
   flatNumber: string | null;
   registeredAt: string | null;

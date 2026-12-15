@@ -157,7 +157,7 @@ export function SportsTeamFormationSection({ analytics, onSelectEvent }: SportsT
         <PartnerTile
           label="Awaiting confirmation"
           value={partner.awaitingConfirmation}
-          hint="Invitation sent, not answered yet"
+          hint="Partner invite or pool request not answered yet"
           icon={Clock}
           tone="amber"
         />
@@ -288,6 +288,9 @@ export function SportsTeamFormationSection({ analytics, onSelectEvent }: SportsT
                           <>
                             <span className="font-extrabold tabular-nums text-foreground">{row.requiredTeams}</span>
                             <span className="text-muted-foreground"> teams</span>
+                            <p className="m-0 mt-0.5 text-[10px] text-muted-foreground">
+                              {row.targetSource === "CONFIGURED" ? "configured" : "from capacity"}
+                            </p>
                           </>
                         )}
                       </td>
@@ -342,9 +345,10 @@ export function SportsTeamFormationSection({ analytics, onSelectEvent }: SportsT
       </div>
 
       <p className="m-0 border-t border-border/60 bg-muted/20 px-4 py-2.5 text-[10px] leading-relaxed text-muted-foreground sm:px-5">
-        Target teams = configured event capacity ÷ squad size (2 for doubles, the event&apos;s minimum players for squad sports). Events without a capacity
-        are marked <span className="font-semibold text-foreground">Set target</span> and count towards administrator intervention. Partner figures come from
-        doubles registrations that carry a partner status.
+        Target teams uses the event's configured <span className="font-semibold text-foreground">Target teams</span> value when the organiser set one;
+        otherwise it is derived from event capacity ÷ squad size (2 for doubles, the event&apos;s minimum players for squad sports). Events with neither
+        are marked <span className="font-semibold text-foreground">Set target</span> and count towards administrator intervention. Partner figures come
+        from doubles registrations that carry a partner status, plus open-pool pairing requests that have not been answered yet.
       </p>
     </section>
   );
