@@ -41,6 +41,7 @@ import { useAuth } from "../../../contexts/AuthContext";
 import { analyticsService } from "../../../services/admin/analyticsService";
 import type { AnalyticsData } from "../../../services/admin/analyticsService";
 import { CricketAnalyticsSection } from "./CricketAnalyticsCharts";
+import { SportsTeamFormationSection } from "./SportsTeamFormationSection";
 import { formatFlatLabel } from "../../../utils/sportsValidationUtils";
 import { PaymentStatusBadge } from "../payments/PaymentStatusBadge";
 
@@ -166,6 +167,8 @@ export function SportsAnalytics() {
       add("Tournament payments", data.paymentInventory);
       add("Matches", data.matchInventory);
       add("Teams and squads", data.teamInventory);
+      add("Team formation", data.teamFormation.rows);
+      add("Partner matching", [{ ...data.teamFormation.partner }]);
       const blob = new Blob(["\uFEFF" + sections.join("\r\n")], { type: "text/csv;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -261,6 +264,7 @@ export function SportsAnalytics() {
     registrationInventory,
     matchInventory,
     teamInventory,
+    teamFormation,
     dataWarnings,
   } = data;
 
@@ -560,6 +564,12 @@ export function SportsAnalytics() {
           <p className="text-xs font-medium text-muted-foreground mt-0.5">Open Registrations</p>
         </button>
       </div>
+
+      {/* Team formation targets, registration gaps and partner matching */}
+      <SportsTeamFormationSection
+        analytics={teamFormation}
+        onSelectEvent={(eventId) => setSelectedEventId(String(eventId))}
+      />
 
       <section id="registered-players" className="scroll-mt-4 overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm">
         <div className="flex flex-col gap-3 border-b border-border/60 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">

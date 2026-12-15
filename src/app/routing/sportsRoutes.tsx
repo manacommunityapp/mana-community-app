@@ -1,5 +1,5 @@
 import type { RouteObject } from "react-router";
-import { useParams, useNavigate } from "react-router";
+import { Navigate, useParams, useNavigate } from "react-router";
 import { lazyRoute } from "../lazyRoute";
 import { PermissionGuard } from "../components/commons/guards/PermissionGuard";
 import { VIEW_SPORTS_MENU, VIEW_EVENT_REGISTRATIONS, VIEW_LIVE_AUCTION, VIEW_AUCTION_CONFIG, VIEW_TEAMS_DASHBOARD, VIEW_PLAYER_POOL, VIEW_AUCTION_RESULTS, CREATE_EDIT_SPORTS_MAIN } from "../../constants/permissions";
@@ -29,8 +29,6 @@ const SportsAnalytics = lazyRoute(() => import("../components/sports/SportsAnaly
 
 const SportsTournamentBrowse = lazyRoute(() => import("../components/sports/SportsTournamentBrowse"), "SportsTournamentBrowse");
 
-const SportsMyTeams = lazyRoute(() => import("../components/sports/SportsMyTeams"), "SportsMyTeams");
-
 const SportsBadgeShowcase = lazyRoute(() => import("../components/sports/SportsBadgeShowcase"), "SportsBadgeShowcase");
 
 const SportsMyAuctions = lazyRoute(() => import("../components/sports/SportsMyAuctions"), "SportsMyAuctions");
@@ -41,7 +39,6 @@ const SportsTrainers = lazyRoute(() => import("../components/sports/SportsTraine
 
 const SportsVenueBrowse = lazyRoute(() => import("../components/sports/venues/SportsVenueBrowse"), "SportsVenueBrowse");
 
-const SportsFeed = lazyRoute(() => import("../components/sports/SportsFeed"), "SportsFeed");
 const SportsFanPicks = lazyRoute(() => import("../components/sports/SportsFanPicks"), "SportsFanPicks");
 
 const SportsMatchmaking = lazyRoute(() => import("../components/sports/SportsMatchmaking"), "SportsMatchmaking");
@@ -96,7 +93,7 @@ export const sportsRoutes: RouteObject = {
           },
           {
             path: "my-teams",
-            element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><SportsMyTeams /></PermissionGuard>
+            element: <Navigate to="/sports/my-sports?tab=teams" replace />
           },
           {
             path: "badges",
@@ -104,7 +101,7 @@ export const sportsRoutes: RouteObject = {
           },
           {
             path: "feed",
-            element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><SportsFeed /></PermissionGuard>
+            element: <Navigate to="/feed" replace />
           },
           {
             path: "fan-picks",

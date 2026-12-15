@@ -3,6 +3,12 @@ import { sportsEventService } from "../sports/sportsEventService";
 import { tournamentService, type ConfigInfo } from "../sports/tournamentService";
 import { tournamentPaymentService, type TournamentPaymentsSource, type TournamentPlayerPayment } from "../sports/tournamentPaymentService";
 import { auctionService } from "../sports/auctionService";
+import {
+  buildTeamFormationAnalytics,
+  inferTeamSize,
+  type PartnerRegistrationInput,
+  type TeamFormationAnalytics,
+} from "../sports/sportsTeamFormationAnalytics";
 import type { EventRegistration, SportsEvent, AuctionConfigResponse, AuctionTeam } from "../../types/api";
 
 const SPORT_COLORS = ["#818cf8", "#34d399", "#a78bfa", "#f472b6", "#fbbf24", "#38bdf8", "#fb923c", "#4ade80"];
@@ -16,10 +22,10 @@ export interface VenueUtilizationEntry { name: string; eventsCount: number; perc
 export interface SportLeaderEntry { rank: number; name: string; category: string; metricLabel: string; metricValue: string | number; subMetric?: string; sport: string; avatar: string; color: string }
 export interface StandingRow { rank: number; team: string; w: number; l: number; d: number; pts: number; pct: number; form?: ("W" | "L" | "D")[] }
 export interface SportsAnalyticsFilterEvent { id: number; tournamentId: number | null; tournament: string; name: string; sport: string; gender: string; formats: string[] }
-export interface SportsAnalyticsEventRow { id: number; tournament: string; name: string; sport: string; gender: string; formats: string[]; date: string; venue: string; status: string; capacity: number | null; registered: number; confirmed: number; pending: number }
+export interface SportsAnalyticsEventRow { id: number; tournament: string; name: string; sport: string; gender: string; formats: string[]; date: string; venue: string; status: string; capacity: number | null; minPlayers?: number | null; maxPlayers?: number | null; registered: number; confirmed: number; pending: number }
 export interface SportsAnalyticsTournamentRow { id: number; name: string; status: string; startDate: string | null; endDate: string | null; sports: string[]; eventCount: number; registrations: number; registeredUsers: number }
 export interface SportsAnalyticsPaymentRow { id: number | string; tournamentId: number; tournament: string; playerKey: string; playerName: string; flatNumber: string; paymentStatus: "PAID" | "WAIVED"; amount: number; paymentMode: string; transactionRef: string; paidAt: string; markedBy: string; source: TournamentPaymentsSource }
-export interface SportsAnalyticsRegistrationRow { id: number; participant: string; relation: string; event: string; tournament: string; sport: string; category: string; status: string; flat: string; registeredAt: string }
+export interface SportsAnalyticsRegistrationRow { id: number; participant: string; relation: string; event: string; tournament: string; sport: string; category: string; status: string; flat: string; registeredAt: string; eventId?: number | null; partnerStatus?: string | null; partnerName?: string | null }
 export interface SportsAnalyticsMatchRow { id: number | string; tournament: string; event: string; sport: string; stage: string; homeTeam: string; awayTeam: string; score: string; winner: string; scheduledAt: string; venue: string; status: string; isFinal: boolean; isCompleted: boolean }
 export interface SportsAnalyticsTeamRow { id: number; team: string; tournament: string; event: string; sport: string; captain: string; players: string[]; playerCount: number }
 export interface ParticipationTrendRow { month: string; players: number; events: number }
@@ -30,6 +36,7 @@ export interface AnalyticsData {
   tournamentOptions: { id: number; name: string }[]; eventOptions: SportsAnalyticsFilterEvent[]; availableYears: number[];
   eventInventory: SportsAnalyticsEventRow[]; tournamentInventory: SportsAnalyticsTournamentRow[]; paymentInventory: SportsAnalyticsPaymentRow[];
   registrationInventory: SportsAnalyticsRegistrationRow[]; matchInventory: SportsAnalyticsMatchRow[]; teamInventory: SportsAnalyticsTeamRow[];
+  teamFormation: TeamFormationAnalytics;
   dataWarnings: string[];
 }
 
@@ -105,6 +112,7 @@ export const analyticsService = {
         id: event.id, name: event.name, eventDateStart: event.eventDateStart || null, eventDateEnd: event.eventDateEnd || null,
         format: event.format || null, tournamentType: typeof event.tournamentType === "string" ? event.tournamentType : null,
         gender: event.gender || null, minAge: event.minAge ?? null, maxAge: event.maxAge ?? null, maxParticipants: event.maxParticipants ?? null,
+        minPlayers: event.minPlayers ?? null, maxPlayers: event.maxPlayers ?? null,
         registrationStatus: (event as any).registrationStatus || (event as any).status || event.tournament?.registrationStatus || null, auctionStatus: event.auctionStatus || null,
         sport: event.sport ? { name: event.sport.name || event.sportName || null, icon: event.sport.icon || null, iconUrl: event.sport.iconUrl || null } : event.sportName ? { name: event.sportName, icon: null, iconUrl: null } : null,
         tournamentId: fullEvent.tournamentId ?? event.tournament?.id ?? null,
@@ -291,14 +299,51 @@ export const analyticsService = {
       const entries = registrationsByEvent.get(Number(event.id)) || [];
       return { id: event.id, tournament: tournaments.find((tournament) => eventBelongsToTournament(event, tournament.id))?.name || "—", name: event.name,
         sport: label(event.sport?.name), date: label(event.eventDateStart), venue: label(event.venue?.name), status: label(event.registrationStatus), capacity: event.maxParticipants,
+        minPlayers: event.minPlayers, maxPlayers: event.maxPlayers,
         gender: label(event.gender), formats: eventFormats(event), registered: entries.length, confirmed: entries.filter((row) => statusIs(row.status, "REGISTERED", "CONFIRMED")).length, pending: entries.filter((row) => statusIs(row.status, "PENDING")).length };
     });
     const registrationInventory: SportsAnalyticsRegistrationRow[] = registrations.map((registration) => {
       const event = eventMap.get(Number(registration.event?.id));
       return { id: registration.id, participant: label(registration.playerName || (registration as any).familyMember?.name || registration.user?.fullName), relation: label(registration.relation || (registration as any).familyMember?.relation), event: label(event?.name),
         tournament: event ? tournaments.find((row) => eventBelongsToTournament(event, row.id))?.name || "—" : "—", sport: label(event?.sport?.name), category: label(registration.category?.name || registration.role),
-        status: registration.status, flat: label(registration.flatNumber), registeredAt: label(registration.registeredAt) };
+        status: registration.status, flat: label(registration.flatNumber), registeredAt: label(registration.registeredAt),
+        eventId: event?.id ?? registration.event?.id ?? null,
+        partnerStatus: registration.partnerConfirmationStatus || registration.partnerStatus || null,
+        partnerName: registration.partnerName || registration.partner?.fullName || registration.partnerFamilyMember?.name || null };
     });
+
+    // Partner matching needs partnerStatus / partnerConfirmationStatus, which the lean
+    // admin-overview registration rows do not carry. Load the full registration list
+    // only for doubles events, the only events that track a partner.
+    const PARTNER_EVENT_FETCH_LIMIT = 60;
+    const teamFormingEventIds = events
+      .filter((event) => inferTeamSize({ formats: eventFormats(event), minPlayers: event.minPlayers }) === 2)
+      .map((event) => Number(event.id));
+    if (teamFormingEventIds.length > PARTNER_EVENT_FETCH_LIMIT) {
+      dataWarnings.push(`Partner matching is limited to the first ${PARTNER_EVENT_FETCH_LIMIT} team events in the current view. Narrow the filters to see the rest.`);
+    }
+    const partnerRegistrationResults = await Promise.all(
+      teamFormingEventIds.slice(0, PARTNER_EVENT_FETCH_LIMIT).map(async (eventId) => {
+        try {
+          return { eventId, rows: await sportsEventService.getEventRegistrations(eventId), loaded: true };
+        } catch {
+          return { eventId, rows: [] as EventRegistration[], loaded: false };
+        }
+      }),
+    );
+    const failedPartnerLoads = partnerRegistrationResults.filter((result) => !result.loaded).length;
+    if (failedPartnerLoads) {
+      dataWarnings.push(`${failedPartnerLoads} team event registration list(s) could not be loaded. Partner-matching figures may be incomplete.`);
+    }
+    const partnerRegistrations: PartnerRegistrationInput[] = partnerRegistrationResults.flatMap(({ eventId, rows }) =>
+      rows.map((row) => ({
+        id: row.id,
+        eventId,
+        status: row.status,
+        partnerStatus: row.partnerConfirmationStatus || row.partnerStatus || null,
+      })),
+    );
+    const teamFormation = buildTeamFormationAnalytics(eventInventory, partnerRegistrations);
 
     const relatedConfigs = configs.filter((config) => matchesSport(config.sportName || eventMap.get(Number(config.eventId))?.sport?.name) &&
       (eventIds.has(Number(config.eventId)) || !hasEventScopeFilter && (!filter?.sport || filter.sport === "ALL") && (!filter?.timeRange || filter.timeRange === "ALL") && selectedTournamentId == null && selectedYear == null));
@@ -407,7 +452,7 @@ export const analyticsService = {
         paymentCollectedAmount, paidTournamentPlayers, waivedTournamentPlayers,
         matchCompletionRate: totalGames ? Math.round(completed / totalGames * 100) : 0, capacityFillRate, capacityTracked: capacity > 0, totalMatches: totalGames },
       monthlyEvents, sportShare, participationTrend, demographics, venueUtilization, sportLeaders: leaders,
-      standings: makeStandings(relatedConfigs, matchesByConfig, getTournamentName), sportNames, sportColorMap: colorMap, tournamentOptions, eventOptions, availableYears, eventInventory, tournamentInventory, paymentInventory, registrationInventory, matchInventory, teamInventory, dataWarnings,
+      standings: makeStandings(relatedConfigs, matchesByConfig, getTournamentName), sportNames, sportColorMap: colorMap, tournamentOptions, eventOptions, availableYears, eventInventory, tournamentInventory, paymentInventory, registrationInventory, matchInventory, teamInventory, teamFormation, dataWarnings,
     };
   },
 };

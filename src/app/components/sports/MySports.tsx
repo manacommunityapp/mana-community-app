@@ -61,6 +61,7 @@ import { sportsTrainerApi } from "../../../services/sports/sportsTrainerService"
 import type { TrainerSlot, TrainerSlotBooking, AcademyInstructor } from "../../../types/academy";
 import { SportsFinanceHub } from "./SportsFinanceHub";
 import { SportsMatchmaking } from "./SportsMatchmaking";
+import { SportsMyTeams } from "./SportsMyTeams";
 import { SportsMessaging } from "./SportsMessaging";
 import { SportsTeamPolicyWizard } from "./SportsTeamPolicyWizard";
 import { SportsClaimShortcut } from "./SportsClaimShortcut";
@@ -182,6 +183,10 @@ export function MySports() {
   const location = useLocation();
 
   const [activeTab, setActiveTab] = useState<TabId>(() => {
+    const tabParam = new URLSearchParams(location.search).get("tab");
+    if (tabParam && TABS.some(t => t.id === tabParam)) {
+      return tabParam as TabId;
+    }
     if (location.pathname.endsWith("/register") || location.pathname.endsWith("/settings") || location.pathname.endsWith("/passport")) {
       return "settings";
     }
@@ -190,12 +195,17 @@ export function MySports() {
   const [activeStatsTab, setActiveStatsTab] = useState<StatsTab>("");
 
   useEffect(() => {
+    const tabParam = new URLSearchParams(location.search).get("tab");
+    if (tabParam && TABS.some(t => t.id === tabParam)) {
+      setActiveTab(tabParam as TabId);
+      return;
+    }
     if (location.pathname.endsWith("/register") || location.pathname.endsWith("/settings") || location.pathname.endsWith("/passport")) {
       setActiveTab("settings");
     } else if (location.pathname.endsWith("/my-sports")) {
       setActiveTab("overview");
     }
-  }, [location.pathname]);
+  }, [location.pathname, location.search]);
 
   // Dashboard states
   const [registrations, setRegistrations] = useState<RegistrationListItem[]>([]);
@@ -1481,80 +1491,7 @@ export function MySports() {
                   {/* ════════════════════ MY TEAMS TAB ════════════════════ */}
                   {activeTab === "teams" && (
                     <div className="space-y-4 text-left animate-fade-in-up">
-                      {teams.length === 0 ? (
-                        <div className="text-center py-8 sm:py-16 bg-white rounded-2xl border border-slate-100 p-3 sm:p-6 shadow-sm space-y-2.5 sm:space-y-3">
-                          <Users className="w-10 h-10 sm:w-12 sm:h-12 text-slate-300 mx-auto" />
-                          <p className="font-bold text-slate-800 text-[13px] sm:text-sm">No auction / league teams found</p>
-                          <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                            You will see your squads here once player auctions or team drafts are completed.
-                          </p>
-                          <Link
-                            to="/sports/auction"
-                            className="inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition shadow-md shadow-indigo-100"
-                          >
-                            <TrendingUp className="w-3.5 h-3.5" />
-                            <span>Go to Player Auction</span>
-                          </Link>
-                        </div>
-                      ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                          {teams.map(team => {
-                            const total = team.totalBudget || 1000;
-                            const spent = team.spent || 0;
-                            const remaining = team.remainingBudget || (total - spent);
-                            const percent = Math.min(100, Math.round((spent / total) * 100));
-
-                            return (
-                              <div
-                                key={team.id}
-                                className="p-3 sm:p-5 bg-white rounded-xl sm:rounded-2xl border border-slate-100 shadow-sm hover:border-indigo-200 transition space-y-3 sm:space-y-3.5"
-                              >
-                                <div className="flex items-center justify-between border-b border-slate-100 gap-2">
-                                  <div className="min-w-0">
-                                    <h3 className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5 truncate m-0 mb-0">
-                                      {team.emoji || "🛡️"} {team.teamName}
-                                    </h3>
-                                    <span className="text-[10px] text-slate-400 font-semibold block m-0 truncate">
-                                      Owner: {team.ownerName || "Community Franchise"}
-                                    </span>
-                                  </div>
-                                  <span className={`text-[10px] px-2 py-0.5 rounded-full font-extrabold uppercase tracking-wide shrink-0 ${ team.captainConfirmation ? "bg-emerald-50 text-emerald-600 border border-emerald-200" : "bg-indigo-50 text-indigo-600 border border-indigo-200" }`}>
-                                    {team.captainConfirmation ? "Captain" : "Squad"}
-                                  </span>
-                                </div>
-
-                                <div className="space-y-1.5">
-                                  <div className="flex justify-between text-[13px] sm:text-xs font-semibold text-slate-600">
-                                    <span>Budget Spent</span>
-                                    <span>₹{spent.toLocaleString()} / ₹{total.toLocaleString()}</span>
-                                  </div>
-                                  <div className="w-full bg-slate-100 rounded-full h-2">
-                                    <div
-                                      className="bg-gradient-to-r from-indigo-500 to-emerald-500 h-2 rounded-full transition-all duration-500"
-                                      style={{ width: `${percent}%` }}
-                                    />
-                                  </div>
-                                  <div className="flex justify-between text-xs font-bold text-slate-400">
-                                    <span>{percent}% utilized</span>
-                                    <span className="text-emerald-600">Remaining: ₹{remaining.toLocaleString()}</span>
-                                  </div>
-                                </div>
-
-                                <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-                                  <span className="text-[10px] text-slate-400 font-medium">Roster Active</span>
-                                  <Link
-                                    to="/sports/auction"
-                                    className="text-[13px] sm:text-xs font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 min-h-[36px] sm:min-h-0"
-                                  >
-                                    <span>Team Details</span>
-                                    <ArrowUpRight className="w-3 h-3" />
-                                  </Link>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
+                      <SportsMyTeams />
                     </div>
                   )}
 
