@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Clock3,
   Flag,
+  Info,
   ListChecks,
   Medal,
   PlayCircle,
@@ -19,6 +20,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import {
   buildTournamentEventDetail,
   type AdminCheckStatus,
@@ -688,13 +690,33 @@ export function SportsTournamentProgressSection({
     >
       <header className="flex flex-col gap-3 border-b border-border/70 px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-5">
         <div className="min-w-0">
-          <h2 id="tournament-progress-heading" className="flex items-center gap-2 text-sm font-bold text-foreground">
+          <h2 id="tournament-progress-heading" style={{ margin: 0 }} className="flex items-center gap-2 text-sm font-bold text-foreground">
             <Trophy className="h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
             Tournament Progress & Event Tracking
           </h2>
-          <p className="m-0 mt-1 text-xs text-muted-foreground">
-            Live lifecycle from tournament records — event status, current stage, fixtures, verified results and stage distribution.
-          </p>
+          <div className="mt-1 flex items-center gap-1.5">
+            <p className="m-0 text-xs text-muted-foreground">
+              Live lifecycle from tournament records — event status, current stage, fixtures, verified results and stage distribution.
+            </p>
+            <Popover>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="About Tournament Progress & Event Tracking"
+                  title="About Tournament Progress & Event Tracking"
+                  className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  <Info className="h-3 w-3" aria-hidden="true" />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="z-[80] w-72 rounded-xl p-3 text-xs shadow-xl">
+                <p className="m-0 text-xs font-bold text-foreground">Live tournament lifecycle</p>
+                <p className="m-0 mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
+                  Live lifecycle from tournament records — event status, current stage, fixtures, verified results and stage distribution. Progress is derived from actual match and stage records, not registration counts.
+                </p>
+              </PopoverContent>
+            </Popover>
+          </div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <span className="rounded-full bg-indigo-500/10 px-2.5 py-1 text-[10px] font-bold text-indigo-700 dark:text-indigo-300">

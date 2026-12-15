@@ -60,7 +60,7 @@ export function isSportsNavItemVisible(label: string, ctx: SportsNavFilterContex
     case "Fan Zone":
       return ctx.hasPermission(VIEW_SPORTS_MAIN);
     case "Trainers":
-      return ctx.isSuperAdmin;
+      return canAccessAdminSportsTabs || ctx.hasAnyPermission(VIEW_SPORTS_MAIN, VIEW_EVENT_REGISTRATIONS);
     case "Badges":
       return ctx.isSuperAdmin;
     case "Auction":

@@ -29,12 +29,28 @@ import {
   X,
   MapPin,
   ShieldAlert,
+  Info,
+  ChevronDown,
+  FileText,
+  FileSpreadsheet,
+  FileDown,
+  FileImage,
 } from "lucide-react";
 import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
 import { useAuth } from "../../../contexts/AuthContext";
 import { analyticsService } from "../../../services/admin/analyticsService";
 import type { AnalyticsData } from "../../../services/admin/analyticsService";
+import { exportAnalyticsReport, type AnalyticsExportFormat } from "../../../services/sports/sportsAnalyticsExport";
+import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "../ui/dropdown-menu";
 import { CricketAnalyticsSection } from "./CricketAnalyticsCharts";
 import { SportsTeamFormationSection } from "./SportsTeamFormationSection";
 import { SportsRegistrationInsights } from "./SportsRegistrationInsights";
@@ -148,70 +164,20 @@ export function SportsAnalytics() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [showFiltersModal]);
 
-  // Export all current filtered dashboard datasets into one workbook-friendly CSV.
-  const handleExportCSV = () => {
+  // Export all current filtered dashboard datasets in the selected report format.
+  const handleExport = (format: AnalyticsExportFormat) => {
     if (!data) return;
     try {
-      const quote = (value: unknown) => `"${String(value ?? "").replace(/"/g, '""')}"`;
-      const sections: string[] = [];
-      const add = (title: string, rows: any[]) => {
-        sections.push(quote(title));
-        if (!rows.length) { sections.push(quote("No records"), ""); return; }
-        const columns = Object.keys(rows[0]);
-        sections.push(columns.map(quote).join(","));
-        rows.forEach((row) => sections.push(columns.map((column) => quote(Array.isArray(row[column]) ? (row[column] as unknown[]).join("; ") : row[column])).join(",")));
-        sections.push("");
+      exportAnalyticsReport(data, format);
+      const successMessages: Record<AnalyticsExportFormat, string> = {
+        csv: "CSV report exported successfully",
+        xls: "Excel report exported successfully",
+        pdf: "PDF report opened for printing",
+        image: "PNG image exported successfully",
       };
-      add("Summary", Object.entries(data.kpis).map(([metric, value]) => ({ metric, value })));
-      add("Tournaments", data.tournamentInventory);
-      add("Events", data.eventInventory);
-      add("Registrations", data.registrationInventory);
-      add("Tournament payments", data.paymentInventory);
-      add("Matches", data.matchInventory);
-      add("Teams and squads", data.teamInventory);
-      add("Team formation", data.teamFormation.rows);
-      add("Partner matching", [{ ...data.teamFormation.partner }]);
-      add("Event readiness", data.eventReadiness.rows.map((row) => ({
-        event: row.eventName,
-        sport: row.sport,
-        status: row.statusLabel,
-        progressPercent: row.registrationProgress,
-        passedChecks: row.passedCheckCount,
-        failedChecks: row.failedCheckCount,
-        blockers: row.blockerLabels.join("; "),
-        checks: row.checks.map((check) => `${check.label}: ${check.status} (${check.detail})`).join(" | "),
-      })));
-      add("Scheduling analytics", [data.schedulingAnalytics.summary]);
-      add("Stage-wise scheduling", data.schedulingAnalytics.stages);
-      add("Venue utilization", data.schedulingAnalytics.venueUtilization);
-      add("Scheduling conflicts", data.schedulingAnalytics.conflicts);
-      add("Tournament progress", data.tournamentProgress.rows.map((row) => ({
-        event: row.eventName,
-        sport: row.sport,
-        tournament: row.tournament,
-        status: row.eventStatusLabel,
-        currentStage: row.currentStageLabel,
-        stageProgress: row.stageProgressLabel,
-        registrations: row.registrationSummary,
-        firstMatch: row.firstMatchAt,
-        totalMatches: row.totalMatches,
-        completedMatches: row.completedMatches,
-        upcomingMatches: row.upcomingMatches,
-        progressPercent: row.progressPercent,
-      })));
-      add("Stage distribution", data.tournamentProgress.stageDistribution);
-      const blob = new Blob(["\uFEFF" + sections.join("\r\n")], { type: "text/csv;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.setAttribute("href", url);
-      link.setAttribute("download", `sports_analytics_${new Date().toISOString().slice(0, 10)}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      toast.success("Analytics summary exported successfully");
-    } catch {
-      toast.error("Failed to export analytics");
+      toast.success(successMessages[format]);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to export analytics");
     }
   };
 
@@ -377,20 +343,40 @@ export function SportsAnalytics() {
     <div className="space-y-6 pb-14 animate-fade-in text-left">
       {/* ── 1. Page heading and analytics controls ─────────────────────────── */}
       <section className="overflow-hidden rounded-2xl border border-border/80 bg-card/80 shadow-sm backdrop-blur-md">
-        <div className="flex flex-col gap-3 border-b border-border/70 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-          <div className="flex min-w-0 items-center gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-primary text-white shadow-md shadow-primary/20">
-              <Activity className="h-6 w-6" />
+        <div className="flex flex-col gap-2.5 border-b border-border/70 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-primary text-white shadow-md shadow-primary/20">
+              <Activity className="h-4.5 w-4.5" />
             </div>
             <div className="min-w-0">
-              <h1 className="flex flex-wrap items-center gap-2 text-sm font-extrabold tracking-tight text-foreground">
+              <h1 style={{ margin: 0 }} className="flex flex-wrap items-center gap-2 text-sm font-extrabold tracking-tight text-foreground">
                 Sports Analytics
                 <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${loading ? "bg-amber-500/10 text-amber-700 dark:text-amber-300" : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"}`}>
                   <span className={`h-1.5 w-1.5 rounded-full ${loading ? "bg-amber-500 animate-pulse" : "bg-emerald-500"}`} />
                   {loading ? "Updating" : "Live data"}
                 </span>
               </h1>
-              <p className="mt-0.5 text-xs text-muted-foreground">Community sports activity, event operations, registrations and fixtures</p>
+              <div className="mt-0.5 flex items-center gap-1.5">
+                <p className="m-0 text-[11px] leading-tight text-muted-foreground">Community sports activity, event operations, registrations and fixtures</p>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="About Sports Analytics"
+                      title="About Sports Analytics"
+                      className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    >
+                      <Info className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="z-[80] w-72 rounded-xl p-3 text-xs shadow-xl">
+                    <p className="m-0 text-xs font-bold text-foreground">About Sports Analytics</p>
+                    <p className="m-0 mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
+                      Community sports activity, event operations, registrations and fixtures. Use the filters to narrow tournaments, events or time ranges, then export the current view as PDF, Excel, CSV or a PNG snapshot.
+                    </p>
+                  </PopoverContent>
+                </Popover>
+              </div>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 self-end sm:flex-1 sm:justify-end sm:self-auto">
@@ -400,14 +386,14 @@ export function SportsAnalytics() {
               onClick={() => setShowFiltersModal(true)}
               aria-haspopup="dialog"
               title="Choose a tournament first, then narrow by sport, gender, format and event."
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-3 text-xs font-bold text-foreground shadow-sm transition-colors hover:border-primary/50 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-3 text-xs font-bold text-foreground shadow-sm transition-colors hover:border-primary/50 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:h-8"
             >
               <Filter className="h-3.5 w-3.5 text-indigo-500" />
               Filter results
               {hasActiveFilters && <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-bold text-primary">Active</span>}
             </button>
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center rounded-xl border border-border/60 bg-muted/60 p-1">
+              <div className="flex items-center rounded-xl border border-border/60 bg-muted/60 p-0.5 sm:p-1">
                 {[{ key: "ALL", label: "All time" }, { key: "THIS_YEAR", label: `${new Date().getFullYear()}` }, { key: "LAST_30_DAYS", label: "Past 30 days" }].map((t) => (
                   <button key={t.key} type="button" aria-pressed={timeRange === t.key} onClick={() => setTimeRange(t.key as "ALL" | "THIS_YEAR" | "LAST_30_DAYS")} className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-all ${timeRange === t.key ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
                     {t.label}
@@ -415,17 +401,54 @@ export function SportsAnalytics() {
                 ))}
               </div>
               <label className="sr-only" htmlFor="sports-analytics-year">Year</label>
-              <select id="sports-analytics-year" value={selectedYear} onChange={(event) => setSelectedYear(event.target.value)} aria-label="Filter analytics by year" className="h-9 rounded-xl border border-border bg-background px-3 text-xs font-semibold text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/15">
+              <select id="sports-analytics-year" value={selectedYear} onChange={(event) => setSelectedYear(event.target.value)} aria-label="Filter analytics by year" className="h-9 rounded-xl border border-border bg-background px-3 text-xs font-semibold text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 sm:h-8">
                 <option value="ALL">All years</option>{data.availableYears.map((year) => <option key={year} value={String(year)}>{year}</option>)}
               </select>
             </div>
-            {hasActiveFilters && <button type="button" onClick={resetFilters} className="h-9 rounded-xl px-2.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/10">Reset filters</button>}
-            <button type="button" onClick={() => fetchData(true)} disabled={refreshing || loading} aria-label="Refresh analytics data" title="Refresh analytics data" className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground disabled:cursor-wait disabled:opacity-50">
+            {hasActiveFilters && <button type="button" onClick={resetFilters} className="h-9 rounded-xl px-2.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/10 sm:h-8">Reset filters</button>}
+            <button type="button" onClick={() => fetchData(true)} disabled={refreshing || loading} aria-label="Refresh analytics data" title="Refresh analytics data" className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground disabled:cursor-wait disabled:opacity-50 sm:h-8 sm:w-8">
               <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin text-primary" : ""}`} />
             </button>
-            <button type="button" onClick={handleExportCSV} disabled={!data} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-primary to-indigo-600 px-3.5 text-xs font-bold text-white shadow-md shadow-primary/20 transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50">
-              <Download className="h-3.5 w-3.5" /> Export CSV
-            </button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  disabled={!data}
+                  aria-label="Export analytics report"
+                  title="Export the current analytics view"
+                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-primary to-indigo-600 px-3.5 text-xs font-bold text-white shadow-md shadow-primary/20 transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:h-8"
+                >
+                  <Download className="h-3.5 w-3.5" /> Export
+                  <ChevronDown className="h-3 w-3 opacity-80" aria-hidden="true" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="z-[80] w-52 rounded-xl p-1.5 shadow-xl">
+                <DropdownMenuLabel className="px-2 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  Export report
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => handleExport("pdf")} className="cursor-pointer gap-2 px-2 py-2 text-xs font-semibold">
+                  <FileText className="h-3.5 w-3.5 text-rose-500" aria-hidden="true" />
+                  <span>PDF document</span>
+                  <span className="ml-auto text-[10px] font-medium text-muted-foreground">Print view</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => handleExport("xls")} className="cursor-pointer gap-2 px-2 py-2 text-xs font-semibold">
+                  <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-500" aria-hidden="true" />
+                  <span>Excel workbook</span>
+                  <span className="ml-auto text-[10px] font-medium text-muted-foreground">XLS</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => handleExport("csv")} className="cursor-pointer gap-2 px-2 py-2 text-xs font-semibold">
+                  <FileDown className="h-3.5 w-3.5 text-indigo-500" aria-hidden="true" />
+                  <span>CSV spreadsheet</span>
+                  <span className="ml-auto text-[10px] font-medium text-muted-foreground">CSV</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => handleExport("image")} className="cursor-pointer gap-2 px-2 py-2 text-xs font-semibold">
+                  <FileImage className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+                  <span>Image snapshot</span>
+                  <span className="ml-auto text-[10px] font-medium text-muted-foreground">PNG</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
 

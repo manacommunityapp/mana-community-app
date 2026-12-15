@@ -29,6 +29,30 @@ test.describe("Sports Analytics", () => {
     await expect(page.getByRole("link", { name: /Analytics/i }).first()).toBeVisible();
   });
 
+  test("offers PDF, XLS, CSV and image export options and downloads CSV", async ({ page }) => {
+    await page.getByRole("button", { name: "Export analytics report" }).click();
+    const menu = page.getByRole("menu");
+    await expect(menu.getByRole("menuitem", { name: /PDF document/i })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: /Excel workbook/i })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: /CSV spreadsheet/i })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: /Image snapshot/i })).toBeVisible();
+
+    const downloadPromise = page.waitForEvent("download");
+    await menu.getByRole("menuitem", { name: /CSV spreadsheet/i }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/^sports_analytics_\d{4}-\d{2}-\d{2}\.csv$/);
+  });
+
+  test("shows info popovers for the analytics header and tournament progress", async ({ page }) => {
+    await page.getByRole("button", { name: "About Sports Analytics" }).click();
+    await expect(page.getByText(/Use the filters to narrow tournaments, events or time ranges/i)).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    await page.getByRole("button", { name: "About Tournament Progress & Event Tracking" }).click();
+    await expect(page.getByText(/Progress is derived from actual match and stage records, not registration counts/i)).toBeVisible();
+    await page.keyboard.press("Escape");
+  });
+
   // ── KPI / stat tiles ────────────────────────────────────────────────────────
 
   test("renders total events stat from mock data", async ({ page }) => {

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
-import { Star, Award, Users, Calendar, Clock, MapPin, CheckCircle2, Loader2, ChevronRight, X, UserCheck, Filter, Dumbbell, PlusCircle } from "lucide-react";
+import { Star, Award, Users, Calendar, Clock, MapPin, CheckCircle2, Loader2, ChevronRight, X, UserCheck, Filter, Dumbbell, PlusCircle, Search } from "lucide-react";
+import { Link } from "react-router";
 import { toast } from "sonner";
 import { useAuth } from "../../../contexts/AuthContext";
 import { sportsTrainerApi } from "../../../services/sports/sportsTrainerService";
@@ -69,7 +70,11 @@ function TrainerCard({ trainer, onSelect }: TrainerCardProps) {
             </span>
           </div>
           <p className="text-[11px] text-slate-500 mt-0.5 leading-snug line-clamp-1">{trainer.profession}</p>
-          <p className="text-[11px] text-slate-400 mt-0.5">{trainer.flatNumber}, {trainer.tower}</p>
+          {[trainer.flatNumber, trainer.tower].filter(Boolean).length > 0 && (
+            <p className="text-[11px] text-slate-400 mt-0.5">
+              {[trainer.flatNumber, trainer.tower].filter(Boolean).join(", ")}
+            </p>
+          )}
         </div>
       </div>
 
@@ -92,8 +97,12 @@ function TrainerCard({ trainer, onSelect }: TrainerCardProps) {
           <p className="text-[10px] text-slate-400 mt-0.5">{trainer.reviewCount} reviews</p>
         </div>
         <div className="text-center">
-          <p className="text-sm font-bold text-slate-800">{trainer.totalSessions}</p>
-          <p className="text-[10px] text-slate-400 mt-0.5">Sessions</p>
+          <p className="text-sm font-bold text-slate-800">
+            {trainer.totalSessions > 0 ? trainer.totalSessions : `${trainer.experienceYears ?? 1}+ yrs`}
+          </p>
+          <p className="text-[10px] text-slate-400 mt-0.5">
+            {trainer.totalSessions > 0 ? "Sessions" : "Experience"}
+          </p>
         </div>
         <div className="text-center">
           <p className="text-sm font-bold text-slate-800">{trainer.totalLearners}</p>
@@ -320,7 +329,9 @@ export function SportsTrainers() {
   const [selectedTrainer, setSelectedTrainer] = useState<AcademyInstructor | null>(null);
   const [trainerSlots, setTrainerSlots] = useState<TrainerSlot[]>([]);
   const [sportFilter, setSportFilter] = useState<string>("All");
+  const [searchQuery, setSearchQuery] = useState<string>("");
   const [booking, setBooking] = useState(false);
+  const [showCreateSlot, setShowCreateSlot] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -379,9 +390,21 @@ export function SportsTrainers() {
   // Unique sports for filter chips
   const allSports = ["All", ...Array.from(new Set(trainers.flatMap((t) => t.sportSpecializations?.map((s) => s.sport) ?? [])))];
 
-  const filteredTrainers = sportFilter === "All"
-    ? trainers
-    : trainers.filter((t) => t.sportSpecializations?.some((s) => s.sport === sportFilter));
+  const myTrainerProfile = trainers.find((t) => String(t.residentUserId) === String(user?.userId));
+
+  const filteredTrainers = trainers.filter((t) => {
+    const matchesSport =
+      sportFilter === "All" || t.sportSpecializations?.some((s) => s.sport === sportFilter);
+    if (!matchesSport) return false;
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return [
+      t.fullName,
+      t.profession,
+      t.bio,
+      ...(t.sportSpecializations?.map((s) => `${s.sport} ${s.certificationBody ?? ""}`) ?? []),
+    ].some((v) => v?.toLowerCase().includes(q));
+  });
 
   // Next slot per trainer
   const nextSlotByTrainer = allSlots.reduce<Record<string, TrainerSlot>>((acc, slot) => {
@@ -412,11 +435,40 @@ export function SportsTrainers() {
             {trainers.length} certified coach{trainers.length !== 1 ? "es" : ""} from your community
           </p>
         </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          {myTrainerProfile && (
+            <button
+              type="button"
+              onClick={() => setShowCreateSlot(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors"
+            >
+              <PlusCircle className="w-3.5 h-3.5" /> Add Coaching Slot
+            </button>
+          )}
+          <Link
+            to="/sports/my-sports?tab=my-training"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-indigo-300 text-slate-700 text-xs font-bold transition-colors"
+          >
+            <Calendar className="w-3.5 h-3.5 text-indigo-600" />
+            <span>My Bookings{myBookedSlotIds.size > 0 ? ` (${myBookedSlotIds.size})` : ""}</span>
+          </Link>
+        </div>
       </div>
 
-      {/* Sport filter chips */}
-      <div className="flex items-center gap-1.5 flex-wrap">
-        <Filter className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+      {/* Search + Sport filter chips */}
+      <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+        <div className="relative sm:w-64">
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search coaches, sports, certs..."
+            className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-300"
+          />
+        </div>
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <Filter className="w-3.5 h-3.5 text-slate-400 shrink-0" />
         {allSports.map((sport) => (
           <button
             key={sport}
@@ -430,6 +482,7 @@ export function SportsTrainers() {
             {sport !== "All" && getSportEmoji(sport)}{" "}{sport}
           </button>
         ))}
+        </div>
       </div>
 
       {/* Trainer grid */}
@@ -473,6 +526,123 @@ export function SportsTrainers() {
 
       {/* ── Become a Trainer ─────────────────────────────────────────── */}
       <BecomeATrainerSection />
+
+      {showCreateSlot && myTrainerProfile && (
+        <CreateSlotModal
+          trainer={myTrainerProfile}
+          onClose={() => setShowCreateSlot(false)}
+          onCreated={() => {
+            setShowCreateSlot(false);
+            void load();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function CreateSlotModal({
+  trainer,
+  onClose,
+  onCreated,
+}: {
+  trainer: AcademyInstructor;
+  onClose: () => void;
+  onCreated: () => void;
+}) {
+  const defaultSport = trainer.sportSpecializations?.[0]?.sport || "Badminton";
+  const [slotDate, setSlotDate] = useState("");
+  const [startTime, setStartTime] = useState("07:00");
+  const [endTime, setEndTime] = useState("08:00");
+  const [slotType, setSlotType] = useState<"INDIVIDUAL" | "GROUP">("INDIVIDUAL");
+  const [maxCapacity, setMaxCapacity] = useState("1");
+  const [price, setPrice] = useState("0");
+  const [venueName, setVenueName] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!slotDate) {
+      toast.error("Please pick a date");
+      return;
+    }
+    setSaving(true);
+    try {
+      await sportsTrainerApi.createSlot({
+        trainerId: trainer.id,
+        sport: defaultSport,
+        slotDate,
+        startTime,
+        endTime,
+        durationMinutes: 60,
+        slotType,
+        maxCapacity: slotType === "INDIVIDUAL" ? 1 : Math.max(2, Number(maxCapacity) || 4),
+        price: Math.max(0, Number(price) || 0),
+        venueName: venueName.trim() || undefined,
+      });
+      toast.success("Coaching slot published!");
+      onCreated();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Could not create slot");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const inputCls = "w-full px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300";
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+      <form onSubmit={handleSubmit} className="bg-white rounded-2xl max-w-md w-full p-5 space-y-3 shadow-xl">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-bold text-slate-900 m-0">Add Coaching Slot ({defaultSport})</h3>
+          <button type="button" onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="col-span-2">
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Date *</label>
+            <input type="date" value={slotDate} onChange={(e) => setSlotDate(e.target.value)} required className={inputCls} />
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Start Time</label>
+            <input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} required className={inputCls} />
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">End Time</label>
+            <input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} required className={inputCls} />
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Session Type</label>
+            <select value={slotType} onChange={(e) => setSlotType(e.target.value as "INDIVIDUAL" | "GROUP")} className={inputCls}>
+              <option value="INDIVIDUAL">Individual (1-on-1)</option>
+              <option value="GROUP">Group Batch</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Fee (₹)</label>
+            <input type="number" min="0" value={price} onChange={(e) => setPrice(e.target.value)} className={inputCls} />
+          </div>
+          {slotType === "GROUP" && (
+            <div className="col-span-2">
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Max Capacity</label>
+              <input type="number" min="2" max="30" value={maxCapacity} onChange={(e) => setMaxCapacity(e.target.value)} className={inputCls} />
+            </div>
+          )}
+          <div className="col-span-2">
+            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Venue / Court</label>
+            <input type="text" placeholder="e.g. Clubhouse Court 1" value={venueName} onChange={(e) => setVenueName(e.target.value)} className={inputCls} />
+          </div>
+        </div>
+        <button
+          type="submit"
+          disabled={saving}
+          className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold disabled:opacity-60"
+        >
+          {saving ? "Publishing..." : "Publish Slot"}
+        </button>
+      </form>
     </div>
   );
 }

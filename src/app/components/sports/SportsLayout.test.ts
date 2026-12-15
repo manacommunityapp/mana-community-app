@@ -5,7 +5,6 @@ import { VIEW_SPORTS_MAIN, VIEW_EVENT_REGISTRATIONS } from '../../../constants/p
 describe('SportsLayout Navigation Access Control', () => {
   const restrictedMenus = [
     'Insurance',
-    'Trainers',
     'Badges',
     'Find Players',
   ];
@@ -50,6 +49,7 @@ describe('SportsLayout Navigation Access Control', () => {
 
       expect(isSportsNavItemVisible('Dashboard', userCtx)).toBe(true);
       expect(isSportsNavItemVisible('Schedule', userCtx)).toBe(true);
+      expect(isSportsNavItemVisible('Trainers', userCtx)).toBe(true);
       expect(isSportsNavItemVisible('My Teams', userCtx)).toBe(false);
       expect(isSportsNavItemVisible('Fan Picks', userCtx)).toBe(false);
       expect(isSportsNavItemVisible('Messages', userCtx)).toBe(false);

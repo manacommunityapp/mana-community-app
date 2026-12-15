@@ -69,6 +69,7 @@ import { SportsMyTeams } from "./SportsMyTeams";
 import { SportsMessaging } from "./SportsMessaging";
 import { SportsTeamPolicyWizard } from "./SportsTeamPolicyWizard";
 import { SportsClaimShortcut } from "./SportsClaimShortcut";
+import { SportsBadgeShowcase } from "./SportsBadgeShowcase";
 import { sportsCricHeroesService } from "../../../services/sports/sportsCricHeroesService";
 import type { CricHeroesPlayerProfile } from "../../../types/sportsCricheroes";
 import { isSafeRedirectUrl, sanitizeHref } from "../../../utils/sanitize";
@@ -97,6 +98,7 @@ const TABS = [
   { id: "teams",       label: "My Teams",        icon: Users,         group: "Athlete" },
   { id: "matches",     label: "My Matches",      icon: Calendar,      group: "Athlete" },
   { id: "my-training", label: "My Training",     icon: Dumbbell,      group: "Athlete" },
+  { id: "badges",      label: "Badges",          icon: Award,         group: "Athlete" },
   { id: "matchmaking", label: "PlayPals",        icon: UserCheck,     group: "Social & Club" },
   { id: "messages",    label: "Messages",        icon: MessageCircle, group: "Social & Club" },
   { id: "community",   label: "My Community",    icon: Building2,     group: "Social & Club" },
@@ -1882,6 +1884,13 @@ export function MySports() {
                           </div>
                         )}
                       </div>
+                    </div>
+                  )}
+
+                  {/* ════════════════════ BADGES TAB ════════════════════ */}
+                  {activeTab === "badges" && (
+                    <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-5 border border-slate-100 shadow-sm text-left animate-fade-in-up">
+                      <SportsBadgeShowcase inline />
                     </div>
                   )}
 

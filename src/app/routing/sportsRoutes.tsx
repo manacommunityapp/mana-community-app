@@ -97,7 +97,7 @@ export const sportsRoutes: RouteObject = {
           },
           {
             path: "badges",
-            element: <PermissionGuard superAdminOnly requiredModule="SPORTS"><SportsBadgeShowcase /></PermissionGuard>
+            element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><SportsBadgeShowcase /></PermissionGuard>
           },
           {
             path: "feed",
@@ -153,7 +153,7 @@ export const sportsRoutes: RouteObject = {
           },
           {
             path: "trainers",
-            element: <PermissionGuard superAdminOnly requiredModule="SPORTS"><SportsTrainers /></PermissionGuard>
+            element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><SportsTrainers /></PermissionGuard>
           },
           {
             path: "venues",

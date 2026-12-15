@@ -1,4 +1,5 @@
 import api from './axiosInstance';
+import { apiClient } from './common/apiClient';
 import type {
   CricketScorecard, PlayerProfile, LeaderboardEntry,
   LeaderboardCategory, LeaderboardPeriod, SportType,
@@ -19,13 +20,11 @@ export const sportsEnhancedService = {
 
   // ── Player Profile ─────────────────────────────────────────────
   async getPlayerProfile(userId: number): Promise<PlayerProfile> {
-    const { data } = await api.get(`/sports/players/${userId}`);
-    return data;
+    return apiClient.get<PlayerProfile>(`/sports/players/${userId}`);
   },
 
   async getMyProfile(): Promise<PlayerProfile> {
-    const { data } = await api.get('/sports/players/me');
-    return data;
+    return apiClient.get<PlayerProfile>('/sports/players/me');
   },
 
   // ── Leaderboard ────────────────────────────────────────────────
@@ -46,8 +45,7 @@ export const sportsEnhancedService = {
 
   // ── Badges ────────────────────────────────────────────────────
   async getAllBadges(): Promise<Badge[]> {
-    const { data } = await api.get('/sports/badges');
-    return data;
+    return apiClient.get<Badge[]>('/sports/badges');
   },
 
   // ── Match Photos ───────────────────────────────────────────────
