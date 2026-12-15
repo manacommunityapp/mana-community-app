@@ -154,6 +154,9 @@ export function SportsRegistrationInsights({ registrations }: { registrations: S
   const genderTotal = insights.genderSplit.reduce((sum, slice) => sum + slice.value, 0);
   const statusTotal = insights.statusSplit.reduce((sum, slice) => sum + slice.value, 0);
   const ageTotal = insights.ageGroups.reduce((sum, group) => sum + group.count, 0);
+  const confirmedCount = insights.statusSplit.find((slice) => slice.name === "Confirmed")?.value ?? 0;
+  const pendingCount = insights.statusSplit.find((slice) => slice.name === "Pending")?.value ?? 0;
+  const confirmedPct = statusTotal ? Math.round((confirmedCount / statusTotal) * 100) : 0;
   const wowTone = growth.weekOverWeekPct == null ? "flat" : growth.weekOverWeekPct > 0 ? "up" : growth.weekOverWeekPct < 0 ? "down" : "flat";
   const wowValue =
     growth.weekOverWeekPct == null ? "—" : `${growth.weekOverWeekPct > 0 ? "+" : ""}${growth.weekOverWeekPct}%`;
@@ -232,9 +235,16 @@ export function SportsRegistrationInsights({ registrations }: { registrations: S
                   <XAxis dataKey="label" tick={AXIS_TICK} axisLine={false} tickLine={false} minTickGap={18} />
                   <YAxis yAxisId="daily" tick={AXIS_TICK} axisLine={false} tickLine={false} allowDecimals={false} />
                   <YAxis yAxisId="cumulative" orientation="right" tick={AXIS_TICK} axisLine={false} tickLine={false} allowDecimals={false} />
-                  <Tooltip contentStyle={TOOLTIP_STYLE} labelStyle={TOOLTIP_LABEL} />
+                  <Tooltip
+                    contentStyle={TOOLTIP_STYLE}
+                    labelStyle={TOOLTIP_LABEL}
+                    labelFormatter={(label, payload) => {
+                      const weekday = (payload?.[0]?.payload as { weekday?: string } | undefined)?.weekday;
+                      return weekday ? `${weekday} · ${String(label)}` : String(label);
+                    }}
+                  />
                   <Legend wrapperStyle={{ fontSize: "11px", color: "#8b8fc8", paddingTop: "8px" }} />
-                  <Bar yAxisId="daily" dataKey="count" name="Daily sign-ups" fill="#818cf8" radius={[3, 3, 0, 0]} barSize={10} />
+                  <Bar yAxisId="daily" dataKey="count" name="Daily sign-ups" fill="#818cf8" radius={[3, 3, 0, 0]} barSize={10} isAnimationActive={false} />
                   <Line
                     yAxisId="cumulative"
                     type="monotone"
@@ -244,6 +254,7 @@ export function SportsRegistrationInsights({ registrations }: { registrations: S
                     strokeWidth={2.5}
                     dot={false}
                     activeDot={{ r: 4 }}
+                    isAnimationActive={false}
                   />
                 </ComposedChart>
               </ResponsiveContainer>
@@ -275,6 +286,7 @@ export function SportsRegistrationInsights({ registrations }: { registrations: S
                         paddingAngle={3}
                         dataKey="value"
                         stroke="none"
+                        isAnimationActive={false}
                       >
                         {insights.statusSplit.map((slice) => (
                           <Cell key={slice.name} fill={slice.color} />
@@ -283,7 +295,7 @@ export function SportsRegistrationInsights({ registrations }: { registrations: S
                       <Tooltip
                         contentStyle={TOOLTIP_STYLE}
                         labelStyle={TOOLTIP_LABEL}
-                        formatter={(value: any, name: any) => [
+                        formatter={(value, name) => [
                           `${value} · ${statusTotal ? Math.round((Number(value) / statusTotal) * 100) : 0}%`,
                           name,
                         ]}
@@ -296,6 +308,22 @@ export function SportsRegistrationInsights({ registrations }: { registrations: S
                   </div>
                 </div>
                 <LegendChips slices={insights.statusSplit} total={statusTotal} />
+                <div className="mt-3 rounded-xl border border-border/60 bg-muted/20 p-2.5">
+                  <div className="flex items-center justify-between text-[10px] font-bold text-foreground">
+                    <span>Confirmed share</span>
+                    <span className="tabular-nums">{confirmedPct}%</span>
+                  </div>
+                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 transition-all duration-500"
+                      style={{ width: `${confirmedPct}%` }}
+                      aria-hidden="true"
+                    />
+                  </div>
+                  <p className="m-0 mt-1.5 text-[10px] text-muted-foreground">
+                    {pendingCount} pending · {Math.max(0, statusTotal - confirmedCount - pendingCount)} in other states
+                  </p>
+                </div>
               </>
             ) : (
               <EmptyChart message="No active registration statuses to chart." />
@@ -322,8 +350,8 @@ export function SportsRegistrationInsights({ registrations }: { registrations: S
                   <CartesianGrid strokeDasharray="3 3" stroke="rgba(99, 102, 241, 0.08)" horizontal={false} />
                   <XAxis type="number" tick={AXIS_TICK} axisLine={false} tickLine={false} allowDecimals={false} />
                   <YAxis type="category" dataKey="name" width={106} tick={AXIS_TICK} axisLine={false} tickLine={false} />
-                  <Tooltip contentStyle={TOOLTIP_STYLE} labelStyle={TOOLTIP_LABEL} formatter={(value: any) => [`${value} registrations`, "Entries"]} />
-                  <Bar dataKey="value" name="Registrations" radius={[0, 6, 6, 0]} barSize={16}>
+                  <Tooltip contentStyle={TOOLTIP_STYLE} labelStyle={TOOLTIP_LABEL} formatter={(value) => `${value} registrations`} />
+                  <Bar dataKey="value" name="Registrations" radius={[0, 6, 6, 0]} barSize={16} isAnimationActive={false}>
                     {insights.sportRegistrations.map((slice) => (
                       <Cell key={slice.name} fill={slice.color} />
                     ))}
@@ -358,6 +386,7 @@ export function SportsRegistrationInsights({ registrations }: { registrations: S
                         paddingAngle={3}
                         dataKey="value"
                         stroke="none"
+                        isAnimationActive={false}
                       >
                         {insights.genderSplit.map((slice) => (
                           <Cell key={slice.name} fill={slice.color} />
@@ -366,7 +395,7 @@ export function SportsRegistrationInsights({ registrations }: { registrations: S
                       <Tooltip
                         contentStyle={TOOLTIP_STYLE}
                         labelStyle={TOOLTIP_LABEL}
-                        formatter={(value: any, name: any) => [
+                        formatter={(value, name) => [
                           `${value} · ${genderTotal ? Math.round((Number(value) / genderTotal) * 100) : 0}%`,
                           name,
                         ]}
@@ -400,10 +429,17 @@ export function SportsRegistrationInsights({ registrations }: { registrations: S
                   <CartesianGrid strokeDasharray="3 3" stroke="rgba(56, 189, 248, 0.12)" vertical={false} />
                   <XAxis dataKey="label" tick={AXIS_TICK} axisLine={false} tickLine={false} minTickGap={18} />
                   <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} allowDecimals={false} />
-                  <Tooltip contentStyle={TOOLTIP_STYLE} labelStyle={TOOLTIP_LABEL} />
+                  <Tooltip
+                    contentStyle={TOOLTIP_STYLE}
+                    labelStyle={TOOLTIP_LABEL}
+                    labelFormatter={(label, payload) => {
+                      const weekday = (payload?.[0]?.payload as { weekday?: string } | undefined)?.weekday;
+                      return weekday ? `${weekday} · ${String(label)}` : String(label);
+                    }}
+                  />
                   <Legend wrapperStyle={{ fontSize: "11px", color: "#8b8fc8", paddingTop: "8px" }} />
-                  <Line type="monotone" dataKey="count" name="Daily sign-ups" stroke="#6366f1" strokeWidth={2.5} dot={{ r: 2 }} activeDot={{ r: 5 }} />
-                  <Line type="monotone" dataKey="average7" name="7-day average" stroke="#f59e0b" strokeWidth={2} strokeDasharray="5 4" dot={false} />
+                  <Line type="monotone" dataKey="count" name="Daily sign-ups" stroke="#6366f1" strokeWidth={2.5} dot={false} activeDot={{ r: 5 }} isAnimationActive={false} />
+                  <Line type="monotone" dataKey="average7" name="7-day average" stroke="#f59e0b" strokeWidth={2} strokeDasharray="5 4" dot={false} isAnimationActive={false} />
                 </LineChart>
               </ResponsiveContainer>
             ) : (
@@ -430,12 +466,12 @@ export function SportsRegistrationInsights({ registrations }: { registrations: S
                     <Tooltip
                       contentStyle={TOOLTIP_STYLE}
                       labelStyle={TOOLTIP_LABEL}
-                      formatter={(value: any, name: any, entry: any) => [
-                        `${value} · ${entry?.payload?.percentage ?? 0}%`,
+                      formatter={(value, name, item) => [
+                        `${value} · ${(item?.payload as { percentage?: number } | undefined)?.percentage ?? 0}%`,
                         name,
                       ]}
                     />
-                    <Bar dataKey="count" name="Participants" radius={[6, 6, 0, 0]} barSize={38}>
+                    <Bar dataKey="count" name="Participants" radius={[6, 6, 0, 0]} barSize={38} isAnimationActive={false}>
                       {insights.ageGroups.map((group) => (
                         <Cell key={group.group} fill={group.color} />
                       ))}
@@ -476,8 +512,8 @@ export function SportsRegistrationInsights({ registrations }: { registrations: S
                   <CartesianGrid strokeDasharray="3 3" stroke="rgba(20, 184, 166, 0.12)" horizontal={false} />
                   <XAxis type="number" tick={AXIS_TICK} axisLine={false} tickLine={false} allowDecimals={false} />
                   <YAxis type="category" dataKey="name" width={112} tick={AXIS_TICK} axisLine={false} tickLine={false} />
-                  <Tooltip contentStyle={TOOLTIP_STYLE} labelStyle={TOOLTIP_LABEL} formatter={(value: any) => [`${value} registrations`, "Entries"]} />
-                  <Bar dataKey="value" name="Registrations" radius={[0, 6, 6, 0]} barSize={14}>
+                  <Tooltip contentStyle={TOOLTIP_STYLE} labelStyle={TOOLTIP_LABEL} formatter={(value) => `${value} registrations`} />
+                  <Bar dataKey="value" name="Registrations" radius={[0, 6, 6, 0]} barSize={14} isAnimationActive={false}>
                     {insights.blockParticipation.map((slice) => (
                       <Cell key={slice.name} fill={slice.color} />
                     ))}

@@ -85,7 +85,7 @@ export const sportsRoutes: RouteObject = {
           },
           { 
             path: "my-sports", 
-            element: <PermissionGuard sportsAdminOnly permission={VIEW_EVENT_REGISTRATIONS} requiredModule="SPORTS"><MySports /></PermissionGuard> 
+            element: <PermissionGuard permission={VIEW_EVENT_REGISTRATIONS} requiredModule="SPORTS"><MySports /></PermissionGuard> 
           },
           {
             path: "tournaments",

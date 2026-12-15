@@ -96,6 +96,19 @@ const STATUS_META: Record<string, { name: string; color: string }> = {
 };
 const STATUS_ORDER = ["CONFIRMED", "REGISTERED", "PENDING", "WAITLISTED", "OTHER"] as const;
 
+/** The API has used several spellings for the same registration lifecycle state. */
+const STATUS_ALIASES: Record<string, (typeof STATUS_ORDER)[number]> = {
+  APPROVED: "CONFIRMED",
+  ACCEPTED: "CONFIRMED",
+  VERIFIED: "CONFIRMED",
+  ACTIVE: "REGISTERED",
+  ENROLLED: "REGISTERED",
+  REQUESTED: "PENDING",
+  AWAITING: "PENDING",
+  WAITING: "WAITLISTED",
+  WAITLIST: "WAITLISTED",
+};
+
 const AGE_GROUPS = [
   { group: "0–12", min: 0, max: 12, color: "#38bdf8" },
   { group: "13–18", min: 13, max: 18, color: "#818cf8" },
@@ -106,17 +119,19 @@ const AGE_GROUPS = [
 const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const WEEKDAYS_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-const toCount = (value: number | null | undefined) => {
-  const numeric = Number(value ?? 0);
-  return Number.isFinite(numeric) && numeric > 0 ? numeric : 0;
-};
-
 const normalizeLabel = (value?: string | null) => {
   const trimmed = String(value ?? "").trim();
   return trimmed && trimmed !== "—" ? trimmed : "Other";
 };
 
 const round1 = (value: number) => Math.round(value * 10) / 10;
+
+/** Ages arrive as numbers, numeric strings or null; only real non-negative numbers count. */
+const parseAge = (value?: number | null): number | null => {
+  if (value == null) return null;
+  const numeric = Number(value);
+  return Number.isFinite(numeric) && numeric >= 0 ? numeric : null;
+};
 
 const pad2 = (value: number) => String(value).padStart(2, "0");
 const dayKey = (date: Date) => `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
@@ -153,8 +168,10 @@ function classifyGender(raw?: string | null, age?: number | null): GenderBucket 
   const gender = String(raw ?? "").trim().toUpperCase();
   if (!gender) return "Unknown";
 
-  const numericAge = Number(age);
-  const youth = Number.isFinite(numericAge) && numericAge >= 0 && numericAge < 18;
+  // Adults often register themselves without an age, so a missing age falls back
+  // to the adult bucket instead of incorrectly labelling them as children.
+  const numericAge = parseAge(age);
+  const youth = numericAge != null && numericAge < 18;
 
   if (/FEMALE|WOMAN|WOMEN|GIRL/.test(gender)) return youth ? "Girls" : "Women";
   if (/MALE|^MAN$|^MEN$|BOY/.test(gender)) return youth ? "Boys" : "Men";
@@ -165,7 +182,7 @@ function classifyGender(raw?: string | null, age?: number | null): GenderBucket 
 function classifyStatus(raw?: string | null): (typeof STATUS_ORDER)[number] {
   const status = String(raw ?? "").trim().toUpperCase();
   if (status in STATUS_META) return status as (typeof STATUS_ORDER)[number];
-  return "OTHER";
+  return STATUS_ALIASES[status] ?? "OTHER";
 }
 
 function buildSportRegistrations(rows: RegistrationInsightRow[]): InsightSlice[] {
@@ -200,8 +217,8 @@ function buildAgeGroups(rows: RegistrationInsightRow[]): AgeGroupInsight[] {
   const counts = AGE_GROUPS.map(() => 0);
   let total = 0;
   rows.forEach((row) => {
-    const age = Number(row.age);
-    if (!Number.isFinite(age) || age < 0) return;
+    const age = parseAge(row.age);
+    if (age == null) return;
     const index = AGE_GROUPS.findIndex((group) => age >= group.min && age <= group.max);
     if (index < 0) return;
     counts[index] += 1;
@@ -299,7 +316,7 @@ function buildDailySeries(rows: RegistrationInsightRow[]): { daily: DailyRegistr
 
   const windowTotal = daily.reduce((sum, point) => sum + point.count, 0);
   const peakDay = daily.reduce<DailyRegistrationPoint | null>(
-    (best, point) => (best == null || point.count > best.count ? point : best),
+    (best, point) => (best == null || point.count >= best.count ? point : best),
     null,
   );
   const thisWeek = daily.slice(-7).reduce((sum, point) => sum + point.count, 0);

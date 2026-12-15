@@ -50,7 +50,7 @@ export function isSportsNavItemVisible(label: string, ctx: SportsNavFilterContex
     case "Dashboard":
       return ctx.hasPermission(VIEW_SPORTS_MAIN);
     case "My Sports":
-      return canAccessAdminSportsTabs && ctx.hasPermission(VIEW_EVENT_REGISTRATIONS);
+      return canAccessAdminSportsTabs || ctx.hasAnyPermission(VIEW_EVENT_REGISTRATIONS, VIEW_SPORTS_MAIN);
     case "Tournaments":
       return canAccessAdminSportsTabs && ctx.hasPermission(VIEW_SPORTS_MAIN);
     case "Schedule":

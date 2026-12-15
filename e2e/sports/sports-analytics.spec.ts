@@ -13,6 +13,9 @@ test.describe("Sports Analytics", () => {
     await mockSportsDashboardRoutes(page);
     await mockAnalyticsRoutes(page);
     await page.goto("/sports/analytics");
+    // The analytics route is lazily loaded and renders several charts; give the
+    // page shell a moment to mount before individual assertions start timing out.
+    await page.getByRole("heading", { name: /Sports Analytics/i }).waitFor({ timeout: 15_000 });
   });
 
   // ── Page renders ────────────────────────────────────────────────────────────
@@ -33,17 +36,51 @@ test.describe("Sports Analytics", () => {
   });
 
   test("renders total participants stat from mock data", async ({ page }) => {
-    await expect(page.getByText(/Active Athletes/i)).toBeVisible();
+    await expect(page.getByText(/Registered Event Players/i)).toBeVisible();
   });
 
   test("renders total matches stat from mock data", async ({ page }) => {
-    await expect(page.getByText(/Matches/i).first()).toBeVisible();
+    await expect(page.getByText(/Live matches/i).first()).toBeVisible();
   });
 
   test("renders the team formation and partner matching section", async ({ page }) => {
-    await expect(page.getByText(/Team formation & partner requirements/i)).toBeVisible();
+    await expect(page.getByText(/Team formation & partner requirements/i)).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText("Open partner requests", { exact: true })).toBeVisible();
     await expect(page.getByText("Awaiting confirmation", { exact: true })).toBeVisible();
+  });
+
+  // ── Registration intelligence charts ────────────────────────────────────────
+
+  test("renders every registration intelligence chart card", async ({ page }) => {
+    await expect(page.locator("#registration-insights")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("heading", { name: "Registration intelligence", exact: true })).toBeVisible();
+    for (const title of [
+      "Registration growth",
+      "Registration status",
+      "Sport-wise registrations",
+      "Boys, girls, men & women",
+      "Daily registrations",
+      "Age-group participation",
+      "Community & block participation",
+    ]) {
+      await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+    }
+  });
+
+  test("registration growth highlights momentum and the peak day", async ({ page }) => {
+    await expect(page.locator("#registration-insights")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText("Week over week", { exact: true })).toBeVisible();
+    await expect(page.getByText("Peak day", { exact: true })).toBeVisible();
+    await expect(page.getByText("Avg / day", { exact: true })).toBeVisible();
+    await expect(page.getByText(/active days/).first()).toBeVisible();
+  });
+
+  test("sport-wise and demographic charts receive registration data", async ({ page }) => {
+    const growthCard = page.locator("#registration-insights");
+    await expect(growthCard).toBeVisible({ timeout: 15_000 });
+    await expect(growthCard.locator("svg").first()).toBeVisible();
+    await expect(growthCard.getByText("Cricket", { exact: true }).first()).toBeVisible();
+    await expect(growthCard.getByText("Badminton", { exact: true }).first()).toBeVisible();
   });
 
   // ── Chart content ───────────────────────────────────────────────────────────
@@ -107,23 +144,25 @@ test.describe("Sports Analytics", () => {
 
   // ── Refresh button ──────────────────────────────────────────────────────────
 
-  test("refresh button triggers a new API call", async ({ page }) => {
+  test("refresh button re-fetches analytics data", async ({ page }) => {
     let callCount = 0;
-    await page.route("**/api/sports/dashboard/stats**", async (route) => {
+    await page.route("**/api/sports/admin/overview**", async (route) => {
       callCount++;
       await route.fulfill({
         status: 200,
-        json: { yourRegistrations: callCount, liveEvents: 0, openRegistrations: 0, upcomingTournaments: 0 },
+        json: { tournaments: [], events: [], pendingRegistrations: [], confirmedRegistrations: [] },
       });
     });
     await page.goto("/sports/analytics");
-    await page.waitForTimeout(500);
+    await page.getByRole("heading", { name: /Sports Analytics/i }).waitFor({ timeout: 15_000 });
+    // Wait for the first data render so the header controls stop being replaced by the skeleton.
+    await expect(page.getByText(/Total Sport Events/i)).toBeVisible({ timeout: 15_000 });
     const initialCount = callCount;
 
-    const refreshBtn = page.getByRole("button", { name: /refresh|reload/i });
-    if (await refreshBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
-      await refreshBtn.click();
-      await expect.poll(() => callCount, { timeout: 5000 }).toBeGreaterThan(initialCount);
-    }
+    const refreshBtn = page.getByRole("button", { name: /refresh analytics/i });
+    await expect(refreshBtn).toBeEnabled({ timeout: 15_000 });
+    await page.waitForTimeout(800);
+    await refreshBtn.click();
+    await expect.poll(() => callCount, { timeout: 10_000 }).toBeGreaterThan(initialCount);
   });
 });
