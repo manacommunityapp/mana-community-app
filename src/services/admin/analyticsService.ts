@@ -156,6 +156,7 @@ export const analyticsService = {
       return [{
         id: registration.id, playerName: registration.participantName || registration.playerName || undefined, email: registration.email || undefined,
         flatNumber: registration.flatNumber || undefined, relation: registration.relation || undefined, age: registration.age ?? undefined,
+        gender: registration.gender || undefined,
         role: registration.role || undefined, status: (registration.status || "UNKNOWN") as EventRegistration["status"],
         registeredAt: registration.registeredAt || undefined,
         user: registration.userId != null ? { id: registration.userId, fullName: registration.participantName || registration.playerName || undefined, gender: registration.gender || undefined } as unknown as EventRegistration["user"] : undefined,
@@ -307,7 +308,7 @@ export const analyticsService = {
     });
     const registrationInventory: SportsAnalyticsRegistrationRow[] = registrations.map((registration) => {
       const event = eventMap.get(Number(registration.event?.id));
-      const familyMember = (registration as any).familyMember as { relation?: string; gender?: string; age?: number } | undefined;
+      const familyMember = (registration as any).familyMember as { name?: string; relation?: string; gender?: string; age?: number } | undefined;
       const rawAge = registration.age ?? familyMember?.age;
       const age = rawAge != null && Number.isFinite(Number(rawAge)) ? Number(rawAge) : null;
       const gender = familyMember?.gender || registration.gender || (registration.user as any)?.gender || null;

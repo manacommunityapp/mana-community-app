@@ -777,28 +777,23 @@ export function SportsAnalytics() {
         </div>
       </section>
 
-      {/* ── 3. Performance & Demographics (2-Column Main Section) ─────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* LEFT COLUMN: Participation Area & Monthly Trends (8 Cols) */}
-        <div className="lg:col-span-8 space-y-6">
-          {/* Participation & Athlete Inflow Area Chart */}
-          <div className="bg-card border border-border/80 rounded-2xl p-5 shadow-sm">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h3 className="text-xs font-bold text-foreground flex items-center gap-2">
-                  <Flame className="w-4 h-4 text-orange-500" />
-                  Registrations and event activity
-                </h3>
-                <p className="text-xs text-muted-foreground mt-0.5">
-              Registration records and event dates by month
-                </p>
-              </div>
-              <span className="text-[10px] font-semibold px-2.5 py-1 rounded-lg bg-muted text-muted-foreground">
-                Monthly Wave
-              </span>
+      {/* ── 3. Performance & event coverage ─────────────────────────────────── */}
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+        {/* Participation & Athlete Inflow Area Chart */}
+        <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm lg:col-span-7">
+          <div className="mb-4 flex items-center justify-between">
+            <div>
+              <h3 className="flex items-center gap-2 text-xs font-bold text-foreground">
+                <Flame className="h-4 w-4 text-orange-500" />
+                Registrations and event activity
+              </h3>
+              <p className="mt-0.5 text-xs text-muted-foreground">Registration records and event dates by month</p>
             </div>
+            <span className="rounded-lg bg-muted px-2.5 py-1 text-[10px] font-semibold text-muted-foreground">Monthly wave</span>
+          </div>
 
-            {participationTrend.length ? <ResponsiveContainer width="100%" height={240}>
+          {participationTrend.length ? (
+            <ResponsiveContainer width="100%" height={248}>
               <AreaChart data={participationTrend} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                 <defs>
                   <linearGradient id="colorPlayers" x1="0" y1="0" x2="0" y2="1">
@@ -815,44 +810,69 @@ export function SportsAnalytics() {
                 <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} allowDecimals={false} />
                 <Tooltip contentStyle={TOOLTIP_STYLE} labelStyle={TOOLTIP_LABEL} />
                 <Legend wrapperStyle={{ fontSize: "12px", color: "#8b8fc8", paddingTop: "10px" }} />
-                <Area
-                  type="monotone"
-                  dataKey="players"
-                  name="Athletes Enrolled"
-                  stroke="#6366f1"
-                  strokeWidth={2.5}
-                  fillOpacity={1}
-                  fill="url(#colorPlayers)"
-                />
-                <Area
-                  type="monotone"
-                  dataKey="events"
-                  name="Events Hosted"
-                  stroke="#38bdf8"
-                  strokeWidth={2}
-                  fillOpacity={1}
-                  fill="url(#colorEvents)"
-                />
+                <Area type="monotone" dataKey="players" name="Athletes enrolled" stroke="#6366f1" strokeWidth={2.5} fillOpacity={1} fill="url(#colorPlayers)" />
+                <Area type="monotone" dataKey="events" name="Events hosted" stroke="#38bdf8" strokeWidth={2} fillOpacity={1} fill="url(#colorEvents)" />
               </AreaChart>
-            </ResponsiveContainer> : <div className="flex h-48 items-center justify-center text-xs text-muted-foreground">No registration dates or events are available in this range.</div>}
+            </ResponsiveContainer>
+          ) : (
+            <div className="flex h-48 items-center justify-center text-xs text-muted-foreground">No registration dates or events are available in this range.</div>
+          )}
+        </div>
+
+        {/* Event coverage by sport */}
+        <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm lg:col-span-5">
+          <div className="mb-3 flex items-start justify-between gap-2">
+            <div>
+              <h3 className="flex items-center gap-2 text-xs font-bold text-foreground">
+                <Target className="h-4 w-4 text-indigo-500" />
+                Event coverage by sport
+              </h3>
+              <p className="mt-0.5 text-xs text-muted-foreground">Share of scheduled sports events within these filters.</p>
+            </div>
+            <span className="shrink-0 rounded-full bg-indigo-500/10 px-2 py-1 text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
+              {eventInventory.length} events
+            </span>
+          </div>
+          {sportShare.length ? (
+            <div className="space-y-3 pt-1">
+              {sportShare.map((sport) => (
+                <div key={sport.name}>
+                  <div className="mb-1 flex items-center justify-between text-xs">
+                    <span className="flex items-center gap-1.5 font-semibold text-foreground">
+                      <span className="h-2 w-2 rounded-full" style={{ backgroundColor: sport.color }} aria-hidden="true" />
+                      {sport.name}
+                    </span>
+                    <span className="text-muted-foreground">{sport.count} events · {sport.value}%</span>
+                  </div>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                    <div className="h-full rounded-full transition-all duration-500" style={{ width: `${sport.value}%`, backgroundColor: sport.color }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-xl border border-dashed border-border p-5 text-center text-xs text-muted-foreground">No events match these filters.</div>
+          )}
+        </div>
+
+        {/* Monthly Events Stacked Bar Chart */}
+        <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm lg:col-span-12">
+          <div className="mb-4 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h3 className="flex items-center gap-2 text-xs font-bold text-foreground">
+                <Calendar className="h-4 w-4 text-primary" />
+                Monthly events breakdown by sport
+              </h3>
+              <p className="mt-0.5 text-xs text-muted-foreground">Distribution of events scheduled each month across all sports</p>
+            </div>
+            <span className="w-fit rounded-lg bg-muted px-2.5 py-1 text-[10px] font-semibold text-muted-foreground">
+              {monthlyEvents.length} months · top {Math.min(sportNames.length, 5)} sports
+            </span>
           </div>
 
-          {/* Monthly Events Stacked Bar Chart */}
-          <div className="bg-card border border-border/80 rounded-2xl p-5 shadow-sm">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h3 className="text-xs font-bold text-foreground flex items-center gap-2">
-                  <Calendar className="w-4 h-4 text-primary" />
-                  Monthly Events Breakdown by Sport
-                </h3>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Distribution of events scheduled each month across all sports
-                </p>
-              </div>
-            </div>
-
-            {monthlyEvents.some((row) => sportNames.some((sport) => Number(row[sport]) > 0)) ? <ResponsiveContainer width="100%" height={220}>
-              <BarChart data={monthlyEvents} barSize={12} barGap={4} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+          {monthlyEvents.some((row) => sportNames.some((sport) => Number(row[sport]) > 0)) ? (
+            <ResponsiveContainer width="100%" height={240}>
+              <BarChart data={monthlyEvents} barSize={14} barGap={4} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(99, 102, 241, 0.08)" vertical={false} />
                 <XAxis dataKey="month" tick={AXIS_TICK} axisLine={false} tickLine={false} />
                 <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} allowDecimals={false} />
@@ -862,23 +882,10 @@ export function SportsAnalytics() {
                   <Bar key={name} dataKey={name} fill={sportColorMap[name] || "#6366f1"} radius={[4, 4, 0, 0]} />
                 ))}
               </BarChart>
-            </ResponsiveContainer> : <div className="flex h-48 items-center justify-center text-xs text-muted-foreground">No dated sports events are available in this range.</div>}
-          </div>
-        </div>
-
-        {/* RIGHT COLUMN: Registration details (4 Cols) */}
-        <div className="lg:col-span-4 space-y-6">
-          <div className="bg-card border border-border/80 rounded-2xl p-5 shadow-sm">
-            <h3 className="mb-1 text-xs font-bold text-foreground">Events by sport</h3>
-            <p className="mb-4 text-xs text-muted-foreground">Share of scheduled sports events within these filters.</p>
-            {sportShare.length ? <div className="space-y-3">{sportShare.map((sport) => (
-              <div key={sport.name}>
-                <div className="mb-1 flex items-center justify-between text-xs"><span className="font-semibold text-foreground">{sport.name}</span><span className="text-muted-foreground">{sport.count} events · {sport.value}%</span></div>
-                <div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full" style={{ width: `${sport.value}%`, backgroundColor: sport.color }} /></div>
-              </div>
-            ))}</div> : <div className="rounded-xl border border-dashed border-border p-5 text-center text-xs text-muted-foreground">No events match these filters.</div>}
-          </div>
-
+            </ResponsiveContainer>
+          ) : (
+            <div className="flex h-48 items-center justify-center text-xs text-muted-foreground">No dated sports events are available in this range.</div>
+          )}
         </div>
       </div>
 
