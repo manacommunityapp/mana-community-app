@@ -2,6 +2,12 @@ import { apiClient } from "../common/apiClient";
 import { sportsAdminService, type AdminEventRow, type AdminRegistrationRow } from "../sports/sportsAdminService";
 import { sportsEventService } from "../sports/sportsEventService";
 import { tournamentService, type ConfigInfo } from "../sports/tournamentService";
+import { tournamentStageService } from "../sports/tournamentStageService";
+import {
+  buildTournamentProgressAnalytics,
+  type TournamentProgressAnalytics,
+  type TournamentProgressSources,
+} from "../sports/sportsTournamentProgressAnalytics";
 import { tournamentPaymentService, type TournamentPaymentsSource, type TournamentPlayerPayment } from "../sports/tournamentPaymentService";
 import { auctionService } from "../sports/auctionService";
 import {
@@ -11,6 +17,8 @@ import {
   type PartnerRequestCountInput,
   type TeamFormationAnalytics,
 } from "../sports/sportsTeamFormationAnalytics";
+import { buildEventReadinessAnalytics, type EventReadinessAnalytics } from "../sports/sportsEventReadinessAnalytics";
+import { buildTournamentSchedulingAnalytics, type TournamentSchedulingAnalytics } from "../sports/sportsSchedulingAnalytics";
 import type { EventRegistration, SportsEvent, AuctionConfigResponse, AuctionTeam } from "../../types/api";
 
 const SPORT_COLORS = ["#818cf8", "#34d399", "#a78bfa", "#f472b6", "#fbbf24", "#38bdf8", "#fb923c", "#4ade80"];
@@ -24,12 +32,13 @@ export interface VenueUtilizationEntry { name: string; eventsCount: number; perc
 export interface SportLeaderEntry { rank: number; name: string; category: string; metricLabel: string; metricValue: string | number; subMetric?: string; sport: string; avatar: string; color: string }
 export interface StandingRow { rank: number; team: string; w: number; l: number; d: number; pts: number; pct: number; form?: ("W" | "L" | "D")[] }
 export interface SportsAnalyticsFilterEvent { id: number; tournamentId: number | null; tournament: string; name: string; sport: string; gender: string; formats: string[] }
-export interface SportsAnalyticsEventRow { id: number; tournament: string; name: string; sport: string; gender: string; formats: string[]; date: string; venue: string; status: string; capacity: number | null; minPlayers?: number | null; maxPlayers?: number | null; requiredTeams?: number | null; registered: number; confirmed: number; pending: number }
+export interface SportsAnalyticsEventRow { id: number; tournamentId?: number | null; tournament: string; name: string; sport: string; gender: string; formats: string[]; tournamentType?: string | null; date: string; dateEnd?: string; venue: string; status: string; capacity: number | null; minAge?: number | null; maxAge?: number | null; minPlayers?: number | null; maxPlayers?: number | null; requiredTeams?: number | null; registered: number; confirmed: number; pending: number }
 export interface SportsAnalyticsTournamentRow { id: number; name: string; status: string; startDate: string | null; endDate: string | null; sports: string[]; eventCount: number; registrations: number; registeredUsers: number }
-export interface SportsAnalyticsPaymentRow { id: number | string; tournamentId: number; tournament: string; playerKey: string; playerName: string; flatNumber: string; paymentStatus: "PAID" | "WAIVED"; amount: number; paymentMode: string; transactionRef: string; paidAt: string; markedBy: string; source: TournamentPaymentsSource }
-export interface SportsAnalyticsRegistrationRow { id: number; participant: string; relation: string; event: string; tournament: string; sport: string; category: string; status: string; flat: string; registeredAt: string; eventId?: number | null; partnerStatus?: string | null; partnerName?: string | null; gender?: string | null; age?: number | null }
-export interface SportsAnalyticsMatchRow { id: number | string; tournament: string; event: string; sport: string; stage: string; homeTeam: string; awayTeam: string; score: string; winner: string; scheduledAt: string; venue: string; status: string; isFinal: boolean; isCompleted: boolean }
-export interface SportsAnalyticsTeamRow { id: number; team: string; tournament: string; event: string; sport: string; captain: string; players: string[]; playerCount: number }
+export interface SportsAnalyticsPaymentRow { id: number | string; tournamentId: number; tournament: string; playerKey: string; playerName: string; flatNumber: string; paymentStatus: "PAID" | "WAIVED"; amount: number; paymentMode: string; transactionRef: string; paidAt: string; markedBy: string; source: TournamentPaymentsSource; userId?: number | null; familyMemberId?: number | null }
+export interface SportsAnalyticsRegistrationRow { id: number; participant: string; relation: string; event: string; tournament: string; sport: string; category: string; status: string; flat: string; registeredAt: string; eventId?: number | null; partnerStatus?: string | null; partnerName?: string | null; gender?: string | null; age?: number | null; verifiedAt?: string | null; userId?: number | null; familyMemberId?: number | null }
+export interface SportsAnalyticsMatchRow { id: number | string; configId?: number | null; eventId?: number | null; tournament: string; event: string; sport: string; stage: string; stageId?: number | string | null; groupName?: string | null; homeTeam: string; awayTeam: string; score: string; winner: string; scheduledAt: string; startedAt?: string | null; completedAt?: string | null; venue: string; status: string; isFinal: boolean; isCompleted: boolean; teamAId?: number | string | null; teamBId?: number | string | null; venueId?: number | null; umpires?: string | null; reserveDayMatch?: boolean; durationMinutes?: number | null; breakBetweenMatchesMinutes?: number | null; reserveDaysTotal?: number; reserveDaysUsed?: number }
+export interface SportsAnalyticsTeamRow { id: number; configId?: number | null; eventId?: number | null; team: string; tournament: string; event: string; sport: string; captain: string; players: string[]; playerCount: number }
+export interface SportsAnalyticsStageRow { id: number; configId: number; eventId?: number | null; stageName: string; stageType: string; stageOrder: number; stageStatus: string; publicationStatus: string; startDate?: string | null; endDate?: string | null }
 export interface ParticipationTrendRow { month: string; players: number; events: number }
 export interface AnalyticsData {
   kpis: AnalyticsKPI; monthlyEvents: MonthlyEventRow[]; sportShare: SportShareEntry[]; participationTrend: ParticipationTrendRow[];
@@ -38,7 +47,12 @@ export interface AnalyticsData {
   tournamentOptions: { id: number; name: string }[]; eventOptions: SportsAnalyticsFilterEvent[]; availableYears: number[];
   eventInventory: SportsAnalyticsEventRow[]; tournamentInventory: SportsAnalyticsTournamentRow[]; paymentInventory: SportsAnalyticsPaymentRow[];
   registrationInventory: SportsAnalyticsRegistrationRow[]; matchInventory: SportsAnalyticsMatchRow[]; teamInventory: SportsAnalyticsTeamRow[];
+  stageInventory: SportsAnalyticsStageRow[];
   teamFormation: TeamFormationAnalytics;
+  eventReadiness: EventReadinessAnalytics;
+  schedulingAnalytics: TournamentSchedulingAnalytics;
+  tournamentProgress: TournamentProgressAnalytics;
+  tournamentProgressSources?: TournamentProgressSources;
   dataWarnings: string[];
 }
 
@@ -103,6 +117,7 @@ interface RawSportsAnalyticsSnapshot {
   detailedRegistrationResults: Array<{ eventId: number; rows: EventRegistration[]; loaded: boolean }>;
   paymentResultsByTournamentId: Map<number, { tournament: any; payments: Record<string, TournamentPlayerPayment>; source: TournamentPaymentsSource; serverPlayerKeys: string[] }>;
   matchResultsByConfigId: Map<number, { configId: number; matches: any[]; loaded: boolean }>;
+  stageResultsByConfigId: Map<number, { configId: number; eventId: number | null; stages: any[]; loaded: boolean }>;
   finalDetailsByMatchId: Map<string, any>;
   teamResultsByConfigId: Map<number, { config: AuctionConfigResponse; teams: AuctionTeam[]; loaded: boolean }>;
 }
@@ -140,6 +155,9 @@ interface BackendDashboardDataPayload {
     tournamentId?: number | null;
     venueName?: string | null;
     venueCity?: string | null;
+    minPlayers?: number | null;
+    maxPlayers?: number | null;
+    requiredTeams?: number | null;
   }>;
   registrations: Array<{
     id: number;
@@ -155,6 +173,7 @@ interface BackendDashboardDataPayload {
     role?: string | null;
     status?: string | null;
     registeredAt?: string | null;
+    verifiedAt?: string | null;
   }>;
   payments: Array<{
     id: number;
@@ -169,6 +188,8 @@ interface BackendDashboardDataPayload {
     transactionRef?: string | null;
     paidAt?: string | null;
     markedByUserName?: string | null;
+    userId?: number | null;
+    familyMemberId?: number | null;
   }>;
   scheduleConfigs: Array<{
     id: number;
@@ -176,13 +197,23 @@ interface BackendDashboardDataPayload {
     tournamentName?: string | null;
     sportName?: string | null;
     eventName?: string | null;
+    startDate?: string | null;
+    endDate?: string | null;
+    matchDurationMinutes?: number | null;
+    breakBetweenMatchesMinutes?: number | null;
+    reserveDaysTotal?: number | null;
+    reserveDaysUsed?: number | null;
   }>;
   matches: Array<{
     id: number;
     configId: number;
     stage?: string | null;
+    stageId?: number | null;
+    groupName?: string | null;
     status?: string | null;
     scheduledAt?: string | null;
+    startedAt?: string | null;
+    completedAt?: string | null;
     homeTeam?: string | null;
     awayTeam?: string | null;
     scoreTeamA?: string | null;
@@ -193,6 +224,22 @@ interface BackendDashboardDataPayload {
     teamAId?: number | null;
     teamBId?: number | null;
     winnerTeamId?: number | null;
+    umpires?: string | null;
+    reserveDayMatch?: boolean | null;
+    durationMinutes?: number | null;
+    venueId?: number | null;
+  }>;
+  stages?: Array<{
+    id: number;
+    configId: number;
+    eventId?: number | null;
+    stageName?: string | null;
+    stageType?: string | null;
+    stageOrder?: number | null;
+    stageStatus?: string | null;
+    publicationStatus?: string | null;
+    startDate?: string | null;
+    endDate?: string | null;
   }>;
   teams: Array<{
     id: number;
@@ -222,6 +269,9 @@ async function tryBuildSnapshotFromDashboardEndpoint(): Promise<RawSportsAnalyti
       minAge: e.minAge ?? null,
       maxAge: e.maxAge ?? null,
       maxParticipants: e.maxParticipants ?? null,
+      minPlayers: e.minPlayers ?? null,
+      maxPlayers: e.maxPlayers ?? null,
+      requiredTeams: e.requiredTeams ?? null,
       registrationStatus: e.registrationStatus || null,
       auctionStatus: e.auctionStatus || null,
       sport: e.sportName ? { name: e.sportName, icon: null, iconUrl: null } : null,
@@ -257,6 +307,7 @@ async function tryBuildSnapshotFromDashboardEndpoint(): Promise<RawSportsAnalyti
         eventName: ev?.name ?? "",
         sportName: ev?.sport?.name ?? "",
         registeredAt: r.registeredAt ?? null,
+        verifiedAt: r.verifiedAt ?? null,
         email: null,
         proposedTeamName: null,
       };
@@ -294,6 +345,8 @@ async function tryBuildSnapshotFromDashboardEndpoint(): Promise<RawSportsAnalyti
         transactionRef: p.transactionRef || "",
         paidAt: p.paidAt || "",
         markedByUserName: p.markedByUserName || "—",
+        userId: p.userId ?? null,
+        familyMemberId: p.familyMemberId ?? null,
       } as TournamentPlayerPayment;
     });
 
@@ -303,7 +356,13 @@ async function tryBuildSnapshotFromDashboardEndpoint(): Promise<RawSportsAnalyti
       tournamentName: c.tournamentName || "",
       sportName: c.sportName || "",
       eventName: c.eventName || "",
-    } as ConfigInfo));
+      startDate: c.startDate || "",
+      endDate: c.endDate || "",
+      matchDurationMinutes: c.matchDurationMinutes ?? undefined,
+      breakBetweenMatchesMinutes: c.breakBetweenMatchesMinutes ?? undefined,
+      reserveDaysTotal: c.reserveDaysTotal ?? 0,
+      reserveDaysUsed: c.reserveDaysUsed ?? 0,
+    } as ConfigInfo & { reserveDaysTotal?: number; reserveDaysUsed?: number }));
 
     const matchMap = new Map<number, { configId: number; matches: any[]; loaded: boolean }>();
     configs.forEach((c) => matchMap.set(c.id, { configId: c.id, matches: [], loaded: true }));
@@ -314,8 +373,12 @@ async function tryBuildSnapshotFromDashboardEndpoint(): Promise<RawSportsAnalyti
         id: m.id,
         matchId: m.id,
         stage: m.stage || "",
+        stageId: m.stageId ?? null,
+        groupName: m.groupName || null,
         status: m.status || "",
         scheduledAt: m.scheduledAt || "",
+        startedAt: m.startedAt || null,
+        completedAt: m.completedAt || null,
         homeTeamName: m.homeTeam || "",
         awayTeamName: m.awayTeam || "",
         teamA: m.teamAId ? { id: m.teamAId, name: m.homeTeam } : undefined,
@@ -326,6 +389,33 @@ async function tryBuildSnapshotFromDashboardEndpoint(): Promise<RawSportsAnalyti
         scoreTeamB: m.scoreTeamB,
         winnerName: m.winnerName || "",
         venueName: m.venueName || "",
+        venueId: m.venueId ?? null,
+        umpires: m.umpires || "",
+        reserveDayMatch: Boolean(m.reserveDayMatch),
+        durationMinutes: m.durationMinutes ?? null,
+      });
+    });
+
+    const stageMap = new Map<number, { configId: number; eventId: number | null; stages: any[]; loaded: boolean }>();
+    configs.forEach((c) => stageMap.set(c.id, { configId: c.id, eventId: Number(c.eventId) || null, stages: [], loaded: true }));
+    (d.stages || []).forEach((s) => {
+      const cfg = configs.find((c) => c.id === s.configId);
+      let bucket = stageMap.get(s.configId);
+      if (!bucket) {
+        bucket = { configId: s.configId, eventId: s.eventId ?? (cfg ? Number(cfg.eventId) || null : null), stages: [], loaded: true };
+        stageMap.set(s.configId, bucket);
+      }
+      bucket.stages.push({
+        id: s.id,
+        configId: s.configId,
+        eventId: s.eventId ?? bucket.eventId,
+        stageName: s.stageName || "",
+        stageType: s.stageType || "",
+        stageOrder: s.stageOrder ?? 0,
+        stageStatus: s.stageStatus || "NOT_GENERATED",
+        publicationStatus: s.publicationStatus || "UNPUBLISHED",
+        startDate: s.startDate ?? null,
+        endDate: s.endDate ?? null,
       });
     });
 
@@ -333,8 +423,10 @@ async function tryBuildSnapshotFromDashboardEndpoint(): Promise<RawSportsAnalyti
     const teamsMap = new Map<number, { config: AuctionConfigResponse; teams: AuctionTeam[]; loaded: boolean }>();
     (d.teams || []).forEach((t) => {
       if (!auctionConfigsMap.has(t.configId)) {
+        const linkedConfig = configs.find((config) => Number(config.id) === Number(t.configId));
         const cfg = {
           id: t.configId,
+          eventId: linkedConfig?.eventId ?? undefined,
           seasonName: t.tournamentName || "",
           eventName: t.eventName || "",
           sportName: t.sportName || "",
@@ -369,6 +461,7 @@ async function tryBuildSnapshotFromDashboardEndpoint(): Promise<RawSportsAnalyti
       detailedRegistrationResults: [],
       paymentResultsByTournamentId: paymentMap,
       matchResultsByConfigId: matchMap,
+      stageResultsByConfigId: stageMap,
       finalDetailsByMatchId: new Map(),
       teamResultsByConfigId: teamsMap,
     };
@@ -435,12 +528,31 @@ async function loadRawAnalyticsSnapshot(forceRefresh = false): Promise<RawSports
       ? sourceEvents.filter((event) => ambiguousKeys.has(regSummaryKey(event.name, event.sport?.name)))
       : [];
 
+    // Deduplicate ambiguous-event registration lookup into ONE batch call
+    const ambiguousEventIds = Array.from(new Set(ambiguousEvents.map((e) => Number(e.id))));
+
+    const fetchRegistrationsMap = async (): Promise<{ map: Map<number, EventRegistration[]>; batchFailed: boolean }> => {
+      const map = new Map<number, EventRegistration[]>();
+      if (ambiguousEventIds.length === 0) return { map, batchFailed: false };
+      try {
+        const rows = await sportsEventService.getRegistrationsBatch(ambiguousEventIds);
+        for (const id of ambiguousEventIds) map.set(id, []);
+        for (const row of rows || []) {
+          const eid = Number((row as any).event?.id ?? (row as any).eventId);
+          if (!Number.isFinite(eid)) continue;
+          const bucket = map.get(eid) || [];
+          bucket.push(row);
+          map.set(eid, bucket);
+        }
+        return { map, batchFailed: false };
+      } catch {
+        return { map, batchFailed: true };
+      }
+    };
+
     // Run all secondary fetches in a single parallel batch instead of sequential waterfalls
-    const [detailedRegistrationResults, allPaymentResults, allMatchResults, allTeamResults] = await Promise.all([
-      Promise.all(ambiguousEvents.map(async (event) => {
-        try { return { eventId: event.id, rows: await sportsEventService.getEventRegistrations(event.id), loaded: true }; }
-        catch { return { eventId: event.id, rows: [] as EventRegistration[], loaded: false }; }
-      })),
+    const [batchedRegs, allPaymentResults, allMatchResults, allTeamResults, allStageResults] = await Promise.all([
+      fetchRegistrationsMap(),
       Promise.all((overview.tournaments || []).map(async (tournament) => {
         try {
           const result = await tournamentPaymentService.getPaymentsWithSource(tournament.id);
@@ -457,7 +569,21 @@ async function loadRawAnalyticsSnapshot(forceRefresh = false): Promise<RawSports
         try { return { config, teams: await auctionService.getTeamsSummary(config.id), loaded: true }; }
         catch { return { config, teams: [] as AuctionTeam[], loaded: false }; }
       })),
+      Promise.all(configs.map(async (config) => {
+        try {
+          const stages = await tournamentStageService.getStages(config.id);
+          return { configId: config.id, eventId: Number(config.eventId) || null, stages: Array.isArray(stages) ? stages : [], loaded: true };
+        } catch {
+          return { configId: config.id, eventId: Number(config.eventId) || null, stages: [] as any[], loaded: false };
+        }
+      })),
     ]);
+
+    const detailedRegistrationResults = ambiguousEvents.map((event) => ({
+      eventId: event.id,
+      rows: batchedRegs.map.get(Number(event.id)) || ([] as EventRegistration[]),
+      loaded: !batchedRegs.batchFailed,
+    }));
 
     const isCompleted = (match: any) => statusIs(match.status, "COMPLETED", "FINISHED", "RESULT_RECORDED");
     const stageLabel = (match: any) => String(match.stage || match.roundName || match.round || match.matchType || "").replace(/[_-]/g, " ").trim();
@@ -486,6 +612,7 @@ async function loadRawAnalyticsSnapshot(forceRefresh = false): Promise<RawSports
       detailedRegistrationResults,
       paymentResultsByTournamentId: new Map(allPaymentResults.map((r) => [Number(r.tournament.id), r])),
       matchResultsByConfigId: new Map(allMatchResults.map((r) => [r.configId, r])),
+      stageResultsByConfigId: new Map(allStageResults.map((r) => [r.configId, r])),
       finalDetailsByMatchId: new Map(finalDetailResults.map(({ id, detail }) => [id, detail])),
       teamResultsByConfigId: new Map(allTeamResults.map((r) => [r.config.id, r])),
     };
@@ -515,6 +642,7 @@ export const analyticsService = {
       detailedRegistrationResults,
       paymentResultsByTournamentId,
       matchResultsByConfigId,
+      stageResultsByConfigId,
       finalDetailsByMatchId,
       teamResultsByConfigId,
     } = snapshot;
@@ -547,6 +675,7 @@ export const analyticsService = {
         gender: registration.gender || undefined,
         role: registration.role || undefined, status: (registration.status || "UNKNOWN") as EventRegistration["status"],
         registeredAt: registration.registeredAt || undefined,
+        verifiedAt: registration.verifiedAt || undefined,
         user: registration.userId != null ? { id: registration.userId, fullName: registration.participantName || registration.playerName || undefined, gender: registration.gender || undefined } as unknown as EventRegistration["user"] : undefined,
         familyMember: registration.familyMemberId != null ? { id: registration.familyMemberId, name: registration.participantName || registration.playerName || undefined, relation: registration.relation || undefined, age: registration.age ?? undefined, gender: registration.gender || undefined } as any : undefined,
         event: matchingEvent ? { id: matchingEvent.id, name: matchingEvent.name, sport: matchingEvent.sport ? { name: matchingEvent.sport.name } : undefined } as EventRegistration["event"] : undefined,
@@ -671,6 +800,8 @@ export const analyticsService = {
         paidAt: payment.paidAt || payment.createdAt || "",
         markedBy: payment.markedByUserName || "—",
         source: serverPlayerKeys.includes(playerKey) ? "SERVER" as const : "LOCAL" as const,
+        userId: payment.userId ?? null,
+        familyMemberId: payment.familyMemberId ?? null,
       }))
     ).filter((payment) => ["PAID", "WAIVED"].includes(payment.paymentStatus)
       && ((!filter?.timeRange || filter.timeRange === "ALL") || Boolean(payment.paidAt && inDateRange(payment.paidAt, filter.timeRange, now)))
@@ -688,8 +819,9 @@ export const analyticsService = {
     });
     const eventInventory: SportsAnalyticsEventRow[] = events.map((event) => {
       const entries = registrationsByEvent.get(Number(event.id)) || [];
-      return { id: event.id, tournament: tournaments.find((tournament) => eventBelongsToTournament(event, tournament.id))?.name || "—", name: event.name,
-        sport: label(event.sport?.name), date: label(event.eventDateStart), venue: label(event.venue?.name), status: label(event.registrationStatus), capacity: event.maxParticipants,
+      return { id: event.id, tournamentId: tournamentIdByEventId.get(Number(event.id)) ?? null, tournament: tournaments.find((tournament) => eventBelongsToTournament(event, tournament.id))?.name || "-", name: event.name,
+        sport: label(event.sport?.name), tournamentType: event.tournamentType || null, date: label(event.eventDateStart), dateEnd: event.eventDateEnd || undefined, venue: label(event.venue?.name), status: label(event.registrationStatus), capacity: event.maxParticipants,
+        minAge: event.minAge ?? null, maxAge: event.maxAge ?? null,
         minPlayers: event.minPlayers, maxPlayers: event.maxPlayers,
         requiredTeams: event.requiredTeams ?? null,
         gender: label(event.gender), formats: eventFormats(event), registered: entries.length, confirmed: entries.filter((row) => statusIs(row.status, "REGISTERED", "CONFIRMED")).length, pending: entries.filter((row) => statusIs(row.status, "PENDING")).length };
@@ -706,12 +838,15 @@ export const analyticsService = {
         eventId: event?.id ?? registration.event?.id ?? null,
         partnerStatus: registration.partnerConfirmationStatus || registration.partnerStatus || null,
         partnerName: registration.partnerName || registration.partner?.fullName || registration.partnerFamilyMember?.name || null,
-        gender, age };
+        gender, age,
+        verifiedAt: registration.verifiedAt ?? (registration as any).verifiedAt ?? null,
+        userId: (registration as any).userId ?? registration.user?.id ?? null,
+        familyMemberId: (registration as any).familyMemberId ?? (registration as any).familyMember?.id ?? null };
     });
 
     // Partner matching needs partnerStatus / partnerConfirmationStatus, which the lean
     // admin-overview registration rows do not carry. Load the full registration list
-    // only for doubles events, the only events that track a partner.
+    // for doubles events in the current view in one batch call.
     const PARTNER_EVENT_FETCH_LIMIT = 60;
     const teamFormingEventIds = events
       .filter((event) => inferTeamSize({ formats: eventFormats(event), minPlayers: event.minPlayers }) === 2)
@@ -719,28 +854,26 @@ export const analyticsService = {
     if (teamFormingEventIds.length > PARTNER_EVENT_FETCH_LIMIT) {
       dataWarnings.push(`Partner matching is limited to the first ${PARTNER_EVENT_FETCH_LIMIT} team events in the current view. Narrow the filters to see the rest.`);
     }
-    const partnerRegistrationResults = await Promise.all(
-      teamFormingEventIds.slice(0, PARTNER_EVENT_FETCH_LIMIT).map(async (eventId) => {
-        try {
-          return { eventId, rows: await sportsEventService.getEventRegistrations(eventId), loaded: true };
-        } catch {
-          return { eventId, rows: [] as EventRegistration[], loaded: false };
-        }
-      }),
-    );
-    const failedPartnerLoads = partnerRegistrationResults.filter((result) => !result.loaded).length;
-    if (failedPartnerLoads) {
-      dataWarnings.push(`${failedPartnerLoads} team event registration list(s) could not be loaded. Partner-matching figures may be incomplete.`);
-    }
-    const partnerRegistrations: PartnerRegistrationInput[] = partnerRegistrationResults.flatMap(({ eventId, rows }) =>
-      rows.map((row) => ({
-        id: row.id,
-        eventId,
-        status: row.status,
-        partnerStatus: row.partnerConfirmationStatus || (row.lookingForPartner ? "OPEN" : row.partnerStatus) || null,
-      })),
-    );
     const scopedTeamEventIds = teamFormingEventIds.slice(0, PARTNER_EVENT_FETCH_LIMIT);
+    let partnerRegistrations: PartnerRegistrationInput[] = [];
+    if (scopedTeamEventIds.length > 0) {
+      try {
+        const rows = await sportsEventService.getRegistrationsBatch(scopedTeamEventIds);
+        const wantedEventIds = new Set(scopedTeamEventIds);
+        partnerRegistrations = (rows || []).flatMap((row) => {
+          const eventId = Number((row as any).event?.id ?? (row as any).eventId);
+          if (!wantedEventIds.has(eventId)) return [];
+          return [{
+            id: row.id,
+            eventId,
+            status: row.status,
+            partnerStatus: row.partnerConfirmationStatus || (row.lookingForPartner ? "OPEN" : row.partnerStatus) || null,
+          }];
+        });
+      } catch {
+        dataWarnings.push("Team event registration lists could not be loaded. Partner-matching figures may be incomplete.");
+      }
+    }
     let partnerRequestCounts: PartnerRequestCountInput[] = [];
     try {
       partnerRequestCounts = await sportsEventService.getPartnerRequestSummary(scopedTeamEventIds);
@@ -777,19 +910,192 @@ export const analyticsService = {
         ? homeNumeric === awayNumeric ? "Draw" : homeNumeric > awayNumeric ? String(homeTeam || "") : String(awayTeam || "")
         : "";
       const stage = getStage(match);
-      return { id: match.id ?? match.matchId ?? `${config.id}-${match.matchNumber ?? "match"}`, tournament: getTournamentName(Number(config.eventId), config.tournamentName), event: label(config.eventName || event?.name), sport: label(config.sportName || event?.sport?.name),
-        stage: label(stage), homeTeam: label(homeTeam), awayTeam: label(awayTeam), score: homeScore != null || awayScore != null ? `${homeScore ?? "—"} – ${awayScore ?? "—"}` : "—",
-        winner: explicitWinner || scoreWinner, scheduledAt: label(match.scheduledAt || match.startTime || match.matchDate), venue: label(match.venueName || match.venue?.name || detail?.venueName), status: label(match.status),
-        isFinal: isFinalMatch(match), isCompleted: isCompletedMatch(match) };
+      return { id: match.id ?? match.matchId ?? `${config.id}-${match.matchNumber ?? "match"}`, configId: config.id, eventId: Number(config.eventId) || event?.id || null, tournament: getTournamentName(Number(config.eventId), config.tournamentName), event: label(config.eventName || event?.name), sport: label(config.sportName || event?.sport?.name),
+        stage: label(stage), stageId: match.stageId ?? null, groupName: match.groupName || match.group?.groupName || null,
+        homeTeam: label(homeTeam), awayTeam: label(awayTeam), score: homeScore != null || awayScore != null ? `${homeScore ?? "—"} – ${awayScore ?? "—"}` : "—",
+        winner: explicitWinner || scoreWinner, scheduledAt: label(match.scheduledAt || match.startTime || match.matchDate),
+        startedAt: match.startedAt || null, completedAt: match.completedAt || null,
+        venue: label(match.venueName || match.venue?.name || detail?.venueName), status: label(match.status),
+        isFinal: isFinalMatch(match), isCompleted: isCompletedMatch(match),
+        teamAId: match.teamAId ?? match.teamA?.id ?? detail?.teamAId ?? null,
+        teamBId: match.teamBId ?? match.teamB?.id ?? detail?.teamBId ?? null,
+        venueId: match.venueId ?? match.venue?.id ?? detail?.venueId ?? null,
+        umpires: match.umpires ?? detail?.umpires ?? null,
+        reserveDayMatch: Boolean(match.reserveDayMatch),
+        durationMinutes: match.durationMinutes ?? config.matchDurationMinutes ?? null,
+        breakBetweenMatchesMinutes: config.breakBetweenMatchesMinutes ?? null,
+        reserveDaysTotal: Number((config as any).reserveDaysTotal ?? 0),
+        reserveDaysUsed: Number((config as any).reserveDaysUsed ?? 0) };
     });
+    const eventReadiness = buildEventReadinessAnalytics(
+      eventInventory,
+      registrationInventory.map((registration) => ({
+        eventId: registration.eventId ?? null,
+        status: registration.status,
+        age: registration.age ?? null,
+        gender: registration.gender ?? null,
+        verifiedAt: registration.verifiedAt ?? null,
+        userId: registration.userId ?? null,
+        familyMemberId: registration.familyMemberId ?? null,
+        participantName: registration.participant,
+        flatNumber: registration.flat,
+      })),
+      teamFormation,
+      matchInventory.map((match) => ({
+        id: match.id,
+        eventId: match.eventId ?? null,
+        status: match.status,
+        umpires: match.umpires ?? null,
+      })),
+      paymentInventory.map((payment) => ({
+        tournamentId: payment.tournamentId,
+        playerKey: payment.playerKey,
+        playerName: payment.playerName,
+        flatNumber: payment.flatNumber,
+        paymentStatus: payment.paymentStatus,
+        userId: payment.userId ?? null,
+        familyMemberId: payment.familyMemberId ?? null,
+        source: payment.source,
+      })),
+    );
+    const schedulingAnalytics = buildTournamentSchedulingAnalytics(matchInventory, { now });
+
+    const stageInventory: SportsAnalyticsStageRow[] = relatedConfigs.flatMap((config) => {
+      const event = eventMap.get(Number(config.eventId));
+      const result = stageResultsByConfigId.get(config.id);
+      if (!result) return [];
+      return result.stages.map((stage: any) => ({
+        id: Number(stage.id),
+        configId: config.id,
+        eventId: result.eventId ?? (Number(config.eventId) || event?.id || null),
+        stageName: label(stage.stageName),
+        stageType: label(stage.stageType),
+        stageOrder: Number(stage.stageOrder ?? 0),
+        stageStatus: label(stage.stageStatus),
+        publicationStatus: label(stage.publicationStatus),
+        startDate: stage.startDate || null,
+        endDate: stage.endDate || null,
+      }));
+    });
+    if (relatedConfigs.some((config) => stageResultsByConfigId.get(config.id)?.loaded === false)) {
+      dataWarnings.push("One or more stage configurations could not be loaded from the tournament service.");
+    }
+
     const relatedAuctions = auctionConfigs.filter((config) => matchesSport(config.sportName) && (eventIds.has(Number(config.eventId)) || !hasEventScopeFilter && (!filter?.sport || filter.sport === "ALL") && (!filter?.timeRange || filter.timeRange === "ALL") && selectedTournamentId == null && selectedYear == null));
     const teamResults = relatedAuctions.map((config) =>
       teamResultsByConfigId.get(config.id) || { config, teams: [] as AuctionTeam[], loaded: false }
     );
     if (teamResults.some((result) => !result.loaded)) dataWarnings.push("One or more auction team rosters could not be loaded.");
-    const teamInventory: SportsAnalyticsTeamRow[] = teamResults.flatMap(({ config, teams }) => teams.map((team, index) => ({ id: team.id || config.id * 10000 + index, team: label(team.teamName || team.name),
+    const teamInventory: SportsAnalyticsTeamRow[] = teamResults.flatMap(({ config, teams }) => teams.map((team, index) => ({ id: team.id || config.id * 10000 + index, configId: config.id, eventId: Number(config.eventId) || eventMap.get(Number(config.eventId))?.id || null, team: label(team.teamName || team.name),
       tournament: label(config.seasonName), event: label(config.eventName || eventMap.get(Number(config.eventId))?.name), sport: label(config.sportName),
       captain: label(team.captainUser?.fullName || team.ownerName || team.ownerUser?.fullName), players: (team.players || []).map((player) => player.name || player.playerName).filter((name): name is string => Boolean(name)), playerCount: (team.players || []).length })));
+
+    const teamsFormedByEvent = new Map<number, number>();
+    teamFormation.rows.forEach((row) => teamsFormedByEvent.set(Number(row.eventId), Number(row.teamsFormed ?? 0)));
+    const tournamentProgressSources: TournamentProgressSources = {
+        events: eventInventory.map((event) => ({
+          id: event.id,
+          name: event.name,
+          sport: event.sport,
+          tournament: event.tournament,
+          tournamentId: event.tournamentId ?? null,
+          gender: event.gender,
+          formats: event.formats,
+          tournamentType: event.tournamentType ?? null,
+          dateStart: event.date,
+          dateEnd: event.dateEnd ?? null,
+          venue: event.venue,
+          status: event.status,
+          confirmed: event.confirmed,
+          pending: event.pending,
+          registered: event.registered,
+          capacity: event.capacity,
+          minPlayers: event.minPlayers ?? null,
+          maxPlayers: event.maxPlayers ?? null,
+          requiredTeams: event.requiredTeams ?? null,
+          minAge: event.minAge ?? null,
+          maxAge: event.maxAge ?? null,
+          teamsFormed: teamsFormedByEvent.has(Number(event.id)) ? teamsFormedByEvent.get(Number(event.id))! : null,
+        })),
+        matches: matchInventory.map((match) => ({
+          id: match.id,
+          configId: match.configId ?? null,
+          eventId: match.eventId ?? null,
+          tournament: match.tournament,
+          event: match.event,
+          sport: match.sport,
+          stage: match.stage,
+          stageId: match.stageId ?? null,
+          groupName: match.groupName ?? null,
+          status: match.status,
+          scheduledAt: match.scheduledAt,
+          startedAt: match.startedAt ?? null,
+          completedAt: match.completedAt ?? null,
+          homeTeam: match.homeTeam,
+          awayTeam: match.awayTeam,
+          score: match.score,
+          winner: match.winner,
+          venue: match.venue,
+          isFinal: match.isFinal,
+          isCompleted: match.isCompleted,
+        })),
+        stages: stageInventory.map((stage) => ({
+          id: stage.id,
+          configId: stage.configId,
+          eventId: stage.eventId ?? null,
+          stageName: stage.stageName,
+          stageType: stage.stageType,
+          stageOrder: stage.stageOrder,
+          stageStatus: stage.stageStatus,
+          publicationStatus: stage.publicationStatus,
+          startDate: stage.startDate ?? null,
+          endDate: stage.endDate ?? null,
+        })),
+        registrations: registrationInventory.map((registration) => ({
+          id: registration.id,
+          eventId: registration.eventId ?? null,
+          participant: registration.participant,
+          relation: registration.relation,
+          flat: registration.flat,
+          category: registration.category,
+          status: registration.status,
+          gender: registration.gender ?? null,
+          age: registration.age ?? null,
+          registeredAt: registration.registeredAt,
+          verifiedAt: registration.verifiedAt ?? null,
+          partnerStatus: registration.partnerStatus ?? null,
+          partnerName: registration.partnerName ?? null,
+          userId: registration.userId ?? null,
+          familyMemberId: registration.familyMemberId ?? null,
+        })),
+        teams: teamInventory.map((team) => ({
+          id: team.id,
+          eventId: team.eventId ?? null,
+          configId: team.configId ?? null,
+          team: team.team,
+          tournament: team.tournament,
+          event: team.event,
+          sport: team.sport,
+          captain: team.captain,
+          players: team.players,
+          playerCount: team.playerCount,
+        })),
+        payments: paymentInventory.map((payment) => ({
+          id: payment.id,
+          tournamentId: payment.tournamentId,
+          playerKey: payment.playerKey,
+          playerName: payment.playerName,
+          flatNumber: payment.flatNumber,
+          paymentStatus: payment.paymentStatus,
+          amount: payment.amount,
+          paymentMode: payment.paymentMode,
+          paidAt: payment.paidAt,
+          source: payment.source,
+          userId: payment.userId ?? null,
+          familyMemberId: payment.familyMemberId ?? null,
+        })),
+    };
+    const tournamentProgress = buildTournamentProgressAnalytics(tournamentProgressSources, { now });
 
     const sportNames = filter?.sport && filter.sport !== "ALL" ? [filter.sport] : allSports;
     const eventsBySport: Record<string, number> = {}; sportNames.forEach((sport) => eventsBySport[sport] = 0);
@@ -821,7 +1127,6 @@ export const analyticsService = {
       if (!gender) return;
       const genderLabel = gender.includes("FEMALE") || gender.includes("WOMEN") ? "Female" : gender.includes("MALE") || gender.includes("MEN") ? "Male" : gender.includes("MIXED") || gender === "ALL" ? "Mixed / all" : gender ? "Other" : "Not provided";
       genderCounts.set(genderLabel, (genderCounts.get(genderLabel) || 0) + 1);
-      const age = Number(row.age);
       const participantAge = row.age ?? (row as any).familyMember?.age;
       if (participantAge != null && Number.isFinite(Number(participantAge)) && Number(participantAge) >= 0) ageCounts[Number(participantAge) <= 12 ? 0 : Number(participantAge) <= 18 ? 1 : Number(participantAge) < 45 ? 2 : 3]++;
       if (row.flatNumber?.trim()) flatCounts.set(row.flatNumber.trim(), (flatCounts.get(row.flatNumber.trim()) || 0) + 1);
@@ -846,7 +1151,7 @@ export const analyticsService = {
         paymentCollectedAmount, paidTournamentPlayers, waivedTournamentPlayers,
         matchCompletionRate: totalGames ? Math.round(completed / totalGames * 100) : 0, capacityFillRate, capacityTracked: capacity > 0, totalMatches: totalGames },
       monthlyEvents, sportShare, participationTrend, demographics, venueUtilization, sportLeaders: leaders,
-      standings: makeStandings(relatedConfigs, matchesByConfig, getTournamentName), sportNames, sportColorMap: colorMap, tournamentOptions, eventOptions, availableYears, eventInventory, tournamentInventory, paymentInventory, registrationInventory, matchInventory, teamInventory, teamFormation, dataWarnings,
+      standings: makeStandings(relatedConfigs, matchesByConfig, getTournamentName), sportNames, sportColorMap: colorMap, tournamentOptions, eventOptions, availableYears, eventInventory, tournamentInventory, paymentInventory, registrationInventory, matchInventory, teamInventory, stageInventory, teamFormation, eventReadiness, schedulingAnalytics, tournamentProgress, tournamentProgressSources, dataWarnings,
     };
   },
 };

@@ -278,7 +278,7 @@ export function SportsTeamFormationSection({ analytics, onSelectEvent }: SportsT
                         <span className="font-extrabold tabular-nums text-foreground">{row.teamsFormed}</span>
                         <span className="text-muted-foreground"> teams</span>
                         {row.incompleteTeams > 0 && (
-                          <p className="m-0 mt-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">1 incomplete</p>
+                          <p className="m-0 mt-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">{row.incompleteTeams} incomplete</p>
                         )}
                       </td>
                       <td className="px-3 py-3">
@@ -300,7 +300,7 @@ export function SportsTeamFormationSection({ analytics, onSelectEvent }: SportsT
                         ) : row.gap === 0 ? (
                           <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">Met</span>
                         ) : (
-                          <span className="text-[11px] font-extrabold text-rose-700 dark:text-rose-300">−{row.gap}</span>
+                          <span className="text-[11px] font-extrabold text-rose-700 dark:text-rose-300">{row.gap} short</span>
                         )}
                       </td>
                       <td className="px-4 py-3">

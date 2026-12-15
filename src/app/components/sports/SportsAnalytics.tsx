@@ -30,7 +30,7 @@ import {
   MapPin,
   ShieldAlert,
 } from "lucide-react";
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
 import { useAuth } from "../../../contexts/AuthContext";
 import { analyticsService } from "../../../services/admin/analyticsService";
@@ -38,20 +38,14 @@ import type { AnalyticsData } from "../../../services/admin/analyticsService";
 import { CricketAnalyticsSection } from "./CricketAnalyticsCharts";
 import { SportsTeamFormationSection } from "./SportsTeamFormationSection";
 import { SportsRegistrationInsights } from "./SportsRegistrationInsights";
-import { inferTeamSize } from "../../../services/sports/sportsTeamFormationAnalytics";
+import { SportsEventReadinessSection } from "./SportsEventReadinessSection";
+import { SportsSchedulingAnalyticsSection } from "./SportsSchedulingAnalyticsSection";
+import { SportsTournamentProgressSection } from "./SportsTournamentProgressSection";
 import { formatFlatLabel } from "../../../utils/sportsValidationUtils";
 import { PaymentStatusBadge } from "../payments/PaymentStatusBadge";
+import { SportsChartTooltip } from "./SportsChartTooltip";
 
 // ── Tooltip styles (shared across all charts) ────────────────────────────────
-const TOOLTIP_STYLE = {
-  background: "#12132d",
-  border: "1px solid rgba(99, 102, 241, 0.3)",
-  borderRadius: "14px",
-  color: "#e8eaf6",
-  boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.5)",
-  padding: "10px 14px",
-};
-const TOOLTIP_LABEL = { color: "#e8eaf6", fontWeight: 700, marginBottom: "4px" };
 const AXIS_TICK = { fill: "#8b8fc8", fontSize: 11, fontWeight: 500 };
 const formatINR = (amount: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(amount || 0);
 const normalizeAnalyticsFilterValue = (value: unknown) => String(value ?? "").trim().toUpperCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
@@ -102,6 +96,7 @@ export function SportsAnalytics() {
   const [inventoryFocus, setInventoryFocus] = useState<"all" | "tournaments" | "events" | "capacity" | "matches" | "open-events">("all");
   const [registrationStatusFilter, setRegistrationStatusFilter] = useState<"ALL" | "CONFIRMED" | "PENDING">("ALL");
   const [showPaymentDetails, setShowPaymentDetails] = useState(false);
+  const [showFiltersModal, setShowFiltersModal] = useState(false);
   const [paymentSearch, setPaymentSearch] = useState("");
 
   const fetchData = useCallback(async (isManualRefresh = false) => {
@@ -144,6 +139,15 @@ export function SportsAnalytics() {
     fetchData();
   }, [fetchData]);
 
+  useEffect(() => {
+    if (!showFiltersModal) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setShowFiltersModal(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [showFiltersModal]);
+
   // Export all current filtered dashboard datasets into one workbook-friendly CSV.
   const handleExportCSV = () => {
     if (!data) return;
@@ -167,6 +171,35 @@ export function SportsAnalytics() {
       add("Teams and squads", data.teamInventory);
       add("Team formation", data.teamFormation.rows);
       add("Partner matching", [{ ...data.teamFormation.partner }]);
+      add("Event readiness", data.eventReadiness.rows.map((row) => ({
+        event: row.eventName,
+        sport: row.sport,
+        status: row.statusLabel,
+        progressPercent: row.registrationProgress,
+        passedChecks: row.passedCheckCount,
+        failedChecks: row.failedCheckCount,
+        blockers: row.blockerLabels.join("; "),
+        checks: row.checks.map((check) => `${check.label}: ${check.status} (${check.detail})`).join(" | "),
+      })));
+      add("Scheduling analytics", [data.schedulingAnalytics.summary]);
+      add("Stage-wise scheduling", data.schedulingAnalytics.stages);
+      add("Venue utilization", data.schedulingAnalytics.venueUtilization);
+      add("Scheduling conflicts", data.schedulingAnalytics.conflicts);
+      add("Tournament progress", data.tournamentProgress.rows.map((row) => ({
+        event: row.eventName,
+        sport: row.sport,
+        tournament: row.tournament,
+        status: row.eventStatusLabel,
+        currentStage: row.currentStageLabel,
+        stageProgress: row.stageProgressLabel,
+        registrations: row.registrationSummary,
+        firstMatch: row.firstMatchAt,
+        totalMatches: row.totalMatches,
+        completedMatches: row.completedMatches,
+        upcomingMatches: row.upcomingMatches,
+        progressPercent: row.progressPercent,
+      })));
+      add("Stage distribution", data.tournamentProgress.stageDistribution);
       const blob = new Blob(["\uFEFF" + sections.join("\r\n")], { type: "text/csv;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -183,57 +216,6 @@ export function SportsAnalytics() {
   };
 
   // ── Access check ─────────────────────────────────────────────────────────
-  const readinessRows = useMemo(() => {
-    if (!data?.eventInventory) return [];
-    return data.eventInventory.map((evt) => {
-      // An explicitly configured team target wins over the raw entry capacity:
-      // 3 target teams in a doubles event needs 6 confirmed entries.
-      const teamSize = inferTeamSize({ formats: evt.formats, minPlayers: evt.minPlayers });
-      const targetTeams = Number(evt.requiredTeams ?? 0);
-      const target = targetTeams > 0 && teamSize > 1 ? targetTeams * teamSize : evt.capacity ?? 0;
-      const confirmed = evt.confirmed ?? 0;
-      const pending = evt.pending ?? 0;
-      const gap = target > 0 ? Math.max(0, target - confirmed) : 0;
-      const progress = target > 0 ? Math.min(100, Math.round((confirmed / target) * 100)) : confirmed > 0 ? 100 : 0;
-      const hasVenue = Boolean(evt.venue && evt.venue !== "—" && evt.venue !== "TBD");
-      const issues: string[] = [];
-      if (!hasVenue) issues.push("No venue");
-      if (target > 0 && gap > 0) issues.push(`${gap} slots open`);
-      if (pending > 0) issues.push(`${pending} pending`);
-      const readinessStatus =
-        issues.length === 0 && confirmed > 0
-          ? "READY"
-          : progress >= 75 && hasVenue
-          ? "ALMOST_READY"
-          : "NEEDS_ATTENTION";
-      return { ...evt, target, confirmed, pending, gap, progress, hasVenue, issues, readinessStatus };
-    });
-  }, [data?.eventInventory]);
-
-  const stageSchedulingRows = useMemo(() => {
-    const matches = data?.matchInventory ?? [];
-    const groups = new Map<string, { stage: string; total: number; completed: number; live: number; upcoming: number }>();
-    for (const m of matches) {
-      const rawStage = String(m.stage || "Group / League").toUpperCase();
-      const bucket =
-        rawStage.includes("FINAL") && !rawStage.includes("SEMI") && !rawStage.includes("QUARTER")
-          ? "Finals"
-          : rawStage.includes("SEMI")
-          ? "Semi-Finals"
-          : rawStage.includes("QUARTER")
-          ? "Quarter-Finals"
-          : "Group / League";
-      const cur = groups.get(bucket) ?? { stage: bucket, total: 0, completed: 0, live: 0, upcoming: 0 };
-      cur.total += 1;
-      const st = String(m.status || "").toUpperCase();
-      if (m.isCompleted || st === "COMPLETED" || st === "WALKOVER" || st === "FORFEITED") cur.completed += 1;
-      else if (st === "LIVE" || st === "IN_PROGRESS") cur.live += 1;
-      else cur.upcoming += 1;
-      groups.set(bucket, cur);
-    }
-    const order = ["Group / League", "Quarter-Finals", "Semi-Finals", "Finals"];
-    return order.map((k) => groups.get(k)).filter((x): x is NonNullable<typeof x> => Boolean(x));
-  }, [data?.matchInventory]);
 
   if (!canAccess) {
     return (
@@ -314,6 +296,10 @@ export function SportsAnalytics() {
     matchInventory,
     teamInventory,
     teamFormation,
+    eventReadiness,
+    schedulingAnalytics,
+    tournamentProgress,
+    tournamentProgressSources,
     dataWarnings,
   } = data;
 
@@ -407,72 +393,23 @@ export function SportsAnalytics() {
               <p className="mt-0.5 text-xs text-muted-foreground">Community sports activity, event operations, registrations and fixtures</p>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
+          <div className="flex flex-wrap items-center gap-2 self-end sm:flex-1 sm:justify-end sm:self-auto">
             {loading && data && <span role="status" className="text-xs text-muted-foreground">Updating results…</span>}
-            <button type="button" onClick={() => fetchData(true)} disabled={refreshing || loading} aria-label="Refresh analytics data" title="Refresh analytics data" className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground disabled:cursor-wait disabled:opacity-50">
-              <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin text-primary" : ""}`} />
+            <button
+              type="button"
+              onClick={() => setShowFiltersModal(true)}
+              aria-haspopup="dialog"
+              title="Choose a tournament first, then narrow by sport, gender, format and event."
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-3 text-xs font-bold text-foreground shadow-sm transition-colors hover:border-primary/50 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <Filter className="h-3.5 w-3.5 text-indigo-500" />
+              Filter results
+              {hasActiveFilters && <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-bold text-primary">Active</span>}
             </button>
-            <button type="button" onClick={handleExportCSV} disabled={!data} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-primary to-indigo-600 px-3.5 text-xs font-bold text-white shadow-md shadow-primary/20 transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50">
-              <Download className="h-3.5 w-3.5" /> Export CSV
-            </button>
-          </div>
-        </div>
-
-        <div className="space-y-3 p-4 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-xs font-bold text-foreground">Filter results</h2>
-              <p className="mt-0.5 text-[11px] text-muted-foreground">Choose a tournament first, then narrow by sport, gender, format and event.</p>
-            </div>
-            {hasActiveFilters && <button type="button" onClick={resetFilters} className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/10">Reset filters</button>}
-          </div>
-
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-5">
-            {/* Cascading analytics filters: Tournament → Sports → Gender → Format → Sports Event */}
-            <label className="min-w-0 text-[10px] font-semibold text-muted-foreground">Tournament
-              <span className="relative mt-1 block">
-                <select value={selectedTournament} onChange={(event) => { setSelectedTournament(event.target.value); setSelectedSport("ALL"); setSelectedGender("ALL"); setSelectedFormat("ALL"); setSelectedEventId("ALL"); }} aria-label="Filter analytics by tournament" className="h-10 w-full appearance-none rounded-xl border border-border bg-background px-3 pr-9 text-xs font-semibold text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15">
-                  <option value="ALL">All Tournaments</option>
-                  {data.tournamentOptions.map((tournament) => <option key={tournament.id} value={String(tournament.id)}>{tournament.name}</option>)}
-                </select><Trophy className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              </span>
-            </label>
-            <label className="min-w-0 text-[10px] font-semibold text-muted-foreground">Sport
-              <span className="relative mt-1 block">
-                <select value={selectedSport} onChange={(event) => { setSelectedSport(event.target.value); setSelectedGender("ALL"); setSelectedFormat("ALL"); setSelectedEventId("ALL"); }} aria-label="Filter analytics by sport" className="h-10 w-full appearance-none rounded-xl border border-border bg-background px-3 pr-9 text-xs font-semibold text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15">
-                  <option value="ALL">All Sports</option>{availableSports.map((sport) => <option key={sport} value={sport}>{sport}</option>)}
-                </select><Filter className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              </span>
-            </label>
-            <label className="min-w-0 text-[10px] font-semibold text-muted-foreground">Gender
-              <span className="relative mt-1 block">
-                <select value={selectedGender} onChange={(event) => { setSelectedGender(event.target.value); setSelectedFormat("ALL"); setSelectedEventId("ALL"); }} aria-label="Filter analytics by gender" className="h-10 w-full appearance-none rounded-xl border border-border bg-background px-3 pr-9 text-xs font-semibold text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15">
-                  <option value="ALL">All Genders</option>{availableGenders.map((gender) => <option key={gender} value={gender}>{formatAnalyticsFilterLabel(gender)}</option>)}
-                </select><Users className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              </span>
-            </label>
-            <label className="min-w-0 text-[10px] font-semibold text-muted-foreground">Format
-              <span className="relative mt-1 block">
-                <select value={selectedFormat} onChange={(event) => { setSelectedFormat(event.target.value); setSelectedEventId("ALL"); }} aria-label="Filter analytics by format" className="h-10 w-full appearance-none rounded-xl border border-border bg-background px-3 pr-9 text-xs font-semibold text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15">
-                  <option value="ALL">All Formats</option>{availableFormats.map((format) => <option key={format} value={format}>{formatAnalyticsFilterLabel(format)}</option>)}
-                </select><Filter className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              </span>
-            </label>
-            <label className="min-w-0 text-[10px] font-semibold text-muted-foreground">Sports event
-              <span className="relative mt-1 block">
-                <select value={selectedEventId} onChange={(event) => setSelectedEventId(event.target.value)} aria-label="Filter analytics by sports event" className="h-10 w-full appearance-none rounded-xl border border-border bg-background px-3 pr-9 text-xs font-semibold text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15">
-                  <option value="ALL">All Sports Events</option>{availableEvents.map((event) => <option key={event.id} value={String(event.id)}>{event.name}</option>)}
-                </select><Calendar className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              </span>
-            </label>
-          </div>
-
-          <div className="flex flex-col gap-2 border-t border-border/60 pt-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Date range</span>
               <div className="flex items-center rounded-xl border border-border/60 bg-muted/60 p-1">
                 {[{ key: "ALL", label: "All time" }, { key: "THIS_YEAR", label: `${new Date().getFullYear()}` }, { key: "LAST_30_DAYS", label: "Past 30 days" }].map((t) => (
-                  <button key={t.key} type="button" aria-pressed={timeRange === t.key} onClick={() => setTimeRange(t.key as "ALL" | "THIS_YEAR" | "LAST_30_DAYS")} className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${timeRange === t.key ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+                  <button key={t.key} type="button" aria-pressed={timeRange === t.key} onClick={() => setTimeRange(t.key as "ALL" | "THIS_YEAR" | "LAST_30_DAYS")} className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-all ${timeRange === t.key ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
                     {t.label}
                   </button>
                 ))}
@@ -482,9 +419,25 @@ export function SportsAnalytics() {
                 <option value="ALL">All years</option>{data.availableYears.map((year) => <option key={year} value={String(year)}>{year}</option>)}
               </select>
             </div>
-            <p className="text-[10px] text-muted-foreground">Filters update the dashboard automatically.</p>
+            {hasActiveFilters && <button type="button" onClick={resetFilters} className="h-9 rounded-xl px-2.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/10">Reset filters</button>}
+            <button type="button" onClick={() => fetchData(true)} disabled={refreshing || loading} aria-label="Refresh analytics data" title="Refresh analytics data" className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground disabled:cursor-wait disabled:opacity-50">
+              <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin text-primary" : ""}`} />
+            </button>
+            <button type="button" onClick={handleExportCSV} disabled={!data} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-primary to-indigo-600 px-3.5 text-xs font-bold text-white shadow-md shadow-primary/20 transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50">
+              <Download className="h-3.5 w-3.5" /> Export CSV
+            </button>
           </div>
         </div>
+
+        {hasActiveFilters && <div className="flex flex-wrap items-center gap-1.5 border-t border-border/70 px-4 py-2.5 sm:px-5">
+          {selectedTournament !== "ALL" && <span className="rounded-full bg-muted px-2.5 py-1 text-[10px] font-semibold text-muted-foreground">Tournament: {data.tournamentOptions.find((tournament) => String(tournament.id) === selectedTournament)?.name || selectedTournament}</span>}
+          {selectedSport !== "ALL" && <span className="rounded-full bg-muted px-2.5 py-1 text-[10px] font-semibold text-muted-foreground">Sport: {selectedSport}</span>}
+          {selectedGender !== "ALL" && <span className="rounded-full bg-muted px-2.5 py-1 text-[10px] font-semibold text-muted-foreground">Gender: {formatAnalyticsFilterLabel(selectedGender)}</span>}
+          {selectedFormat !== "ALL" && <span className="rounded-full bg-muted px-2.5 py-1 text-[10px] font-semibold text-muted-foreground">Format: {formatAnalyticsFilterLabel(selectedFormat)}</span>}
+          {selectedEventId !== "ALL" && <span className="rounded-full bg-muted px-2.5 py-1 text-[10px] font-semibold text-muted-foreground">Event: {eventOptions.find((event) => String(event.id) === selectedEventId)?.name || selectedEventId}</span>}
+          {timeRange !== "ALL" && <span className="rounded-full bg-muted px-2.5 py-1 text-[10px] font-semibold text-muted-foreground">Range: {timeRange === "THIS_YEAR" ? new Date().getFullYear() : timeRange === "LAST_30_DAYS" ? "Past 30 days" : "All time"}</span>}
+          {selectedYear !== "ALL" && <span className="rounded-full bg-muted px-2.5 py-1 text-[10px] font-semibold text-muted-foreground">Year: {selectedYear}</span>}
+        </div>}
       </section>
 
       {error && data && <div role="alert" className="flex flex-col gap-2 rounded-xl border border-rose-300/60 bg-rose-500/5 px-3.5 py-3 text-xs text-rose-900 dark:text-rose-100 sm:flex-row sm:items-center sm:justify-between">
@@ -497,6 +450,12 @@ export function SportsAnalytics() {
       </div>}
 
       {/* ── 2. KPI Cards Grid ────────────────────────────────────────────────── */}
+      {/* Tournament Progress & Event Tracking */}
+      <SportsTournamentProgressSection
+        analytics={tournamentProgress}
+        sources={tournamentProgressSources}
+      />
+
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-8 gap-2.5 sm:gap-3">
         {/* Total Tournaments */}
         <button type="button" onClick={() => jumpToInventory("tournaments")} aria-label={`View ${kpis.totalTournaments} tournament records`} aria-pressed={inventoryFocus === "tournaments"} className={`w-full cursor-pointer rounded-xl border bg-card p-2.5 text-left shadow-xs transition-all hover:border-primary/50 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:p-3 ${inventoryFocus === "tournaments" ? "border-primary ring-2 ring-primary/15" : "border-border/80"}`}>
@@ -809,7 +768,7 @@ export function SportsAnalytics() {
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(99, 102, 241, 0.08)" vertical={false} />
                 <XAxis dataKey="month" tick={AXIS_TICK} axisLine={false} tickLine={false} />
                 <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} allowDecimals={false} />
-                <Tooltip contentStyle={TOOLTIP_STYLE} labelStyle={TOOLTIP_LABEL} />
+                <Tooltip content={<SportsChartTooltip />} />
                 <Legend wrapperStyle={{ fontSize: "12px", color: "#8b8fc8", paddingTop: "10px" }} />
                 <Area type="monotone" dataKey="players" name="Athletes enrolled" stroke="#6366f1" strokeWidth={2.5} fillOpacity={1} fill="url(#colorPlayers)" />
                 <Area type="monotone" dataKey="events" name="Events hosted" stroke="#38bdf8" strokeWidth={2} fillOpacity={1} fill="url(#colorEvents)" />
@@ -877,7 +836,7 @@ export function SportsAnalytics() {
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(99, 102, 241, 0.08)" vertical={false} />
                 <XAxis dataKey="month" tick={AXIS_TICK} axisLine={false} tickLine={false} />
                 <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} allowDecimals={false} />
-                <Tooltip contentStyle={TOOLTIP_STYLE} labelStyle={TOOLTIP_LABEL} />
+                <Tooltip content={<SportsChartTooltip />} />
                 <Legend wrapperStyle={{ fontSize: "12px", color: "#8b8fc8", paddingTop: "8px" }} />
                 {sportNames.slice(0, 5).map((name) => (
                   <Bar key={name} dataKey={name} fill={sportColorMap[name] || "#6366f1"} radius={[4, 4, 0, 0]} />
@@ -989,9 +948,9 @@ export function SportsAnalytics() {
           </div>
 
           {currentStandings.length > 0 ? (
-            <div className="overflow-x-auto">
+            <div className="max-h-[26rem] overflow-auto">
               <table className="w-full text-left text-xs border-collapse">
-                <thead>
+                <thead className="sticky top-0 z-[1] bg-card">
                   <tr className="border-b border-border/60 text-muted-foreground font-bold">
                     <th className="pb-2.5 pl-2">#</th>
                     <th className="pb-2.5">Team Name</th>
@@ -1061,7 +1020,7 @@ export function SportsAnalytics() {
             </div>
           </div>
 
-          {venueUtilization.length ? <div className="space-y-3.5 mt-4">
+          {venueUtilization.length ? <div className="mt-4 max-h-[26rem] space-y-3.5 overflow-y-auto pr-1">
             {venueUtilization.map((v) => (
               <div key={v.name} className="p-3 rounded-xl bg-muted/20 border border-border/50">
                 <div className="flex items-center justify-between text-xs mb-1">
@@ -1081,134 +1040,14 @@ export function SportsAnalytics() {
         </div>
       </div>
 
-      {/* Event Readiness & Stage-wise Scheduling Analytics */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 mt-6">
-        <div className="lg:col-span-7 bg-card border border-border/80 rounded-2xl p-5 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <div>
-              <h3 className="text-xs font-bold text-foreground flex items-center gap-2">
-                <ShieldAlert className="w-4 h-4 text-amber-500" />
-                Event Readiness &amp; Gap Monitor
-              </h3>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Capacity target, pending approvals, and venue readiness per event
-              </p>
-            </div>
-            <div className="flex items-center gap-2 text-[10px] font-bold">
-              <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600">
-                {readinessRows.filter((r) => r.readinessStatus === "READY").length} Ready
-              </span>
-              <span className="px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600">
-                {readinessRows.filter((r) => r.readinessStatus === "NEEDS_ATTENTION").length} Attention
-              </span>
-            </div>
-          </div>
-          {readinessRows.length > 0 ? (
-            <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
-              {readinessRows.slice(0, 12).map((evt) => (
-                <div key={evt.id} className="p-3 rounded-xl bg-muted/20 border border-border/60 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-foreground truncate">{evt.name}</p>
-                      <p className="text-[11px] text-muted-foreground truncate">
-                        {evt.sport} · {evt.venue || "No venue"}
-                      </p>
-                    </div>
-                    <span
-                      className={`shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                        evt.readinessStatus === "READY"
-                          ? "bg-emerald-500/15 text-emerald-600"
-                          : evt.readinessStatus === "ALMOST_READY"
-                          ? "bg-sky-500/15 text-sky-600"
-                          : "bg-amber-500/15 text-amber-600"
-                      }`}
-                    >
-                      {evt.readinessStatus === "READY"
-                        ? "Ready"
-                        : evt.readinessStatus === "ALMOST_READY"
-                        ? "Almost Ready"
-                        : "Needs Attention"}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                    <span>
-                      {evt.confirmed}
-                      {evt.target > 0 ? ` / ${evt.target} confirmed` : " confirmed"}
-                      {evt.gap > 0 ? ` · Gap: ${evt.gap}` : ""}
-                    </span>
-                    <span className="font-bold text-foreground">{evt.progress}%</span>
-                  </div>
-                  <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-500 ${
-                        evt.readinessStatus === "READY"
-                          ? "bg-emerald-500"
-                          : evt.readinessStatus === "ALMOST_READY"
-                          ? "bg-sky-500"
-                          : "bg-amber-500"
-                      }`}
-                      style={{ width: `${evt.progress}%` }}
-                    />
-                  </div>
-                  {evt.issues.length > 0 && (
-                    <p className="text-[10px] text-amber-600 font-medium">
-                      Action needed: {evt.issues.join(" · ")}
-                    </p>
-                  )}
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="rounded-xl border border-dashed border-border p-5 text-center text-xs text-muted-foreground">
-              No events match the selected filters.
-            </div>
-          )}
-        </div>
+      {/* Event Readiness Monitor */}
+      <SportsEventReadinessSection
+        analytics={eventReadiness}
+        onSelectEvent={(eventId) => setSelectedEventId(String(eventId))}
+      />
 
-        <div className="lg:col-span-5 bg-card border border-border/80 rounded-2xl p-5 shadow-sm">
-          <div className="mb-3">
-            <h3 className="text-xs font-bold text-foreground flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-indigo-500" />
-              Stage-wise Scheduling Progress
-            </h3>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Match completion across Group, Quarter-Finals, Semi-Finals &amp; Finals
-            </p>
-          </div>
-          {stageSchedulingRows.length > 0 ? (
-            <div className="space-y-3">
-              {stageSchedulingRows.map((row) => {
-                const pct = row.total > 0 ? Math.round((row.completed / row.total) * 100) : 0;
-                return (
-                  <div key={row.stage} className="p-3 rounded-xl bg-muted/20 border border-border/60 space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-bold text-foreground">{row.stage}</span>
-                      <span className="font-bold text-indigo-500">
-                        {row.completed}/{row.total} ({pct}%)
-                      </span>
-                    </div>
-                    <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
-                      <div
-                        className="bg-indigo-500 h-full rounded-full transition-all duration-500"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                    <div className="flex items-center gap-3 text-[10px] text-muted-foreground">
-                      <span>Completed: {row.completed}</span>
-                      <span>Live: {row.live}</span>
-                      <span>Upcoming: {row.upcoming}</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="rounded-xl border border-dashed border-border p-5 text-center text-xs text-muted-foreground">
-              No scheduled matches recorded for the selected filters.
-            </div>
-          )}
-        </div>
-      </div>
+      {/* Tournament Scheduling Analytics */}
+      <SportsSchedulingAnalyticsSection analytics={schedulingAnalytics} />
 
       {/* Cricket Analytics — visible when Cricket sport is selected or always */}
       {(selectedSport === "Cricket" || selectedSport === "ALL") && (
@@ -1216,6 +1055,69 @@ export function SportsAnalytics() {
           <CricketAnalyticsSection />
         </div>
       )}
+
+      {showFiltersModal && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-sm" onClick={() => setShowFiltersModal(false)}>
+        <section role="dialog" aria-modal="true" aria-labelledby="sports-filters-dialog-title" onClick={(event) => event.stopPropagation()} className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
+          <header className="flex items-start justify-between gap-4 border-b border-border/70 px-4 py-4 sm:px-6">
+            <div>
+              <div className="flex items-center gap-2 text-indigo-500">
+                <Filter className="h-4 w-4" />
+                <p className="m-0 text-[10px] font-bold uppercase tracking-[0.14em]">Analytics scope</p>
+              </div>
+              <h2 id="sports-filters-dialog-title" className="mt-1 text-lg font-extrabold text-foreground">Filter results</h2>
+              <p className="mt-1 text-xs text-muted-foreground">Choose a tournament first, then narrow by sport, gender, format and event.</p>
+            </div>
+            <button type="button" onClick={() => setShowFiltersModal(false)} aria-label="Close filters" className="rounded-lg p-2 text-muted-foreground transition hover:bg-muted hover:text-foreground">
+              <X className="h-4 w-4" />
+            </button>
+          </header>
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {/* Cascading analytics filters: Tournament → Sports → Gender → Format → Sports Event */}
+              <label className="min-w-0 text-[10px] font-semibold text-muted-foreground">Tournament
+                <span className="relative mt-1 block">
+                  <select value={selectedTournament} onChange={(event) => { setSelectedTournament(event.target.value); setSelectedSport("ALL"); setSelectedGender("ALL"); setSelectedFormat("ALL"); setSelectedEventId("ALL"); }} aria-label="Filter analytics by tournament" className="h-10 w-full appearance-none rounded-xl border border-border bg-background px-3 pr-9 text-xs font-semibold text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15">
+                    <option value="ALL">All Tournaments</option>
+                    {data.tournamentOptions.map((tournament) => <option key={tournament.id} value={String(tournament.id)}>{tournament.name}</option>)}
+                  </select><Trophy className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                </span>
+              </label>
+              <label className="min-w-0 text-[10px] font-semibold text-muted-foreground">Sport
+                <span className="relative mt-1 block">
+                  <select value={selectedSport} onChange={(event) => { setSelectedSport(event.target.value); setSelectedGender("ALL"); setSelectedFormat("ALL"); setSelectedEventId("ALL"); }} aria-label="Filter analytics by sport" className="h-10 w-full appearance-none rounded-xl border border-border bg-background px-3 pr-9 text-xs font-semibold text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15">
+                    <option value="ALL">All Sports</option>{availableSports.map((sport) => <option key={sport} value={sport}>{sport}</option>)}
+                  </select><Filter className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                </span>
+              </label>
+              <label className="min-w-0 text-[10px] font-semibold text-muted-foreground">Gender
+                <span className="relative mt-1 block">
+                  <select value={selectedGender} onChange={(event) => { setSelectedGender(event.target.value); setSelectedFormat("ALL"); setSelectedEventId("ALL"); }} aria-label="Filter analytics by gender" className="h-10 w-full appearance-none rounded-xl border border-border bg-background px-3 pr-9 text-xs font-semibold text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15">
+                    <option value="ALL">All Genders</option>{availableGenders.map((gender) => <option key={gender} value={gender}>{formatAnalyticsFilterLabel(gender)}</option>)}
+                  </select><Users className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                </span>
+              </label>
+              <label className="min-w-0 text-[10px] font-semibold text-muted-foreground">Format
+                <span className="relative mt-1 block">
+                  <select value={selectedFormat} onChange={(event) => { setSelectedFormat(event.target.value); setSelectedEventId("ALL"); }} aria-label="Filter analytics by format" className="h-10 w-full appearance-none rounded-xl border border-border bg-background px-3 pr-9 text-xs font-semibold text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15">
+                    <option value="ALL">All Formats</option>{availableFormats.map((format) => <option key={format} value={format}>{formatAnalyticsFilterLabel(format)}</option>)}
+                  </select><Filter className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                </span>
+              </label>
+              <label className="min-w-0 text-[10px] font-semibold text-muted-foreground sm:col-span-2">Sports event
+                <span className="relative mt-1 block">
+                  <select value={selectedEventId} onChange={(event) => setSelectedEventId(event.target.value)} aria-label="Filter analytics by sports event" className="h-10 w-full appearance-none rounded-xl border border-border bg-background px-3 pr-9 text-xs font-semibold text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15">
+                    <option value="ALL">All Sports Events</option>{availableEvents.map((event) => <option key={event.id} value={String(event.id)}>{event.name}</option>)}
+                  </select><Calendar className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                </span>
+              </label>
+            </div>
+          </div>
+          <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 bg-muted/20 px-4 py-3 sm:px-6">
+            <button type="button" onClick={resetFilters} disabled={!hasActiveFilters} className="rounded-lg px-3 py-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40">Reset filters</button>
+            <button type="button" onClick={() => setShowFiltersModal(false)} className="inline-flex h-9 items-center justify-center rounded-xl bg-gradient-to-r from-primary to-indigo-600 px-4 text-xs font-bold text-white shadow-md shadow-primary/20 transition-opacity hover:opacity-95">Apply filters</button>
+          </footer>
+        </section>
+      </div>}
 
       {showPaymentDetails && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-sm" onClick={() => setShowPaymentDetails(false)}>
         <section role="dialog" aria-modal="true" aria-labelledby="sports-payment-dialog-title" onClick={(event) => event.stopPropagation()} className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">

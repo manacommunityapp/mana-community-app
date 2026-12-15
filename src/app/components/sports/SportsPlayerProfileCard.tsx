@@ -11,6 +11,7 @@ import { TIER_CONFIG, BADGE_CONFIG } from "../../../types/sportsCricheroes";
 import { computeLocalRating } from "../../../hooks/useSportsCricHeroesProfile";
 import { sanitizeHref } from "../../../utils/sanitize";
 import { PlayerAvatar } from "./auction/PlayerAvatar";
+import { SportsChartTooltip } from "./SportsChartTooltip";
 
 interface SportsPlayerProfileCardProps {
   player: AuctionPlayer;
@@ -233,7 +234,7 @@ export function SportsPlayerProfileCard({
                     <PolarGrid stroke="rgba(148,163,184,0.15)" />
                     <PolarAngleAxis dataKey="stat" tick={{ fontSize: 9, fill: "var(--muted)" }} />
                     <PolarRadiusAxis domain={[0, 100]} tick={false} axisLine={false} />
-                    <Tooltip contentStyle={{ fontSize: 10, background: "var(--card)", border: "1px solid rgba(148,163,184,0.15)", borderRadius: 8 }} />
+                    <Tooltip content={<SportsChartTooltip />} />
                     <Radar name="Stats" dataKey="value" stroke="var(--gold)" fill="var(--gold)" fillOpacity={0.2} strokeWidth={2} />
                   </RadarChart>
                 </ResponsiveContainer>
