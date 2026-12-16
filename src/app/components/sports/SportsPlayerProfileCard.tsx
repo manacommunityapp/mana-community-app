@@ -20,6 +20,7 @@ interface SportsPlayerProfileCardProps {
   kycVerified?: boolean;
   categories?: PlayerCategory[];
   compact?: boolean;
+  onPhotoClick?: (info: { imageUrl: string; name: string; subtitle?: string }) => void;
 }
 
 interface RadarDatum {
@@ -71,7 +72,7 @@ function matchCategory(player: AuctionPlayer, categories: PlayerCategory[]): Pla
 }
 
 export function SportsPlayerProfileCard({
-  player, team, cricHeroesProfile, familyRelation, kycVerified, categories = [], compact = false
+  player, team, cricHeroesProfile, familyRelation, kycVerified, categories = [], compact = false, onPhotoClick
 }: SportsPlayerProfileCardProps) {
   const [expanded, setExpanded] = useState(false);
 
@@ -98,10 +99,15 @@ export function SportsPlayerProfileCard({
         background: isSold ? "rgba(34,197,94,0.05)" : "rgba(99,102,241,0.03)",
         border: `1px solid ${isSold ? "rgba(34,197,94,0.15)" : "rgba(99,102,241,0.1)"}`,
       }}>
-        <PlayerAvatar imageUrl={player.profilePicUrl} name={playerName} style={{
-          width: 36, height: 36, borderRadius: "50%", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center",
-          background: tierCfg?.color || (isSold ? "var(--green)" : "var(--gold)"), color: "#fff", fontSize: 13, fontWeight: 700,
-        }}>{initials}</PlayerAvatar>
+        <PlayerAvatar
+          imageUrl={player.profilePicUrl}
+          name={playerName}
+          onPhotoClick={onPhotoClick ? ({ imageUrl, name }) => onPhotoClick({ imageUrl, name, subtitle: [playerRole, familyRelation].filter(Boolean).join(" • ") }) : undefined}
+          style={{
+            width: 36, height: 36, borderRadius: "50%", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center",
+            background: tierCfg?.color || (isSold ? "var(--green)" : "var(--gold)"), color: "#fff", fontSize: 13, fontWeight: 700,
+          }}
+        >{initials}</PlayerAvatar>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 4, flexWrap: "wrap" }}>
             <span style={{ fontSize: 13, fontWeight: 600 }}>{playerName}</span>
@@ -142,11 +148,16 @@ export function SportsPlayerProfileCard({
         style={{ padding: "14px 16px", cursor: "pointer", display: "flex", alignItems: "center", gap: 12 }}
         onClick={() => setExpanded(!expanded)}
       >
-        <PlayerAvatar imageUrl={player.profilePicUrl} name={playerName} style={{
-          width: 64, height: 64, borderRadius: "50%", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center",
-          background: tierCfg?.color || (isSold ? "var(--green)" : "var(--gold)"), color: "#fff", fontSize: 22, fontWeight: 700,
-          boxShadow: isSold ? `0 0 0 3px ${teamColor}30` : "none",
-        }}>{initials}</PlayerAvatar>
+        <PlayerAvatar
+          imageUrl={player.profilePicUrl}
+          name={playerName}
+          onPhotoClick={onPhotoClick ? ({ imageUrl, name }) => onPhotoClick({ imageUrl, name, subtitle: [playerRole, familyRelation].filter(Boolean).join(" • ") }) : undefined}
+          style={{
+            width: 64, height: 64, borderRadius: "50%", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center",
+            background: tierCfg?.color || (isSold ? "var(--green)" : "var(--gold)"), color: "#fff", fontSize: 22, fontWeight: 700,
+            boxShadow: isSold ? `0 0 0 3px ${teamColor}30` : "none",
+          }}
+        >{initials}</PlayerAvatar>
 
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>

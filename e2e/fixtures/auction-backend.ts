@@ -71,6 +71,9 @@ export interface FakePlayer {
   assignedTeamId?: number;
   previousTeamId?: number;
   profilePicUrl?: string;
+  registrationProfilePicUrl?: string;
+  familyMember?: { id: number; name: string; relation?: string; photoUrl?: string; avatar?: string };
+  user?: { id: number; fullName: string; profilePicUrl?: string };
   flatNumber?: string;
 }
 
@@ -339,8 +342,11 @@ export class FakeAuction {
             playerName: p.name,
             role: p.role,
             age: p.age,
-            flatNumber: "A-101",
+            flatNumber: p.flatNumber ?? "A-101",
             status: "CONFIRMED",
+            profilePicUrl: p.registrationProfilePicUrl ?? p.profilePicUrl ?? null,
+            familyMember: p.familyMember ?? null,
+            user: p.user ?? null,
           }))
         );
       }
