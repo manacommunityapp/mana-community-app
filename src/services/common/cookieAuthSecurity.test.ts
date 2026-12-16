@@ -168,6 +168,29 @@ describe("Web HttpOnly Cookie Auth & CSRF Security", () => {
     expect(window.location.href).toBe("/login");
   });
 
+  it("coalesces concurrent forceLogout calls into a single /api/auth/logout request", async () => {
+    storeUser({ userId: "42", communityId: 10 });
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input) => {
+        const url = String(input);
+        if (url === "/api/auth/logout") {
+          return new Response("Logged out.", { status: 200 });
+        }
+        return new Response(null, { status: 401 });
+      });
+
+    await Promise.allSettled([
+      apiClient.get("/users/me"),
+      apiClient.get("/v1/communities/2/pilot-config"),
+      apiClient.get("/community-modules/catalog"),
+    ]);
+
+    const logoutCalls = fetchSpy.mock.calls.filter(([u]) => u === "/api/auth/logout");
+    expect(logoutCalls).toHaveLength(1);
+  });
+
   it("never stores Authorization headers inside queued offline mutations", async () => {
     storeUser({ userId: "42", communityId: 10 });
     const enqueueSpy = vi.spyOn(requestQueue, "enqueue").mockResolvedValue("q-1");
