@@ -82,6 +82,7 @@ import { resolveUserAvatar } from "../../../utils/imageUrlUtils";
 import { ProfileImageModal } from "../commons/ProfileImageModal";
 import { AuthenticatedImage } from "../commons/AuthenticatedImage";
 import {
+  MAX_MEMBER_PHOTO_SIZE_MB,
   extractApiErrorDetails,
   isPhotoUrlValue,
   toPersistedPhotoUrl,
@@ -247,6 +248,7 @@ export function ProfileDashboard() {
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [avatarUploadError, setAvatarUploadError] = useState<string | null>(null);
+  const [avatarUploadInfo, setAvatarUploadInfo] = useState<string | null>(null);
   const [imageError, setImageError] = useState(false);
   const [showImageModal, setShowImageModal] = useState(false);
   const [imageModalData, setImageModalData] = useState<{ imageUrl?: string; name?: string; subtitle?: string } | null>(null);
@@ -664,6 +666,12 @@ export function ProfileDashboard() {
   const [isSavingMember, setIsSavingMember] = useState(false);
   const [uploadingMemberPhoto, setUploadingMemberPhoto] = useState(false);
   const [memberPhotoError, setMemberPhotoError] = useState<string | null>(null);
+  const [memberPhotoMeta, setMemberPhotoMeta] = useState<{
+    fileName: string;
+    formattedSize: string;
+    width: number;
+    height: number;
+  } | null>(null);
   const [memberFormErrors, setMemberFormErrors] = useState<Record<string, string>>({});
   const [memberSubmitError, setMemberSubmitError] = useState<string | null>(null);
   const memberPhotoInputRef = useRef<HTMLInputElement>(null);
@@ -714,6 +722,7 @@ export function ProfileDashboard() {
   const handleOpenAddFamily = () => {
     setEditingMember(null);
     setMemberPhotoError(null);
+    setMemberPhotoMeta(null);
     setMemberFormErrors({});
     setMemberSubmitError(null);
     setMemberForm({
@@ -737,6 +746,7 @@ export function ProfileDashboard() {
   const handleOpenEditFamily = (member: FamilyMember) => {
     setEditingMember(member);
     setMemberPhotoError(null);
+    setMemberPhotoMeta(null);
     setMemberFormErrors({});
     setMemberSubmitError(null);
     const rawPhoto = isAvatarUrl(member.photoUrl) ? member.photoUrl : undefined;
@@ -769,6 +779,7 @@ export function ProfileDashboard() {
     if (!file) return;
 
     setMemberPhotoError(null);
+    setMemberPhotoMeta(null);
     setMemberFormErrors((prev) => {
       if (!prev.photoUrl) return prev;
       const next = { ...prev };
@@ -783,6 +794,12 @@ export function ProfileDashboard() {
       return;
     }
 
+    setMemberPhotoMeta({
+      fileName: file.name,
+      formattedSize: validation.formattedSize,
+      width: validation.width,
+      height: validation.height,
+    });
     setUploadingMemberPhoto(true);
     try {
       const ownerId =
@@ -811,13 +828,14 @@ export function ProfileDashboard() {
         throw new Error("Photo upload completed without a valid image URL. Please try again.");
       }
 
-      const persistedPhotoUrl = toPersistedPhotoUrl(uploadRes.url);
+      const persistedPhotoUrl = toPersistedPhotoUrl(uploadRes.url, uploadRes.id);
       setMemberForm((prev) => ({
         ...prev,
         photoUrl: persistedPhotoUrl,
       }));
-      toast.success("Photo uploaded! Click Save to keep this photo.");
+      toast.success(`Photo uploaded (${validation.formattedSize} / ${MAX_MEMBER_PHOTO_SIZE_MB} MB max)! Click Save to keep it.`);
     } catch (err) {
+      setMemberPhotoMeta(null);
       const details = extractApiErrorDetails(
         err,
         "Failed to upload family member photo. Please try again."
@@ -831,6 +849,7 @@ export function ProfileDashboard() {
 
   const handleRemoveMemberPhoto = () => {
     setMemberPhotoError(null);
+    setMemberPhotoMeta(null);
     setMemberFormErrors((prev) => {
       if (!prev.photoUrl) return prev;
       const next = { ...prev };
@@ -1046,6 +1065,7 @@ export function ProfileDashboard() {
     if (!file || !profile) return;
 
     setAvatarUploadError(null);
+    setAvatarUploadInfo(null);
     const validation = await validateMemberPhotoFile(file);
     if (!validation.valid) {
       setAvatarUploadError(validation.error);
@@ -1068,7 +1088,7 @@ export function ProfileDashboard() {
         throw new Error("Photo upload completed without a valid image URL. Please try again.");
       }
 
-      const persistedUrl = toPersistedPhotoUrl(uploadRes.url);
+      const persistedUrl = toPersistedPhotoUrl(uploadRes.url, uploadRes.id);
       const res = await profileService.updateProfile({
         ...formData,
         skills: profile.skills,
@@ -1079,6 +1099,9 @@ export function ProfileDashboard() {
       setProfile({ ...res, profilePicUrl: resolvedUrl });
       setImageError(false);
       setAvatarUploadError(null);
+      setAvatarUploadInfo(
+        `Uploaded '${file.name}' (${validation.formattedSize} / ${MAX_MEMBER_PHOTO_SIZE_MB} MB max)`
+      );
       updateUser({
         fullName: res.fullName,
         profilePicUrl: resolvedUrl,
@@ -1093,9 +1116,10 @@ export function ProfileDashboard() {
           resolvedUrl
         );
       }
-      toast.success("Profile picture updated!");
+      toast.success(`Profile picture updated (${validation.formattedSize} / ${MAX_MEMBER_PHOTO_SIZE_MB} MB max)!`);
     } catch (err: unknown) {
       console.error("Failed to upload avatar:", err);
+      setAvatarUploadInfo(null);
       const details = extractApiErrorDetails(err, "Failed to update profile picture. Please try again.");
       setAvatarUploadError(details.message);
     } finally {
@@ -1496,13 +1520,33 @@ export function ProfileDashboard() {
             >
               <div className="flex items-center gap-1.5 min-w-0">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{avatarUploadError}</span>
+                <span>{avatarUploadError}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setAvatarUploadError(null)}
                 className="p-0.5 rounded hover:bg-destructive/15 shrink-0 cursor-pointer"
                 aria-label="Dismiss photo upload error"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {!avatarUploadError && avatarUploadInfo && (
+            <div
+              role="status"
+              className="mb-2.5 flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 text-emerald-700 dark:text-emerald-300 text-[11px] font-medium"
+            >
+              <div className="flex items-center gap-1.5 min-w-0">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{avatarUploadInfo}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAvatarUploadInfo(null)}
+                className="p-0.5 rounded hover:bg-emerald-500/15 shrink-0 cursor-pointer"
+                aria-label="Dismiss photo upload info"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -2229,7 +2273,7 @@ export function ProfileDashboard() {
                             Member Photo
                           </div>
                           <p className="text-[9.5px] text-muted-foreground leading-snug">
-                            Shown in Family Directory and Sports Auctions. JPG, PNG, WebP, GIF up to 5 MB.
+                            Shown in Family Directory and Sports Auctions. Max upload size: {MAX_MEMBER_PHOTO_SIZE_MB} MB (JPG, PNG, WebP, GIF).
                           </p>
                           <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
                             <button
@@ -2275,9 +2319,18 @@ export function ProfileDashboard() {
                       </div>
 
                       {(memberPhotoError || memberFormErrors.photoUrl) && (
-                        <p role="alert" className="text-[10.5px] text-destructive font-medium flex items-center gap-1">
-                          <XCircle className="w-3 h-3 shrink-0" />
+                        <p role="alert" className="text-[10.5px] text-destructive font-medium flex items-start gap-1">
+                          <XCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                           <span>{memberPhotoError || memberFormErrors.photoUrl}</span>
+                        </p>
+                      )}
+
+                      {!memberPhotoError && !memberFormErrors.photoUrl && memberPhotoMeta && (
+                        <p role="status" className="text-[10.5px] text-emerald-700 dark:text-emerald-300 font-medium flex items-center gap-1">
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">
+                            Image size: {memberPhotoMeta.formattedSize} / {MAX_MEMBER_PHOTO_SIZE_MB} MB max ({memberPhotoMeta.width}×{memberPhotoMeta.height}px)
+                          </span>
                         </p>
                       )}
                     </div>
@@ -2398,9 +2451,24 @@ export function ProfileDashboard() {
                           type="text"
                           placeholder="e.g. Bharadwaj"
                           value={memberForm.gotram || ""}
-                          onChange={(e) => setMemberForm({ ...memberForm, gotram: e.target.value })}
-                          className="w-full px-2 py-1 bg-[var(--mana-bg-input)] border border-border rounded-lg text-xs focus:ring-1 focus:ring-primary/30 outline-none"
+                          onChange={(e) => {
+                            setMemberForm({ ...memberForm, gotram: e.target.value });
+                            if (memberFormErrors.gotram) {
+                              setMemberFormErrors((prev) => {
+                                const next = { ...prev };
+                                delete next.gotram;
+                                return next;
+                              });
+                            }
+                          }}
+                          className={cn(
+                            "w-full px-2 py-1 bg-[var(--mana-bg-input)] border rounded-lg text-xs focus:ring-1 focus:ring-primary/30 outline-none",
+                            memberFormErrors.gotram ? "border-destructive" : "border-border"
+                          )}
                         />
+                        {memberFormErrors.gotram && (
+                          <p className="text-[10px] text-destructive font-medium mt-0.5">{memberFormErrors.gotram}</p>
+                        )}
                       </div>
                     </div>
 
@@ -2537,9 +2605,24 @@ export function ProfileDashboard() {
                         rows={2}
                         placeholder="Dietary needs, sports, etc."
                         value={memberForm.notes || ""}
-                        onChange={(e) => setMemberForm({ ...memberForm, notes: e.target.value })}
-                        className="w-full px-2 py-1 bg-[var(--mana-bg-input)] border border-border rounded-lg text-xs focus:ring-1 focus:ring-primary/30 outline-none resize-none"
+                        onChange={(e) => {
+                          setMemberForm({ ...memberForm, notes: e.target.value });
+                          if (memberFormErrors.notes) {
+                            setMemberFormErrors((prev) => {
+                              const next = { ...prev };
+                              delete next.notes;
+                              return next;
+                            });
+                          }
+                        }}
+                        className={cn(
+                          "w-full px-2 py-1 bg-[var(--mana-bg-input)] border rounded-lg text-xs focus:ring-1 focus:ring-primary/30 outline-none resize-none",
+                          memberFormErrors.notes ? "border-destructive" : "border-border"
+                        )}
                       />
+                      {memberFormErrors.notes && (
+                        <p className="text-[10px] text-destructive font-medium mt-0.5">{memberFormErrors.notes}</p>
+                      )}
                     </div>
 
                     <div className="flex items-center justify-end gap-1.5 pt-2 border-t border-border">

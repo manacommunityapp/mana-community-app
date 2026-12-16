@@ -8,12 +8,21 @@ import { validateImageInBrowser } from "./mediaValidator";
 import {
   MAX_MEMBER_PHOTO_SIZE_BYTES,
   extractApiErrorDetails,
+  formatPhotoFileSize,
   isPhotoUrlValue,
   toPersistedPhotoUrl,
   validateFamilyMemberForm,
   validateMemberPhotoFile,
   validateStoredPhotoUrl,
 } from "./familyPhotoValidation";
+
+describe("formatPhotoFileSize", () => {
+  it("formats bytes, KB, and MB cleanly", () => {
+    expect(formatPhotoFileSize(512)).toBe("512 B");
+    expect(formatPhotoFileSize(108664)).toBe("106.1 KB");
+    expect(formatPhotoFileSize(5 * 1024 * 1024)).toBe("5.00 MB");
+  });
+});
 
 describe("isPhotoUrlValue", () => {
   it("recognizes valid photo URLs and ignores emojis or blank values", () => {
@@ -27,9 +36,12 @@ describe("isPhotoUrlValue", () => {
 });
 
 describe("toPersistedPhotoUrl", () => {
-  it("shortens pre-signed S3 URLs to a durable /api/files/ path", () => {
+  it("shortens pre-signed S3 URLs to /api/media/<id>/download when mediaId is given or /api/files/ otherwise", () => {
     const presigned =
       "https://manacommunity.s3.eu-north-1.amazonaws.com/users/family-154/family-member-photo/original/a60118942783427bb632bf7e3afa30b6_1797354783151.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20261215T171303Z&X-Amz-SignedHeaders=host&X-Amz-Credential=AKIA%2F20261215%2Feu-north-1%2Fs3%2Faws4_request&X-Amz-Expires=3600&X-Amz-Signature=deadbeef";
+    expect(toPersistedPhotoUrl(presigned, "5ca4f19a-5a72-4508-a0c2-4310e516c813")).toBe(
+      "/api/media/5ca4f19a-5a72-4508-a0c2-4310e516c813/download"
+    );
     expect(toPersistedPhotoUrl(presigned)).toBe(
       "/api/files/users/family-154/family-member-photo/original/a60118942783427bb632bf7e3afa30b6_1797354783151.jpg"
     );
@@ -52,7 +64,9 @@ describe("validateMemberPhotoFile", () => {
     const empty = new File([], "empty.png", { type: "image/png" });
     expect(await validateMemberPhotoFile(empty)).toEqual({
       valid: false,
-      error: "Selected file 'empty.png' is empty (0 bytes).",
+      sizeBytes: 0,
+      formattedSize: "0 B",
+      error: "Selected file 'empty.png' is empty (0 B).",
     });
   });
 
@@ -68,12 +82,15 @@ describe("validateMemberPhotoFile", () => {
     if (!pdfRes.valid) expect(pdfRes.error).toContain("Unsupported format");
   });
 
-  it("rejects photos larger than 5 MB", async () => {
+  it("rejects photos larger than 5 MB and reports exact uploaded size", async () => {
     const big = new File(["a"], "big.jpg", { type: "image/jpeg" });
-    Object.defineProperty(big, "size", { value: MAX_MEMBER_PHOTO_SIZE_BYTES + 1024 });
+    Object.defineProperty(big, "size", { value: MAX_MEMBER_PHOTO_SIZE_BYTES + 1024 * 100 });
     const res = await validateMemberPhotoFile(big);
     expect(res.valid).toBe(false);
-    if (!res.valid) expect(res.error).toContain("exceeds the 5 MB size limit");
+    if (!res.valid) {
+      expect(res.error).toContain("5.10 MB");
+      expect(res.error).toContain("5 MB upload limit");
+    }
   });
 
   it("propagates corrupted image decode failures", async () => {
@@ -82,14 +99,22 @@ describe("validateMemberPhotoFile", () => {
     const res = await validateMemberPhotoFile(fake);
     expect(res).toEqual({
       valid: false,
+      sizeBytes: fake.size,
+      formattedSize: formatPhotoFileSize(fake.size),
       error: "File 'fake.jpg' is corrupted or not a valid image format.",
     });
   });
 
-  it("accepts valid decoded raster images", async () => {
+  it("accepts valid decoded raster images and returns formatted size", async () => {
     const validFile = new File(["img-bytes"], "photo.webp", { type: "image/webp" });
     const res = await validateMemberPhotoFile(validFile);
-    expect(res).toEqual({ valid: true, width: 400, height: 400 });
+    expect(res).toEqual({
+      valid: true,
+      width: 400,
+      height: 400,
+      sizeBytes: validFile.size,
+      formattedSize: formatPhotoFileSize(validFile.size),
+    });
   });
 });
 
@@ -141,6 +166,21 @@ describe("validateStoredPhotoUrl & validateFamilyMemberForm", () => {
     );
     expect(result.valid).toBe(true);
     expect(result.fieldErrors).toEqual({});
+
+    const tooLong = validateFamilyMemberForm(
+      {
+        name: "A".repeat(101),
+        relation: "Daughter",
+        dob: "2018-05-12",
+        gotram: "G".repeat(101),
+        notes: "N".repeat(251),
+      },
+      { isEditing: true }
+    );
+    expect(tooLong.valid).toBe(false);
+    expect(tooLong.fieldErrors.name).toContain("100 characters");
+    expect(tooLong.fieldErrors.gotram).toContain("100 characters");
+    expect(tooLong.fieldErrors.notes).toContain("250 characters");
   });
 });
 

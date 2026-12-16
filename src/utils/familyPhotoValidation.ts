@@ -1,6 +1,7 @@
 import { validateImageInBrowser } from "./mediaValidator";
 
-export const MAX_MEMBER_PHOTO_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+export const MAX_MEMBER_PHOTO_SIZE_MB = 5;
+export const MAX_MEMBER_PHOTO_SIZE_BYTES = MAX_MEMBER_PHOTO_SIZE_MB * 1024 * 1024; // 5 MB
 
 export const ALLOWED_MEMBER_PHOTO_TYPES = [
   "image/jpeg",
@@ -15,9 +16,16 @@ export const ALLOWED_MEMBER_PHOTO_TYPES = [
 const ALLOWED_MEMBER_PHOTO_EXT_REGEX = /\.(jpe?g|png|webp|gif|avif|bmp)$/i;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+export function formatPhotoFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 export type MemberPhotoValidationResult =
-  | { valid: true; width: number; height: number }
-  | { valid: false; error: string };
+  | { valid: true; width: number; height: number; sizeBytes: number; formattedSize: string }
+  | { valid: false; error: string; sizeBytes?: number; formattedSize?: string };
 
 export interface FamilyMemberFormValues {
   name?: string;
@@ -26,6 +34,8 @@ export interface FamilyMemberFormValues {
   gender?: string;
   phone?: string;
   email?: string;
+  gotram?: string;
+  notes?: string;
   photoUrl?: string;
   avatar?: string;
 }
@@ -53,15 +63,25 @@ export function isPhotoUrlValue(val?: string | null): boolean {
 
 /**
  * Converts long/expiring AWS S3 pre-signed upload URLs into a short, durable
- * `/api/files/<s3Key>` path so backend VARCHAR column limits (e.g. 255 chars)
- * are not exceeded and saved photos do not expire after 1 hour.
+ * URL path (`/api/media/<id>/download` when a media ID is provided, or
+ * `/api/files/<s3Key>`) so backend VARCHAR column limits are not exceeded and
+ * saved photos do not expire after 1 hour.
  */
-export function toPersistedPhotoUrl(url?: string | null): string {
-  if (!url || typeof url !== "string") return "";
+export function toPersistedPhotoUrl(url?: string | null, mediaId?: string | number | null): string {
+  if (!url || typeof url !== "string") {
+    return mediaId ? `/api/media/${String(mediaId).trim()}/download` : "";
+  }
   const trimmed = url.trim();
-  if (!trimmed) return "";
+  if (!trimmed) {
+    return mediaId ? `/api/media/${String(mediaId).trim()}/download` : "";
+  }
+
+  const normalizedMediaId = mediaId != null ? String(mediaId).trim() : "";
 
   if (trimmed.startsWith("s3://")) {
+    if (normalizedMediaId) {
+      return `/api/media/${normalizedMediaId}/download`;
+    }
     const withoutPrefix = trimmed.slice(5);
     const firstSlash = withoutPrefix.indexOf("/");
     if (firstSlash !== -1) {
@@ -82,6 +102,9 @@ export function toPersistedPhotoUrl(url?: string | null): string {
       trimmed.includes(".s3.amazonaws.com") ||
       trimmed.includes("s3.amazonaws.com/");
     if (isS3Url) {
+      if (normalizedMediaId) {
+        return `/api/media/${normalizedMediaId}/download`;
+      }
       try {
         const parsed = new URL(trimmed);
         let s3Key = parsed.pathname.replace(/^\/+/, "");
@@ -113,10 +136,14 @@ export async function validateMemberPhotoFile(
     return { valid: false, error: "Please select an image file to upload." };
   }
 
+  const formattedSize = formatPhotoFileSize(file.size);
+
   if (file.size <= 0) {
     return {
       valid: false,
-      error: `Selected file '${file.name || "photo"}' is empty (0 bytes).`,
+      sizeBytes: file.size,
+      formattedSize,
+      error: `Selected file '${file.name || "photo"}' is empty (0 B).`,
     };
   }
 
@@ -126,6 +153,8 @@ export async function validateMemberPhotoFile(
   if (mime === "image/svg+xml" || name.endsWith(".svg")) {
     return {
       valid: false,
+      sizeBytes: file.size,
+      formattedSize,
       error: "SVG files are not supported for member photos. Please choose a JPG, PNG, WebP, GIF, AVIF, or BMP image.",
     };
   }
@@ -137,6 +166,8 @@ export async function validateMemberPhotoFile(
   if (mime ? !hasValidMime : !hasValidExt) {
     return {
       valid: false,
+      sizeBytes: file.size,
+      formattedSize,
       error: `Unsupported format for '${file.name}'. Please upload a JPG, PNG, WebP, GIF, AVIF, or BMP image.`,
     };
   }
@@ -144,19 +175,27 @@ export async function validateMemberPhotoFile(
   if (file.size > MAX_MEMBER_PHOTO_SIZE_BYTES) {
     return {
       valid: false,
-      error: `Photo '${file.name}' (${(file.size / (1024 * 1024)).toFixed(1)} MB) exceeds the 5 MB size limit.`,
+      sizeBytes: file.size,
+      formattedSize,
+      error: `Selected image '${file.name}' is ${formattedSize}, which exceeds the ${MAX_MEMBER_PHOTO_SIZE_MB} MB upload limit. Please select an image under ${MAX_MEMBER_PHOTO_SIZE_MB} MB.`,
     };
   }
 
   try {
     const dims = await validateImageInBrowser(file);
-    return { valid: true, width: dims.width, height: dims.height };
+    return {
+      valid: true,
+      width: dims.width,
+      height: dims.height,
+      sizeBytes: file.size,
+      formattedSize,
+    };
   } catch (err: unknown) {
     const message =
       err instanceof Error && err.message
         ? err.message
         : `File '${file.name}' is corrupted or not a readable image.`;
-    return { valid: false, error: message };
+    return { valid: false, sizeBytes: file.size, formattedSize, error: message };
   }
 }
 
@@ -210,8 +249,8 @@ export function validateFamilyMemberForm(
     fieldErrors.name = "Please enter the family member's full name.";
   } else if (trimmedName.length < 2) {
     fieldErrors.name = "Name must be at least 2 characters.";
-  } else if (trimmedName.length > 150) {
-    fieldErrors.name = "Name cannot exceed 150 characters.";
+  } else if (trimmedName.length > 100) {
+    fieldErrors.name = "Name cannot exceed 100 characters.";
   }
 
   if (!form.relation || !form.relation.trim()) {
@@ -257,12 +296,28 @@ export function validateFamilyMemberForm(
     const digits = trimmedPhone.replace(/\D/g, "");
     if (digits.length < 7 || digits.length > 15) {
       fieldErrors.phone = "Please enter a valid phone number (7 to 15 digits).";
+    } else if (trimmedPhone.length > 20) {
+      fieldErrors.phone = "Phone number cannot exceed 20 characters.";
     }
   }
 
   const trimmedEmail = (form.email || "").trim();
-  if (trimmedEmail && !EMAIL_REGEX.test(trimmedEmail)) {
-    fieldErrors.email = "Please enter a valid email address.";
+  if (trimmedEmail) {
+    if (!EMAIL_REGEX.test(trimmedEmail)) {
+      fieldErrors.email = "Please enter a valid email address.";
+    } else if (trimmedEmail.length > 150) {
+      fieldErrors.email = "Email cannot exceed 150 characters.";
+    }
+  }
+
+  const trimmedGotram = (form.gotram || "").trim();
+  if (trimmedGotram.length > 100) {
+    fieldErrors.gotram = "Gotram cannot exceed 100 characters.";
+  }
+
+  const trimmedNotes = (form.notes || "").trim();
+  if (trimmedNotes.length > 250) {
+    fieldErrors.notes = "Notes cannot exceed 250 characters.";
   }
 
   const photoErr = validateStoredPhotoUrl(form.photoUrl);
