@@ -16,6 +16,14 @@ export const chatService = {
     return apiClient.post<ConversationDto>("/chat/conversations/direct", { userId });
   },
 
+  /** POST /api/chat/conversations/group — create or find a group chat thread. */
+  async startGroup(groupName: string, memberUserIds: number[]): Promise<ConversationDto> {
+    return apiClient.post<ConversationDto>("/chat/conversations/group", {
+      groupName,
+      memberUserIds,
+    });
+  },
+
   /** GET /api/chat/conversations/:id/messages */
   async getMessages(conversationId: number): Promise<ChatMessageDto[]> {
     return apiClient.get<ChatMessageDto[]>(`/chat/conversations/${conversationId}/messages`);

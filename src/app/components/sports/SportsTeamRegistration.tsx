@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from "react";
 import { Users, X, Search, Crown, UserPlus, Check, AlertCircle } from "lucide-react";
 import { sportsEventService } from "../../../services/sports/sportsEventService";
+import { sportsSocialService } from "../../../services/sports/sportsSocialService";
+import { chatService } from "../../../services/chat/chatService";
 import { playerCategoryService } from "../../../services/sports/playerCategoryService";
 import { userService } from "../../../services/common/userService";
 import { useAuth } from "../../../contexts/AuthContext";
@@ -105,6 +107,17 @@ export function SportsTeamRegistration({ eventId, event, onClose, onSuccess }: P
         memberUserIds: selectedMembers.map((m) => m.id),
         captainUserId: captainId ?? undefined,
       });
+      sportsSocialService.ensureTeamGroup({
+        teamName: teamName.trim(),
+        sportName: event?.name,
+        members: selectedMembers.map((m) => ({
+          playerId: String(m.id),
+          playerName: m.fullName || `Player #${m.id}`,
+        })),
+      });
+      void chatService
+        .startGroup(teamName.trim(), selectedMembers.map((m) => m.id))
+        .catch(() => {});
       analyticsService.track("sports_team_registered", {
         eventId,
         categoryId,

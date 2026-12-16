@@ -590,4 +590,86 @@ export const sportsSocialService = {
     saveJson(STORAGE_CONVERSATIONS, convs);
     return conv;
   },
+
+  /**
+   * Idempotently ensures a squad/team group chat exists for a formed team
+   * (Cricket, Volleyball, Football, Badminton, etc.) and syncs any newly added players.
+   */
+  ensureTeamGroup(params: {
+    teamId?: number | string;
+    teamName: string;
+    sportName?: string;
+    members?: { playerId: string; playerName: string }[];
+  }): SportsConversation {
+    const cleanName = params.teamName.trim();
+    const sLower = (params.sportName || "").toLowerCase();
+    const emoji = sLower.includes("cricket")
+      ? "🏏"
+      : sLower.includes("volleyball")
+        ? "🏐"
+        : sLower.includes("football")
+          ? "⚽"
+          : sLower.includes("badminton")
+            ? "🏸"
+            : "🛡️";
+    const displayGroupName = params.sportName ? `${emoji} ${cleanName} (${params.sportName})` : `${emoji} ${cleanName}`;
+    const stableId = params.teamId != null ? `conv-team-${params.teamId}` : undefined;
+
+    const convs: SportsConversation[] = loadJson(STORAGE_CONVERSATIONS, SEED_CONVERSATIONS);
+    const normalizedTarget = cleanName.toLowerCase();
+
+    const existing = convs.find((c) => {
+      if (c.type !== "GROUP") return false;
+      if (stableId && c.id === stableId) return true;
+      const gName = (c.groupName || "").toLowerCase();
+      return gName === displayGroupName.toLowerCase() || gName.includes(normalizedTarget);
+    });
+
+    const incomingMembers = (params.members || []).filter((m) => m.playerId && m.playerName);
+
+    if (existing) {
+      let changed = false;
+      for (const m of incomingMembers) {
+        if (!existing.participantIds.includes(m.playerId)) {
+          existing.participantIds.push(m.playerId);
+          existing.participants.push({
+            playerId: m.playerId,
+            playerName: m.playerName,
+            isOnline: false,
+          });
+          changed = true;
+        }
+      }
+      if (changed) {
+        saveJson(STORAGE_CONVERSATIONS, convs);
+      }
+      return existing;
+    }
+
+    const allMembers = [
+      { playerId: "me", playerName: "You" },
+      ...incomingMembers.filter((m, idx, arr) =>
+        m.playerId !== "me" && arr.findIndex((x) => x.playerId === m.playerId) === idx
+      ),
+    ];
+
+    const conv: SportsConversation = {
+      id: stableId || genId("conv-team"),
+      participantIds: allMembers.map((m) => m.playerId),
+      participants: allMembers.map((m) => ({
+        playerId: m.playerId,
+        playerName: m.playerName,
+        isOnline: m.playerId === "me",
+      })),
+      lastMessage: `Squad group created for ${cleanName}`,
+      lastMessageAt: new Date().toISOString(),
+      unreadCount: 0,
+      type: "GROUP",
+      groupName: displayGroupName,
+    };
+
+    convs.unshift(conv);
+    saveJson(STORAGE_CONVERSATIONS, convs);
+    return conv;
+  },
 };

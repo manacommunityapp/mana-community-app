@@ -143,6 +143,41 @@ export const mediaService = {
   },
 
   /**
+   * Direct browser -> S3 upload with live XHR upload progress callback.
+   */
+  async uploadDirectToS3WithProgress(
+    file: File,
+    request: Omit<PresignedUploadRequest, "mimeType" | "originalFileName" | "fileSize">,
+    onProgress?: (percent: number) => void
+  ): Promise<MediaResponse> {
+    const presigned = await this.getPresignedUploadUrl({
+      ...request,
+      mimeType: file.type || "application/octet-stream",
+      originalFileName: file.name,
+      fileSize: file.size,
+    });
+
+    await new Promise<void>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("PUT", presigned.presignedUploadUrl, true);
+      xhr.setRequestHeader("Content-Type", presigned.contentType);
+      xhr.upload.onprogress = (evt) => {
+        if (evt.lengthComputable && onProgress) {
+          onProgress(Math.round((evt.loaded / evt.total) * 100));
+        }
+      };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) resolve();
+        else reject(new Error(`S3 upload failed with HTTP ${xhr.status}`));
+      };
+      xhr.onerror = () => reject(new Error("Network error uploading file to S3"));
+      xhr.send(file);
+    });
+
+    return this.confirmPresignedUpload(presigned.sessionId);
+  },
+
+  /**
    * Fetch a single media item by UUID.
    */
   async getById(id: string): Promise<MediaResponse> {

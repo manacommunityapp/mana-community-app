@@ -40,6 +40,7 @@ interface ChatContextType {
   clearUnread: (id: string) => void;
   /** contactId is the backend user id (as a string). */
   startConversation: (contactId: string) => void;
+  createGroupConversation: (groupName: string, memberUserIds: number[]) => Promise<void>;
   isFloatingOpen: boolean;
   setFloatingOpen: (open: boolean) => void;
   showFloatingConvList: boolean;
@@ -339,6 +340,25 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     [currentUserId, loadMessages, clearUnread]
   );
 
+  const createGroupConversation = useCallback(
+    async (groupName: string, memberUserIds: number[]) => {
+      if (!currentUserId || !groupName.trim()) return;
+      try {
+        const dto = await chatService.startGroup(groupName.trim(), memberUserIds);
+        const conv = mapConversation(dto);
+        setConversations((prev) =>
+          prev.some((c) => c.id === conv.id) ? prev : [conv, ...prev]
+        );
+        setActiveConvId(conv.id);
+        loadMessages(conv.id);
+        clearUnread(conv.id);
+      } catch {
+        // ignore if group chat endpoint is not yet enabled
+      }
+    },
+    [currentUserId, loadMessages, clearUnread]
+  );
+
   const sendMessage = useCallback(
     async (text: string) => {
       const convId = activeConvRef.current;
@@ -388,6 +408,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         sendMessage,
         clearUnread,
         startConversation,
+        createGroupConversation,
         isFloatingOpen,
         setFloatingOpen,
         showFloatingConvList,

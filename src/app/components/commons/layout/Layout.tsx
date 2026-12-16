@@ -33,6 +33,9 @@ import { toast } from "sonner";
 const FloatingChatBot = lazy(() =>
   import("../../chat/FloatingChatBot").then((m) => ({ default: m.FloatingChatBot }))
 );
+const FloatingChat = lazy(() =>
+  import("../../chat/FloatingChat").then((m) => ({ default: m.FloatingChat }))
+);
 const PrivacyPolicyModal = lazy(() =>
   import("../privacy/PrivacyPolicyModal").then((m) => ({ default: m.PrivacyPolicyModal }))
 );
@@ -414,6 +417,7 @@ export function Layout() {
 
   const labelToModule: Record<string, string | string[]> = {
     "Community Feed": "COMMUNITY_FEED",
+    "Community Chat": "COMMUNITY_FEED",
     "ManaKit": "MANAKIT_TOOLS",
     "Safety & Security": ["VISITORS", "SAFETY"],
     "Child Exit Approvals": ["EMERGENCY", "VISITORS", "SAFETY"],
@@ -516,6 +520,7 @@ export function Layout() {
       title: "Core & Safety",
       items: [
         { to: "/", icon: Users, label: "Community Feed", menuKey: "community-feed" },
+        { to: "/chat", icon: MessageCircle, label: "Community Chat", badge: "Live", menuKey: "community-feed" },
         { to: "/safety", icon: ShieldCheck, label: "Safety & Security", menuKey: "safety" },
         { to: "/access/turnstiles", icon: ShieldCheck, label: "Smart Gates", badge: "Live", menuKey: "smart-gates" },
         { to: "/emergency", icon: ShieldAlert, label: "Emergency SOS", badge: "24/7", menuKey: "emergency" },
@@ -606,7 +611,11 @@ export function Layout() {
   ];
 
   const adminLinks = [
-    ...(isAnyAdmin ? [{ to: "/admin", icon: ShieldCheck, label: "Admin Hub" }] : []),
+    ...(isAnyAdmin ? [
+      { to: "/admin", icon: ShieldCheck, label: "Admin Hub" },
+      { to: "/admin/communication", icon: MessageCircle, label: "Comm Moderation" },
+      { to: "/chat", icon: MessageCircle, label: "Community Chat" },
+    ] : []),
     ...(isSuperAdmin ? [{ to: "/architecture", icon: Layers, label: "Architecture Docs" }] : []),
   ];
 
@@ -651,6 +660,7 @@ export function Layout() {
 
     // Tier 2: legacy hardcoded permission check (fallback)
     if (label === "Community Feed") return permissions.includes(VIEW_FEED);
+    if (label === "Community Chat") return true;
     if (label === "Safety & Security") return permissions.includes(VIEW_SAFETY) || permissions.includes(VIEW_VISITORS) || isAnyAdmin;
     if (label === "Child Exit Approvals") return permissions.includes(VIEW_EMERGENCY) || permissions.includes(VIEW_SAFETY) || permissions.includes(VIEW_VISITORS) || isAnyAdmin;
     if (label === "Mana Pay") return permissions.includes(VIEW_MAINTENANCE_DUES) || permissions.includes(PAY_MAINTENANCE_DUES) || permissions.includes(VIEW_ADMIN) || isAnyAdmin;
@@ -1432,6 +1442,7 @@ export function Layout() {
           </div>
         </main>
         <Suspense fallback={null}>
+          <FloatingChat />
           <FloatingChatBot />
         </Suspense>
       </div>

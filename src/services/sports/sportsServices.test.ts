@@ -211,6 +211,18 @@ describe("Sports Services API Test Suite", () => {
       expect(apiClient.post).toHaveBeenCalledWith("/auction/live/bid", bidPayload);
       expect(res).toEqual(mockBidRes);
     });
+
+    it("skips getActionHistory API call when configId is missing or <= 0", async () => {
+      const resZero = await auctionService.getActionHistory(0);
+      expect(resZero).toEqual([]);
+      expect(apiClient.get).not.toHaveBeenCalled();
+
+      const mockHistory = [{ id: 1, action: "BID_PLACED", loggedAt: "2026-12-15T10:00:00" }];
+      (apiClient.get as any).mockResolvedValueOnce(mockHistory);
+      const resValid = await auctionService.getActionHistory(83);
+      expect(apiClient.get).toHaveBeenCalledWith("/auction/live/83/history");
+      expect(resValid).toEqual(mockHistory);
+    });
   });
 
   describe("4. Error Handling & Rejection Propagation", () => {

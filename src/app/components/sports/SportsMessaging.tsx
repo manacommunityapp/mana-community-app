@@ -16,6 +16,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { sportsSocialService } from "../../../services/sports/sportsSocialService";
+import { auctionService } from "../../../services/sports/auctionService";
+import { useAuth } from "../../../contexts/AuthContext";
 import type { SportsConversation, SportsMessage, MatchmakingProfile } from "../../../types/sportsSocial";
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
@@ -212,6 +214,7 @@ function NewGroupModal({
 // ─── main component ───────────────────────────────────────────────────────────
 
 export function SportsMessaging() {
+  const { user, isAnyAdmin } = useAuth();
   const [convos, setConvos] = useState<SportsConversation[]>([]);
   const [activeConvo, setActiveConvo] = useState<SportsConversation | null>(null);
   const [messages, setMessages] = useState<SportsMessage[]>([]);
@@ -227,7 +230,77 @@ export function SportsMessaging() {
   useEffect(() => {
     setConvos(sportsSocialService.getConversations());
     setProfiles(sportsSocialService.getProfiles());
-  }, []);
+
+    let active = true;
+    const syncTeamGroups = async () => {
+      try {
+        const configs = await auctionService.getAllCommunityConfigs();
+        if (!active || !Array.isArray(configs) || configs.length === 0) return;
+
+        const userId = Number(user?.userId);
+        const userName = (user?.fullName || "").trim().toLowerCase();
+
+        const results = await Promise.allSettled(
+          configs.map(async (cfg) => ({
+            cfg,
+            teams: await auctionService.getTeamsSummary(cfg.id),
+          }))
+        );
+        if (!active) return;
+
+        let syncedAny = false;
+        for (const res of results) {
+          if (res.status !== "fulfilled") continue;
+          const { cfg, teams } = res.value;
+          for (const team of teams || []) {
+            const t = team as any;
+            const isOwnerOrCaptain =
+              (userId > 0 && (Number(t.ownerUserId) === userId || Number(t.captainUserId) === userId || Number(team.ownerUser?.id) === userId)) ||
+              (Boolean(userName) && (team.ownerName || "").trim().toLowerCase() === userName);
+            const isPlayer = team.players?.some((p: any) =>
+              (userId > 0 && (Number(p.userId) === userId || Number(p.playerId) === userId)) ||
+              (Boolean(userName) && (p.name || p.playerName || "").trim().toLowerCase() === userName)
+            );
+            if (!isAnyAdmin && !isOwnerOrCaptain && !isPlayer) continue;
+
+            const name = (team.teamName || team.name || "").trim();
+            if (!name) continue;
+
+            const members: { playerId: string; playerName: string }[] = [];
+            if (team.ownerName) {
+              members.push({ playerId: String(t.ownerUserId || `owner-${team.id}`), playerName: team.ownerName });
+            }
+            if (team.captainUser?.fullName) {
+              members.push({ playerId: String(team.captainUser.id || `capt-${team.id}`), playerName: team.captainUser.fullName });
+            }
+            for (const p of team.players || []) {
+              const pName = (p.playerName || p.name || "").trim();
+              if (pName) {
+                members.push({ playerId: String(p.userId || p.playerId || p.id || pName), playerName: pName });
+              }
+            }
+
+            sportsSocialService.ensureTeamGroup({
+              teamId: team.id,
+              teamName: name,
+              sportName: cfg.sportName,
+              members,
+            });
+            syncedAny = true;
+          }
+        }
+
+        if (active && syncedAny) {
+          setConvos(sportsSocialService.getConversations());
+        }
+      } catch {
+        // Ignore if auction service is unavailable
+      }
+    };
+
+    void syncTeamGroups();
+    return () => { active = false; };
+  }, [user, isAnyAdmin]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });

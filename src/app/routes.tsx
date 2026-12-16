@@ -91,6 +91,7 @@ const PrivacyPage = lazyRoute(() => import("./components/commons/privacy/Privacy
 const TermsPage = lazyRoute(() => import("./components/commons/privacy/TermsPage"), "TermsPage");
 const AdminDashboard = lazyRoute(() => import("./components/admin/AdminDashboard"), "AdminDashboard");
 const AppFlowChatbot = lazyRoute(() => import("./components/chat/AppFlowChatbot"));
+const CommAdminDashboard = lazyRoute(() => import("./components/comm/CommAdminDashboard"), "CommAdminDashboard");
 const AssetCheckout = lazyRoute(() => import("./components/assets/AssetCheckout"), "AssetCheckout");
 const ExpenseUpload = lazyRoute(() => import("./components/assets/ExpenseUpload"), "ExpenseUpload");
 const TreasurerQueue = lazyRoute(() => import("./components/assets/TreasurerQueue"), "TreasurerQueue");
@@ -628,6 +629,14 @@ export const router = createBrowserRouter([
       {
         path: "chat",
         element: <Chat />,
+      },
+      {
+        path: "chat/:id",
+        element: <Chat />,
+      },
+      {
+        path: "admin/communication",
+        element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><CommAdminDashboard /></PermissionGuard>,
       },
       {
         path: "flow-chatbot",

@@ -781,18 +781,22 @@ export function Feed() {
   const [leaderMap, setLeaderMap] = useState<Record<number, string>>({});
 
   const infiniteScrollSentinelRef = useRef<HTMLDivElement>(null);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     async function loadInitialFeed() {
       if (!user?.communityId) { setLoading(false); return; }
       try {
         setLoading(true);
+        setLoadError(false);
         const res = await feedService.getFeedStream(0, 10, activeFilter !== "ALL" ? activeFilter : undefined);
         setPosts(res.content);
         setHasMore(!res.last);
         setPage(0);
       } catch (error: any) {
-        toast.error("Failed to load feed: " + error.message);
+        setLoadError(true);
+        setHasMore(false);
+        toast.error("Failed to load feed: " + error.message, { id: "feed-load-error" });
       } finally {
         setLoading(false);
       }
@@ -861,7 +865,7 @@ export function Feed() {
   }, []);
 
   const handleLoadMore = useCallback(async () => {
-    if (!hasMore || loading) return;
+    if (!hasMore || loading || loadError) return;
     try {
       setLoading(true);
       const nextPage = page + 1;
@@ -870,21 +874,22 @@ export function Feed() {
       setHasMore(!res.last);
       setPage(nextPage);
     } catch (error: any) {
-      toast.error("Failed to load more posts: " + error.message);
+      setLoadError(true);
+      toast.error("Failed to load more posts: " + error.message, { id: "feed-load-more-error" });
     } finally {
       setLoading(false);
     }
-  }, [hasMore, loading, page, activeFilter]);
+  }, [hasMore, loading, loadError, page, activeFilter]);
 
   // Automatic infinite scroll observer
   useEffect(() => {
-    if (!hasMore || loading) return;
+    if (!hasMore || loading || loadError) return;
     const sentinel = infiniteScrollSentinelRef.current;
     if (!sentinel) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0].isIntersecting && hasMore && !loading) {
+        if (entries[0].isIntersecting && hasMore && !loading && !loadError) {
           handleLoadMore();
         }
       },
@@ -893,7 +898,7 @@ export function Feed() {
 
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [hasMore, loading, handleLoadMore]);
+  }, [hasMore, loading, loadError, handleLoadMore]);
 
   const handleSearch = async () => {
     if (!searchQuery.trim()) return;

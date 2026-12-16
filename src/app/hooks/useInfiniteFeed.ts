@@ -19,6 +19,7 @@ export function useInfiniteFeed(options: UseInfiniteFeedOptions = {}) {
   const cursorRef = useRef<string | null>(null);
   const isFetchingRef = useRef<boolean>(false);
   const hasMoreRef = useRef<boolean>(true);
+  const hasErrorRef = useRef<boolean>(false);
   const abortControllerRef = useRef<AbortController | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
@@ -27,6 +28,7 @@ export function useInfiniteFeed(options: UseInfiniteFeedOptions = {}) {
     if (!isInitial && !hasMoreRef.current) return;
 
     isFetchingRef.current = true;
+    hasErrorRef.current = false;
     if (isInitial) {
       setLoading(true);
       cursorRef.current = null;
@@ -62,6 +64,7 @@ export function useInfiniteFeed(options: UseInfiniteFeedOptions = {}) {
       }
     } catch (err: any) {
       if (!controller.signal.aborted) {
+        hasErrorRef.current = true;
         setError(err?.message || "Failed to load feed items.");
       }
     } finally {
@@ -91,7 +94,7 @@ export function useInfiniteFeed(options: UseInfiniteFeedOptions = {}) {
     const observer = new IntersectionObserver(
       (entries) => {
         const first = entries[0];
-        if (first.isIntersecting && !isFetchingRef.current && hasMoreRef.current) {
+        if (first.isIntersecting && !isFetchingRef.current && hasMoreRef.current && !hasErrorRef.current) {
           fetchPage(false);
         }
       },

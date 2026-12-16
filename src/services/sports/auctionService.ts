@@ -11,6 +11,7 @@ import type {
 
 export const auctionService = {
   async getActionHistory(configId: number): Promise<import("../../types/api").AuctionActionHistoryEntry[]> {
+    if (!configId || configId <= 0) return [];
     return apiClient.get(`/auction/live/${configId}/history`);
   },
   /** GET /api/auction/live/{configId}/current-player */
