@@ -2592,16 +2592,10 @@ export function SportsSchedule() {
             </button>
           )}
           <button
-            className={`nav-item ${activeTab === "Config" ? "active" : ""}`}
+            className={`nav-item ${activeTab === "Config" || activeTab === "Setup Schedule" ? "active" : ""}`}
             onClick={() => changeActiveTab("Config")}
           >
             <div className="nav-dot"></div>Config
-          </button>
-          <button
-            className={`nav-item ${activeTab === "Setup Schedule" ? "active" : ""}`}
-            onClick={() => changeActiveTab("Setup Schedule")}
-          >
-            <div className="nav-dot"></div>Setup Schedule
           </button>
           <button
             className={`nav-item ${activeTab === "Manual" ? "active" : ""}`}
@@ -4652,7 +4646,7 @@ export function SportsSchedule() {
 
       {/* Config */}
       {activeTab === "Config" && (
-        isAdmin ? <TournamentScheduler onEditSchedule={handleEditScheduleFromConfig} /> : (
+        isAdmin ? <TournamentScheduler onEditSchedule={handleEditScheduleFromConfig} onOpenSetup={() => changeActiveTab("Setup Schedule")} /> : (
           <div className="bg-white rounded-xl p-8 text-center text-slate-500 border border-slate-200">
             <ShieldAlert className="w-10 h-10 text-red-500 mx-auto mb-2" />
             <div className="font-bold text-slate-800">Access Restricted</div>
