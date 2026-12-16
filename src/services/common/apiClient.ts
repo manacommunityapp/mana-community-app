@@ -450,6 +450,27 @@ function readableErrorMessage(status: number, rawText?: string): string {
     return "Too many attempts. Please slow down and try again shortly.";
   }
 
+  // 413 Request Entity Too Large / Payload Too Large — must run before the
+  // generic nginx/HTML error check because reverse proxies (nginx) serve HTML on 413.
+  if (
+    status === 413 ||
+    lower.includes("413 request entity too large") ||
+    lower.includes("payload too large")
+  ) {
+    if (text.startsWith("{")) {
+      try {
+        const parsed = JSON.parse(text);
+        const serverMsg =
+          (typeof parsed?.message === "string" && stripExceptionPrefix(parsed.message)) ||
+          (typeof parsed?.detail === "string" && stripExceptionPrefix(parsed.detail));
+        if (serverMsg && !serverMsg.toLowerCase().includes("<html")) {
+          return serverMsg;
+        }
+      } catch { /* fall through */ }
+    }
+    return "Request Entity Too Large (413): the uploaded file exceeds the server's upload limit. Please upload a smaller file.";
+  }
+
   // Check for 502 / 503 / 504 / 520 / 521 / 522 / 524
   if (status === 502 || status === 503 || status === 504 || status === 520 || status === 521 || status === 522 || status === 524) {
     return "Our servers are temporarily unreachable or undergoing maintenance. Please try again in a few moments.";
