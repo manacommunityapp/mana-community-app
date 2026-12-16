@@ -2444,80 +2444,95 @@ export function SportsAuction() {
         {/* LIVE AUCTION */}
         {activeTab === 'live' && (
           <div
-            className={isLiveExpanded ? "fixed inset-0 z-[100] overflow-y-auto bg-[var(--bg,#0f172a)]" : ""}
+            className={isLiveExpanded ? "fixed inset-0 z-[100] overflow-y-auto bg-[#f8fafc] text-slate-900" : ""}
             style={isLiveExpanded ? { scrollbarGutter: 'stable' } : undefined}
           >
-            <div className={isLiveExpanded ? "p-4 sm:p-6" : ""}>
+            <div className={isLiveExpanded ? "p-4 sm:p-6 max-w-[1440px] mx-auto" : ""}>
           <div className="page active">
-          <div className="page-hdr">
-              <div>
-                <div className="page-title">Live Auction</div>
-              </div>
-              <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 items-stretch sm:items-center w-full sm:w-auto">
-                <div className="flex flex-col sm:flex-row gap-1.5 sm:gap-3 items-stretch sm:items-center">
-                  <span className="text-[10px] text-[var(--muted)]">Select Event:</span>
-                  <select className="fselect w-full sm:w-auto sm:min-w-[150px] py-1 px-2 text-xs" value={selectedEventId || ''} onChange={e => { const eid = e.target.value ? Number(e.target.value) : null; setSelectedEventId(eid); if (eid) { const firstConfig = availableConfigs.find(c => c.eventId === eid); if (firstConfig) setSelectedConfigId(firstConfig.id); else setSelectedConfigId(null); } }}>
-                    <option value="">All Events</option>
-                    {auctionEventMap.map(ev => (<option key={ev.id} value={ev.id}>{ev.name}</option>))}
-                  </select>
+            <div className="bg-white rounded-2xl border border-indigo-100/90 p-4 sm:p-5 shadow-xs mb-4 space-y-3.5">
+              {/* Row 1: Title + Status Pills + Event & Auction Pickers */}
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center shadow-xs shrink-0">
+                    <Gavel className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="page-title !text-lg sm:!text-xl">Live Auction</div>
+                      {auctionStatus === 'LIVE' && <span className="tag tag-live">● Auction Live</span>}
+                      {(auctionStatus === 'LIVE' || auctionStatus === 'ACTIVE') && (
+                        <span className={`tag ${wsConnected ? 'tag-green' : 'tag-amber'}`} style={{ fontSize: 10, padding: '2px 8px' }}>
+                          {wsConnected ? '⚡ Real-time' : '📡 Polling'}
+                        </span>
+                      )}
+                      {(auctionStatus === 'PAUSED' || auctionStatus === 'ACTIVE') && <span className="tag tag-blue">⏸ Paused</span>}
+                      {auctionStatus === 'COMPLETED' && <span className="tag tag-green">🏆 Completed</span>}
+                    </div>
+                  </div>
                 </div>
-                <div className="flex flex-col sm:flex-row gap-1.5 sm:gap-3 items-stretch sm:items-center sm:ml-2">
-                  <span className="text-[10px] text-[var(--muted)]">Auction:</span>
-                  <select className="fselect w-full sm:w-auto sm:min-w-[150px] py-1 px-2 text-xs sm:mr-2" value={selectedConfigId || ''} onChange={e => setSelectedConfigId(Number(e.target.value))}>
-                    {availableConfigs.filter(c => !selectedEventId || c.eventId === selectedEventId).map(c => (<option key={c.id} value={c.id}>{c.seasonName} ({c.status})</option>))}
-                    {availableConfigs.filter(c => !selectedEventId || c.eventId === selectedEventId).length === 0 && (<option value="">No Auction Found</option>)}
-                  </select>
+
+                <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 items-stretch sm:items-center">
+                  <label className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Event</span>
+                    <select className="fselect w-full sm:w-auto sm:min-w-[170px] py-1.5 px-3 text-xs font-semibold" value={selectedEventId || ''} onChange={e => { const eid = e.target.value ? Number(e.target.value) : null; setSelectedEventId(eid); if (eid) { const firstConfig = availableConfigs.find(c => c.eventId === eid); if (firstConfig) setSelectedConfigId(firstConfig.id); else setSelectedConfigId(null); } }}>
+                      <option value="">All Events</option>
+                      {auctionEventMap.map(ev => (<option key={ev.id} value={ev.id}>{ev.name}</option>))}
+                    </select>
+                  </label>
+                  <label className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Auction</span>
+                    <select className="fselect w-full sm:w-auto sm:min-w-[190px] py-1.5 px-3 text-xs font-semibold" value={selectedConfigId || ''} onChange={e => setSelectedConfigId(Number(e.target.value))}>
+                      {availableConfigs.filter(c => !selectedEventId || c.eventId === selectedEventId).map(c => (<option key={c.id} value={c.id}>{c.seasonName} ({c.status})</option>))}
+                      {availableConfigs.filter(c => !selectedEventId || c.eventId === selectedEventId).length === 0 && (<option value="">No Auction Found</option>)}
+                    </select>
+                  </label>
                 </div>
               </div>
-              <div className="flex flex-wrap gap-2 items-center">
-                {auctionStatus === 'LIVE' && <span className="tag tag-live">● Auction Live</span>}
-                {(auctionStatus === 'LIVE' || auctionStatus === 'ACTIVE') && (
-                  <span className={`tag ${wsConnected ? 'tag-green' : 'tag-amber'}`} style={{ fontSize: 10, padding: '2px 8px' }}>
-                    {wsConnected ? '⚡ Real-time' : '📡 Polling'}
-                  </span>
-                )}
-                {(auctionStatus === 'PAUSED' || auctionStatus === 'ACTIVE') && <span className="tag tag-blue">⏸ Paused</span>}
-                {auctionStatus === 'COMPLETED' && <span className="tag tag-green">🏆 Completed</span>}
-                {canEditLiveAuction && auctionStatus !== 'LIVE' && auctionStatus !== 'COMPLETED' && (<button className="btn btn-gold btn-sm" onClick={() => handleStatusChange('LIVE')}>▶ Start</button>)}
-                {canEditLiveAuction && auctionStatus === 'LIVE' && (<button className="btn btn-outline btn-sm" onClick={() => handleStatusChange('ACTIVE')}>⏸ Pause</button>)}
-                {canEditLiveAuction && auctionStatus === 'LIVE' && queuedCount === 0 && (
-                  <button className="btn btn-gold btn-sm !bg-[var(--green)] !border-[var(--green)] text-white min-h-[36px] sm:min-h-0" onClick={() => handleStatusChange('COMPLETED')} disabled={isSettlingPlayer} title="Every player is done: close the auction and see the results">Close Auction</button>
-                )}
-                {canEditLiveAuction && auctionStatus === 'LIVE' && selectedConfigId && (
-                  <button
-                    type="button"
-                    className="btn btn-outline btn-sm min-h-[36px] inline-flex items-center justify-center gap-1.5"
-                    onClick={handleUndoLastAuctionAction}
-                    disabled={isUndoingAuctionAction}
-                    title="Undo the latest bid, sale, or pass and restore team accounting"
-                  >
-                    <RotateCcw size={13} className={isUndoingAuctionAction ? 'animate-spin' : ''} />
-                    {isUndoingAuctionAction ? 'Undoing…' : 'Undo last action'}
-                  </button>
-                )}
-                {canEditLiveAuction && (auctionStatus === 'LIVE' || auctionStatus === 'ACTIVE') && (<button className="btn btn-outline btn-sm text-[var(--red)] border-[var(--red)] min-h-[36px] sm:min-h-0" onClick={() => { if (window.confirm("Are you sure you want to stop the auction? This cannot be undone.")) { handleStatusChange('COMPLETED'); } }}>⏹ Stop</button>)}
-                {canEditLiveAuction && selectedConfigId && auctionStatus !== 'LIVE' && (<button className="btn btn-outline btn-sm text-[var(--red)] border-[var(--red)]" onClick={requestReset} disabled={isResettingAuction}>{isResettingAuction ? 'Resetting…' : '↺ Reset for testing'}</button>)}
-                {canEditAuctionConfig && (
-                  <button
-                    className={`btn btn-sm inline-flex items-center gap-1.5 ${auctionStatus === 'ACTIVE' ? 'btn-gold' : 'btn-outline'} ${auctionStatus === 'LIVE' ? 'opacity-40 cursor-not-allowed' : ''}`}
-                    disabled={auctionStatus === 'LIVE'}
-                    title={auctionStatus === 'LIVE' ? 'Pause the auction to edit rules' : 'Edit auction rules'}
-                    onClick={() => {
-                      if (auctionStatus === 'ACTIVE' && selectedConfigId) {
-                        const cfg = availableConfigs.find(c => c.id === selectedConfigId);
-                        if (cfg) { setEditingAuctionConfig(cfg); setIsConfigModalOpen(true); }
-                      } else {
-                        nav('config');
-                      }
-                    }}
-                  >
-                    <Edit3 size={13} /> Edit Rules
-                  </button>
-                )}
+
+              {/* Row 2: Live Organizer Actions + Full Screen */}
+              <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-2 items-center">
+                  {canEditLiveAuction && auctionStatus !== 'LIVE' && auctionStatus !== 'COMPLETED' && (<button className="btn btn-gold btn-sm !min-h-[34px] !px-3.5" onClick={() => handleStatusChange('LIVE')}>▶ Start</button>)}
+                  {canEditLiveAuction && auctionStatus === 'LIVE' && (<button className="btn btn-outline btn-sm !min-h-[34px] !px-3.5" onClick={() => handleStatusChange('ACTIVE')}>⏸ Pause</button>)}
+                  {canEditLiveAuction && auctionStatus === 'LIVE' && queuedCount === 0 && (
+                    <button className="btn btn-gold btn-sm !min-h-[34px] !bg-[var(--green)] !border-[var(--green)] text-white" onClick={() => handleStatusChange('COMPLETED')} disabled={isSettlingPlayer} title="Every player is done: close the auction and see the results">Close Auction</button>
+                  )}
+                  {canEditLiveAuction && auctionStatus === 'LIVE' && selectedConfigId && (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm !min-h-[34px] inline-flex items-center justify-center gap-1.5"
+                      onClick={handleUndoLastAuctionAction}
+                      disabled={isUndoingAuctionAction}
+                      title="Undo the latest bid, sale, or pass and restore team accounting"
+                    >
+                      <RotateCcw size={13} className={isUndoingAuctionAction ? 'animate-spin' : ''} />
+                      {isUndoingAuctionAction ? 'Undoing…' : 'Undo last action'}
+                    </button>
+                  )}
+                  {canEditLiveAuction && (auctionStatus === 'LIVE' || auctionStatus === 'ACTIVE') && (<button className="btn btn-outline btn-sm !min-h-[34px] text-[var(--red)] border-[var(--red)]" onClick={() => { if (window.confirm("Are you sure you want to stop the auction? This cannot be undone.")) { handleStatusChange('COMPLETED'); } }}>⏹ Stop</button>)}
+                  {canEditLiveAuction && selectedConfigId && auctionStatus !== 'LIVE' && (<button className="btn btn-outline btn-sm !min-h-[34px] text-[var(--red)] border-[var(--red)]" onClick={requestReset} disabled={isResettingAuction}>{isResettingAuction ? 'Resetting…' : '↺ Reset for testing'}</button>)}
+                  {canEditAuctionConfig && (
+                    <button
+                      className={`btn btn-sm !min-h-[34px] inline-flex items-center gap-1.5 ${auctionStatus === 'ACTIVE' ? 'btn-gold' : 'btn-outline'} ${auctionStatus === 'LIVE' ? 'opacity-40 cursor-not-allowed' : ''}`}
+                      disabled={auctionStatus === 'LIVE'}
+                      title={auctionStatus === 'LIVE' ? 'Pause the auction to edit rules' : 'Edit auction rules'}
+                      onClick={() => {
+                        if (auctionStatus === 'ACTIVE' && selectedConfigId) {
+                          const cfg = availableConfigs.find(c => c.id === selectedConfigId);
+                          if (cfg) { setEditingAuctionConfig(cfg); setIsConfigModalOpen(true); }
+                        } else {
+                          nav('config');
+                        }
+                      }}
+                    >
+                      <Edit3 size={13} /> Edit Rules
+                    </button>
+                  )}
+                </div>
                 <button
                   type="button"
                   onClick={() => setIsLiveExpanded(v => !v)}
-                  className="btn btn-outline btn-sm inline-flex items-center gap-1.5 ml-1"
+                  className="btn btn-outline btn-sm !min-h-[34px] inline-flex items-center gap-1.5 ml-auto"
                   title={isLiveExpanded ? "Exit full screen" : "Expand to full screen"}
                 >
                   {isLiveExpanded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
@@ -2528,19 +2543,19 @@ export function SportsAuction() {
 
             {/* Configured Auction Rules Strip */}
             {selectedConfigId && configExistsForCommunity !== false && (
-              <div className="mb-3 sm:mb-4 px-3.5 py-2.5 rounded-xl bg-amber-50/70 border border-amber-200/80 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-slate-700">
-                <span className="font-bold text-amber-800 flex items-center gap-1">
-                  <Sliders size={12} /> Active Rules:
+              <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-amber-50/80 border border-amber-200/80 flex flex-wrap items-center gap-2 text-[11px] text-slate-700 shadow-2xs">
+                <span className="font-bold text-amber-900 flex items-center gap-1 mr-1">
+                  <Sliders size={12} /> Active Rules
                 </span>
-                <span><strong>Purse/Team:</strong> ₹{budgetPerTeamConfig.toLocaleString('en-IN')}</span>
-                <span><strong>Base:</strong> ₹{basePrice.toLocaleString('en-IN')}</span>
-                <span><strong>Increment:</strong> +₹{bidIncrementDefault.toLocaleString('en-IN')} (≥ ₹{bidIncrementThreshold.toLocaleString('en-IN')} → +₹{bidIncrementAbove.toLocaleString('en-IN')})</span>
-                <span><strong>Timer:</strong> {bidTimerSeconds}s</span>
-                <span><strong>Squad Limit:</strong> {squadLimitConfig > 0 ? `${squadLimitConfig} each, then extras` : 'None'}</span>
-                <span><strong>Teams:</strong> {teams.length}/{totalTeamsConfig}</span>
-                <span><strong>Max Squad:</strong> {totalTeamsConfig > 0 && totalPlayersConfig > 0 ? Math.ceil(totalPlayersConfig / totalTeamsConfig) : 15}</span>
-                <span><strong>RTM:</strong> {rtmEnabledConfig ? 'Enabled' : 'Disabled'}</span>
-                <span><strong>Unsold:</strong> {unsoldRule === 'ROTATION_AUCTION' ? 'Rotation' : unsoldRule === 'RESERVE_POOL' ? 'Reserve Pool' : 'Re-Auction at Base'}</span>
+                <span className="px-2 py-0.5 rounded-md bg-white/90 border border-amber-200/70"><strong>Purse/Team:</strong> ₹{budgetPerTeamConfig.toLocaleString('en-IN')}</span>
+                <span className="px-2 py-0.5 rounded-md bg-white/90 border border-amber-200/70"><strong>Base:</strong> ₹{basePrice.toLocaleString('en-IN')}</span>
+                <span className="px-2 py-0.5 rounded-md bg-white/90 border border-amber-200/70"><strong>Increment:</strong> +₹{bidIncrementDefault.toLocaleString('en-IN')} (≥ ₹{bidIncrementThreshold.toLocaleString('en-IN')} → +₹{bidIncrementAbove.toLocaleString('en-IN')})</span>
+                <span className="px-2 py-0.5 rounded-md bg-white/90 border border-amber-200/70"><strong>Timer:</strong> {bidTimerSeconds}s</span>
+                <span className="px-2 py-0.5 rounded-md bg-white/90 border border-amber-200/70"><strong>Squad Limit:</strong> {squadLimitConfig > 0 ? `${squadLimitConfig} each, then extras` : 'None'}</span>
+                <span className="px-2 py-0.5 rounded-md bg-white/90 border border-amber-200/70"><strong>Teams:</strong> {teams.length}/{totalTeamsConfig}</span>
+                <span className="px-2 py-0.5 rounded-md bg-white/90 border border-amber-200/70"><strong>Max Squad:</strong> {totalTeamsConfig > 0 && totalPlayersConfig > 0 ? Math.ceil(totalPlayersConfig / totalTeamsConfig) : 15}</span>
+                <span className="px-2 py-0.5 rounded-md bg-white/90 border border-amber-200/70"><strong>RTM:</strong> {rtmEnabledConfig ? 'Enabled' : 'Disabled'}</span>
+                <span className="px-2 py-0.5 rounded-md bg-white/90 border border-amber-200/70"><strong>Unsold:</strong> {unsoldRule === 'ROTATION_AUCTION' ? 'Rotation' : unsoldRule === 'RESERVE_POOL' ? 'Reserve Pool' : 'Re-Auction at Base'}</span>
               </div>
             )}
 
@@ -2594,8 +2609,8 @@ export function SportsAuction() {
                       <div className="player-name-big mb-2">Setup Incomplete</div>
                       <div className="text-[12px] sm:text-[13px] text-[var(--muted)] max-w-[420px] mx-auto mb-3 sm:mb-4">Complete the following before starting the auction:</div>
                       <div className="inline-flex flex-col gap-2.5 text-left mb-5 sm:mb-6">
-                        <div className="flex items-center gap-2 text-[13px]"><span className={`text-[10px] ${hasTeams ? 'text-[var(--green)]' : 'text-[var(--red)]'}`}>{hasTeams ? '✅' : '❌'}</span><span className={hasTeams ? 'text-[var(--green)]' : 'text-slate-100'}>Teams — {teams.length} configured {!hasTeams && '(minimum 2 required)'}</span></div>
-                        <div className="flex items-center gap-2 text-[13px]"><span className={`text-[10px] ${hasPlayers ? 'text-[var(--green)]' : 'text-[var(--red)]'}`}>{hasPlayers ? '✅' : '❌'}</span><span className={hasPlayers ? 'text-[var(--green)]' : 'text-slate-100'}>Player Pool — {playerCount} players {!hasPlayers && '(at least 1 required)'}</span></div>
+                        <div className="flex items-center gap-2 text-[13px]"><span className={`text-[10px] ${hasTeams ? 'text-[var(--green)]' : 'text-[var(--red)]'}`}>{hasTeams ? '✅' : '❌'}</span><span className={hasTeams ? 'text-[var(--green)] font-semibold' : 'text-slate-700 font-semibold'}>Teams — {teams.length} configured {!hasTeams && '(minimum 2 required)'}</span></div>
+                        <div className="flex items-center gap-2 text-[13px]"><span className={`text-[10px] ${hasPlayers ? 'text-[var(--green)]' : 'text-[var(--red)]'}`}>{hasPlayers ? '✅' : '❌'}</span><span className={hasPlayers ? 'text-[var(--green)] font-semibold' : 'text-slate-700 font-semibold'}>Player Pool — {playerCount} players {!hasPlayers && '(at least 1 required)'}</span></div>
                       </div>
                       {(canEditAuctionConfig || canEditTeams || canEditPlayerPool) && (
                         <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3 justify-center">
@@ -2675,7 +2690,7 @@ export function SportsAuction() {
                       <div className="flex items-center gap-2">
                         {!isPlaceholderCategory(livePlayer.category) && <span className="tag tag-gold">{livePlayer.category}</span>}
                       </div>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-2">
                         <button
                           type="button"
                           onClick={() => {
@@ -2683,23 +2698,23 @@ export function SportsAuction() {
                             setSoundEnabled(enabled);
                             toast.info(enabled ? "🔊 Sound Effects Enabled" : "🔇 Sound Effects Muted");
                           }}
-                          className={`p-1.5 rounded-lg border transition cursor-pointer ${
+                          className={`p-1.5 rounded-xl border transition cursor-pointer shadow-2xs ${
                             soundEnabled
-                              ? "bg-indigo-500/20 text-indigo-400 border-indigo-500/30"
-                              : "bg-slate-800 text-slate-500 border-slate-700"
+                              ? "bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100"
+                              : "bg-white text-slate-400 border-slate-200 hover:text-slate-600"
                           }`}
                           title={soundEnabled ? "Mute Sound Effects" : "Enable Sound Effects"}
                         >
                           {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
                         </button>
-                        <div className="flex bg-slate-800/80 p-0.5 rounded-lg border border-slate-700">
+                        <div className="flex bg-white p-0.5 rounded-xl border border-indigo-100 shadow-2xs">
                           <button
                             type="button"
                             onClick={() => setSpotlightViewMode("stats")}
-                            className={`px-2 py-0.5 rounded text-xs font-bold transition cursor-pointer ${
+                            className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
                               spotlightViewMode === "stats"
-                                ? "bg-indigo-600 text-white"
-                                : "text-slate-400 hover:text-white"
+                                ? "bg-indigo-600 text-white shadow-2xs"
+                                : "text-slate-600 hover:text-indigo-700"
                             }`}
                           >
                             Stats
@@ -2707,13 +2722,13 @@ export function SportsAuction() {
                           <button
                             type="button"
                             onClick={() => setSpotlightViewMode("radar")}
-                            className={`px-2 py-0.5 rounded text-xs font-bold transition cursor-pointer flex items-center gap-0.5 ${
+                            className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1 ${
                               spotlightViewMode === "radar"
-                                ? "bg-indigo-600 text-white"
-                                : "text-slate-400 hover:text-white"
+                                ? "bg-indigo-600 text-white shadow-2xs"
+                                : "text-slate-600 hover:text-indigo-700"
                             }`}
                           >
-                            <Sparkles className="w-2.5 h-2.5 text-amber-300" />
+                            <Sparkles className={`w-3 h-3 ${spotlightViewMode === "radar" ? "text-amber-300" : "text-amber-500"}`} />
                             Radar
                           </button>
                         </div>
@@ -2778,7 +2793,7 @@ export function SportsAuction() {
                         </div>
                       </div>
                       {spotlightViewMode === "radar" ? (
-                        <div className="my-2 py-1 flex justify-center bg-slate-950/40 rounded-xl border border-indigo-500/10">
+                        <div className="my-2 py-2 flex justify-center bg-white/85 rounded-2xl border border-indigo-100 shadow-2xs">
                           <PlayerSkillRadarChart
                             role={livePlayer.playerRole || livePlayer.category}
                             category={livePlayer.category}
@@ -2890,7 +2905,14 @@ export function SportsAuction() {
                   </div>
                 </div>
                 <div>
-                  <div className="mb-3"><div className="sec-title !m-0">🏆 Click a team to place their bid</div></div>
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="sec-title !m-0">🏆 Click a team to place their bid</div>
+                    {livePlayer && (
+                      <span className="text-[11px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 px-2.5 py-0.5 rounded-full">
+                        {teams.length} Teams · Next ₹{livePlayer.nextBid.toLocaleString('en-IN')}
+                      </span>
+                    )}
+                  </div>
                   {squadLimitConfig > 0 && (
                     <div className="mb-3 px-3 py-2 rounded-lg bg-violet-50 border border-violet-200 text-[11px] text-violet-900" data-testid="squad-limit-banner">
                       {teamsBelowSquadLimit > 0
