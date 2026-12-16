@@ -101,6 +101,16 @@ export function SportsLayout() {
   const { hasPermission, hasAnyPermission, isAdmin, isSuperAdmin, isSportsAdmin } = useAuth();
   const location = useLocation();
 
+  // Warm the analytics snapshot (and its data-service chunk) when the user hovers or
+  // focuses the Analytics tab, so opening the page does not start from an empty cache.
+  // The dynamic import keeps the analytics module out of the sports layout bundle.
+  const prefetchAnalytics = (to: string) => {
+    if (to !== "/sports/analytics") return;
+    void import("../../../services/admin/analyticsService")
+      .then((module) => module.prefetchAnalyticsSnapshot())
+      .catch(() => undefined);
+  };
+
   // Current sports sub-section, for the breadcrumb trail (Home › Sports › …).
   const activeItem = sportsNav.find((item) =>
     item.end ? location.pathname === item.to : location.pathname.startsWith(item.to)
@@ -166,6 +176,8 @@ export function SportsLayout() {
               key={to}
               to={to}
               end={end}
+              onMouseEnter={() => prefetchAnalytics(to)}
+              onFocus={() => prefetchAnalytics(to)}
               className="flex-1 min-w-[90px] sm:min-w-0 select-none group"
             >
               {({ isActive }) => (

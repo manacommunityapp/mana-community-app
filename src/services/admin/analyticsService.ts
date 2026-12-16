@@ -127,7 +127,12 @@ interface RawSportsAnalyticsSnapshot {
   partnerEventsLimited: boolean;
 }
 
-const RAW_SNAPSHOT_TTL_MS = 60_000;
+// The snapshot is a large payload, so it is served straight from memory while it is
+// fresh. Between TTL and MAX_STALE it is still served immediately, and a background
+// refresh replaces it for the next read (stale-while-revalidate). That keeps filter
+// changes and revisits instant without showing data older than the max-stale window.
+const RAW_SNAPSHOT_TTL_MS = 5 * 60_000;
+const RAW_SNAPSHOT_MAX_STALE_MS = 30 * 60_000;
 const PARTNER_EVENT_FETCH_LIMIT = 60;
 
 /**
@@ -317,7 +322,9 @@ async function tryBuildSnapshotFromDashboardEndpoint(): Promise<RawSportsAnalyti
     sourceEvents.forEach((ev) => {
       if (ev.tournamentId != null) {
         const tid = Number(ev.tournamentId);
-        eventsByTournament.set(tid, [...(eventsByTournament.get(tid) || []), ev]);
+        const bucket = eventsByTournament.get(tid);
+        if (bucket) bucket.push(ev);
+        else eventsByTournament.set(tid, [ev]);
       }
     });
 
@@ -351,7 +358,9 @@ async function tryBuildSnapshotFromDashboardEndpoint(): Promise<RawSportsAnalyti
     const eventGroups = new Map<string, AdminEventRow[]>();
     sourceEvents.forEach((event) => {
       const key = regSummaryKey(event.name, event.sport?.name);
-      eventGroups.set(key, [...(eventGroups.get(key) || []), event]);
+      const bucket = eventGroups.get(key);
+      if (bucket) bucket.push(event);
+      else eventGroups.set(key, [event]);
     });
 
     const paymentMap = new Map<number, { tournament: any; payments: Record<string, TournamentPlayerPayment>; source: TournamentPaymentsSource; serverPlayerKeys: string[] }>();
@@ -398,6 +407,7 @@ async function tryBuildSnapshotFromDashboardEndpoint(): Promise<RawSportsAnalyti
       reserveDaysTotal: c.reserveDaysTotal ?? 0,
       reserveDaysUsed: c.reserveDaysUsed ?? 0,
     } as ConfigInfo & { reserveDaysTotal?: number; reserveDaysUsed?: number }));
+    const configById = new Map(configs.map((config) => [Number(config.id), config]));
 
     const matchMap = new Map<number, { configId: number; matches: any[]; loaded: boolean }>();
     configs.forEach((c) => matchMap.set(c.id, { configId: c.id, matches: [], loaded: true }));
@@ -434,7 +444,7 @@ async function tryBuildSnapshotFromDashboardEndpoint(): Promise<RawSportsAnalyti
     const stageMap = new Map<number, { configId: number; eventId: number | null; stages: any[]; loaded: boolean }>();
     configs.forEach((c) => stageMap.set(c.id, { configId: c.id, eventId: Number(c.eventId) || null, stages: [], loaded: true }));
     (d.stages || []).forEach((s) => {
-      const cfg = configs.find((c) => c.id === s.configId);
+      const cfg = configById.get(Number(s.configId));
       let bucket = stageMap.get(s.configId);
       if (!bucket) {
         bucket = { configId: s.configId, eventId: s.eventId ?? (cfg ? Number(cfg.eventId) || null : null), stages: [], loaded: true };
@@ -458,7 +468,7 @@ async function tryBuildSnapshotFromDashboardEndpoint(): Promise<RawSportsAnalyti
     const teamsMap = new Map<number, { config: AuctionConfigResponse; teams: AuctionTeam[]; loaded: boolean }>();
     (d.teams || []).forEach((t) => {
       if (!auctionConfigsMap.has(t.configId)) {
-        const linkedConfig = configs.find((config) => Number(config.id) === Number(t.configId));
+        const linkedConfig = configById.get(Number(t.configId));
         const cfg = {
           id: t.configId,
           eventId: linkedConfig?.eventId ?? undefined,
@@ -526,12 +536,8 @@ async function tryBuildSnapshotFromDashboardEndpoint(): Promise<RawSportsAnalyti
   }
 }
 
-async function loadRawAnalyticsSnapshot(forceRefresh = false): Promise<RawSportsAnalyticsSnapshot> {
-  const cacheKey = getRawSnapshotCacheKey();
-  if (!forceRefresh && rawSnapshotCache?.key === cacheKey && Date.now() - rawSnapshotCache.snapshot.fetchedAt < RAW_SNAPSHOT_TTL_MS) {
-    return rawSnapshotCache.snapshot;
-  }
-  if (!forceRefresh && rawSnapshotInFlight?.key === cacheKey) {
+async function fetchAndCacheSnapshot(cacheKey: string): Promise<RawSportsAnalyticsSnapshot> {
+  if (rawSnapshotInFlight?.key === cacheKey) {
     return rawSnapshotInFlight.promise;
   }
 
@@ -577,7 +583,9 @@ async function loadRawAnalyticsSnapshot(forceRefresh = false): Promise<RawSports
     const eventGroups = new Map<string, AdminEventRow[]>();
     sourceEvents.forEach((event) => {
       const key = regSummaryKey(event.name, event.sport?.name);
-      eventGroups.set(key, [...(eventGroups.get(key) || []), event]);
+      const bucket = eventGroups.get(key);
+      if (bucket) bucket.push(event);
+      else eventGroups.set(key, [event]);
     });
     const ambiguousKeys = new Set([...eventGroups.entries()].filter(([, grouped]) => grouped.length > 1).map(([key]) => key));
     const registrationRowsNeedNameMatching = summaryRegistrations.some((registration) => registration.eventId == null);
@@ -715,6 +723,34 @@ async function loadRawAnalyticsSnapshot(forceRefresh = false): Promise<RawSports
   return promise;
 }
 
+async function loadRawAnalyticsSnapshot(forceRefresh = false): Promise<RawSportsAnalyticsSnapshot> {
+  const cacheKey = getRawSnapshotCacheKey();
+  const cached = rawSnapshotCache?.key === cacheKey ? rawSnapshotCache.snapshot : null;
+  if (!forceRefresh && cached) {
+    const age = Date.now() - cached.fetchedAt;
+    if (age < RAW_SNAPSHOT_TTL_MS) {
+      return cached;
+    }
+    if (age < RAW_SNAPSHOT_MAX_STALE_MS) {
+      // Serve the stale snapshot immediately and refresh it in the background so a
+      // filter change or route revisit never waits on the big payload again.
+      void fetchAndCacheSnapshot(cacheKey).catch(() => undefined);
+      return cached;
+    }
+  }
+  return fetchAndCacheSnapshot(cacheKey);
+}
+
+/**
+ * Warms the analytics snapshot (and its chunk) before the user opens the page so
+ * the route does not start its data load from zero. Safe to call repeatedly; the
+ * in-flight deduplication means concurrent prefetch/page loads share one request.
+ */
+export function prefetchAnalyticsSnapshot(): void {
+  if (typeof window === "undefined") return;
+  void loadRawAnalyticsSnapshot().catch(() => undefined);
+}
+
 export const analyticsService = {
   async getAnalyticsData(filter?: { timeRange?: string; sport?: string; tournamentId?: number | string; gender?: string; format?: string; eventId?: number | string; year?: number | string; forceRefresh?: boolean }): Promise<AnalyticsData> {
     const snapshot = await loadRawAnalyticsSnapshot(Boolean(filter?.forceRefresh));
@@ -756,12 +792,22 @@ export const analyticsService = {
       .filter(([key, grouped]) => ambiguousKeys.has(key) && grouped.every((event) => detailedEventIds.has(event.id)))
       .map(([key]) => key));
     const fullyLoadedAmbiguousEventIds = new Set([...fullyLoadedAmbiguousKeys].flatMap((key) => (eventGroups.get(key) || []).map((event) => event.id)));
+    // Precompute id/name lookups so the registration mapping below stays O(n) instead of
+    // scanning the full event list once per registration.
+    const sourceEventById = new Map<number, AdminEventRow>();
+    const sourceEventByName = new Map<string, AdminEventRow>();
+    sourceEvents.forEach((event) => {
+      const id = Number(event.id);
+      if (!sourceEventById.has(id)) sourceEventById.set(id, event);
+      const nameKey = normalize(event.name);
+      if (!sourceEventByName.has(nameKey)) sourceEventByName.set(nameKey, event);
+    });
     const summaryRowsMapped: EventRegistration[] = summaryRegistrations.flatMap((registration) => {
       const key = summaryKey(registration.eventName, registration.sportName);
       const candidates = eventGroups.get(key) || [];
       const matchingEvent = registration.eventId != null
-        ? sourceEvents.find((event) => Number(event.id) === Number(registration.eventId))
-        : candidates[0] || sourceEvents.filter((event) => normalize(event.name) === normalize(registration.eventName)).slice(0, 1)[0];
+        ? sourceEventById.get(Number(registration.eventId))
+        : candidates[0] || sourceEventByName.get(normalize(registration.eventName));
       if (fullyLoadedAmbiguousKeys.has(key)) return [];
       return [{
         id: registration.id, playerName: registration.participantName || registration.playerName || undefined, email: registration.email || undefined,
@@ -836,8 +882,7 @@ export const analyticsService = {
       && (selectedYear == null || eventYear(event.eventDateStart) === selectedYear)
       && inDateRange(event.eventDateStart, filter?.timeRange, now));
     const eventIds = new Set(events.map((event) => Number(event.id)));
-    const eventMap = new Map(sourceEvents.map((event) => [Number(event.id), event]));
-    const eventBelongsToTournament = (event: AdminEventRow, tournamentId: number) => tournamentIdByEventId.get(Number(event.id)) === Number(tournamentId);
+    const eventMap = sourceEventById;
     const registrations = allRegistrations.filter((row) => eventIds.has(Number(row.event?.id)));
     const participantKey = (row: EventRegistration) => {
       const registration = row as EventRegistration & { familyMemberId?: number; participantUserId?: number; familyMember?: { id?: number }; user?: { id?: number } };
@@ -856,17 +901,46 @@ export const analyticsService = {
       uniquePlayersByTournament.set(tournamentId, participants);
     });
     const registrationsByEvent = new Map<number, EventRegistration[]>();
-    allRegistrations.forEach((row) => { const id = Number(row.event?.id); registrationsByEvent.set(id, [...(registrationsByEvent.get(id) || []), row]); });
+    allRegistrations.forEach((row) => {
+      const id = Number(row.event?.id);
+      const bucket = registrationsByEvent.get(id);
+      if (bucket) bucket.push(row);
+      else registrationsByEvent.set(id, [row]);
+    });
+    const eventsByTournamentId = new Map<number, AdminEventRow[]>();
+    events.forEach((event) => {
+      const tournamentId = tournamentIdByEventId.get(Number(event.id));
+      if (tournamentId == null) return;
+      const bucket = eventsByTournamentId.get(tournamentId);
+      if (bucket) bucket.push(event);
+      else eventsByTournamentId.set(tournamentId, [event]);
+    });
     const tournaments = (overview.tournaments || []).filter((tournament) => (selectedTournamentId == null || Number(tournament.id) === selectedTournamentId)
-      && (events.some((event) => tournamentIdByEventId.get(Number(event.id)) === Number(tournament.id)) || !hasEventScopeFilter && (!filter?.sport || filter.sport === "ALL") && (!filter?.timeRange || filter.timeRange === "ALL") && selectedYear == null));
+      && (eventsByTournamentId.has(Number(tournament.id)) || !hasEventScopeFilter && (!filter?.sport || filter.sport === "ALL") && (!filter?.timeRange || filter.timeRange === "ALL") && selectedYear == null));
+    const scopedTournamentNameById = new Map(tournaments.map((tournament) => [Number(tournament.id), tournament.name]));
+    const tournamentNameForEvent = (eventId: number | null | undefined, fallback = "-"): string => {
+      if (eventId == null) return fallback;
+      const tournamentId = tournamentIdByEventId.get(Number(eventId));
+      return (tournamentId == null ? undefined : scopedTournamentNameById.get(tournamentId)) || fallback;
+    };
     if (hasEventScopeFilter) {
       dataWarnings.push("Payments are tracked at tournament level, so payment totals are unavailable for gender, format, or individual event filters.");
+    }
+    // Tournament ids that own at least one matching-sport source event, computed once
+    // instead of scanning every event for every tournament.
+    const sportTournamentIds = new Set<number>();
+    if (filter?.sport && filter.sport !== "ALL") {
+      sourceEvents.forEach((event) => {
+        if (!matchesSport(event.sport?.name)) return;
+        const tournamentId = tournamentIdByEventId.get(Number(event.id));
+        if (tournamentId != null) sportTournamentIds.add(tournamentId);
+      });
     }
     const paymentTournaments = (hasEventScopeFilter ? [] : overview.tournaments || []).filter((tournament) =>
       (selectedTournamentId == null || Number(tournament.id) === selectedTournamentId)
       && ((!filter?.sport || filter.sport === "ALL")
         || tournament.events?.some((event) => matchesSport(event.sport?.name))
-        || sourceEvents.some((event) => matchesSport(event.sport?.name) && tournamentIdByEventId.get(Number(event.id)) === Number(tournament.id)))
+        || sportTournamentIds.has(Number(tournament.id)))
     );
     const paymentResults = paymentTournaments.map((tournament) =>
       paymentResultsByTournamentId.get(Number(tournament.id)) || {
@@ -905,7 +979,7 @@ export const analyticsService = {
     const paidTournamentPlayers = new Set(collectedPaymentRows.map((payment) => `${payment.tournamentId}:${payment.playerKey}`)).size;
     const waivedTournamentPlayers = new Set(paymentInventory.filter((payment) => payment.source === "SERVER" && payment.paymentStatus === "WAIVED").map((payment) => `${payment.tournamentId}:${payment.playerKey}`)).size;
     const tournamentInventory: SportsAnalyticsTournamentRow[] = tournaments.map((tournament) => {
-      const relatedEvents = events.filter((event) => eventBelongsToTournament(event, tournament.id));
+      const relatedEvents = eventsByTournamentId.get(Number(tournament.id)) || [];
       return { id: tournament.id, name: tournament.name, status: label(tournament.registrationStatus), startDate: tournament.eventDateStart, endDate: tournament.eventDateEnd,
         sports: [...new Set(relatedEvents.map((event) => event.sport?.name).filter((name): name is string => Boolean(name)))], eventCount: relatedEvents.length,
         registrations: relatedEvents.reduce((sum, event) => sum + (registrationsByEvent.get(Number(event.id))?.length || 0), 0),
@@ -913,7 +987,7 @@ export const analyticsService = {
     });
     const eventInventory: SportsAnalyticsEventRow[] = events.map((event) => {
       const entries = registrationsByEvent.get(Number(event.id)) || [];
-      return { id: event.id, tournamentId: tournamentIdByEventId.get(Number(event.id)) ?? null, tournament: tournaments.find((tournament) => eventBelongsToTournament(event, tournament.id))?.name || "-", name: event.name,
+      return { id: event.id, tournamentId: tournamentIdByEventId.get(Number(event.id)) ?? null, tournament: tournamentNameForEvent(event.id), name: event.name,
         sport: label(event.sport?.name), tournamentType: event.tournamentType || null, date: label(event.eventDateStart), dateEnd: event.eventDateEnd || undefined, venue: label(event.venue?.name), status: label(event.registrationStatus), capacity: event.maxParticipants,
         minAge: event.minAge ?? null, maxAge: event.maxAge ?? null,
         minPlayers: event.minPlayers, maxPlayers: event.maxPlayers,
@@ -927,7 +1001,7 @@ export const analyticsService = {
       const age = rawAge != null && Number.isFinite(Number(rawAge)) ? Number(rawAge) : null;
       const gender = familyMember?.gender || registration.gender || (registration.user as any)?.gender || null;
       return { id: registration.id, participant: label(registration.playerName || familyMember?.name || registration.user?.fullName), relation: label(registration.relation || familyMember?.relation), event: label(event?.name),
-        tournament: event ? tournaments.find((row) => eventBelongsToTournament(event, row.id))?.name || "—" : "—", sport: label(event?.sport?.name), category: label(registration.category?.name || registration.role),
+        tournament: event ? tournamentNameForEvent(event.id, "—") : "—", sport: label(event?.sport?.name), category: label(registration.category?.name || registration.role),
         status: registration.status, flat: label(registration.flatNumber), registeredAt: label(registration.registeredAt),
         eventId: event?.id ?? registration.event?.id ?? null,
         partnerStatus: registration.partnerConfirmationStatus || registration.partnerStatus || null,
@@ -1213,8 +1287,27 @@ export const analyticsService = {
       ageGroups: ["0–12", "13–18", "19–44", "45+"].map((group, index) => ({ group, count: ageCounts[index], percentage: ageCounts.reduce((sum, value) => sum + value, 0) ? Math.round(ageCounts[index] / ageCounts.reduce((sum, value) => sum + value, 0) * 100) : 0, color: ["#38bdf8", "#818cf8", "#34d399", "#fbbf24"][index] })).filter((item) => item.count > 0),
       blockDistribution: [...flatCounts].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([block, players], index) => ({ block, players, color: ["#6366f1", "#10b981", "#f59e0b", "#ec4899", "#8b5cf6", "#06b6d4"][index] })),
     };
+    const leaderPeopleBySport = new Map<string, Map<string, { name: string; count: number; flat?: string }>>();
+    registrations.forEach((row) => {
+      const sport = eventMap.get(Number(row.event?.id))?.sport?.name || row.event?.sport?.name;
+      const name = row.playerName || row.user?.fullName;
+      if (!sport || !name) return;
+      let people = leaderPeopleBySport.get(sport);
+      if (!people) {
+        people = new Map();
+        leaderPeopleBySport.set(sport, people);
+      }
+      const item = people.get(name) || { name, count: 0, flat: row.flatNumber };
+      item.count++;
+      people.set(name, item);
+    });
     const leaders: Record<string, SportLeaderEntry[]> = {};
-    sportNames.forEach((sport) => { const people = new Map<string, { name: string; count: number; flat?: string }>(); registrations.filter((row) => (eventMap.get(Number(row.event?.id))?.sport?.name || row.event?.sport?.name) === sport).forEach((row) => { const name = row.playerName || row.user?.fullName; if (!name) return; const item = people.get(name) || { name, count: 0, flat: row.flatNumber }; item.count++; people.set(name, item); }); leaders[sport] = [...people.values()].sort((a, b) => b.count - a.count).slice(0, 5).map((person, index) => ({ rank: index + 1, name: person.name, category: "Registered participant", metricLabel: "registrations", metricValue: person.count, subMetric: person.flat ? `Flat ${person.flat}` : undefined, sport, avatar: initials(person.name), color: GRADIENT_CLASSES[index % GRADIENT_CLASSES.length] })); });
+    sportNames.forEach((sport) => {
+      const people = leaderPeopleBySport.get(sport);
+      leaders[sport] = people
+        ? [...people.values()].sort((a, b) => b.count - a.count).slice(0, 5).map((person, index) => ({ rank: index + 1, name: person.name, category: "Registered participant", metricLabel: "registrations", metricValue: person.count, subMetric: person.flat ? `Flat ${person.flat}` : undefined, sport, avatar: initials(person.name), color: GRADIENT_CLASSES[index % GRADIENT_CLASSES.length] }))
+        : [];
+    });
     const totalGames = matchInventory.length; const completed = matchInventory.filter((match) => statusIs(match.status, "COMPLETED", "FINISHED", "RESULT_RECORDED")).length;
     const participants = new Set(registrations.map((row) => String((row as any).familyMember?.id ?? (row as any).familyMemberId ?? (row as any).participantUserId ?? row.user?.id ?? row.playerName ?? row.id)));
     const capacityEvents = events.filter((event) => Number(event.maxParticipants) > 0); const capacity = capacityEvents.reduce((sum, event) => sum + Number(event.maxParticipants || 0), 0);
