@@ -349,6 +349,19 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
 
   const runningConfigs = useMemo(() => configs.filter(isRunningConfig), [configs]);
 
+  const unscheduledEvents = useMemo(() => {
+    const source = (propActiveEvents && propActiveEvents.length > 0) ? propActiveEvents : schedulerEvents;
+    const configuredEventIds = new Set(configs.filter(c => Number(c.totalMatches || 0) > 0).map(c => Number(c.eventId)));
+    return (source || []).filter((ev: any) => {
+      if (!ev || !ev.id) return false;
+      const phase = getEventOperationalPhase(ev);
+      if (phase === "COMPLETED" || phase === "CANCELLED") return false;
+      const totalM = Number(ev.scheduleSummary?.totalMatches ?? ev.totalMatches ?? 0);
+      if (totalM > 0 || configuredEventIds.has(Number(ev.id))) return false;
+      return phase === "NEEDS_SCHEDULE" || phase === "REGISTRATION_OPEN" || phase === "NOT_STARTED" || phase === "NEEDS_AUCTION";
+    }).sort((a: any, b: any) => getPhaseMeta(getEventOperationalPhase(a)).urgencyOrder - getPhaseMeta(getEventOperationalPhase(b)).urgencyOrder);
+  }, [propActiveEvents, schedulerEvents, configs]);
+
   const filteredAwaitingEvents = useMemo(() => {
     const q = awaitingModalSearch.trim().toLowerCase();
     if (!q) return unscheduledEvents;
@@ -388,19 +401,6 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
       return haystack.includes(q);
     });
   }, [runningConfigs, runningModalSearch, stageProgressionByConfigId]);
-
-  const unscheduledEvents = useMemo(() => {
-    const source = (propActiveEvents && propActiveEvents.length > 0) ? propActiveEvents : schedulerEvents;
-    const configuredEventIds = new Set(configs.filter(c => Number(c.totalMatches || 0) > 0).map(c => Number(c.eventId)));
-    return (source || []).filter((ev: any) => {
-      if (!ev || !ev.id) return false;
-      const phase = getEventOperationalPhase(ev);
-      if (phase === "COMPLETED" || phase === "CANCELLED") return false;
-      const totalM = Number(ev.scheduleSummary?.totalMatches ?? ev.totalMatches ?? 0);
-      if (totalM > 0 || configuredEventIds.has(Number(ev.id))) return false;
-      return phase === "NEEDS_SCHEDULE" || phase === "REGISTRATION_OPEN" || phase === "NOT_STARTED" || phase === "NEEDS_AUCTION";
-    }).sort((a: any, b: any) => getPhaseMeta(getEventOperationalPhase(a)).urgencyOrder - getPhaseMeta(getEventOperationalPhase(b)).urgencyOrder);
-  }, [propActiveEvents, schedulerEvents, configs]);
 
   const handleQuickPublishConfig = async (cfg: ConfigInfo) => {
     setActionBusyId(`pub-${cfg.id}`);

@@ -7,7 +7,6 @@ describe('SportsLayout Navigation Access Control', () => {
 
   const hiddenMenus = [
     'Fan Picks',
-    'Messages',
     'Dugout',
     'My Teams',
     'Insurance',
@@ -51,7 +50,6 @@ describe('SportsLayout Navigation Access Control', () => {
       expect(isSportsNavItemVisible('Trainers', userCtx)).toBe(true);
       expect(isSportsNavItemVisible('My Teams', userCtx)).toBe(false);
       expect(isSportsNavItemVisible('Fan Picks', userCtx)).toBe(false);
-      expect(isSportsNavItemVisible('Messages', userCtx)).toBe(false);
       expect(isSportsNavItemVisible('Dugout', userCtx)).toBe(false);
     });
   });

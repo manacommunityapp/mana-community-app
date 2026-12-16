@@ -39,10 +39,9 @@ import {
   ShieldAlert,
   Wallet,
   UserCheck,
-  MessageCircle,
   RotateCcw,
 } from "lucide-react";
-import { Link, useLocation, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { toast, Toaster } from "sonner";
 import { confirmAction } from "../../../utils/AlertUtils";
 import { useAuth } from "../../../contexts/AuthContext";
@@ -51,7 +50,6 @@ import "./SportsAuction.css";
 import { sportsService } from "../../../services/sports/sportsService";
 import { sportsScheduleService, type EventListItem, type RegistrationListItem } from "../../../services/sports/sportsScheduleService";
 import { tournamentService, type FeedLiveMatch } from "../../../services/sports/tournamentService";
-import { sportsSocialService } from "../../../services/sports/sportsSocialService";
 import { auctionService } from "../../../services/sports/auctionService";
 import { isTeamSport } from "./utils/sportsConstants";
 import { communityService } from "../../../services/community/communityService";
@@ -66,7 +64,6 @@ import type { TrainerSlot, TrainerSlotBooking, AcademyInstructor } from "../../.
 import { SportsFinanceHub } from "./SportsFinanceHub";
 import { SportsMatchmaking } from "./SportsMatchmaking";
 import { SportsMyTeams } from "./SportsMyTeams";
-import { SportsMessaging } from "./SportsMessaging";
 import { SportsTeamPolicyWizard } from "./SportsTeamPolicyWizard";
 import { SportsClaimShortcut } from "./SportsClaimShortcut";
 import { SportsBadgeShowcase } from "./SportsBadgeShowcase";
@@ -101,7 +98,6 @@ const TABS = [
   { id: "my-training", label: "My Training",     icon: Dumbbell,      group: "Athlete" },
   { id: "badges",      label: "Badges",          icon: Award,         group: "Athlete" },
   { id: "matchmaking", label: "PlayPals",        icon: UserCheck,     group: "Social & Club" },
-  { id: "messages",    label: "Messages",        icon: MessageCircle, group: "Social & Club" },
   { id: "community",   label: "My Community",    icon: Building2,     group: "Social & Club" },
   { id: "finance",     label: "Finance",         icon: Wallet,        group: "Account & Gear" },
   { id: "insurance",   label: "Insurance",       icon: Shield,        group: "Account & Gear" },
@@ -191,6 +187,7 @@ export function MySports() {
   const { user, isAdmin, isSuperAdmin, isSportsAdmin } = useAuth();
   const canAccess = isAdmin || isSuperAdmin || isSportsAdmin;
   const location = useLocation();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [activeTab, setActiveTabState] = useState<TabId>(() => {
@@ -218,6 +215,11 @@ export function MySports() {
 
   useEffect(() => {
     const tabParam = new URLSearchParams(location.search).get("tab");
+    // The sports Messages tab was retired in favour of the unified Community Chat.
+    if (tabParam === "messages") {
+      navigate("/chat", { replace: true });
+      return;
+    }
     if (tabParam && TABS.some(t => t.id === tabParam)) {
       setActiveTabState(tabParam as TabId);
       return;
@@ -227,7 +229,7 @@ export function MySports() {
     } else if (location.pathname.endsWith("/my-sports")) {
       setActiveTabState("overview");
     }
-  }, [location.pathname, location.search]);
+  }, [location.pathname, location.search, navigate]);
 
   // Dashboard states
   const [registrations, setRegistrations] = useState<RegistrationListItem[]>([]);
@@ -235,9 +237,6 @@ export function MySports() {
   const [myMatches, setMyMatches] = useState<EventListItem[]>([]);
   const [matchFixtures, setMatchFixtures] = useState<FeedLiveMatch[]>([]);
   const [matchFixtureScope, setMatchFixtureScope] = useState<"mine" | "all">("mine");
-  const [unreadMessagesCount, setUnreadMessagesCount] = useState<number>(() =>
-    sportsSocialService.getConversations().reduce((sum, c) => sum + (c.unreadCount || 0), 0)
-  );
   const [communities, setCommunities] = useState<CommunityResponse[]>([]);
   const [venues, setVenues] = useState<Venue[]>([]);
   const [partnerInvitations, setPartnerInvitations] = useState<any[]>([]);
@@ -363,9 +362,6 @@ export function MySports() {
         setMatchFixtures(combined);
       }).catch(() => {});
     }
-    setUnreadMessagesCount(
-      sportsSocialService.getConversations().reduce((sum, c) => sum + (c.unreadCount || 0), 0)
-    );
     if (activeTab === "community" && !hydratedRef.current.has("community")) {
       hydratedRef.current.add("community");
       communityService.getCommunities().then(c => setCommunities(c || [])).catch(() => {});
@@ -848,11 +844,6 @@ export function MySports() {
                     {tab.id === "tournaments" && (partnerInvitations?.length ?? 0) > 0 && (
                       <span className="ml-1.5 px-1.5 py-0.2 bg-amber-500 text-white text-[10px] font-black rounded-full animate-pulse">
                         {partnerInvitations?.length ?? 0}
-                      </span>
-                    )}
-                    {tab.id === "messages" && unreadMessagesCount > 0 && (
-                      <span className="ml-1.5 px-1.5 py-0.2 bg-indigo-600 text-white text-[10px] font-black rounded-full">
-                        {unreadMessagesCount}
                       </span>
                     )}
                   </span>
@@ -1907,13 +1898,6 @@ export function MySports() {
                   {activeTab === "matchmaking" && (
                     <div className="space-y-4 text-left animate-fade-in-up">
                       <SportsMatchmaking />
-                    </div>
-                  )}
-
-                  {/* ════════════════════ MESSAGES TAB ════════════════════ */}
-                  {activeTab === "messages" && (
-                    <div className="text-left animate-fade-in-up">
-                      <SportsMessaging />
                     </div>
                   )}
 

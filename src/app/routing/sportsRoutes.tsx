@@ -39,7 +39,6 @@ const SportsVenueBrowse = lazyRoute(() => import("../components/sports/venues/Sp
 
 const SportsFanPicks = lazyRoute(() => import("../components/sports/SportsFanPicks"), "SportsFanPicks");
 
-const SportsMessages = lazyRoute(() => import("../components/sports/SportsMessages"), "SportsMessages");
 
 const SportsVenueDetail = lazyRoute(() => import("../components/sports/venues/SportsVenueDetail"), "SportsVenueDetail");
 
@@ -111,7 +110,7 @@ export const sportsRoutes: RouteObject = {
           },
           {
             path: "messages",
-            element: <PermissionGuard superAdminOnly requiredModule="SPORTS"><SportsMessages /></PermissionGuard>
+            element: <Navigate to="/chat" replace />
           },
           {
             path: "insurance",

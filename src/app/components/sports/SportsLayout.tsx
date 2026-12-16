@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useLocation } from "react-router";
-import { LayoutDashboard, Medal, CalendarDays, Gavel, ShieldCog, BarChart3, Trophy, ChevronRight, Award, Shield, Users, Dumbbell, Newspaper, MessageSquare, ShieldCheck, Flame } from "lucide-react";
+import { LayoutDashboard, Medal, CalendarDays, Gavel, ShieldCog, BarChart3, Trophy, ChevronRight, Award, Shield, Users, Dumbbell, Newspaper, ShieldCheck, Flame } from "lucide-react";
 import { SportsNotificationBell } from "./SportsNotificationBell";
 import { useAuth } from "../../../contexts/AuthContext";
 import {
@@ -30,7 +30,6 @@ export const sportsNav = [
   { to: "/sports/badges", label: "Badges", icon: Award },
   { to: "/sports/feed", label: "Dugout", icon: Newspaper },
   { to: "/sports/find-players", label: "Find Players", icon: Users },
-  { to: "/sports/messages", label: "Messages", icon: MessageSquare },
   { to: "/sports/insurance", label: "Insurance", icon: ShieldCheck },
   { to: "/sports/admin", label: "Admin", icon: ShieldCog },
   { to: "/sports/analytics", label: "Analytics", icon: BarChart3 },
@@ -85,8 +84,6 @@ export function isSportsNavItemVisible(label: string, ctx: SportsNavFilterContex
     case "Dugout":
       return false;
     case "Find Players":
-      return false;
-    case "Messages":
       return false;
     case "Insurance":
       return false;
