@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { CalendarIcon, ChevronDown, ChevronRight, Clock, MapPin, RefreshCw, ExternalLink, Download, FileSpreadsheet, FileText, Radio, Layers, Sparkles, X, FastForward, Send, Check, Sliders, Play, CheckCircle2, CalendarClock } from "lucide-react";
+import { CalendarIcon, ChevronDown, ChevronRight, Clock, MapPin, RefreshCw, ExternalLink, Download, FileSpreadsheet, FileText, Radio, Layers, Sparkles, X, FastForward, Send, Check, Sliders, Play, CheckCircle2, CalendarClock, Search, Trophy } from "lucide-react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import { tournamentService, type ConfigInfo, type EventInfo, type FeedVisibilityLevel } from "../../../../services/sports/tournamentService";
@@ -103,13 +103,15 @@ function ScheduledDateTime({ value }: { value: string | null | undefined }) {
 export interface ScheduleAdminTabProps {
   activeEvents?: any[];
   onRefreshEvents?: () => void;
+  onOpenScheduleBuilder?: (opts?: { eventId?: number; configId?: number }) => void;
 }
 
-export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEvents }: ScheduleAdminTabProps = {}) {
+export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEvents, onOpenScheduleBuilder }: ScheduleAdminTabProps = {}) {
   const { user } = useAuth();
   const [configs, setConfigs] = useState<ConfigInfo[]>([]);
   const [schedulerEvents, setSchedulerEvents] = useState<EventInfo[]>([]);
   const [schedulePhaseFilter, setSchedulePhaseFilter] = useState<string>("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [expandedId, setExpandedId] = useState<number | null>(null);
@@ -344,18 +346,57 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
     }
   };
 
-  const filteredConfigs = useMemo(() => {
-    if (schedulePhaseFilter === "ALL") return configs;
-    return configs.filter((cfg) => {
+  const schedulePhaseStats = useMemo(() => {
+    let draft = 0;
+    let scheduled = 0;
+    let running = 0;
+    let completed = 0;
+
+    for (const cfg of configs) {
       const ph = (cfg.operationalPhase || "").toUpperCase();
       const st = (cfg.status || "").toUpperCase();
-      if (schedulePhaseFilter === "DRAFT") return ph === "SCHEDULE_DRAFT" || st === "DRAFT";
-      if (schedulePhaseFilter === "SCHEDULED") return ph === "SCHEDULED" || (st === "ACTIVE" && Number(cfg.liveMatches || 0) === 0);
-      if (schedulePhaseFilter === "RUNNING") return ph === "RUNNING" || st === "LIVE" || Number(cfg.liveMatches || 0) > 0;
-      if (schedulePhaseFilter === "COMPLETED") return ph === "COMPLETED" || st === "COMPLETED";
+      if (ph === "SCHEDULE_DRAFT" || st === "DRAFT") draft += 1;
+      if (ph === "SCHEDULED" || (st === "ACTIVE" && Number(cfg.liveMatches || 0) === 0)) scheduled += 1;
+      if (ph === "RUNNING" || st === "LIVE" || Number(cfg.liveMatches || 0) > 0) running += 1;
+      if (ph === "COMPLETED" || st === "COMPLETED") completed += 1;
+    }
+
+    return {
+      total: configs.length,
+      draft,
+      scheduled,
+      running,
+      completed,
+      awaiting: unscheduledEvents.length,
+    };
+  }, [configs, unscheduledEvents.length]);
+
+  const filteredConfigs = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return configs.filter((cfg) => {
+      if (schedulePhaseFilter !== "ALL") {
+        const ph = (cfg.operationalPhase || "").toUpperCase();
+        const st = (cfg.status || "").toUpperCase();
+        if (schedulePhaseFilter === "DRAFT" && !(ph === "SCHEDULE_DRAFT" || st === "DRAFT")) return false;
+        if (schedulePhaseFilter === "SCHEDULED" && !(ph === "SCHEDULED" || (st === "ACTIVE" && Number(cfg.liveMatches || 0) === 0))) return false;
+        if (schedulePhaseFilter === "RUNNING" && !(ph === "RUNNING" || st === "LIVE" || Number(cfg.liveMatches || 0) > 0)) return false;
+        if (schedulePhaseFilter === "COMPLETED" && !(ph === "COMPLETED" || st === "COMPLETED")) return false;
+      }
+      if (query) {
+        const haystack = [
+          cfg.tournamentName,
+          cfg.eventName,
+          cfg.sportName,
+          cfg.tournamentType?.replace(/_/g, " "),
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        if (!haystack.includes(query)) return false;
+      }
       return true;
     });
-  }, [configs, schedulePhaseFilter]);
+  }, [configs, schedulePhaseFilter, searchQuery]);
 
   // Saved matches have no phone numbers, so they are joined in from the registrations before exporting.
   const openExportModal = async (
@@ -414,16 +455,22 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
 
   if (configs.length === 0 && unscheduledEvents.length === 0) {
     return (
-      <div className="bg-white rounded-2xl p-8 border border-slate-100 shadow-sm text-center max-w-xl mx-auto my-8 space-y-4">
-        <div className="w-14 h-14 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center mx-auto">
+      <div className="bg-white rounded-2xl p-8 border border-slate-200/80 shadow-sm text-center max-w-xl mx-auto my-8 space-y-4">
+        <div className="w-14 h-14 bg-indigo-50 text-indigo-600 rounded-2xl flex items-center justify-center mx-auto border border-indigo-100">
           <CalendarIcon className="w-7 h-7" />
         </div>
-        <h3 className="text-xs font-bold text-slate-800">No Tournament Schedules Yet</h3>
-        <p className="text-xs text-slate-500 max-w-sm mx-auto">
-          Create a tournament configuration and generate match fixtures from the Sports Schedule page.
+        <h3 className="text-sm font-bold text-slate-900">No Tournament Schedules Yet</h3>
+        <p className="text-xs text-slate-500 max-w-sm mx-auto leading-relaxed">
+          Create a tournament configuration and generate match fixtures from the Sports Schedule Builder.
         </p>
         <Link
-          to="/sports/schedule"
+          to="/sports/schedule?tab=setup"
+          onClick={(e) => {
+            if (onOpenScheduleBuilder) {
+              e.preventDefault();
+              onOpenScheduleBuilder();
+            }
+          }}
           className="inline-flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-xs font-bold rounded-xl shadow-sm transition-all hover:shadow-md cursor-pointer"
         >
           <ExternalLink className="w-3.5 h-3.5" /> Open Schedule Builder
@@ -434,38 +481,85 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
 
   return (
     <div className="space-y-4">
+      {/* Summary KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs flex items-center justify-between gap-3">
+          <div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Total Schedules</div>
+            <div className="text-xl font-extrabold text-slate-900 tabular-nums mt-0.5">{schedulePhaseStats.total}</div>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center shrink-0">
+            <Layers className="w-4 h-4" />
+          </div>
+        </div>
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs flex items-center justify-between gap-3">
+          <div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Live / Running</div>
+            <div className="text-xl font-extrabold text-emerald-700 tabular-nums mt-0.5">{schedulePhaseStats.running}</div>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center shrink-0">
+            <Radio className="w-4 h-4" />
+          </div>
+        </div>
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs flex items-center justify-between gap-3">
+          <div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Completed</div>
+            <div className="text-xl font-extrabold text-violet-700 tabular-nums mt-0.5">{schedulePhaseStats.completed}</div>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-violet-50 text-violet-600 border border-violet-100 flex items-center justify-center shrink-0">
+            <Trophy className="w-4 h-4" />
+          </div>
+        </div>
+        <div className="bg-white rounded-2xl border border-amber-200/80 p-3.5 shadow-2xs flex items-center justify-between gap-3">
+          <div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-700/80">Awaiting Schedule</div>
+            <div className="text-xl font-extrabold text-amber-800 tabular-nums mt-0.5">{schedulePhaseStats.awaiting}</div>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center shrink-0">
+            <CalendarClock className="w-4 h-4" />
+          </div>
+        </div>
+      </div>
+
       {/* Events Awaiting Schedule Queue */}
       {unscheduledEvents.length > 0 && (
-        <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-3.5 sm:p-4 space-y-2.5 text-left">
+        <div className="bg-gradient-to-br from-amber-50/90 via-amber-50/60 to-orange-50/60 border border-amber-200/90 rounded-2xl p-4 sm:p-5 space-y-3 text-left shadow-2xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <CalendarClock className="w-4 h-4 text-amber-700" />
-              <h4 className="text-xs font-bold text-amber-950 m-0">
-                Events Awaiting Schedule ({unscheduledEvents.length})
-              </h4>
+            <div className="flex items-center gap-2.5">
+              <div className="w-7 h-7 rounded-lg bg-amber-100 border border-amber-200 flex items-center justify-center">
+                <CalendarClock className="w-4 h-4 text-amber-700" />
+              </div>
+              <div>
+                <h4 className="text-xs font-extrabold text-amber-950 m-0 flex items-center gap-2">
+                  <span>Events Awaiting Schedule</span>
+                  <span className="px-1.5 py-0.5 rounded-full bg-amber-200/80 text-amber-950 text-[10px] font-bold tabular-nums">
+                    {unscheduledEvents.length}
+                  </span>
+                </h4>
+                <p className="text-[11px] text-amber-800/90 font-medium m-0 mt-0.5">
+                  No fixtures generated yet — click Schedule to configure rounds, courts, and publish matches
+                </p>
+              </div>
             </div>
-            <span className="text-[11px] text-amber-800 font-medium">
-              No fixtures generated yet — schedule these events to publish &amp; run matches
-            </span>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
             {unscheduledEvents.map((ev: any) => {
               const ph = getEventOperationalPhase(ev);
               const meta = getPhaseMeta(ph);
               return (
                 <div
                   key={ev.id}
-                  className="bg-white border border-amber-200/80 rounded-xl p-2.5 flex items-center justify-between gap-2 shadow-2xs"
+                  className="bg-white border border-amber-200/80 hover:border-amber-300 rounded-xl p-3 flex items-center justify-between gap-2.5 shadow-2xs transition-all"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="text-xs font-bold text-slate-800 truncate">{ev.name}</div>
-                    <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                      <span className={`text-[10px] px-1.5 py-0.2 rounded font-bold inline-flex items-center gap-1 ${meta.badgeClass}`}>
+                    <div className="text-xs font-bold text-slate-900 truncate">{ev.name}</div>
+                    <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                      <span className={`text-[10px] px-1.5 py-0.5 rounded-md font-bold inline-flex items-center gap-1 ${meta.badgeClass}`}>
                         <span className={`w-1.5 h-1.5 rounded-full ${meta.dotClass}`} />
                         {meta.shortLabel}
                       </span>
                       {(ev.sport?.name || ev.sportName) && (
-                        <span className="text-[10px] text-slate-500 font-medium truncate">
+                        <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 font-semibold truncate">
                           {ev.sport?.name || ev.sportName}
                         </span>
                       )}
@@ -473,9 +567,15 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
                   </div>
                   <Link
                     to={`/sports/schedule?eventId=${ev.id}&tab=setup`}
-                    className="px-2.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold rounded-lg shrink-0 flex items-center gap-1 transition-colors"
+                    onClick={(e) => {
+                      if (onOpenScheduleBuilder) {
+                        e.preventDefault();
+                        onOpenScheduleBuilder({ eventId: Number(ev.id) });
+                      }
+                    }}
+                    className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold rounded-lg shrink-0 flex items-center gap-1.5 shadow-2xs transition-colors"
                   >
-                    <CalendarClock className="w-3 h-3" /> Schedule
+                    <CalendarClock className="w-3.5 h-3.5" /> Schedule
                   </Link>
                 </div>
               );
@@ -484,41 +584,107 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
         </div>
       )}
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
+      {/* Filter Tabs + Search + Builder Actions Toolbar */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-3 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
           {[
-            { key: "ALL", label: `All (${configs.length})` },
-            { key: "DRAFT", label: "Draft Fixtures" },
-            { key: "SCHEDULED", label: "Scheduled Ready" },
-            { key: "RUNNING", label: "Running / Live" },
-            { key: "COMPLETED", label: "Completed" },
-          ].map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setSchedulePhaseFilter(tab.key)}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                schedulePhaseFilter === tab.key
-                  ? "bg-indigo-600 text-white border-indigo-600"
-                  : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+            { key: "ALL", label: "All", count: schedulePhaseStats.total },
+            { key: "DRAFT", label: "Draft Fixtures", count: schedulePhaseStats.draft },
+            { key: "SCHEDULED", label: "Scheduled Ready", count: schedulePhaseStats.scheduled },
+            { key: "RUNNING", label: "Running / Live", count: schedulePhaseStats.running },
+            { key: "COMPLETED", label: "Completed", count: schedulePhaseStats.completed },
+          ].map((tab) => {
+            const active = schedulePhaseFilter === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setSchedulePhaseFilter(tab.key)}
+                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                  active
+                    ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                    : "bg-slate-50/70 text-slate-600 border-slate-200 hover:bg-indigo-50/60 hover:text-indigo-700"
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span className={`px-1.5 py-0.2 rounded-full text-[10px] tabular-nums ${
+                  active ? "bg-indigo-500/80 text-white" : "bg-white text-slate-500 border border-slate-200/80"
+                }`}>
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex-1 sm:flex-initial sm:w-56">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search tournament or sport..."
+              aria-label="Search published schedules"
+              className="w-full pl-8 pr-7 py-1.5 text-xs bg-slate-50/80 border border-slate-200 rounded-xl text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 focus:bg-white transition-all"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                aria-label="Clear schedule search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
+          </div>
           <Link
-            to="/sports/schedule"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600 hover:text-indigo-800 transition-colors"
+            to="/sports/schedule?tab=setup"
+            onClick={(e) => {
+              if (onOpenScheduleBuilder) {
+                e.preventDefault();
+                onOpenScheduleBuilder();
+              }
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 transition-colors"
           >
             <ExternalLink className="w-3.5 h-3.5" /> Schedule Builder
           </Link>
-          <button onClick={fetchConfigs} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer">
+          <button
+            type="button"
+            onClick={fetchConfigs}
+            title="Refresh schedules"
+            aria-label="Refresh schedules"
+            className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-indigo-600 transition-colors cursor-pointer"
+          >
             <RefreshCw className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
+
+      {filteredConfigs.length === 0 && (
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-8 text-center space-y-3 shadow-2xs">
+          <div className="w-11 h-11 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+            <Search className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="text-xs font-bold text-slate-800">No matching tournament schedules</div>
+            <p className="text-[11px] text-slate-500 mt-1 m-0">
+              Try clearing your search or switching the phase filter.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setSchedulePhaseFilter("ALL");
+              setSearchQuery("");
+            }}
+            className="px-3 py-1.5 rounded-xl text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 transition-colors cursor-pointer"
+          >
+            Reset Filters
+          </button>
+        </div>
+      )}
 
       {filteredConfigs.map(cfg => {
         const isExpanded = expandedId === cfg.id;
@@ -530,24 +696,32 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
         const schedM = Number(cfg.scheduledMatches ?? 0);
         const liveM = Number(cfg.liveMatches ?? 0);
         const compM = Number(cfg.completedMatches ?? 0);
+        const completionPct = totalM > 0 ? Math.min(100, Math.round((compM / totalM) * 100)) : 0;
         const isDraftOnly = cfg.status === "DRAFT" || (totalM > 0 && draftM > 0 && schedM === 0 && liveM === 0);
         const isReadyToStart = !isDraftOnly && cfg.operationalPhase === "SCHEDULED" && Boolean(cfg.eventId);
         const isRunning = cfg.operationalPhase === "RUNNING" || cfg.status === "LIVE" || liveM > 0;
 
         return (
-          <div key={cfg.id} className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
+          <div
+            key={cfg.id}
+            className={`bg-white rounded-2xl border shadow-xs overflow-hidden transition-all ${
+              isExpanded ? "border-indigo-200 ring-1 ring-indigo-100 shadow-sm" : "border-slate-200/80 hover:border-slate-300"
+            }`}
+          >
             <div className="flex flex-col md:flex-row md:items-center gap-3 p-4 hover:bg-slate-50/50 transition-colors">
               <button
                 type="button"
                 className="flex items-center gap-3 text-left flex-1 min-w-0 cursor-pointer bg-transparent border-none p-0"
                 onClick={() => toggleExpand(cfg.id)}
               >
-                <div className="flex-shrink-0 text-slate-400">
+                <div className={`w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 transition-colors ${
+                  isExpanded ? "bg-indigo-50 text-indigo-600" : "bg-slate-100 text-slate-400"
+                }`}>
                   {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-bold text-slate-800 truncate">{cfg.tournamentName}</span>
+                    <span className="text-sm font-extrabold text-slate-900 truncate">{cfg.tournamentName}</span>
                     <StatusBadge status={cfg.status} />
                     {phaseMeta && (
                       <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold inline-flex items-center gap-1 ${phaseMeta.badgeClass}`}>
@@ -555,9 +729,14 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
                         {phaseMeta.shortLabel}
                       </span>
                     )}
+                    {cfg.sportName && (
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold">
+                        {cfg.sportName}
+                      </span>
+                    )}
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1 text-xs text-slate-500">
-                    <span>{cfg.tournamentType?.replace(/_/g, " ")}</span>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-xs text-slate-500">
+                    <span className="font-medium text-slate-600">{cfg.tournamentType?.replace(/_/g, " ")}</span>
                     <span>·</span>
                     <span>{cfg.totalTeams} teams</span>
                     {cfg.numberOfGroups && cfg.numberOfGroups > 0 && (
@@ -571,8 +750,16 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
                     {totalM > 0 && (
                       <>
                         <span>·</span>
-                        <span className="font-semibold text-slate-700">
-                          {compM}/{totalM} done{liveM > 0 ? ` · ${liveM} live` : schedM > 0 ? ` · ${schedM} scheduled` : draftM > 0 ? ` · ${draftM} draft` : ""}
+                        <span className="inline-flex items-center gap-2 font-semibold text-slate-700">
+                          <span>
+                            {compM}/{totalM} done{liveM > 0 ? ` · ${liveM} live` : schedM > 0 ? ` · ${schedM} scheduled` : draftM > 0 ? ` · ${draftM} draft` : ""}
+                          </span>
+                          <span className="hidden sm:inline-flex w-16 h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                            <span
+                              className={`h-full rounded-full ${liveM > 0 ? "bg-emerald-500" : "bg-indigo-500"}`}
+                              style={{ width: `${completionPct}%` }}
+                            />
+                          </span>
                         </span>
                       </>
                     )}
@@ -580,13 +767,13 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
                 </div>
               </button>
 
-              <div className="flex flex-wrap items-center gap-1.5 shrink-0 pl-7 md:pl-0">
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0 pl-10 md:pl-0">
                 {isDraftOnly && totalM > 0 && (
                   <button
                     type="button"
                     disabled={actionBusyId === `pub-${cfg.id}`}
                     onClick={() => handleQuickPublishConfig(cfg)}
-                    className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold rounded-lg flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    className="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold rounded-lg flex items-center gap-1 cursor-pointer disabled:opacity-50"
                   >
                     <Send className="w-3 h-3" /> Publish
                   </button>
@@ -596,7 +783,7 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
                     type="button"
                     disabled={actionBusyId === `start-${cfg.id}`}
                     onClick={() => handleQuickStartEvent(cfg)}
-                    className="px-2.5 py-1 bg-cyan-600 hover:bg-cyan-700 text-white text-[11px] font-bold rounded-lg flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    className="px-2.5 py-1.5 bg-cyan-600 hover:bg-cyan-700 text-white text-[11px] font-bold rounded-lg flex items-center gap-1 cursor-pointer disabled:opacity-50"
                   >
                     <Play className="w-3 h-3 fill-white" /> Start Event
                   </button>
@@ -606,14 +793,20 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
                     type="button"
                     disabled={actionBusyId === `comp-${cfg.id}`}
                     onClick={() => handleQuickCompleteEvent(cfg)}
-                    className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-bold rounded-lg flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    className="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-bold rounded-lg flex items-center gap-1 cursor-pointer disabled:opacity-50"
                   >
                     <CheckCircle2 className="w-3 h-3" /> Complete
                   </button>
                 )}
                 <Link
                   to={cfg.eventId ? `/sports/schedule?configId=${cfg.id}&eventId=${cfg.eventId}&tab=setup` : `/sports/schedule?configId=${cfg.id}&tab=setup`}
-                  className="px-2 py-1 text-[11px] font-semibold text-slate-600 hover:text-indigo-700 bg-slate-100 hover:bg-indigo-50 rounded-lg border border-slate-200 transition-colors"
+                  onClick={(e) => {
+                    if (onOpenScheduleBuilder) {
+                      e.preventDefault();
+                      onOpenScheduleBuilder({ configId: cfg.id, eventId: cfg.eventId ?? undefined });
+                    }
+                  }}
+                  className="px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:text-indigo-700 bg-slate-100 hover:bg-indigo-50 rounded-lg border border-slate-200 transition-colors"
                 >
                   Edit
                 </Link>
@@ -625,12 +818,23 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
                 {isLoadingThis ? (
                   <div className="flex items-center justify-center py-8">
                     <RefreshCw className="w-4 h-4 animate-spin text-indigo-400" />
-                    <span className="ml-2 text-[10px] text-slate-500">Loading matches…</span>
+                    <span className="ml-2 text-xs text-slate-500">Loading matches…</span>
                   </div>
                 ) : cfgMatches.length === 0 ? (
                   <div className="py-6 text-center text-xs text-slate-400">
                     No matches generated yet.
-                    <Link to="/sports/schedule" className="text-indigo-600 font-medium ml-1 hover:underline">Generate fixtures →</Link>
+                    <Link
+                      to={cfg.eventId ? `/sports/schedule?configId=${cfg.id}&eventId=${cfg.eventId}&tab=setup` : `/sports/schedule?configId=${cfg.id}&tab=setup`}
+                      onClick={(e) => {
+                        if (onOpenScheduleBuilder) {
+                          e.preventDefault();
+                          onOpenScheduleBuilder({ configId: cfg.id, eventId: cfg.eventId ?? undefined });
+                        }
+                      }}
+                      className="text-indigo-600 font-semibold ml-1.5 hover:underline"
+                    >
+                      Generate fixtures →
+                    </Link>
                   </div>
                 ) : (() => {
                   const activeStage = stageFilters[cfg.id] || 'ALL';
@@ -1033,8 +1237,8 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
                           <div className="hidden md:block overflow-x-auto">
                             <table className="w-full text-xs">
                               <thead>
-                                <tr className="text-xs uppercase tracking-wider text-slate-400 border-b border-slate-100">
-                                  <th className="px-3 py-2 text-center w-8">
+                                <tr className="bg-slate-50/95 text-[11px] uppercase tracking-wider text-slate-500 border-b border-slate-200/80">
+                                  <th className="px-3 py-2.5 text-center w-8">
                                     <input
                                       type="checkbox"
                                       checked={isAllSelected}
@@ -1043,16 +1247,16 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
                                       title={isAllSelected ? "Deselect all uncompleted" : "Select all uncompleted matches"}
                                     />
                                   </th>
-                                  <th className="px-4 py-2 text-left font-medium">#</th>
-                                  <th className="px-4 py-2 text-left font-medium">Stage / Round</th>
-                                  <th className="px-4 py-2 text-left font-medium">Match Details</th>
-                                  <th className="px-4 py-2 text-left font-medium">Schedule (Date &amp; Time)</th>
-                                  <th className="px-4 py-2 text-left font-medium">Venue &amp; Court</th>
-                                  <th className="px-4 py-2 text-left font-medium">Score</th>
-                                  <th className="px-4 py-2 text-left font-medium" title="Real-time scoreboard on feed">Live Strip</th>
-                                  <th className="px-4 py-2 text-left font-medium" title="Official result post on feed stream">Feed Post</th>
-                                  <th className="px-4 py-2 text-left font-medium">Status</th>
-                                  <th className="px-4 py-2 text-right font-medium">Actions</th>
+                                  <th className="px-4 py-2.5 text-left font-semibold">#</th>
+                                  <th className="px-4 py-2.5 text-left font-semibold">Stage / Round</th>
+                                  <th className="px-4 py-2.5 text-left font-semibold">Match Details</th>
+                                  <th className="px-4 py-2.5 text-left font-semibold">Schedule (Date &amp; Time)</th>
+                                  <th className="px-4 py-2.5 text-left font-semibold">Venue &amp; Court</th>
+                                  <th className="px-4 py-2.5 text-left font-semibold">Score</th>
+                                  <th className="px-4 py-2.5 text-left font-semibold" title="Real-time scoreboard on feed">Live Strip</th>
+                                  <th className="px-4 py-2.5 text-left font-semibold" title="Official result post on feed stream">Feed Post</th>
+                                  <th className="px-4 py-2.5 text-left font-semibold">Status</th>
+                                  <th className="px-4 py-2.5 text-right font-semibold">Actions</th>
                                 </tr>
                               </thead>
                               <tbody>
@@ -1070,7 +1274,7 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
                                     'bg-slate-50 text-slate-600 border-slate-200';
 
                                   return (
-                                    <tr key={m.id} className={`border-b border-slate-50 ${selectedList.includes(m.id) ? "bg-amber-50/70" : i % 2 === 0 ? "bg-white/60" : ""}`}>
+                                    <tr key={m.id} className={`border-b border-slate-100 transition-colors hover:bg-indigo-50/25 ${selectedList.includes(m.id) ? "bg-amber-50/70" : i % 2 === 0 ? "bg-white" : "bg-slate-50/30"}`}>
                                       <td className="px-3 py-2.5 text-center">
                                         {m.status !== "COMPLETED" ? (
                                           <input
