@@ -31,16 +31,22 @@ import {
   ShieldAlert,
   Info,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   FileText,
   FileSpreadsheet,
   FileDown,
   FileImage,
 } from "lucide-react";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { toast } from "sonner";
 import { useAuth } from "../../../contexts/AuthContext";
 import { analyticsService } from "../../../services/admin/analyticsService";
-import type { AnalyticsData } from "../../../services/admin/analyticsService";
+import type { AnalyticsData, SportsAnalyticsRegistrationRow } from "../../../services/admin/analyticsService";
+import {
+  fetchRegistrationPage,
+  type AnalyticsRegistrationRow as PagedAnalyticsRegistrationRow,
+} from "../../../services/admin/sportsAnalyticsPaging";
 import { exportAnalyticsReport, type AnalyticsExportFormat } from "../../../services/sports/sportsAnalyticsExport";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import {
@@ -66,6 +72,200 @@ const AXIS_TICK = { fill: "#8b8fc8", fontSize: 11, fontWeight: 500 };
 const formatINR = (amount: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(amount || 0);
 const normalizeAnalyticsFilterValue = (value: unknown) => String(value ?? "").trim().toUpperCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
 const formatAnalyticsFilterLabel = (value: string) => value.toLowerCase().replace(/\b\w/g, character => character.toUpperCase());
+
+// ── Shared table pagination (analytics inventories) ───────────────────────────
+const TABLE_PAGE_SIZE_OPTIONS = [10, 25, 50] as const;
+
+function getVisiblePageItems(currentPage: number, totalPages: number): Array<number | "ellipsis"> {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, index) => index + 1);
+  }
+  const pages = new Set<number>([1, totalPages, currentPage - 1, currentPage, currentPage + 1]);
+  if (currentPage <= 3) {
+    [2, 3, 4].forEach((page) => pages.add(page));
+  } else if (currentPage >= totalPages - 2) {
+    [totalPages - 3, totalPages - 2, totalPages - 1].forEach((page) => pages.add(page));
+  }
+  const sorted = [...pages].filter((page) => page >= 1 && page <= totalPages).sort((a, b) => a - b);
+  const items: Array<number | "ellipsis"> = [];
+  let previous = 0;
+  for (const page of sorted) {
+    if (previous && page - previous > 1) items.push("ellipsis");
+    items.push(page);
+    previous = page;
+  }
+  return items;
+}
+
+/**
+ * Searchable text is cached per row object so typing in the inventory search box
+ * does not re-serialise every row on each keystroke.
+ */
+const searchTextCache = new WeakMap<object, string>();
+function toSearchString(value: unknown): string {
+  if (value == null) return "";
+  if (Array.isArray(value)) return value.map(toSearchString).join(" ");
+  if (typeof value === "object") return Object.values(value as Record<string, unknown>).map(toSearchString).join(" ");
+  return String(value);
+}
+function getSearchableText(value: unknown): string {
+  if (!value || typeof value !== "object") return String(value ?? "").toLowerCase();
+  const cached = searchTextCache.get(value as object);
+  if (cached !== undefined) return cached;
+  const text = toSearchString(value).toLowerCase().replace(/\s+/g, " ").trim();
+  searchTextCache.set(value as object, text);
+  return text;
+}
+
+function TablePagination({
+  total,
+  page,
+  pageSize,
+  onPageChange,
+  onPageSizeChange,
+  itemLabel,
+  ariaLabel,
+}: {
+  total: number;
+  page: number;
+  pageSize: number;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (pageSize: number) => void;
+  itemLabel: string;
+  ariaLabel: string;
+}) {
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const rangeStart = total === 0 ? 0 : (safePage - 1) * pageSize + 1;
+  const rangeEnd = Math.min(safePage * pageSize, total);
+  const visiblePageItems = getVisiblePageItems(safePage, totalPages);
+  return (
+    <div className="flex flex-col gap-2.5 border-t border-border/60 bg-muted/20 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-muted-foreground">
+        <span aria-live="polite">
+          Showing <strong className="font-bold tabular-nums text-foreground">{rangeStart}-{rangeEnd}</strong> of{" "}
+          <strong className="font-bold tabular-nums text-foreground">{total}</strong> {itemLabel}
+        </span>
+        <label className="flex items-center gap-1.5">
+          <span>Rows per page</span>
+          <select
+            value={pageSize}
+            onChange={(event) => onPageSizeChange(Number(event.target.value))}
+            aria-label={`${ariaLabel} rows per page`}
+            className="h-7 rounded-lg border border-border bg-background px-2 text-[11px] font-semibold text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+          >
+            {TABLE_PAGE_SIZE_OPTIONS.map((option) => (
+              <option key={option} value={option}>{option}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <nav aria-label={ariaLabel} className="flex flex-wrap items-center justify-end gap-1">
+        <button
+          type="button"
+          onClick={() => onPageChange(Math.max(1, safePage - 1))}
+          disabled={safePage <= 1}
+          aria-label="Previous page"
+          className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+        {visiblePageItems.map((item, index) => item === "ellipsis" ? (
+          <span key={`ellipsis-${index}`} aria-hidden="true" className="px-1 text-[11px] font-bold text-muted-foreground">...</span>
+        ) : (
+          <button
+            key={item}
+            type="button"
+            onClick={() => onPageChange(item)}
+            aria-label={`Page ${item}`}
+            aria-current={safePage === item ? "page" : undefined}
+            className={`h-7 min-w-7 rounded-lg border px-2 text-[11px] font-bold tabular-nums transition-colors ${safePage === item ? "border-primary bg-primary/10 text-primary" : "border-border bg-card text-muted-foreground hover:border-primary/50 hover:text-primary"}`}
+          >
+            {item}
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={() => onPageChange(Math.min(totalPages, safePage + 1))}
+          disabled={safePage >= totalPages}
+          aria-label="Next page"
+          className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      </nav>
+    </div>
+  );
+}
+
+function InventoryTable({
+  title,
+  headers,
+  rows,
+  pageSize,
+  onPageSizeChange,
+}: {
+  title: string;
+  headers: string[];
+  rows: (string | number)[][];
+  pageSize: number;
+  onPageSizeChange: (pageSize: number) => void;
+}) {
+  const [page, setPage] = useState(1);
+  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pageRows = rows.slice((safePage - 1) * pageSize, safePage * pageSize);
+  return (
+    <section data-inventory-table={title} className="overflow-hidden rounded-xl border border-border/70 bg-card">
+      <div className="flex items-center justify-between gap-3 border-b border-border/60 bg-muted/20 px-3 py-2.5">
+        <h4 className="m-0 text-xs font-bold text-foreground">{title}</h4>
+        <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">{rows.length} shown</span>
+      </div>
+      {rows.length ? <>
+        <div className="max-h-72 overflow-auto">
+          <table className="w-full min-w-max text-left text-[11px]">
+            <thead className="sticky top-0 z-[1] bg-muted/80 text-[10px] uppercase tracking-wide text-muted-foreground"><tr>{headers.map((header) => <th key={header} className="px-3 py-2 font-bold">{header}</th>)}</tr></thead>
+            <tbody className="divide-y divide-border/40">{pageRows.map((row, rowIndex) => <tr key={`${title}-${rowIndex}`} className="hover:bg-muted/20">{row.map((cell, cellIndex) => <td key={cellIndex} className="max-w-64 truncate px-3 py-2 text-foreground" title={String(cell)}>{cell || "—"}</td>)}</tr>)}</tbody>
+          </table>
+        </div>
+        <TablePagination
+          total={rows.length}
+          page={safePage}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={(next) => { onPageSizeChange(next); setPage(1); }}
+          itemLabel="rows"
+          ariaLabel={`${title} pagination`}
+        />
+      </> : <p className="m-0 px-3 py-6 text-center text-xs text-muted-foreground">No {title.toLowerCase()} match the current filters.</p>}
+    </section>
+  );
+}
+
+// Maps one server-paginated registration row onto the snapshot row shape so both
+// data sources can feed the same Registered players table.
+function toPlayerRow(row: PagedAnalyticsRegistrationRow): SportsAnalyticsRegistrationRow {
+  return {
+    id: row.id,
+    participant: row.participantName?.trim() || "-",
+    relation: row.relation?.trim() || "-",
+    event: row.eventName?.trim() || "-",
+    tournament: row.tournament?.trim() || "-",
+    sport: row.sport?.trim() || "-",
+    category: row.categoryName?.trim() || row.role?.trim() || "-",
+    status: row.status || "UNKNOWN",
+    flat: row.flatNumber?.trim() || "-",
+    registeredAt: row.registeredAt || "-",
+    eventId: row.eventId,
+    partnerStatus: row.partnerConfirmationStatus,
+    partnerName: null,
+    gender: row.gender,
+    age: row.age,
+    verifiedAt: row.verifiedAt,
+    userId: row.userId,
+    familyMemberId: row.familyMemberId,
+  };
+}
 
 // ── Skeleton components for loading state ───────────────────────────────────
 function SkeletonCard({ className = "" }: { className?: string }) {
@@ -114,6 +314,12 @@ export function SportsAnalytics() {
   const [showPaymentDetails, setShowPaymentDetails] = useState(false);
   const [showFiltersModal, setShowFiltersModal] = useState(false);
   const [paymentSearch, setPaymentSearch] = useState("");
+  const [playerPage, setPlayerPage] = useState(1);
+  const [playerPageSize, setPlayerPageSize] = useState<number>(TABLE_PAGE_SIZE_OPTIONS[0]);
+  const [inventoryPageSize, setInventoryPageSize] = useState<number>(TABLE_PAGE_SIZE_OPTIONS[0]);
+  // Server-paginated Registered players page; null means "fall back to the snapshot rows".
+  const [serverPlayers, setServerPlayers] = useState<{ rows: SportsAnalyticsRegistrationRow[]; total: number } | null>(null);
+  const [serverPlayersLoading, setServerPlayersLoading] = useState(false);
 
   const fetchData = useCallback(async (isManualRefresh = false) => {
     if (!canAccess) {
@@ -155,6 +361,60 @@ export function SportsAnalytics() {
     fetchData();
   }, [fetchData]);
 
+  // Server-side pagination for the Registered players table. It mirrors the dashboard
+  // filters so only the visible page is transferred; any failure (offline, older
+  // backend) leaves `serverPlayers` null and the table falls back to snapshot rows.
+  const snapshotReady = Boolean(data);
+  const canUseServerPlayers = selectedGender === "ALL" && selectedFormat === "ALL";
+  useEffect(() => {
+    if (!snapshotReady || !canUseServerPlayers) {
+      setServerPlayers(null);
+      setServerPlayersLoading(false);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setServerPlayersLoading(true);
+      const eventId = selectedEventId === "ALL" ? undefined : Number(selectedEventId);
+      const tournamentId = selectedTournament === "ALL" ? undefined : Number(selectedTournament);
+      const year = selectedYear === "ALL" ? undefined : Number(selectedYear);
+      fetchRegistrationPage({
+        page: playerPage,
+        size: playerPageSize,
+        eventId: Number.isFinite(eventId) ? eventId : undefined,
+        tournamentId: Number.isFinite(tournamentId) ? tournamentId : undefined,
+        sport: selectedSport,
+        status: registrationStatusFilter === "CONFIRMED"
+          ? ["REGISTERED", "CONFIRMED"]
+          : registrationStatusFilter === "PENDING" ? "PENDING" : undefined,
+        search: inventorySearch,
+        sortBy: "registeredAt",
+        sortDirection: "desc",
+        year: Number.isFinite(year) ? year : undefined,
+        timeRange,
+      })
+        .then((page) => {
+          if (cancelled) return;
+          setServerPlayers({ rows: page.content.map(toPlayerRow), total: page.meta.totalElements });
+        })
+        .catch(() => {
+          if (!cancelled) setServerPlayers(null);
+        })
+        .finally(() => {
+          if (!cancelled) setServerPlayersLoading(false);
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [snapshotReady, canUseServerPlayers, playerPage, playerPageSize, selectedEventId, selectedTournament, selectedYear, selectedSport, timeRange, registrationStatusFilter, inventorySearch]);
+
+  // Any dashboard-scope change starts the players table at page one.
+  useEffect(() => {
+    setPlayerPage(1);
+  }, [timeRange, selectedSport, selectedTournament, selectedYear, selectedEventId, registrationStatusFilter]);
+
   useEffect(() => {
     if (!showFiltersModal) return;
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -163,6 +423,36 @@ export function SportsAnalytics() {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [showFiltersModal]);
+
+  // Filtering is memoised and reuses the per-row search text cache, so typing in
+  // the inventory search box does not re-scan every field of every row.
+  const searchQuery = inventorySearch.trim().toLowerCase();
+  const searchFiltered = useMemo(() => {
+    if (!data) return null;
+    const matches = (row: unknown) => !searchQuery || getSearchableText(row).includes(searchQuery);
+    return {
+      tournaments: data.tournamentInventory.filter(matches),
+      events: data.eventInventory.filter(matches),
+      registrations: data.registrationInventory.filter(matches),
+      matches: data.matchInventory.filter(matches),
+      teams: data.teamInventory.filter(matches),
+    };
+  }, [data, searchQuery]);
+
+  const registeredPlayerRows = useMemo(() => {
+    const registrations = searchFiltered?.registrations ?? [];
+    return registrations
+      .filter((row) => registrationStatusFilter === "ALL" || (registrationStatusFilter === "PENDING" ? row.status.toUpperCase() === "PENDING" : ["REGISTERED", "CONFIRMED"].includes(row.status.toUpperCase())))
+      .sort((a, b) => b.registeredAt.localeCompare(a.registeredAt));
+  }, [searchFiltered, registrationStatusFilter]);
+
+  const visiblePaymentRows = useMemo(() => {
+    const query = paymentSearch.trim().toLowerCase();
+    const payments = data?.paymentInventory ?? [];
+    return payments
+      .filter((payment) => !query || `${payment.playerName} ${payment.flatNumber} ${payment.tournament} ${payment.paymentMode} ${payment.transactionRef}`.toLowerCase().includes(query))
+      .sort((a, b) => b.paidAt.localeCompare(a.paidAt));
+  }, [data, paymentSearch]);
 
   // Export all current filtered dashboard datasets in the selected report format.
   const handleExport = (format: AnalyticsExportFormat) => {
@@ -255,12 +545,10 @@ export function SportsAnalytics() {
     sportNames,
     sportColorMap,
     eventInventory,
-    tournamentInventory,
     eventOptions,
     paymentInventory,
     registrationInventory,
     matchInventory,
-    teamInventory,
     teamFormation,
     eventReadiness,
     schedulingAnalytics,
@@ -294,50 +582,36 @@ export function SportsAnalytics() {
   const currentStandings = standingsTab && standings[standingsTab] ? standings[standingsTab] : [];
   const leaderSportKeys = Object.keys(sportLeaders);
   const currentSportLeaders = leaderboardTab && sportLeaders[leaderboardTab] ? sportLeaders[leaderboardTab] : [];
-  const searchMatches = (value: unknown) => !inventorySearch.trim() || JSON.stringify(value).toLowerCase().includes(inventorySearch.trim().toLowerCase());
-  const visibleTournaments = tournamentInventory.filter(searchMatches);
-  const visibleEvents = eventInventory.filter((event) => searchMatches(event));
-  const visibleRegistrations = registrationInventory.filter(searchMatches);
-  const visibleMatches = matchInventory.filter(searchMatches);
+  const visibleTournaments = searchFiltered?.tournaments ?? [];
+  const visibleEvents = searchFiltered?.events ?? [];
+  const visibleMatches = searchFiltered?.matches ?? [];
   const completedMatchResults = matchInventory
     .filter((match) => match.isCompleted && match.score !== "—")
     .sort((a, b) => Date.parse(b.scheduledAt) - Date.parse(a.scheduledAt));
   const tournamentWinners = matchInventory
     .filter((match) => match.isFinal && match.isCompleted && match.winner && match.winner.toLowerCase() !== "draw")
     .sort((a, b) => Date.parse(b.scheduledAt) - Date.parse(a.scheduledAt));
-  const visibleTeams = teamInventory.filter(searchMatches);
+  const visibleTeams = searchFiltered?.teams ?? [];
   const pendingRegistrationCount = registrationInventory.filter((row) => row.status.toUpperCase() === "PENDING").length;
-  const visiblePaymentRows = paymentInventory
-    .filter((payment) => !paymentSearch.trim() || `${payment.playerName} ${payment.flatNumber} ${payment.tournament} ${payment.paymentMode} ${payment.transactionRef}`.toLowerCase().includes(paymentSearch.trim().toLowerCase()))
-    .sort((a, b) => b.paidAt.localeCompare(a.paidAt));
-  const registeredPlayerRows = visibleRegistrations
-    .filter((row) => registrationStatusFilter === "ALL" || (registrationStatusFilter === "PENDING" ? row.status.toUpperCase() === "PENDING" : ["REGISTERED", "CONFIRMED"].includes(row.status.toUpperCase())))
-    .sort((a, b) => b.registeredAt.localeCompare(a.registeredAt));
+  const playerRowCount = serverPlayers ? serverPlayers.total : registeredPlayerRows.length;
+  const playerTotalPages = Math.max(1, Math.ceil(playerRowCount / playerPageSize));
+  const playerSafePage = Math.min(playerPage, playerTotalPages);
+  const pagedPlayerRows = serverPlayers
+    ? serverPlayers.rows
+    : registeredPlayerRows.slice((playerSafePage - 1) * playerPageSize, playerSafePage * playerPageSize);
   const jumpToInventory = (focus: typeof inventoryFocus) => {
     setInventoryFocus(focus);
     setInventorySearch("");
+    setPlayerPage(1);
     window.setTimeout(() => document.getElementById("sports-operations-inventory")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
   };
   const jumpToPlayers = (status: typeof registrationStatusFilter = "ALL") => {
     setInventoryFocus("all");
     setRegistrationStatusFilter(status);
     setInventorySearch("");
+    setPlayerPage(1);
     window.setTimeout(() => document.getElementById("registered-players")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
   };
-  const renderInventoryTable = (title: string, headers: string[], rows: (string | number)[][]) => (
-    <section className="overflow-hidden rounded-xl border border-border/70 bg-card">
-      <div className="flex items-center justify-between gap-3 border-b border-border/60 bg-muted/20 px-3 py-2.5">
-        <h4 className="m-0 text-xs font-bold text-foreground">{title}</h4>
-        <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">{rows.length} shown</span>
-      </div>
-      {rows.length ? <div className="max-h-72 overflow-auto">
-        <table className="w-full min-w-max text-left text-[11px]">
-          <thead className="sticky top-0 z-[1] bg-muted/80 text-[10px] uppercase tracking-wide text-muted-foreground"><tr>{headers.map((header) => <th key={header} className="px-3 py-2 font-bold">{header}</th>)}</tr></thead>
-          <tbody className="divide-y divide-border/40">{rows.map((row, rowIndex) => <tr key={`${title}-${rowIndex}`} className="hover:bg-muted/20">{row.map((cell, cellIndex) => <td key={cellIndex} className="max-w-64 truncate px-3 py-2 text-foreground" title={String(cell)}>{cell || "—"}</td>)}</tr>)}</tbody>
-        </table>
-      </div> : <p className="m-0 px-3 py-6 text-center text-xs text-muted-foreground">No {title.toLowerCase()} match the current filters.</p>}
-    </section>
-  );
 
   return (
     <div className="space-y-6 pb-14 animate-fade-in text-left">
@@ -610,18 +884,18 @@ export function SportsAnalytics() {
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="m-0 text-sm font-extrabold text-foreground">Registered players</h3>
-              <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-700">{registeredPlayerRows.length} shown · {registrationInventory.length} total</span>
+              <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-700">{playerRowCount} {serverPlayers ? "matching" : "shown"} · {registrationInventory.length} total{serverPlayersLoading ? " · loading…" : ""}</span>
             </div>
             <p className="mt-1 text-xs text-muted-foreground">Participants registered for events in the selected sport and date range.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <label className="relative block w-full sm:w-48">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <input value={inventorySearch} onChange={(event) => setInventorySearch(event.target.value)} placeholder="Search players or events" aria-label="Search registered players and sports records" className="w-full rounded-lg border border-border bg-background py-2 pl-8 pr-2.5 text-[11px] text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/15" />
+              <input value={inventorySearch} onChange={(event) => { setInventorySearch(event.target.value); setPlayerPage(1); }} placeholder="Search players or events" aria-label="Search registered players and sports records" className="w-full rounded-lg border border-border bg-background py-2 pl-8 pr-2.5 text-[11px] text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/15" />
             </label>
             <div className="flex rounded-lg bg-muted p-1" role="group" aria-label="Filter registrations by status">
               {[{ value: "ALL", label: "All" }, { value: "CONFIRMED", label: "Registered" }, { value: "PENDING", label: "Pending" }].map((option) => (
-                <button key={option.value} type="button" onClick={() => setRegistrationStatusFilter(option.value as typeof registrationStatusFilter)} className={`rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition ${registrationStatusFilter === option.value ? "bg-card text-primary shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+                <button key={option.value} type="button" onClick={() => { setRegistrationStatusFilter(option.value as typeof registrationStatusFilter); setPlayerPage(1); }} className={`rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition ${registrationStatusFilter === option.value ? "bg-card text-primary shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
                   {option.label}{option.value === "CONFIRMED" ? ` (${registrationInventory.filter((row) => ["REGISTERED", "CONFIRMED"].includes(row.status.toUpperCase())).length})` : option.value === "PENDING" ? ` (${registrationInventory.filter((row) => row.status.toUpperCase() === "PENDING").length})` : ""}
                 </button>
               ))}
@@ -631,23 +905,34 @@ export function SportsAnalytics() {
             </button>
           </div>
         </div>
-        {registeredPlayerRows.length ? <div className="max-h-[420px] overflow-auto">
-          <table className="w-full min-w-[760px] text-left text-xs">
-            <thead className="sticky top-0 z-[1] bg-muted/80 text-[10px] uppercase tracking-wide text-muted-foreground"><tr>
-              {["Player", "Event", "Tournament / category", "Flat", "Status", "Registered"].map((heading) => <th key={heading} className="px-4 py-2.5 font-bold">{heading}</th>)}
-            </tr></thead>
-            <tbody className="divide-y divide-border/40">
-              {registeredPlayerRows.map((row) => <tr key={row.id} className="hover:bg-muted/20">
-                <td className="px-4 py-3"><p className="m-0 font-bold text-foreground">{row.participant}</p><p className="mt-0.5 text-[10px] text-muted-foreground">{row.relation}</p></td>
-                <td className="px-4 py-3"><p className="m-0 font-semibold text-foreground">{row.event}</p><p className="mt-0.5 text-[10px] text-muted-foreground">{row.sport}</p></td>
-                <td className="px-4 py-3"><p className="m-0 text-foreground">{row.tournament}</p><p className="mt-0.5 text-[10px] text-muted-foreground">Role / category: {row.category}</p></td>
-                <td className="px-4 py-3 text-foreground">{row.flat}</td>
-                <td className="px-4 py-3"><span className={`rounded-full px-2 py-1 text-[10px] font-bold ${row.status.toUpperCase() === "PENDING" ? "bg-amber-500/10 text-amber-700" : "bg-emerald-500/10 text-emerald-700"}`}>{row.status}</span></td>
-                <td className="px-4 py-3 text-muted-foreground">{row.registeredAt}</td>
-              </tr>)}
-            </tbody>
-          </table>
-        </div> : <div className="px-4 py-10 text-center text-xs text-muted-foreground">No registrations match this status and the selected filters.</div>}
+        {playerRowCount ? <>
+          <div className="max-h-[420px] overflow-auto">
+            <table className="w-full min-w-[760px] text-left text-xs">
+              <thead className="sticky top-0 z-[1] bg-muted/80 text-[10px] uppercase tracking-wide text-muted-foreground"><tr>
+                {["Player", "Event", "Tournament / category", "Flat", "Status", "Registered"].map((heading) => <th key={heading} className="px-4 py-2.5 font-bold">{heading}</th>)}
+              </tr></thead>
+              <tbody className="divide-y divide-border/40">
+                {pagedPlayerRows.map((row) => <tr key={row.id} className="hover:bg-muted/20">
+                  <td className="px-4 py-3"><p className="m-0 font-bold text-foreground">{row.participant}</p><p className="mt-0.5 text-[10px] text-muted-foreground">{row.relation}</p></td>
+                  <td className="px-4 py-3"><p className="m-0 font-semibold text-foreground">{row.event}</p><p className="mt-0.5 text-[10px] text-muted-foreground">{row.sport}</p></td>
+                  <td className="px-4 py-3"><p className="m-0 text-foreground">{row.tournament}</p><p className="mt-0.5 text-[10px] text-muted-foreground">Role / category: {row.category}</p></td>
+                  <td className="px-4 py-3 text-foreground">{row.flat}</td>
+                  <td className="px-4 py-3"><span className={`rounded-full px-2 py-1 text-[10px] font-bold ${row.status.toUpperCase() === "PENDING" ? "bg-amber-500/10 text-amber-700" : "bg-emerald-500/10 text-emerald-700"}`}>{row.status}</span></td>
+                  <td className="px-4 py-3 text-muted-foreground">{row.registeredAt}</td>
+                </tr>)}
+              </tbody>
+            </table>
+          </div>
+          <TablePagination
+            total={playerRowCount}
+            page={playerSafePage}
+            pageSize={playerPageSize}
+            onPageChange={setPlayerPage}
+            onPageSizeChange={(next) => { setPlayerPageSize(next); setPlayerPage(1); }}
+            itemLabel="players"
+            ariaLabel="Registered players pagination"
+          />
+        </> : <div className="px-4 py-10 text-center text-xs text-muted-foreground">No registrations match this status and the selected filters.</div>}
       </section>
 
       {/* Complete filtered sports inventory for admin operations */}
@@ -659,10 +944,10 @@ export function SportsAnalytics() {
           </div>
         </div>
         <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-          {(inventoryFocus === "all" || inventoryFocus === "tournaments") && renderInventoryTable("Tournaments", ["Tournament", "Status", "Dates", "Events", "Registered users", "Event entries", "Sports"], visibleTournaments.map((row) => [row.name, row.status, `${row.startDate || "—"} – ${row.endDate || "—"}`, row.eventCount, row.registeredUsers, row.registrations, row.sports.join(", ")]))}
-          {(inventoryFocus === "all" || inventoryFocus === "events" || inventoryFocus === "capacity" || inventoryFocus === "open-events") && renderInventoryTable(inventoryFocus === "open-events" ? "Events open for registration" : inventoryFocus === "capacity" ? "Events with configured capacity" : "Events", ["Event", "Sport", "Gender", "Format", "Tournament", "Date", "Venue", "Status", "Registered / Capacity", "Confirmed", "Pending"], visibleEvents.filter((row) => inventoryFocus === "capacity" ? Number(row.capacity) > 0 : inventoryFocus === "open-events" ? ["OPEN", "REGISTRATION_OPEN"].includes(row.status.toUpperCase()) : true).map((row) => [row.name, row.sport, row.gender, row.formats.join(", "), row.tournament, row.date, row.venue, row.status, `${row.registered} / ${row.capacity ?? "—"}`, row.confirmed, row.pending]))}
-          {(inventoryFocus === "all" || inventoryFocus === "matches") && renderInventoryTable("Match schedule and results", ["Tournament", "Event", "Stage", "Fixture", "Score", "Winner", "Scheduled", "Venue", "Status"], visibleMatches.map((row) => [row.tournament, row.event, row.stage, `${row.homeTeam} vs ${row.awayTeam}`, row.score, row.winner || "—", row.scheduledAt, row.venue, row.status]))}
-          {inventoryFocus === "all" && renderInventoryTable("Teams and squads", ["Team", "Tournament / auction", "Event", "Sport", "Captain", "Players"], visibleTeams.map((row) => [row.team, row.tournament, row.event, row.sport, row.captain, row.players.length ? row.players.join(", ") : `${row.playerCount} players`]))}
+          {(inventoryFocus === "all" || inventoryFocus === "tournaments") && <InventoryTable key={`tournaments|${inventorySearch}|${inventoryFocus}`} pageSize={inventoryPageSize} onPageSizeChange={setInventoryPageSize} title="Tournaments" headers={["Tournament", "Status", "Dates", "Events", "Registered users", "Event entries", "Sports"]} rows={visibleTournaments.map((row) => [row.name, row.status, `${row.startDate || "—"} – ${row.endDate || "—"}`, row.eventCount, row.registeredUsers, row.registrations, row.sports.join(", ")])} />}
+          {(inventoryFocus === "all" || inventoryFocus === "events" || inventoryFocus === "capacity" || inventoryFocus === "open-events") && <InventoryTable key={`events|${inventorySearch}|${inventoryFocus}`} pageSize={inventoryPageSize} onPageSizeChange={setInventoryPageSize} title={inventoryFocus === "open-events" ? "Events open for registration" : inventoryFocus === "capacity" ? "Events with configured capacity" : "Events"} headers={["Event", "Sport", "Gender", "Format", "Tournament", "Date", "Venue", "Status", "Registered / Capacity", "Confirmed", "Pending"]} rows={visibleEvents.filter((row) => inventoryFocus === "capacity" ? Number(row.capacity) > 0 : inventoryFocus === "open-events" ? ["OPEN", "REGISTRATION_OPEN"].includes(row.status.toUpperCase()) : true).map((row) => [row.name, row.sport, row.gender, row.formats.join(", "), row.tournament, row.date, row.venue, row.status, `${row.registered} / ${row.capacity ?? "—"}`, row.confirmed, row.pending])} />}
+          {(inventoryFocus === "all" || inventoryFocus === "matches") && <InventoryTable key={`matches|${inventorySearch}|${inventoryFocus}`} pageSize={inventoryPageSize} onPageSizeChange={setInventoryPageSize} title="Match schedule and results" headers={["Tournament", "Event", "Stage", "Fixture", "Score", "Winner", "Scheduled", "Venue", "Status"]} rows={visibleMatches.map((row) => [row.tournament, row.event, row.stage, `${row.homeTeam} vs ${row.awayTeam}`, row.score, row.winner || "—", row.scheduledAt, row.venue, row.status])} />}
+          {inventoryFocus === "all" && <InventoryTable key={`teams|${inventorySearch}|${inventoryFocus}`} pageSize={inventoryPageSize} onPageSizeChange={setInventoryPageSize} title="Teams and squads" headers={["Team", "Tournament / auction", "Event", "Sport", "Captain", "Players"]} rows={visibleTeams.map((row) => [row.team, row.tournament, row.event, row.sport, row.captain, row.players.length ? row.players.join(", ") : `${row.playerCount} players`])} />}
         </div>
       </section>
 

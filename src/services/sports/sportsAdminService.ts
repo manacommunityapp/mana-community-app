@@ -63,6 +63,9 @@ export interface AdminRegistrationRow {
   registeredAt: string | null;
   verifiedAt?: string | null;
   proposedTeamName: string | null;
+  /** Partner-pool flags returned by the analytics dashboard projection. */
+  lookingForPartner?: boolean | null;
+  partnerConfirmationStatus?: string | null;
 }
 
 export interface SportsAdminOverview {

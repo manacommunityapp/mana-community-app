@@ -148,6 +148,80 @@ test.describe("Sports Analytics", () => {
     await expect(row).toContainText("Short");
   });
 
+  test("paginates registered players and operations inventory and resets to page one on search", async ({ page }) => {
+    const events = Array.from({ length: 12 }, (_, index) => ({
+      id: 600 + index,
+      name: `Badminton Event ${index + 1}`,
+      eventDateStart: "2026-10-01",
+      eventDateEnd: "2026-10-02",
+      format: ["SINGLES"],
+      tournamentType: "LEAGUE",
+      gender: "MALE",
+      minAge: 19,
+      maxAge: 50,
+      maxParticipants: 16,
+      minPlayers: 1,
+      maxPlayers: 1,
+      requiredTeams: null,
+      registrationStatus: "REGISTRATION_OPEN",
+      auctionStatus: null,
+      sportName: "Badminton",
+      tournamentId: 1,
+      venueName: "Indoor Hall",
+      venueCity: "Mumbai",
+    }));
+    const registrations = events.map((event, index) => ({
+      id: 900 + index,
+      eventId: event.id,
+      participantName: `Player ${String(index + 1).padStart(2, "0")}`,
+      gender: "MALE",
+      age: 25,
+      status: "CONFIRMED",
+      registeredAt: `2026-09-${String(28 - index).padStart(2, "0")}T10:00:00`,
+    }));
+    await page.route("**/api/sports/analytics/dashboard-data**", async (route: Route) => {
+      await route.fulfill({
+        status: 200,
+        json: {
+          tournaments: [
+            { id: 1, name: "Sports Fest 2K26", registrationStatus: "REGISTRATION_OPEN", maxParticipants: 200, eventDateStart: "2026-10-01", eventDateEnd: "2026-10-05" },
+          ],
+          events,
+          registrations,
+          payments: [],
+          scheduleConfigs: [],
+          matches: [],
+          teams: [],
+          stages: [],
+          partnerRequestCounts: [],
+        },
+      });
+    });
+    await page.reload();
+    await page.getByRole("heading", { name: /Sports Analytics/i }).waitFor({ timeout: 20_000 });
+
+    const players = page.locator("#registered-players");
+    await expect(players.getByText(/Showing 1-10 of 12 players/i)).toBeVisible();
+    const playerNav = players.getByRole("navigation", { name: "Registered players pagination" });
+    await playerNav.getByRole("button", { name: "Page 2" }).click();
+    await expect(players.getByText(/Showing 11-12 of 12 players/i)).toBeVisible();
+
+    // Searching returns the table to page one and applies the new filter.
+    await players.getByRole("textbox", { name: "Search registered players and sports records" }).fill("Player 12");
+    await expect(players.getByText(/Showing 1-1 of 1 players/i)).toBeVisible();
+    await expect(playerNav.getByRole("button", { name: "Page 1" })).toHaveAttribute("aria-current", "page");
+    await players.getByRole("textbox", { name: "Search registered players and sports records" }).fill("");
+
+    // The operations inventory uses the same 10/25/50 page sizing.
+    const eventsTable = page.locator('[data-inventory-table="Events"]');
+    await expect(eventsTable.getByText(/Showing 1-10 of 12 rows/i).first()).toBeVisible();
+    const inventoryNav = eventsTable.getByRole("navigation", { name: "Events pagination" });
+    await inventoryNav.getByRole("button", { name: "Page 2" }).click();
+    await expect(eventsTable.getByText(/Showing 11-12 of 12 rows/i).first()).toBeVisible();
+    await eventsTable.getByRole("combobox", { name: "Events pagination rows per page" }).selectOption("25");
+    await expect(eventsTable.getByText(/Showing 1-12 of 12 rows/i).first()).toBeVisible();
+  });
+
   test("shows event readiness checklists and the monitor examples", async ({ page }) => {
     const registrations: Array<Record<string, unknown>> = [];
     const addRegistrations = (eventId: number, count: number, offset: number) => {

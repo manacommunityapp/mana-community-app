@@ -1,4 +1,4 @@
-import { apiClient } from "../common/apiClient";
+import { apiClient, getActiveContextIds, getStoredUser } from "../common/apiClient";
 import { sportsAdminService, type AdminEventRow, type AdminRegistrationRow } from "../sports/sportsAdminService";
 import { sportsEventService } from "../sports/sportsEventService";
 import { tournamentService, type ConfigInfo } from "../sports/tournamentService";
@@ -120,11 +120,34 @@ interface RawSportsAnalyticsSnapshot {
   stageResultsByConfigId: Map<number, { configId: number; eventId: number | null; stages: any[]; loaded: boolean }>;
   finalDetailsByMatchId: Map<string, any>;
   teamResultsByConfigId: Map<number, { config: AuctionConfigResponse; teams: AuctionTeam[]; loaded: boolean }>;
+  partnerRegistrations: PartnerRegistrationInput[];
+  partnerRequestCounts: PartnerRequestCountInput[];
+  partnerRegistrationsLoaded: boolean;
+  partnerRequestCountsLoaded: boolean;
+  partnerEventsLimited: boolean;
 }
 
 const RAW_SNAPSHOT_TTL_MS = 60_000;
-let rawSnapshotCache: RawSportsAnalyticsSnapshot | null = null;
-let rawSnapshotInFlight: Promise<RawSportsAnalyticsSnapshot> | null = null;
+const PARTNER_EVENT_FETCH_LIMIT = 60;
+
+/**
+ * The snapshot holds tenant-scoped data, so cache it per community + user + role set.
+ * A switch-community or re-login therefore cannot read the previous tenant's snapshot.
+ */
+function getRawSnapshotCacheKey(): string {
+  const context = getActiveContextIds();
+  const roles = [...(getStoredUser()?.roles || [])].sort().join(",");
+  return `${context.communityId ?? "all"}:${context.userId ?? "anon"}:${roles}`;
+}
+
+let rawSnapshotCache: { key: string; snapshot: RawSportsAnalyticsSnapshot } | null = null;
+let rawSnapshotInFlight: { key: string; promise: Promise<RawSportsAnalyticsSnapshot> } | null = null;
+
+/** Drops the in-memory analytics snapshot so the next read fetches fresh tenant data. */
+export function invalidateAnalyticsSnapshotCache(): void {
+  rawSnapshotCache = null;
+  rawSnapshotInFlight = null;
+}
 
 const normalizeReg = (value: string | null | undefined) => String(value || "").trim().toLowerCase();
 const regSummaryKey = (name: string | null | undefined, sport: string | null | undefined) => `${normalizeReg(name)}|${normalizeReg(sport)}`;
@@ -174,6 +197,16 @@ interface BackendDashboardDataPayload {
     status?: string | null;
     registeredAt?: string | null;
     verifiedAt?: string | null;
+    lookingForPartner?: boolean | null;
+    partnerConfirmationStatus?: string | null;
+  }>;
+  partnerRequestCounts?: Array<{
+    eventId: number;
+    pendingRequests?: number | null;
+    acceptedRequests?: number | null;
+    declinedRequests?: number | null;
+    cancelledRequests?: number | null;
+    expiredRequests?: number | null;
   }>;
   payments: Array<{
     id: number;
@@ -310,6 +343,8 @@ async function tryBuildSnapshotFromDashboardEndpoint(): Promise<RawSportsAnalyti
         verifiedAt: r.verifiedAt ?? null,
         email: null,
         proposedTeamName: null,
+        lookingForPartner: r.lookingForPartner ?? null,
+        partnerConfirmationStatus: r.partnerConfirmationStatus ?? null,
       };
     });
 
@@ -443,6 +478,22 @@ async function tryBuildSnapshotFromDashboardEndpoint(): Promise<RawSportsAnalyti
       } as unknown as AuctionTeam);
     });
 
+    const partnerRegistrations: PartnerRegistrationInput[] = summaryRegistrations.flatMap((registration) => {
+      const eventId = registration.eventId == null ? NaN : Number(registration.eventId);
+      if (!Number.isFinite(eventId)) return [];
+      const partnerStatus = registration.partnerConfirmationStatus || (registration.lookingForPartner ? "OPEN" : null);
+      if (!partnerStatus) return [];
+      return [{ id: registration.id, eventId, status: registration.status || "", partnerStatus }];
+    });
+    const partnerRequestCounts: PartnerRequestCountInput[] = (d.partnerRequestCounts || [])
+      .filter((count) => Number.isFinite(Number(count.eventId)))
+      .map((count) => ({
+        eventId: Number(count.eventId),
+        pendingRequests: count.pendingRequests ?? 0,
+        acceptedRequests: count.acceptedRequests ?? 0,
+        declinedRequests: count.declinedRequests ?? 0,
+      }));
+
     return {
       fetchedAt: Date.now(),
       overview: {
@@ -464,6 +515,11 @@ async function tryBuildSnapshotFromDashboardEndpoint(): Promise<RawSportsAnalyti
       stageResultsByConfigId: stageMap,
       finalDetailsByMatchId: new Map(),
       teamResultsByConfigId: teamsMap,
+      partnerRegistrations,
+      partnerRequestCounts,
+      partnerRegistrationsLoaded: true,
+      partnerRequestCountsLoaded: true,
+      partnerEventsLimited: false,
     };
   } catch {
     return null;
@@ -471,18 +527,19 @@ async function tryBuildSnapshotFromDashboardEndpoint(): Promise<RawSportsAnalyti
 }
 
 async function loadRawAnalyticsSnapshot(forceRefresh = false): Promise<RawSportsAnalyticsSnapshot> {
-  if (!forceRefresh && rawSnapshotCache && Date.now() - rawSnapshotCache.fetchedAt < RAW_SNAPSHOT_TTL_MS) {
-    return rawSnapshotCache;
+  const cacheKey = getRawSnapshotCacheKey();
+  if (!forceRefresh && rawSnapshotCache?.key === cacheKey && Date.now() - rawSnapshotCache.snapshot.fetchedAt < RAW_SNAPSHOT_TTL_MS) {
+    return rawSnapshotCache.snapshot;
   }
-  if (!forceRefresh && rawSnapshotInFlight) {
-    return rawSnapshotInFlight;
+  if (!forceRefresh && rawSnapshotInFlight?.key === cacheKey) {
+    return rawSnapshotInFlight.promise;
   }
 
   const run = async (): Promise<RawSportsAnalyticsSnapshot> => {
     // Fast path: 1 single custom-projection endpoint replaces 25-40+ N+1 REST calls
     const singleShot = await tryBuildSnapshotFromDashboardEndpoint();
     if (singleShot) {
-      rawSnapshotCache = singleShot;
+      rawSnapshotCache = { key: cacheKey, snapshot: singleShot };
       return singleShot;
     }
 
@@ -530,13 +587,20 @@ async function loadRawAnalyticsSnapshot(forceRefresh = false): Promise<RawSports
 
     // Deduplicate ambiguous-event registration lookup into ONE batch call
     const ambiguousEventIds = Array.from(new Set(ambiguousEvents.map((e) => Number(e.id))));
+    const teamFormingEventIds = Array.from(new Set(sourceEvents
+      .filter((event) => inferTeamSize({ formats: event.format || [], minPlayers: event.minPlayers }) === 2)
+      .map((event) => Number(event.id))
+      .filter((id) => Number.isFinite(id))));
+    const scopedTeamEventIds = teamFormingEventIds.slice(0, PARTNER_EVENT_FETCH_LIMIT);
+    const partnerEventsLimited = teamFormingEventIds.length > PARTNER_EVENT_FETCH_LIMIT;
+    const registrationLookupIds = Array.from(new Set([...ambiguousEventIds, ...scopedTeamEventIds]));
 
     const fetchRegistrationsMap = async (): Promise<{ map: Map<number, EventRegistration[]>; batchFailed: boolean }> => {
       const map = new Map<number, EventRegistration[]>();
-      if (ambiguousEventIds.length === 0) return { map, batchFailed: false };
+      if (registrationLookupIds.length === 0) return { map, batchFailed: false };
       try {
-        const rows = await sportsEventService.getRegistrationsBatch(ambiguousEventIds);
-        for (const id of ambiguousEventIds) map.set(id, []);
+        const rows = await sportsEventService.getRegistrationsBatch(registrationLookupIds);
+        for (const id of registrationLookupIds) map.set(id, []);
         for (const row of rows || []) {
           const eid = Number((row as any).event?.id ?? (row as any).eventId);
           if (!Number.isFinite(eid)) continue;
@@ -550,9 +614,19 @@ async function loadRawAnalyticsSnapshot(forceRefresh = false): Promise<RawSports
       }
     };
 
+    const fetchPartnerRequestCounts = async (): Promise<{ counts: PartnerRequestCountInput[]; loaded: boolean }> => {
+      if (scopedTeamEventIds.length === 0) return { counts: [], loaded: true };
+      try {
+        return { counts: await sportsEventService.getPartnerRequestSummary(scopedTeamEventIds), loaded: true };
+      } catch {
+        return { counts: [], loaded: false };
+      }
+    };
+
     // Run all secondary fetches in a single parallel batch instead of sequential waterfalls
-    const [batchedRegs, allPaymentResults, allMatchResults, allTeamResults, allStageResults] = await Promise.all([
+    const [batchedRegs, partnerSummary, allPaymentResults, allMatchResults, allTeamResults, allStageResults] = await Promise.all([
       fetchRegistrationsMap(),
+      fetchPartnerRequestCounts(),
       Promise.all((overview.tournaments || []).map(async (tournament) => {
         try {
           const result = await tournamentPaymentService.getPaymentsWithSource(tournament.id);
@@ -585,6 +659,15 @@ async function loadRawAnalyticsSnapshot(forceRefresh = false): Promise<RawSports
       loaded: !batchedRegs.batchFailed,
     }));
 
+    // Partner matching is computed once per snapshot instead of on every filter change.
+    const partnerRegistrations: PartnerRegistrationInput[] = scopedTeamEventIds.flatMap((eventId) =>
+      (batchedRegs.map.get(eventId) || []).flatMap((row) => {
+        const partnerStatus = row.partnerConfirmationStatus || (row.lookingForPartner ? "OPEN" : row.partnerStatus) || null;
+        if (!partnerStatus) return [];
+        return [{ id: row.id, eventId, status: row.status, partnerStatus }];
+      }),
+    );
+
     const isCompleted = (match: any) => statusIs(match.status, "COMPLETED", "FINISHED", "RESULT_RECORDED");
     const stageLabel = (match: any) => String(match.stage || match.roundName || match.round || match.matchType || "").replace(/[_-]/g, " ").trim();
     const isFinal = (match: any) => /\bfinal\b/i.test(stageLabel(match)) && !/\b(semi|quarter|preliminary)\b/i.test(stageLabel(match));
@@ -615,15 +698,21 @@ async function loadRawAnalyticsSnapshot(forceRefresh = false): Promise<RawSports
       stageResultsByConfigId: new Map(allStageResults.map((r) => [r.configId, r])),
       finalDetailsByMatchId: new Map(finalDetailResults.map(({ id, detail }) => [id, detail])),
       teamResultsByConfigId: new Map(allTeamResults.map((r) => [r.config.id, r])),
+      partnerRegistrations,
+      partnerRequestCounts: partnerSummary.counts,
+      partnerRegistrationsLoaded: !batchedRegs.batchFailed,
+      partnerRequestCountsLoaded: partnerSummary.loaded,
+      partnerEventsLimited,
     };
-    rawSnapshotCache = snapshot;
+    rawSnapshotCache = { key: cacheKey, snapshot };
     return snapshot;
   };
 
-  rawSnapshotInFlight = run().finally(() => {
-    rawSnapshotInFlight = null;
+  const promise = run().finally(() => {
+    if (rawSnapshotInFlight?.promise === promise) rawSnapshotInFlight = null;
   });
-  return rawSnapshotInFlight;
+  rawSnapshotInFlight = { key: cacheKey, promise };
+  return promise;
 }
 
 export const analyticsService = {
@@ -645,6 +734,11 @@ export const analyticsService = {
       stageResultsByConfigId,
       finalDetailsByMatchId,
       teamResultsByConfigId,
+      partnerRegistrations: snapshotPartnerRegistrations,
+      partnerRequestCounts: snapshotPartnerRequestCounts,
+      partnerRegistrationsLoaded,
+      partnerRequestCountsLoaded,
+      partnerEventsLimited,
     } = snapshot;
     const now = new Date();
     const dataWarnings: string[] = [];
@@ -844,42 +938,23 @@ export const analyticsService = {
         familyMemberId: (registration as any).familyMemberId ?? (registration as any).familyMember?.id ?? null };
     });
 
-    // Partner matching needs partnerStatus / partnerConfirmationStatus, which the lean
-    // admin-overview registration rows do not carry. Load the full registration list
-    // for doubles events in the current view in one batch call.
-    const PARTNER_EVENT_FETCH_LIMIT = 60;
+    // Partner matching is precomputed once per snapshot (a single batch at snapshot
+    // load) and only re-scoped here, so changing filters no longer fires REST calls.
     const teamFormingEventIds = events
       .filter((event) => inferTeamSize({ formats: eventFormats(event), minPlayers: event.minPlayers }) === 2)
       .map((event) => Number(event.id));
-    if (teamFormingEventIds.length > PARTNER_EVENT_FETCH_LIMIT) {
-      dataWarnings.push(`Partner matching is limited to the first ${PARTNER_EVENT_FETCH_LIMIT} team events in the current view. Narrow the filters to see the rest.`);
+    const teamFormingEventIdSet = new Set(teamFormingEventIds);
+    if (partnerEventsLimited) {
+      dataWarnings.push(`Partner matching is limited to the first ${PARTNER_EVENT_FETCH_LIMIT} team events in the loaded snapshot. Narrow the filters to see the rest.`);
     }
-    const scopedTeamEventIds = teamFormingEventIds.slice(0, PARTNER_EVENT_FETCH_LIMIT);
-    let partnerRegistrations: PartnerRegistrationInput[] = [];
-    if (scopedTeamEventIds.length > 0) {
-      try {
-        const rows = await sportsEventService.getRegistrationsBatch(scopedTeamEventIds);
-        const wantedEventIds = new Set(scopedTeamEventIds);
-        partnerRegistrations = (rows || []).flatMap((row) => {
-          const eventId = Number((row as any).event?.id ?? (row as any).eventId);
-          if (!wantedEventIds.has(eventId)) return [];
-          return [{
-            id: row.id,
-            eventId,
-            status: row.status,
-            partnerStatus: row.partnerConfirmationStatus || (row.lookingForPartner ? "OPEN" : row.partnerStatus) || null,
-          }];
-        });
-      } catch {
-        dataWarnings.push("Team event registration lists could not be loaded. Partner-matching figures may be incomplete.");
-      }
-    }
-    let partnerRequestCounts: PartnerRequestCountInput[] = [];
-    try {
-      partnerRequestCounts = await sportsEventService.getPartnerRequestSummary(scopedTeamEventIds);
-    } catch {
-      dataWarnings.push("Open partner-request counts could not be loaded. Awaiting-confirmation figures may exclude pool requests.");
-    }
+    if (!partnerRegistrationsLoaded) dataWarnings.push("Team event registration lists could not be loaded. Partner-matching figures may be incomplete.");
+    if (!partnerRequestCountsLoaded) dataWarnings.push("Open partner-request counts could not be loaded. Awaiting-confirmation figures may exclude pool requests.");
+    const partnerRegistrations: PartnerRegistrationInput[] = teamFormingEventIds.length === 0
+      ? []
+      : snapshotPartnerRegistrations.filter((row) => teamFormingEventIdSet.has(Number(row.eventId)));
+    const partnerRequestCounts: PartnerRequestCountInput[] = teamFormingEventIds.length === 0
+      ? []
+      : snapshotPartnerRequestCounts.filter((row) => teamFormingEventIdSet.has(Number(row.eventId)));
     const teamFormation = buildTeamFormationAnalytics(eventInventory, partnerRegistrations, partnerRequestCounts);
 
     const relatedConfigs = configs.filter((config) => matchesSport(config.sportName || eventMap.get(Number(config.eventId))?.sport?.name) &&

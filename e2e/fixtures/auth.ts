@@ -1126,6 +1126,13 @@ export async function mockAnalyticsRoutes(page: Page): Promise<void> {
   await page.route("**/api/sports/partner-pool/requests/summary**", async (route: Route) => {
     await route.fulfill({ status: 200, json: [] });
   });
+
+  // Batched event registration lookup used by the analytics snapshot for partner
+  // matching and for events that share a name/sport. Individual specs override
+  // this route when they need real rows.
+  await page.route("**/api/sports/events/registrations/batch**", async (route: Route) => {
+    await route.fulfill({ status: 200, json: [] });
+  });
 }
 
 // ── Mock tournaments browse routes ────────────────────────────────────────────
