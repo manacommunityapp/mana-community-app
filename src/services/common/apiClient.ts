@@ -368,8 +368,12 @@ async function doRefresh(): Promise<boolean> {
   }
 }
 
+let logoutInFlight = false;
+
 /** Clears the session and bounces to /login. Exposed so the auth layer can reuse it. */
 export function forceLogout(): void {
+  if (logoutInFlight) return;
+  logoutInFlight = true;
   const csrfVal = getCsrfToken();
   const logoutHeaders: Record<string, string> = { [PLATFORM_HEADER]: PLATFORM_VALUE };
   if (csrfVal) logoutHeaders[CSRF_HEADER] = csrfVal;
@@ -377,7 +381,11 @@ export function forceLogout(): void {
     method: "POST",
     headers: logoutHeaders,
     credentials: "include",
-  }).catch(() => {});
+  })
+    .catch(() => {})
+    .finally(() => {
+      logoutInFlight = false;
+    });
   removeToken();
   if (window.location.pathname !== "/login") {
     window.location.href = "/login";
