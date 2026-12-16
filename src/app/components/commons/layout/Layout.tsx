@@ -28,6 +28,7 @@ import { profileService } from "../../../../services/common/profileService";
 import { resolveUserAvatar, resolveImageUrl } from "../../../../utils/imageUrlUtils";
 import { safeStorage, STORAGE_KEYS } from "../../../../utils/storage";
 import { apiClient, type CommunityRoleContext } from "../../../../services/common/apiClient";
+import { CommModerationIcon } from "../../comm/CommModerationIcon";
 import { toast } from "sonner";
 
 const FloatingChatBot = lazy(() =>
@@ -622,7 +623,7 @@ export function Layout() {
   const adminLinks = [
     ...(isAnyAdmin ? [
       { to: "/admin", icon: ShieldCheck, label: "Admin Hub" },
-      { to: "/admin/communication", icon: MessageCircle, label: "Comm Moderation" },
+      { to: "/admin/communication", icon: CommModerationIcon, label: "Comm Moderation" },
     ] : []),
     ...(isSuperAdmin ? [{ to: "/architecture", icon: Layers, label: "Architecture Docs" }] : []),
   ];
