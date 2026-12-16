@@ -502,3 +502,251 @@ export function buildCascadingScheduleData<TFixture extends FixtureLike>(params:
     categoriesByConfigId,
   };
 }
+
+export function normalizeScheduleFilterValue(value: unknown): string {
+  return String(value ?? "").trim().toUpperCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
+}
+
+export function formatScheduleFilterLabel(value: string): string {
+  return value.toLowerCase().replace(/\b\w/g, character => character.toUpperCase());
+}
+
+export function getEventFormatValues(event: Pick<EnrichedSportsEvent, "formats" | "format">): string[] {
+  const raw = event.formats || event.format;
+  const values = Array.isArray(raw) ? raw : raw ? [raw] : [];
+  return Array.from(new Set(values.map(normalizeScheduleFilterValue).filter(Boolean)));
+}
+
+export function getEventGenderValue(event: Pick<EnrichedSportsEvent, "gender">): string {
+  return normalizeScheduleFilterValue(event.gender);
+}
+
+export interface ConfigTournamentOption {
+  id: number;
+  name: string;
+  eventCount: number;
+  configCount: number;
+  sports: string[];
+  searchValue: string;
+}
+
+export interface ConfigEventOption {
+  event: EnrichedSportsEvent;
+  detail: string;
+  searchValue: string;
+}
+
+/**
+ * Computes cascading Tournament -> Sports -> Gender -> Format -> Sports Event
+ * options and the resulting filtered `ConfigInfo[]` list for the Schedule Config page.
+ */
+export function buildConfigCascadingFilterData(params: {
+  tournaments: TournamentDropdownItem[];
+  events: EnrichedSportsEvent[];
+  configs: ConfigInfo[];
+  selectedTournamentId: number | null;
+  selectedSport: string;
+  selectedGender: string;
+  selectedFormat: string;
+  selectedSportsEventId: number | null;
+}) {
+  const {
+    tournaments,
+    events,
+    configs,
+    selectedTournamentId,
+    selectedSport,
+    selectedGender,
+    selectedFormat,
+    selectedSportsEventId,
+  } = params;
+
+  const eventById = new Map<number, EnrichedSportsEvent>();
+  for (const ev of events) {
+    eventById.set(Number(ev.id), ev);
+  }
+
+  const tournamentById = new Map<number, TournamentDropdownItem>();
+  for (const t of tournaments) {
+    tournamentById.set(Number(t.id), t);
+  }
+
+  const configMetaList = configs.map(config => {
+    const ev = config.eventId ? eventById.get(Number(config.eventId)) : undefined;
+    const tournamentId = ev?.tournamentId ?? config.tournamentId ?? null;
+    const matchedTournament =
+      tournamentId != null ? tournamentById.get(Number(tournamentId)) : undefined;
+    const tournamentName =
+      normalizeLabel(ev?.tournamentName) ||
+      normalizeLabel(matchedTournament?.name);
+    const sport =
+      normalizeLabel(ev?.sportName) ||
+      normalizeLabel(config.sportName);
+    const gender = ev ? getEventGenderValue(ev) : "";
+    const eventFormats = ev ? getEventFormatValues(ev) : [];
+    const formats =
+      eventFormats.length > 0
+        ? eventFormats
+        : config.tournamentType
+          ? [normalizeScheduleFilterValue(config.tournamentType)]
+          : [];
+    return {
+      config,
+      event: ev,
+      tournamentId: tournamentId != null ? Number(tournamentId) : null,
+      tournamentName,
+      sport,
+      gender,
+      formats,
+    };
+  });
+
+  const tournamentOptions: ConfigTournamentOption[] = tournaments
+    .map(tournament => {
+      const tid = Number(tournament.id);
+      const tName = normalizeLabel(tournament.name);
+      const relatedEvents = events.filter(
+        ev =>
+          (ev.tournamentId != null && Number(ev.tournamentId) === tid) ||
+          (tName !== "" && normalizeKey(ev.tournamentName) === normalizeKey(tName))
+      );
+      const relatedEventIds = new Set(relatedEvents.map(ev => Number(ev.id)));
+      const relatedConfigs = configMetaList.filter(
+        item =>
+          (item.tournamentId != null && item.tournamentId === tid) ||
+          (item.config.eventId != null && relatedEventIds.has(Number(item.config.eventId))) ||
+          (tName !== "" && normalizeKey(item.tournamentName) === normalizeKey(tName))
+      );
+      const sports = Array.from(
+        new Set([
+          ...relatedEvents.map(ev => normalizeLabel(ev.sportName)),
+          ...relatedConfigs.map(item => item.sport),
+        ].filter(Boolean))
+      ).sort((a, b) => a.localeCompare(b));
+      return {
+        id: tid,
+        name: tName,
+        eventCount: relatedEvents.length,
+        configCount: relatedConfigs.length,
+        sports,
+        searchValue: [tName, ...relatedEvents.map(ev => ev.name), ...sports].filter(Boolean).join(" "),
+      };
+    })
+    .filter(opt => opt.configCount > 0 || opt.eventCount > 0)
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  const selectedTournamentObj =
+    selectedTournamentId != null ? tournamentById.get(selectedTournamentId) : undefined;
+  const selectedTournamentNameKey = normalizeKey(selectedTournamentObj?.name);
+
+  const matchesTournament = (tournamentId: number | null, tournamentName: string) => {
+    if (selectedTournamentId === null) return true;
+    return (
+      (tournamentId != null && tournamentId === selectedTournamentId) ||
+      (selectedTournamentNameKey !== "" && normalizeKey(tournamentName) === selectedTournamentNameKey)
+    );
+  };
+
+  const tournamentScopedItems = configMetaList.filter(item =>
+    matchesTournament(item.tournamentId, item.tournamentName)
+  );
+  const tournamentScopedEvents = events.filter(ev => {
+    if (String(ev.status || "").toUpperCase() === "CANCELLED") return false;
+    return matchesTournament(ev.tournamentId ?? null, ev.tournamentName || "");
+  });
+
+  const sportOptions = Array.from(
+    new Set([
+      ...tournamentScopedItems.map(item => item.sport),
+      ...tournamentScopedEvents.map(ev => normalizeLabel(ev.sportName)),
+    ].filter(Boolean))
+  ).sort((a, b) => a.localeCompare(b));
+
+  const normalizedSelectedSport = normalizeScheduleFilterValue(selectedSport);
+  const hasSportFilter = selectedSport !== "All" && normalizedSelectedSport !== "";
+  const matchesSport = (sport: string) =>
+    !hasSportFilter || normalizeScheduleFilterValue(sport) === normalizedSelectedSport;
+
+  const sportScopedItems = tournamentScopedItems.filter(item => matchesSport(item.sport));
+  const sportScopedEvents = tournamentScopedEvents.filter(ev => matchesSport(ev.sportName));
+
+  const genderOptions = Array.from(
+    new Set([
+      ...sportScopedItems.map(item => item.gender),
+      ...sportScopedEvents.map(getEventGenderValue),
+    ].filter(Boolean))
+  ).sort((a, b) => a.localeCompare(b));
+
+  const normalizedSelectedGender = normalizeScheduleFilterValue(selectedGender);
+  const hasGenderFilter = selectedGender !== "All" && normalizedSelectedGender !== "";
+  const matchesGender = (gender: string) =>
+    !hasGenderFilter || normalizeScheduleFilterValue(gender) === normalizedSelectedGender;
+
+  const genderScopedItems = sportScopedItems.filter(item => matchesGender(item.gender));
+  const genderScopedEvents = sportScopedEvents.filter(ev => matchesGender(getEventGenderValue(ev)));
+
+  const formatOptions = Array.from(
+    new Set([
+      ...genderScopedItems.flatMap(item => item.formats),
+      ...genderScopedEvents.flatMap(getEventFormatValues),
+    ].filter(Boolean))
+  ).sort((a, b) => a.localeCompare(b));
+
+  const normalizedSelectedFormat = normalizeScheduleFilterValue(selectedFormat);
+  const hasFormatFilter = selectedFormat !== "All" && normalizedSelectedFormat !== "";
+  const matchesFormat = (formats: string[]) =>
+    !hasFormatFilter || formats.includes(normalizedSelectedFormat);
+
+  const formatScopedItems = genderScopedItems.filter(item => matchesFormat(item.formats));
+  const formatScopedEvents = genderScopedEvents.filter(ev => matchesFormat(getEventFormatValues(ev)));
+
+  const configCountByEventId = new Map<number, number>();
+  for (const item of configMetaList) {
+    const eid = Number(item.config.eventId);
+    if (Number.isFinite(eid) && eid > 0) {
+      configCountByEventId.set(eid, (configCountByEventId.get(eid) || 0) + 1);
+    }
+  }
+
+  const eventOptions: ConfigEventOption[] = formatScopedEvents
+    .filter(ev => configCountByEventId.has(Number(ev.id)) || ev.scheduleConfigured)
+    .map(event => {
+      const cfgCount = configCountByEventId.get(Number(event.id)) || 0;
+      const detail = [
+        getEventGenderValue(event) ? formatScheduleFilterLabel(getEventGenderValue(event)) : "",
+        getEventFormatValues(event).map(formatScheduleFilterLabel).join(" / "),
+        event.categoriesLabel,
+        `${cfgCount} config${cfgCount === 1 ? "" : "s"}`,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      return {
+        event,
+        detail,
+        searchValue: [
+          event.name,
+          event.sportName,
+          event.gender,
+          ...getEventFormatValues(event),
+          event.categoriesLabel,
+          event.tournamentName,
+        ]
+          .filter(Boolean)
+          .join(" "),
+      };
+    })
+    .sort((a, b) => a.event.name.localeCompare(b.event.name));
+
+  const filteredConfigs = formatScopedItems
+    .filter(item => selectedSportsEventId === null || Number(item.config.eventId) === selectedSportsEventId)
+    .map(item => item.config);
+
+  return {
+    tournamentOptions,
+    sportOptions,
+    genderOptions,
+    formatOptions,
+    eventOptions,
+    filteredConfigs,
+  };
+}

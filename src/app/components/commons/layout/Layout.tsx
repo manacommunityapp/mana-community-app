@@ -758,7 +758,7 @@ export function Layout() {
 
   return (
     <ChatProvider key={user?.userId ?? ""}>
-      <div className="h-[100dvh] min-h-0 bg-background flex font-sans text-foreground overflow-hidden">
+      <div className="relative h-[100dvh] min-h-0 bg-background flex font-sans text-foreground overflow-hidden">
         {/* Mobile Backdrop */}
         {isMobileSidebarOpen && (
           <div

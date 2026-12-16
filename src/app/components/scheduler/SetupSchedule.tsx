@@ -4150,11 +4150,11 @@ export function SetupSchedule({
               <label className={labelCls}>Choose Your Schedule Sequence <span className="text-red-400">*</span></label>
               <div className="flex flex-wrap justify-center gap-4 mt-2">
                 {SEEDING_OPTIONS.map(opt => (
-                  <label key={opt.value} className="flex items-center gap-2 cursor-pointer text-sm text-slate-700">
+                  <label key={opt.value} className="relative flex items-center gap-2 cursor-pointer text-sm text-slate-700">
                     <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center transition-colors ${seedingOrder === opt.value ? 'border-[#4f46e5]' : 'border-[rgba(99,102,241,0.12)]'}`}>
                       {seedingOrder === opt.value && <div className="w-2 h-2 rounded-full bg-[#4f46e5]" />}
                     </div>
-                    <input type="radio" name="seeding" value={opt.value} checked={seedingOrder === opt.value} onChange={() => handleKnockoutSeedingOrderChange(opt.value)} className="sr-only" />
+                    <input type="radio" name="seeding" value={opt.value} checked={seedingOrder === opt.value} onChange={() => handleKnockoutSeedingOrderChange(opt.value)} className="sr-only left-0 top-0" />
                     {opt.label}
                   </label>
                 ))}
@@ -5309,11 +5309,11 @@ export function SetupSchedule({
                     </label>
                     <div className="flex flex-wrap gap-4 justify-center items-center">
                       {SEEDING_OPTIONS.map(opt => (
-                        <label key={opt.value} className="flex items-center gap-2 cursor-pointer text-sm text-slate-700">
+                        <label key={opt.value} className="relative flex items-center gap-2 cursor-pointer text-sm text-slate-700">
                           <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center transition-colors ${playoffSeedingOrder === opt.value ? 'border-[#4f46e5]' : 'border-[rgba(99,102,241,0.12)]'}`}>
                             {playoffSeedingOrder === opt.value && <div className="w-2 h-2 rounded-full bg-[#4f46e5]" />}
                           </div>
-                          <input type="radio" name="playoffSeeding" value={opt.value} checked={playoffSeedingOrder === opt.value} onChange={() => handlePlayoffSeedingOrderChange(opt.value)} className="sr-only" />
+                          <input type="radio" name="playoffSeeding" value={opt.value} checked={playoffSeedingOrder === opt.value} onChange={() => handlePlayoffSeedingOrderChange(opt.value)} className="sr-only left-0 top-0" />
                           {opt.label}
                         </label>
                       ))}

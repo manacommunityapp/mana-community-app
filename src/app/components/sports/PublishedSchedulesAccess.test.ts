@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { getScheduleTabSlug, parseScheduleTabParam } from '../../../utils/sportsScheduleFilterUtils';
 
 export function resolveScheduleTab(
   tabParam: string | null,
@@ -132,6 +133,20 @@ describe('Player Match Fixture Visibility Restrictions', () => {
   it('retains all fixtures for organizers and admins', () => {
     const adminFixtures = filterFixturesForViewer(sampleFixtures, true);
     expect(adminFixtures.length).toBe(5);
+  });
+});
+
+describe('Published Schedules <-> Setup Schedule URL Param Transitions', () => {
+  it('resolves tab=published to Published Schedules and transitions to Setup Schedule for tab=setup&eventId=9', () => {
+    expect(parseScheduleTabParam('published', { isAdmin: true, isSportsAdminOnly: true })).toBe('Published Schedules');
+    expect(getScheduleTabSlug('Published Schedules')).toBe('published');
+    expect(parseScheduleTabParam('setup', { isAdmin: true, isSportsAdminOnly: true, eventId: '9' })).toBe('Setup Schedule');
+    expect(getScheduleTabSlug('Setup Schedule')).toBe('setup');
+  });
+
+  it('blocks non-admins from Setup Schedule and Published Schedules even with eventId', () => {
+    expect(parseScheduleTabParam('setup', { isAdmin: false, isSportsAdminOnly: false, eventId: '9' })).toBe('Overview');
+    expect(parseScheduleTabParam('published', { isAdmin: false, isSportsAdminOnly: false })).toBe('Overview');
   });
 });
 

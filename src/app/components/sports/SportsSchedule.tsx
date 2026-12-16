@@ -76,178 +76,20 @@ import {
 import {
   buildCascadingScheduleData,
   enrichSportsEvents,
+  formatScheduleFilterLabel,
+  getEventFormatValues,
+  getEventGenderValue,
   getScheduleTabSlug,
+  normalizeScheduleFilterValue,
   parseScheduleTabParam,
   SCHEDULE_TABS,
   type ScheduleTab,
   type EnrichedSportsEvent,
 } from "../../../utils/sportsScheduleFilterUtils";
+import { ScheduleCascadingFilterBar, SearchableSchedulePicker } from "./ScheduleCascadingFilterBar";
 
 const TABS = SCHEDULE_TABS;
 type Tab = ScheduleTab;
-
-interface SearchablePickerOption {
-  key: string;
-  value: string;
-  label: string;
-  subtitle?: string;
-  badge?: string;
-  searchValue: string;
-}
-
-const normalizeScheduleFilterValue = (value: unknown) =>
-  String(value ?? "").trim().toUpperCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
-
-const formatScheduleFilterLabel = (value: string) =>
-  value.toLowerCase().replace(/\b\w/g, character => character.toUpperCase());
-
-const getEventFormatValues = (event: EnrichedSportsEvent) => {
-  const raw = event.formats || event.format;
-  const values = Array.isArray(raw) ? raw : raw ? [raw] : [];
-  return Array.from(new Set(values.map(normalizeScheduleFilterValue).filter(Boolean)));
-};
-
-const getEventGenderValue = (event: EnrichedSportsEvent) => normalizeScheduleFilterValue(event.gender);
-
-function SearchableSchedulePicker({
-  id,
-  label,
-  icon,
-  placeholder,
-  allLabel,
-  allSubtitle,
-  value,
-  options,
-  onSelect,
-  searchPlaceholder,
-  accent = "indigo",
-  includeAllOption = true,
-  onClear,
-}: {
-  id: string;
-  label: string;
-  icon: React.ReactNode;
-  placeholder: string;
-  allLabel?: string;
-  allSubtitle?: string;
-  value: string;
-  options: SearchablePickerOption[];
-  onSelect: (value: string) => void;
-  searchPlaceholder: string;
-  accent?: "indigo" | "sky" | "emerald" | "amber";
-  includeAllOption?: boolean;
-  onClear?: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const selectedOption = options.find(opt => opt.value === value) || null;
-  const focusRing =
-    accent === "sky"
-      ? "focus:border-sky-500 focus:ring-sky-100"
-      : accent === "emerald"
-        ? "focus:border-emerald-500 focus:ring-emerald-100"
-        : accent === "amber"
-          ? "focus:border-amber-500 focus:ring-amber-100"
-          : "focus:border-indigo-500 focus:ring-indigo-100";
-
-  return (
-    <div className="relative flex flex-col gap-1 min-w-0">
-      <div className="flex min-w-0 items-center justify-between gap-1">
-        <label
-          htmlFor={id}
-          className="flex min-w-0 items-center gap-1 text-[10px] sm:text-xs font-bold text-slate-600 uppercase tracking-wider"
-        >
-          {icon}
-          <span className="truncate">{label}</span>
-        </label>
-        {onClear && selectedOption && (
-          <button
-            type="button"
-            onClick={onClear}
-            className="shrink-0 text-[10px] font-semibold text-slate-400 hover:text-indigo-600 transition cursor-pointer"
-          >
-            Clear
-          </button>
-        )}
-      </div>
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <button
-            id={id}
-            type="button"
-            role="combobox"
-            aria-expanded={open}
-            aria-label={`Search and select ${label}`}
-            className={`flex w-full items-center justify-between gap-1.5 rounded-xl border border-slate-200 bg-slate-50/80 px-2.5 py-2 sm:px-3 sm:py-2 text-left text-xs sm:text-sm font-semibold text-slate-900 shadow-xs outline-none transition-all hover:bg-white focus:bg-white focus:ring-2 min-w-0 cursor-pointer ${focusRing}`}
-          >
-            <span className={`min-w-0 truncate ${selectedOption ? "text-slate-900" : "text-slate-500"}`}>
-              {selectedOption ? selectedOption.label : placeholder}
-            </span>
-            <ChevronDown className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 text-slate-400" />
-          </button>
-        </PopoverTrigger>
-        <PopoverContent
-          align="start"
-          className="z-[80] w-[max(var(--radix-popover-trigger-width),260px)] max-w-[92vw] overflow-hidden rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl"
-        >
-          <Command>
-            <CommandInput placeholder={searchPlaceholder} />
-            <CommandList>
-              <CommandEmpty className="px-3 py-6 text-center text-xs text-slate-500">
-                No matching {label.toLowerCase()} found.
-              </CommandEmpty>
-              <CommandGroup>
-                {includeAllOption && allLabel && (
-                  <CommandItem
-                    value={`all ${allLabel} ${allSubtitle || ""}`}
-                    onSelect={() => {
-                      onSelect("");
-                      setOpen(false);
-                    }}
-                    className="cursor-pointer px-3 py-2 aria-selected:bg-indigo-50 flex items-center justify-between gap-2"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <span className="block text-xs font-bold text-slate-800 truncate">{allLabel}</span>
-                      {allSubtitle && (
-                        <span className="mt-0.5 block text-[10px] text-slate-500 truncate">{allSubtitle}</span>
-                      )}
-                    </div>
-                    {!selectedOption && <Check className="h-4 w-4 text-indigo-600 shrink-0" />}
-                  </CommandItem>
-                )}
-                {options.map(opt => (
-                  <CommandItem
-                    key={opt.key}
-                    value={opt.searchValue}
-                    onSelect={() => {
-                      onSelect(opt.value);
-                      setOpen(false);
-                    }}
-                    className="cursor-pointer px-3 py-2 aria-selected:bg-indigo-50 flex items-center justify-between gap-2"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="text-xs font-bold text-slate-900 truncate">{opt.label}</span>
-                        {opt.badge && (
-                          <span className="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                            {opt.badge}
-                          </span>
-                        )}
-                      </div>
-                      {opt.subtitle && (
-                        <span className="mt-0.5 block text-[10px] text-slate-500 truncate">{opt.subtitle}</span>
-                      )}
-                    </div>
-                    {opt.value === value && <Check className="h-4 w-4 text-indigo-600 shrink-0" />}
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            </CommandList>
-          </Command>
-        </PopoverContent>
-      </Popover>
-    </div>
-  );
-}
 
 interface ManualCricketBattingRow {
   playerId: string;
@@ -1344,6 +1186,9 @@ export function SportsSchedule() {
   const isSportsAdminOnly = Boolean(isSuperAdmin || authIsAdmin || isSportsAdmin);
   const isAdmin = isSportsAdminOnly || (hasPermission ? hasPermission(CREATE_EDIT_SPORTS_MAIN) : false);
 
+  const searchParamsString = searchParams.toString();
+  const lastSyncedSearchRef = useRef<string>(searchParamsString);
+
   const [setupScheduleConfigId, setSetupScheduleConfigId] = useState<number | null>(() => {
     const cid = searchParams.get('configId');
     return cid ? Number(cid) : null;
@@ -1365,9 +1210,34 @@ export function SportsSchedule() {
       if (config.eventId) {
         next.set('eventId', String(config.eventId));
       }
+      lastSyncedSearchRef.current = next.toString();
       return next;
     }, { replace: true });
   };
+
+  const handleOpenSetupFromPublished = useCallback((opts?: { eventId?: number | string; configId?: number | null }) => {
+    const nextConfigId = opts?.configId ?? null;
+    const nextEventId = opts?.eventId != null ? String(opts.eventId) : undefined;
+    setSetupScheduleConfigId(nextConfigId);
+    setSetupScheduleEventId(nextEventId);
+    setActiveTab("Setup Schedule");
+    setSearchParams(prev => {
+      const next = new URLSearchParams(prev);
+      next.set('tab', 'setup');
+      if (nextConfigId !== null) {
+        next.set('configId', String(nextConfigId));
+      } else {
+        next.delete('configId');
+      }
+      if (nextEventId) {
+        next.set('eventId', nextEventId);
+      } else {
+        next.delete('eventId');
+      }
+      lastSyncedSearchRef.current = next.toString();
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
 
   const [activeTab, setActiveTab] = useState<Tab>(() => {
     return parseScheduleTabParam(searchParams.get('tab'), {
@@ -1382,6 +1252,7 @@ export function SportsSchedule() {
     setSearchParams(prev => {
       const next = new URLSearchParams(prev);
       next.set('tab', getScheduleTabSlug(nextTab));
+      lastSyncedSearchRef.current = next.toString();
       return next;
     }, { replace: true });
   }, [setSearchParams]);
@@ -1618,8 +1489,28 @@ export function SportsSchedule() {
     ]
   );
 
+  // Sync external URL navigation (e.g., <Link> clicks or browser back/forward) into component state
+  useEffect(() => {
+    if (searchParamsString === lastSyncedSearchRef.current) return;
+    lastSyncedSearchRef.current = searchParamsString;
+
+    const nextTab = parseScheduleTabParam(searchParams.get('tab'), {
+      isAdmin,
+      isSportsAdminOnly,
+      eventId,
+    });
+    const cidParam = searchParams.get('configId');
+    const nextConfigId = cidParam && Number.isFinite(Number(cidParam)) ? Number(cidParam) : null;
+    const nextEventId = searchParams.get('eventId') || eventId || undefined;
+
+    setActiveTab(nextTab);
+    setSetupScheduleConfigId(nextConfigId);
+    setSetupScheduleEventId(nextEventId);
+  }, [searchParamsString, searchParams, isAdmin, isSportsAdminOnly, eventId]);
+
   // Sync active filter state to URL searchParams so refreshing stays in exact view/selection
   useEffect(() => {
+    if (searchParamsString !== lastSyncedSearchRef.current) return;
     setSearchParams(prev => {
       const next = new URLSearchParams(prev);
       next.set('tab', getScheduleTabSlug(activeTab));
@@ -1627,8 +1518,15 @@ export function SportsSchedule() {
       else next.delete('tournamentId');
       if (selectedSportsEventId !== null) next.set('sportsEventId', String(selectedSportsEventId));
       else next.delete('sportsEventId');
-      if (selectedTournamentId !== null) next.set('configId', String(selectedTournamentId));
-      else next.delete('configId');
+      if (activeTab === "Setup Schedule") {
+        if (setupScheduleConfigId !== null) next.set('configId', String(setupScheduleConfigId));
+        else next.delete('configId');
+        if (setupScheduleEventId) next.set('eventId', String(setupScheduleEventId));
+        else if (!eventId) next.delete('eventId');
+      } else {
+        if (selectedTournamentId !== null) next.set('configId', String(selectedTournamentId));
+        else next.delete('configId');
+      }
       if (selectedSportFilter && selectedSportFilter !== 'All') next.set('sport', selectedSportFilter);
       else next.delete('sport');
       if (selectedGenderFilter && selectedGenderFilter !== 'All') next.set('gender', selectedGenderFilter);
@@ -1639,11 +1537,17 @@ export function SportsSchedule() {
       else next.delete('category');
       if (fixtureStatusFilter && fixtureStatusFilter !== 'All') next.set('status', fixtureStatusFilter);
       else next.delete('status');
-      if (next.toString() === prev.toString()) return prev;
+      const nextStr = next.toString();
+      lastSyncedSearchRef.current = nextStr;
+      if (nextStr === prev.toString()) return prev;
       return next;
     }, { replace: true });
   }, [
+    searchParamsString,
     activeTab,
+    setupScheduleConfigId,
+    setupScheduleEventId,
+    eventId,
     selectedActualTournamentId,
     selectedSportsEventId,
     selectedTournamentId,
@@ -3493,130 +3397,66 @@ export function SportsSchedule() {
           )}
 
           {/* Cascading Tournament → Sport → Gender → Format → Sports Event filters */}
-          <div className="bg-white rounded-2xl p-3 sm:p-4 border border-slate-200/80 shadow-sm space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
-                <Filter className="w-3.5 h-3.5 text-indigo-600" />
-                Select Tournament, Sports, Gender, Format & Sports Event
-              </div>
-              {(selectedActualTournamentId !== null ||
-                selectedSportsEventId !== null ||
-                selectedSportFilter !== "All" ||
-                selectedGenderFilter !== "All" ||
-                selectedFormatFilter !== "All") && (
-                <button
-                  type="button"
-                  onClick={clearAllScheduleFilters}
-                  className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 transition cursor-pointer"
-                >
-                  Reset filters
-                </button>
-              )}
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-2.5">
-              <SearchableSchedulePicker
-                id="allEventsTournamentFilter"
-                label="Tournament"
-                icon={<Trophy className="w-3.5 h-3.5 text-indigo-600 shrink-0" />}
-                placeholder="All Tournaments"
-                allLabel="All Tournaments"
-                allSubtitle="Show matches from all tournaments"
-                value={selectedActualTournamentId !== null ? String(selectedActualTournamentId) : ""}
-                options={tournamentOptions.map(option => ({
-                  key: String(option.id),
-                  value: String(option.id),
-                  label: option.name,
-                  badge: option.sports[0] || undefined,
-                  subtitle: `${option.eventCount} event${option.eventCount === 1 ? "" : "s"} · ${option.savedMatchCount} match${option.savedMatchCount === 1 ? "" : "es"}`,
-                  searchValue: option.searchValue,
-                }))}
-                onSelect={handleAllEventsTournamentFilter}
-                searchPlaceholder="Search tournaments..."
-                onClear={() => handleAllEventsTournamentFilter("")}
-              />
-              <SearchableSchedulePicker
-                id="allEventsSportFilter"
-                label="Sports"
-                icon={<Activity className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
-                placeholder="All Sports"
-                allLabel="All Sports"
-                allSubtitle="Show matches across all sports"
-                accent="emerald"
-                value={selectedSportFilter !== "All" ? selectedSportFilter : ""}
-                options={allEventsSportOptions.map(sport => ({
-                  key: sport,
-                  value: sport,
-                  label: sport,
-                  searchValue: sport,
-                }))}
-                onSelect={handleAllEventsSportFilter}
-                searchPlaceholder="Search sports..."
-                onClear={() => handleAllEventsSportFilter("All")}
-              />
-              <SearchableSchedulePicker
-                id="allEventsGenderFilter"
-                label="Gender"
-                icon={<Users className="w-3.5 h-3.5 text-amber-600 shrink-0" />}
-                placeholder="All Genders"
-                allLabel="All Genders"
-                allSubtitle="Show every gender category"
-                accent="amber"
-                value={selectedGenderFilter !== "All" ? selectedGenderFilter : ""}
-                options={allEventsGenderOptions.map(gender => ({
-                  key: gender,
-                  value: gender,
-                  label: formatScheduleFilterLabel(gender),
-                  searchValue: gender,
-                }))}
-                onSelect={handleAllEventsGenderFilter}
-                searchPlaceholder="Search genders..."
-                onClear={() => handleAllEventsGenderFilter("All")}
-              />
-              <SearchableSchedulePicker
-                id="allEventsFormatFilter"
-                label="Format"
-                icon={<Layers className="w-3.5 h-3.5 text-violet-600 shrink-0" />}
-                placeholder="All Formats"
-                allLabel="All Formats"
-                allSubtitle="Show every match format"
-                accent="indigo"
-                value={selectedFormatFilter !== "All" ? selectedFormatFilter : ""}
-                options={allEventsFormatOptions.map(format => ({
-                  key: format,
-                  value: format,
-                  label: formatScheduleFilterLabel(format),
-                  searchValue: format,
-                }))}
-                onSelect={handleAllEventsFormatFilter}
-                searchPlaceholder="Search formats..."
-                onClear={() => handleAllEventsFormatFilter("All")}
-              />
-              <SearchableSchedulePicker
-                id="allEventsSportsEventFilter"
-                label="Sports Event"
-                icon={<Calendar className="w-3.5 h-3.5 text-sky-600 shrink-0" />}
-                placeholder="All Sports Events"
-                allLabel="All Sports Events"
-                allSubtitle="Show every event in scope"
-                accent="sky"
-                value={selectedSportsEventId !== null ? String(selectedSportsEventId) : ""}
-                options={allEventsPickerOptions.map(item => ({
-                  key: String(item.event.id),
-                  value: String(item.event.id),
-                  label: item.event.name,
-                  badge: item.event.sportName || undefined,
-                  subtitle: item.detail,
-                  searchValue: item.searchValue,
-                }))}
-                onSelect={(eventId) => {
-                  setSelectedCategoryFilter("All");
-                  handleSelectSportsEventFilter(eventId);
-                }}
-                searchPlaceholder="Search sports events..."
-                onClear={() => handleSelectSportsEventFilter("")}
-              />
-            </div>
-          </div>
+          <ScheduleCascadingFilterBar
+            idPrefix="allEvents"
+            tournamentValue={selectedActualTournamentId !== null ? String(selectedActualTournamentId) : ""}
+            tournamentOptions={tournamentOptions.map(option => ({
+              key: String(option.id),
+              value: String(option.id),
+              label: option.name,
+              badge: option.sports[0] || undefined,
+              subtitle: `${option.eventCount} event${option.eventCount === 1 ? "" : "s"} · ${option.savedMatchCount} match${option.savedMatchCount === 1 ? "" : "es"}`,
+              searchValue: option.searchValue,
+            }))}
+            onTournamentChange={handleAllEventsTournamentFilter}
+            sportValue={selectedSportFilter !== "All" ? selectedSportFilter : ""}
+            sportOptions={allEventsSportOptions.map(sport => ({
+              key: sport,
+              value: sport,
+              label: sport,
+              searchValue: sport,
+            }))}
+            onSportChange={handleAllEventsSportFilter}
+            genderValue={selectedGenderFilter !== "All" ? selectedGenderFilter : ""}
+            genderOptions={allEventsGenderOptions.map(gender => ({
+              key: gender,
+              value: gender,
+              label: formatScheduleFilterLabel(gender),
+              searchValue: gender,
+            }))}
+            onGenderChange={handleAllEventsGenderFilter}
+            formatValue={selectedFormatFilter !== "All" ? selectedFormatFilter : ""}
+            formatOptions={allEventsFormatOptions.map(format => ({
+              key: format,
+              value: format,
+              label: formatScheduleFilterLabel(format),
+              searchValue: format,
+            }))}
+            onFormatChange={handleAllEventsFormatFilter}
+            eventValue={selectedSportsEventId !== null ? String(selectedSportsEventId) : ""}
+            eventOptions={allEventsPickerOptions.map(item => ({
+              key: String(item.event.id),
+              value: String(item.event.id),
+              label: item.event.name,
+              badge: item.event.sportName || undefined,
+              subtitle: item.detail,
+              searchValue: item.searchValue,
+            }))}
+            onEventChange={(eventId) => {
+              setSelectedCategoryFilter("All");
+              handleSelectSportsEventFilter(eventId);
+            }}
+            hasActiveFilters={
+              selectedActualTournamentId !== null ||
+              selectedSportsEventId !== null ||
+              selectedSportFilter !== "All" ||
+              selectedGenderFilter !== "All" ||
+              selectedFormatFilter !== "All"
+            }
+            onResetAll={clearAllScheduleFilters}
+            allTournamentsSubtitle="Show matches from all tournaments"
+            allSportsSubtitle="Show matches across all sports"
+          />
 
           {/* Stage Progression Bar (when viewing a specific event/tournament) */}
           {overviewProgression.stages.length > 0 && (selectedTournamentId !== null || selectedSportsEventId !== null || eventStageSummaries.length === 1) && (
@@ -4832,6 +4672,7 @@ export function SportsSchedule() {
               setSearchParams(prev => {
                 const next = new URLSearchParams(prev);
                 next.delete('configId');
+                lastSyncedSearchRef.current = next.toString();
                 return next;
               }, { replace: true });
             }}
@@ -4895,22 +4736,46 @@ export function SportsSchedule() {
       {/* Published Tournament Schedules & Stage-Wise Exports (Admin and Sports Admin Only) */}
       {activeTab === "Published Schedules" && (
         isSportsAdminOnly ? (
-          <div className="p-4 sm:p-6 bg-slate-50/50 min-h-[500px]">
-            <div className="mb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-4 rounded-xl border border-slate-100 shadow-xs">
-              <div>
-                <h2 className="text-base font-bold text-slate-800">Published Tournament Schedules &amp; Stage Exports</h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Browse fixtures, filter by stage (Group Stage, Quarter-Finals, Semi-Finals, Final), control community feed broadcast, and export cleanly.
-                </p>
+          <div className="p-4 sm:p-6 bg-slate-50/70 min-h-[500px] space-y-5">
+            <div className="relative overflow-hidden rounded-2xl border border-indigo-200/70 bg-gradient-to-br from-slate-900 via-indigo-950 to-indigo-900 p-5 sm:p-6 text-white shadow-md">
+              <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-indigo-500/20 blur-2xl" />
+              <div className="pointer-events-none absolute -bottom-16 left-1/3 h-40 w-40 rounded-full bg-violet-500/15 blur-2xl" />
+              <div className="relative flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div className="flex items-start gap-3.5 min-w-0">
+                  <div className="w-11 h-11 rounded-xl bg-white/10 border border-white/15 backdrop-blur-xs flex items-center justify-center shrink-0">
+                    <Trophy className="w-5 h-5 text-amber-300" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-indigo-500/25 border border-indigo-300/25 text-[10px] font-bold uppercase tracking-wider text-indigo-100 mb-1.5">
+                      <Radio className="w-2.5 h-2.5 text-emerald-300" /> Schedule Operations
+                    </div>
+                    <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-white m-0">
+                      Published Tournament Schedules &amp; Stage Exports
+                    </h2>
+                    <p className="text-xs text-indigo-100/80 mt-1 max-w-2xl leading-relaxed m-0">
+                      Manage unscheduled events, inspect fixtures by stage (Group Stage, Quarter-Finals, Semi-Finals, Final), control community feed broadcasts, and export cleanly.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleOpenSetupFromPublished()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-slate-900 bg-white hover:bg-indigo-50 shadow-xs transition-colors cursor-pointer"
+                  >
+                    <Calendar className="w-3.5 h-3.5 text-indigo-600" />
+                    New Schedule
+                  </button>
+                  <Link
+                    to="/sports/admin?tab=schedule"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-white/10 hover:bg-white/20 border border-white/20 backdrop-blur-xs transition-colors"
+                  >
+                    Open in Admin Hub →
+                  </Link>
+                </div>
               </div>
-              <Link
-                to="/sports/admin?tab=schedule"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-indigo-700 bg-indigo-50/80 hover:bg-indigo-100 border border-indigo-200 transition-colors shrink-0"
-              >
-                Open in Admin Hub →
-              </Link>
             </div>
-            <ScheduleAdminTab />
+            <ScheduleAdminTab onOpenScheduleBuilder={handleOpenSetupFromPublished} />
           </div>
         ) : null
       )}
