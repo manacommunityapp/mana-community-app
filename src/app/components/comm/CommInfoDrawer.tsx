@@ -15,6 +15,8 @@ import {
   Copy,
   Edit3,
   Download,
+  ShieldCheck,
+  Search,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -32,6 +34,7 @@ interface CommInfoDrawerProps {
   onUpdated: (conv: CommConversationView) => void;
   onLeftConversation: () => void;
   onBlockUser: (userId: number) => void;
+  onSelectMember?: (member: CommMemberView) => void;
   onClose: () => void;
 }
 
@@ -40,6 +43,7 @@ export const CommInfoDrawer: React.FC<CommInfoDrawerProps> = ({
   onUpdated,
   onLeftConversation,
   onBlockUser,
+  onSelectMember,
   onClose,
 }) => {
   const { user } = useAuth();
@@ -57,6 +61,7 @@ export const CommInfoDrawer: React.FC<CommInfoDrawerProps> = ({
   const [editDesc, setEditDesc] = useState(conversation.description || "");
   const [addMemberOpen, setAddMemberOpen] = useState(false);
   const [contacts, setContacts] = useState<CommMemberView[]>([]);
+  const [memberFilter, setMemberFilter] = useState("");
 
   useEffect(() => {
     setEditTitle(conversation.title || "");
@@ -369,58 +374,115 @@ export const CommInfoDrawer: React.FC<CommInfoDrawerProps> = ({
             )}
 
             <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-              <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">
-                Members ({conversation.members.length})
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">
+                  Members ({conversation.members.length})
+                </p>
+                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-teal-600">
+                  <ShieldCheck className="w-3 h-3" /> Verified Community
+                </span>
+              </div>
+              {conversation.members.length > 4 && (
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    value={memberFilter}
+                    onChange={(e) => setMemberFilter(e.target.value)}
+                    placeholder="Search member..."
+                    className="w-full pl-8 pr-2.5 py-1.5 text-[11px] rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none"
+                  />
+                </div>
+              )}
               <div className="space-y-1.5">
-                {conversation.members.map((m) => (
-                  <div
-                    key={m.userId}
-                    className="flex items-center justify-between px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="relative w-8 h-8 rounded-full bg-indigo-500 text-white text-[11px] font-bold flex items-center justify-center shrink-0">
-                        {m.fullName.slice(0, 2).toUpperCase()}
-                        {m.isOnline && (
-                          <span className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white" />
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold truncate text-slate-800 dark:text-white">
-                          {m.fullName} {m.userId === currentUserId ? "(You)" : ""}
-                        </p>
-                        <p className="text-[10px] text-slate-400 truncate">
-                          {m.role} {m.flatNo ? `· ${m.flatNo}` : ""}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      {!conversation.isGroup && m.userId !== currentUserId && (
+                {conversation.members
+                  .filter((m) =>
+                    !memberFilter.trim()
+                      ? true
+                      : m.fullName.toLowerCase().includes(memberFilter.toLowerCase()) ||
+                        (m.flatNo || "").toLowerCase().includes(memberFilter.toLowerCase())
+                  )
+                  .map((m) => {
+                    const isRoleAdmin = m.role === "OWNER" || m.role === "ADMIN";
+                    const isRoleMod = m.role === "MODERATOR";
+                    return (
+                      <div
+                        key={m.userId}
+                        className="flex items-center justify-between px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60"
+                      >
                         <button
                           type="button"
-                          onClick={() => onBlockUser(m.userId)}
-                          className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg cursor-pointer"
-                          title="Block user"
+                          onClick={() => onSelectMember?.(m)}
+                          className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
                         >
-                          <ShieldAlert className="w-3.5 h-3.5" />
+                          <div className="relative w-8 h-8 rounded-full bg-indigo-500 text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                            {m.fullName.slice(0, 2).toUpperCase()}
+                            {m.isOnline && (
+                              <span className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white" />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <p className="text-xs font-semibold truncate text-slate-800 dark:text-white">
+                                {m.fullName} {m.userId === currentUserId ? "(You)" : ""}
+                              </p>
+                              {(isRoleAdmin || isRoleMod) && (
+                                <span
+                                  className={`px-1.5 py-[2px] rounded-full text-[9px] font-bold shrink-0 ${
+                                    isRoleAdmin
+                                      ? "bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
+                                      : "bg-teal-100 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300"
+                                  }`}
+                                >
+                                  {isRoleAdmin ? "Admin" : "Moderator"}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[10px] text-slate-400 truncate">
+                              {m.isOnline ? "● Online" : "Offline"}
+                              {m.flatNo ? ` · ${m.flatNo}` : ""}
+                            </p>
+                          </div>
                         </button>
-                      )}
-                      {conversation.isGroup &&
-                        m.userId !== currentUserId &&
-                        isGroupAdmin && (
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveMember(m.userId)}
-                            className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg cursor-pointer"
-                            title="Remove member"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                    </div>
-                  </div>
-                ))}
+                        <div className="flex items-center gap-1">
+                          {!conversation.isGroup && m.userId !== currentUserId && (
+                            <button
+                              type="button"
+                              onClick={() => onBlockUser(m.userId)}
+                              className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg cursor-pointer"
+                              title="Block user"
+                            >
+                              <ShieldAlert className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          {conversation.isGroup &&
+                            m.userId !== currentUserId &&
+                            isGroupAdmin && (
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveMember(m.userId)}
+                                className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg cursor-pointer"
+                                title="Remove member"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                        </div>
+                      </div>
+                    );
+                  })}
               </div>
+
+              {/* Group Permissions Overview */}
+              {conversation.isGroup && (
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700 space-y-1 text-[11px] text-slate-600 dark:text-slate-300">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Group Permissions
+                  </p>
+                  <p>• Posting: {conversation.broadcastOnly ? "Admins & Moderators only" : "Verified group members"}</p>
+                  <p>• Privacy: {conversation.scope === "INTER_COMMUNITY" ? "Inter-community verified" : "Verified community members"}</p>
+                </div>
+              )}
+
               {conversation.isGroup && (
                 <button
                   type="button"

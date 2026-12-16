@@ -25,6 +25,9 @@ import {
   Lock,
   Megaphone,
   ChevronUp,
+  Video,
+  ShieldCheck,
+  Image as ImageIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -32,12 +35,33 @@ import {
   type CommAttachmentInput,
   type CommConversationView,
   type CommEditHistoryView,
+  type CommMemberView,
   type CommMessageView,
 } from "../../../services/chat/commService";
 import { commWsService } from "../../../services/chat/commWsService";
 import { useAuth } from "../../../contexts/AuthContext";
 
 const QUICK_EMOJIS = ["👍", "❤️", "😂", "🎉", "🙏", "🔥"];
+const COMPOSER_EMOJIS = ["👋", "😊", "👍", "🙏", "🎉", "❤️", "🏸", "✅", "📌", "🚀"];
+
+export function formatChatDateLabel(isoDate: string): string {
+  const dt = new Date(isoDate);
+  if (Number.isNaN(dt.getTime())) return "Recent";
+  const now = new Date();
+  const sameDay = (a: Date, b: Date) =>
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate();
+  if (sameDay(dt, now)) return "Today";
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (sameDay(dt, yesterday)) return "Yesterday";
+  return dt.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: dt.getFullYear() !== now.getFullYear() ? "numeric" : undefined,
+  });
+}
 
 interface CommThreadViewProps {
   conversation: CommConversationView | null;
@@ -54,6 +78,7 @@ interface CommThreadViewProps {
   onMessageUpdated: (msg: CommMessageView) => void;
   onMessageRemoved: (messageId: string) => void;
   onReportMessage: (messageId: string) => void;
+  onSelectMemberProfile?: (member: CommMemberView) => void;
 }
 
 export const CommThreadView: React.FC<CommThreadViewProps> = ({
@@ -71,6 +96,7 @@ export const CommThreadView: React.FC<CommThreadViewProps> = ({
   onMessageUpdated,
   onMessageRemoved,
   onReportMessage,
+  onSelectMemberProfile,
 }) => {
   const { user } = useAuth();
   const currentUserId = user?.userId ? Number(user.userId) : 0;
@@ -94,6 +120,10 @@ export const CommThreadView: React.FC<CommThreadViewProps> = ({
   const [pollQuestion, setPollQuestion] = useState("");
   const [pollOptions, setPollOptions] = useState(["Option 1", "Option 2"]);
   const [pollAllowMultiple, setPollAllowMultiple] = useState(false);
+  const [pollAnonymous, setPollAnonymous] = useState(false);
+  const [pollAllowChange, setPollAllowChange] = useState(true);
+  const [pollExpiresAt, setPollExpiresAt] = useState("");
+  const [composerEmojiOpen, setComposerEmojiOpen] = useState(false);
 
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [pendingAttachments, setPendingAttachments] = useState<CommAttachmentInput[]>([]);
@@ -355,6 +385,9 @@ export const CommThreadView: React.FC<CommThreadViewProps> = ({
         metadata: {
           question: pollQuestion.trim(),
           allowMultiple: pollAllowMultiple,
+          anonymous: pollAnonymous,
+          allowVoteChange: pollAllowChange,
+          expiresAt: pollExpiresAt || undefined,
           options: validOpts.map((label, idx) => ({ id: `opt_${idx + 1}`, label })),
         },
       });
@@ -420,13 +453,14 @@ export const CommThreadView: React.FC<CommThreadViewProps> = ({
             m.fullName.toLowerCase().includes(mentionQuery.toLowerCase())
         );
 
+  const onlineCount = conversation.members.filter((m) => m.isOnline).length;
   const subtitle =
     typingUserNames.length > 0
       ? `${typingUserNames.join(", ")} is typing...`
       : conversation.isGroup
-      ? `${conversation.memberCount} members · ${conversation.type.replace(/_/g, " ")}`
+      ? `${conversation.memberCount} members${onlineCount > 0 ? ` · ${onlineCount} online` : ""} · ${conversation.type.replace(/_/g, " ")}`
       : conversation.directPeer?.isOnline
-      ? "Online"
+      ? "Online · Verified Resident"
       : conversation.directPeer?.lastSeenAt
       ? `Last seen ${new Date(conversation.directPeer.lastSeenAt).toLocaleTimeString([], {
           hour: "2-digit",
@@ -435,55 +469,76 @@ export const CommThreadView: React.FC<CommThreadViewProps> = ({
       : "Offline";
 
   return (
-    <div className="flex-1 flex flex-col min-w-0 bg-slate-50/40 dark:bg-slate-950/30 h-full">
-      {/* Header */}
-      <header className="px-4 py-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-3 min-w-0">
+    <div className="flex-1 flex flex-col min-w-0 bg-[#f8fafc] dark:bg-[#0b1120] h-full font-['Inter',sans-serif]">
+      {/* Exact Figma 4:319 Header */}
+      <header className="min-h-[76px] px-[24px] py-[14px] bg-white dark:bg-[#111827] border-b border-[#e2e8f0] dark:border-[#334155] flex items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-[12px] min-w-0">
           <button
             type="button"
             onClick={onBackMobile}
-            className="md:hidden p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            className="md:hidden p-1.5 rounded-[8px] bg-[#f8fafc] border border-[#e2e8f0] hover:bg-[#f1f5f9] cursor-pointer"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-4 h-4 text-[#475569]" />
           </button>
-          <div className="relative w-10 h-10 rounded-full bg-indigo-600 text-white font-bold text-xs flex items-center justify-center shrink-0">
-            {(conversation.title || "CH").slice(0, 2).toUpperCase()}
+          <div className="relative w-[44px] h-[44px] rounded-[12px] bg-[#4338ca] text-white font-bold text-[15px] flex items-center justify-center shrink-0">
+            {(conversation.title || conversation.directPeer?.fullName || "CH").slice(0, 2).toUpperCase()}
             {!conversation.isGroup && conversation.directPeer?.isOnline && (
-              <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white" />
+              <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-[#16a34a] ring-2 ring-white" />
             )}
           </div>
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <h2 className="font-bold text-sm text-slate-900 dark:text-white truncate">
-                {conversation.title || "Direct Chat"}
+            <div className="flex items-center gap-2">
+              <h2 className="font-bold text-[16px] text-[#172033] dark:text-[#f8fafc] truncate leading-tight">
+                {conversation.title || conversation.directPeer?.fullName || "Direct Chat"}
               </h2>
+              <span
+                title="Verified Community Space"
+                className="inline-flex items-center gap-1 px-2 py-[2px] rounded-full bg-[#eef2ff] dark:bg-indigo-950/60 text-[#4338ca] dark:text-indigo-300 text-[10px] font-bold shrink-0"
+              >
+                <ShieldCheck className="w-3 h-3" />
+                Verified
+              </span>
               {conversation.broadcastOnly && (
-                <Megaphone className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                <Megaphone className="w-3.5 h-3.5 text-[#f59e0b] shrink-0" />
               )}
               {conversation.isEncrypted && (
-                <Lock className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                <Lock className="w-3.5 h-3.5 text-[#16a34a] shrink-0" />
               )}
             </div>
-            <p className="text-[11px] text-slate-500 truncate">{subtitle}</p>
+            <p className="text-[12px] text-[#0d9488] dark:text-[#14b8a6] truncate mt-[2px]">
+              {subtitle}
+              {conversation.description ? ` · ${conversation.description}` : ""}
+            </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-[8px] shrink-0">
           <button
             type="button"
             onClick={() => setSearchOpen((o) => !o)}
-            className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-[12px] py-[7px] rounded-[8px] bg-[#f8fafc] dark:bg-[#1e293b] border border-[#e2e8f0] dark:border-[#334155] hover:bg-[#f1f5f9] text-[#475569] dark:text-[#cbd5e1] text-[11px] font-semibold cursor-pointer"
             title="Search conversation"
           >
-            <Search className="w-4 h-4" />
+            <Search className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Search</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => toast.info("Community video calls are coming soon")}
+            className="hidden sm:inline-flex items-center gap-1.5 px-[12px] py-[7px] rounded-[8px] bg-[#f8fafc] dark:bg-[#1e293b] border border-[#e2e8f0] dark:border-[#334155] hover:bg-[#f1f5f9] text-[#475569] dark:text-[#cbd5e1] text-[11px] font-semibold cursor-pointer"
+            title="Video call (Beta)"
+          >
+            <Video className="w-3.5 h-3.5" />
+            <span className="hidden lg:inline">Video (Beta)</span>
           </button>
           <button
             type="button"
             onClick={onOpenInfo}
-            className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-pointer"
-            title="Conversation details & media"
+            className="inline-flex items-center gap-1.5 px-[12px] py-[7px] rounded-[8px] bg-[#f8fafc] dark:bg-[#1e293b] border border-[#e2e8f0] dark:border-[#334155] hover:bg-[#f1f5f9] text-[#475569] dark:text-[#cbd5e1] text-[11px] font-semibold cursor-pointer"
+            title="Group information & shared media"
           >
-            <Info className="w-4 h-4" />
+            <Info className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Info</span>
           </button>
         </div>
       </header>
@@ -518,21 +573,21 @@ export const CommThreadView: React.FC<CommThreadViewProps> = ({
         </div>
       )}
 
-      {/* Pinned banner */}
+      {/* Exact Figma 4:333 Pinned banner */}
       {pinnedBanner && (
-        <div className="px-4 py-2 bg-amber-50 dark:bg-amber-950/30 border-b border-amber-200 dark:border-amber-800/50 flex items-center justify-between text-xs">
+        <div className="min-h-[40px] px-[24px] py-[10px] bg-[#fffbeb] dark:bg-amber-950/30 border-b border-[#fde68a] dark:border-amber-800/50 flex items-center justify-between text-[12px] shrink-0">
           <div className="flex items-center gap-2 min-w-0">
-            <Pin className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-            <span className="font-semibold text-amber-800 dark:text-amber-300 truncate">
-              Pinned: {pinnedBanner.content || `[${pinnedBanner.messageType}]`}
+            <Pin className="w-3.5 h-3.5 text-[#92400e] dark:text-amber-400 shrink-0" />
+            <span className="font-semibold text-[#92400e] dark:text-amber-300 truncate">
+              Pinned by {pinnedBanner.senderName}: {pinnedBanner.content || `[${pinnedBanner.messageType}]`}
             </span>
           </div>
-          <span className="text-[10px] text-amber-600 shrink-0">#{pinnedBanner.seqNo}</span>
+          <span className="text-[10px] font-bold text-[#b45309] dark:text-amber-400 shrink-0">#{pinnedBanner.seqNo}</span>
         </div>
       )}
 
       {/* Messages Timeline */}
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
+      <div className="flex-1 overflow-y-auto chat-scrollbar px-[24px] py-[20px] space-y-[14px] bg-[#f8fafc] dark:bg-[#0b1120]">
         {hasMore && (
           <div className="text-center">
             <button
@@ -547,36 +602,126 @@ export const CommThreadView: React.FC<CommThreadViewProps> = ({
           </div>
         )}
 
-        {messages.map((m) => {
+        {messages.map((m, idx) => {
           const isMe = m.senderId === currentUserId;
           const hiddenFor = m.metadata?.hiddenForUserIds as number[] | undefined;
           if (hiddenFor?.includes(currentUserId)) return null;
 
+          const curDateLabel = formatChatDateLabel(m.createdAt);
+          const prevDateLabel =
+            idx > 0 ? formatChatDateLabel(messages[idx - 1].createdAt) : null;
+          const showDateSeparator = curDateLabel !== prevDateLabel;
+
+          const senderMember = conversation.members.find((mb) => mb.userId === m.senderId);
+          const isSenderAdmin =
+            senderMember?.role === "OWNER" || senderMember?.role === "ADMIN";
+          const isSenderMod = senderMember?.role === "MODERATOR";
+
+          if (m.messageType === "SYSTEM") {
+            return (
+              <React.Fragment key={m.id}>
+                {showDateSeparator && (
+                  <div className="flex justify-center my-2">
+                    <span className="px-[12px] py-[4px] rounded-full bg-[#e2e8f0] dark:bg-[#1e293b] text-[11px] font-semibold text-[#475569] dark:text-[#94a3b8]">
+                      {curDateLabel}
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-center my-1">
+                  <span className="px-[12px] py-[4px] rounded-full bg-[#eef2ff] dark:bg-indigo-950/40 text-[#4338ca] dark:text-indigo-300 text-[11px] font-medium">
+                    {m.content}
+                  </span>
+                </div>
+              </React.Fragment>
+            );
+          }
+
           return (
-            <div
-              key={m.id}
-              className={`group flex flex-col ${isMe ? "items-end" : "items-start"}`}
-            >
+            <React.Fragment key={m.id}>
+              {showDateSeparator && (
+                <div className="flex justify-center my-2">
+                  <span className="px-[12px] py-[4px] rounded-full bg-[#e2e8f0] dark:bg-[#1e293b] text-[11px] font-semibold text-[#475569] dark:text-[#94a3b8]">
+                    {curDateLabel}
+                  </span>
+                </div>
+              )}
               <div
-                className={`relative max-w-[85%] sm:max-w-[70%] rounded-2xl px-3.5 py-2.5 shadow-xs ${
-                  isMe
-                    ? "bg-indigo-600 text-white rounded-tr-xs"
-                    : "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200/70 dark:border-slate-700 rounded-tl-xs"
+                className={`group flex items-start gap-[10px] ${
+                  isMe ? "justify-end" : "justify-start"
                 }`}
               >
-                {/* Header inside bubble */}
-                <div className="flex items-center justify-between gap-3 mb-0.5">
-                  {!isMe && (
-                    <span className="text-[11px] font-bold text-indigo-500 dark:text-indigo-400">
-                      {m.senderName}
-                    </span>
-                  )}
-                  {m.forwardedFromMessageId && (
-                    <span className="text-[10px] italic opacity-75">Forwarded</span>
-                  )}
-                  {m.isPinned && <Pin className="w-3 h-3 text-amber-400" />}
-                  {m.isStarredByMe && <Star className="w-3 h-3 text-amber-400 fill-amber-400" />}
-                </div>
+                {!isMe && conversation.isGroup && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSelectMemberProfile?.(
+                        senderMember ?? {
+                          userId: m.senderId,
+                          fullName: m.senderName,
+                          role: "MEMBER",
+                          isOnline: false,
+                          lastDeliveredSeq: m.seqNo,
+                          lastReadSeq: m.seqNo,
+                        }
+                      )
+                    }
+                    title={`View ${m.senderName}'s profile`}
+                    className={`w-[34px] h-[34px] rounded-full text-white text-[12px] font-bold flex items-center justify-center shrink-0 hover:ring-2 hover:ring-[#4338ca] cursor-pointer ${
+                      isSenderAdmin
+                        ? "bg-[#4338ca]"
+                        : isSenderMod
+                        ? "bg-[#0d9488]"
+                        : "bg-[#7c3aed]"
+                    }`}
+                  >
+                    {m.senderName.slice(0, 2).toUpperCase()}
+                  </button>
+                )}
+
+                <div className={`flex flex-col ${isMe ? "items-end" : "items-start"} max-w-[85%] sm:max-w-[72%]`}>
+                  <div
+                    className={`relative rounded-[14px] p-[14px] msg-bubble ${
+                      isMe
+                        ? "bg-[#4338ca] text-white"
+                        : "bg-white dark:bg-[#1e293b] text-[#172033] dark:text-[#f8fafc] border border-[#e2e8f0] dark:border-[#334155]"
+                    }`}
+                  >
+                    {/* Header inside bubble */}
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      {!isMe && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onSelectMemberProfile?.(
+                              senderMember ?? {
+                                userId: m.senderId,
+                                fullName: m.senderName,
+                                role: "MEMBER",
+                                isOnline: false,
+                                lastDeliveredSeq: m.seqNo,
+                                lastReadSeq: m.seqNo,
+                              }
+                            )
+                          }
+                          className={`inline-flex items-center gap-1.5 text-[11px] font-bold hover:underline cursor-pointer ${
+                            isSenderAdmin
+                              ? "text-[#4338ca] dark:text-indigo-300"
+                              : isSenderMod
+                              ? "text-[#0d9488] dark:text-teal-300"
+                              : "text-[#7c3aed] dark:text-violet-300"
+                          }`}
+                        >
+                          <span>{m.senderName}</span>
+                          {isSenderAdmin && <span>· Admin</span>}
+                          {isSenderMod && <span>· Moderator</span>}
+                        </button>
+                      )}
+                      {m.forwardedFromMessageId && (
+                        <span className="text-[10px] italic opacity-75">Forwarded</span>
+                      )}
+                      {m.isPinned && <Pin className="w-3 h-3 text-[#f59e0b]" />}
+                      {m.isStarredByMe && <Star className="w-3 h-3 text-[#f59e0b] fill-[#f59e0b]" />}
+                    </div>
 
                 {/* Reply Quote */}
                 {m.replyToPreview && (
@@ -682,15 +827,31 @@ export const CommThreadView: React.FC<CommThreadViewProps> = ({
                               : "bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700"
                           }`}
                         >
-                          <div className="flex justify-between">
+                          <div className="flex justify-between gap-2">
                             <span>{opt.label}</span>
                             <span>
                               {count} ({pct}%)
                             </span>
                           </div>
+                          <div
+                            className={`mt-1.5 h-1.5 w-full rounded-full overflow-hidden ${
+                              isMe ? "bg-indigo-900/40" : "bg-slate-200 dark:bg-slate-700"
+                            }`}
+                          >
+                            <div
+                              className={`h-full rounded-full transition-all ${
+                                voted ? "bg-indigo-600" : isMe ? "bg-white/70" : "bg-indigo-400"
+                              }`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
                         </button>
                       );
                     })}
+                    <div className="text-[10px] opacity-75 flex items-center justify-between pt-0.5">
+                      <span>{Number(m.metadata?.totalVotes ?? 0)} participant(s)</span>
+                      {m.metadata?.anonymous && <span>Anonymous voting</span>}
+                    </div>
                   </div>
                 )}
 
@@ -898,7 +1059,9 @@ export const CommThreadView: React.FC<CommThreadViewProps> = ({
                   ))}
                 </div>
               )}
-            </div>
+                </div>
+              </div>
+            </React.Fragment>
           );
         })}
         <div ref={bottomRef} />
@@ -910,7 +1073,7 @@ export const CommThreadView: React.FC<CommThreadViewProps> = ({
           Only administrators and moderators can post in this announcement channel.
         </div>
       ) : (
-        <div className="p-3 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 space-y-2 relative">
+        <div className="px-[24px] py-[14px] bg-white dark:bg-[#111827] border-t border-[#e2e8f0] dark:border-[#334155] space-y-2 relative shrink-0">
           {/* Mention dropdown */}
           {filteredMentions.length > 0 && (
             <div className="absolute bottom-full left-4 mb-1 w-64 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl p-1 z-20 max-h-40 overflow-y-auto">
@@ -982,7 +1145,40 @@ export const CommThreadView: React.FC<CommThreadViewProps> = ({
             </div>
           )}
 
-          <div className="flex items-end gap-1.5">
+          {composerEmojiOpen && (
+            <div className="flex flex-wrap gap-1 p-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+              {COMPOSER_EMOJIS.map((em) => (
+                <button
+                  key={em}
+                  type="button"
+                  onClick={() => {
+                    setText((prev) => prev + em);
+                    setComposerEmojiOpen(false);
+                  }}
+                  className="px-2 py-1 text-sm rounded-lg hover:bg-white dark:hover:bg-slate-700 cursor-pointer"
+                >
+                  {em}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {recordingVoice && (
+            <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/60 text-xs text-rose-700 dark:text-rose-300">
+              <span className="font-semibold animate-pulse">
+                ● Recording voice note... Tap Stop when done.
+              </span>
+              <button
+                type="button"
+                onClick={toggleVoiceRecording}
+                className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold cursor-pointer"
+              >
+                Stop &amp; Send
+              </button>
+            </div>
+          )}
+
+          <div className="flex items-center gap-[8px]">
             <input
               ref={fileInputRef}
               type="file"
@@ -991,39 +1187,69 @@ export const CommThreadView: React.FC<CommThreadViewProps> = ({
             />
             <button
               type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 cursor-pointer"
+              onClick={() => setComposerEmojiOpen((o) => !o)}
+              className="inline-flex items-center gap-1 px-[10px] py-[8px] rounded-[8px] bg-[#f1f5f9] dark:bg-[#1e293b] hover:bg-[#e2e8f0] text-[#475569] dark:text-[#cbd5e1] text-[11px] font-semibold cursor-pointer shrink-0"
+              title="Emoji picker"
+            >
+              <Smile className="w-3.5 h-3.5" />
+              <span className="hidden xl:inline">Emoji</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (fileInputRef.current) {
+                  fileInputRef.current.accept = "";
+                  fileInputRef.current.click();
+                }
+              }}
+              className="inline-flex items-center gap-1 px-[10px] py-[8px] rounded-[8px] bg-[#f1f5f9] dark:bg-[#1e293b] hover:bg-[#e2e8f0] text-[#475569] dark:text-[#cbd5e1] text-[11px] font-semibold cursor-pointer shrink-0"
               title="Attach photo, video, or document"
             >
-              <Paperclip className="w-4 h-4" />
+              <Paperclip className="w-3.5 h-3.5" />
+              <span className="hidden xl:inline">File</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (fileInputRef.current) {
+                  fileInputRef.current.accept = "image/*";
+                  fileInputRef.current.click();
+                }
+              }}
+              className="hidden sm:inline-flex items-center gap-1 px-[10px] py-[8px] rounded-[8px] bg-[#f1f5f9] dark:bg-[#1e293b] hover:bg-[#e2e8f0] text-[#475569] dark:text-[#cbd5e1] text-[11px] font-semibold cursor-pointer shrink-0"
+              title="Upload photo"
+            >
+              <ImageIcon className="w-3.5 h-3.5" />
+              <span className="hidden xl:inline">Image</span>
             </button>
             <button
               type="button"
               onClick={() => setPollOpen(true)}
-              className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 cursor-pointer"
+              className="hidden md:inline-flex items-center gap-1 px-[10px] py-[8px] rounded-[8px] bg-[#f1f5f9] dark:bg-[#1e293b] hover:bg-[#e2e8f0] text-[#475569] dark:text-[#cbd5e1] text-[11px] font-semibold cursor-pointer shrink-0"
               title="Create Poll"
             >
-              <BarChart3 className="w-4 h-4" />
+              <BarChart3 className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
               onClick={handleShareLocation}
-              className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 cursor-pointer"
+              className="hidden md:inline-flex items-center gap-1 px-[10px] py-[8px] rounded-[8px] bg-[#f1f5f9] dark:bg-[#1e293b] hover:bg-[#e2e8f0] text-[#475569] dark:text-[#cbd5e1] text-[11px] font-semibold cursor-pointer shrink-0"
               title="Share Location"
             >
-              <MapPin className="w-4 h-4" />
+              <MapPin className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
               onClick={toggleVoiceRecording}
-              className={`p-2 rounded-xl cursor-pointer ${
+              className={`inline-flex items-center gap-1 px-[10px] py-[8px] rounded-[8px] text-[11px] font-semibold cursor-pointer shrink-0 ${
                 recordingVoice
                   ? "bg-rose-100 text-rose-600 animate-pulse"
-                  : "hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
+                  : "bg-[#f1f5f9] dark:bg-[#1e293b] hover:bg-[#e2e8f0] text-[#475569] dark:text-[#cbd5e1]"
               }`}
               title={recordingVoice ? "Stop voice recording" : "Record voice memo"}
             >
-              {recordingVoice ? <Square className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+              {recordingVoice ? <Square className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+              <span className="hidden xl:inline">Voice</span>
             </button>
 
             <textarea
@@ -1037,14 +1263,15 @@ export const CommThreadView: React.FC<CommThreadViewProps> = ({
                 }
               }}
               placeholder="Write a message... (use @ to mention)"
-              className="flex-1 resize-none px-3.5 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none focus:ring-2 focus:ring-indigo-400"
+              className="flex-1 min-h-[44px] max-h-28 resize-none px-[14px] py-[11px] text-[13px] rounded-[12px] bg-[#f8fafc] dark:bg-[#1e293b] border border-[#cbd5e1] dark:border-[#334155] text-[#172033] dark:text-white placeholder:text-[#94a3b8] outline-none focus:border-[#4338ca] chat-input-bar"
             />
             <button
               type="button"
               onClick={handleSend}
-              className="p-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1.5 px-[20px] py-[10px] rounded-[10px] bg-[#4338ca] hover:bg-[#3730a3] text-white text-[13px] font-bold cursor-pointer shrink-0"
             >
-              <Send className="w-4 h-4" />
+              <span>Send</span>
+              <Send className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
@@ -1095,14 +1322,43 @@ export const CommThreadView: React.FC<CommThreadViewProps> = ({
                 </button>
               )}
             </div>
-            <label className="flex items-center gap-2 text-xs cursor-pointer">
-              <input
-                type="checkbox"
-                checked={pollAllowMultiple}
-                onChange={(e) => setPollAllowMultiple(e.target.checked)}
-              />
-              Allow multiple choices
-            </label>
+            <div className="space-y-2">
+              <label className="flex items-center gap-2 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={pollAllowMultiple}
+                  onChange={(e) => setPollAllowMultiple(e.target.checked)}
+                />
+                Allow multiple choices
+              </label>
+              <label className="flex items-center gap-2 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={pollAnonymous}
+                  onChange={(e) => setPollAnonymous(e.target.checked)}
+                />
+                Anonymous voting
+              </label>
+              <label className="flex items-center gap-2 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={pollAllowChange}
+                  onChange={(e) => setPollAllowChange(e.target.checked)}
+                />
+                Allow vote changes
+              </label>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                  Expiry Date (Optional)
+                </label>
+                <input
+                  type="date"
+                  value={pollExpiresAt}
+                  onChange={(e) => setPollExpiresAt(e.target.value)}
+                  className="w-full px-3 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                />
+              </div>
+            </div>
             <div className="flex justify-end gap-2">
               <button
                 type="submit"

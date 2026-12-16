@@ -1,4 +1,4 @@
-import { Outlet, NavLink, Link, useNavigate, useLocation } from "react-router";
+﻿import { Outlet, NavLink, Link, useNavigate, useLocation } from "react-router";
 import {
   Users, Package, Store, Briefcase, Trophy, CalendarDays, Menu, X, UserCircle, ShieldCheck,
   Zap, Search, LogOut, MessageCircle, Layers, Gauge, ChevronDown, ChevronRight, ChevronLeft,
@@ -44,7 +44,7 @@ function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-/* ── Merged User Profile & Account Dropdown Menu ── */
+/* â”€â”€ Merged User Profile & Account Dropdown Menu â”€â”€ */
 function UserProfileMenu({
   user,
   isAdmin,
@@ -326,9 +326,14 @@ function UserProfileMenu({
 
 export function Layout() {
   const location = useLocation();
+  const isChatRoute =
+    location.pathname.startsWith("/chat") ||
+    location.pathname.startsWith("/admin/communication");
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
     return safeStorage.getItem(STORAGE_KEYS.SIDEBAR_COLLAPSED) === "true";
   });
+  const [isChatRailExpanded, setIsChatRailExpanded] = useState(false);
+  const effectiveCollapsed = isChatRoute ? !isChatRailExpanded : isSidebarCollapsed;
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isCommunityOpen, setIsCommunityOpen] = useState(() => location.pathname.startsWith("/community"));
   const [isFinanceOpen, setIsFinanceOpen] = useState(() => location.pathname.startsWith("/finance"));
@@ -387,7 +392,7 @@ export function Layout() {
     }
   }, [location.pathname]);
 
-  // ── Global Escape Key handler to close any active modal or mobile sidebar across the app ──
+  // â”€â”€ Global Escape Key handler to close any active modal or mobile sidebar across the app â”€â”€
   useEffect(() => {
     const handleGlobalEscape = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -486,11 +491,15 @@ export function Layout() {
 
   const toggleSidebar = () => {
     if (typeof window !== "undefined" && window.innerWidth >= 1024) {
-      setIsSidebarCollapsed((prev) => {
-        const next = !prev;
-        safeStorage.setItem(STORAGE_KEYS.SIDEBAR_COLLAPSED, String(next));
-        return next;
-      });
+      if (isChatRoute) {
+        setIsChatRailExpanded((prev) => !prev);
+      } else {
+        setIsSidebarCollapsed((prev) => {
+          const next = !prev;
+          safeStorage.setItem(STORAGE_KEYS.SIDEBAR_COLLAPSED, String(next));
+          return next;
+        });
+      }
     } else {
       setIsMobileSidebarOpen((prev) => !prev);
     }
@@ -579,7 +588,7 @@ export function Layout() {
         { to: "/deals", icon: Tag, label: "Mana Deals", menuKey: "deals" },
         { to: "/food", icon: ShoppingCart, label: "Food & Dining", menuKey: "food" },
         { to: "/fresh", icon: ShoppingBag, label: "Mana Fresh", badge: "Fresh", menuKey: "mana-fresh" },
-        { to: "/fresh-kitchen", icon: Sparkles, label: "Fresh Kitchen", badge: "2-4°C", menuKey: "fresh-kitchen" },
+        { to: "/fresh-kitchen", icon: Sparkles, label: "Fresh Kitchen", badge: "2-4Â°C", menuKey: "fresh-kitchen" },
         { to: "/daily-basket", icon: ShoppingBag, label: "Daily Basket", badge: "Daily", menuKey: "daily-basket" },
         { to: "/wellness-basket", icon: HeartPulse, label: "Wellness Nutrition", badge: "Sub", menuKey: "wellness-basket" },
         { to: "/academy", icon: GraduationCap, label: "Mana Academy", menuKey: "academy" },
@@ -614,7 +623,6 @@ export function Layout() {
     ...(isAnyAdmin ? [
       { to: "/admin", icon: ShieldCheck, label: "Admin Hub" },
       { to: "/admin/communication", icon: MessageCircle, label: "Comm Moderation" },
-      { to: "/chat", icon: MessageCircle, label: "Community Chat" },
     ] : []),
     ...(isSuperAdmin ? [{ to: "/architecture", icon: Layers, label: "Architecture Docs" }] : []),
   ];
@@ -777,17 +785,17 @@ export function Layout() {
           />
         )}
 
-        {/* ─── Collapsible Sidebar (Hidden on Mobile by default; Collapsible to Icons on Desktop) ─── */}
+        {/* â”€â”€â”€ Collapsible Sidebar (Hidden on Mobile by default; Collapsible to Icons on Desktop) â”€â”€â”€ */}
         <aside
           data-sidebar="content"
-          data-collapsible={isSidebarCollapsed ? "icon" : "offcanvas"}
+          data-collapsible={effectiveCollapsed ? "icon" : "offcanvas"}
           className={cn(
             "fixed inset-y-0 left-0 z-50 flex flex-col bg-sidebar border-r border-sidebar-border shadow-[4px_0_20px_rgba(0,0,0,0.15)] transition-[width,transform] duration-300 ease-in-out select-none",
             // Mobile: slide-in drawer
             isMobileSidebarOpen ? "translate-x-0 w-64 shadow-2xl" : "-translate-x-full lg:translate-x-0",
             // Desktop: relative in-flow width
             "lg:relative lg:z-30 lg:shadow-none",
-            isSidebarCollapsed ? "lg:w-[68px]" : "lg:w-64"
+            effectiveCollapsed ? "lg:w-[68px]" : "lg:w-64"
           )}
         >
           <div className="flex flex-col h-full overflow-hidden w-full bg-sidebar">
@@ -795,7 +803,7 @@ export function Layout() {
             <div
               className={cn(
                 "h-14 flex items-center border-b border-white/10 shrink-0 transition-all",
-                isSidebarCollapsed ? "justify-between px-3 lg:justify-center lg:px-2" : "justify-between px-3.5"
+                effectiveCollapsed ? "justify-between px-3 lg:justify-center lg:px-2" : "justify-between px-3.5"
               )}
             >
               <Link
@@ -807,7 +815,7 @@ export function Layout() {
                 <div className="h-8 w-8 rounded-xl flex items-center justify-center flex-shrink-0 bg-[#00D09C] shadow-md shadow-[#00D09C]/25 group-hover:scale-105 transition-transform">
                   <Zap className="h-4.5 w-4.5 text-white" />
                 </div>
-                <div className={cn("min-w-0 flex flex-col", isSidebarCollapsed && "lg:hidden")}>
+                <div className={cn("min-w-0 flex flex-col", effectiveCollapsed && "lg:hidden")}>
                   <span className="font-extrabold text-white tracking-tight text-sm truncate leading-tight">
                     Mana Community
                   </span>
@@ -832,17 +840,17 @@ export function Layout() {
             <div
               className={cn(
                 "my-2 shrink-0 transition-all",
-                isSidebarCollapsed
+                effectiveCollapsed
                   ? "mx-2 rounded-xl p-1 lg:mx-0 lg:px-2 lg:border-0 lg:bg-transparent lg:flex lg:justify-center"
                   : "mx-3 rounded-2xl p-2.5 border border-white/10 bg-slate-800/50 backdrop-blur-xs"
               )}
             >
               {/* On Desktop Collapsed: Avatar only */}
               <div
-                title={`${displayName} • ${roleLabel}`}
+                title={`${displayName} â€¢ ${roleLabel}`}
                 className={cn(
                   "cursor-pointer group items-center justify-center",
-                  isSidebarCollapsed ? "hidden lg:flex" : "hidden"
+                  effectiveCollapsed ? "hidden lg:flex" : "hidden"
                 )}
                 onClick={() => setIsSidebarCollapsed(false)}
               >
@@ -863,7 +871,7 @@ export function Layout() {
               </div>
 
               {/* On Desktop Expanded & Mobile Drawer: Full user info card */}
-              <div className={cn("flex items-center gap-2.5", isSidebarCollapsed && "lg:hidden")}>
+              <div className={cn("flex items-center gap-2.5", effectiveCollapsed && "lg:hidden")}>
                 {userAvatar ? (
                   <img
                     src={userAvatar}
@@ -898,20 +906,20 @@ export function Layout() {
             <nav
               className={cn(
                 "flex-1 space-y-0.5 overflow-y-auto hide-scrollbar transition-all pb-3",
-                isSidebarCollapsed ? "px-3 lg:px-2" : "px-3"
+                effectiveCollapsed ? "px-3 lg:px-2" : "px-3"
               )}
             >
               {filteredSections.map((section, sIdx) => (
                 <div key={section.id} className="space-y-0.5">
                   {/* Category Section Header / Divider */}
-                  <div className={cn(sIdx > 0 && "pt-3 pb-1", isSidebarCollapsed && "lg:hidden")}>
+                  <div className={cn(sIdx > 0 && "pt-3 pb-1", effectiveCollapsed && "lg:hidden")}>
                     <div className="flex items-center justify-between px-2.5">
                       <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                         {section.title}
                       </span>
                     </div>
                   </div>
-                  {sIdx > 0 && isSidebarCollapsed && (
+                  {sIdx > 0 && effectiveCollapsed && (
                     <div className="hidden lg:block my-2 h-px bg-white/10 mx-1" />
                   )}
 
@@ -920,12 +928,12 @@ export function Layout() {
                       key={link.to}
                       to={link.to}
                       end={link.to === "/"}
-                      title={isSidebarCollapsed ? link.label : undefined}
+                      title={effectiveCollapsed ? link.label : undefined}
                       onClick={handleNavClick}
                       className={({ isActive }) =>
                         cn(
                           "flex items-center rounded-xl text-xs font-semibold transition-all duration-150 group border border-transparent",
-                          isSidebarCollapsed
+                          effectiveCollapsed
                             ? "px-2.5 py-2 lg:justify-center lg:h-9 lg:w-9 lg:mx-auto lg:px-0"
                             : "px-2.5 py-1.5",
                           isActive
@@ -939,18 +947,18 @@ export function Layout() {
                           <link.icon
                             className={cn(
                               "h-4 w-4 flex-shrink-0 transition-transform group-hover:scale-105",
-                              isSidebarCollapsed ? "mr-2.5 lg:m-0" : "mr-2.5",
+                              effectiveCollapsed ? "mr-2.5 lg:m-0" : "mr-2.5",
                               isActive ? "text-[#00D09C]" : "text-slate-400 group-hover:text-slate-200"
                             )}
                           />
-                          <span className={cn("truncate flex-1 text-left", isSidebarCollapsed && "lg:hidden")}>
+                          <span className={cn("truncate flex-1 text-left", effectiveCollapsed && "lg:hidden")}>
                             {link.label}
                           </span>
                           {link.badge && (
                             <span
                               className={cn(
                                 "ml-1.5 px-1.5 py-0.2 rounded-full text-[9px] font-bold tracking-tight uppercase leading-none",
-                                isSidebarCollapsed && "lg:hidden",
+                                effectiveCollapsed && "lg:hidden",
                                 isActive
                                   ? "bg-[#00D09C] text-white"
                                   : link.badge === "24/7"
@@ -962,7 +970,7 @@ export function Layout() {
                             </span>
                           )}
                           {isActive && !link.badge && (
-                            <div className={cn("ml-auto h-1.5 w-1.5 rounded-full bg-[#00D09C]", isSidebarCollapsed && "lg:hidden")} />
+                            <div className={cn("ml-auto h-1.5 w-1.5 rounded-full bg-[#00D09C]", effectiveCollapsed && "lg:hidden")} />
                           )}
                         </>
                       )}
@@ -974,7 +982,7 @@ export function Layout() {
               {/* Community Management Collapsible Group */}
               {isModuleEnabled("COMMUNITY_MGMT") && (
                 <div className="space-y-1">
-                  {isSidebarCollapsed && (
+                  {effectiveCollapsed && (
                     <button
                       type="button"
                       onClick={() => {
@@ -991,7 +999,7 @@ export function Layout() {
                     </button>
                   )}
 
-                  <div className={cn(isSidebarCollapsed && "lg:hidden")}>
+                  <div className={cn(effectiveCollapsed && "lg:hidden")}>
                     <button
                       type="button"
                       onClick={() => setIsCommunityOpen(!isCommunityOpen)}
@@ -1148,7 +1156,7 @@ export function Layout() {
               {/* Finance Management Collapsible Group */}
               {isModuleEnabled("FINANCE_MGMT") && (
                 <div className="space-y-1">
-                  {isSidebarCollapsed && (
+                  {effectiveCollapsed && (
                     <button
                       type="button"
                       onClick={() => {
@@ -1165,7 +1173,7 @@ export function Layout() {
                     </button>
                   )}
 
-                  <div className={cn(isSidebarCollapsed && "lg:hidden")}>
+                  <div className={cn(effectiveCollapsed && "lg:hidden")}>
                     <button
                       type="button"
                       onClick={() => setIsFinanceOpen(!isFinanceOpen)}
@@ -1278,11 +1286,11 @@ export function Layout() {
               {/* Admin Links */}
               {filteredAdminLinks.length > 0 && (
                 <>
-                  <div className={cn("my-2 h-px bg-white/10 mx-1", isSidebarCollapsed ? "hidden lg:block" : "hidden")} />
-                  <div className={cn("py-2 px-3", isSidebarCollapsed && "lg:hidden")}>
+                  <div className={cn("my-2 h-px bg-white/10 mx-1", effectiveCollapsed ? "hidden lg:block" : "hidden")} />
+                  <div className={cn("py-2 px-3", effectiveCollapsed && "lg:hidden")}>
                     <div className="h-px bg-white/10" />
                   </div>
-                  <div className={cn("px-2.5 mb-1.5", isSidebarCollapsed && "lg:hidden")}>
+                  <div className={cn("px-2.5 mb-1.5", effectiveCollapsed && "lg:hidden")}>
                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                       Admin Settings
                     </span>
@@ -1291,12 +1299,13 @@ export function Layout() {
                     <NavLink
                       key={link.to}
                       to={link.to}
-                      title={isSidebarCollapsed ? link.label : undefined}
+                      end={link.to === "/admin" && location.pathname.startsWith("/admin/communication")}
+                      title={effectiveCollapsed ? link.label : undefined}
                       onClick={handleNavClick}
                       className={({ isActive }) =>
                         cn(
                           "flex items-center rounded-xl text-xs font-semibold transition-all duration-150 group border border-transparent",
-                          isSidebarCollapsed ? "px-2.5 py-2 lg:justify-center lg:h-9 lg:w-9 lg:mx-auto lg:px-0" : "px-2.5 py-1.5",
+                          effectiveCollapsed ? "px-2.5 py-2 lg:justify-center lg:h-9 lg:w-9 lg:mx-auto lg:px-0" : "px-2.5 py-1.5",
                           isActive
                             ? "text-[#008767] bg-[#E6FAF5] border-[#A7F3D0]/60 shadow-xs font-bold"
                             : "text-slate-300 hover:text-white hover:bg-white/10"
@@ -1308,13 +1317,13 @@ export function Layout() {
                           <link.icon
                             className={cn(
                               "h-4 w-4 flex-shrink-0 transition-transform group-hover:scale-105",
-                              isSidebarCollapsed ? "mr-2.5 lg:m-0" : "mr-2.5",
+                              effectiveCollapsed ? "mr-2.5 lg:m-0" : "mr-2.5",
                               isActive ? "text-[#00D09C]" : "text-slate-400 group-hover:text-slate-200"
                             )}
                           />
-                          <span className={cn("truncate flex-1 text-left", isSidebarCollapsed && "lg:hidden")}>{link.label}</span>
+                          <span className={cn("truncate flex-1 text-left", effectiveCollapsed && "lg:hidden")}>{link.label}</span>
                           {isActive && (
-                            <div className={cn("ml-auto h-1.5 w-1.5 rounded-full bg-[#00D09C]", isSidebarCollapsed && "lg:hidden")} />
+                            <div className={cn("ml-auto h-1.5 w-1.5 rounded-full bg-[#00D09C]", effectiveCollapsed && "lg:hidden")} />
                           )}
                         </>
                       )}
@@ -1324,8 +1333,8 @@ export function Layout() {
               )}
             </nav>
 
-            {/* Sidebar Footer — Grievance & Legal Links (DPDP Act 2023 s.13) */}
-            <div className={cn("mt-auto px-3 py-3 border-t border-white/10 shrink-0", isSidebarCollapsed && "lg:hidden")}>
+            {/* Sidebar Footer â€” Grievance & Legal Links (DPDP Act 2023 s.13) */}
+            <div className={cn("mt-auto px-3 py-3 border-t border-white/10 shrink-0", effectiveCollapsed && "lg:hidden")}>
               <div className="flex flex-col gap-1">
                 <Link
                   to="/privacy-settings"
@@ -1364,7 +1373,7 @@ export function Layout() {
               <button
                 type="button"
                 onClick={toggleSidebar}
-                title={isSidebarCollapsed ? "Expand Sidebar Menu" : "Collapse to Icons"}
+                title={effectiveCollapsed ? "Expand Sidebar Menu" : "Collapse to Icons"}
                 className="hidden lg:flex p-2 text-[#7C7E8C] hover:text-[#44475B] hover:bg-[#F1F4F7] rounded-xl transition-all border border-[#EBEFF2] hover:border-[#DFE4E8] shrink-0 cursor-pointer shadow-2xs items-center justify-center active:scale-95"
               >
                 <Menu className="h-4.5 w-4.5" />
@@ -1386,12 +1395,12 @@ export function Layout() {
                 type="button"
                 onClick={() => window.dispatchEvent(new CustomEvent("mana:open-search"))}
                 className="w-full flex items-center gap-2.5 px-3.5 py-1.5 rounded-xl bg-[#F9FAFC] hover:bg-[#F1F4F7] border border-[#EBEFF2] hover:border-[#A7F3D0] text-xs text-[#7C7E8C] hover:text-[#44475B] transition-all cursor-pointer shadow-2xs group"
-                title="Search features, modules, pages (Ctrl+K / ⌘K)"
+                title="Search features, modules, pages (Ctrl+K / âŒ˜K)"
               >
                 <Search className="w-3.5 h-3.5 text-[#9CA3AF] group-hover:text-[#00D09C] transition-colors shrink-0" />
                 <span className="flex-1 text-left truncate font-medium">Search features, events, bookings, directory...</span>
                 <kbd className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[#7C7E8C] bg-white border border-[#EBEFF2] px-1.5 py-0.5 rounded-md shadow-2xs">
-                  ⌘K
+                  âŒ˜K
                 </kbd>
               </button>
             </div>
@@ -1436,13 +1445,13 @@ export function Layout() {
           </div>
         </header>
 
-        <main className="flex-1 min-h-0 overflow-y-auto p-1.5 sm:p-2 lg:p-2.5">
+        <main className={cn("flex-1 min-h-0", isChatRoute ? "overflow-hidden p-0" : "overflow-y-auto p-1.5 sm:p-2 lg:p-2.5")}>
           <div className="w-full h-full">
             <Outlet />
           </div>
         </main>
         <Suspense fallback={null}>
-          <FloatingChat />
+          {!location.pathname.startsWith("/chat") && <FloatingChat />}
           <FloatingChatBot />
         </Suspense>
       </div>
