@@ -1257,6 +1257,18 @@ export function SportsSchedule() {
     }, { replace: true });
   }, [setSearchParams]);
 
+  const handleScheduleSaved = useCallback(() => {
+    setSetupScheduleConfigId(null);
+    setActiveTab("Config");
+    setSearchParams(prev => {
+      const next = new URLSearchParams(prev);
+      next.set('tab', getScheduleTabSlug("Config"));
+      next.delete('configId');
+      lastSyncedSearchRef.current = next.toString();
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
+
   // Guard: Published Schedules is strictly for Admin and Sports Admin only
   useEffect(() => {
     if (!isSportsAdminOnly && activeTab === "Published Schedules") {
@@ -4661,6 +4673,7 @@ export function SportsSchedule() {
           <SetupSchedule
             initialEventId={setupScheduleEventId || eventId}
             initialConfigId={setupScheduleConfigId}
+            onScheduleSaved={handleScheduleSaved}
             onClearConfigSelection={() => {
               setSetupScheduleConfigId(null);
               setSearchParams(prev => {

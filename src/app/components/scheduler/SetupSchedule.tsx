@@ -576,12 +576,14 @@ interface SetupScheduleProps {
   initialEventId?: string;
   initialConfigId?: number | null;
   onClearConfigSelection?: () => void;
+  onScheduleSaved?: (status: 'DRAFT' | 'PUBLISHED') => void;
 }
 
 export function SetupSchedule({
   initialEventId,
   initialConfigId,
   onClearConfigSelection,
+  onScheduleSaved,
 }: SetupScheduleProps = {}) {
   // Data
   const { hasPermission, user, isAdmin, isSuperAdmin, isSportsAdmin } = useAuth();
@@ -3083,6 +3085,7 @@ export function SetupSchedule({
       console.log('[Save Draft] Saved:', { configId: result.config.id, savedMatches: result.savedMatches });
 
       showSuccess('Draft saved! ' + result.savedMatches + ' matches stored as DRAFT.');
+      onScheduleSaved?.('DRAFT');
     } catch (err: any) {
       console.error('[Save Draft] Error:', err);
       const message = err?.message || 'Unknown error';
@@ -3125,6 +3128,7 @@ export function SetupSchedule({
           ? 'Schedule updates saved! Match dates, times, and venues updated.'
           : 'Schedule published! ' + result.savedMatches + ' matches stored as PUBLISHED. Participants will be notified.'
       );
+      onScheduleSaved?.('PUBLISHED');
     } catch (err: any) {
       console.error('[Save Publish] Error:', err);
       const message = err?.message || 'Unknown error';
