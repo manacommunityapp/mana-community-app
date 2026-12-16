@@ -11,6 +11,7 @@ import { useAuth } from "../../../contexts/AuthContext";
 
 interface CommCreateModalProps {
   initialMode?: "DIRECT" | "GROUP" | "CHANNEL" | "JOIN_INVITE";
+  communityIdOverride?: number;
   onCreated: (conv: CommConversationView) => void;
   onClose: () => void;
 }
@@ -28,6 +29,7 @@ const CONVERSATION_TYPES: { value: CommConversationType; label: string }[] = [
 
 export const CommCreateModal: React.FC<CommCreateModalProps> = ({
   initialMode = "DIRECT",
+  communityIdOverride,
   onCreated,
   onClose,
 }) => {
@@ -113,7 +115,7 @@ export const CommCreateModal: React.FC<CommCreateModalProps> = ({
             : "SINGLE_COMMUNITY",
         title: title.trim(),
         description: description.trim() || undefined,
-        communityId: user?.communityId ?? undefined,
+        communityId: communityIdOverride ?? user?.communityId ?? undefined,
         broadcastOnly: broadcastOnly || groupType === "ADMIN_BROADCAST",
         memberUserIds: regularIds,
       });

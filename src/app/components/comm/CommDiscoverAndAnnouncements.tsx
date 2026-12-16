@@ -54,9 +54,25 @@ export const CommDiscoverView: React.FC<CommDiscoverViewProps> = ({
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState<string>("All");
   const [groupScopeTab, setGroupScopeTab] = useState<"ALL" | "MY_GROUPS" | "SUGGESTED" | "CONTEXTUAL">("ALL");
+  const [discoverableGroups, setDiscoverableGroups] = useState<CommConversationView[]>([]);
   const [joinedIds, setJoinedIds] = useState<string[]>([]);
+  const [pendingIds, setPendingIds] = useState<string[]>([]);
 
-  const existingGroups = conversations.filter((c) => c.isGroup);
+  useEffect(() => {
+    commService
+      .discoverGroups()
+      .then(setDiscoverableGroups)
+      .catch(() => setDiscoverableGroups([]));
+  }, [conversations.length]);
+
+  const existingGroups = React.useMemo(() => {
+    const byId = new Map<string, CommConversationView>();
+    conversations.filter((c) => c.isGroup).forEach((c) => byId.set(c.id, c));
+    discoverableGroups.forEach((c) => {
+      if (!byId.has(c.id)) byId.set(c.id, c);
+    });
+    return Array.from(byId.values());
+  }, [conversations, discoverableGroups]);
 
   const inferCategory = (c: CommConversationView): string => {
     const title = (c.title || "").toLowerCase();
@@ -246,22 +262,39 @@ export const CommDiscoverView: React.FC<CommDiscoverViewProps> = ({
                   </div>
                   <button
                     type="button"
-                    onClick={() => {
+                    disabled={pendingIds.includes(g.id)}
+                    onClick={async () => {
                       if (hasJoined) {
                         onSelectConversation(g.id);
                       } else {
-                        setJoinedIds((prev) => [...prev, g.id]);
-                        toast.success(`Joined ${g.title || "group"}`);
-                        onSelectConversation(g.id);
+                        try {
+                          const res = await commService.joinDiscoverableGroup(g.id);
+                          if (res.status === "PENDING_APPROVAL") {
+                            setPendingIds((prev) => (prev.includes(g.id) ? prev : [...prev, g.id]));
+                            toast.success("Join request submitted for admin approval");
+                          } else {
+                            setJoinedIds((prev) => (prev.includes(g.id) ? prev : [...prev, g.id]));
+                            toast.success(`Joined ${g.title || "group"}`);
+                            onSelectConversation(g.id);
+                          }
+                        } catch (err: any) {
+                          toast.error(err?.message || "Failed to join group");
+                        }
                       }
                     }}
-                    className={`w-full py-2 rounded-xl text-xs font-bold cursor-pointer transition ${
+                    className={`w-full py-2 rounded-xl text-xs font-bold cursor-pointer transition disabled:opacity-60 ${
                       hasJoined
                         ? "bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100"
+                        : pendingIds.includes(g.id)
+                        ? "bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300"
                         : "bg-indigo-600 hover:bg-indigo-700 text-white"
                     }`}
                   >
-                    {hasJoined ? "Open Group Chat" : "Join Group"}
+                    {hasJoined
+                      ? "Open Group Chat"
+                      : pendingIds.includes(g.id)
+                      ? "Approval Pending"
+                      : "Join Group"}
                   </button>
                 </div>
               </div>
@@ -300,6 +333,23 @@ export const CommAnnouncementsView: React.FC<CommAnnouncementsViewProps> = ({
   const [ackedIds, setAckedIds] = useState<string[]>([]);
   const [annCategory, setAnnCategory] = useState<string>("All");
   const channels = conversations.filter((c) => c.type === "ADMIN_BROADCAST" || c.broadcastOnly);
+
+  useEffect(() => {
+    commService
+      .listAnnouncementAcks()
+      .then(setAckedIds)
+      .catch(() => {});
+  }, []);
+
+  const handleAcknowledge = async (convId: string) => {
+    try {
+      await commService.acknowledgeAnnouncement(convId);
+      setAckedIds((prev) => (prev.includes(convId) ? prev : [...prev, convId]));
+      toast.success("Announcement acknowledged");
+    } catch {
+      toast.error("Failed to acknowledge announcement");
+    }
+  };
 
   const inferAnnCategory = (c: CommConversationView): string => {
     const txt = `${c.title || ""} ${c.lastMessagePreview || ""} ${c.description || ""}`.toLowerCase();
@@ -388,10 +438,8 @@ export const CommAnnouncementsView: React.FC<CommAnnouncementsViewProps> = ({
           </div>
           <button
             type="button"
-            onClick={() => {
-              setAckedIds((prev) =>
-                prev.includes(emergencyNotice.id) ? prev : [...prev, emergencyNotice.id]
-              );
+            onClick={async () => {
+              await handleAcknowledge(emergencyNotice.id);
               onOpenChannel(emergencyNotice.id);
             }}
             className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer shrink-0"
@@ -468,12 +516,7 @@ export const CommAnnouncementsView: React.FC<CommAnnouncementsViewProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      setAckedIds((prev) =>
-                        prev.includes(ch.id) ? prev : [...prev, ch.id]
-                      );
-                      toast.success("Announcement acknowledged");
-                    }}
+                    onClick={() => handleAcknowledge(ch.id)}
                     className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
                       acked
                         ? "bg-emerald-50 text-emerald-700 border border-emerald-200"

@@ -72,6 +72,7 @@ import { PaymentAnalyticsDashboard } from "../payments/PaymentAnalyticsDashboard
 import { PilotKpiDashboard } from "./pilot/PilotKpiDashboard";
 import { CommunityMigrationWorkspace } from "./CommunityMigrationWorkspace";
 import { communityService } from "../../../services/community/communityService";
+import { CommModerationIcon } from "../comm/CommModerationIcon";
 import {
   CANONICAL_MODULES,
   resolveCanonicalModuleKey,
@@ -431,6 +432,7 @@ function OverviewTab({
           <QuickAction icon={Crown} label="Roles & Permissions" desc="Configure access control" color="#f59e0b" bg="rgba(245,158,11,0.12)" onClick={() => onNavigate("users-roles")} />
           <QuickAction icon={UploadCloud} label="OCR Invoice Upload" desc="Volunteers: 1-click snap & upload receipt" color="#ec4899" bg="rgba(236,72,153,0.12)" onClick={() => navigate("/community/inventory?tab=upload")} />
           <QuickAction icon={ClipboardList} label="Approval Queue" desc="Treasurers: Audit & Quick-settle invoices" color="#0ea5e9" bg="rgba(14,165,233,0.12)" onClick={() => navigate("/community/inventory?tab=approve")} />
+          <QuickAction icon={CommModerationIcon} label="Comm Moderation" desc="Govern groups, broadcasts & message reports" color="#4338ca" bg="rgba(67,56,202,0.12)" onClick={() => navigate("/admin/communication")} />
         </div>
       </div>
     </div>
