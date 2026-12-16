@@ -170,7 +170,10 @@ describe("validateStoredPhotoUrl & validateFamilyMemberForm", () => {
     const tooLong = validateFamilyMemberForm(
       {
         name: "A".repeat(101),
-        relation: "Daughter",
+        relation: "R".repeat(61),
+        gender: "G".repeat(21),
+        bloodGroup: "B".repeat(21),
+        email: `${"e".repeat(95)}@test.com`,
         dob: "2018-05-12",
         gotram: "G".repeat(101),
         notes: "N".repeat(251),
@@ -179,6 +182,10 @@ describe("validateStoredPhotoUrl & validateFamilyMemberForm", () => {
     );
     expect(tooLong.valid).toBe(false);
     expect(tooLong.fieldErrors.name).toContain("100 characters");
+    expect(tooLong.fieldErrors.relation).toContain("60 characters");
+    expect(tooLong.fieldErrors.gender).toContain("20 characters");
+    expect(tooLong.fieldErrors.bloodGroup).toContain("20 characters");
+    expect(tooLong.fieldErrors.email).toContain("100 characters");
     expect(tooLong.fieldErrors.gotram).toContain("100 characters");
     expect(tooLong.fieldErrors.notes).toContain("250 characters");
   });

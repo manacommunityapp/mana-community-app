@@ -34,6 +34,7 @@ export interface FamilyMemberFormValues {
   gender?: string;
   phone?: string;
   email?: string;
+  bloodGroup?: string;
   gotram?: string;
   notes?: string;
   photoUrl?: string;
@@ -253,8 +254,16 @@ export function validateFamilyMemberForm(
     fieldErrors.name = "Name cannot exceed 100 characters.";
   }
 
-  if (!form.relation || !form.relation.trim()) {
+  const trimmedRelation = (form.relation || "").trim();
+  if (!trimmedRelation) {
     fieldErrors.relation = "Please select a relationship.";
+  } else if (trimmedRelation.length > 60) {
+    fieldErrors.relation = "Relation cannot exceed 60 characters.";
+  }
+
+  const trimmedGender = (form.gender || "").trim();
+  if (trimmedGender.length > 20) {
+    fieldErrors.gender = "Gender cannot exceed 20 characters.";
   }
 
   const trimmedDob = (form.dob || "").trim();
@@ -305,9 +314,14 @@ export function validateFamilyMemberForm(
   if (trimmedEmail) {
     if (!EMAIL_REGEX.test(trimmedEmail)) {
       fieldErrors.email = "Please enter a valid email address.";
-    } else if (trimmedEmail.length > 150) {
-      fieldErrors.email = "Email cannot exceed 150 characters.";
+    } else if (trimmedEmail.length > 100) {
+      fieldErrors.email = "Email cannot exceed 100 characters.";
     }
+  }
+
+  const trimmedBloodGroup = (form.bloodGroup || "").trim();
+  if (trimmedBloodGroup.length > 20) {
+    fieldErrors.bloodGroup = "Blood group cannot exceed 20 characters.";
   }
 
   const trimmedGotram = (form.gotram || "").trim();
