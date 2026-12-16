@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getSportEmoji } from "./ViewPlayersModal";
+import { filterRegistrationsForExport, getSportEmoji } from "./ViewPlayersModal";
 import { groupRegistrationsByPlayer } from "./TournamentSection";
 import { getPartnerDetails, withPartnerContacts } from "./sportsPartnerUtils";
 import type { TournamentRegistration } from "../../../../types/api";
@@ -414,5 +414,29 @@ describe("withPartnerContacts", () => {
     const out = withPartnerContacts(regs);
     expect(out[0].partnerPhone).toBe("9111111111");
     expect(out[1].partnerPhone).toBeUndefined();
+  });
+});
+
+describe("filterRegistrationsForExport", () => {
+  const exportSample: TournamentRegistration[] = [
+    { id: 1, playerName: "Asha Rao", status: "CONFIRMED", phone: "9000000001" } as any,
+    { id: 2, playerName: "Dev Nair", status: "WITHDRAWN", phone: "9000000002" } as any,
+    { id: 3, playerName: "Meera Iyer", status: "NOMINATED", phone: "9000000003" } as any,
+    { id: 4, playerName: "Rohan Das", status: "PENDING", phone: "9000000004" } as any,
+    { id: 5, playerName: "Kiran Sen", status: "REJECTED", phone: "9000000005" } as any,
+    // Re-registered confirmed player who also had a withdrawn attempt
+    { id: 6, playerName: "Asha Rao", status: "WITHDRAWN", phone: "9000000001" } as any,
+  ];
+
+  it("returns only CONFIRMED players and excludes withdrawn, nominated, pending, and rejected when scope is CONFIRMED", () => {
+    const confirmedOnly = filterRegistrationsForExport(exportSample, "CONFIRMED");
+    expect(confirmedOnly.map((r) => ({ id: r.id, name: r.playerName, status: r.status }))).toEqual([
+      { id: 1, name: "Asha Rao", status: "CONFIRMED" },
+    ]);
+  });
+
+  it("returns all deduplicated unique players across statuses when scope is ALL", () => {
+    const allPlayers = filterRegistrationsForExport(exportSample, "ALL");
+    expect(allPlayers.map((r) => r.id)).toEqual([1, 2, 3, 4, 5]);
   });
 });

@@ -1,11 +1,12 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
-import { CalendarIcon, ChevronDown, ChevronRight, Clock, MapPin, RefreshCw, ExternalLink, Download, FileSpreadsheet, FileText, Radio, Layers, Sparkles, X, FastForward, Send, Check, Sliders, Play, CheckCircle2, CalendarClock, Search, Trophy } from "lucide-react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { CalendarIcon, ChevronDown, ChevronRight, Clock, MapPin, RefreshCw, ExternalLink, Download, FileSpreadsheet, FileText, Radio, Layers, Sparkles, X, FastForward, Send, Check, Sliders, Play, CheckCircle2, CalendarClock, Search, Trophy, Users } from "lucide-react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import { tournamentService, type ConfigInfo, type EventInfo, type FeedVisibilityLevel } from "../../../../services/sports/tournamentService";
 import { sportsService } from "../../../../services/sports/sportsService";
 import { venueService } from "../../../../services/bookings/venueService";
 import { getEventOperationalPhase, getPhaseMeta } from "../../../../utils/sportsPhaseUtils";
+import { computeStageProgression, type StageProgressionSummary } from "../../../../utils/sportsStageUtils";
 import { useAuth } from "../../../../contexts/AuthContext";
 import type { Venue } from "../../../../types/api";
 import { showError, showSuccess, showWarning } from "../../../../utils/ToastUtils";
@@ -100,6 +101,12 @@ function ScheduledDateTime({ value }: { value: string | null | undefined }) {
   );
 }
 
+function isRunningConfig(cfg: ConfigInfo): boolean {
+  const ph = (cfg.operationalPhase || "").toUpperCase();
+  const st = (cfg.status || "").toUpperCase();
+  return ph === "RUNNING" || st === "LIVE" || Number(cfg.liveMatches || 0) > 0;
+}
+
 export interface ScheduleAdminTabProps {
   activeEvents?: any[];
   onRefreshEvents?: () => void;
@@ -112,6 +119,11 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
   const [schedulerEvents, setSchedulerEvents] = useState<EventInfo[]>([]);
   const [schedulePhaseFilter, setSchedulePhaseFilter] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
+  const [showAwaitingModal, setShowAwaitingModal] = useState(false);
+  const [awaitingModalSearch, setAwaitingModalSearch] = useState("");
+  const [showRunningStagesModal, setShowRunningStagesModal] = useState(false);
+  const [runningModalSearch, setRunningModalSearch] = useState("");
+  const prefetchedStageConfigIdsRef = useRef<Set<number>>(new Set());
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [expandedId, setExpandedId] = useState<number | null>(null);
@@ -289,6 +301,94 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
 
   useEffect(() => { fetchConfigs(); }, [fetchConfigs]);
 
+  // Prefetch match rows for active/running tournaments so current stages (Group Stage, R64/R32/R16, QF, SF, Final) are immediately visible
+  useEffect(() => {
+    const candidates = configs.filter((cfg) => {
+      if (matches[cfg.id] || prefetchedStageConfigIdsRef.current.has(cfg.id)) return false;
+      const totalM = Number(cfg.totalMatches || 0);
+      if (totalM === 0) return false;
+      return isRunningConfig(cfg) || Number(cfg.completedMatches || 0) > 0;
+    });
+    if (candidates.length === 0) return;
+
+    let cancelled = false;
+    candidates.forEach((c) => prefetchedStageConfigIdsRef.current.add(c.id));
+
+    void Promise.allSettled(
+      candidates.map((c) =>
+        tournamentService.getMatchesByConfigId(c.id).then((rows) => ({ id: c.id, rows }))
+      )
+    ).then((results) => {
+      if (cancelled) return;
+      const fetched: Record<number, MatchRow[]> = {};
+      results.forEach((res) => {
+        if (res.status === "fulfilled") {
+          fetched[res.value.id] = res.value.rows;
+        }
+      });
+      if (Object.keys(fetched).length > 0) {
+        setMatches((prev) => ({ ...prev, ...fetched }));
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [configs, matches]);
+
+  const stageProgressionByConfigId = useMemo(() => {
+    const map: Record<number, StageProgressionSummary> = {};
+    for (const cfg of configs) {
+      const cfgMatches = matches[cfg.id];
+      if (cfgMatches && cfgMatches.length > 0) {
+        map[cfg.id] = computeStageProgression(cfgMatches, { includeDrafts: true });
+      }
+    }
+    return map;
+  }, [configs, matches]);
+
+  const runningConfigs = useMemo(() => configs.filter(isRunningConfig), [configs]);
+
+  const filteredAwaitingEvents = useMemo(() => {
+    const q = awaitingModalSearch.trim().toLowerCase();
+    if (!q) return unscheduledEvents;
+    return unscheduledEvents.filter((ev: any) => {
+      const haystack = [
+        ev.name,
+        ev.tournamentName,
+        ev.sport?.name || ev.sportName,
+        ev.venueName,
+        ev.categoryName,
+        getPhaseMeta(getEventOperationalPhase(ev)).shortLabel,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [unscheduledEvents, awaitingModalSearch]);
+
+  const filteredRunningConfigs = useMemo(() => {
+    const q = runningModalSearch.trim().toLowerCase();
+    if (!q) return runningConfigs;
+    return runningConfigs.filter((cfg) => {
+      const prog = stageProgressionByConfigId[cfg.id];
+      const stageLabels = (prog?.stages || []).map((s) => `${s.label} ${s.shortLabel}`).join(" ");
+      const haystack = [
+        cfg.tournamentName,
+        cfg.eventName,
+        cfg.sportName,
+        cfg.tournamentType?.replace(/_/g, " "),
+        prog?.currentStage?.label,
+        stageLabels,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [runningConfigs, runningModalSearch, stageProgressionByConfigId]);
+
   const unscheduledEvents = useMemo(() => {
     const source = (propActiveEvents && propActiveEvents.length > 0) ? propActiveEvents : schedulerEvents;
     const configuredEventIds = new Set(configs.filter(c => Number(c.totalMatches || 0) > 0).map(c => Number(c.eventId)));
@@ -357,7 +457,7 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
       const st = (cfg.status || "").toUpperCase();
       if (ph === "SCHEDULE_DRAFT" || st === "DRAFT") draft += 1;
       if (ph === "SCHEDULED" || (st === "ACTIVE" && Number(cfg.liveMatches || 0) === 0)) scheduled += 1;
-      if (ph === "RUNNING" || st === "LIVE" || Number(cfg.liveMatches || 0) > 0) running += 1;
+      if (isRunningConfig(cfg)) running += 1;
       if (ph === "COMPLETED" || st === "COMPLETED") completed += 1;
     }
 
@@ -379,7 +479,7 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
         const st = (cfg.status || "").toUpperCase();
         if (schedulePhaseFilter === "DRAFT" && !(ph === "SCHEDULE_DRAFT" || st === "DRAFT")) return false;
         if (schedulePhaseFilter === "SCHEDULED" && !(ph === "SCHEDULED" || (st === "ACTIVE" && Number(cfg.liveMatches || 0) === 0))) return false;
-        if (schedulePhaseFilter === "RUNNING" && !(ph === "RUNNING" || st === "LIVE" || Number(cfg.liveMatches || 0) > 0)) return false;
+        if (schedulePhaseFilter === "RUNNING" && !isRunningConfig(cfg)) return false;
         if (schedulePhaseFilter === "COMPLETED" && !(ph === "COMPLETED" || st === "COMPLETED")) return false;
       }
       if (query) {
@@ -483,7 +583,11 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
     <div className="space-y-4">
       {/* Summary KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs flex items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={() => setSchedulePhaseFilter("ALL")}
+          className="text-left bg-white rounded-2xl border border-slate-200/80 hover:border-indigo-200 p-3.5 shadow-2xs flex items-center justify-between gap-3 transition-colors cursor-pointer"
+        >
           <div>
             <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Total Schedules</div>
             <div className="text-xl font-extrabold text-slate-900 tabular-nums mt-0.5">{schedulePhaseStats.total}</div>
@@ -491,17 +595,35 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
           <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center shrink-0">
             <Layers className="w-4 h-4" />
           </div>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs flex items-center justify-between gap-3">
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            if (runningConfigs.length > 0) {
+              setShowRunningStagesModal(true);
+            } else {
+              setSchedulePhaseFilter("RUNNING");
+            }
+          }}
+          className="text-left bg-white rounded-2xl border border-emerald-200/70 hover:border-emerald-300 p-3.5 shadow-2xs flex items-center justify-between gap-3 transition-colors cursor-pointer"
+          title={runningConfigs.length > 0 ? "View running events and active tournament stages" : "Filter running schedules"}
+        >
           <div>
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Live / Running</div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700/80 flex items-center gap-1.5">
+              <span>Live / Running</span>
+              {runningConfigs.length > 0 && <span className="text-[9px] font-bold text-emerald-600 underline">Stages</span>}
+            </div>
             <div className="text-xl font-extrabold text-emerald-700 tabular-nums mt-0.5">{schedulePhaseStats.running}</div>
           </div>
           <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center shrink-0">
             <Radio className="w-4 h-4" />
           </div>
-        </div>
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-2xs flex items-center justify-between gap-3">
+        </button>
+        <button
+          type="button"
+          onClick={() => setSchedulePhaseFilter("COMPLETED")}
+          className="text-left bg-white rounded-2xl border border-slate-200/80 hover:border-violet-200 p-3.5 shadow-2xs flex items-center justify-between gap-3 transition-colors cursor-pointer"
+        >
           <div>
             <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Completed</div>
             <div className="text-xl font-extrabold text-violet-700 tabular-nums mt-0.5">{schedulePhaseStats.completed}</div>
@@ -509,78 +631,165 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
           <div className="w-9 h-9 rounded-xl bg-violet-50 text-violet-600 border border-violet-100 flex items-center justify-center shrink-0">
             <Trophy className="w-4 h-4" />
           </div>
-        </div>
-        <div className="bg-white rounded-2xl border border-amber-200/80 p-3.5 shadow-2xs flex items-center justify-between gap-3">
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            if (unscheduledEvents.length > 0) setShowAwaitingModal(true);
+          }}
+          className={`text-left bg-white rounded-2xl border border-amber-200/80 p-3.5 shadow-2xs flex items-center justify-between gap-3 transition-colors ${
+            unscheduledEvents.length > 0 ? "hover:border-amber-300 cursor-pointer" : "cursor-default"
+          }`}
+          title={unscheduledEvents.length > 0 ? "Open Events Awaiting Schedule popup" : undefined}
+        >
           <div>
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-700/80">Awaiting Schedule</div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-700/80 flex items-center gap-1.5">
+              <span>Awaiting Schedule</span>
+              {unscheduledEvents.length > 0 && <span className="text-[9px] font-bold text-amber-700 underline">View</span>}
+            </div>
             <div className="text-xl font-extrabold text-amber-800 tabular-nums mt-0.5">{schedulePhaseStats.awaiting}</div>
           </div>
           <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center shrink-0">
             <CalendarClock className="w-4 h-4" />
           </div>
-        </div>
+        </button>
       </div>
 
-      {/* Events Awaiting Schedule Queue */}
-      {unscheduledEvents.length > 0 && (
-        <div className="bg-gradient-to-br from-amber-50/90 via-amber-50/60 to-orange-50/60 border border-amber-200/90 rounded-2xl p-4 sm:p-5 space-y-3 text-left shadow-2xs">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-lg bg-amber-100 border border-amber-200 flex items-center justify-center">
-                <CalendarClock className="w-4 h-4 text-amber-700" />
+      {/* Compact Operations Queue Row: Events Awaiting Schedule (Modal Trigger) + Events Running (Stage Tracker) */}
+      {(unscheduledEvents.length > 0 || runningConfigs.length > 0) && (
+        <div className={`grid grid-cols-1 gap-3 ${unscheduledEvents.length > 0 && runningConfigs.length > 0 ? "xl:grid-cols-2" : ""}`}>
+          {unscheduledEvents.length > 0 && (
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => setShowAwaitingModal(true)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setShowAwaitingModal(true);
+                }
+              }}
+              className="bg-gradient-to-br from-amber-50/90 via-amber-50/60 to-orange-50/60 border border-amber-200/90 hover:border-amber-300 rounded-2xl p-4 text-left shadow-2xs transition-all cursor-pointer flex flex-col justify-between gap-3"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-2.5">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-xl bg-amber-100 border border-amber-200 flex items-center justify-center shrink-0">
+                    <CalendarClock className="w-4 h-4 text-amber-700" />
+                  </div>
+                  <div className="min-w-0">
+                    <h4 className="text-xs font-extrabold text-amber-950 m-0 flex items-center gap-2">
+                      <span>Events Awaiting Schedule</span>
+                      <span className="px-2 py-0.5 rounded-full bg-amber-200/90 text-amber-950 text-[10px] font-bold tabular-nums">
+                        {unscheduledEvents.length}
+                      </span>
+                    </h4>
+                    <p className="text-[11px] text-amber-800/90 font-medium m-0 mt-0.5">
+                      No fixtures generated yet — click to view all {unscheduledEvents.length} event{unscheduledEvents.length === 1 ? "" : "s"} &amp; schedule rounds
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShowAwaitingModal(true);
+                  }}
+                  className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold rounded-xl shrink-0 inline-flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                >
+                  <CalendarClock className="w-3.5 h-3.5" /> View &amp; Schedule ({unscheduledEvents.length})
+                </button>
               </div>
-              <div>
-                <h4 className="text-xs font-extrabold text-amber-950 m-0 flex items-center gap-2">
-                  <span>Events Awaiting Schedule</span>
-                  <span className="px-1.5 py-0.5 rounded-full bg-amber-200/80 text-amber-950 text-[10px] font-bold tabular-nums">
-                    {unscheduledEvents.length}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {unscheduledEvents.slice(0, 3).map((ev: any) => (
+                  <span
+                    key={ev.id}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/90 border border-amber-200/80 text-[11px] font-semibold text-slate-800 max-w-[200px] truncate"
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
+                    <span className="truncate">{ev.name}</span>
                   </span>
-                </h4>
-                <p className="text-[11px] text-amber-800/90 font-medium m-0 mt-0.5">
-                  No fixtures generated yet — click Schedule to configure rounds, courts, and publish matches
-                </p>
+                ))}
+                {unscheduledEvents.length > 3 && (
+                  <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-amber-100/80 border border-amber-200 text-[11px] font-bold text-amber-900">
+                    +{unscheduledEvents.length - 3} more
+                  </span>
+                )}
               </div>
             </div>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
-            {unscheduledEvents.map((ev: any) => {
-              const ph = getEventOperationalPhase(ev);
-              const meta = getPhaseMeta(ph);
-              return (
-                <div
-                  key={ev.id}
-                  className="bg-white border border-amber-200/80 hover:border-amber-300 rounded-xl p-3 flex items-center justify-between gap-2.5 shadow-2xs transition-all"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="text-xs font-bold text-slate-900 truncate">{ev.name}</div>
-                    <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-                      <span className={`text-[10px] px-1.5 py-0.5 rounded-md font-bold inline-flex items-center gap-1 ${meta.badgeClass}`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${meta.dotClass}`} />
-                        {meta.shortLabel}
+          )}
+
+          {runningConfigs.length > 0 && (
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => setShowRunningStagesModal(true)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setShowRunningStagesModal(true);
+                }
+              }}
+              className="bg-gradient-to-br from-emerald-50/90 via-teal-50/50 to-indigo-50/50 border border-emerald-200/90 hover:border-emerald-300 rounded-2xl p-4 text-left shadow-2xs transition-all cursor-pointer flex flex-col justify-between gap-3"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-2.5">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-xl bg-emerald-100 border border-emerald-200 flex items-center justify-center shrink-0">
+                    <Radio className="w-4 h-4 text-emerald-700 animate-pulse" />
+                  </div>
+                  <div className="min-w-0">
+                    <h4 className="text-xs font-extrabold text-emerald-950 m-0 flex items-center gap-2">
+                      <span>Events Running — Active Stages</span>
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-200/90 text-emerald-950 text-[10px] font-bold tabular-nums">
+                        {runningConfigs.length}
                       </span>
-                      {(ev.sport?.name || ev.sportName) && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 font-semibold truncate">
-                          {ev.sport?.name || ev.sportName}
+                    </h4>
+                    <p className="text-[11px] text-emerald-800/90 font-medium m-0 mt-0.5">
+                      Live stage status across Group Stage, Round of 64/32/16, Quarter-Finals, Semi-Finals &amp; Final
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShowRunningStagesModal(true);
+                  }}
+                  className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold rounded-xl shrink-0 inline-flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+                >
+                  <Layers className="w-3.5 h-3.5" /> View Stage Details
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {runningConfigs.slice(0, 3).map((cfg) => {
+                  const prog = stageProgressionByConfigId[cfg.id];
+                  const stage = prog?.currentStage;
+                  return (
+                    <span
+                      key={cfg.id}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/95 border border-emerald-200/80 text-[11px] font-semibold text-slate-800 max-w-[260px]"
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                      <span className="truncate">{cfg.tournamentName || cfg.eventName}</span>
+                      {stage ? (
+                        <span className={`px-1.5 py-0.2 rounded-md text-[10px] font-bold border shrink-0 ${stage.badgeClass}`}>
+                          {stage.label}
+                        </span>
+                      ) : (
+                        <span className="px-1.5 py-0.2 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-500 shrink-0">
+                          Running
                         </span>
                       )}
-                    </div>
-                  </div>
-                  <Link
-                    to={`/sports/schedule?eventId=${ev.id}&tab=setup`}
-                    onClick={(e) => {
-                      if (onOpenScheduleBuilder) {
-                        e.preventDefault();
-                        onOpenScheduleBuilder({ eventId: Number(ev.id) });
-                      }
-                    }}
-                    className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold rounded-lg shrink-0 flex items-center gap-1.5 shadow-2xs transition-colors"
-                  >
-                    <CalendarClock className="w-3.5 h-3.5" /> Schedule
-                  </Link>
-                </div>
-              );
-            })}
-          </div>
+                    </span>
+                  );
+                })}
+                {runningConfigs.length > 3 && (
+                  <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-emerald-100/80 border border-emerald-200 text-[11px] font-bold text-emerald-900">
+                    +{runningConfigs.length - 3} more
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -727,6 +936,15 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
                       <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold inline-flex items-center gap-1 ${phaseMeta.badgeClass}`}>
                         <span className={`w-1.5 h-1.5 rounded-full ${phaseMeta.dotClass}`} />
                         {phaseMeta.shortLabel}
+                      </span>
+                    )}
+                    {stageProgressionByConfigId[cfg.id]?.currentStage && (
+                      <span
+                        className={`text-[10px] px-2 py-0.5 rounded-full font-bold border inline-flex items-center gap-1 ${stageProgressionByConfigId[cfg.id].currentStage!.badgeClass}`}
+                        title={stageProgressionByConfigId[cfg.id].headline}
+                      >
+                        <Layers className="w-2.5 h-2.5" />
+                        Stage: {stageProgressionByConfigId[cfg.id].currentStage!.label}
                       </span>
                     )}
                     {cfg.sportName && (
@@ -1655,6 +1873,392 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
             }
           }}
         />
+      )}
+
+      {/* Events Awaiting Schedule Modal Popup */}
+      {showAwaitingModal && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
+          onClick={() => setShowAwaitingModal(false)}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-label="Events Awaiting Schedule"
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl border border-amber-200/80 shadow-2xl w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden"
+          >
+            <header className="px-5 py-4 bg-gradient-to-r from-amber-50 via-orange-50/70 to-white border-b border-amber-200/80 flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-amber-100 border border-amber-200 flex items-center justify-center shrink-0">
+                  <CalendarClock className="w-5 h-5 text-amber-700" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-extrabold text-amber-950 m-0 flex items-center gap-2">
+                    <span>Events Awaiting Schedule</span>
+                    <span className="px-2 py-0.5 rounded-full bg-amber-200/90 text-amber-950 text-[11px] font-bold tabular-nums">
+                      {unscheduledEvents.length}
+                    </span>
+                  </h3>
+                  <p className="text-xs text-amber-800/90 m-0 mt-0.5">
+                    No fixtures generated yet — click Schedule to configure rounds, courts, and publish matches
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAwaitingModal(false)}
+                aria-label="Close Events Awaiting Schedule modal"
+                className="p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-amber-100/70 transition-colors cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </header>
+
+            <div className="px-5 py-3 border-b border-slate-100 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shrink-0">
+              <div className="relative flex-1 sm:max-w-sm">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={awaitingModalSearch}
+                  onChange={(e) => setAwaitingModalSearch(e.target.value)}
+                  placeholder="Search event, sport, tournament, venue..."
+                  className="w-full pl-8 pr-7 py-2 text-xs bg-white border border-slate-200 rounded-xl text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-400"
+                />
+                {awaitingModalSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setAwaitingModalSearch("")}
+                    aria-label="Clear awaiting events search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              <span className="text-[11px] font-semibold text-slate-500">
+                Showing {filteredAwaitingEvents.length} of {unscheduledEvents.length} event{unscheduledEvents.length === 1 ? "" : "s"}
+              </span>
+            </div>
+
+            <div className="p-5 overflow-y-auto flex-1 bg-slate-50/40">
+              {filteredAwaitingEvents.length === 0 ? (
+                <div className="py-10 text-center text-xs text-slate-500">
+                  No awaiting events match &ldquo;{awaitingModalSearch}&rdquo;.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {filteredAwaitingEvents.map((ev: any) => {
+                    const ph = getEventOperationalPhase(ev);
+                    const meta = getPhaseMeta(ph);
+                    const sportLabel = ev.sport?.name || ev.sportName;
+                    const formatLabel = Array.isArray(ev.formats) && ev.formats.length > 0
+                      ? ev.formats.join(", ")
+                      : Array.isArray(ev.format) && ev.format.length > 0
+                      ? ev.format.join(", ")
+                      : typeof ev.format === "string"
+                      ? ev.format
+                      : "";
+                    return (
+                      <div
+                        key={ev.id}
+                        className="bg-white border border-amber-200/80 hover:border-amber-300 rounded-2xl p-4 flex flex-col justify-between gap-3 shadow-2xs transition-all"
+                      >
+                        <div className="space-y-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <h4 className="text-sm font-extrabold text-slate-900 m-0 leading-snug">{ev.name}</h4>
+                              {ev.tournamentName && (
+                                <p className="text-[11px] text-slate-500 font-medium m-0 mt-0.5 truncate">
+                                  {ev.tournamentName}
+                                </p>
+                              )}
+                            </div>
+                            <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold inline-flex items-center gap-1 shrink-0 ${meta.badgeClass}`}>
+                              <span className={`w-1.5 h-1.5 rounded-full ${meta.dotClass}`} />
+                              {meta.shortLabel}
+                            </span>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
+                            {sportLabel && (
+                              <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 font-semibold">
+                                {sportLabel}
+                              </span>
+                            )}
+                            {ev.categoryName && (
+                              <span className="px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 font-semibold">
+                                {ev.categoryName}
+                              </span>
+                            )}
+                            {ev.gender && (
+                              <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-600 font-medium">
+                                {ev.gender}
+                              </span>
+                            )}
+                            {formatLabel && (
+                              <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-600 font-medium">
+                                {formatLabel}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 pt-1">
+                            {(ev.eventDateStart || ev.eventDateEnd) && (
+                              <span className="inline-flex items-center gap-1">
+                                <CalendarIcon className="w-3 h-3 text-slate-400" />
+                                {formatDate(ev.eventDateStart)}{ev.eventDateEnd ? ` – ${formatDate(ev.eventDateEnd)}` : ""}
+                              </span>
+                            )}
+                            {ev.venueName && (
+                              <span className="inline-flex items-center gap-1">
+                                <MapPin className="w-3 h-3 text-rose-500" />
+                                {ev.venueName}
+                              </span>
+                            )}
+                            {Number(ev.totalTeams || 0) > 0 && (
+                              <span className="inline-flex items-center gap-1 font-semibold text-slate-700">
+                                <Users className="w-3 h-3 text-indigo-500" />
+                                {ev.totalTeams} teams
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                          <span className="text-[10.5px] font-medium text-amber-800">
+                            Ready for round &amp; court setup
+                          </span>
+                          <Link
+                            to={`/sports/schedule?eventId=${ev.id}&tab=setup`}
+                            onClick={(e) => {
+                              setShowAwaitingModal(false);
+                              if (onOpenScheduleBuilder) {
+                                e.preventDefault();
+                                onOpenScheduleBuilder({ eventId: Number(ev.id) });
+                              }
+                            }}
+                            className="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-xl shrink-0 inline-flex items-center gap-1.5 shadow-2xs transition-colors"
+                          >
+                            <CalendarClock className="w-3.5 h-3.5" /> Schedule
+                          </Link>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* Running Events & Stage Progression Modal Popup */}
+      {showRunningStagesModal && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
+          onClick={() => setShowRunningStagesModal(false)}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-label="Running Events and Active Stages"
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl border border-emerald-200/80 shadow-2xl w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden"
+          >
+            <header className="px-5 py-4 bg-gradient-to-r from-emerald-50 via-teal-50/70 to-white border-b border-emerald-200/80 flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-emerald-100 border border-emerald-200 flex items-center justify-center shrink-0">
+                  <Radio className="w-5 h-5 text-emerald-700 animate-pulse" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-extrabold text-emerald-950 m-0 flex items-center gap-2">
+                    <span>Events Running — Stage Breakdown</span>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-200/90 text-emerald-950 text-[11px] font-bold tabular-nums">
+                      {runningConfigs.length}
+                    </span>
+                  </h3>
+                  <p className="text-xs text-emerald-800/90 m-0 mt-0.5">
+                    Track which stage each live event is in (Group Stage, Round of 64/32/16, Quarter-Finals, Semi-Finals, Final)
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowRunningStagesModal(false)}
+                aria-label="Close Running Events Stages modal"
+                className="p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-emerald-100/70 transition-colors cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </header>
+
+            <div className="px-5 py-3 border-b border-slate-100 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shrink-0">
+              <div className="relative flex-1 sm:max-w-sm">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={runningModalSearch}
+                  onChange={(e) => setRunningModalSearch(e.target.value)}
+                  placeholder="Search running event, sport, or stage..."
+                  className="w-full pl-8 pr-7 py-2 text-xs bg-white border border-slate-200 rounded-xl text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-400"
+                />
+                {runningModalSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setRunningModalSearch("")}
+                    aria-label="Clear running events search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+              <span className="text-[11px] font-semibold text-slate-500">
+                Showing {filteredRunningConfigs.length} of {runningConfigs.length} running event{runningConfigs.length === 1 ? "" : "s"}
+              </span>
+            </div>
+
+            <div className="p-5 overflow-y-auto flex-1 space-y-3 bg-slate-50/40">
+              {filteredRunningConfigs.length === 0 ? (
+                <div className="py-10 text-center text-xs text-slate-500">
+                  {runningConfigs.length === 0
+                    ? "No events are currently running."
+                    : `No running events match "${runningModalSearch}".`}
+                </div>
+              ) : (
+                filteredRunningConfigs.map((cfg) => {
+                  const prog = stageProgressionByConfigId[cfg.id];
+                  const currentStage = prog?.currentStage || null;
+                  const stages = prog?.stages || [];
+                  const totalM = Number(cfg.totalMatches ?? matches[cfg.id]?.length ?? 0);
+                  const compM = Number(cfg.completedMatches ?? 0);
+                  const liveM = Number(cfg.liveMatches ?? 0);
+
+                  return (
+                    <div
+                      key={cfg.id}
+                      className="bg-white rounded-2xl border border-emerald-200/80 p-4 space-y-3 shadow-2xs"
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h4 className="text-sm font-extrabold text-slate-900 m-0">
+                              {cfg.tournamentName || cfg.eventName}
+                            </h4>
+                            {currentStage && (
+                              <span className={`text-[11px] px-2.5 py-0.5 rounded-full font-bold border inline-flex items-center gap-1 ${currentStage.badgeClass}`}>
+                                <Layers className="w-3 h-3" />
+                                Current Stage: {currentStage.label}
+                              </span>
+                            )}
+                            {cfg.sportName && (
+                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold">
+                                {cfg.sportName}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs text-slate-500">
+                            <span>{cfg.tournamentType?.replace(/_/g, " ")}</span>
+                            <span>·</span>
+                            <span>{cfg.totalTeams} teams</span>
+                            <span>·</span>
+                            <span>{formatDate(cfg.startDate)} – {formatDate(cfg.endDate)}</span>
+                            {totalM > 0 && (
+                              <>
+                                <span>·</span>
+                                <span className="font-semibold text-slate-700">
+                                  {compM}/{totalM} done{liveM > 0 ? ` · ${liveM} live` : ""}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowRunningStagesModal(false);
+                              setSchedulePhaseFilter("RUNNING");
+                              setExpandedId(cfg.id);
+                              if (currentStage) {
+                                setStageFilters((prev) => ({ ...prev, [cfg.id]: currentStage.key }));
+                              }
+                            }}
+                            className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                          >
+                            <Layers className="w-3.5 h-3.5" /> Inspect Fixtures
+                          </button>
+                          <Link
+                            to={cfg.eventId ? `/sports/schedule?configId=${cfg.id}&eventId=${cfg.eventId}&tab=setup` : `/sports/schedule?configId=${cfg.id}&tab=setup`}
+                            onClick={(e) => {
+                              setShowRunningStagesModal(false);
+                              if (onOpenScheduleBuilder) {
+                                e.preventDefault();
+                                onOpenScheduleBuilder({ configId: cfg.id, eventId: cfg.eventId ?? undefined });
+                              }
+                            }}
+                            className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200 text-xs font-semibold transition-colors"
+                          >
+                            Edit
+                          </Link>
+                        </div>
+                      </div>
+
+                      {stages.length > 0 ? (
+                        <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center gap-2">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mr-1">
+                            Stages:
+                          </span>
+                          {stages.map((st) => {
+                            const isCurrent = currentStage?.key === st.key;
+                            return (
+                              <button
+                                key={st.key}
+                                type="button"
+                                onClick={() => {
+                                  setShowRunningStagesModal(false);
+                                  setSchedulePhaseFilter("RUNNING");
+                                  setExpandedId(cfg.id);
+                                  setStageFilters((prev) => ({ ...prev, [cfg.id]: st.key }));
+                                }}
+                                className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border inline-flex items-center gap-1.5 cursor-pointer transition-all ${
+                                  isCurrent
+                                    ? `${st.activePillClass} shadow-xs`
+                                    : st.status === "COMPLETED"
+                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                    : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                                }`}
+                                title={`Open ${st.label} matches (${st.completedMatches}/${st.totalMatches} completed)`}
+                              >
+                                {st.status === "LIVE" && (
+                                  <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" />
+                                )}
+                                {st.status === "COMPLETED" && (
+                                  <Check className="w-3 h-3" />
+                                )}
+                                <span>{st.label}</span>
+                                <span className="text-[10px] opacity-80 tabular-nums">
+                                  ({st.completedMatches}/{st.totalMatches})
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="pt-2 border-t border-slate-100 text-[11px] text-slate-400 flex items-center gap-1.5">
+                          <RefreshCw className="w-3 h-3 animate-spin text-emerald-500" />
+                          <span>Loading stage progression…</span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </section>
+        </div>
       )}
     </div>
   );
