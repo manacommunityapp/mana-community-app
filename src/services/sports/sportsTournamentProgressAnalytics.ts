@@ -345,6 +345,8 @@ export interface TournamentEventDetail {
   checklist: TournamentAdminChecklistItem[];
   pendingActivities: string[];
   timeline: TournamentTimelineItem[];
+  /** Most recent completed result, surfaced in the event detail results tab. */
+  latestResult: TournamentProgressMatchInput | null;
 }
 
 export const EVENT_STATUS_LABELS: Record<EventLifecycleStatus, string> = {
@@ -1404,5 +1406,6 @@ export function buildTournamentEventDetail(
     checklist: row.checklist,
     pendingActivities: row.pendingActivities,
     timeline: row.timeline,
+    latestResult: row.latestResult ?? recentResults[0] ?? null,
   };
 }

@@ -3245,7 +3245,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                             onClick={() => openUpdateDetailsModal("self")}
                             className="text-xs font-bold text-amber-600 hover:text-amber-700 underline flex items-center gap-0.5 cursor-pointer"
                           >
-                            <span>âš ï¸ Add</span>
+                            <span>⚡ Add</span>
                             <ArrowUpRight className="w-2.5 h-2.5" />
                           </button>
                         )}

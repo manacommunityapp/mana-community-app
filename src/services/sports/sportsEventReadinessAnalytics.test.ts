@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { buildEventReadinessAnalytics, type EventReadinessEventInput } from "./sportsEventReadinessAnalytics";
-import { buildTeamFormationAnalytics, type PartnerRegistrationInput } from "./sportsTeamFormationAnalytics";
+import { buildEventReadinessAnalytics, type EventReadinessEventInput, type EventReadinessRegistrationInput } from "./sportsEventReadinessAnalytics";
+import { buildTeamFormationAnalytics, type PartnerRegistrationInput, type TeamFormationEventInput } from "./sportsTeamFormationAnalytics";
 
-const event = (overrides: Partial<EventReadinessEventInput> = {}): EventReadinessEventInput => ({
+const event = (overrides: Partial<EventReadinessEventInput & TeamFormationEventInput> = {}): EventReadinessEventInput & TeamFormationEventInput => ({
   id: 501,
   name: "TT 19-50 Women",
   sport: "Table Tennis",
@@ -17,12 +17,13 @@ const event = (overrides: Partial<EventReadinessEventInput> = {}): EventReadines
   gender: "FEMALE",
   formats: ["DOUBLES"],
   tournamentId: 1,
+  registered: 4,
   confirmed: 4,
   pending: 0,
   ...overrides,
 });
 
-const reg = (overrides: Partial<Parameters<typeof buildEventReadinessAnalytics>[1][number]> = {}) => ({
+const reg = (overrides: Partial<EventReadinessRegistrationInput> = {}) => ({
   eventId: 501,
   status: "CONFIRMED",
   age: 25,
@@ -125,7 +126,7 @@ describe("buildEventReadinessAnalytics", () => {
       reg({ eventId: 510, userId: 4, participantName: "Player Four" }),
     ];
     const partnerRegs: PartnerRegistrationInput[] = registrations.map((registration) => ({
-      id: registration.userId,
+      id: registration.userId ?? 0,
       eventId: 510,
       status: "CONFIRMED",
       partnerStatus: "CONFIRMED",

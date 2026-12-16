@@ -8,9 +8,9 @@ import {
 } from "lucide-react";
 import type {
   EventReadinessAnalytics,
+  EventReadinessCheck,
   EventReadinessRow,
   EventReadinessStatus,
-  ReadinessCheck,
 } from "../../../services/sports/sportsEventReadinessAnalytics";
 
 interface SportsEventReadinessSectionProps {
@@ -43,7 +43,7 @@ const SUMMARY_TILES: Array<{
   { key: "registrationOpenEvents", label: "Registration open", tone: "text-indigo-600" },
 ];
 
-function CheckIcon({ check }: { check: ReadinessCheck }) {
+function CheckIcon({ check }: { check: EventReadinessCheck }) {
   if (check.status === "PASS") {
     return (
       <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600" aria-label="Passed">

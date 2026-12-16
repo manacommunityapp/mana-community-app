@@ -361,7 +361,7 @@ export function healthWalletToPolicyView(wallet: HealthBenefitWalletDto): Policy
     dataSource: 'PARTNER_VERIFIED',
     status: wallet.reimbursementActive ? 'ACTIVE' : 'INACTIVE',
     expiryDate: wallet.program?.validUntil || null,
-    sumInsured: wallet.totalAllowance ?? null,
+    sumInsured: wallet.communityAllowance ?? null,
     insurerContact: wallet.program?.tpaHelpdeskNumber || null,
     coverageConfirmedByInsurer: true,
     statusNote: `Health Wallet active · ₹${(wallet.remainingAllowance ?? 0).toLocaleString('en-IN')} remaining across ${memberCount || 1} member${memberCount === 1 ? '' : 's'}`,

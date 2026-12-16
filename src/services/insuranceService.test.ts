@@ -213,7 +213,7 @@ describe("Insurance Constants & Helper Logic", () => {
 
   it("healthWalletToPolicyView and mergeHealthWalletPolicy integrate Health Benefit Wallet without duplicates", () => {
     const wallet: any = {
-      totalAllowance: 8000,
+      communityAllowance: 8000,
       remainingAllowance: 5900,
       reimbursementActive: true,
       program: {

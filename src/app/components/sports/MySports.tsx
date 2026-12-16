@@ -395,8 +395,8 @@ export function MySports() {
     const ok = await confirmAction({
       title: "Withdraw from Tournament?",
       text: "Are you sure you want to withdraw from this tournament event?",
-      confirmText: "Yes, Withdraw",
-      cancelText: "Keep Registration",
+      confirmButtonText: "Yes, Withdraw",
+      cancelButtonText: "Keep Registration",
       icon: "warning",
     });
     if (!ok) return;
@@ -1861,8 +1861,8 @@ export function MySports() {
                                           const ok = await confirmAction({
                                             title: "Cancel Training Session?",
                                             text: "This will release your reserved trainer slot.",
-                                            confirmText: "Yes, Cancel",
-                                            cancelText: "Keep Booking",
+                                            confirmButtonText: "Yes, Cancel",
+                                            cancelButtonText: "Keep Booking",
                                             icon: "warning",
                                           });
                                           if (!ok) return;
