@@ -798,7 +798,7 @@ export function Feed() {
       setLoadError(msg);
       // Prevent the bottom IntersectionObserver sentinel from auto-looping into page 1 on initial load error.
       setHasMore(false);
-      toast.error("Failed to load feed: " + msg);
+      toast.error("Failed to load feed: " + msg, { id: "feed-load-error" });
     } finally {
       setLoading(false);
     }
@@ -882,7 +882,7 @@ export function Feed() {
     } catch (error: any) {
       const msg = error?.message || "Failed to load more posts.";
       setLoadError(msg);
-      toast.error("Failed to load more posts: " + msg);
+      toast.error("Failed to load more posts: " + msg, { id: "feed-load-more-error" });
     } finally {
       loadingMoreRef.current = false;
       setLoading(false);

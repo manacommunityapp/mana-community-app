@@ -169,7 +169,8 @@ describe("Web HttpOnly Cookie Auth & CSRF Security", () => {
   });
 
   it("coalesces concurrent forceLogout calls into a single /api/auth/logout request", async () => {
-    storeUser({ userId: "42", communityId: 10 });
+    const testUser = { userId: "42", communityId: 10 };
+    storeUser(testUser);
 
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
@@ -183,7 +184,7 @@ describe("Web HttpOnly Cookie Auth & CSRF Security", () => {
 
     await Promise.allSettled([
       apiClient.get("/users/me"),
-      apiClient.get("/v1/communities/2/pilot-config"),
+      apiClient.get(`/v1/communities/${testUser.communityId}/pilot-config`),
       apiClient.get("/community-modules/catalog"),
     ]);
 
