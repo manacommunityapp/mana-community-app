@@ -105,6 +105,7 @@ export function LiveScoringPanel({
     }
   });
   const [state, setState] = useState<LiveMatchStateData | null>(null);
+  const isPaused = Boolean(state?.paused);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [players, setPlayers] = useState<PlayerOption[]>([]);
@@ -114,10 +115,12 @@ export function LiveScoringPanel({
   const [nonStrikerId, setNonStrikerId] = useState<number>(0);
   const [bowlerId, setBowlerId] = useState<number>(0);
   const [saving, setSaving] = useState(false);
+  // Set before React re-renders, so a second tap cannot send a ball with a stale version.
+  const scoringInFlightRef = useRef(false);
+  const syncedDeliveryRef = useRef("");
 
   // Console modals & UI state
   const [isMinimized, setIsMinimized] = useState(false);
-  const [isPaused, setIsPaused] = useState(false);
   const [activeTab, setActiveTab] = useState<ConsoleTab>("commentary");
   const [lastBallToast, setLastBallToast] = useState<string | null>(null);
 
@@ -538,10 +541,6 @@ export function LiveScoringPanel({
 
   useEffect(() => {
     if (!state) return;
-    setInningsNumber(state.currentInnings);
-    setBatsmanId(state.batsmanOnStrikeId ?? 0);
-    setNonStrikerId(state.batsmanNonStrikeId ?? 0);
-    setBowlerId(state.currentBowlerId ?? 0);
     setTossWinnerSide(
       state.tossWinnerTeamId === state.teamAId
         ? "A"
@@ -556,7 +555,29 @@ export function LiveScoringPanel({
           ? "BOWL"
           : ""
     );
-  }, [state]);
+
+    // Follow the server only when the deliveries changed. Otherwise a refresh would undo
+    // the scorer's own choices (next bowler, swapped strike, incoming batter).
+    const lastBall = state.recentBalls?.[state.recentBalls.length - 1];
+    const delivery = `${matchId}:${state.currentInnings}:${lastBall?.id ?? 0}:${state.tossWinnerTeamId ?? 0}`;
+    if (delivery === syncedDeliveryRef.current) return;
+    syncedDeliveryRef.current = delivery;
+
+    const current = state.currentInnings === 2 ? state.innings2 : state.innings1;
+    const dismissed = new Set((current?.batters ?? []).filter((b) => b.isOut).map((b) => b.playerId));
+    // An empty slot on the server means a wicket fell: keep the replacement already picked.
+    const keep = (picked: number, otherEnd?: number) =>
+      picked && !dismissed.has(picked) && picked !== otherEnd ? picked : 0;
+    const overFinished =
+      Boolean(lastBall) &&
+      !["WIDE", "NO_BALL", "PENALTY"].includes(lastBall?.extrasType ?? "") &&
+      getLegalBallsInCurrentOver(current?.totalOvers ?? "") === (state.ballsPerOver || 6);
+
+    setInningsNumber(state.currentInnings);
+    setBatsmanId((prev) => state.batsmanOnStrikeId ?? keep(prev, state.batsmanNonStrikeId));
+    setNonStrikerId((prev) => state.batsmanNonStrikeId ?? keep(prev, state.batsmanOnStrikeId));
+    setBowlerId(overFinished ? 0 : (state.currentBowlerId ?? 0));
+  }, [state, matchId]);
 
   const canEditToss = Boolean(
     state &&
@@ -661,14 +682,24 @@ export function LiveScoringPanel({
       let effectiveBowlerId = bowlerId;
 
       if (fastMode) {
-        if (!effectiveBatsmanId && curBattingPlayers.length > 0) {
-          effectiveBatsmanId = curBattingPlayers[0].id;
+        const perOver = state?.ballsPerOver || houseRules.ballsPerOver || 6;
+        const quota = (state?.maxOversPerBowler || Math.ceil((state?.oversLimit || 20) / 5)) * perOver;
+        const out = new Set((currentInn?.batters ?? []).filter((b) => b.isOut).map((b) => b.playerId));
+        const nextBatter = (taken: number) =>
+          curBattingPlayers.find((p) => p.id !== taken && !out.has(p.id))?.id ?? 0;
+        if (!effectiveBatsmanId) {
+          effectiveBatsmanId = nextBatter(effectiveNonStrikerId);
         }
-        if (!effectiveNonStrikerId && curBattingPlayers.length > 1) {
-          effectiveNonStrikerId = curBattingPlayers[1].id;
+        if (!effectiveNonStrikerId) {
+          effectiveNonStrikerId = nextBatter(effectiveBatsmanId);
         }
-        if (!effectiveBowlerId && curBowlingPlayers.length > 0) {
-          effectiveBowlerId = curBowlingPlayers[0].id;
+        if (!effectiveBowlerId) {
+          const spent = new Set(
+            (currentInn?.bowlers ?? [])
+              .filter((b) => oversStringToBalls(b.overs, perOver) >= quota)
+              .map((b) => b.playerId)
+          );
+          effectiveBowlerId = curBowlingPlayers.find((p) => !spent.has(p.id))?.id ?? 0;
         }
       }
 
@@ -676,6 +707,8 @@ export function LiveScoringPanel({
         toast.error("Select both striker and bowler first");
         return;
       }
+      if (scoringInFlightRef.current) return;
+      scoringInFlightRef.current = true;
 
       setSaving(true);
       const reqExtrasRuns =
@@ -745,9 +778,6 @@ export function LiveScoringPanel({
             },
           ]);
           setLastBallToast(`Queued: ${summary}`);
-        } else if (wsConnected) {
-          stompClient.publish(`/app/match/${matchId}/ball`, req);
-          setSyncFailed(false);
         } else {
           const ballRes = await tournamentService.recordBall(matchId, req);
           if (ballRes?.matchVersion != null) {
@@ -756,10 +786,11 @@ export function LiveScoringPanel({
           const s = await tournamentService.getLiveMatchState(matchId);
           if (s?.matchVersion != null) {
             matchVersionRef.current = s.matchVersion;
-          } else if (ballRes?.matchVersion != null) {
-            matchVersionRef.current = ballRes.matchVersion;
           }
           setState(s);
+          if (s?.status === "COMPLETED") {
+            setShowResultDashboard(true);
+          }
           setSyncFailed(false);
         }
 
@@ -794,8 +825,9 @@ export function LiveScoringPanel({
         // Over completion detection & auto innings finish
         let isOverCompleted = false;
         if (currentInn) {
-          const currentLegalBalls = getLegalBallsInCurrentOver(currentInn.totalOvers);
           const ballsPerOver = state?.ballsPerOver || houseRules.ballsPerOver || 6;
+          // "0.6" means the over is finished, so the next ball is the first of a new one.
+          const currentLegalBalls = getLegalBallsInCurrentOver(currentInn.totalOvers) % ballsPerOver;
           const isLegal =
             !opts?.extrasType ||
             (opts.extrasType !== "WIDE" &&
@@ -864,13 +896,12 @@ export function LiveScoringPanel({
         setShowWicketModal(false);
         setExtraModalType(null);
       } catch (err: any) {
-        const status = err?.status ?? err?.response?.status;
-        if (status === 409) {
-          void fetchState();
-        }
+        // Drop the optimistic score: the server did not take this ball.
+        void fetchState();
         setSyncFailed(true);
         toast.error(err?.message || "Failed to record ball");
       } finally {
+        scoringInFlightRef.current = false;
         setSaving(false);
       }
     },
@@ -880,7 +911,6 @@ export function LiveScoringPanel({
       batsmanId,
       nonStrikerId,
       bowlerId,
-      wsConnected,
       isOnline,
       queuedBalls,
       persistQueue,
@@ -909,16 +939,12 @@ export function LiveScoringPanel({
         expectedVersion: matchVersionRef.current ?? state?.matchVersion,
         fencingToken: fencingTokenRef.current,
       };
-      if (wsConnected) {
-        stompClient.publish(`/app/match/${matchId}/undo`, { inningsNumber, ...concurrency });
-      } else {
-        await tournamentService.undoLastBall(matchId, inningsNumber, concurrency);
-        const s = await tournamentService.getLiveMatchState(matchId);
-        if (s?.matchVersion != null) {
-          matchVersionRef.current = s.matchVersion;
-        }
-        setState(s);
+      await tournamentService.undoLastBall(matchId, inningsNumber, concurrency);
+      const s = await tournamentService.getLiveMatchState(matchId);
+      if (s?.matchVersion != null) {
+        matchVersionRef.current = s.matchVersion;
       }
+      setState(s);
       appendAuditLog({
         action: "UNDO_DELIVERY",
         description: `Undid last delivery in Innings ${inningsNumber}`,
@@ -942,30 +968,31 @@ export function LiveScoringPanel({
     }
     setSaving(true);
     try {
-      await tournamentService.undoLastBall(matchId, inningsNumber, {
-        expectedVersion: matchVersionRef.current ?? state?.matchVersion,
-        fencingToken: fencingTokenRef.current,
-      });
-      const updated = await tournamentService.getLiveMatchState(matchId);
-      if (updated?.matchVersion != null) {
-        matchVersionRef.current = updated.matchVersion;
-      }
-      setState(updated);
+      const runs = payload.runsScored;
+      const extrasType = payload.extrasType || undefined;
+      const impact = extrasType
+        ? computeExtraImpact(
+            extrasType as ExtraFormSubmission["extrasType"],
+            runs,
+            houseRulesEnabled && houseRules.noExtraRuns,
+            houseRulesEnabled && houseRules.noFreeHits
+          )
+        : null;
+      const batterRuns = !extrasType || extrasType === "NO_BALL" ? runs : 0;
 
-      const res = await tournamentService.recordBall(matchId, {
+      const res = await tournamentService.correctLastBall(matchId, {
         matchId,
         inningsNumber,
         batsmanId: batsmanId || 0,
-        nonStrikerId: nonStrikerId || undefined,
         bowlerId: bowlerId || 0,
-        runsScored: payload.runsScored,
-        isBoundary: payload.isBoundary,
-        isSix: payload.isSix,
-        extrasType: payload.extrasType,
-        extrasRuns: payload.extrasRuns,
+        runsScored: batterRuns,
+        isBoundary: runs === 4 || runs === 6,
+        isSix: runs === 6,
+        extrasType,
+        extrasRuns: impact ? impact.teamRuns - batterRuns : 0,
         commentary: `[Corrected] ${payload.reason}`,
         commandId: crypto.randomUUID(),
-        expectedVersion: updated?.matchVersion ?? matchVersionRef.current,
+        expectedVersion: matchVersionRef.current ?? state?.matchVersion,
         fencingToken: fencingTokenRef.current,
       });
       if (res?.matchVersion != null) {
@@ -1120,15 +1147,7 @@ export function LiveScoringPanel({
         matchSummary: `${state.teamAName || teamAName || "Team A"} ${scoreA}; ${state.teamBName || teamBName || "Team B"} ${scoreB}`,
       };
 
-      try {
-        await tournamentService.recordDetailedResult(result);
-      } catch {
-        await tournamentService.recordResult({
-          ...result,
-          winnerName: resultType === "WIN" ? winnerName : undefined,
-          winnerSide: resultType === "WIN" ? (runsA > runsB ? "A" : "B") : undefined,
-        });
-      }
+      await tournamentService.recordDetailedResult(result);
       if (stompClient.connected) {
         stompClient.publish("/topic/sports/live", { type: "REFRESH" });
       }
@@ -1152,15 +1171,72 @@ export function LiveScoringPanel({
   };
 
   const handleFixCompletedMatchError = async () => {
+    if (leaseStatus !== "active" || fencingTokenRef.current == null) {
+      toast.error(leaseMessage || "Active scorer lease required before reopening the match.");
+      return;
+    }
     setSaving(true);
     try {
-      await tournamentService.undoLastBall(matchId, inningsNumber);
+      await tournamentService.undoLastBall(matchId, state?.currentInnings ?? inningsNumber, {
+        expectedVersion: matchVersionRef.current ?? state?.matchVersion,
+        fencingToken: fencingTokenRef.current,
+      });
       const s = await tournamentService.getLiveMatchState(matchId);
-      setState(s ? { ...s, status: "IN_PROGRESS" } : null);
+      if (s?.matchVersion != null) {
+        matchVersionRef.current = s.matchVersion;
+      }
+      setState(s);
       setShowResultDashboard(false);
       toast.success("Final delivery undone. Match reopened for corrections.");
     } catch (err: any) {
       toast.error(err?.message || "Failed to reopen and undo delivery");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const startSecondInnings = async () => {
+    if (leaseStatus !== "active" || fencingTokenRef.current == null) {
+      toast.error(leaseMessage || "Active scorer lease required before starting the innings.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const s = await tournamentService.startInnings(matchId, 2, {
+        expectedVersion: matchVersionRef.current ?? state?.matchVersion,
+        fencingToken: fencingTokenRef.current,
+      });
+      if (s?.matchVersion != null) {
+        matchVersionRef.current = s.matchVersion;
+      }
+      setState(s);
+      setShowInningsBreak(false);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to start the second innings");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const togglePause = async () => {
+    if (leaseStatus !== "active" || fencingTokenRef.current == null) {
+      toast.error(leaseMessage || "Active scorer lease required before pausing.");
+      return;
+    }
+    const next = !isPaused;
+    setSaving(true);
+    try {
+      const s = await tournamentService.setScoringPaused(matchId, next, fencingTokenRef.current);
+      if (s?.matchVersion != null) {
+        matchVersionRef.current = s.matchVersion;
+      }
+      setState(s);
+      appendAuditLog({
+        action: next ? "PAUSE_MATCH" : "RESUME_MATCH",
+        description: next ? "Scorer paused match" : "Scorer resumed match",
+      });
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to change the pause state");
     } finally {
       setSaving(false);
     }
@@ -1482,10 +1558,7 @@ export function LiveScoringPanel({
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  setIsPaused(false);
-                  appendAuditLog({ action: "RESUME_MATCH", description: "Resumed live scoring" });
-                }}
+                onClick={() => void togglePause()}
                 className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-[11px] font-extrabold text-white"
               >
                 <Play className="h-3 w-3" /> Resume
@@ -1786,10 +1859,7 @@ export function LiveScoringPanel({
               teamAName={scorerTeamAName}
               teamBName={scorerTeamBName}
               oversLimit={state.oversLimit}
-              onStartSecondInnings={() => {
-                setInningsNumber(2);
-                setShowInningsBreak(false);
-              }}
+              onStartSecondInnings={() => void startSecondInnings()}
               onFixInnings1={handleFixInnings1Error}
               onShareCard={() => setShowShareCardModal(true)}
               onClose={() => setShowInningsBreak(false)}
@@ -1877,14 +1947,7 @@ export function LiveScoringPanel({
                       setBatsmanId(nonStrikerId);
                       setNonStrikerId(temp);
                     }}
-                    onTogglePause={() => {
-                      const next = !isPaused;
-                      setIsPaused(next);
-                      appendAuditLog({
-                        action: next ? "PAUSE_MATCH" : "RESUME_MATCH",
-                        description: next ? "Scorer paused match" : "Scorer resumed match",
-                      });
-                    }}
+                    onTogglePause={() => void togglePause()}
                     onCompleteOver={() => {
                       setCompletedOverInfo({
                         overNum: parseInt(inn.totalOvers.split(".")[0] || "0", 10) + 1,

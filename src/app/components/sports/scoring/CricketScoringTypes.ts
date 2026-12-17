@@ -122,6 +122,17 @@ export function calculateOverRuns(thisOver: string[]): number {
   return total;
 }
 
+/** The runs the edit dialog offers for a ball: those on top of a wide's or no-ball's own run. */
+export function correctableRuns(ball: {
+  runsScored?: number;
+  extrasType?: string;
+  extrasRuns?: number;
+}): number {
+  if (ball.extrasType === "WIDE") return Math.max(0, (ball.extrasRuns ?? 0) - 1);
+  if (ball.extrasType === "BYE" || ball.extrasType === "LEG_BYE") return ball.extrasRuns ?? 0;
+  return ball.runsScored ?? 0;
+}
+
 export function computeExtraImpact(
   extrasType: ExtraFormSubmission["extrasType"],
   additionalRuns: number,
