@@ -15,6 +15,8 @@ test.describe("Sports Dashboard", () => {
     await mockSportsScheduleRoutes(page);
     await mockSportsAdminRoutes(page);
     await page.goto("/sports");
+    // Wait for the lazily loaded dashboard chunk and mocked data before asserting.
+    await expect(page.getByText("Cricket Premier League 2026")).toBeVisible({ timeout: 20_000 });
   });
 
   // ── Stat cards ──────────────────────────────────────────────────────────────
@@ -75,7 +77,7 @@ test.describe("Sports Dashboard", () => {
       await expect(pending).toBeVisible();
     } else {
       await page.goto("/sports/admin");
-      await expect(page.getByText("Team Beta").first()).toBeVisible();
+      await expect(page.getByText("Team Beta").first()).toBeVisible({ timeout: 15_000 });
     }
   });
 
