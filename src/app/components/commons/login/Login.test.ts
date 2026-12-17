@@ -34,10 +34,14 @@ vi.mock("../privacy/PrivacyPolicyModal", () => ({
 }));
 
 import { Login } from "./Login";
+import { LoginWelcomeToast } from "./LoginWelcomeToast";
 import {
   validateIdentifier,
   normalizeLoginIdentifier,
   isNetworkOrServerError,
+  shouldShowLoginWelcome,
+  subscribeLoginWelcome,
+  emitLoginWelcome,
 } from "./loginHelpers";
 
 describe("Login helpers", () => {
@@ -112,5 +116,39 @@ describe("Login component rendering", () => {
     expect(html).toContain("Too many login attempts");
     expect(html).toMatch(/48(?:<!-- -->)?s/);
     expect(html).toContain("disabled");
+  });
+});
+
+describe("LoginWelcomeToast middle-of-page & mobile-ignore behavior", () => {
+  it("ignores mobile viewports (<768px) and enables tablet/desktop (>=768px)", () => {
+    expect(shouldShowLoginWelcome(390)).toBe(false);
+    expect(shouldShowLoginWelcome(640)).toBe(false);
+    expect(shouldShowLoginWelcome(767)).toBe(false);
+    expect(shouldShowLoginWelcome(768)).toBe(true);
+    expect(shouldShowLoginWelcome(1024)).toBe(true);
+    expect(shouldShowLoginWelcome(1440)).toBe(true);
+  });
+
+  it("notifies active listeners when login welcome event is emitted", () => {
+    const listener = vi.fn();
+    const unsubscribe = subscribeLoginWelcome(listener);
+    emitLoginWelcome();
+    expect(listener).toHaveBeenCalledTimes(1);
+    unsubscribe();
+    emitLoginWelcome();
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders centered in the middle of the page when visible and hides on mobile", () => {
+    const hiddenHtml = renderToString(React.createElement(LoginWelcomeToast));
+    expect(hiddenHtml).toBe("");
+
+    const visibleHtml = renderToString(
+      React.createElement(LoginWelcomeToast, { initialVisible: true })
+    );
+    expect(visibleHtml).toContain("Welcome back!");
+    expect(visibleHtml).toContain("Signed in to Mana Community Hub");
+    expect(visibleHtml).toContain("fixed inset-0");
+    expect(visibleHtml).toContain("hidden md:flex items-center justify-center");
   });
 });

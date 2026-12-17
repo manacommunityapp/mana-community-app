@@ -16,6 +16,9 @@ import { auctionService } from '../../../../services/sports/auctionService';
 import type { AuctionConfigResponse, AuctionTeam } from '../../../../types/api';
 import { TeamCardRich } from './TeamCardRich';
 import { TeamSquadRosterView } from './TeamSquadRosterView';
+import { TeamLogoEditModal } from './TeamLogoEditModal';
+import { getCachedTeamLogo } from './teamImageUtils';
+import { useAuth } from '../../../../contexts/AuthContext';
 import type { PlayerRoleType, SquadMember, TeamProfile } from './TeamHubTypes';
 
 interface TeamsHubShowcaseProps {
@@ -79,11 +82,12 @@ function mapTeam(team: AuctionTeam, config: AuctionConfigResponse, index: number
     id: team.id,
     name,
     shortName: name.slice(0, 3).toUpperCase(),
+    logoUrl: (team as any).logoUrl || getCachedTeamLogo(team.id) || getCachedTeamLogo(name) || undefined,
     colorHex: team.colorHex || team.color || TEAM_COLORS[index % TEAM_COLORS.length],
     emoji: team.emoji || '🛡️',
     ownerName: team.ownerName || team.ownerUser?.fullName || undefined,
     captainName: team.captainUser?.fullName || undefined,
-    captainId: team.captainUser?.id,
+    captainId: team.captainUser?.id ?? (team as any).captainUserId ?? (team as any).ownerUserId,
     captainConfirmed: team.captainConfirmation,
     sportName: config.sportName,
     tournamentName: config.eventName || config.seasonName,
@@ -97,10 +101,12 @@ function mapTeam(team: AuctionTeam, config: AuctionConfigResponse, index: number
 }
 
 export const TeamsHubShowcase: React.FC<TeamsHubShowcaseProps> = ({ className = '' }) => {
+  const { user, isSportsAdmin, isAuctionAdmin, isSuperAdmin, isAdmin } = useAuth();
   const [configs, setConfigs] = useState<AuctionConfigResponse[]>([]);
   const [selectedConfigId, setSelectedConfigId] = useState<number | null>(null);
   const [teams, setTeams] = useState<TeamProfile[]>([]);
   const [selectedTeam, setSelectedTeam] = useState<TeamProfile | null>(null);
+  const [editingLogoTeam, setEditingLogoTeam] = useState<TeamProfile | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [configsLoading, setConfigsLoading] = useState(true);
   const [teamsLoading, setTeamsLoading] = useState(false);
@@ -293,14 +299,56 @@ export const TeamsHubShowcase: React.FC<TeamsHubShowcaseProps> = ({ className = 
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3 xl:gap-4">
-          {filteredTeams.map((team) => (
-            <TeamCardRich key={team.id} team={team} onViewRoster={setSelectedTeam} />
-          ))}
+          {filteredTeams.map((team) => {
+            const canEditThisTeamLogo =
+              isSuperAdmin ||
+              isAdmin ||
+              isSportsAdmin ||
+              isAuctionAdmin ||
+              (user?.userId != null && Number(team.captainId) === Number(user.userId));
+            return (
+              <TeamCardRich
+                key={team.id}
+                team={team}
+                onViewRoster={setSelectedTeam}
+                onEditLogo={canEditThisTeamLogo ? setEditingLogoTeam : undefined}
+              />
+            );
+          })}
         </div>
       )}
 
       {selectedTeam && (
         <TeamSquadRosterView team={selectedTeam} onClose={() => setSelectedTeam(null)} isModal />
+      )}
+
+      {editingLogoTeam && (
+        <TeamLogoEditModal
+          team={{
+            id: editingLogoTeam.id,
+            name: editingLogoTeam.name,
+            logoUrl: editingLogoTeam.logoUrl,
+            emoji: editingLogoTeam.emoji,
+            colorHex: editingLogoTeam.colorHex,
+            eventId: selectedConfig?.eventId ?? undefined,
+          }}
+          communityId={user?.communityId ?? undefined}
+          onUpdated={(updated) => {
+            setTeams((prev) =>
+              prev.map((t) =>
+                t.id === updated.id
+                  ? {
+                      ...t,
+                      logoUrl: updated.logoUrl ?? undefined,
+                      emoji: updated.emoji ?? t.emoji,
+                      colorHex: updated.colorHex ?? t.colorHex,
+                    }
+                  : t
+              )
+            );
+          }}
+          onClose={() => setEditingLogoTeam(null)}
+        />
       )}
       </div>
     </div>

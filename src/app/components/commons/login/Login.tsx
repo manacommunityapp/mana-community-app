@@ -27,8 +27,10 @@ import { useAuth } from "../../../../contexts/AuthContext";
 import { safeStorage, STORAGE_KEYS } from "../../../../utils/storage";
 import { PrivacyPolicyModal } from "../privacy/PrivacyPolicyModal";
 import {
+  emitLoginWelcome,
   isNetworkOrServerError,
   normalizeLoginIdentifier,
+  shouldShowLoginWelcome,
   validateIdentifier,
 } from "./loginHelpers";
 
@@ -99,7 +101,9 @@ export function Login() {
       if (window.innerWidth >= 1024) {
         safeStorage.setItem(STORAGE_KEYS.SIDEBAR_COLLAPSED, "true");
       }
-      toast.success("Welcome back!", { id: "login-toast" });
+      if (shouldShowLoginWelcome(window.innerWidth)) {
+        emitLoginWelcome();
+      }
       navigate(redirectTo);
     } catch (err: any) {
       if (handleRateLimit(err)) return;

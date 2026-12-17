@@ -56,7 +56,7 @@ import { GenericLeaderboard } from "./GenericLeaderboard";
 import { RaceScoringPanel } from "./RaceScoringPanel";
 import { RaceResultsView } from "./RaceResultsView";
 import { TournamentSponsorBanner, DEFAULT_TOURNAMENT_SPONSORS } from "./sponsors";
-import { TeamsHubShowcase } from "./teams";
+import { TeamLogoBadge, TeamsHubShowcase } from "./teams";
 import { TournamentStageManager } from "./admin/TournamentStageManager";
 import { SchedulePublicationManager } from "./admin/SchedulePublicationManager";
 import { ScheduleVersionHistory } from "./admin/ScheduleVersionHistory";
@@ -1282,7 +1282,7 @@ export function SportsSchedule() {
   const [scheduleLoadError, setScheduleLoadError] = useState<string | null>(null);
 
   // ─── Fixtures / Schedule state & handlers ───
-  const [fixturesList, setFixturesList] = useState<{ id: number; matchId?: number; configId?: number; tournamentName?: string; eventName?: string; roundName?: string; groupName?: string; stageKey?: TournamentStageKey; teamAId?: number; teamBId?: number; winnerTeamId?: number; winnerName?: string; name: string; sport: string; venue: string; date: string; time: string; scheduledAt?: string; publishedSchedule?: boolean; status: string; team1: string; team2: string; team1Flat?: string; team2Flat?: string; score1: string; score2: string; rawStartDate?: string | null; rawEndDate?: string | null }[]>([]);
+  const [fixturesList, setFixturesList] = useState<{ id: number; matchId?: number; configId?: number; tournamentName?: string; eventName?: string; roundName?: string; groupName?: string; stageKey?: TournamentStageKey; teamAId?: number; teamBId?: number; winnerTeamId?: number; winnerName?: string; name: string; sport: string; venue: string; date: string; time: string; scheduledAt?: string; publishedSchedule?: boolean; status: string; team1: string; team2: string; team1Logo?: string; team2Logo?: string; team1Flat?: string; team2Flat?: string; score1: string; score2: string; rawStartDate?: string | null; rawEndDate?: string | null }[]>([]);
   const [showFixtureForm, setShowFixtureForm] = useState(false);
   const [editingFixtureId, setEditingFixtureId] = useState<number | null>(null);
   const [fixtureName, setFixtureName] = useState("");
@@ -2545,6 +2545,8 @@ export function SportsSchedule() {
                 : "SCHEDULED",
             team1: m.teamAName || m.homeName || m.teamA?.name || m.placeholderTeamA || "TBD",
             team2: m.teamBName || m.awayName || m.teamB?.name || m.placeholderTeamB || "TBD",
+            team1Logo: m.teamALogo || m.teamA?.logoUrl || undefined,
+            team2Logo: m.teamBLogo || m.teamB?.logoUrl || undefined,
             team1Flat: m.teamAFlat || m.homeFlat,
             team2Flat: m.teamBFlat || m.awayFlat,
             score1: m.scoreTeamA || "",
@@ -3091,7 +3093,33 @@ export function SportsSchedule() {
                                   {formatRoundStageLabel(fixture.roundName, fixture.groupName, fixture.stageKey)}
                                 </span>
                               </div>
-                              <h4 className="text-sm font-bold text-slate-800 leading-snug">{fixture.team1} vs {fixture.team2}</h4>
+                              <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                                <span className="inline-flex items-center gap-1 text-sm font-bold text-slate-800 leading-snug">
+                                  <TeamLogoBadge
+                                    name={fixture.team1}
+                                    logoUrl={fixture.team1Logo}
+                                    teamId={fixture.teamAId}
+                                    colorHex="#4f46e5"
+                                    className="w-5 h-5"
+                                    textClassName="text-[8px] font-bold"
+                                    roundedClassName="rounded-md"
+                                  />
+                                  <span>{fixture.team1}</span>
+                                </span>
+                                <span className="text-[11px] font-bold text-slate-400">vs</span>
+                                <span className="inline-flex items-center gap-1 text-sm font-bold text-slate-800 leading-snug">
+                                  <TeamLogoBadge
+                                    name={fixture.team2}
+                                    logoUrl={fixture.team2Logo}
+                                    teamId={fixture.teamBId}
+                                    colorHex="#0d9488"
+                                    className="w-5 h-5"
+                                    textClassName="text-[8px] font-bold"
+                                    roundedClassName="rounded-md"
+                                  />
+                                  <span>{fixture.team2}</span>
+                                </span>
+                              </div>
                               <p className="text-xs text-slate-500 mt-0.5 truncate max-w-[160px] sm:max-w-[220px]">{fixture.venue}</p>
                             </div>
                           </div>
@@ -3239,14 +3267,36 @@ export function SportsSchedule() {
                             </span>
                             <span className="shrink-0">{fixture.date}</span>
                           </div>
-                          <div className="space-y-0.5 sm:space-y-1">
-                            <div className="flex items-center justify-between">
-                              <span className={`text-xs ${team1Leads ? "font-bold text-slate-800" : "text-slate-600"}`}>{fixture.team1}</span>
-                              <span className={`text-xs font-mono font-bold ${team1Leads ? "text-slate-800" : "text-slate-500"}`}>{score1Text}</span>
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1.5 min-w-0">
+                                <TeamLogoBadge
+                                  name={fixture.team1}
+                                  logoUrl={fixture.team1Logo}
+                                  teamId={fixture.teamAId}
+                                  colorHex="#4f46e5"
+                                  className="w-4 h-4"
+                                  textClassName="text-[7px] font-bold"
+                                  roundedClassName="rounded"
+                                />
+                                <span className={`text-xs truncate ${team1Leads ? "font-bold text-slate-800" : "text-slate-600"}`}>{fixture.team1}</span>
+                              </span>
+                              <span className={`text-xs font-mono font-bold shrink-0 ${team1Leads ? "text-slate-800" : "text-slate-500"}`}>{score1Text}</span>
                             </div>
-                            <div className="flex items-center justify-between">
-                              <span className={`text-xs ${team2Leads ? "font-bold text-slate-800" : "text-slate-600"}`}>{fixture.team2}</span>
-                              <span className={`text-xs font-mono font-bold ${team2Leads ? "text-slate-800" : "text-slate-500"}`}>{score2Text}</span>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1.5 min-w-0">
+                                <TeamLogoBadge
+                                  name={fixture.team2}
+                                  logoUrl={fixture.team2Logo}
+                                  teamId={fixture.teamBId}
+                                  colorHex="#0d9488"
+                                  className="w-4 h-4"
+                                  textClassName="text-[7px] font-bold"
+                                  roundedClassName="rounded"
+                                />
+                                <span className={`text-xs truncate ${team2Leads ? "font-bold text-slate-800" : "text-slate-600"}`}>{fixture.team2}</span>
+                              </span>
+                              <span className={`text-xs font-mono font-bold shrink-0 ${team2Leads ? "text-slate-800" : "text-slate-500"}`}>{score2Text}</span>
                             </div>
                           </div>
                         </div>
@@ -3772,15 +3822,26 @@ export function SportsSchedule() {
                     {/* Teams and Scores Display */}
                     <div className="mt-2 bg-slate-50 rounded-lg sm:rounded-xl p-2 border border-slate-100">
                       <div className="grid grid-cols-2 gap-2">
-                        <div className="flex min-w-0 items-center justify-between gap-1">
-                          <div className="min-w-0">
-                            <span className={`text-[11px] sm:text-xs font-semibold block truncate ${winnerIsTeam1 ? "text-emerald-700 font-extrabold" : "text-slate-600"}`}>
-                              {fixture.team1}
-                            </span>
-                            {winnerIsTeam1 && <span className="mt-0.5 inline-flex items-center gap-0.5 text-[9px] font-bold uppercase tracking-wide text-emerald-700"><Trophy className="h-2.5 w-2.5" />Winner</span>}
-                            {fixture.team1Flat && (
-                              <span className="text-[9px] sm:text-[10px] text-slate-400 font-normal block truncate">🏠 {fixture.team1Flat}</span>
-                            )}
+                        <div className="flex min-w-0 items-center justify-between gap-1.5">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <TeamLogoBadge
+                              name={fixture.team1}
+                              logoUrl={fixture.team1Logo}
+                              teamId={fixture.teamAId}
+                              colorHex="#4f46e5"
+                              className="w-6 h-6"
+                              textClassName="text-[9px] font-bold"
+                              roundedClassName="rounded-lg"
+                            />
+                            <div className="min-w-0">
+                              <span className={`text-[11px] sm:text-xs font-semibold block truncate ${winnerIsTeam1 ? "text-emerald-700 font-extrabold" : "text-slate-600"}`}>
+                                {fixture.team1}
+                              </span>
+                              {winnerIsTeam1 && <span className="mt-0.5 inline-flex items-center gap-0.5 text-[9px] font-bold uppercase tracking-wide text-emerald-700"><Trophy className="h-2.5 w-2.5" />Winner</span>}
+                              {fixture.team1Flat && (
+                                <span className="text-[9px] sm:text-[10px] text-slate-400 font-normal block truncate">🏠 {fixture.team1Flat}</span>
+                              )}
+                            </div>
                           </div>
                           {(isLive || isCompleted) && (
                             <span className="text-[10px] font-bold font-mono bg-white px-1.5 py-0.5 rounded border border-slate-200 shadow-sm text-slate-800 shrink-0">
@@ -3788,15 +3849,26 @@ export function SportsSchedule() {
                             </span>
                           )}
                         </div>
-                        <div className="flex min-w-0 items-center justify-between gap-1">
-                          <div className="min-w-0">
-                            <span className={`text-[11px] sm:text-xs font-semibold block truncate ${winnerIsTeam2 ? "text-emerald-700 font-extrabold" : "text-slate-600"}`}>
-                              {fixture.team2}
-                            </span>
-                            {winnerIsTeam2 && <span className="mt-0.5 inline-flex items-center gap-0.5 text-[9px] font-bold uppercase tracking-wide text-emerald-700"><Trophy className="h-2.5 w-2.5" />Winner</span>}
-                            {fixture.team2Flat && (
-                              <span className="text-[9px] sm:text-[10px] text-slate-400 font-normal block truncate">🏠 {fixture.team2Flat}</span>
-                            )}
+                        <div className="flex min-w-0 items-center justify-between gap-1.5">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <TeamLogoBadge
+                              name={fixture.team2}
+                              logoUrl={fixture.team2Logo}
+                              teamId={fixture.teamBId}
+                              colorHex="#0d9488"
+                              className="w-6 h-6"
+                              textClassName="text-[9px] font-bold"
+                              roundedClassName="rounded-lg"
+                            />
+                            <div className="min-w-0">
+                              <span className={`text-[11px] sm:text-xs font-semibold block truncate ${winnerIsTeam2 ? "text-emerald-700 font-extrabold" : "text-slate-600"}`}>
+                                {fixture.team2}
+                              </span>
+                              {winnerIsTeam2 && <span className="mt-0.5 inline-flex items-center gap-0.5 text-[9px] font-bold uppercase tracking-wide text-emerald-700"><Trophy className="h-2.5 w-2.5" />Winner</span>}
+                              {fixture.team2Flat && (
+                                <span className="text-[9px] sm:text-[10px] text-slate-400 font-normal block truncate">🏠 {fixture.team2Flat}</span>
+                              )}
+                            </div>
                           </div>
                           {(isLive || isCompleted) && (
                             <span className="text-[10px] font-bold font-mono bg-white px-1.5 py-0.5 rounded border border-slate-200 shadow-sm text-slate-800 shrink-0">

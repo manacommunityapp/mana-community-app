@@ -10,6 +10,7 @@ import { initRequestQueueSync } from "../lib/requestQueue";
 import { replayQueuedRequest } from "../services/common/replayQueuedRequest";
 import { showApiError } from "./components/commons/ApiErrorToast";
 import { SampleDataBanner } from "./components/commons/SampleDataBanner";
+import { LoginWelcomeToast } from "./components/commons/login/LoginWelcomeToast";
 
 // Replay queued writes on start-up and when the browser comes back online
 initRequestQueueSync(replayQueuedRequest);
@@ -33,6 +34,7 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
       <SampleDataBanner />
+      <LoginWelcomeToast />
       <Toaster position="top-right" richColors closeButton />
       <ToastContainer
         position="top-right"

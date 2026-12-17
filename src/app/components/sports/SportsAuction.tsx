@@ -26,6 +26,8 @@ import { AuctionConfigModal, parseDisputeCommitteeIds } from "./AuctionConfigMod
 import { AuctionSportSetupPage, type AuctionSportKey } from "./AuctionSportSetupPage";
 import { SportsSquadAppearanceGrid } from "./SportsSquadAppearanceGrid";
 import { TeamImageUploader } from "./teams/TeamImageUploader";
+import { TeamLogoBadge } from "./teams/TeamLogoBadge";
+import { TeamLogoEditModal } from "./teams/TeamLogoEditModal";
 import { setCachedTeamLogo, getCachedTeamLogo } from "./teams/teamImageUtils";
 import { auctionService } from "../../../services/sports/auctionService";
 import { sportsService } from "../../../services/sports/sportsService";
@@ -231,7 +233,9 @@ export function SportsAuction() {
   const [showAddTeam, setShowAddTeam] = useState(false);
   const [newTeamName, setNewTeamName] = useState("");
   const [newTeamLogoUrl, setNewTeamLogoUrl] = useState<string | undefined>();
+  const [newTeamEmoji, setNewTeamEmoji] = useState<string>("🏏");
   const [newTeamColorHex, setNewTeamColorHex] = useState("#D4A017");
+  const [editingLogoTeam, setEditingLogoTeam] = useState<AuctionTeam | null>(null);
   const [selectedOwnerId, setSelectedOwnerId] = useState<number | null>(null);
   const [newTeamBudget, setNewTeamBudget] = useState(100000);
   const [isCreatingTeam, setIsCreatingTeam] = useState(false);
@@ -1096,7 +1100,9 @@ export function SportsAuction() {
         ownerName: owner?.name || "Unknown",
         ownerUserId: selectedOwnerId,
         totalBudget: newTeamBudget,
-        colorHex: newTeamColorHex || '#D4A017'
+        colorHex: newTeamColorHex || '#D4A017',
+        logoUrl: newTeamLogoUrl,
+        logoEmoji: newTeamEmoji,
       });
       sportsSocialService.ensureTeamGroup({
         teamId: createdTeam?.id,
@@ -3336,11 +3342,14 @@ export function SportsAuction() {
                 <div className="max-w-md">
                   <TeamImageUploader
                     imageUrl={newTeamLogoUrl}
+                    emoji={newTeamEmoji}
                     colorHex={newTeamColorHex}
                     teamName={newTeamName}
-                    communityId={communityUsers[0]?.communityId}
+                    communityId={user?.communityId ?? communityUsers[0]?.communityId}
+                    eventId={selectedEventId ?? undefined}
                     onChange={(meta) => {
                       setNewTeamLogoUrl(meta.imageUrl);
+                      if (meta.emoji) setNewTeamEmoji(meta.emoji);
                       if (meta.colorHex) setNewTeamColorHex(meta.colorHex);
                     }}
                   />
@@ -3388,22 +3397,32 @@ export function SportsAuction() {
                     <div key={team.id} className="card !mb-0 bg-white rounded-[14px]" style={{ borderLeft: `4px solid ${team.color || 'var(--gold)'}` }}>
                       <div className="flex justify-between items-center mb-2.5 sm:mb-3">
                         <div className="flex items-center gap-3 min-w-0">
-                          <div
-                            className="w-10 h-10 rounded-xl overflow-hidden flex items-center justify-center font-bold text-white shadow-xs shrink-0"
-                            style={{ background: team.color || 'var(--gold)' }}
-                          >
-                            {(team as any).logoUrl ? (
-                              <img src={(team as any).logoUrl} alt={team.name} className="w-full h-full object-cover" />
-                            ) : (
-                              (team as any).emoji || (team.name || 'T')[0].toUpperCase()
-                            )}
-                          </div>
+                          <TeamLogoBadge
+                            name={team.name}
+                            logoUrl={(team as any).logoUrl}
+                            emoji={(team as any).emoji}
+                            colorHex={team.colorHex || team.color}
+                            teamId={team.id}
+                            className="w-10 h-10"
+                          />
                           <div className="min-w-0">
                             <div className="font-extrabold text-[15px] sm:text-base text-slate-900 truncate">{team.name}</div>
                             <div className="text-xs text-[var(--muted)] mt-0.5 font-medium truncate">Captain: {team.ownerName || 'Not Assigned'}</div>
                           </div>
                         </div>
-                        <div className="tag tag-gold h-fit shrink-0">Team #{idx + 1}</div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {(canEditTeams || (user?.userId && (Number((team as any).ownerUserId ?? team.ownerUser?.id) === Number(user.userId) || Number((team as any).captainUserId ?? team.captainUser?.id) === Number(user.userId)))) && (
+                            <button
+                              type="button"
+                              onClick={() => setEditingLogoTeam(team)}
+                              className="px-2 py-1 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-[10px] font-bold cursor-pointer"
+                              title="Upload or change team logo"
+                            >
+                              📷 Logo
+                            </button>
+                          )}
+                          <div className="tag tag-gold h-fit shrink-0">Team #{idx + 1}</div>
+                        </div>
                       </div>
                       <div className="flex flex-wrap gap-3 sm:gap-5 mb-2.5">
                         <div><div className="font-extrabold text-base sm:text-lg text-slate-900">₹{(rem || 0).toLocaleString('en-IN')}</div><div className="text-xs text-[var(--muted)] uppercase font-bold">Remaining</div></div>
@@ -4310,6 +4329,36 @@ export function SportsAuction() {
         communityEvents={auctionEvents}
         communityUsers={communityUsers}
       />
+
+      {editingLogoTeam && (
+        <TeamLogoEditModal
+          team={{
+            id: editingLogoTeam.id,
+            name: editingLogoTeam.teamName || editingLogoTeam.name || "Team",
+            logoUrl: (editingLogoTeam as any).logoUrl,
+            emoji: (editingLogoTeam as any).emoji,
+            colorHex: editingLogoTeam.colorHex || editingLogoTeam.color,
+            eventId: editingLogoTeam.eventId ?? selectedEventId ?? undefined,
+          }}
+          communityId={user?.communityId ?? communityUsers[0]?.communityId}
+          onUpdated={(updated) => {
+            setTeams((prev) =>
+              prev.map((t) =>
+                t.id === updated.id
+                  ? {
+                      ...t,
+                      logoUrl: updated.logoUrl,
+                      emoji: updated.emoji ?? t.emoji,
+                      colorHex: updated.colorHex ?? t.colorHex,
+                      color: updated.colorHex ?? t.color,
+                    }
+                  : t
+              )
+            );
+          }}
+          onClose={() => setEditingLogoTeam(null)}
+        />
+      )}
     </div>
   );
 }
