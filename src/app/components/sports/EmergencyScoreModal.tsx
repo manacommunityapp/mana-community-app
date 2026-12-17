@@ -154,16 +154,17 @@ export function EmergencyScoreModal({
     }
 
     setSubmitting(true);
-    const resolvedWinnerTeamId =
-      winnerSide === "A" ? (teamAId ?? 1) : winnerSide === "B" ? (teamBId ?? 2) : null;
-    const resolvedWinnerName =
-      winnerSide === "A" ? teamAName : winnerSide === "B" ? teamBName : undefined;
+    // The winner buttons are hidden for the other results but keep their last value.
+    const side =
+      resultType === "WIN" || resultType === "WALK_OVER" || resultType === "FORFEIT" ? winnerSide : "NONE";
+    const resolvedWinnerTeamId = side === "A" ? (teamAId ?? 1) : side === "B" ? (teamBId ?? 2) : null;
+    const resolvedWinnerName = side === "A" ? teamAName : side === "B" ? teamBName : undefined;
 
     const detailedReq: MatchResultDetailRequestData = {
       matchId,
       winnerTeamId: resolvedWinnerTeamId,
       winnerName: resolvedWinnerName,
-      winnerSide: winnerSide === "A" ? "A" : winnerSide === "B" ? "B" : undefined,
+      winnerSide: side === "NONE" ? undefined : side,
       resultType,
       scoreTeamA: scoreTeamA.trim() || "0",
       scoreTeamB: scoreTeamB.trim() || "0",
@@ -177,7 +178,7 @@ export function EmergencyScoreModal({
       matchId,
       winnerTeamId: resolvedWinnerTeamId,
       winnerName: resolvedWinnerName,
-      winnerSide: winnerSide === "A" ? "A" : winnerSide === "B" ? "B" : undefined,
+      winnerSide: side === "NONE" ? undefined : side,
       scoreTeamA: scoreTeamA.trim() || "0",
       scoreTeamB: scoreTeamB.trim() || "0",
       matchNotes:

@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import {
   computeExtraImpact,
+  correctableRuns,
   resolveBowlerStats,
   type BallEventData,
   type EditDeliverySubmission,
@@ -27,7 +28,6 @@ const DISMISSAL_OPTIONS = [
   { value: "CAUGHT_AND_BOWLED", label: "Caught & Bowled" },
   { value: "RETIRED_HURT", label: "Retired Hurt" },
   { value: "RETIRED_OUT", label: "Retired Out" },
-  { value: "OTHER", label: "Other" },
 ] as const;
 
 interface WicketModalProps {
@@ -86,8 +86,7 @@ export function WicketModal({
     isFreeHit &&
     dismissalType !== "RUN_OUT" &&
     dismissalType !== "RETIRED_HURT" &&
-    dismissalType !== "RETIRED_OUT" &&
-    dismissalType !== "OTHER";
+    dismissalType !== "RETIRED_OUT";
 
   return (
     <div
@@ -771,13 +770,13 @@ export function EditDeliveryModal({
     .sort((a, b) => (b.id || 0) - (a.id || 0));
   const latestBall = innBalls[0];
 
-  const [runsScored, setRunsScored] = useState<number>(latestBall?.runsScored ?? 0);
+  const [runsScored, setRunsScored] = useState<number>(latestBall ? correctableRuns(latestBall) : 0);
   const [extrasType, setExtrasType] = useState<string>(latestBall?.extrasType || "");
   const [reason, setReason] = useState<string>("");
 
   useEffect(() => {
     if (isOpen && latestBall) {
-      setRunsScored(latestBall.runsScored ?? 0);
+      setRunsScored(correctableRuns(latestBall));
       setExtrasType(latestBall.extrasType || "");
       setReason("");
     }

@@ -431,6 +431,7 @@ export interface LiveMatchStateData {
   currentBatsman1?: any;
   matchVersion?: number;
   scorerFencingToken?: number;
+  paused?: boolean;
 }
 
 export interface InningsStateData {
@@ -1031,6 +1032,30 @@ export const tournamentService = {
   /** POST /api/tournament/match/{matchId}/ball — record a ball (REST fallback) */
   async recordBall(matchId: number, data: BallEventRequestData): Promise<BallEventData> {
     return apiClient.post<BallEventData>(`/tournament/match/${matchId}/ball`, data);
+  },
+
+  /** POST /api/tournament/match/{matchId}/correct-last-ball — replace the last ball in one step */
+  async correctLastBall(matchId: number, data: BallEventRequestData): Promise<BallEventData> {
+    return apiClient.post<BallEventData>(`/tournament/match/${matchId}/correct-last-ball`, data);
+  },
+
+  /** POST /api/tournament/match/{matchId}/start-innings */
+  async startInnings(
+    matchId: number,
+    inningsNumber: number,
+    concurrency?: { expectedVersion?: number; fencingToken?: number }
+  ): Promise<LiveMatchStateData> {
+    const params = new URLSearchParams({ inningsNumber: String(inningsNumber) });
+    if (concurrency?.expectedVersion != null) params.set("expectedVersion", String(concurrency.expectedVersion));
+    if (concurrency?.fencingToken != null) params.set("fencingToken", String(concurrency.fencingToken));
+    return apiClient.post<LiveMatchStateData>(`/tournament/match/${matchId}/start-innings?${params.toString()}`, {});
+  },
+
+  /** POST /api/tournament/match/{matchId}/pause — pause or resume scoring on every device */
+  async setScoringPaused(matchId: number, paused: boolean, fencingToken?: number): Promise<LiveMatchStateData> {
+    const params = new URLSearchParams({ paused: String(paused) });
+    if (fencingToken != null) params.set("fencingToken", String(fencingToken));
+    return apiClient.post<LiveMatchStateData>(`/tournament/match/${matchId}/pause?${params.toString()}`, {});
   },
 
   /** POST /api/tournament/match/{matchId}/undo — undo last ball (REST fallback) */
