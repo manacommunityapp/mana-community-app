@@ -115,7 +115,7 @@ export const CommAdminDashboard: React.FC = () => {
 
       if (isSuperAdmin) {
         try {
-          const allComms = await communityService.getAllCommunities();
+          const allComms = await communityService.getCommunities();
           if (Array.isArray(allComms)) {
             allComms.forEach((c) => {
               if (c.id) {

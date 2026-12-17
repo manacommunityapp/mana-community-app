@@ -286,7 +286,8 @@ export function LiveScoringPanel({
       setLeaseStatus("claiming");
       setLeaseMessage(null);
 
-      const run = (async () => {
+      let run: Promise<void> | null = null;
+      run = (async () => {
         try {
           const lease = await tournamentService.claimScorerLease(matchId, takeover);
           if (!isMountedRef.current) {

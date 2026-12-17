@@ -469,18 +469,18 @@ export const CommCreateModal: React.FC<CommCreateModalProps> = ({
                     </p>
                     <div className="space-y-2">
                       {[
-                        [requireApproval, setRequireApproval, "Admin approval required to join"],
-                        [broadcastOnly, setBroadcastOnly, "Only admins can send messages"],
-                        [allowInvites, setAllowInvites, "Allow members to invite others"],
-                        [allowMedia, setAllowMedia, "Allow photo, video & document sharing"],
-                        [allowPolls, setAllowPolls, "Allow interactive group polls"],
-                        [allowMentions, setAllowMentions, "Allow @member mentions"],
-                      ].map(([checked, setter, label]) => (
-                        <label key={String(label)} className="flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                        { checked: requireApproval, setter: setRequireApproval, label: "Admin approval required to join" },
+                        { checked: broadcastOnly, setter: setBroadcastOnly, label: "Only admins can send messages" },
+                        { checked: allowInvites, setter: setAllowInvites, label: "Allow members to invite others" },
+                        { checked: allowMedia, setter: setAllowMedia, label: "Allow photo, video & document sharing" },
+                        { checked: allowPolls, setter: setAllowPolls, label: "Allow interactive group polls" },
+                        { checked: allowMentions, setter: setAllowMentions, label: "Allow @member mentions" },
+                      ].map(({ checked, setter, label }) => (
+                        <label key={label} className="flex items-center gap-2.5 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
                           <input
                             type="checkbox"
-                            checked={Boolean(checked)}
-                            onChange={(e) => (setter as React.Dispatch<React.SetStateAction<boolean>>)(e.target.checked)}
+                            checked={checked}
+                            onChange={(e) => setter(e.target.checked)}
                             className="accent-indigo-600 w-4 h-4"
                           />
                           {label}

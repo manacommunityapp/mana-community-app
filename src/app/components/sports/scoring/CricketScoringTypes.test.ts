@@ -69,10 +69,10 @@ describe("CricketScoringTypes helpers", () => {
 
   it("calculates current partnership since last wicket from recentBalls", () => {
     const recentBalls = [
-      { id: 1, inningsNumber: 1, overNumber: 0, ballNumber: 1, deliveryNumber: 1, runsScored: 4, isBoundary: true, isSix: false, extrasRuns: 0, isWicket: false, batsmanId: 1, batsmanName: "A", bowlerId: 10, bowlerName: "B", totalRuns: 4, totalWickets: 0, totalOvers: "0.1" },
-      { id: 2, inningsNumber: 1, overNumber: 0, ballNumber: 2, deliveryNumber: 2, runsScored: 0, isBoundary: false, isSix: false, extrasRuns: 0, isWicket: true, batsmanId: 1, batsmanName: "A", bowlerId: 10, bowlerName: "B", totalRuns: 4, totalWickets: 1, totalOvers: "0.2" },
-      { id: 3, inningsNumber: 1, overNumber: 0, ballNumber: 3, deliveryNumber: 3, runsScored: 6, isBoundary: true, isSix: true, extrasRuns: 0, isWicket: false, batsmanId: 2, batsmanName: "C", bowlerId: 10, bowlerName: "B", totalRuns: 10, totalWickets: 1, totalOvers: "0.3" },
-      { id: 4, inningsNumber: 1, overNumber: 0, ballNumber: 3, deliveryNumber: 4, runsScored: 0, isBoundary: false, isSix: false, extrasType: "WIDE", extrasRuns: 1, isWicket: false, batsmanId: 2, batsmanName: "C", bowlerId: 10, bowlerName: "B", totalRuns: 11, totalWickets: 1, totalOvers: "0.3" },
+      { id: 1, matchId: 1, inningsNumber: 1, overNumber: 0, ballNumber: 1, deliveryNumber: 1, runsScored: 4, isBoundary: true, isSix: false, extrasRuns: 0, isWicket: false, batsmanId: 1, batsmanName: "A", bowlerId: 10, bowlerName: "B", totalRuns: 4, totalWickets: 0, totalOvers: "0.1" },
+      { id: 2, matchId: 1, inningsNumber: 1, overNumber: 0, ballNumber: 2, deliveryNumber: 2, runsScored: 0, isBoundary: false, isSix: false, extrasRuns: 0, isWicket: true, batsmanId: 1, batsmanName: "A", bowlerId: 10, bowlerName: "B", totalRuns: 4, totalWickets: 1, totalOvers: "0.2" },
+      { id: 3, matchId: 1, inningsNumber: 1, overNumber: 0, ballNumber: 3, deliveryNumber: 3, runsScored: 6, isBoundary: true, isSix: true, extrasRuns: 0, isWicket: false, batsmanId: 2, batsmanName: "C", bowlerId: 10, bowlerName: "B", totalRuns: 10, totalWickets: 1, totalOvers: "0.3" },
+      { id: 4, matchId: 1, inningsNumber: 1, overNumber: 0, ballNumber: 3, deliveryNumber: 4, runsScored: 0, isBoundary: false, isSix: false, extrasType: "WIDE", extrasRuns: 1, isWicket: false, batsmanId: 2, batsmanName: "C", bowlerId: 10, bowlerName: "B", totalRuns: 11, totalWickets: 1, totalOvers: "0.3" },
     ];
     expect(calculateCurrentPartnership(recentBalls, 1)).toEqual({ runs: 7, balls: 1 });
   });
