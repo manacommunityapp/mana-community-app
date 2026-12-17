@@ -1,0 +1,79 @@
+import { describe, it, expect } from "vitest";
+import {
+  calculateProjectedScore,
+  calculateOverRuns,
+  computeExtraImpact,
+  calculateCurrentPartnership,
+  oversStringToBalls,
+} from "./CricketScoringTypes";
+
+describe("CricketScoringTypes helpers", () => {
+  it("converts overs strings to total balls bowled", () => {
+    expect(oversStringToBalls("0.0")).toBe(0);
+    expect(oversStringToBalls("16.4")).toBe(100);
+    expect(oversStringToBalls("20.0")).toBe(120);
+  });
+
+  it("calculates projected score accurately from current overs and runs", () => {
+    expect(calculateProjectedScore(0, "0.0", 20)).toBeNull();
+    // 100 balls bowled (16.4), 150 runs -> 1.5 RPB * 120 balls = 180
+    expect(calculateProjectedScore(150, "16.4", 20, 6)).toBe(180);
+  });
+
+  it("calculates current over runs from ball chips", () => {
+    expect(calculateOverRuns(["1", "4", "Wd", "•", "6"])).toBe(12);
+    expect(calculateOverRuns(["Wd+2", "Nb+4", "W"])).toBe(8);
+  });
+
+  it("computes extra delivery impact for Wide, No Ball, Bye, Leg Bye, and Penalty", () => {
+    expect(computeExtraImpact("WIDE", 1, false, false)).toEqual({
+      teamRuns: 2,
+      batterRuns: 0,
+      bowlerRuns: 2,
+      isLegalDelivery: false,
+      grantsFreeHit: false,
+    });
+
+    expect(computeExtraImpact("NO_BALL", 4, false, false)).toEqual({
+      teamRuns: 5,
+      batterRuns: 4,
+      bowlerRuns: 5,
+      isLegalDelivery: false,
+      grantsFreeHit: true,
+    });
+
+    expect(computeExtraImpact("NO_BALL", 4, true, true)).toEqual({
+      teamRuns: 4,
+      batterRuns: 4,
+      bowlerRuns: 4,
+      isLegalDelivery: false,
+      grantsFreeHit: false,
+    });
+
+    expect(computeExtraImpact("LEG_BYE", 2, false, false)).toEqual({
+      teamRuns: 2,
+      batterRuns: 0,
+      bowlerRuns: 0,
+      isLegalDelivery: true,
+      grantsFreeHit: false,
+    });
+
+    expect(computeExtraImpact("PENALTY", 5, false, false)).toEqual({
+      teamRuns: 5,
+      batterRuns: 0,
+      bowlerRuns: 0,
+      isLegalDelivery: false,
+      grantsFreeHit: false,
+    });
+  });
+
+  it("calculates current partnership since last wicket from recentBalls", () => {
+    const recentBalls = [
+      { id: 1, inningsNumber: 1, overNumber: 0, ballNumber: 1, deliveryNumber: 1, runsScored: 4, isBoundary: true, isSix: false, extrasRuns: 0, isWicket: false, batsmanId: 1, batsmanName: "A", bowlerId: 10, bowlerName: "B", totalRuns: 4, totalWickets: 0, totalOvers: "0.1" },
+      { id: 2, inningsNumber: 1, overNumber: 0, ballNumber: 2, deliveryNumber: 2, runsScored: 0, isBoundary: false, isSix: false, extrasRuns: 0, isWicket: true, batsmanId: 1, batsmanName: "A", bowlerId: 10, bowlerName: "B", totalRuns: 4, totalWickets: 1, totalOvers: "0.2" },
+      { id: 3, inningsNumber: 1, overNumber: 0, ballNumber: 3, deliveryNumber: 3, runsScored: 6, isBoundary: true, isSix: true, extrasRuns: 0, isWicket: false, batsmanId: 2, batsmanName: "C", bowlerId: 10, bowlerName: "B", totalRuns: 10, totalWickets: 1, totalOvers: "0.3" },
+      { id: 4, inningsNumber: 1, overNumber: 0, ballNumber: 3, deliveryNumber: 4, runsScored: 0, isBoundary: false, isSix: false, extrasType: "WIDE", extrasRuns: 1, isWicket: false, batsmanId: 2, batsmanName: "C", bowlerId: 10, bowlerName: "B", totalRuns: 11, totalWickets: 1, totalOvers: "0.3" },
+    ];
+    expect(calculateCurrentPartnership(recentBalls, 1)).toEqual({ runs: 7, balls: 1 });
+  });
+});

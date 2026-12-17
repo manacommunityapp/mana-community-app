@@ -482,7 +482,15 @@ export function LiveMatchesStrip() {
       setScoreSetupConfigSource(effectiveConfig ? (matchConfig ? "match" : "default") : null);
       setScoreSetupNeedsCricketConfig(isCricketMatch && !effectiveConfig);
       setShowScoreRules(false);
-      setScoreSetupMatch(match);
+
+      // If the match is already LIVE and has scoring config or live scores, open the live scoring console directly.
+      const hasLiveProgress = Boolean(match.scoreTeamA || match.scoreTeamB);
+      if (isLiveStatus(match.status) && (effectiveConfig || hasLiveProgress)) {
+        setScoreSetupMatch(null);
+        setScoringMatch(match);
+      } else {
+        setScoreSetupMatch(match);
+      }
     } catch (error: any) {
       toast.error(error?.message || "Could not load scoring rules. The match has not been started.");
     } finally {
@@ -1438,7 +1446,7 @@ export function LiveMatchesStrip() {
         document.body
       )}
 
-      {scoreSetupMatch && (
+      {scoreSetupMatch && createPortal(
         <MatchScoringSetupModal
           isOpen={Boolean(scoreSetupMatch)}
           onClose={() => {
@@ -1451,10 +1459,11 @@ export function LiveMatchesStrip() {
           isStarting={startingMatchId === scoreSetupMatch.matchId}
           onConfirmStart={handleConfirmScoreSetup}
           onOpenRulesModal={() => setShowScoreRules(true)}
-        />
+        />,
+        document.body
       )}
 
-      {scoreSetupMatch && (
+      {scoreSetupMatch && createPortal(
         <MatchScoringRulesModal
           isOpen={showScoreRules}
           onClose={() => setShowScoreRules(false)}
@@ -1465,14 +1474,19 @@ export function LiveMatchesStrip() {
             setScoreSetupConfig(updatedConfig);
             setScoreSetupConfigSource("match");
           }}
-        />
+        />,
+        document.body
       )}
 
-      {scoringMatch && (() => {
+      {scoringMatch && createPortal((() => {
         const sportName = scoringMatch.sportName || scoringMatch.eventName || "Sports";
         const sportType = getSportType(sportName) || "DEFAULT";
         const playerA = scoringMatch.teamAName || (isIndividualSport(sportType) ? "Player 1" : "Team A");
         const playerB = scoringMatch.teamBName || (isIndividualSport(sportType) ? "Player 2" : "Team B");
+        const handleCloseScorer = () => {
+          setScoringMatch(null);
+          void load(true);
+        };
 
         if (isCricketSport(sportName)) {
           return (
@@ -1481,23 +1495,27 @@ export function LiveMatchesStrip() {
               configId={scoringMatch.configId ?? undefined}
               teamAName={playerA}
               teamBName={playerB}
-              onClose={() => setScoringMatch(null)}
+              roundName={scoringMatch.roundName ?? undefined}
+              tournamentName={scoringMatch.tournamentName ?? undefined}
+              eventName={scoringMatch.eventName ?? undefined}
+              venueName={scoringMatch.venueName ?? undefined}
+              onClose={handleCloseScorer}
             />
           );
         }
         if (isTimeSport(sportName)) {
-          return <RaceScoringPanel matchId={scoringMatch.matchId} sportType={sportType} onClose={() => setScoringMatch(null)} />;
+          return <RaceScoringPanel matchId={scoringMatch.matchId} sportType={sportType} onClose={handleCloseScorer} />;
         }
         return (
           <GenericLiveScoringPanel
             matchId={scoringMatch.matchId}
             sportType={sportType}
-            onClose={() => setScoringMatch(null)}
+            onClose={handleCloseScorer}
             teamA={{ id: scoringMatch.teamAId || 1, name: playerA, color: "#6366f1" }}
             teamB={{ id: scoringMatch.teamBId || 2, name: playerB, color: "#f97316" }}
           />
         );
-      })()}
+      })(), document.body)}
 
       {/* All Live Matches Modal Popup */}
       {allMatchesModalOpen && (
