@@ -593,9 +593,18 @@ export interface GenericLeaderboardEntry {
 
 // ─── Race / Time-Based Sports Types ─────────────────────────────────────────
 
+/** Someone who can be given a time. `playerId` is null for an entrant known only as a team. */
+export interface RaceAthlete {
+  playerId: number | null;
+  teamId: number | null;
+  name: string;
+  teamName: string | null;
+}
+
 export interface RaceResultRequest {
   matchId: number;
-  playerId: number;
+  /** Left out for an entrant with no player record yet; the server makes one from `teamId`. */
+  playerId?: number;
   teamId?: number;
   heatNumber?: number;
   laneNumber?: number;
@@ -1183,6 +1192,11 @@ export const tournamentService = {
 
   async recordRaceResult(req: RaceResultRequest): Promise<RaceResult> {
     return apiClient.post<RaceResult>("/tournament/match/race/result", req);
+  },
+
+  async getRaceAthletes(matchId: number): Promise<RaceAthlete[]> {
+    const athletes = await apiClient.get<RaceAthlete[]>(`/tournament/match/race/${matchId}/athletes`);
+    return Array.isArray(athletes) ? athletes : [];
   },
 
   async getRaceResults(matchId: number): Promise<RaceResult[]> {
