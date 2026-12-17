@@ -21,6 +21,7 @@ import { stompClient } from "../../../services/chat/stompClient";
 import { PERIOD_LABELS } from "./utils/sportScoringConstants";
 import { formatRoundStageLabel, getMatchStage, getStageMeta } from "../../../utils/sportsStageUtils";
 import { TeamLogoBadge } from "./teams/TeamLogoBadge";
+import { shareCardScores, shareCardStatus } from "./utils/shareCardScores";
 
 interface GenericLiveMatchViewProps {
   matchId: number;
@@ -144,8 +145,7 @@ export function GenericLiveMatchView({
     const isFinished = state.status === "COMPLETED";
     const team1Name = state.teamAName || "Team A";
     const team2Name = state.teamBName || "Team B";
-    const scoreA = `${state.scoreA ?? 0}${state.setsWonA !== undefined ? ` (${state.setsWonA} sets)` : ""}`;
-    const scoreB = `${state.scoreB ?? 0}${state.setsWonB !== undefined ? ` (${state.setsWonB} sets)` : ""}`;
+    const [scoreA, scoreB] = shareCardScores(state, isSetBased(sportType));
 
     return {
       type: "MATCH",
@@ -153,7 +153,7 @@ export function GenericLiveMatchView({
       category: `${(state.sport || sportType || "SPORTS").toUpperCase()} MATCH`,
       title: `${team1Name} vs ${team2Name}`,
       subtitle: [eventName || state.eventName, roundName || state.roundName].filter(Boolean).join(" • "),
-      statusBadge: isFinished ? (state.resultNote || "MATCH CONCLUDED") : (state.status === "IN_PROGRESS" ? "LIVE SCORE" : "UPCOMING"),
+      statusBadge: shareCardStatus(state),
       badgeColor: isFinished ? "#059669" : "#6366F1",
       stats: [
         { label: team1Name, value: scoreA },
