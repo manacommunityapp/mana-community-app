@@ -34,22 +34,21 @@ describe("MatchScoringSetupModal & Gully Rules Logic Test Suite", () => {
     });
 
     it("verifies sequential and direct step jumping", () => {
-      const steps = ["teams", "overs", "toss", "score"] as const;
-      let currentStep = "overs";
+      const steps = ["teams", "rules", "toss", "score"] as const;
+      let currentStep: (typeof steps)[number] = steps[0];
 
-      // Stepper can go back to teams
-      currentStep = "teams";
+      // Initial step starts at 1. Teams before Rules -> Toss -> Score
       expect(currentStep).toBe("teams");
 
-      // Stepper advances to overs
-      currentStep = "overs";
-      expect(currentStep).toBe("overs");
+      // Stepper advances to 2. Rules
+      currentStep = "rules";
+      expect(currentStep).toBe("rules");
 
-      // Stepper advances to toss
+      // Stepper advances to 3. Toss
       currentStep = "toss";
       expect(currentStep).toBe("toss");
 
-      // Stepper reaches score
+      // Stepper reaches 4. Score
       currentStep = "score";
       expect(currentStep).toBe("score");
     });

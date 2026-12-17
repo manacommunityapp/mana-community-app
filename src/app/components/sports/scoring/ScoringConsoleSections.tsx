@@ -635,7 +635,7 @@ export function CurrentOverStrip({
       </div>
 
       {/* Visual Ball Chips */}
-      <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none sm:flex-wrap sm:pb-0">
+      <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:pb-0">
         {(innings.thisOver || []).map((ball, idx) => (
           <button
             key={idx}
@@ -797,54 +797,54 @@ export function BallKeypad({
           type="button"
           disabled={!canUndo || saving}
           onClick={onUndo}
-          className="inline-flex min-h-10 items-center justify-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2 text-[11px] font-bold text-slate-700 transition hover:bg-slate-100 disabled:opacity-40"
+          className="inline-flex min-h-10 items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-slate-200 bg-slate-50 px-1.5 text-[11px] font-bold text-slate-700 transition hover:bg-slate-100 disabled:opacity-40 sm:px-2"
         >
-          <Undo2 className="h-3.5 w-3.5" />
+          <Undo2 className="h-3.5 w-3.5 shrink-0" />
           <span>Undo</span>
         </button>
         <button
           type="button"
           disabled={saving}
           onClick={onEditLastBall}
-          className="inline-flex min-h-10 items-center justify-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2 text-[11px] font-bold text-slate-700 transition hover:bg-slate-100 disabled:opacity-40"
+          className="inline-flex min-h-10 items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-slate-200 bg-slate-50 px-1.5 text-[11px] font-bold text-slate-700 transition hover:bg-slate-100 disabled:opacity-40 sm:px-2"
         >
-          <Edit3 className="h-3.5 w-3.5" />
+          <Edit3 className="h-3.5 w-3.5 shrink-0" />
           <span>Edit</span>
         </button>
         <button
           type="button"
           onClick={onSwapStrike}
-          className="inline-flex min-h-10 items-center justify-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-2 text-[11px] font-bold text-indigo-700 transition hover:bg-indigo-100"
+          className="inline-flex min-h-10 items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-indigo-200 bg-indigo-50 px-1.5 text-[11px] font-bold text-indigo-700 transition hover:bg-indigo-100 sm:px-2"
         >
-          <ArrowLeftRight className="h-3.5 w-3.5" />
+          <ArrowLeftRight className="h-3.5 w-3.5 shrink-0" />
           <span>Swap</span>
         </button>
         <button
           type="button"
           onClick={onTogglePause}
-          className={`inline-flex min-h-10 items-center justify-center gap-1 rounded-xl border px-2 text-[11px] font-bold transition ${
+          className={`inline-flex min-h-10 items-center justify-center gap-1 whitespace-nowrap rounded-xl border px-1.5 text-[11px] font-bold transition sm:px-2 ${
             isPaused
               ? "border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
               : "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
           }`}
         >
-          {isPaused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+          {isPaused ? <Play className="h-3.5 w-3.5 shrink-0" /> : <Pause className="h-3.5 w-3.5 shrink-0" />}
           <span>{isPaused ? "Resume" : "Pause"}</span>
         </button>
         <button
           type="button"
           onClick={onCompleteOver}
-          className="inline-flex min-h-10 items-center justify-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2 text-[11px] font-bold text-slate-700 transition hover:bg-slate-100"
+          className="inline-flex min-h-10 items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-slate-200 bg-slate-50 px-1.5 text-[11px] font-bold text-slate-700 transition hover:bg-slate-100 sm:px-2"
         >
-          <Clock className="h-3.5 w-3.5" />
+          <Clock className="h-3.5 w-3.5 shrink-0" />
           <span>End Ov</span>
         </button>
         <button
           type="button"
           onClick={onDeclareInnings}
-          className="inline-flex min-h-10 items-center justify-center gap-1 rounded-xl border border-indigo-600 bg-indigo-600 px-2 text-[11px] font-extrabold text-white transition hover:bg-indigo-700"
+          className="inline-flex min-h-10 items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-indigo-600 bg-indigo-600 px-1.5 text-[11px] font-extrabold text-white transition hover:bg-indigo-700 sm:px-2"
         >
-          <Flag className="h-3.5 w-3.5" />
+          <Flag className="h-3.5 w-3.5 shrink-0" />
           <span>End Inn</span>
         </button>
       </div>

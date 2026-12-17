@@ -394,6 +394,8 @@ export interface BallEventData {
   totalOvers: string;
   commentary?: string;
   timestamp?: string;
+  matchVersion?: number;
+  scorerFencingToken?: number;
 }
 
 export interface LiveMatchStateData {

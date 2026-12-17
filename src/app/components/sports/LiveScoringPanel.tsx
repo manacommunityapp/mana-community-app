@@ -160,7 +160,10 @@ export function LiveScoringPanel({
   });
 
   const fencingTokenRef = useRef<number | undefined>(undefined);
+  const matchVersionRef = useRef<number | undefined>(undefined);
   const activeLeaseRef = useRef(false);
+  const isMountedRef = useRef(true);
+  const claimInFlightRef = useRef<Promise<void> | null>(null);
   const [leaseStatus, setLeaseStatus] = useState<"claiming" | "active" | "conflict" | "unavailable">(
     "claiming"
   );
@@ -245,12 +248,18 @@ export function LiveScoringPanel({
       })
     );
     const updated = await tournamentService.getLiveMatchState(matchId);
+    if (updated?.matchVersion != null) {
+      matchVersionRef.current = updated.matchVersion;
+    }
     setState(updated);
   };
 
   const fetchState = useCallback(async () => {
     try {
       const s = await tournamentService.getLiveMatchState(matchId);
+      if (s?.matchVersion != null) {
+        matchVersionRef.current = s.matchVersion;
+      }
       setState(s);
       if (s?.status === "COMPLETED") {
         setShowResultDashboard(true);
@@ -267,33 +276,69 @@ export function LiveScoringPanel({
 
   const claimLease = useCallback(
     async (takeover = false) => {
+      if (!takeover && claimInFlightRef.current) {
+        return claimInFlightRef.current;
+      }
+      if (takeover && claimInFlightRef.current) {
+        await claimInFlightRef.current.catch(() => {});
+      }
+
       setLeaseStatus("claiming");
       setLeaseMessage(null);
-      try {
-        const lease = await tournamentService.claimScorerLease(matchId, takeover);
-        activeLeaseRef.current = true;
-        fencingTokenRef.current = lease.fencingToken;
-        setLeaseStatus("active");
-        if (takeover) {
-          toast.success("Scorer lease claimed. You now have active control.");
+
+      const run = (async () => {
+        try {
+          const lease = await tournamentService.claimScorerLease(matchId, takeover);
+          if (!isMountedRef.current) {
+            if (lease?.fencingToken != null) {
+              void tournamentService.releaseScorerLease(matchId, lease.fencingToken).catch(() => {});
+            }
+            return;
+          }
+          activeLeaseRef.current = true;
+          fencingTokenRef.current = lease.fencingToken;
+          if (lease.matchVersion != null) {
+            matchVersionRef.current = lease.matchVersion;
+          }
+          setState((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  matchVersion: lease.matchVersion ?? prev.matchVersion,
+                  scorerFencingToken: lease.fencingToken,
+                }
+              : prev
+          );
+          setLeaseStatus("active");
+          if (takeover) {
+            toast.success("Scorer lease claimed. You now have active control.");
+          }
+        } catch (err: any) {
+          if (!isMountedRef.current) return;
+          const status = err?.status ?? err?.response?.status;
+          activeLeaseRef.current = false;
+          fencingTokenRef.current = undefined;
+          if (status === 409 || status === 423) {
+            const msg =
+              err?.message || "Another scorer currently holds an active lease on this match.";
+            setLeaseStatus("conflict");
+            setLeaseMessage(msg);
+            toast.warning(msg);
+          } else {
+            const msg =
+              err?.message || "Unable to verify scorer lease. Retry claiming lease before scoring.";
+            setLeaseStatus("unavailable");
+            setLeaseMessage(msg);
+          }
+        } finally {
+          if (claimInFlightRef.current === run) {
+            claimInFlightRef.current = null;
+          }
         }
-      } catch (err: any) {
-        const status = err?.status ?? err?.response?.status;
-        activeLeaseRef.current = false;
-        fencingTokenRef.current = undefined;
-        if (status === 409 || status === 423) {
-          const msg =
-            err?.message || "Another scorer currently holds an active lease on this match.";
-          setLeaseStatus("conflict");
-          setLeaseMessage(msg);
-          toast.warning(msg);
-        } else {
-          const msg =
-            err?.message || "Unable to verify scorer lease. Retry claiming lease before scoring.";
-          setLeaseStatus("unavailable");
-          setLeaseMessage(msg);
-        }
-      }
+      })();
+
+      claimInFlightRef.current = run;
+      return run;
     },
     [matchId]
   );
@@ -306,15 +351,21 @@ export function LiveScoringPanel({
     let remaining = [...queuedBalls];
     try {
       for (const item of queuedBalls) {
-        await tournamentService.recordBall(matchId, {
+        const res = await tournamentService.recordBall(matchId, {
           ...item.request,
-          expectedVersion: state?.matchVersion,
+          expectedVersion: matchVersionRef.current ?? state?.matchVersion,
           fencingToken: fencingTokenRef.current,
         });
+        if (res?.matchVersion != null) {
+          matchVersionRef.current = res.matchVersion;
+        }
         remaining = remaining.slice(1);
         persistQueue(remaining);
       }
       const fresh = await tournamentService.getLiveMatchState(matchId);
+      if (fresh?.matchVersion != null) {
+        matchVersionRef.current = fresh.matchVersion;
+      }
       setState(fresh);
       toast.success("Queued offline deliveries synced!");
     } catch {
@@ -406,13 +457,34 @@ export function LiveScoringPanel({
   }, [configId, matchId]);
 
   useEffect(() => {
-    fetchState();
-    void claimLease(false);
+    isMountedRef.current = true;
+    void claimLease(false).finally(() => {
+      if (isMountedRef.current) {
+        void fetchState();
+      }
+    });
 
     const leaseHeartbeat = setInterval(() => {
       if (activeLeaseRef.current) {
         void tournamentService
           .heartbeatScorerLease(matchId, fencingTokenRef.current)
+          .then((lease) => {
+            if (lease?.fencingToken != null) {
+              fencingTokenRef.current = lease.fencingToken;
+            }
+            if (lease?.matchVersion != null) {
+              matchVersionRef.current = lease.matchVersion;
+              setState((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      matchVersion: lease.matchVersion,
+                      scorerFencingToken: lease.fencingToken ?? prev.scorerFencingToken,
+                    }
+                  : prev
+              );
+            }
+          })
           .catch((err: any) => {
             const status = err?.status ?? err?.response?.status;
             if (status === 409 || status === 423) {
@@ -435,6 +507,9 @@ export function LiveScoringPanel({
     const unsubDisconnect = stompClient.onDisconnect(() => setWsConnected(false));
     const unsub = stompClient.subscribe(`/topic/match/${matchId}/state`, (body: any) => {
       if (body && body.innings1 !== undefined) {
+        if (body.matchVersion != null) {
+          matchVersionRef.current = body.matchVersion;
+        }
         setState(body as LiveMatchStateData);
       } else {
         void fetchState();
@@ -446,6 +521,7 @@ export function LiveScoringPanel({
     void loadPlayers();
 
     return () => {
+      isMountedRef.current = false;
       clearInterval(leaseHeartbeat);
       if (activeLeaseRef.current) {
         const token = fencingTokenRef.current;
@@ -502,6 +578,9 @@ export function LiveScoringPanel({
     try {
       await tournamentService.recordMatchToss(matchId, { tossWinnerTeamId, tossDecision });
       const updatedState = await tournamentService.getLiveMatchState(matchId);
+      if (updatedState?.matchVersion != null) {
+        matchVersionRef.current = updatedState.matchVersion;
+      }
       setState(updatedState);
       setIsEditingToss(false);
       setBatsmanId(0);
@@ -624,7 +703,7 @@ export function LiveScoringPanel({
         fielderId: opts?.fielderId,
         commentary: opts?.commentary,
         commandId: crypto.randomUUID(),
-        expectedVersion: state?.matchVersion,
+        expectedVersion: matchVersionRef.current ?? state?.matchVersion,
         fencingToken: fencingTokenRef.current,
       };
 
@@ -669,8 +748,16 @@ export function LiveScoringPanel({
           stompClient.publish(`/app/match/${matchId}/ball`, req);
           setSyncFailed(false);
         } else {
-          await tournamentService.recordBall(matchId, req);
+          const ballRes = await tournamentService.recordBall(matchId, req);
+          if (ballRes?.matchVersion != null) {
+            matchVersionRef.current = ballRes.matchVersion;
+          }
           const s = await tournamentService.getLiveMatchState(matchId);
+          if (s?.matchVersion != null) {
+            matchVersionRef.current = s.matchVersion;
+          } else if (ballRes?.matchVersion != null) {
+            matchVersionRef.current = ballRes.matchVersion;
+          }
           setState(s);
           setSyncFailed(false);
         }
@@ -776,6 +863,10 @@ export function LiveScoringPanel({
         setShowWicketModal(false);
         setExtraModalType(null);
       } catch (err: any) {
+        const status = err?.status ?? err?.response?.status;
+        if (status === 409) {
+          void fetchState();
+        }
         setSyncFailed(true);
         toast.error(err?.message || "Failed to record ball");
       } finally {
@@ -798,6 +889,7 @@ export function LiveScoringPanel({
       playSound,
       leaseStatus,
       leaseMessage,
+      fetchState,
       houseRulesEnabled,
       houseRules.noExtraRuns,
       houseRules.ballsPerOver,
@@ -813,7 +905,7 @@ export function LiveScoringPanel({
     setSaving(true);
     try {
       const concurrency = {
-        expectedVersion: state?.matchVersion,
+        expectedVersion: matchVersionRef.current ?? state?.matchVersion,
         fencingToken: fencingTokenRef.current,
       };
       if (wsConnected) {
@@ -821,6 +913,9 @@ export function LiveScoringPanel({
       } else {
         await tournamentService.undoLastBall(matchId, inningsNumber, concurrency);
         const s = await tournamentService.getLiveMatchState(matchId);
+        if (s?.matchVersion != null) {
+          matchVersionRef.current = s.matchVersion;
+        }
         setState(s);
       }
       appendAuditLog({
@@ -830,6 +925,9 @@ export function LiveScoringPanel({
       setLastBallToast("Last delivery undone");
       toast.success("Last ball undone");
     } catch (err: any) {
+      if ((err?.status ?? err?.response?.status) === 409) {
+        void fetchState();
+      }
       toast.error(err?.message || "Failed to undo");
     } finally {
       setSaving(false);
@@ -844,13 +942,16 @@ export function LiveScoringPanel({
     setSaving(true);
     try {
       await tournamentService.undoLastBall(matchId, inningsNumber, {
-        expectedVersion: state?.matchVersion,
+        expectedVersion: matchVersionRef.current ?? state?.matchVersion,
         fencingToken: fencingTokenRef.current,
       });
       const updated = await tournamentService.getLiveMatchState(matchId);
+      if (updated?.matchVersion != null) {
+        matchVersionRef.current = updated.matchVersion;
+      }
       setState(updated);
 
-      await tournamentService.recordBall(matchId, {
+      const res = await tournamentService.recordBall(matchId, {
         matchId,
         inningsNumber,
         batsmanId: batsmanId || 0,
@@ -863,10 +964,16 @@ export function LiveScoringPanel({
         extrasRuns: payload.extrasRuns,
         commentary: `[Corrected] ${payload.reason}`,
         commandId: crypto.randomUUID(),
-        expectedVersion: updated?.matchVersion,
+        expectedVersion: updated?.matchVersion ?? matchVersionRef.current,
         fencingToken: fencingTokenRef.current,
       });
+      if (res?.matchVersion != null) {
+        matchVersionRef.current = res.matchVersion;
+      }
       const finalState = await tournamentService.getLiveMatchState(matchId);
+      if (finalState?.matchVersion != null) {
+        matchVersionRef.current = finalState.matchVersion;
+      }
       setState(finalState);
       appendAuditLog({
         action: "EDIT_DELIVERY",
@@ -957,6 +1064,9 @@ export function LiveScoringPanel({
         tossDecision: currentDecision,
       });
       const updated = await tournamentService.getLiveMatchState(matchId);
+      if (updated?.matchVersion != null) {
+        matchVersionRef.current = updated.matchVersion;
+      }
       setState(updated);
       setTossWinnerSide(nextWinnerSide);
       setTossDecision(currentDecision);
@@ -1063,10 +1173,13 @@ export function LiveScoringPanel({
     setSaving(true);
     try {
       await tournamentService.undoLastBall(matchId, 1, {
-        expectedVersion: state?.matchVersion,
+        expectedVersion: matchVersionRef.current ?? state?.matchVersion,
         fencingToken: fencingTokenRef.current,
       });
       const s = await tournamentService.getLiveMatchState(matchId);
+      if (s?.matchVersion != null) {
+        matchVersionRef.current = s.matchVersion;
+      }
       setState(s);
       setInningsNumber(1);
       setShowInningsBreak(false);
@@ -1274,7 +1387,7 @@ export function LiveScoringPanel({
   // Minimized floating bar
   if (isMinimized && state && inn) {
     return (
-      <div className="fixed bottom-4 right-4 z-[60] flex items-center gap-3 rounded-2xl border border-indigo-200 bg-white px-4 py-2.5 shadow-2xl">
+      <div className="fixed bottom-4 right-4 z-[60] flex items-center gap-3 rounded-2xl border border-indigo-200 bg-white px-4 py-2.5 font-sans text-left text-slate-900 shadow-2xl">
         <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-600 text-xs font-black text-white">
           ⚡
         </span>
@@ -1311,7 +1424,7 @@ export function LiveScoringPanel({
         role="dialog"
         aria-modal="true"
         aria-labelledby="live-scorer-title"
-        className="flex h-[100dvh] w-full flex-col overflow-hidden bg-white shadow-2xl sm:h-auto sm:max-h-[94dvh] sm:max-w-3xl sm:rounded-3xl sm:border sm:border-slate-200 lg:max-w-6xl"
+        className="flex h-[100dvh] w-full flex-col overflow-hidden bg-white font-sans text-left text-slate-900 shadow-2xl sm:h-auto sm:max-h-[94dvh] sm:max-w-3xl sm:rounded-3xl sm:border sm:border-slate-200 lg:max-w-6xl"
         onClick={(e) => e.stopPropagation()}
       >
         <ScoringHeader
@@ -1335,7 +1448,7 @@ export function LiveScoringPanel({
           onClose={handleClose}
         />
 
-        <div className="flex-1 space-y-2 overflow-y-auto overscroll-contain p-2.5 pb-16 sm:space-y-3 sm:p-5 sm:pb-5">
+        <div className="flex-1 space-y-2 overflow-y-auto overscroll-contain p-2.5 pb-24 sm:space-y-3 sm:p-5 sm:pb-5">
           {/* Scorer Lease Enforcement Banner */}
           {leaseStatus !== "active" && (
             <div className="flex items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-900">
@@ -1968,7 +2081,7 @@ export function LiveScoringPanel({
           <div
             role="dialog"
             aria-modal="true"
-            className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl"
+            className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 font-sans text-left text-slate-900 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <h4 className="m-0 text-sm font-black text-slate-900">
@@ -2014,7 +2127,7 @@ export function LiveScoringPanel({
           onClick={() => setShowCloseConfirm(false)}
         >
           <div
-            className="w-full max-w-xs rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl"
+            className="w-full max-w-xs rounded-2xl border border-slate-200 bg-white p-5 font-sans text-left text-slate-900 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <h4 className="m-0 text-sm font-extrabold text-slate-900">Close Live Scorer?</h4>
@@ -2056,7 +2169,7 @@ export function LiveScoringPanel({
             role="dialog"
             aria-modal="true"
             aria-labelledby="declare-cricket-complete-title"
-            className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl"
+            className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 font-sans text-left text-slate-900 shadow-2xl"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="mb-3 flex items-start gap-3">
@@ -2124,7 +2237,7 @@ export function LiveScoringPanel({
             role="dialog"
             aria-modal="true"
             aria-labelledby="cricket-match-actions-title"
-            className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl"
+            className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 font-sans text-left text-slate-900 shadow-2xl"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="mb-3">

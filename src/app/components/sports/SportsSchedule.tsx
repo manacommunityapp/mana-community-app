@@ -33,7 +33,7 @@ import { TournamentScheduler } from "../scheduler/TournamentScheduler";
 import { SetupSchedule } from "../scheduler/SetupSchedule";
 import { ManualScheduler } from "../scheduler/ManualScheduler";
 import { ScheduleAdminTab } from "./admin/ScheduleAdminTab";
-import { tournamentService, type ConfigInfo, type EventInfo, type TournamentDropdownItem } from "../../../services/sports/tournamentService";
+import { tournamentService, type ConfigInfo, type EventInfo, type FeedLiveMatch, type ScoringConfig, type TossDecision, type TournamentDropdownItem } from "../../../services/sports/tournamentService";
 import { MatchDetailView } from "./MatchDetailView";
 import { LiveMatchView } from "./LiveMatchView";
 import { LiveScoringPanel } from "./LiveScoringPanel";
@@ -63,6 +63,8 @@ import { ScheduleVersionHistory } from "./admin/ScheduleVersionHistory";
 import { TournamentEventSelector } from "./admin/TournamentEventSelector";
 import { TournamentOperationsHub } from "./admin/TournamentOperationsHub";
 import { MatchScoringRulesModal } from "./MatchScoringRulesModal";
+import { MatchScoringSetupModal } from "./MatchScoringSetupModal";
+import type { HouseRulesConfig } from "./utils/cricketUtils";
 import { EmergencyScoreModal } from "./EmergencyScoreModal";
 import { StageProgressionBar } from "./StageProgressionBar";
 import {
@@ -1315,6 +1317,10 @@ export function SportsSchedule() {
   const [activeMatchSport, setActiveMatchSport] = useState<string>("");
   const [activeMatchFixture, setActiveMatchFixture] = useState<{ configId?: number; teamAId?: number; teamBId?: number; team1: string; team2: string; roundName?: string; tournamentName?: string; eventName?: string } | null>(null);
   const [rulesModalFixture, setRulesModalFixture] = useState<any | null>(null);
+  const [scoreSetupFixture, setScoreSetupFixture] = useState<FeedLiveMatch | null>(null);
+  const [scoreSetupConfig, setScoreSetupConfig] = useState<ScoringConfig | null>(null);
+  const [scoreSetupConfigSource, setScoreSetupConfigSource] = useState<"match" | "default" | null>(null);
+  const [startingSetupMatch, setStartingSetupMatch] = useState(false);
   const [emergencyModalFixture, setEmergencyModalFixture] = useState<any | null>(null);
 
   const openLiveView = (fixture: { matchId?: number; sport: string; teamAId?: number; teamBId?: number; team1: string; team2: string; roundName?: string; tournamentName?: string; eventName?: string }) => {
@@ -1331,11 +1337,100 @@ export function SportsSchedule() {
     setViewingMatchId(fixture.matchId);
   };
 
-  const openLiveScoring = (fixture: { matchId?: number; configId?: number; sport: string; teamAId?: number; teamBId?: number; team1: string; team2: string; roundName?: string; tournamentName?: string; eventName?: string }) => {
+  const openLiveScoring = async (fixture: { matchId?: number; configId?: number; sport: string; teamAId?: number; teamBId?: number; team1: string; team2: string; team1Flat?: string; team2Flat?: string; roundName?: string; tournamentName?: string; eventName?: string; venue?: string; scheduledAt?: string; status?: string; score1?: string; score2?: string }) => {
     if (!fixture.matchId) return;
     setActiveMatchSport(fixture.sport);
     setActiveMatchFixture({ configId: fixture.configId, teamAId: fixture.teamAId, teamBId: fixture.teamBId, team1: fixture.team1, team2: fixture.team2, roundName: fixture.roundName, tournamentName: fixture.tournamentName, eventName: fixture.eventName });
-    setLiveScoringMatchId(fixture.matchId);
+
+    const hasLiveProgress = Boolean(String(fixture.score1 || "").trim() || String(fixture.score2 || "").trim());
+    if (hasLiveProgress) {
+      setLiveScoringMatchId(fixture.matchId);
+      return;
+    }
+
+    const sportType = getSportType(fixture.sport || fixture.eventName || "Sports") || "DEFAULT";
+    const [matchConfig, defaultConfig] = await Promise.all([
+      tournamentService.getMatchScoringConfig(fixture.matchId).catch(() => null),
+      tournamentService.getDefaultScoringConfig(sportType).catch(() => null),
+    ]);
+    const isCricketMatch = isCricketSport(fixture.sport || fixture.eventName || "");
+    const effectiveConfig = isCricketMatch
+      ? (matchConfig?.oversPerInnings && matchConfig.oversPerInnings > 0 ? matchConfig : null)
+      : matchConfig || defaultConfig;
+
+    setScoreSetupConfig(effectiveConfig);
+    setScoreSetupConfigSource(effectiveConfig ? (matchConfig ? "match" : "default") : null);
+    setScoreSetupFixture({
+      matchId: fixture.matchId,
+      configId: fixture.configId ?? null,
+      teamAId: fixture.teamAId ?? null,
+      teamBId: fixture.teamBId ?? null,
+      teamAName: fixture.team1,
+      teamBName: fixture.team2,
+      teamAFlat: fixture.team1Flat ?? null,
+      teamBFlat: fixture.team2Flat ?? null,
+      sportName: fixture.sport,
+      eventName: fixture.eventName ?? null,
+      tournamentName: fixture.tournamentName ?? null,
+      roundName: fixture.roundName ?? null,
+      venueName: fixture.venue ?? null,
+      scheduledAt: fixture.scheduledAt ?? null,
+      status: fixture.status || "LIVE",
+    });
+  };
+
+  const handleConfirmScheduleScoreSetup = async (params: {
+    oversLimit?: number;
+    ballsPerOver?: number;
+    maxOversPerBowler?: number;
+    houseRules?: HouseRulesConfig;
+    tossWinnerTeamId?: number;
+    tossDecision?: TossDecision;
+  }) => {
+    if (!scoreSetupFixture) return;
+    const match = scoreSetupFixture;
+    setStartingSetupMatch(true);
+    try {
+      const sportName = match.sportName || match.eventName || "Sports";
+      if (isCricketSport(sportName)) {
+        const overs = params.oversLimit || 20;
+        const bowlerMax = params.maxOversPerBowler || Math.ceil(overs / 5);
+        const balls = params.ballsPerOver || 6;
+        await tournamentService.updateMatchConfigOverride(match.matchId, {
+          sportType: "CRICKET",
+          periodsCount: 2,
+          mustWinByTwo: false,
+          hasOvertime: false,
+          hasPenaltyShootout: false,
+          oversPerInnings: overs,
+          maxOversPerBowler: bowlerMax,
+          ballsPerOver: balls,
+          noExtraRuns: params.houseRules?.enabled !== false && !!params.houseRules?.noExtraRuns,
+          noFreeHits: params.houseRules?.enabled !== false && !!params.houseRules?.noFreeHits,
+        });
+        if (params.houseRules && typeof localStorage !== "undefined") {
+          try {
+            localStorage.setItem(`mc-match-${match.matchId}-house-rules`, JSON.stringify(params.houseRules));
+          } catch {}
+        }
+      }
+      if (params.tossWinnerTeamId && params.tossDecision) {
+        try {
+          await tournamentService.recordMatchToss(match.matchId, {
+            tossWinnerTeamId: params.tossWinnerTeamId,
+            tossDecision: params.tossDecision,
+          });
+        } catch {
+          // Non-blocking if toss API fails
+        }
+      }
+      setScoreSetupFixture(null);
+      setLiveScoringMatchId(match.matchId);
+    } catch (error: any) {
+      toast.error(error?.message || "Could not start scoring for this match.");
+    } finally {
+      setStartingSetupMatch(false);
+    }
   };
 
   const activeIsCricket = isCricketSport(activeMatchSport);
@@ -4898,6 +4993,30 @@ export function SportsSchedule() {
           />
         )
       )}
+      {/* Match Scoring Setup Modal (1. Teams -> 2. Rules -> 3. Toss -> 4. Score) */}
+      {scoreSetupFixture && createPortal(
+        <MatchScoringSetupModal
+          isOpen={Boolean(scoreSetupFixture)}
+          onClose={() => setScoreSetupFixture(null)}
+          match={scoreSetupFixture}
+          initialConfig={scoreSetupConfig}
+          configSource={scoreSetupConfigSource}
+          isStarting={startingSetupMatch}
+          onConfirmStart={handleConfirmScheduleScoreSetup}
+          onOpenRulesModal={() => {
+            setRulesModalFixture({
+              matchId: scoreSetupFixture.matchId,
+              configId: scoreSetupFixture.configId,
+              eventName: scoreSetupFixture.eventName,
+              tournamentName: scoreSetupFixture.tournamentName,
+              sport: scoreSetupFixture.sportName,
+              name: `${scoreSetupFixture.teamAName} vs ${scoreSetupFixture.teamBName}`,
+            });
+          }}
+        />,
+        document.body
+      )}
+
       {/* Match Scoring Rules Modal (Admin / Match or Event Scope) */}
       {rulesModalFixture && (
         <MatchScoringRulesModal

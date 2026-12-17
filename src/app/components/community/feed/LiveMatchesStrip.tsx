@@ -483,9 +483,10 @@ export function LiveMatchesStrip() {
       setScoreSetupNeedsCricketConfig(isCricketMatch && !effectiveConfig);
       setShowScoreRules(false);
 
-      // If the match is already LIVE and has scoring config or live scores, open the live scoring console directly.
+      // If live scoring has already begun (score present), resume live console directly;
+      // otherwise walk the scorer through 1. Teams -> 2. Rules -> 3. Toss -> 4. Score first.
       const hasLiveProgress = Boolean(match.scoreTeamA || match.scoreTeamB);
-      if (isLiveStatus(match.status) && (effectiveConfig || hasLiveProgress)) {
+      if (isLiveStatus(match.status) && hasLiveProgress) {
         setScoreSetupMatch(null);
         setScoringMatch(match);
       } else {

@@ -98,7 +98,7 @@ export function WicketModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="wicket-modal-title"
-        className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl sm:max-w-lg sm:rounded-3xl"
+        className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white font-sans text-left text-slate-900 shadow-2xl sm:max-w-lg sm:rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
         <header className="flex items-start justify-between gap-3 border-b border-rose-100 bg-gradient-to-r from-rose-50 via-rose-50/50 to-white px-5 py-4">
@@ -415,7 +415,7 @@ export function ExtraRunsModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="extra-runs-modal-title"
-        className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl sm:max-w-lg sm:rounded-3xl"
+        className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white font-sans text-left text-slate-900 shadow-2xl sm:max-w-lg sm:rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
         <header className="flex items-start justify-between gap-3 border-b border-amber-100 bg-gradient-to-r from-amber-50 via-amber-50/40 to-white px-5 py-4">
@@ -638,7 +638,7 @@ export function NextBowlerModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="next-bowler-title"
-        className="flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl sm:max-w-lg sm:rounded-3xl"
+        className="flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white font-sans text-left text-slate-900 shadow-2xl sm:max-w-lg sm:rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
         <header className="flex items-start justify-between gap-3 border-b border-indigo-100 bg-gradient-to-r from-indigo-50 via-indigo-50/50 to-white px-5 py-4">
@@ -798,7 +798,7 @@ export function EditDeliveryModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="edit-delivery-title"
-        className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl sm:max-w-lg sm:rounded-3xl"
+        className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white font-sans text-left text-slate-900 shadow-2xl sm:max-w-lg sm:rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
         <header className="flex items-start justify-between gap-3 border-b border-indigo-100 bg-gradient-to-r from-indigo-50 via-indigo-50/50 to-white px-5 py-4">
@@ -978,7 +978,7 @@ export function ReplaceBatterModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="replace-batter-title"
-        className="flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl sm:max-w-md sm:rounded-3xl"
+        className="flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white font-sans text-left text-slate-900 shadow-2xl sm:max-w-md sm:rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
         <header className="flex items-start justify-between gap-3 border-b border-slate-100 bg-slate-50/80 px-5 py-4">

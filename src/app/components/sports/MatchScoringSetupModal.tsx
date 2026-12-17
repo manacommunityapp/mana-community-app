@@ -36,7 +36,7 @@ import {
 import { getCachedTeamLogo } from "./teams/teamImageUtils";
 import { TossCoin3D } from "./utils/TossCoin3D";
 
-export type SetupStep = "teams" | "overs" | "toss" | "score";
+export type SetupStep = "teams" | "rules" | "toss" | "score";
 
 export interface MatchScoringSetupModalProps {
   isOpen: boolean;
@@ -72,8 +72,14 @@ export function MatchScoringSetupModal({
   const sportType = getSportType(sportName) || "DEFAULT";
   const isCricket = isCricketSport(sportName);
 
-  // Stepper state: default to "overs" (or "rules" for other sports)
-  const [currentStep, setCurrentStep] = useState<SetupStep>("overs");
+  // Stepper state: always start at Step 1 ("teams") -> 2. Rules -> 3. Toss -> 4. Score
+  const [currentStep, setCurrentStep] = useState<SetupStep>("teams");
+
+  useEffect(() => {
+    if (isOpen) {
+      setCurrentStep("teams");
+    }
+  }, [isOpen, match.matchId]);
 
   // Cricket format state
   const initialOvers = initialConfig?.oversPerInnings && initialConfig.oversPerInnings > 0
@@ -259,16 +265,17 @@ export function MatchScoringSetupModal({
     if (isCricket) {
       if (!oversLimit || oversLimit < 1 || oversLimit > 99) {
         toast.error("Please enter a valid overs limit between 1 and 99.");
-        setCurrentStep("overs");
+        setCurrentStep("rules");
         return;
       }
       if (!maxOversPerBowler || maxOversPerBowler < 1 || maxOversPerBowler > oversLimit) {
         toast.error("Max overs per bowler must be between 1 and total overs.");
-        setCurrentStep("overs");
+        setCurrentStep("rules");
         return;
       }
     }
 
+    setCurrentStep("score");
     setIsSubmitting(true);
     try {
       // 1. Sync house rules to localStorage
@@ -322,7 +329,7 @@ export function MatchScoringSetupModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="score-setup-title"
-        className="relative flex w-full max-w-lg sm:max-w-xl min-h-[520px] max-h-[92vh] flex-col overflow-hidden rounded-2xl sm:rounded-3xl border border-slate-200 bg-white shadow-2xl transition-all"
+        className="relative flex w-full max-w-lg sm:max-w-xl min-h-[520px] max-h-[92vh] flex-col overflow-hidden rounded-2xl sm:rounded-3xl border border-slate-200 bg-white font-sans text-left text-slate-900 shadow-2xl transition-all"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -354,7 +361,7 @@ export function MatchScoringSetupModal({
           </button>
         </header>
 
-        {/* GullyCrix Flow Stepper: [1] Teams -> [2] Overs -> [3] Toss -> [4] Score */}
+        {/* Match Scoring Setup Stepper: 1. Teams -> 2. Rules -> 3. Toss -> 4. Score */}
         <nav
           aria-label="Match setup progress"
           className="grid grid-cols-4 border-b border-slate-100 bg-slate-50/70 px-3 py-2.5 sm:px-5"
@@ -379,17 +386,17 @@ export function MatchScoringSetupModal({
             <span className="text-xs">Teams</span>
           </button>
 
-          {/* Step 2: Overs / Rules */}
+          {/* Step 2: Rules */}
           <button
             type="button"
-            onClick={() => setCurrentStep("overs")}
+            onClick={() => setCurrentStep("rules")}
             className={`group flex items-center justify-center gap-1.5 rounded-lg py-1 transition ${
-              currentStep === "overs" ? "text-indigo-600 font-extrabold" : "text-slate-500 hover:text-slate-800"
+              currentStep === "rules" ? "text-indigo-600 font-extrabold" : "text-slate-500 hover:text-slate-800"
             }`}
           >
             <span
               className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-black transition ${
-                currentStep === "overs"
+                currentStep === "rules"
                   ? "bg-indigo-600 text-white shadow-sm shadow-indigo-600/30"
                   : currentStep === "toss" || currentStep === "score"
                   ? "bg-emerald-100 text-emerald-700 font-bold"
@@ -402,7 +409,7 @@ export function MatchScoringSetupModal({
                 "2"
               )}
             </span>
-            <span className="text-xs">{isCricket ? "Overs" : "Rules"}</span>
+            <span className="text-xs">Rules</span>
           </button>
 
           {/* Step 3: Toss */}
@@ -417,12 +424,12 @@ export function MatchScoringSetupModal({
               className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-black transition ${
                 currentStep === "toss"
                   ? "bg-indigo-600 text-white shadow-sm shadow-indigo-600/30"
-                  : tossWinnerSide && tossDecision
+                  : currentStep === "score" || (tossWinnerSide && tossDecision)
                   ? "bg-emerald-100 text-emerald-700 font-bold"
                   : "bg-slate-200 text-slate-600"
               }`}
             >
-              {tossWinnerSide && tossDecision ? (
+              {currentStep === "score" || (tossWinnerSide && tossDecision) ? (
                 <Check className="h-3 w-3 stroke-[3]" />
               ) : (
                 "3"
@@ -432,12 +439,24 @@ export function MatchScoringSetupModal({
           </button>
 
           {/* Step 4: Score */}
-          <div className="flex items-center justify-center gap-1.5 py-1 text-slate-400">
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-200 text-[10px] font-black text-slate-600">
+          <button
+            type="button"
+            onClick={() => setCurrentStep("score")}
+            className={`group flex items-center justify-center gap-1.5 rounded-lg py-1 transition ${
+              currentStep === "score" ? "text-indigo-600 font-extrabold" : "text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            <span
+              className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-black transition ${
+                currentStep === "score"
+                  ? "bg-indigo-600 text-white shadow-sm shadow-indigo-600/30"
+                  : "bg-slate-200 text-slate-600"
+              }`}
+            >
               4
             </span>
             <span className="text-xs">Score</span>
-          </div>
+          </button>
         </nav>
 
         {/* Scrollable Content Body */}
@@ -512,8 +531,8 @@ export function MatchScoringSetupModal({
             </div>
           )}
 
-          {/* STEP 2: OVERS & RULES VIEW (CRICKET) */}
-          {currentStep === "overs" && isCricket && (
+          {/* STEP 2: RULES VIEW (CRICKET) */}
+          {currentStep === "rules" && isCricket && (
             <div className="space-y-4 animate-fade-in">
               {/* Overs Stepper: [-] {overs} [+] */}
               <div className="rounded-2xl border border-indigo-100 bg-indigo-50/50 p-4 sm:p-5">
@@ -771,7 +790,7 @@ export function MatchScoringSetupModal({
           )}
 
           {/* STEP 2: RULES VIEW (NON-CRICKET SPORTS) */}
-          {currentStep === "overs" && !isCricket && (
+          {currentStep === "rules" && !isCricket && (
             <div className="space-y-4 animate-fade-in">
               <div className="rounded-2xl border border-indigo-100 bg-indigo-50/50 p-4">
                 <div className="flex items-center justify-between">
@@ -928,6 +947,49 @@ export function MatchScoringSetupModal({
               )}
             </div>
           )}
+          {/* STEP 4: SCORE SUMMARY / READY VIEW */}
+          {currentStep === "score" && (
+            <div className="space-y-4 animate-fade-in">
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="m-0 text-xs font-black uppercase tracking-wider text-emerald-800">
+                      Step 4 · Ready to Score
+                    </h3>
+                    <p className="mt-1 mb-0 text-xs text-emerald-700">
+                      All pre-match steps are ready. Launch the live scoring console to begin ball-by-ball entry.
+                    </p>
+                  </div>
+                  <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
+                </div>
+              </div>
+
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs">
+                  <span className="font-bold text-slate-500">1. Teams</span>
+                  <span className="font-extrabold text-slate-900">
+                    {match.teamAName} vs {match.teamBName}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs">
+                  <span className="font-bold text-slate-500">2. Rules</span>
+                  <span className="font-extrabold text-slate-900">
+                    {isCricket
+                      ? `${oversLimit} Overs · ${maxOversPerBowler} ov/bowler${activeGullyRulesCount > 0 ? ` · ${activeGullyRulesCount} custom` : ""}`
+                      : `${initialConfig?.periodsCount ?? 3} Periods / Sets`}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs">
+                  <span className="font-bold text-slate-500">3. Toss</span>
+                  <span className="font-extrabold text-slate-900">
+                    {tossWinnerSide && tossDecision
+                      ? `${tossWinnerSide === "A" ? match.teamAName : match.teamBName} (${tossDecision})`
+                      : "Optional — can record in scorer"}
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Footer Navigation Bar with min-h-12 h-12 buttons */}
@@ -941,7 +1003,7 @@ export function MatchScoringSetupModal({
             >
               Cancel
             </button>
-          ) : currentStep === "overs" ? (
+          ) : currentStep === "rules" ? (
             <button
               type="button"
               onClick={() => setCurrentStep("teams")}
@@ -950,58 +1012,51 @@ export function MatchScoringSetupModal({
               <ChevronLeft className="h-4 w-4" />
               <span>Back to teams</span>
             </button>
-          ) : (
+          ) : currentStep === "toss" ? (
             <button
               type="button"
-              onClick={() => setCurrentStep("overs")}
+              onClick={() => setCurrentStep("rules")}
               className="inline-flex min-h-12 h-12 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 transition hover:bg-slate-100 active:scale-95"
             >
               <ChevronLeft className="h-4 w-4" />
-              <span>Back to {isCricket ? "overs" : "rules"}</span>
+              <span>Back to rules</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setCurrentStep("toss")}
+              className="inline-flex min-h-12 h-12 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 transition hover:bg-slate-100 active:scale-95"
+            >
+              <ChevronLeft className="h-4 w-4" />
+              <span>Back to toss</span>
             </button>
           )}
 
           {/* Forward / Primary button */}
           <div className="flex items-center gap-2">
-            {currentStep === "overs" && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setCurrentStep("toss")}
-                  className="inline-flex min-h-12 h-12 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-5 text-xs font-extrabold text-white shadow-md shadow-indigo-600/20 transition hover:bg-indigo-700 active:scale-95"
-                >
-                  <span>Next: toss</span>
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  disabled={isSubmitting || isStarting}
-                  onClick={handleProceedToScore}
-                  className="inline-flex min-h-12 h-12 items-center justify-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-4 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100 active:scale-95 disabled:opacity-50"
-                  title="Skip toss and launch scorer directly"
-                >
-                  {isSubmitting || isStarting ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Activity className="h-4 w-4" />
-                  )}
-                  <span>Start scoring</span>
-                </button>
-              </>
-            )}
-
             {currentStep === "teams" && (
               <button
                 type="button"
-                onClick={() => setCurrentStep("overs")}
+                onClick={() => setCurrentStep("rules")}
                 className="inline-flex min-h-12 h-12 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-5 text-xs font-extrabold text-white shadow-md shadow-indigo-600/20 transition hover:bg-indigo-700 active:scale-95"
               >
-                <span>Next: {isCricket ? "overs" : "rules"}</span>
+                <span>Next: Rules</span>
                 <ChevronRight className="h-4 w-4" />
               </button>
             )}
 
-            {currentStep === "toss" && (
+            {currentStep === "rules" && (
+              <button
+                type="button"
+                onClick={() => setCurrentStep("toss")}
+                className="inline-flex min-h-12 h-12 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-5 text-xs font-extrabold text-white shadow-md shadow-indigo-600/20 transition hover:bg-indigo-700 active:scale-95"
+              >
+                <span>Next: Toss</span>
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            )}
+
+            {(currentStep === "toss" || currentStep === "score") && (
               <button
                 type="button"
                 disabled={isSubmitting || isStarting}
