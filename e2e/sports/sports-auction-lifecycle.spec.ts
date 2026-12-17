@@ -106,6 +106,62 @@ test.describe("Player photos", () => {
     await expect(page.locator(".player-ring")).toContainText("RV");
     await expect(page.locator(".player-ring img")).toHaveCount(0);
   });
+
+  test("clicking a player photo in the players tab opens the zoom modal and closes on Escape", async ({ page }) => {
+    await servePhotos(page);
+    await openAuction(page, { players: playersWithPhoto() }, "players");
+
+    const avatar = page.locator('[data-testid="player-avatar"]').filter({ has: page.locator('img[alt="Rohit Verma"]') });
+    await photoLoaded(photoOf(page, "Rohit Verma"));
+    await avatar.click();
+
+    const dialog = page.getByRole("dialog", { name: "Rohit Verma" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('img[alt="Rohit Verma"]')).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  });
+
+  test("shows family member photos from registrations in the players tab and allows click-to-zoom", async ({ page }) => {
+    await servePhotos(page);
+    const players = defaultPlayers();
+    // Simulate self registration with user photo and family member registration with familyMember.photoUrl
+    // (while auction pool record itself has no profilePicUrl, exercising registration photo fallback too).
+    players[0].profilePicUrl = undefined;
+    players[0].user = { id: 1, fullName: "Rohit Verma", profilePicUrl: "https://photos.test/rohit-self.png" };
+    players[1].profilePicUrl = undefined;
+    players[1].familyMember = { id: 501, name: "Imran Sheikh", relation: "Son", photoUrl: "https://photos.test/imran-family.png" };
+    players[1].user = { id: 2, fullName: "Parent User", profilePicUrl: "https://photos.test/parent.png" };
+
+    await openAuction(page, { players }, "players");
+
+    const regFamilyImg = page.locator('[data-testid="registration-player-avatar"] img[alt="Imran Sheikh"]');
+    await expect(regFamilyImg).toHaveAttribute("src", "https://photos.test/imran-family.png");
+    await photoLoaded(regFamilyImg);
+
+    const poolFamilyImg = photoOf(page, "Imran Sheikh");
+    await expect(poolFamilyImg).toHaveAttribute("src", "https://photos.test/imran-family.png");
+    await photoLoaded(poolFamilyImg);
+
+    await expect(photoOf(page, "Rohit Verma")).toHaveAttribute("src", "https://photos.test/rohit-self.png");
+
+    // Clicking the registration avatar opens the zoom modal for the family member photo.
+    await page.locator('[data-testid="registration-player-avatar"]').filter({ has: page.locator('img[alt="Imran Sheikh"]') }).click();
+    const dialog = page.getByRole("dialog", { name: "Imran Sheikh" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('img[alt="Imran Sheikh"]')).toHaveAttribute("src", "https://photos.test/imran-family.png");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  });
+
+  test("does not request current-player when a live auction has no selling player", async ({ page }) => {
+    const players = defaultPlayers().map((p) => ({ ...p, status: "SOLD" as const, soldPrice: 500, assignedTeamId: 1 }));
+    const auction = await openAuction(page, { config: { status: "LIVE" }, players }, "live");
+
+    await expect(page.getByText("Auction Queue Empty")).toBeVisible();
+    expect(auction.sent("GET /auction/live/1/current-player")).toHaveLength(0);
+  });
 });
 
 // ── The player on the block ───────────────────────────────────────────────────

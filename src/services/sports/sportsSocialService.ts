@@ -5,6 +5,7 @@ import type {
   MatchmakingProfile,
   MatchmakingResult,
   MatchmakingSkillLevel,
+  MatchmakingSport,
   SportsConversation,
   SportsMessage,
 } from "../../types/sportsSocial";
@@ -28,6 +29,51 @@ function saveJson<T>(key: string, data: T) {
 }
 function genId(p: string) {
   return `${p}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+const SKILL_LEVEL_VALUES: MatchmakingSkillLevel[] = ["BEGINNER", "INTERMEDIATE", "ADVANCED", "PRO"];
+type PreferredTime = MatchmakingProfile["preferredTime"];
+
+function normalizeSkillLevel(value: unknown): MatchmakingSkillLevel {
+  const normalized = String(value ?? "").trim().toUpperCase() as MatchmakingSkillLevel;
+  return SKILL_LEVEL_VALUES.includes(normalized) ? normalized : "BEGINNER";
+}
+
+function normalizePreferredTime(value: unknown): PreferredTime {
+  const normalized = String(value ?? "").trim().toUpperCase();
+  return normalized === "MORNING" || normalized === "AFTERNOON" || normalized === "EVENING" || normalized === "FLEXIBLE"
+    ? normalized
+    : "FLEXIBLE";
+}
+
+function normalizeMatchmakingProfile(raw: any): MatchmakingProfile | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const playerId = raw.playerId != null ? String(raw.playerId) : raw.userId != null ? String(raw.userId) : "";
+  if (!playerId) return null;
+  const sports: MatchmakingSport[] = Array.isArray(raw.sports)
+    ? raw.sports
+        .filter((item: any) => item && typeof item === "object" && item.sport)
+        .map((item: any) => ({
+          sport: String(item.sport).trim().toUpperCase(),
+          skillLevel: normalizeSkillLevel(item.skillLevel),
+          yearsPlaying: Number.isFinite(Number(item.yearsPlaying)) ? Number(item.yearsPlaying) : 0,
+          preferredPosition: item.preferredPosition ? String(item.preferredPosition) : undefined,
+        }))
+        .filter((item: MatchmakingSport) => item.sport.length > 0)
+    : [];
+  return {
+    playerId,
+    playerName: String(raw.playerName ?? raw.displayName ?? "Community Player"),
+    avatar: raw.avatar ? String(raw.avatar) : undefined,
+    sports,
+    location: String(raw.location ?? raw.flatNo ?? "Community"),
+    bio: raw.bio != null ? String(raw.bio) : "",
+    matchesPlayed: Number.isFinite(Number(raw.matchesPlayed)) ? Number(raw.matchesPlayed) : 0,
+    rating: Number.isFinite(Number(raw.rating)) ? Number(raw.rating) : 0,
+    availability: Array.isArray(raw.availability) ? raw.availability.filter((d: any) => d != null).map(String) : [],
+    preferredTime: normalizePreferredTime(raw.preferredTime),
+    lastActive: raw.lastActive != null ? String(raw.lastActive) : "",
+  };
 }
 
 const SEED_FEED: SportsFeedPost[] = [
@@ -471,7 +517,52 @@ export const sportsSocialService = {
     return comment;
   },
 
-  // ── Matchmaking ──
+  // ── Matchmaking (server-backed) ──
+  async fetchMatchmakingProfiles(): Promise<{
+    profiles: MatchmakingProfile[];
+    myProfile: MatchmakingProfile | null;
+    playpals: string[];
+  }> {
+    const raw = await apiClient.get<any>("/api/sports/dugout/matchmaking/profiles");
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      return { profiles: [], myProfile: null, playpals: [] };
+    }
+    const profiles = (Array.isArray(raw.profiles) ? raw.profiles : [])
+      .map(normalizeMatchmakingProfile)
+      .filter((p: MatchmakingProfile | null): p is MatchmakingProfile => p !== null);
+    return {
+      profiles,
+      myProfile: normalizeMatchmakingProfile(raw.myProfile),
+      playpals: Array.isArray(raw.playpals)
+        ? raw.playpals.filter((id: any) => id != null).map(String)
+        : [],
+    };
+  },
+
+  async saveMatchmakingProfile(payload: {
+    playerName: string;
+    sports: MatchmakingSport[];
+    availability: string[];
+    preferredTime: string;
+    location?: string;
+    bio?: string;
+    lookingForPartner?: boolean;
+  }): Promise<MatchmakingProfile | null> {
+    const raw = await apiClient.put<any>("/api/sports/dugout/matchmaking/profile", payload);
+    return normalizeMatchmakingProfile(raw);
+  },
+
+  async togglePlaypal(targetUserId: string): Promise<{ added: boolean; playpals: string[] | null }> {
+    const raw = await apiClient.post<any>(
+      `/api/sports/dugout/matchmaking/playpals/${encodeURIComponent(targetUserId)}`,
+    );
+    return {
+      added: Boolean(raw && raw.added),
+      playpals: raw && Array.isArray(raw.playpals) ? raw.playpals.filter((id: any) => id != null).map(String) : null,
+    };
+  },
+
+  // ── Matchmaking (local seed helpers, kept for legacy/offline callers) ──
   getProfiles(filters?: { sport?: string; skillLevel?: MatchmakingSkillLevel; preferredTime?: string }): MatchmakingProfile[] {
     const profiles = loadJson(STORAGE_MATCHMAKING, SEED_MATCHMAKING);
     if (!filters) return profiles;
@@ -586,6 +677,88 @@ export const sportsSocialService = {
       type: "GROUP",
       groupName,
     };
+    convs.unshift(conv);
+    saveJson(STORAGE_CONVERSATIONS, convs);
+    return conv;
+  },
+
+  /**
+   * Idempotently ensures a squad/team group chat exists for a formed team
+   * (Cricket, Volleyball, Football, Badminton, etc.) and syncs any newly added players.
+   */
+  ensureTeamGroup(params: {
+    teamId?: number | string;
+    teamName: string;
+    sportName?: string;
+    members?: { playerId: string; playerName: string }[];
+  }): SportsConversation {
+    const cleanName = params.teamName.trim();
+    const sLower = (params.sportName || "").toLowerCase();
+    const emoji = sLower.includes("cricket")
+      ? "🏏"
+      : sLower.includes("volleyball")
+        ? "🏐"
+        : sLower.includes("football")
+          ? "⚽"
+          : sLower.includes("badminton")
+            ? "🏸"
+            : "🛡️";
+    const displayGroupName = params.sportName ? `${emoji} ${cleanName} (${params.sportName})` : `${emoji} ${cleanName}`;
+    const stableId = params.teamId != null ? `conv-team-${params.teamId}` : undefined;
+
+    const convs: SportsConversation[] = loadJson(STORAGE_CONVERSATIONS, SEED_CONVERSATIONS);
+    const normalizedTarget = cleanName.toLowerCase();
+
+    const existing = convs.find((c) => {
+      if (c.type !== "GROUP") return false;
+      if (stableId && c.id === stableId) return true;
+      const gName = (c.groupName || "").toLowerCase();
+      return gName === displayGroupName.toLowerCase() || gName.includes(normalizedTarget);
+    });
+
+    const incomingMembers = (params.members || []).filter((m) => m.playerId && m.playerName);
+
+    if (existing) {
+      let changed = false;
+      for (const m of incomingMembers) {
+        if (!existing.participantIds.includes(m.playerId)) {
+          existing.participantIds.push(m.playerId);
+          existing.participants.push({
+            playerId: m.playerId,
+            playerName: m.playerName,
+            isOnline: false,
+          });
+          changed = true;
+        }
+      }
+      if (changed) {
+        saveJson(STORAGE_CONVERSATIONS, convs);
+      }
+      return existing;
+    }
+
+    const allMembers = [
+      { playerId: "me", playerName: "You" },
+      ...incomingMembers.filter((m, idx, arr) =>
+        m.playerId !== "me" && arr.findIndex((x) => x.playerId === m.playerId) === idx
+      ),
+    ];
+
+    const conv: SportsConversation = {
+      id: stableId || genId("conv-team"),
+      participantIds: allMembers.map((m) => m.playerId),
+      participants: allMembers.map((m) => ({
+        playerId: m.playerId,
+        playerName: m.playerName,
+        isOnline: m.playerId === "me",
+      })),
+      lastMessage: `Squad group created for ${cleanName}`,
+      lastMessageAt: new Date().toISOString(),
+      unreadCount: 0,
+      type: "GROUP",
+      groupName: displayGroupName,
+    };
+
     convs.unshift(conv);
     saveJson(STORAGE_CONVERSATIONS, convs);
     return conv;

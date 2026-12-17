@@ -8,6 +8,7 @@ export interface SportEventState {
   format?: string;
   minPlayers?: number;
   maxPlayers?: number;
+  requiredTeams?: number;
   tournamentType?: string;
   minAge?: number;
   maxAge?: number;
@@ -27,6 +28,7 @@ export interface SportFormEvent {
   formats: string[];
   minPlayers: string;
   maxPlayers: string;
+  requiredTeams: string;
   minAge: string;
   maxAge: string;
   tournamentType: string;

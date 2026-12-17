@@ -1,5 +1,5 @@
 import type { RouteObject } from "react-router";
-import { useParams, useNavigate } from "react-router";
+import { Navigate, useParams, useNavigate } from "react-router";
 import { lazyRoute } from "../lazyRoute";
 import { PermissionGuard } from "../components/commons/guards/PermissionGuard";
 import { VIEW_SPORTS_MENU, VIEW_EVENT_REGISTRATIONS, VIEW_LIVE_AUCTION, VIEW_AUCTION_CONFIG, VIEW_TEAMS_DASHBOARD, VIEW_PLAYER_POOL, VIEW_AUCTION_RESULTS, CREATE_EDIT_SPORTS_MAIN } from "../../constants/permissions";
@@ -29,10 +29,6 @@ const SportsAnalytics = lazyRoute(() => import("../components/sports/SportsAnaly
 
 const SportsTournamentBrowse = lazyRoute(() => import("../components/sports/SportsTournamentBrowse"), "SportsTournamentBrowse");
 
-const SportsMyTeams = lazyRoute(() => import("../components/sports/SportsMyTeams"), "SportsMyTeams");
-
-const SportsBadgeShowcase = lazyRoute(() => import("../components/sports/SportsBadgeShowcase"), "SportsBadgeShowcase");
-
 const SportsMyAuctions = lazyRoute(() => import("../components/sports/SportsMyAuctions"), "SportsMyAuctions");
 
 const SportsTeamRegistration = lazyRoute(() => import("../components/sports/SportsTeamRegistration"), "SportsTeamRegistration");
@@ -41,15 +37,8 @@ const SportsTrainers = lazyRoute(() => import("../components/sports/SportsTraine
 
 const SportsVenueBrowse = lazyRoute(() => import("../components/sports/venues/SportsVenueBrowse"), "SportsVenueBrowse");
 
-const SportsFeed = lazyRoute(() => import("../components/sports/SportsFeed"), "SportsFeed");
 const SportsFanPicks = lazyRoute(() => import("../components/sports/SportsFanPicks"), "SportsFanPicks");
-const SportsFanHub = lazyRoute(() => import("../components/sports/SportsFanHub"), "SportsFanHub");
 
-const SportsMatchmaking = lazyRoute(() => import("../components/sports/SportsMatchmaking"), "SportsMatchmaking");
-
-const SportsMessages = lazyRoute(() => import("../components/sports/SportsMessages"), "SportsMessages");
-
-const SportsInsuranceWidget = lazyRoute(() => import("../components/sports/SportsInsuranceWidget"), "SportsInsuranceWidget");
 
 const SportsVenueDetail = lazyRoute(() => import("../components/sports/venues/SportsVenueDetail"), "SportsVenueDetail");
 
@@ -89,7 +78,7 @@ export const sportsRoutes: RouteObject = {
           },
           { 
             path: "my-sports", 
-            element: <PermissionGuard sportsAdminOnly permission={VIEW_EVENT_REGISTRATIONS} requiredModule="SPORTS"><MySports /></PermissionGuard> 
+            element: <PermissionGuard permission={VIEW_EVENT_REGISTRATIONS} requiredModule="SPORTS"><MySports /></PermissionGuard> 
           },
           {
             path: "tournaments",
@@ -97,15 +86,15 @@ export const sportsRoutes: RouteObject = {
           },
           {
             path: "my-teams",
-            element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><SportsMyTeams /></PermissionGuard>
+            element: <Navigate to="/sports/my-sports?tab=teams" replace />
           },
           {
             path: "badges",
-            element: <PermissionGuard superAdminOnly requiredModule="SPORTS"><SportsBadgeShowcase /></PermissionGuard>
+            element: <Navigate to="/sports/my-sports?tab=badges" replace />
           },
           {
             path: "feed",
-            element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><SportsFeed /></PermissionGuard>
+            element: <Navigate to="/feed" replace />
           },
           {
             path: "fan-picks",
@@ -113,19 +102,19 @@ export const sportsRoutes: RouteObject = {
           },
           {
             path: "fan-zone",
-            element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><SportsFanHub /></PermissionGuard>
+            element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><SportsFanPicks /></PermissionGuard>
           },
           {
             path: "find-players",
-            element: <PermissionGuard superAdminOnly requiredModule="SPORTS"><SportsMatchmaking /></PermissionGuard>
+            element: <Navigate to="/sports/my-sports?tab=matchmaking" replace />
           },
           {
             path: "messages",
-            element: <PermissionGuard superAdminOnly requiredModule="SPORTS"><SportsMessages /></PermissionGuard>
+            element: <Navigate to="/chat" replace />
           },
           {
             path: "insurance",
-            element: <PermissionGuard superAdminOnly requiredModule="SPORTS"><SportsInsuranceWidget /></PermissionGuard>
+            element: <Navigate to="/sports/my-sports?tab=insurance" replace />
           },
           {
             path: "my-auctions",
@@ -157,7 +146,7 @@ export const sportsRoutes: RouteObject = {
           },
           {
             path: "trainers",
-            element: <PermissionGuard superAdminOnly requiredModule="SPORTS"><SportsTrainers /></PermissionGuard>
+            element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><SportsTrainers /></PermissionGuard>
           },
           {
             path: "venues",

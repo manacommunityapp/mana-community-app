@@ -712,6 +712,8 @@ export function Feed() {
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const loadingMoreRef = useRef(false);
 
   const [newPostContent, setNewPostContent] = useState("");
   const [newPostTitle, setNewPostTitle] = useState("");
@@ -782,23 +784,29 @@ export function Feed() {
 
   const infiniteScrollSentinelRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    async function loadInitialFeed() {
-      if (!user?.communityId) { setLoading(false); return; }
-      try {
-        setLoading(true);
-        const res = await feedService.getFeedStream(0, 10, activeFilter !== "ALL" ? activeFilter : undefined);
-        setPosts(res.content);
-        setHasMore(!res.last);
-        setPage(0);
-      } catch (error: any) {
-        toast.error("Failed to load feed: " + error.message);
-      } finally {
-        setLoading(false);
-      }
+  const loadInitialFeed = useCallback(async () => {
+    if (!user?.communityId) { setLoading(false); return; }
+    try {
+      setLoadError(null);
+      setLoading(true);
+      const res = await feedService.getFeedStream(0, 10, activeFilter !== "ALL" ? activeFilter : undefined);
+      setPosts(res.content);
+      setHasMore(!res.last);
+      setPage(0);
+    } catch (error: any) {
+      const msg = error?.message || "Failed to load feed.";
+      setLoadError(msg);
+      // Prevent the bottom IntersectionObserver sentinel from auto-looping into page 1 on initial load error.
+      setHasMore(false);
+      toast.error("Failed to load feed: " + msg, { id: "feed-load-error" });
+    } finally {
+      setLoading(false);
     }
-    loadInitialFeed();
   }, [user?.communityId, activeFilter]);
+
+  useEffect(() => {
+    loadInitialFeed();
+  }, [loadInitialFeed]);
 
   useEffect(() => {
     if (!user?.communityId) return;
@@ -860,9 +868,11 @@ export function Feed() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const handleLoadMore = useCallback(async () => {
-    if (!hasMore || loading) return;
+  const handleLoadMore = useCallback(async (forceRetry = false) => {
+    if (!hasMore || loading || loadingMoreRef.current || (loadError && !forceRetry)) return;
     try {
+      loadingMoreRef.current = true;
+      setLoadError(null);
       setLoading(true);
       const nextPage = page + 1;
       const res = await feedService.getFeedStream(nextPage, 10, activeFilter !== "ALL" ? activeFilter : undefined);
@@ -870,21 +880,24 @@ export function Feed() {
       setHasMore(!res.last);
       setPage(nextPage);
     } catch (error: any) {
-      toast.error("Failed to load more posts: " + error.message);
+      const msg = error?.message || "Failed to load more posts.";
+      setLoadError(msg);
+      toast.error("Failed to load more posts: " + msg, { id: "feed-load-more-error" });
     } finally {
+      loadingMoreRef.current = false;
       setLoading(false);
     }
-  }, [hasMore, loading, page, activeFilter]);
+  }, [hasMore, loading, loadError, page, activeFilter]);
 
   // Automatic infinite scroll observer
   useEffect(() => {
-    if (!hasMore || loading) return;
+    if (!hasMore || loading || loadError || posts.length === 0) return;
     const sentinel = infiniteScrollSentinelRef.current;
     if (!sentinel) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0].isIntersecting && hasMore && !loading) {
+        if (entries[0].isIntersecting && hasMore && !loading && !loadError && !loadingMoreRef.current) {
           handleLoadMore();
         }
       },
@@ -893,7 +906,7 @@ export function Feed() {
 
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [hasMore, loading, handleLoadMore]);
+  }, [hasMore, loading, loadError, posts.length, handleLoadMore]);
 
   const handleSearch = async () => {
     if (!searchQuery.trim()) return;
@@ -2090,6 +2103,18 @@ export function Feed() {
                     Browse Posts
                   </button>
                 </div>
+              ) : loadError ? (
+                /* ── Load Error State ── */
+                <div className="bg-white rounded-xl shadow-sm border border-red-200 p-8 text-center space-y-3">
+                  <p className="text-sm text-red-600 font-medium">{loadError}</p>
+                  <button
+                    type="button"
+                    onClick={() => loadInitialFeed()}
+                    className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                  >
+                    Retry
+                  </button>
+                </div>
               ) : (
                 /* ── Generic Empty State ── */
                 <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center text-slate-500 text-sm">
@@ -2150,16 +2175,29 @@ export function Feed() {
               </div>
             )}
 
-            {hasMore && !loading && posts.length > 0 && (
+            {loadError && !loading && posts.length > 0 && (
+              <div className="bg-white rounded-xl shadow-sm border border-red-200 p-4 flex items-center justify-between gap-3">
+                <span className="text-xs text-red-600 font-medium">{loadError}</span>
+                <button
+                  type="button"
+                  onClick={() => handleLoadMore(true)}
+                  className="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg transition-colors shrink-0 cursor-pointer"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+
+            {hasMore && !loadError && !loading && posts.length > 0 && (
               <div className="flex justify-center pt-2">
-                <button onClick={handleLoadMore} className="px-6 py-2 border border-slate-200 hover:border-slate-300 text-slate-600 hover:text-slate-800 text-xs font-semibold rounded-lg bg-white shadow-sm hover:shadow-md transition-all">
+                <button onClick={() => handleLoadMore(true)} className="px-6 py-2 border border-slate-200 hover:border-slate-300 text-slate-600 hover:text-slate-800 text-xs font-semibold rounded-lg bg-white shadow-sm hover:shadow-md transition-all">
                   Load More Posts
                 </button>
               </div>
             )}
 
             {/* Infinite Scroll trigger sentinel */}
-            {hasMore && <div ref={infiniteScrollSentinelRef} className="h-6 w-full pointer-events-none" />}
+            {hasMore && !loadError && posts.length > 0 && <div ref={infiniteScrollSentinelRef} className="h-6 w-full pointer-events-none" />}
           </div>
         </div>
 

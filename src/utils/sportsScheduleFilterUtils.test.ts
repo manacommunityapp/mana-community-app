@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildCascadingScheduleData,
+  buildConfigCascadingFilterData,
   enrichSportsEvents,
   getScheduleTabSlug,
   parseScheduleTabParam,
@@ -138,5 +139,57 @@ describe("sportsScheduleFilterUtils", () => {
     });
     expect(byCategory.selectableTournaments.map(t => t.name)).toEqual(["Monsoon Racquet Open"]);
     expect(byCategory.selectableEvents.map(e => e.event.name)).toEqual(["Monsoon Badminton Doubles"]);
+  });
+
+  it("cascades Tournament, Sports, Gender, Format, and Sports Event filters for Config page", () => {
+    const genderedEvents: EventInfo[] = [
+      { ...events[0], gender: "MEN", format: ["TEAM"] },
+      { ...events[1], gender: "WOMEN", format: ["SINGLES"] },
+      { ...events[2], gender: "MIXED", format: ["DOUBLES"] },
+    ];
+    const enriched = enrichSportsEvents(tournaments, genderedEvents, [], configs);
+
+    const all = buildConfigCascadingFilterData({
+      tournaments,
+      events: enriched,
+      configs,
+      selectedTournamentId: null,
+      selectedSport: "All",
+      selectedGender: "All",
+      selectedFormat: "All",
+      selectedSportsEventId: null,
+    });
+    expect(all.tournamentOptions.map(t => t.name)).toEqual(["Monsoon Racquet Open", "Winter Premier League"]);
+    expect(all.sportOptions).toEqual(["Badminton", "Cricket"]);
+    expect(all.genderOptions).toEqual(["MEN", "MIXED", "WOMEN"]);
+    expect(all.formatOptions).toEqual(["DOUBLES", "SINGLES", "TEAM"]);
+    expect(all.filteredConfigs.map(c => c.id)).toEqual([100, 101, 200]);
+
+    const byTournamentAndSport = buildConfigCascadingFilterData({
+      tournaments,
+      events: enriched,
+      configs,
+      selectedTournamentId: 1,
+      selectedSport: "Badminton",
+      selectedGender: "All",
+      selectedFormat: "All",
+      selectedSportsEventId: null,
+    });
+    expect(byTournamentAndSport.genderOptions).toEqual(["WOMEN"]);
+    expect(byTournamentAndSport.formatOptions).toEqual(["SINGLES"]);
+    expect(byTournamentAndSport.eventOptions.map(o => o.event.name)).toEqual(["Winter Badminton Singles"]);
+    expect(byTournamentAndSport.filteredConfigs.map(c => c.id)).toEqual([101]);
+
+    const byEvent = buildConfigCascadingFilterData({
+      tournaments,
+      events: enriched,
+      configs,
+      selectedTournamentId: null,
+      selectedSport: "All",
+      selectedGender: "All",
+      selectedFormat: "All",
+      selectedSportsEventId: 20,
+    });
+    expect(byEvent.filteredConfigs.map(c => c.id)).toEqual([200]);
   });
 });

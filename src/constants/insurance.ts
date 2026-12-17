@@ -1,4 +1,5 @@
 import type { InsuranceCategory, CatalogueItem, PolicyView } from '../types/insurance';
+import type { HealthBenefitWalletDto } from '../types/health';
 
 export const INSURANCE_NOTICE_VERSION = 'v1';
 
@@ -342,4 +343,44 @@ export function validateQuoteFields(
       e.category = 'Quotes are not available for this category';
   }
   return e;
+}
+
+/**
+ * Converts the active Mana Health Benefit Wallet (from healthService.getBenefitWallet)
+ * into a PolicyView entry so Sports Insurance and Mana Insurance Vault surface
+ * the user's already-implemented Health Insurance coverage uniformly.
+ */
+export function healthWalletToPolicyView(wallet: HealthBenefitWalletDto): PolicyView {
+  const memberCount = wallet.program?.coveredMembers?.length ?? 0;
+  return {
+    id: -1,
+    insurerName: wallet.program?.sponsorName || 'Mana Residency Health Program',
+    productName: wallet.program?.planName || 'Family Health & Preventive Care Pass',
+    category: memberCount > 1 ? 'FAMILY_FLOATER' : 'HEALTH',
+    maskedPolicyNumber: wallet.program?.policyNumber || 'POL-MANA-HEALTH',
+    dataSource: 'PARTNER_VERIFIED',
+    status: wallet.reimbursementActive ? 'ACTIVE' : 'INACTIVE',
+    expiryDate: wallet.program?.validUntil || null,
+    sumInsured: wallet.communityAllowance ?? null,
+    insurerContact: wallet.program?.tpaHelpdeskNumber || null,
+    coverageConfirmedByInsurer: true,
+    statusNote: `Health Wallet active · ₹${(wallet.remainingAllowance ?? 0).toLocaleString('en-IN')} remaining across ${memberCount || 1} member${memberCount === 1 ? '' : 's'}`,
+  };
+}
+
+/**
+ * Merges the Health Benefit Wallet policy with Insurance Vault policies,
+ * avoiding duplicates if the same policy number is already stored in the vault.
+ */
+export function mergeHealthWalletPolicy(
+  policies: PolicyView[],
+  wallet?: HealthBenefitWalletDto | null
+): PolicyView[] {
+  if (!wallet?.program?.policyNumber) return policies;
+  const walletPolNum = wallet.program.policyNumber.trim().toLowerCase();
+  const alreadyPresent = policies.some(
+    (p) => (p.maskedPolicyNumber || '').trim().toLowerCase() === walletPolNum
+  );
+  if (alreadyPresent) return policies;
+  return [healthWalletToPolicyView(wallet), ...policies];
 }

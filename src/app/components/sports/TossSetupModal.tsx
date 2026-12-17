@@ -1,4 +1,5 @@
 import { useState, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { tournamentService, type TossDecision } from "../../../services/sports/tournamentService";
 import { toast } from "sonner";
@@ -123,35 +124,46 @@ export function TossSetupModal({
     save(winnerSide === "A" ? teamAId : teamBId, decision as TossDecision);
   };
 
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-sm"
+      className="fixed inset-0 z-[80] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-950/65 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl w-full sm:max-w-sm overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-label={cfg.modalTitle}
+        style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
+        className="bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl w-full sm:max-w-md max-h-[92dvh] flex flex-col overflow-hidden border border-slate-200"
         onClick={e => e.stopPropagation()}
       >
+        <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-slate-200 sm:hidden" />
+
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
-          <div>
-            <h2 className="text-sm font-black text-slate-800">{cfg.modalTitle}</h2>
-            <p className="text-[11px] text-slate-400 mt-0.5 truncate max-w-[200px]">{teamAName} vs {teamBName}</p>
+        <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-slate-100 shrink-0">
+          <div className="min-w-0 flex-1">
+            <h2 className="m-0 text-base font-black text-slate-900">{cfg.modalTitle}</h2>
+            <p className="m-0 text-[11px] font-semibold text-slate-500 mt-0.5 truncate">{teamAName} vs {teamBName}</p>
           </div>
-          <button onClick={onClose} className="p-1.5 hover:bg-slate-100 rounded-lg transition cursor-pointer">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close toss modal"
+            className="p-1.5 hover:bg-slate-100 rounded-xl transition cursor-pointer shrink-0"
+          >
             <X className="w-4 h-4 text-slate-500" />
           </button>
         </div>
 
         {/* Mode Switch Tabs */}
-        <div className="flex items-center justify-center gap-1.5 px-4 pt-3 pb-2 border-b border-slate-100 bg-slate-50/80">
+        <div className="grid grid-cols-3 gap-1.5 px-4 py-2.5 border-b border-slate-100 bg-slate-50/80 shrink-0">
           <button
             type="button"
             onClick={() => setMode("coin")}
-            className={`px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
+            className={`min-w-0 px-2 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
               mode === "coin"
                 ? "bg-amber-500 text-slate-950 shadow-xs"
-                : "text-slate-600 hover:bg-slate-200/60"
+                : "text-slate-600 bg-white border border-slate-200 hover:bg-slate-100"
             }`}
           >
             <span>🪙 Coin Toss</span>
@@ -159,10 +171,10 @@ export function TossSetupModal({
           <button
             type="button"
             onClick={() => setMode("record")}
-            className={`px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
+            className={`min-w-0 px-2 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
               mode === "record"
                 ? "bg-indigo-600 text-white shadow-xs"
-                : "text-slate-600 hover:bg-slate-200/60"
+                : "text-slate-600 bg-white border border-slate-200 hover:bg-slate-100"
             }`}
           >
             <span>📋 Manual</span>
@@ -170,15 +182,17 @@ export function TossSetupModal({
           <button
             type="button"
             onClick={() => setMode("pick")}
-            className={`px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
+            className={`min-w-0 px-2 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
               mode === "pick"
                 ? "bg-emerald-600 text-white shadow-xs"
-                : "text-slate-600 hover:bg-slate-200/60"
+                : "text-slate-600 bg-white border border-slate-200 hover:bg-slate-100"
             }`}
           >
             <span>⚡ Quick Pick</span>
           </button>
         </div>
+
+        <div className="flex-1 overflow-y-auto overscroll-contain">
 
         {/* Coin flip */}
         {mode === "coin" && (
@@ -364,9 +378,12 @@ export function TossSetupModal({
             </button>
           </div>
         )}
+        </div>
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(modalContent, document.body) : modalContent;
 }
 
 

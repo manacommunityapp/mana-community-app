@@ -317,6 +317,22 @@ export const SportEventConfigModal: React.FC<SportEventConfigModalProps> = ({
                           )}
                         />
                       </div>
+                      <div className="col-span-2">
+                        <div className="flex flex-col gap-1">
+                          <label className="text-xs text-slate-500 font-semibold">Target Teams <span className="text-slate-400 font-normal">(optional)</span></label>
+                          <input
+                            type="number"
+                            min={1}
+                            value={ev.requiredTeams ?? ""}
+                            onChange={e => updateEventField(configuringSport.sportId, ev.id, "requiredTeams", e.target.value ? Number(e.target.value) : undefined)}
+                            placeholder="e.g. 3"
+                            className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-800 focus:border-indigo-500 outline-none transition-colors"
+                          />
+                          <p className="text-[11px] text-slate-400 leading-tight">
+                            Teams this event should field. Leave blank to derive the target from capacity and squad size.
+                          </p>
+                        </div>
+                      </div>
                       <div className="col-span-2 pt-1">
                         <label className="flex items-center gap-2 p-2 rounded-lg border border-indigo-200 bg-indigo-50/50 cursor-pointer hover:bg-indigo-50 transition-colors select-none">
                           <input

@@ -1,7 +1,7 @@
-import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+﻿import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router";
-import { Loader2, ArrowLeft, Info, Mail, ShieldCheck, CheckCircle2, Trophy, Calendar, AlertTriangle, ArrowUpRight, UserCheck, Check, X, Plus, UserPlus, Upload, FileUp, AlertCircle, FileText, Crown, Users, ChevronDown, MapPin, Building2, Search } from "lucide-react";
-import { toast, Toaster } from "sonner";
+import { Loader2, ArrowLeft, Info, Mail, ShieldCheck, CheckCircle2, Trophy, Calendar, AlertTriangle, ArrowUpRight, UserCheck, Check, X, Plus, UserPlus, Upload, FileUp, AlertCircle, FileText, Crown, Users, ChevronDown, MapPin, Building2, Search, HeartPulse } from "lucide-react";
+import { toast } from "sonner";
 import { sportsService } from "../../../services/sports/sportsService";
 import { sportsDashboardService, type DashboardEventCard } from "../../../services/sports/sportsDashboardService";
 import { auctionService } from "../../../services/sports/auctionService";
@@ -33,282 +33,27 @@ export { normalizeGender, inferGender, checkCategoryEligibility, type CategoryEl
 import { useCheckoutOptions } from "../../../hooks/payments/useCheckoutOptions";
 import { ManaPayCheckoutModal } from "../payments/unified/ManaPayCheckoutModal";
 import { unifiedPaymentService } from "../../../services/payments/unifiedPaymentService";
+import { healthService } from "../../../services/healthService";
+import type { HealthBenefitWalletDto } from "../../../types/health";
 import { safeStorage } from "../../../utils/storage";
 import type { ManaPaymentRecord } from "../../../types/manaPay";
 
-export function detectSport(name: string): string {
-  const n = (name || "").toLowerCase();
-  if (n.includes("cricket")) return "cricket";
-  if (n.includes("football") || n.includes("soccer")) return "football";
-  if (n.includes("volleyball")) return "volleyball";
-  if (n.includes("basketball")) return "basketball";
-  if (n.includes("badminton") || n.includes("shuttle")) return "badminton";
-  if (n.includes("table tennis") || n.includes("tt") || n.includes("ping pong")) return "table tennis";
-  if (n.includes("tennis")) return "tennis";
-  if (n.includes("pickleball")) return "pickleball";
-  if (n.includes("squash")) return "squash";
-  if (n.includes("padel")) return "padel";
-  if (n.includes("carrom")) return "carrom";
-  if (n.includes("chess")) return "chess";
-  if (n.includes("kabaddi")) return "kabaddi";
-  if (n.includes("hockey")) return "hockey";
-  if (n.includes("throwball")) return "throwball";
-  if (n.includes("rugby")) return "rugby";
-  return "generic";
-}
-
-export function getCategoryMatchScore(
-  categoryOrEvent: { name?: string | null; categoryName?: string | null; gender?: string | null; minAge?: number | null; maxAge?: number | null } | null | undefined,
-  participantAge: number,
-  participantGender: string
-): number {
-  if (!categoryOrEvent) return -1;
-  const elig = checkCategoryEligibility(categoryOrEvent, participantAge, participantGender);
-  if (!elig.eligible) return -1;
-
-  let score = 10;
-
-  // Specific gender match bonus
-  if (elig.requiredGender === "MALE" || elig.requiredGender === "FEMALE") {
-    score += 25;
-  }
-
-  // Exact age bracket bonuses
-  if (elig.minAge != null && elig.maxAge != null) {
-    score += 45;
-    const span = Math.max(1, elig.maxAge - elig.minAge);
-    score += Math.max(0, 10 - span);
-  } else if (elig.maxAge != null) {
-    score += 35;
-    score += Math.max(0, 30 - elig.maxAge);
-  } else if (elig.minAge != null) {
-    score += 35;
-  }
-
-  return score;
-}
-
-export function findBestMatchingCategory<T extends { name?: string | null; categoryName?: string | null; gender?: string | null; minAge?: number | null; maxAge?: number | null }>(
-  categories: T[],
-  participantAge: number,
-  participantGender: string
-): T | undefined {
-  if (!categories || categories.length === 0) return undefined;
-
-  let bestItem: T | undefined;
-  let bestScore = -1;
-
-  for (const cat of categories) {
-    const score = getCategoryMatchScore(cat, participantAge, participantGender);
-    if (score > bestScore) {
-      bestScore = score;
-      bestItem = cat;
-    }
-  }
-
-  // Only return an item if it is actually eligible (score > -1)
-  return bestScore > -1 ? bestItem : undefined;
-}
-
-function parseDobDate(dobString?: string | null): Date | null {
-  if (!dobString) return null;
-  const value = String(dobString).trim();
-  if (!value) return null;
-
-  const dmyMatch = value.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
-  if (dmyMatch) {
-    const day = Number(dmyMatch[1]);
-    const month = Number(dmyMatch[2]) - 1;
-    const year = Number(dmyMatch[3]);
-    const date = new Date(year, month, day);
-    if (date.getFullYear() === year && date.getMonth() === month && date.getDate() === day) return date;
-    return null;
-  }
-
-  const ymdMatch = value.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})/);
-  if (ymdMatch) {
-    const year = Number(ymdMatch[1]);
-    const month = Number(ymdMatch[2]) - 1;
-    const day = Number(ymdMatch[3]);
-    const date = new Date(year, month, day);
-    if (date.getFullYear() === year && date.getMonth() === month && date.getDate() === day) return date;
-    return null;
-  }
-
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date;
-}
-
-export function calculateAge(dobString?: string | null): number | null {
-  if (!dobString) return null;
-  const dob = parseDobDate(dobString);
-  if (!dob) return null;
-  const today = new Date();
-  let age = today.getFullYear() - dob.getFullYear();
-  const m = today.getMonth() - dob.getMonth();
-  if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) {
-    age--;
-  }
-  return age >= 0 ? age : null;
-}
-
-export function normalizeFormatList(raw: any): string[] {
-  if (!raw) return [];
-  if (Array.isArray(raw)) {
-    return raw.map(s => {
-      if (typeof s === "object" && s !== null) {
-        return String(s.name || s.format || s.value || s.type || "").trim().toUpperCase().replace(/\s+/g, "_");
-      }
-      return String(s).trim().toUpperCase().replace(/\s+/g, "_");
-    }).filter(Boolean);
-  }
-  if (typeof raw === "string") {
-    const trimmed = raw.trim();
-    if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
-      try {
-        const parsed = JSON.parse(trimmed);
-        if (Array.isArray(parsed)) {
-          return parsed.map(s => {
-            if (typeof s === "object" && s !== null) {
-              return String(s.name || s.format || s.value || s.type || "").trim().toUpperCase().replace(/\s+/g, "_");
-            }
-            return String(s).trim().toUpperCase().replace(/\s+/g, "_");
-          }).filter(Boolean);
-        }
-      } catch {}
-    }
-    return trimmed.split(",").map(s => s.trim().toUpperCase().replace(/\s+/g, "_")).filter(Boolean);
-  }
-  return [];
-}
-
-export function getEventFormats(event: SportsEvent | null): string[] {
-  if (!event) return [];
-  const eName = (event.name || "").toLowerCase();
-  const sName = (event.sport?.name || (event as any).sportName || "").toLowerCase();
-  const tName = ((event as any).tournamentName || (event as any).tournament?.name || "").toLowerCase();
-  const catName = ((event as any).categoryName || (event as any).category?.name || "").toLowerCase();
-  const gender = ((event as any).gender || (event as any).genderCategory || "").toLowerCase();
-  const combined = `${sName} ${tName} ${eName} ${catName}`;
-  const sKey = detectSport(combined);
-
-  const isTeam =
-    Boolean((event as any).isTeamSport || (event as any).teamSport || (event as any).eventType === "TEAM" || (event as any).matchType === "TEAM") ||
-    isTeamSport(sName || eName || combined) ||
-    ["cricket", "football", "volleyball", "basketball", "kabaddi", "hockey", "throwball", "rugby", "soccer"].includes(sKey);
-
-  // Gender check: Men-only or Women-only events/categories CANNOT have MIXED_DOUBLES
-  const isGenderRestricted =
-    gender === "male" ||
-    gender === "female" ||
-    gender === "men" ||
-    gender === "women" ||
-    gender === "boys" ||
-    gender === "girls" ||
-    catName.includes("men") ||
-    catName.includes("women") ||
-    catName.includes("boys") ||
-    catName.includes("girls") ||
-    eName.includes("men") ||
-    eName.includes("women") ||
-    eName.includes("boys") ||
-    eName.includes("girls");
-
-  // If category name or event name specifically indicates a single format, prioritize it over tournament defaults
-  if (catName.includes("singles") && !catName.includes("doubles")) {
-    return ["SINGLES"];
-  }
-  if (catName.includes("mixed") || catName.includes("mixed doubles")) {
-    return ["MIXED_DOUBLES"];
-  }
-  if (catName.includes("doubles") && !catName.includes("singles")) {
-    return ["DOUBLES"];
-  }
-
-  if (eName.includes("singles") && !eName.includes("doubles")) {
-    return ["SINGLES"];
-  }
-  if (eName.includes("mixed") || eName.includes("mixed doubles")) {
-    return ["MIXED_DOUBLES"];
-  }
-  if (eName.includes("doubles") && !eName.includes("singles")) {
-    return ["DOUBLES"];
-  }
-
-  // 1. Check if event explicitly specifies formats
-  const rawExplicit =
-    event.format ||
-    (event as any).formats ||
-    (event as any).rawEvent?.formats ||
-    (event as any).rawEvent?.format ||
-    (event as any).rawEvent?.eventFormats ||
-    event.sport?.formats ||
-    (event.sport as any)?.format ||
-    (event as any).tournament?.format ||
-    (event as any).tournament?.formats;
-
-  const parsedExplicit = normalizeFormatList(rawExplicit);
-  if (parsedExplicit.length > 0) {
-    if ((eName.includes("mixed") || eName.includes("mixed doubles") || catName.includes("mixed")) && parsedExplicit.length === 1 && parsedExplicit.includes("MIXED_DOUBLES")) {
-      return ["MIXED_DOUBLES"];
-    }
-    // Filter out MIXED_DOUBLES if event is strictly gender-restricted to Men or Women
-    if (isGenderRestricted && parsedExplicit.includes("MIXED_DOUBLES") && parsedExplicit.length > 1) {
-      return parsedExplicit.filter(f => f !== "MIXED_DOUBLES");
-    }
-    return parsedExplicit;
-  }
-
-  // If this is a team sport event, default to TEAM format
-  if (isTeam) {
-    return ["TEAM"];
-  }
-
-  // 2. Check event name keywords for combined formats
-  if ((eName.includes("singles") || catName.includes("singles")) && (eName.includes("doubles") || catName.includes("doubles"))) {
-    return ((eName.includes("mixed") || catName.includes("mixed")) && !isGenderRestricted) ? ["SINGLES", "DOUBLES", "MIXED_DOUBLES"] : ["SINGLES", "DOUBLES"];
-  }
-
-  // 3. Default available formats based on sport type
-  if (
-    ["badminton", "table tennis", "tennis", "pickleball"].includes(sKey) ||
-    combined.includes("badminton") ||
-    combined.includes("tennis") ||
-    combined.includes("table tennis") ||
-    combined.includes("pickleball") ||
-    combined.includes("shuttle") ||
-    combined.includes("tt")
-  ) {
-    const hasMixedKeyword = combined.includes("mixed") || combined.includes("co-ed");
-    if (hasMixedKeyword && !isGenderRestricted) {
-      return ["SINGLES", "DOUBLES", "MIXED_DOUBLES"];
-    }
-    return ["SINGLES", "DOUBLES"];
-  }
-
-  if (
-    ["squash", "padel", "carrom"].includes(sKey) ||
-    combined.includes("squash") ||
-    combined.includes("padel") ||
-    combined.includes("carrom")
-  ) {
-    return ["SINGLES", "DOUBLES"];
-  }
-
-  if (
-    ["swimming", "athletics"].includes(sKey) ||
-    combined.includes("swimming") ||
-    combined.includes("athletics")
-  ) {
-    return ["INDIVIDUAL", "RELAY"];
-  }
-
-  if (sKey === "chess" || combined.includes("chess")) {
-    return ["SINGLES"];
-  }
-
-  return ["SINGLES", "DOUBLES"];
-}
+import {
+  detectSport,
+  getCategoryMatchScore,
+  findBestMatchingCategory,
+  calculateAge,
+  normalizeFormatList,
+  getEventFormats,
+} from "./utils/sportsRegistrationHelpers";
+export {
+  detectSport,
+  getCategoryMatchScore,
+  findBestMatchingCategory,
+  calculateAge,
+  normalizeFormatList,
+  getEventFormats,
+};
 
 interface StatField {
   name: "matches" | "runs" | "wickets" | "strikeRate" | "avgScore";
@@ -615,7 +360,7 @@ const SPORT_CONFIGS: Record<string, SportConfig> = {
   },
 };
 
-// ─── Secure-registration config (build-time, optional) ──────────────────────────
+// â”€â”€â”€ Secure-registration config (build-time, optional) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Both gates mirror the backend's config switches. When unset the UI degrades to
 // the existing authenticated flow (backend verification is also off by default).
 const RECAPTCHA_SITE_KEY = import.meta.env.VITE_RECAPTCHA_SITE_KEY as string | undefined;
@@ -649,7 +394,7 @@ interface RegistrationFormData {
   cricHeroesUrl?: string;
 }
 
-// ─── Component ────────────────────────────────────────────────────────────────
+// â”€â”€â”€ Component â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export interface SportsRegisterProps {
   eventUuid?: string;
@@ -678,7 +423,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
   const isModal = Boolean(props.isModal);
   const handleClose = props.onClose || (() => navigate(-1));
 
-  // Cashfree payment hook — used when the event has a registration fee.
+  // Cashfree payment hook â€” used when the event has a registration fee.
   const cashfree = useCashfree({
     onSuccess: () => toast.success("Payment confirmed!"),
     onError:   (msg) => toast.error(msg),
@@ -687,7 +432,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
   // Pending registration payload saved until payment succeeds.
   const pendingRegistrationRef = useRef<null | (() => Promise<void>)>(null);
 
-  // Gateway selection — driven by checkout-options API, not hardcoded.
+  // Gateway selection â€” driven by checkout-options API, not hardcoded.
   const { options: checkoutOptions } = useCheckoutOptions();
   const [selectedGateway, setSelectedGateway] = useState<string>("CASHFREE");
   const [manaPayOrderId, setManaPayOrderId] = useState<number | undefined>(undefined);
@@ -704,6 +449,15 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
   const [categories, setCategories] = useState<PlayerCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [healthWallet, setHealthWallet] = useState<HealthBenefitWalletDto | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    healthService.getBenefitWallet()
+      .then((w) => { if (active) setHealthWallet(w); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
   const [showEventInfoModal, setShowEventInfoModal] = useState(false);
   const [snackbarInfo, setSnackbarInfo] = useState<{
     open: boolean;
@@ -1870,7 +1624,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
     let currentMaxAge: number | null = null;
     const underMatch = currentCategoryName.match(/(?:under|u-?|below)\s*(\d+)/i);
     const plusMatch = currentCategoryName.match(/(\d+)\s*(?:\+|plus|above)/i);
-    const rangeMatch = currentCategoryName.match(/(\d+)\s*[-–to]\s*(\d+)/i);
+    const rangeMatch = currentCategoryName.match(/(\d+)\s*[-â€“to]\s*(\d+)/i);
     if (underMatch) currentMaxAge = parseInt(underMatch[1], 10);
     else if (plusMatch) currentMinAge = parseInt(plusMatch[1], 10);
     else if (rangeMatch) {
@@ -1967,6 +1721,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                   isDoubles && (formData.partnerInfo?.familyMemberId || formData.partnerFamilyMemberId)
                     ? Number(formData.partnerInfo?.familyMemberId || formData.partnerFamilyMemberId)
                     : undefined,
+                lookingForPartner: isDoubles && formData.partnerInfo?.mode === "open_pool" ? true : undefined,
                 captainNomination: formData.captainNomination || undefined,
                 proposedTeamName:
                   formData.captainNomination && formData.proposedTeamName
@@ -2049,6 +1804,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
             familyMemberId: formData.familyMemberId ? (!isNaN(Number(formData.familyMemberId)) ? Number(formData.familyMemberId) : formData.familyMemberId) : undefined,
             partnerUserId: isDoubles && (formData.partnerInfo?.userId || formData.partnerUserId) ? (formData.partnerInfo?.userId || formData.partnerUserId) : undefined,
             partnerFamilyMemberId: isDoubles && (formData.partnerInfo?.familyMemberId || formData.partnerFamilyMemberId) ? Number(formData.partnerInfo?.familyMemberId || formData.partnerFamilyMemberId) : undefined,
+            lookingForPartner: isDoubles && formData.partnerInfo?.mode === "open_pool" ? true : undefined,
             captainNomination: formData.captainNomination || undefined,
             proposedTeamName: formData.captainNomination && formData.proposedTeamName ? formData.proposedTeamName.trim() : undefined,
             cricHeroesUrl: formData.cricHeroesUrl?.trim() || undefined,
@@ -2097,7 +1853,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
           <div className="absolute inset-0 rounded-full bg-primary/20 animate-ping" />
           <Loader2 className="w-10 h-10 text-primary animate-spin relative" />
         </div>
-        <p className="text-sm text-muted-foreground animate-pulse">Loading registration details…</p>
+        <p className="text-sm text-muted-foreground animate-pulse">Loading registration detailsâ€¦</p>
       </div>
     );
     if (isModal) {
@@ -2139,7 +1895,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
 
   const mainContent = (
     <div className={`${isModal ? "p-2.5 sm:p-4 space-y-2.5 sm:space-y-3" : "max-w-5xl mx-auto p-3 sm:p-4 pb-20 sm:pb-8 space-y-2.5 sm:space-y-3"}`}>
-      {/* ── Top Bar (Page Mode) ────────────────────────────────── */}
+      {/* â”€â”€ Top Bar (Page Mode) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       {!isModal && (
         <div className="flex items-center justify-between">
           <button
@@ -2171,7 +1927,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
         </div>
       )}
 
-      {/* ── Event Info Modal ────────────────────────────── */}
+      {/* â”€â”€ Event Info Modal â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       {showEventInfoModal && (
         <div 
           className="fixed inset-0 z-[110] flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-xs animate-fade-in"
@@ -2283,11 +2039,11 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                       let ageLabel = "All Ages";
                       const underMatch = textToScan.match(/(?:under|u-?|below)\s*(\d+)/i);
                       const plusMatch = textToScan.match(/(\d+)\s*(?:\+|plus|above)/i);
-                      const rangeMatch = textToScan.match(/(\d+)\s*[-–to]\s*(\d+)/i);
+                      const rangeMatch = textToScan.match(/(\d+)\s*[-â€“to]\s*(\d+)/i);
 
                       if (underMatch) ageLabel = `Under ${underMatch[1]} Yrs`;
                       else if (plusMatch) ageLabel = `${plusMatch[1]}+ Yrs`;
-                      else if (rangeMatch) ageLabel = `${rangeMatch[1]}–${rangeMatch[2]} Yrs`;
+                      else if (rangeMatch) ageLabel = `${rangeMatch[1]}â€“${rangeMatch[2]} Yrs`;
 
                       return (
                         <div
@@ -2311,18 +2067,18 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                               </span>
                             ) : (
                               <span className="text-[10px] font-semibold text-primary opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-0.5 shrink-0">
-                                Switch →
+                                Switch â†’
                               </span>
                             )}
                           </div>
 
                           <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
                             <span className="font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 px-1.5 py-0.2 rounded-md border border-indigo-100 dark:border-indigo-900/40">
-                              🎯 {ageLabel}
+                              ðŸŽ¯ {ageLabel}
                             </span>
                             {sib.venueName && sib.venueName !== venueName && (
                               <span className="text-muted-foreground bg-muted/60 px-2 py-0.5 rounded-md">
-                                📍 {sib.venueName}
+                                ðŸ“ {sib.venueName}
                               </span>
                             )}
                             {sib.maxParticipants && (
@@ -2352,7 +2108,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
         </div>
       )}
 
-      {/* ─── UNIFIED PROFILE / FAMILY MEMBER MODAL ─── */}
+      {/* â”€â”€â”€ UNIFIED PROFILE / FAMILY MEMBER MODAL â”€â”€â”€ */}
       {profileModalState.open && (
         <div
           className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200"
@@ -2585,9 +2341,9 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
         </div>
       )}
 
-      {/* ── 2-Column Responsive Layout ─────────────────────────── */}
+      {/* â”€â”€ 2-Column Responsive Layout â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-3.5 items-start">
-        {/* ── LEFT COLUMN: Registration Form Controls (7 cols) ──── */}
+        {/* â”€â”€ LEFT COLUMN: Registration Form Controls (7 cols) â”€â”€â”€â”€ */}
         <div className="lg:col-span-7 space-y-2 sm:space-y-2.5">
           {/* Step Indicator */}
           <div className="hidden sm:block bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl px-2.5 py-1.5 shadow-2xs">
@@ -2615,8 +2371,8 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
           {isAnyAdmin && (
             <div className="bg-slate-100/70 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 rounded-xl p-1 flex gap-1 shadow-2xs">
               {[
-                { key: "self" as const, label: "Register for Self", icon: "👤" },
-                { key: "other" as const, label: "Community Person", icon: "🏘️" },
+                { key: "self" as const, label: "Register for Self", icon: "ðŸ‘¤" },
+                { key: "other" as const, label: "Community Person", icon: "ðŸ˜ï¸" },
               ].map((tab) => (
                 <button
                   key={tab.key}
@@ -2736,7 +2492,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                     </h3>
                     {!isPlayerIdentityExpanded && formData.playerName && (
                       <span className="text-[11px] text-muted-foreground font-medium truncate max-w-[140px] sm:max-w-xs">
-                        • {formData.playerName}
+                        â€¢ {formData.playerName}
                         {(userFlat || formData.flatNumber) ? ` (${userFlat || formData.flatNumber})` : ""}
                       </span>
                     )}
@@ -2749,7 +2505,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                     )}
                     {isAlreadyRegistered && (
                       <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded-md flex items-center gap-1">
-                        ✓ Registered
+                        âœ“ Registered
                       </span>
                     )}
                     <button
@@ -2810,7 +2566,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                             : "bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-400"
                         }`}
                       >
-                        <span>👤 {userFullName || user?.fullName || "Self"}</span>
+                        <span>ðŸ‘¤ {userFullName || user?.fullName || "Self"}</span>
                       </button>
 
                       {familyMembersOnly.map(m => {
@@ -2841,7 +2597,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                                 : "bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-400"
                             }`}
                           >
-                            <span>👥 {m.name}{m.relation && m.relation !== "Family" ? ` (${m.relation})` : ""}</span>
+                            <span>ðŸ‘¥ {m.name}{m.relation && m.relation !== "Family" ? ` (${m.relation})` : ""}</span>
                           </button>
                         );
                       })}
@@ -2892,7 +2648,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                           }}
                           className="text-xs font-semibold text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-300 underline cursor-pointer"
                         >
-                          {isManualPlayerEntry ? "← Search Resident Directory" : "Manual / Guest Player"}
+                          {isManualPlayerEntry ? "â† Search Resident Directory" : "Manual / Guest Player"}
                         </button>
                       </div>
                     </div>
@@ -2950,7 +2706,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                                       {resident.fullName || (resident as any).name || "Resident"}
                                     </p>
                                     <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                                      {[flatDisplay, resident.phone, resident.email].filter(Boolean).join(" • ")}
+                                      {[flatDisplay, resident.phone, resident.email].filter(Boolean).join(" â€¢ ")}
                                     </p>
                                   </div>
                                   <div className="flex items-center gap-1.5 shrink-0">
@@ -2960,7 +2716,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                                       </span>
                                     )}
                                     <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline">
-                                      Select →
+                                      Select â†’
                                     </span>
                                   </div>
                                 </button>
@@ -2980,7 +2736,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                               }}
                               className="ml-1 text-indigo-600 dark:text-indigo-400 font-semibold hover:underline cursor-pointer"
                             >
-                              Enter details manually →
+                              Enter details manually â†’
                             </button>
                           </div>
                         )}
@@ -2999,7 +2755,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                                     {formData.flatNumber ? ` (${formData.flatNumber})` : ""}
                                   </p>
                                   <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                                    {[selectedResident.phone, selectedResident.email].filter(Boolean).join(" • ")}
+                                    {[selectedResident.phone, selectedResident.email].filter(Boolean).join(" â€¢ ")}
                                   </p>
                                 </div>
                               </div>
@@ -3038,7 +2794,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                                       : "bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-indigo-400"
                                   }`}
                                 >
-                                  👤 {selectedResident.fullName || "Resident"} (Self)
+                                  ðŸ‘¤ {selectedResident.fullName || "Resident"} (Self)
                                 </button>
 
                                 {loadingResidentFamily && (
@@ -3120,7 +2876,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                             onClick={() => openUpdateDetailsModal("self")}
                             className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-0.5 cursor-pointer"
                           >
-                            <span>{!userGender ? "⚠️ Add" : "Edit"}</span>
+                            <span>{!userGender ? "âš ï¸ Add" : "Edit"}</span>
                             <ArrowUpRight className="w-2.5 h-2.5" />
                           </button>
                         )}
@@ -3189,7 +2945,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                             onClick={() => openUpdateDetailsModal("self")}
                             className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-0.5 cursor-pointer"
                           >
-                            <span>{!userDob ? "⚠️ Add" : "Edit"}</span>
+                            <span>{!userDob ? "âš ï¸ Add" : "Edit"}</span>
                             <ArrowUpRight className="w-2.5 h-2.5" />
                           </button>
                         )}
@@ -3232,7 +2988,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                             onClick={() => openUpdateDetailsModal("self")}
                             className="text-xs font-bold text-amber-600 hover:text-amber-700 underline flex items-center gap-0.5 cursor-pointer"
                           >
-                            <span>⚠️ Add</span>
+                            <span>⚡ Add</span>
                             <ArrowUpRight className="w-2.5 h-2.5" />
                           </button>
                         )}
@@ -3288,7 +3044,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                   </span>
                 </div>
                 <span className={`px-2.5 py-1 rounded-md text-[11px] font-bold capitalize border ${ registeredFormats.includes(availableFormats[0].toUpperCase()) ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-700" : "bg-indigo-50 text-indigo-700 border-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-900/50" }`}>
-                  {availableFormats[0].replace(/_/g, " ").toLowerCase()} {registeredFormats.includes(availableFormats[0].toUpperCase()) ? "✓ Registered" : ""}
+                  {availableFormats[0].replace(/_/g, " ").toLowerCase()} {registeredFormats.includes(availableFormats[0].toUpperCase()) ? "âœ“ Registered" : ""}
                 </span>
               </div>
             ) : availableFormats.length > 1 ? (
@@ -3302,7 +3058,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                       Participant Type
                     </h3>
                     <span className="hidden sm:inline text-xs text-muted-foreground font-normal">
-                      — Choose format(s)
+                      â€” Choose format(s)
                     </span>
                   </div>
                   {formData.matchTypes.length > 1 && (
@@ -3464,7 +3220,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
               </div>
             ); })()}
 
-            {/* ── Current Event Ineligibility Banner ── */}
+            {/* â”€â”€ Current Event Ineligibility Banner â”€â”€ */}
             {(() => {
               if (!event || !formData.gender || !formData.age) return null;
               const currentElig = checkCategoryEligibility(event, formData.age, formData.gender);
@@ -3485,7 +3241,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
               );
             })()}
 
-            {/* ── Selected Sport Category for this Event ── */}
+            {/* â”€â”€ Selected Sport Category for this Event â”€â”€ */}
             {event && (
               <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl p-2 sm:p-2.5 shadow-2xs space-y-2">
                 {(() => {
@@ -3540,7 +3296,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                         </div>
                       </div>
 
-                      {/* ── Display ONLY the Selected Category ── */}
+                      {/* â”€â”€ Display ONLY the Selected Category â”€â”€ */}
                       <div className={`rounded-xl border transition-all p-2 sm:p-2.5 ${
                         isBlocked
                           ? "border-rose-300 bg-rose-50/40 dark:border-rose-900/50 dark:bg-rose-950/20"
@@ -3558,7 +3314,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                                 </span>
                                 {minAge != null && maxAge != null ? (
                                   <span className="text-[11px] px-2 py-0.5 rounded-md bg-muted text-muted-foreground font-semibold">
-                                    {minAge}–{maxAge} Yrs
+                                    {minAge}â€“{maxAge} Yrs
                                   </span>
                                 ) : minAge != null ? (
                                   <span className="text-[11px] px-2 py-0.5 rounded-md bg-muted text-muted-foreground font-semibold">
@@ -3654,7 +3410,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                                         </span>
                                         {sibMinAge != null && sibMaxAge != null ? (
                                           <span className="text-[10px] px-1.5 py-0.2 rounded bg-muted text-muted-foreground font-semibold">
-                                            {sibMinAge}–{sibMaxAge} Yrs
+                                            {sibMinAge}â€“{sibMaxAge} Yrs
                                           </span>
                                         ) : sibMinAge != null ? (
                                           <span className="text-[10px] px-1.5 py-0.2 rounded bg-muted text-muted-foreground font-semibold">
@@ -3694,12 +3450,12 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                   );
                 })()}
 
-                {/* ── DOB Proof Upload for Out-of-Age / Upper Age Category Selection ── */}
+                {/* â”€â”€ DOB Proof Upload for Out-of-Age / Upper Age Category Selection â”€â”€ */}
                 {(() => {
                   const currentCategoryName = `${event?.categoryName || ""} ${event?.name || ""}`.toLowerCase();
                   let currentMinAge: number | null = null;
                   const plusMatch = currentCategoryName.match(/(\d+)\s*(?:\+|plus|above)/i);
-                  const rangeMatch = currentCategoryName.match(/(\d+)\s*[-–to]\s*(\d+)/i);
+                  const rangeMatch = currentCategoryName.match(/(\d+)\s*[-â€“to]\s*(\d+)/i);
                   if (plusMatch) currentMinAge = parseInt(plusMatch[1], 10);
                   else if (rangeMatch) currentMinAge = parseInt(rangeMatch[1], 10);
 
@@ -3795,7 +3551,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
             <div className="hidden sm:block bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl p-2 sm:p-2.5 shadow-2xs">
               <div className="flex items-center gap-2 mb-1.5">
                 <div className="w-6 h-6 rounded-md bg-emerald-500/10 flex items-center justify-center shrink-0">
-                  <span className="text-xs">📊</span>
+                  <span className="text-xs">ðŸ“Š</span>
                 </div>
                 <h3 className="text-xs sm:text-sm font-bold text-foreground uppercase tracking-wider m-0 mb-0">Career Statistics</h3>
               </div>
@@ -3956,6 +3712,30 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
               </div>
             )}
 
+            {/* Active Health / Sports Insurance Cover Badge */}
+            {healthWallet?.reimbursementActive && (
+              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-800/60 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <HeartPulse className="w-4 h-4 text-rose-500 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="font-bold text-emerald-900 dark:text-emerald-200 truncate">
+                      Health Cover Active Â· {healthWallet.program?.policyNumber || "POL-MANA-HEALTH"}
+                    </p>
+                    <p className="text-[11px] text-emerald-700 dark:text-emerald-400 truncate">
+                      â‚¹{healthWallet.remainingAllowance.toLocaleString("en-IN")} Health Wallet balance available for injury / OPD claims
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate("/sports/my-sports?tab=insurance")}
+                  className="shrink-0 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 hover:underline cursor-pointer"
+                >
+                  Details â†’
+                </button>
+              </div>
+            )}
+
             {/* Hidden native submit button for Enter key & form.requestSubmit() */}
             <button
               type="submit"
@@ -3965,7 +3745,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
               disabled={submitting || isAlreadyRegistered || (OTP_REQUIRED && !emailVerified) || !formData.gender?.trim() || !formData.dateOfBirth?.trim()}
             />
 
-            {/* Submit Actions — desktop inline for page mode (in modal mode the pinned footer handles actions; on mobile in page mode the sticky bottom bar handles actions) */}
+            {/* Submit Actions â€” desktop inline for page mode (in modal mode the pinned footer handles actions; on mobile in page mode the sticky bottom bar handles actions) */}
             {!isModal && (
               <div className="hidden sm:flex gap-2.5 pt-2 sm:pt-1">
                 <button
@@ -3973,7 +3753,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                   onClick={handleClose}
                   className="flex-1 py-2.5 px-3 bg-card border border-border rounded-xl text-xs sm:text-[13px] text-muted-foreground font-semibold hover:bg-muted/50 hover:text-foreground transition-all duration-200 cursor-pointer"
                 >
-                  ← Go Back
+                  â† Go Back
                 </button>
                 <button
                   type="submit"
@@ -3985,15 +3765,15 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                   }`}
                 >
                   {submitting ? (
-                    <><Loader2 className="w-4 h-4 animate-spin" /> Processing…</>
+                    <><Loader2 className="w-4 h-4 animate-spin" /> Processingâ€¦</>
                   ) : isAlreadyRegistered ? (
                     <><CheckCircle2 className="w-4 h-4 text-white" /> Already Registered ({selectedFormats.map((f: string) => f.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (l: string) => l.toUpperCase())).join(", ")})</>
                   ) : !formData.gender?.trim() || !formData.dateOfBirth?.trim() ? (
                     <>Provide Gender &amp; DOB to Register</>
                   ) : unregisteredSelectedFormats.length > 0 && registeredFormats.length > 0 ? (
-                    <>Register for {unregisteredSelectedFormats.map((f: string) => f.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (l: string) => l.toUpperCase())).join(" & ")} <span className="text-[10px]">→</span></>
+                    <>Register for {unregisteredSelectedFormats.map((f: string) => f.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (l: string) => l.toUpperCase())).join(" & ")} <span className="text-[10px]">â†’</span></>
                   ) : (
-                    <>Submit Registration <span className="text-[10px]">→</span></>
+                    <>Submit Registration <span className="text-[10px]">â†’</span></>
                   )}
                 </button>
               </div>
@@ -4001,7 +3781,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
           </form>
         </div>
 
-        {/* ── RIGHT COLUMN: Sticky Event Summary Card (5 cols) ──── */}
+        {/* â”€â”€ RIGHT COLUMN: Sticky Event Summary Card (5 cols) â”€â”€â”€â”€ */}
         <div className="hidden lg:block lg:col-span-5 lg:sticky lg:top-4">
           <div className="rounded-2xl overflow-hidden shadow-2xs border border-border/80 bg-card">
             {/* Header with subtle gradient banner */}
@@ -4099,11 +3879,11 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                       let ageLabel = "All Ages";
                       const underMatch = textToScan.match(/(?:under|u-?|below)\s*(\d+)/i);
                       const plusMatch = textToScan.match(/(\d+)\s*(?:\+|plus|above)/i);
-                      const rangeMatch = textToScan.match(/(\d+)\s*[-–to]\s*(\d+)/i);
+                      const rangeMatch = textToScan.match(/(\d+)\s*[-â€“to]\s*(\d+)/i);
 
                       if (underMatch) ageLabel = `Under ${underMatch[1]} Yrs`;
                       else if (plusMatch) ageLabel = `${plusMatch[1]}+ Yrs`;
-                      else if (rangeMatch) ageLabel = `${rangeMatch[1]}–${rangeMatch[2]} Yrs`;
+                      else if (rangeMatch) ageLabel = `${rangeMatch[1]}â€“${rangeMatch[2]} Yrs`;
 
                       return (
                         <div
@@ -4127,18 +3907,18 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                               </span>
                             ) : (
                               <span className="text-[10px] font-semibold text-primary opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-0.5 shrink-0">
-                                Switch →
+                                Switch â†’
                               </span>
                             )}
                           </div>
 
                           <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
                             <span className="font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 px-1.5 py-0.2 rounded-md border border-indigo-100 dark:border-indigo-900/40">
-                              🎯 {ageLabel}
+                              ðŸŽ¯ {ageLabel}
                             </span>
                             {sib.venueName && sib.venueName !== venueName && (
                               <span className="text-muted-foreground bg-muted/60 px-1.5 py-0.2 rounded-md">
-                                📍 {sib.venueName}
+                                ðŸ“ {sib.venueName}
                               </span>
                             )}
                             {sib.maxParticipants && (
@@ -4167,7 +3947,7 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
               onClick={handleClose}
               className="flex-shrink-0 min-h-[44px] px-3.5 bg-card border border-border rounded-xl text-[13px] text-muted-foreground font-semibold active:scale-95 transition-all cursor-pointer"
             >
-              ← Back
+              â† Back
             </button>
             <button
               type="button"
@@ -4191,15 +3971,15 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
               }`}
             >
               {submitting ? (
-                <><Loader2 className="w-4 h-4 animate-spin" /> Processing…</>
+                <><Loader2 className="w-4 h-4 animate-spin" /> Processingâ€¦</>
               ) : isAlreadyRegistered ? (
                 <><CheckCircle2 className="w-4 h-4 text-white" /> Already Registered</>
               ) : !formData.gender?.trim() || !formData.dateOfBirth?.trim() ? (
                 <>Add Gender & DOB</>
               ) : unregisteredSelectedFormats.length > 0 && registeredFormats.length > 0 ? (
-                <>Register for {unregisteredSelectedFormats.map((f: string) => f.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (l: string) => l.toUpperCase())).join(" & ")} →</>
+                <>Register for {unregisteredSelectedFormats.map((f: string) => f.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (l: string) => l.toUpperCase())).join(" & ")} â†’</>
               ) : (
-                <>Submit Registration →</>
+                <>Submit Registration â†’</>
               )}
             </button>
           </div>
@@ -4351,15 +4131,15 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                 }`}
               >
                 {submitting ? (
-                  <><Loader2 className="w-4 h-4 animate-spin" /> Processing…</>
+                  <><Loader2 className="w-4 h-4 animate-spin" /> Processingâ€¦</>
                 ) : isAlreadyRegistered ? (
                   <><CheckCircle2 className="w-4 h-4 text-white" /> Already Registered ({selectedFormats.map((f: string) => f.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (l: string) => l.toUpperCase())).join(", ")})</>
                 ) : !formData.gender?.trim() || !formData.dateOfBirth?.trim() ? (
                   <>Provide Gender &amp; DOB to Register</>
                 ) : unregisteredSelectedFormats.length > 0 && registeredFormats.length > 0 ? (
-                  <>Register for {unregisteredSelectedFormats.map((f: string) => f.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (l: string) => l.toUpperCase())).join(" & ")} <span className="text-[10px]">→</span></>
+                  <>Register for {unregisteredSelectedFormats.map((f: string) => f.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (l: string) => l.toUpperCase())).join(" & ")} <span className="text-[10px]">â†’</span></>
                 ) : (
-                  <>Submit Registration <span className="text-[10px]">→</span></>
+                  <>Submit Registration <span className="text-[10px]">â†’</span></>
                 )}
               </button>
             </div>
@@ -4395,7 +4175,6 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
             }}
           />
         )}
-        <Toaster richColors position="top-right" />
       </>
     );
   }
@@ -4433,7 +4212,6 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
           }}
         />
       )}
-      <Toaster richColors position="top-right" />
     </>
   );
 }

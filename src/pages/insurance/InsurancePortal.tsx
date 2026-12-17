@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
+import { useSearchParams } from "react-router";
 import { CheckCircle2, XCircle } from "lucide-react";
 import { InsuranceHeader } from "./InsuranceHeader";
 import { InsuranceOverviewTab } from "./InsuranceOverviewTab";
@@ -9,9 +10,10 @@ import { InsuranceClaimsTab } from "./InsuranceClaimsTab";
 import { InsuranceGroupTab } from "./InsuranceGroupTab";
 import { InsuranceConsentsTab } from "./InsuranceConsentsTab";
 import { AddPolicyModal, ClaimModal, GroupModal } from "./InsuranceModals";
-import { sortCatalogue, INSURANCE_NOTICE_VERSION } from "../../constants/insurance";
+import { CATEGORIES, getSportsCatalogueSeeds, sortCatalogue, INSURANCE_NOTICE_VERSION, mergeHealthWalletPolicy } from "../../constants/insurance";
 import type { SortKey } from "../../constants/insurance";
 import { insuranceService } from "../../services/insuranceService";
+import { healthService } from "../../services/healthService";
 import type {
   CatalogueItem,
   PolicyView,
@@ -23,13 +25,38 @@ import type {
   InsuranceCategory,
 } from "../../types/insurance";
 
+type InsuranceTab = "overview" | "catalogue" | "compare" | "policies" | "claims" | "group" | "consents";
+
+const VALID_TABS: ReadonlySet<string> = new Set([
+  "overview",
+  "catalogue",
+  "compare",
+  "policies",
+  "claims",
+  "group",
+  "consents",
+]);
+
+function isValidCategory(val: string | null): val is InsuranceCategory {
+  return Boolean(val && CATEGORIES.some((c) => c.key === val));
+}
+
 export const InsurancePortal: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<
-    "overview" | "catalogue" | "compare" | "policies" | "claims" | "group" | "consents"
-  >("overview");
+  const [searchParams] = useSearchParams();
+  const initialTabParam = searchParams.get("tab");
+  const initialCatParam = searchParams.get("category");
+  const initialActionParam = searchParams.get("action");
+
+  const [activeTab, setActiveTab] = useState<InsuranceTab>(
+    initialTabParam && VALID_TABS.has(initialTabParam)
+      ? (initialTabParam as InsuranceTab)
+      : "overview"
+  );
 
   // Catalogue
-  const [selectedCategory, setSelectedCategory] = useState<InsuranceCategory>("HEALTH");
+  const [selectedCategory, setSelectedCategory] = useState<InsuranceCategory>(
+    isValidCategory(initialCatParam) ? initialCatParam : "HEALTH"
+  );
   const [catalogueItems, setCatalogueItems] = useState<CatalogueItem[]>([]);
   const [catalogueLoading, setCatalogueLoading] = useState(false);
   const [catalogueError, setCatalogueError] = useState<string | null>(null);
@@ -39,8 +66,10 @@ export const InsurancePortal: React.FC = () => {
   // Policies
   const [policies, setPolicies] = useState<PolicyView[]>([]);
   const [policiesLoading, setPoliciesLoading] = useState(false);
-  const [showAddPolicyModal, setShowAddPolicyModal] = useState(false);
-  const [newPolicy, setNewPolicy] = useState<Partial<PolicyCreateInput>>({ category: "HEALTH" });
+  const [showAddPolicyModal, setShowAddPolicyModal] = useState(initialActionParam === "add-policy");
+  const [newPolicy, setNewPolicy] = useState<Partial<PolicyCreateInput>>({
+    category: isValidCategory(initialCatParam) ? initialCatParam : "HEALTH",
+  });
   const [policyFormErrors, setPolicyFormErrors] = useState<Record<string, string>>({});
   const [policySubmitting, setPolicySubmitting] = useState(false);
 
@@ -78,6 +107,22 @@ export const InsurancePortal: React.FC = () => {
   };
 
   useEffect(() => {
+    const tabParam = searchParams.get("tab");
+    const catParam = searchParams.get("category");
+    const actionParam = searchParams.get("action");
+    if (tabParam && VALID_TABS.has(tabParam)) {
+      setActiveTab(tabParam as InsuranceTab);
+    }
+    if (isValidCategory(catParam)) {
+      setSelectedCategory(catParam);
+      setNewPolicy((prev) => ({ ...prev, category: catParam }));
+    }
+    if (actionParam === "add-policy") {
+      setShowAddPolicyModal(true);
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
     loadPolicies();
     loadConsents();
   }, []);
@@ -102,9 +147,15 @@ export const InsurancePortal: React.FC = () => {
     setCatalogueError(null);
     try {
       const data = await insuranceService.catalogue(cat);
-      setCatalogueItems(data);
+      const seeds = getSportsCatalogueSeeds(cat);
+      setCatalogueItems(data.length > 0 ? data : seeds);
     } catch {
-      setCatalogueError("Unable to fetch insurance catalogue. Products may be temporarily unavailable.");
+      const seeds = getSportsCatalogueSeeds(cat);
+      if (seeds.length > 0) {
+        setCatalogueItems(seeds);
+      } else {
+        setCatalogueError("Unable to fetch insurance catalogue. Products may be temporarily unavailable.");
+      }
     } finally {
       setCatalogueLoading(false);
     }
@@ -113,10 +164,15 @@ export const InsurancePortal: React.FC = () => {
   const loadPolicies = async () => {
     setPoliciesLoading(true);
     try {
-      const data = await insuranceService.policies();
-      setPolicies(data);
-    } catch {
-      // Gracefully silent
+      const [policiesRes, walletRes] = await Promise.allSettled([
+        insuranceService.policies(),
+        healthService.getBenefitWallet(),
+      ]);
+      const vaultPolicies = policiesRes.status === "fulfilled" && Array.isArray(policiesRes.value)
+        ? policiesRes.value
+        : [];
+      const wallet = walletRes.status === "fulfilled" ? walletRes.value : null;
+      setPolicies(mergeHealthWalletPolicy(vaultPolicies, wallet));
     } finally {
       setPoliciesLoading(false);
     }

@@ -1272,6 +1272,23 @@ export function SportsEventSection({
                         </div>
                       )}
 
+                      {(isTeamSport(form.name) || (ev.formats || []).some((format) => format.includes("DOUBLES"))) && (
+                        <div>
+                          <label className="text-xs text-slate-600 font-semibold block mb-1">Target Teams <span className="text-slate-400 font-normal">(optional)</span></label>
+                          <input
+                            type="number"
+                            min={1}
+                            value={ev.requiredTeams || ""}
+                            onChange={e => updateSportFormEvent(form.id, ev.id, "requiredTeams", e.target.value)}
+                            placeholder="e.g. 3"
+                            className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs sm:text-[13px] text-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 outline-none transition-all shadow-2xs"
+                          />
+                          <p className="text-[11px] text-slate-400 mt-1 leading-tight">
+                            Teams this event should field. Analytics compares registrations against this target. Leave blank to derive it from capacity and squad size.
+                          </p>
+                        </div>
+                      )}
+
                       {/* ─── Team Sport Options (Captaincy & Auction) ─── */}
                       {isTeamSport(form.name) && (
                         <div className="space-y-2.5">

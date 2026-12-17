@@ -62,6 +62,26 @@ export interface ViewPlayersModalProps {
   onRefresh?: () => void;
 }
 
+export type PlayerExportScope = "CONFIRMED" | "ALL";
+
+/**
+ * Deduplicates player registrations by player identity and filters by export scope.
+ * "CONFIRMED" excludes PENDING, REGISTERED, NOMINATED, WITHDRAWN, REJECTED, and CANCELLED records.
+ */
+export function filterRegistrationsForExport(
+  registrations: TournamentRegistration[] = [],
+  scope: PlayerExportScope = "CONFIRMED"
+): TournamentRegistration[] {
+  const grouped = groupRegistrationsByPlayer(registrations || []);
+  const primaries = grouped.map((g) => g.primary);
+  if (scope === "ALL") {
+    return primaries;
+  }
+  return primaries.filter(
+    (reg) => String(reg.status || "").trim().toUpperCase() === "CONFIRMED"
+  );
+}
+
 export function getSportEmoji(ev: any): string {
   const sName = getSportName(ev);
   if (sName) {
@@ -104,6 +124,7 @@ export function ViewPlayersModal({
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [exportDropdownOpen, setExportDropdownOpen] = useState(false);
+  const [exportScope, setExportScope] = useState<PlayerExportScope>("CONFIRMED");
   const [showExternalForms, setShowExternalForms] = useState(false);
   const [seedDrafts, setSeedDrafts] = useState<Record<number, string>>({});
   const [savingSeeds, setSavingSeeds] = useState<Record<number, boolean>>({});
@@ -458,49 +479,108 @@ export function ViewPlayersModal({
                 <ChevronDown className="w-3 h-3" />
               </button>
 
-              {hasPlayers && exportDropdownOpen && (
-                <>
-                  <div
-                    className="fixed inset-0 z-50"
-                    onClick={() => setExportDropdownOpen(false)}
-                  />
-                  <div className="absolute right-0 top-full mt-1 w-48 bg-white border border-slate-200 rounded-xl shadow-xl z-50 py-1 text-left text-xs">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        exportPlayersToExcel(withPartnerContacts(registrations || [], event), eventName);
-                        setExportDropdownOpen(false);
-                      }}
-                      className="w-full px-3 py-2 text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer transition-colors"
-                    >
-                      <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-                      <span>Download Excel (.xls)</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        exportPlayersToCSV(withPartnerContacts(registrations || [], event), eventName);
-                        setExportDropdownOpen(false);
-                      }}
-                      className="w-full px-3 py-2 text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer transition-colors"
-                    >
-                      <FileText className="w-4 h-4 text-blue-600" />
-                      <span>Download CSV (.csv)</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        exportPlayersToPDF(withPartnerContacts(registrations || [], event), eventName);
-                        setExportDropdownOpen(false);
-                      }}
-                      className="w-full px-3 py-2 text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer transition-colors"
-                    >
-                      <Printer className="w-4 h-4 text-indigo-600" />
-                      <span>Print / Save PDF Roster</span>
-                    </button>
-                  </div>
-                </>
-              )}
+              {hasPlayers && exportDropdownOpen && (() => {
+                const exportableRegs = filterRegistrationsForExport(registrations || [], exportScope);
+                const enrichedExportRegs = withPartnerContacts(exportableRegs, event, registrations || []);
+                const exportTitle = `${eventName} (${exportScope === "CONFIRMED" ? "Confirmed Players" : "All Players"})`;
+                const hasExportRows = enrichedExportRegs.length > 0;
+
+                return (
+                  <>
+                    <div
+                      className="fixed inset-0 z-50"
+                      onClick={() => setExportDropdownOpen(false)}
+                    />
+                    <div className="absolute right-0 top-full mt-1 w-64 bg-white border border-slate-200 rounded-xl shadow-xl z-50 overflow-hidden text-left text-xs">
+                      <div className="px-3 py-2.5 bg-slate-50/90 border-b border-slate-100">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                          Export Players Filter
+                        </div>
+                        <div className="grid grid-cols-2 gap-1 bg-white p-1 rounded-lg border border-slate-200">
+                          <button
+                            type="button"
+                            onClick={() => setExportScope("CONFIRMED")}
+                            className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                              exportScope === "CONFIRMED"
+                                ? "bg-emerald-600 text-white shadow-2xs"
+                                : "text-slate-600 hover:bg-slate-50"
+                            }`}
+                          >
+                            Confirmed ({counts.confirmed})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setExportScope("ALL")}
+                            className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                              exportScope === "ALL"
+                                ? "bg-indigo-600 text-white shadow-2xs"
+                                : "text-slate-600 hover:bg-slate-50"
+                            }`}
+                          >
+                            All ({counts.total})
+                          </button>
+                        </div>
+                        <p className="text-[10px] text-slate-500 mt-1.5 mb-0 leading-snug">
+                          {exportScope === "CONFIRMED"
+                            ? "Confirmed only — excludes nominated/pending, withdrawn & rejected."
+                            : "Includes all registered players (confirmed, pending/nominated, withdrawn)."}
+                        </p>
+                      </div>
+
+                      {!hasExportRows ? (
+                        <div className="px-3 py-3 text-[11px] text-amber-700 bg-amber-50/70">
+                          No confirmed players yet. Switch to <strong>All ({counts.total})</strong> above to export.
+                        </div>
+                      ) : (
+                        <div className="py-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              exportPlayersToExcel(enrichedExportRegs, exportTitle);
+                              setExportDropdownOpen(false);
+                            }}
+                            className="w-full px-3 py-2 text-slate-700 hover:bg-slate-50 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                          >
+                            <span className="flex items-center gap-2">
+                              <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+                              <span>Download Excel (.xls)</span>
+                            </span>
+                            <span className="text-[10px] font-bold text-slate-400">{enrichedExportRegs.length}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              exportPlayersToCSV(enrichedExportRegs, exportTitle);
+                              setExportDropdownOpen(false);
+                            }}
+                            className="w-full px-3 py-2 text-slate-700 hover:bg-slate-50 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                          >
+                            <span className="flex items-center gap-2">
+                              <FileText className="w-4 h-4 text-blue-600" />
+                              <span>Download CSV (.csv)</span>
+                            </span>
+                            <span className="text-[10px] font-bold text-slate-400">{enrichedExportRegs.length}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              exportPlayersToPDF(enrichedExportRegs, exportTitle);
+                              setExportDropdownOpen(false);
+                            }}
+                            className="w-full px-3 py-2 text-slate-700 hover:bg-slate-50 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                          >
+                            <span className="flex items-center gap-2">
+                              <Printer className="w-4 h-4 text-indigo-600" />
+                              <span>Print / Save PDF Roster</span>
+                            </span>
+                            <span className="text-[10px] font-bold text-slate-400">{enrichedExportRegs.length}</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </>
+                );
+              })()}
             </div>
 
             {/* Add Participant */}

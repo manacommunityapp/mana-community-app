@@ -3,12 +3,15 @@ import { isSportsNavItemVisible, sportsNav, type SportsNavFilterContext } from '
 import { VIEW_SPORTS_MAIN, VIEW_EVENT_REGISTRATIONS } from '../../../constants/permissions';
 
 describe('SportsLayout Navigation Access Control', () => {
-  const restrictedMenus = [
-    'Messages',
+  const restrictedMenus: string[] = [];
+
+  const hiddenMenus = [
+    'Fan Picks',
+    'Dugout',
+    'My Teams',
     'Insurance',
-    'Trainers',
-    'Badges',
     'Find Players',
+    'Badges',
   ];
 
   const createMockContext = (overrides?: Partial<SportsNavFilterContext>): SportsNavFilterContext => ({
@@ -44,9 +47,10 @@ describe('SportsLayout Navigation Access Control', () => {
 
       expect(isSportsNavItemVisible('Dashboard', userCtx)).toBe(true);
       expect(isSportsNavItemVisible('Schedule', userCtx)).toBe(true);
-      expect(isSportsNavItemVisible('My Teams', userCtx)).toBe(true);
-      expect(isSportsNavItemVisible('Fan Picks', userCtx)).toBe(true);
-      expect(isSportsNavItemVisible('Dugout', userCtx)).toBe(true);
+      expect(isSportsNavItemVisible('Trainers', userCtx)).toBe(true);
+      expect(isSportsNavItemVisible('My Teams', userCtx)).toBe(false);
+      expect(isSportsNavItemVisible('Fan Picks', userCtx)).toBe(false);
+      expect(isSportsNavItemVisible('Dugout', userCtx)).toBe(false);
     });
   });
 
@@ -110,6 +114,11 @@ describe('SportsLayout Navigation Access Control', () => {
       for (const menuLabel of restrictedMenus) {
         expect(userVisibleLabels).not.toContain(menuLabel);
         expect(superAdminVisibleLabels).toContain(menuLabel);
+      }
+
+      for (const hiddenLabel of hiddenMenus) {
+        expect(userVisibleLabels).not.toContain(hiddenLabel);
+        expect(superAdminVisibleLabels).not.toContain(hiddenLabel);
       }
     });
   });

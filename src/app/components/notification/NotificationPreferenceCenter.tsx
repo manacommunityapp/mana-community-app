@@ -23,6 +23,7 @@ import {
   type UnifiedNotificationRequest,
   type UnifiedNotificationResult
 } from "../../../services/notification/unifiedNotificationService";
+import { useAuth } from "../../../contexts/AuthContext";
 
 interface Props {
   userId?: number;
@@ -46,7 +47,9 @@ const CHANNELS: { key: NotificationChannel; label: string; icon: React.ReactNode
   { key: "WHATSAPP", label: "WhatsApp", icon: <MessageSquare className="w-4 h-4 text-green-500" /> },
 ];
 
-export const NotificationPreferenceCenter: React.FC<Props> = ({ userId = 1 }) => {
+export const NotificationPreferenceCenter: React.FC<Props> = ({ userId }) => {
+  const { user } = useAuth();
+  const effectiveUserId = userId ?? (user?.userId && !Number.isNaN(Number(user.userId)) ? Number(user.userId) : undefined);
   const [preferences, setPreferences] = useState<Record<string, boolean>>({});
   const [quietHoursEnabled, setQuietHoursEnabled] = useState<boolean>(true);
   const [quietHoursStart, setQuietHoursStart] = useState<string>("22:00");
@@ -65,13 +68,15 @@ export const NotificationPreferenceCenter: React.FC<Props> = ({ userId = 1 }) =>
   const [sendingTest, setSendingTest] = useState(false);
 
   useEffect(() => {
-    loadPreferences();
-  }, [userId]);
+    if (effectiveUserId) {
+      loadPreferences(effectiveUserId);
+    }
+  }, [effectiveUserId]);
 
-  const loadPreferences = async () => {
+  const loadPreferences = async (targetUserId: number) => {
     setLoading(true);
     try {
-      const data = await unifiedNotificationService.getPreferences(userId);
+      const data = await unifiedNotificationService.getPreferences(targetUserId);
       const prefMap: Record<string, boolean> = {};
 
       if (data && data.length > 0) {
@@ -110,6 +115,7 @@ export const NotificationPreferenceCenter: React.FC<Props> = ({ userId = 1 }) =>
   };
 
   const saveAll = async () => {
+    if (!effectiveUserId) return;
     setSaving(true);
     setSuccessMsg(null);
     try {
@@ -118,7 +124,7 @@ export const NotificationPreferenceCenter: React.FC<Props> = ({ userId = 1 }) =>
           const key = `${cat.key}_${chan.key}`;
           const isEnabled = preferences[key] ?? true;
 
-          await unifiedNotificationService.updatePreference(userId, {
+          await unifiedNotificationService.updatePreference(effectiveUserId, {
             category: cat.key,
             channel: chan.key,
             isEnabled,
@@ -139,10 +145,11 @@ export const NotificationPreferenceCenter: React.FC<Props> = ({ userId = 1 }) =>
   };
 
   const executeTestSend = async () => {
+    if (!effectiveUserId) return;
     setSendingTest(true);
     try {
       const result = await unifiedNotificationService.orchestrate({
-        recipientUserId: userId,
+        recipientUserId: effectiveUserId,
         category: testCategory,
         title: testTitle,
         body: testBody,

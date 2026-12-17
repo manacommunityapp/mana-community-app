@@ -179,3 +179,150 @@ describe("familyService - admin management for other users", () => {
     ).rejects.toThrow("Server did not return a saved family member ID");
   });
 });
+
+describe("familyService - photo URL persistence and clearing", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("sends photoUrl and avatar when adding a family member with a photo", async () => {
+    (apiClient.post as any).mockResolvedValueOnce({
+      id: 701,
+      name: "Meera Rao",
+      relation: "Daughter",
+      avatar: "/api/media/meera-photo",
+      photoUrl: "/api/media/meera-photo",
+    });
+
+    const created = await familyService.addFamilyMember({
+      name: "Meera Rao",
+      relation: "Daughter",
+      dob: "2017-04-10",
+      photoUrl: "/api/media/meera-photo",
+      avatar: "👧",
+    });
+
+    expect(apiClient.post).toHaveBeenCalledWith(
+      "/users/family-members",
+      expect.objectContaining({
+        avatar: "/api/media/meera-photo",
+        photoUrl: "/api/media/meera-photo",
+      })
+    );
+    expect(created.photoUrl).toBe("/api/media/meera-photo");
+    expect(created.avatar).toBe("/api/media/meera-photo");
+  });
+
+  it("clears photoUrl back to emoji when photoUrl is empty string on update", async () => {
+    (apiClient.put as any).mockResolvedValueOnce({
+      id: 701,
+      name: "Meera Rao",
+      relation: "Daughter",
+      avatar: "👧",
+      photoUrl: null,
+    });
+
+    const updated = await familyService.updateFamilyMember(701, {
+      name: "Meera Rao",
+      relation: "Daughter",
+      photoUrl: "",
+      avatar: "👧",
+    });
+
+    expect(apiClient.put).toHaveBeenCalledWith(
+      "/users/family-members/701",
+      expect.objectContaining({
+        avatar: "👧",
+        photoUrl: "",
+      })
+    );
+    expect(updated.photoUrl).toBeUndefined();
+    expect(updated.avatar).toBe("👧");
+  });
+
+  it("syncs Self photo updates through /profile", async () => {
+    (apiClient.put as any).mockResolvedValueOnce({
+      userId: 1,
+      fullName: "Primary User",
+      profilePicUrl: "/api/media/self-pic",
+    });
+
+    const updated = await familyService.updateFamilyMember("fam-self", {
+      name: "Primary User",
+      relation: "Self (Head)",
+      photoUrl: "/api/media/self-pic",
+    });
+
+    expect(apiClient.put).toHaveBeenCalledWith(
+      "/profile",
+      expect.objectContaining({
+        profilePicUrl: "/api/media/self-pic",
+      })
+    );
+    expect(updated.photoUrl).toBe("/api/media/self-pic");
+  });
+
+  it("shortens pre-signed S3 photo URLs to /api/files/... before saving", async () => {
+    const presigned =
+      "https://manacommunity.s3.eu-north-1.amazonaws.com/users/family-154/family-member-photo/original/abc.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=deadbeef";
+    const expectedShort = "/api/files/users/family-154/family-member-photo/original/abc.jpg";
+    (apiClient.put as any).mockResolvedValueOnce({
+      id: 154,
+      name: "Meera Rao",
+      relation: "Daughter",
+      avatar: expectedShort,
+      photoUrl: expectedShort,
+    });
+
+    const updated = await familyService.updateFamilyMember(154, {
+      name: "Meera Rao",
+      relation: "Daughter",
+      photoUrl: presigned,
+    });
+
+    expect(apiClient.put).toHaveBeenCalledWith(
+      "/users/family-members/154",
+      expect.objectContaining({
+        avatar: expectedShort,
+        photoUrl: expectedShort,
+      })
+    );
+    expect(updated.photoUrl).toBe(expectedShort);
+  });
+
+  it("falls back to emoji avatar while keeping photoUrl if backend returns VALUE_TOO_LONG", async () => {
+    const shortUrl = "/api/files/users/family-154/family-member-photo/original/abc.jpg";
+    (apiClient.put as any)
+      .mockRejectedValueOnce(
+        Object.assign(new Error("One of the provided values is too long. Please shorten it and try again."), {
+          status: 400,
+          error: "VALUE_TOO_LONG",
+        })
+      )
+      .mockResolvedValueOnce({
+        id: 154,
+        name: "Meera Rao",
+        relation: "Daughter",
+        avatar: "👩",
+        photoUrl: shortUrl,
+      });
+
+    const updated = await familyService.updateFamilyMember(154, {
+      name: "Meera Rao",
+      relation: "Daughter",
+      gender: "Female",
+      dob: "2017-04-10",
+      photoUrl: shortUrl,
+    });
+
+    expect(apiClient.put).toHaveBeenNthCalledWith(
+      2,
+      "/users/family-members/154",
+      expect.objectContaining({
+        avatar: "👧",
+        photoUrl: shortUrl,
+      })
+    );
+    expect(updated.photoUrl).toBe(shortUrl);
+  });
+});

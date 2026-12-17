@@ -368,8 +368,12 @@ async function doRefresh(): Promise<boolean> {
   }
 }
 
+let logoutInFlight = false;
+
 /** Clears the session and bounces to /login. Exposed so the auth layer can reuse it. */
 export function forceLogout(): void {
+  if (logoutInFlight) return;
+  logoutInFlight = true;
   const csrfVal = getCsrfToken();
   const logoutHeaders: Record<string, string> = { [PLATFORM_HEADER]: PLATFORM_VALUE };
   if (csrfVal) logoutHeaders[CSRF_HEADER] = csrfVal;
@@ -377,7 +381,11 @@ export function forceLogout(): void {
     method: "POST",
     headers: logoutHeaders,
     credentials: "include",
-  }).catch(() => {});
+  })
+    .catch(() => {})
+    .finally(() => {
+      logoutInFlight = false;
+    });
   removeToken();
   if (window.location.pathname !== "/login") {
     window.location.href = "/login";
@@ -440,6 +448,27 @@ function readableErrorMessage(status: number, rawText?: string): string {
       if (retry) return `Too many attempts. Please try again after ${retry} seconds.`;
     } catch { /* fall through */ }
     return "Too many attempts. Please slow down and try again shortly.";
+  }
+
+  // 413 Request Entity Too Large / Payload Too Large — must run before the
+  // generic nginx/HTML error check because reverse proxies (nginx) serve HTML on 413.
+  if (
+    status === 413 ||
+    lower.includes("413 request entity too large") ||
+    lower.includes("payload too large")
+  ) {
+    if (text.startsWith("{")) {
+      try {
+        const parsed = JSON.parse(text);
+        const serverMsg =
+          (typeof parsed?.message === "string" && stripExceptionPrefix(parsed.message)) ||
+          (typeof parsed?.detail === "string" && stripExceptionPrefix(parsed.detail));
+        if (serverMsg && !serverMsg.toLowerCase().includes("<html")) {
+          return serverMsg;
+        }
+      } catch { /* fall through */ }
+    }
+    return "Request Entity Too Large (413): the uploaded file exceeds the server's upload limit. Please upload a smaller file.";
   }
 
   // Check for HTML or nginx error pages

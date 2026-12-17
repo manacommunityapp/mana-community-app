@@ -130,7 +130,10 @@ export function GenericLiveScoringPanel({
   const [showConfetti, setShowConfetti] = useState<boolean>(false);
   const [completingMatch, setCompletingMatch] = useState<boolean>(false);
   const fencingTokenRef = useRef<number | undefined>(undefined);
+  const matchVersionRef = useRef<number | undefined>(undefined);
   const activeLeaseRef = useRef(false);
+  const isMountedRef = useRef(true);
+  const claimInFlightRef = useRef<Promise<void> | null>(null);
   const [leaseStatus, setLeaseStatus] = useState<"claiming" | "active" | "conflict" | "unavailable">("claiming");
   const [leaseMessage, setLeaseMessage] = useState<string | null>(null);
   const pendingAckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -180,6 +183,9 @@ export function GenericLiveScoringPanel({
   const fetchState = useCallback(async () => {
     try {
       const s = await tournamentService.getGenericMatchState(matchId);
+      if (s?.matchVersion != null) {
+        matchVersionRef.current = s.matchVersion;
+      }
       setState(s);
     } catch {
       setError("Failed to load match state");
@@ -187,40 +193,98 @@ export function GenericLiveScoringPanel({
   }, [matchId]);
 
   const claimLease = useCallback(async (takeover = false) => {
+    if (!takeover && claimInFlightRef.current) {
+      return claimInFlightRef.current;
+    }
+    if (takeover && claimInFlightRef.current) {
+      await claimInFlightRef.current.catch(() => {});
+    }
+
     setLeaseStatus("claiming");
     setLeaseMessage(null);
-    try {
-      const lease = await tournamentService.claimScorerLease(matchId, takeover);
-      activeLeaseRef.current = true;
-      fencingTokenRef.current = lease.fencingToken;
-      setLeaseStatus("active");
-      if (takeover) {
-        toast.success("Scorer lease claimed. You now have active control.");
+
+    let run: Promise<void> | null = null;
+    run = (async () => {
+      try {
+        const lease = await tournamentService.claimScorerLease(matchId, takeover);
+        if (!isMountedRef.current) {
+          if (lease?.fencingToken != null) {
+            void tournamentService.releaseScorerLease(matchId, lease.fencingToken).catch(() => {});
+          }
+          return;
+        }
+        activeLeaseRef.current = true;
+        fencingTokenRef.current = lease.fencingToken;
+        if (lease.matchVersion != null) {
+          matchVersionRef.current = lease.matchVersion;
+        }
+        setState((prev) =>
+          prev
+            ? {
+                ...prev,
+                matchVersion: lease.matchVersion ?? prev.matchVersion,
+                scorerFencingToken: lease.fencingToken,
+              }
+            : prev
+        );
+        setLeaseStatus("active");
+        if (takeover) {
+          toast.success("Scorer lease claimed. You now have active control.");
+        }
+      } catch (err: any) {
+        if (!isMountedRef.current) return;
+        const status = err?.status ?? err?.response?.status;
+        activeLeaseRef.current = false;
+        fencingTokenRef.current = undefined;
+        if (status === 409 || status === 423) {
+          const msg = err?.message || "Another scorer currently holds an active lease on this match.";
+          setLeaseStatus("conflict");
+          setLeaseMessage(msg);
+          toast.warning(msg);
+        } else {
+          const msg = err?.message || "Unable to verify scorer lease. Retry claiming lease before scoring.";
+          setLeaseStatus("unavailable");
+          setLeaseMessage(msg);
+        }
+      } finally {
+        if (claimInFlightRef.current === run) {
+          claimInFlightRef.current = null;
+        }
       }
-    } catch (err: any) {
-      const status = err?.status ?? err?.response?.status;
-      activeLeaseRef.current = false;
-      fencingTokenRef.current = undefined;
-      if (status === 409 || status === 423) {
-        const msg = err?.message || "Another scorer currently holds an active lease on this match.";
-        setLeaseStatus("conflict");
-        setLeaseMessage(msg);
-        toast.warning(msg);
-      } else {
-        const msg = err?.message || "Unable to verify scorer lease. Retry claiming lease before scoring.";
-        setLeaseStatus("unavailable");
-        setLeaseMessage(msg);
-      }
-    }
+    })();
+
+    claimInFlightRef.current = run;
+    return run;
   }, [matchId]);
 
   useEffect(() => {
-    fetchState().finally(() => setLoading(false));
-    void claimLease(false);
+    isMountedRef.current = true;
+    void claimLease(false).finally(() => {
+      if (isMountedRef.current) {
+        void fetchState().finally(() => setLoading(false));
+      }
+    });
 
     const leaseHeartbeat = setInterval(() => {
       if (activeLeaseRef.current) {
         void tournamentService.heartbeatScorerLease(matchId, fencingTokenRef.current)
+          .then((lease) => {
+            if (lease?.fencingToken != null) {
+              fencingTokenRef.current = lease.fencingToken;
+            }
+            if (lease?.matchVersion != null) {
+              matchVersionRef.current = lease.matchVersion;
+              setState((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      matchVersion: lease.matchVersion,
+                      scorerFencingToken: lease.fencingToken ?? prev.scorerFencingToken,
+                    }
+                  : prev
+              );
+            }
+          })
           .catch((err: any) => {
             const status = err?.status ?? err?.response?.status;
             if (status === 409 || status === 423) {
@@ -243,6 +307,9 @@ export function GenericLiveScoringPanel({
       (body: any) => {
         clearPendingAck();
         if (body && body.currentPeriod !== undefined) {
+          if (body.matchVersion != null) {
+            matchVersionRef.current = body.matchVersion;
+          }
           setState(body as GenericMatchState);
         } else {
           void fetchState();
@@ -255,6 +322,7 @@ export function GenericLiveScoringPanel({
     }, 10000);
 
     return () => {
+      isMountedRef.current = false;
       clearPendingAck();
       clearInterval(leaseHeartbeat);
       if (activeLeaseRef.current) {
@@ -381,7 +449,7 @@ export function GenericLiveScoringPanel({
         playerId,
         matchMinute: isTimedSport(sportType) ? matchMinute : undefined,
         commandId: crypto.randomUUID(),
-        expectedVersion: state?.matchVersion,
+        expectedVersion: matchVersionRef.current ?? state?.matchVersion,
         fencingToken: fencingTokenRef.current,
       };
 
@@ -397,6 +465,9 @@ export function GenericLiveScoringPanel({
             void (async () => {
               try {
                 const latest = await tournamentService.getGenericMatchState(matchId);
+                if (latest?.matchVersion != null) {
+                  matchVersionRef.current = latest.matchVersion;
+                }
                 if (expectedPrevVersion != null && latest.matchVersion === expectedPrevVersion) {
                   setState(latest);
                   toast.error("Live score update was not confirmed by server; reverted to server state.");
@@ -422,6 +493,9 @@ export function GenericLiveScoringPanel({
         // Rollback optimistic state if send failed
         clearPendingAck();
         setState(prevState);
+        if ((err?.status ?? err?.response?.status) === 409) {
+          void fetchState();
+        }
         toast.error(err?.message || "Failed to record score");
       } finally {
         setSaving(false);
@@ -439,7 +513,7 @@ export function GenericLiveScoringPanel({
     setSaving(true);
     const prevState = state;
     const concurrency = {
-      expectedVersion: state.matchVersion,
+      expectedVersion: matchVersionRef.current ?? state.matchVersion,
       fencingToken: fencingTokenRef.current,
     };
     try {
@@ -453,6 +527,9 @@ export function GenericLiveScoringPanel({
           void (async () => {
             try {
               const latest = await tournamentService.getGenericMatchState(matchId);
+              if (latest?.matchVersion != null) {
+                matchVersionRef.current = latest.matchVersion;
+              }
               setState(latest);
               if (expectedPrevVersion != null && latest.matchVersion === expectedPrevVersion) {
                 toast.warning("Undo was not confirmed by server; synced latest match state.");
@@ -471,6 +548,9 @@ export function GenericLiveScoringPanel({
       toast.success("Last event undo requested");
     } catch (err: any) {
       clearPendingAck();
+      if ((err?.status ?? err?.response?.status) === 409) {
+        void fetchState();
+      }
       toast.error(err?.message || "Failed to undo");
     } finally {
       setSaving(false);
@@ -527,12 +607,15 @@ export function GenericLiveScoringPanel({
     setSaving(true);
     try {
       await tournamentService.completePeriod(matchId, state.currentPeriod, {
-        expectedVersion: state.matchVersion,
+        expectedVersion: matchVersionRef.current ?? state.matchVersion,
         fencingToken: fencingTokenRef.current,
       });
       await fetchState();
       toast.success(`${periodLabels[state.currentPeriod - 1] || `Period ${state.currentPeriod}`} completed`);
     } catch (err: any) {
+      if ((err?.status ?? err?.response?.status) === 409) {
+        void fetchState();
+      }
       toast.error(err?.message || "Failed to complete period");
     } finally {
       setSaving(false);
@@ -646,17 +729,27 @@ export function GenericLiveScoringPanel({
     const scoreB = carromWinner === "B" ? carromBoardPoints : 0;
     const winnerName = carromWinner === "A" ? teamA.name : teamB.name;
     const concurrency = {
-      expectedVersion: state.matchVersion,
+      expectedVersion: matchVersionRef.current ?? state.matchVersion,
       fencingToken: fencingTokenRef.current,
     };
     try {
       await tournamentService.recordPeriodScore(matchId, state.currentPeriod, scoreA, scoreB, concurrency);
-      await tournamentService.completePeriod(matchId, state.currentPeriod, concurrency);
+      const updated = await tournamentService.getGenericMatchState(matchId);
+      if (updated?.matchVersion != null) {
+        matchVersionRef.current = updated.matchVersion;
+      }
+      await tournamentService.completePeriod(matchId, state.currentPeriod, {
+        expectedVersion: updated?.matchVersion ?? matchVersionRef.current ?? state.matchVersion,
+        fencingToken: fencingTokenRef.current,
+      });
       await fetchState();
       toast.success(`${currentPeriodLabel} saved: ${winnerName} awarded +${carromBoardPoints} pts!`);
       setCarromOpponentMen(3);
       setCarromQueenCovered(false);
     } catch (err: any) {
+      if ((err?.status ?? err?.response?.status) === 409) {
+        void fetchState();
+      }
       toast.error(err?.message || "Failed to record board score");
     } finally {
       setSaving(false);

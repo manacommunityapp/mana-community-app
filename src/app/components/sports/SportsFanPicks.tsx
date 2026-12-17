@@ -56,6 +56,10 @@ export function SportsFanPicks() {
   const [loading, setLoading] = useState(true);
   const [submittingMatchId, setSubmittingMatchId] = useState<number | null>(null);
   const [drafts, setDrafts] = useState<Record<number, DraftPickState>>({});
+  const [editingPollMatchId, setEditingPollMatchId] = useState<number | null>(null);
+  const [pollQuestionDraft, setPollQuestionDraft] = useState("");
+  const [pollOptionsDraft, setPollOptionsDraft] = useState("");
+  const [votingPollMatchId, setVotingPollMatchId] = useState<number | null>(null);
 
   const canManage = isAdmin || isSuperAdmin || isSportsAdmin || hasAnyPermission(MANAGE_FAN_PICKS, CREATE_EDIT_SPORTS_MAIN);
 
@@ -179,6 +183,46 @@ export function SportsFanPicks() {
       toast.error(err?.message || "Failed to score match predictions");
     } finally {
       setSubmittingMatchId(null);
+    }
+  };
+
+  const handleVotePoll = async (matchId: number, selectedOption: string) => {
+    setVotingPollMatchId(matchId);
+    try {
+      const updatedPoll = await sportsFanService.voteMatchPoll(matchId, selectedOption);
+      setMatches((prev) =>
+        prev.map((item) => (item.matchId === matchId ? { ...item, matchPoll: updatedPoll } : item))
+      );
+      toast.success("Poll vote recorded!");
+    } catch (err: any) {
+      toast.error(err?.message || "Could not record poll vote");
+    } finally {
+      setVotingPollMatchId(null);
+    }
+  };
+
+  const handleSavePoll = async (matchId: number) => {
+    const question = pollQuestionDraft.trim();
+    const options = pollOptionsDraft
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (!question || options.length < 2) {
+      toast.error("Enter a poll question and at least 2 comma-separated options");
+      return;
+    }
+    setVotingPollMatchId(matchId);
+    try {
+      const updatedPoll = await sportsFanService.upsertMatchPoll(matchId, { question, options });
+      setMatches((prev) =>
+        prev.map((item) => (item.matchId === matchId ? { ...item, matchPoll: updatedPoll } : item))
+      );
+      setEditingPollMatchId(null);
+      toast.success("Match poll updated!");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to update match poll");
+    } finally {
+      setVotingPollMatchId(null);
     }
   };
 
@@ -347,7 +391,7 @@ export function SportsFanPicks() {
                   {/* Optional weighted fields + Power Pick */}
                   {m.canPick && (
                     <div className="space-y-2 pt-1 border-t border-slate-100">
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <input
                           type="text"
                           placeholder="Player Pick (+5 pts)"
@@ -360,13 +404,6 @@ export function SportsFanPicks() {
                           placeholder="Score Call e.g. 145 (+5)"
                           value={draft.scoreCall}
                           onChange={(e) => updateDraft(m.matchId, { scoreCall: e.target.value }, m)}
-                          className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800"
-                        />
-                        <input
-                          type="text"
-                          placeholder="Match Poll Call (optional)"
-                          value={draft.pollAnswer}
-                          onChange={(e) => updateDraft(m.matchId, { pollAnswer: e.target.value }, m)}
                           className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800"
                         />
                       </div>
@@ -434,6 +471,98 @@ export function SportsFanPicks() {
                           ? `+${m.myPick.pointsAwarded} pts`
                           : m.myPick.status}
                       </span>
+                    </div>
+                  )}
+
+                  {/* Structured Match Poll */}
+                  {m.matchPoll && (
+                    <div className="pt-2 border-t border-slate-100 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold text-slate-700">
+                          Match Poll: {m.matchPoll.question}
+                        </span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="text-[10px] text-slate-400">
+                            {m.matchPoll.totalVotes} {m.matchPoll.totalVotes === 1 ? "vote" : "votes"}
+                          </span>
+                          {canManage && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (editingPollMatchId === m.matchId) {
+                                  setEditingPollMatchId(null);
+                                } else {
+                                  setEditingPollMatchId(m.matchId);
+                                  setPollQuestionDraft(m.matchPoll?.question || "");
+                                  setPollOptionsDraft(
+                                    (m.matchPoll?.options || []).map((o) => o.option).join(", ")
+                                  );
+                                }
+                              }}
+                              className="text-[10px] font-bold text-indigo-600 hover:underline cursor-pointer"
+                            >
+                              {editingPollMatchId === m.matchId ? "Cancel" : "Edit Poll"}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {editingPollMatchId === m.matchId ? (
+                        <div className="space-y-1.5 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                          <input
+                            type="text"
+                            placeholder="Poll question"
+                            value={pollQuestionDraft}
+                            onChange={(e) => setPollQuestionDraft(e.target.value)}
+                            className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800"
+                          />
+                          <div className="flex gap-1.5">
+                            <input
+                              type="text"
+                              placeholder="Options (comma-separated, e.g. Yes, No)"
+                              value={pollOptionsDraft}
+                              onChange={(e) => setPollOptionsDraft(e.target.value)}
+                              className="flex-1 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800"
+                            />
+                            <button
+                              type="button"
+                              disabled={votingPollMatchId === m.matchId}
+                              onClick={() => handleSavePoll(m.matchId)}
+                              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer"
+                            >
+                              Save
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                          {m.matchPoll.options.map((opt) => {
+                            const selected = m.matchPoll?.myVote?.toLowerCase() === opt.option.toLowerCase();
+                            return (
+                              <button
+                                key={opt.option}
+                                type="button"
+                                disabled={!m.canPick || votingPollMatchId === m.matchId}
+                                onClick={() => handleVotePoll(m.matchId, opt.option)}
+                                className={`relative overflow-hidden text-left px-2.5 py-1.5 rounded-lg border text-[11px] transition ${
+                                  selected
+                                    ? "border-indigo-500 bg-indigo-50/70 text-indigo-900 font-bold"
+                                    : "border-slate-200 bg-slate-50/50 text-slate-700"
+                                } ${m.canPick ? "cursor-pointer hover:border-indigo-300" : "cursor-default"}`}
+                              >
+                                <div
+                                  className="absolute inset-y-0 left-0 bg-indigo-100/60 pointer-events-none transition-all"
+                                  style={{ width: `${opt.percent}%` }}
+                                />
+                                <div className="relative flex items-center justify-between gap-2">
+                                  <span className="truncate">{opt.option}</span>
+                                  <span className="text-[10px] font-bold shrink-0">{opt.percent}%</span>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   )}
 

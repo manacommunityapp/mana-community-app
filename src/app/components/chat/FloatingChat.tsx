@@ -75,7 +75,7 @@ export function FloatingChat() {
         <div
           className="floating-chat-panel fixed z-40 flex flex-col overflow-hidden border border-slate-700/50 font-sans
                      inset-x-2.5 bottom-3 top-10
-                     sm:inset-auto sm:bottom-24 sm:right-6 sm:top-auto sm:left-auto
+                     sm:inset-auto sm:bottom-40 sm:right-6 sm:top-auto sm:left-auto
                      sm:w-[24rem] sm:h-[600px] sm:max-h-[80vh]
                      rounded-2xl sm:rounded-3xl animate-in fade-in zoom-in-95 slide-in-from-bottom-4 duration-300"
           style={{
@@ -158,7 +158,7 @@ export function FloatingChat() {
 
       {/* ── Launcher ── */}
       <div
-        className={`fixed bottom-20 right-4 sm:bottom-6 sm:right-6 z-30 font-sans floating-action-launcher transition-all duration-200 ${
+        className={`fixed bottom-36 right-4 sm:bottom-24 sm:right-6 z-30 font-sans floating-action-launcher transition-all duration-200 ${
           isOpen ? "hidden sm:block" : isModalActive ? "opacity-0 pointer-events-none translate-y-4" : "block opacity-100"
         }`}
       >

@@ -351,17 +351,17 @@ export function mapCricHeroesToCricketPlayerDetail(profile: CricHeroesPlayerProf
 export function useCricketPlayerProfile() {
   const [active, setActive] = useState<CricketPlayerDetail | null>(null);
 
-  const open = (name: string, playerId?: number) => {
+  const open = (name: string, playerId?: number, liveDetail?: CricketPlayerDetail) => {
     if (playerId) {
       sportsCricHeroesService.getProfile(playerId)
         .then(profile => setActive(mapCricHeroesToCricketPlayerDetail(profile)))
         .catch(() => {
-          const p = PLAYER_PROFILES[name];
+          const p = liveDetail ?? PLAYER_PROFILES[name];
           if (p) setActive(p);
         });
       return;
     }
-    const p = PLAYER_PROFILES[name];
+    const p = liveDetail ?? PLAYER_PROFILES[name];
     if (p) setActive(p);
   };
 

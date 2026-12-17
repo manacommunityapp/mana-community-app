@@ -1,6 +1,9 @@
 import {
   BarChart,
   Bar,
+  Cell,
+  PieChart,
+  Pie,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -8,9 +11,6 @@ import {
   Legend,
   AreaChart,
   Area,
-  PieChart,
-  Pie,
-  Cell,
   ResponsiveContainer,
 } from "recharts";
 import {
@@ -31,33 +31,244 @@ import {
   IndianRupee,
   X,
   MapPin,
-  Building2,
-  Sparkles,
   ShieldAlert,
+  Info,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  FileSpreadsheet,
+  FileDown,
+  FileImage,
 } from "lucide-react";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { toast } from "sonner";
 import { useAuth } from "../../../contexts/AuthContext";
 import { analyticsService } from "../../../services/admin/analyticsService";
-import type { AnalyticsData } from "../../../services/admin/analyticsService";
+import type { AnalyticsData, SportsAnalyticsRegistrationRow } from "../../../services/admin/analyticsService";
+import {
+  fetchRegistrationPage,
+  type AnalyticsRegistrationRow as PagedAnalyticsRegistrationRow,
+} from "../../../services/admin/sportsAnalyticsPaging";
+import { exportAnalyticsReport, type AnalyticsExportFormat } from "../../../services/sports/sportsAnalyticsExport";
+import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "../ui/dropdown-menu";
 import { CricketAnalyticsSection } from "./CricketAnalyticsCharts";
+import { SportsTeamFormationSection } from "./SportsTeamFormationSection";
+import { SportsRegistrationInsights } from "./SportsRegistrationInsights";
+import { SportsEventReadinessSection } from "./SportsEventReadinessSection";
+import { SportsSchedulingAnalyticsSection } from "./SportsSchedulingAnalyticsSection";
+import { SportsTournamentProgressSection } from "./SportsTournamentProgressSection";
 import { formatFlatLabel } from "../../../utils/sportsValidationUtils";
 import { PaymentStatusBadge } from "../payments/PaymentStatusBadge";
+import { SportsChartTooltip } from "./SportsChartTooltip";
 
 // ── Tooltip styles (shared across all charts) ────────────────────────────────
-const TOOLTIP_STYLE = {
-  background: "#12132d",
-  border: "1px solid rgba(99, 102, 241, 0.3)",
-  borderRadius: "14px",
-  color: "#e8eaf6",
-  boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.5)",
-  padding: "10px 14px",
-};
-const TOOLTIP_LABEL = { color: "#e8eaf6", fontWeight: 700, marginBottom: "4px" };
 const AXIS_TICK = { fill: "#8b8fc8", fontSize: 11, fontWeight: 500 };
 const formatINR = (amount: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(amount || 0);
 const normalizeAnalyticsFilterValue = (value: unknown) => String(value ?? "").trim().toUpperCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
 const formatAnalyticsFilterLabel = (value: string) => value.toLowerCase().replace(/\b\w/g, character => character.toUpperCase());
+
+// ── Shared table pagination (analytics inventories) ───────────────────────────
+const TABLE_PAGE_SIZE_OPTIONS = [10, 25, 50] as const;
+
+function getVisiblePageItems(currentPage: number, totalPages: number): Array<number | "ellipsis"> {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, index) => index + 1);
+  }
+  const pages = new Set<number>([1, totalPages, currentPage - 1, currentPage, currentPage + 1]);
+  if (currentPage <= 3) {
+    [2, 3, 4].forEach((page) => pages.add(page));
+  } else if (currentPage >= totalPages - 2) {
+    [totalPages - 3, totalPages - 2, totalPages - 1].forEach((page) => pages.add(page));
+  }
+  const sorted = [...pages].filter((page) => page >= 1 && page <= totalPages).sort((a, b) => a - b);
+  const items: Array<number | "ellipsis"> = [];
+  let previous = 0;
+  for (const page of sorted) {
+    if (previous && page - previous > 1) items.push("ellipsis");
+    items.push(page);
+    previous = page;
+  }
+  return items;
+}
+
+/**
+ * Searchable text is cached per row object so typing in the inventory search box
+ * does not re-serialise every row on each keystroke.
+ */
+const searchTextCache = new WeakMap<object, string>();
+function toSearchString(value: unknown): string {
+  if (value == null) return "";
+  if (Array.isArray(value)) return value.map(toSearchString).join(" ");
+  if (typeof value === "object") return Object.values(value as Record<string, unknown>).map(toSearchString).join(" ");
+  return String(value);
+}
+function getSearchableText(value: unknown): string {
+  if (!value || typeof value !== "object") return String(value ?? "").toLowerCase();
+  const cached = searchTextCache.get(value as object);
+  if (cached !== undefined) return cached;
+  const text = toSearchString(value).toLowerCase().replace(/\s+/g, " ").trim();
+  searchTextCache.set(value as object, text);
+  return text;
+}
+
+function TablePagination({
+  total,
+  page,
+  pageSize,
+  onPageChange,
+  onPageSizeChange,
+  itemLabel,
+  ariaLabel,
+}: {
+  total: number;
+  page: number;
+  pageSize: number;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (pageSize: number) => void;
+  itemLabel: string;
+  ariaLabel: string;
+}) {
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const rangeStart = total === 0 ? 0 : (safePage - 1) * pageSize + 1;
+  const rangeEnd = Math.min(safePage * pageSize, total);
+  const visiblePageItems = getVisiblePageItems(safePage, totalPages);
+  return (
+    <div className="flex flex-col gap-2.5 border-t border-border/60 bg-muted/20 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-muted-foreground">
+        <span aria-live="polite">
+          Showing <strong className="font-bold tabular-nums text-foreground">{rangeStart}-{rangeEnd}</strong> of{" "}
+          <strong className="font-bold tabular-nums text-foreground">{total}</strong> {itemLabel}
+        </span>
+        <label className="flex items-center gap-1.5">
+          <span>Rows per page</span>
+          <select
+            value={pageSize}
+            onChange={(event) => onPageSizeChange(Number(event.target.value))}
+            aria-label={`${ariaLabel} rows per page`}
+            className="h-7 rounded-lg border border-border bg-background px-2 text-[11px] font-semibold text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+          >
+            {TABLE_PAGE_SIZE_OPTIONS.map((option) => (
+              <option key={option} value={option}>{option}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <nav aria-label={ariaLabel} className="flex flex-wrap items-center justify-end gap-1">
+        <button
+          type="button"
+          onClick={() => onPageChange(Math.max(1, safePage - 1))}
+          disabled={safePage <= 1}
+          aria-label="Previous page"
+          className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+        {visiblePageItems.map((item, index) => item === "ellipsis" ? (
+          <span key={`ellipsis-${index}`} aria-hidden="true" className="px-1 text-[11px] font-bold text-muted-foreground">...</span>
+        ) : (
+          <button
+            key={item}
+            type="button"
+            onClick={() => onPageChange(item)}
+            aria-label={`Page ${item}`}
+            aria-current={safePage === item ? "page" : undefined}
+            className={`h-7 min-w-7 rounded-lg border px-2 text-[11px] font-bold tabular-nums transition-colors ${safePage === item ? "border-primary bg-primary/10 text-primary" : "border-border bg-card text-muted-foreground hover:border-primary/50 hover:text-primary"}`}
+          >
+            {item}
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={() => onPageChange(Math.min(totalPages, safePage + 1))}
+          disabled={safePage >= totalPages}
+          aria-label="Next page"
+          className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      </nav>
+    </div>
+  );
+}
+
+function InventoryTable({
+  title,
+  headers,
+  rows,
+  pageSize,
+  onPageSizeChange,
+}: {
+  title: string;
+  headers: string[];
+  rows: (string | number)[][];
+  pageSize: number;
+  onPageSizeChange: (pageSize: number) => void;
+}) {
+  const [page, setPage] = useState(1);
+  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pageRows = rows.slice((safePage - 1) * pageSize, safePage * pageSize);
+  return (
+    <section data-inventory-table={title} className="overflow-hidden rounded-xl border border-border/70 bg-card">
+      <div className="flex items-center justify-between gap-3 border-b border-border/60 bg-muted/20 px-3 py-2.5">
+        <h4 className="m-0 text-xs font-bold text-foreground">{title}</h4>
+        <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">{rows.length} shown</span>
+      </div>
+      {rows.length ? <>
+        <div className="max-h-72 overflow-auto">
+          <table className="w-full min-w-max text-left text-[11px]">
+            <thead className="sticky top-0 z-[1] bg-muted/80 text-[10px] uppercase tracking-wide text-muted-foreground"><tr>{headers.map((header) => <th key={header} className="px-3 py-2 font-bold">{header}</th>)}</tr></thead>
+            <tbody className="divide-y divide-border/40">{pageRows.map((row, rowIndex) => <tr key={`${title}-${rowIndex}`} className="hover:bg-muted/20">{row.map((cell, cellIndex) => <td key={cellIndex} className="max-w-64 truncate px-3 py-2 text-foreground" title={String(cell)}>{cell || "—"}</td>)}</tr>)}</tbody>
+          </table>
+        </div>
+        <TablePagination
+          total={rows.length}
+          page={safePage}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={(next) => { onPageSizeChange(next); setPage(1); }}
+          itemLabel="rows"
+          ariaLabel={`${title} pagination`}
+        />
+      </> : <p className="m-0 px-3 py-6 text-center text-xs text-muted-foreground">No {title.toLowerCase()} match the current filters.</p>}
+    </section>
+  );
+}
+
+// Maps one server-paginated registration row onto the snapshot row shape so both
+// data sources can feed the same Registered players table.
+function toPlayerRow(row: PagedAnalyticsRegistrationRow): SportsAnalyticsRegistrationRow {
+  return {
+    id: row.id,
+    participant: row.participantName?.trim() || "-",
+    relation: row.relation?.trim() || "-",
+    event: row.eventName?.trim() || "-",
+    tournament: row.tournament?.trim() || "-",
+    sport: row.sport?.trim() || "-",
+    category: row.categoryName?.trim() || row.role?.trim() || "-",
+    status: row.status || "UNKNOWN",
+    flat: row.flatNumber?.trim() || "-",
+    registeredAt: row.registeredAt || "-",
+    eventId: row.eventId,
+    partnerStatus: row.partnerConfirmationStatus,
+    partnerName: null,
+    gender: row.gender,
+    age: row.age,
+    verifiedAt: row.verifiedAt,
+    userId: row.userId,
+    familyMemberId: row.familyMemberId,
+  };
+}
 
 // ── Skeleton components for loading state ───────────────────────────────────
 function SkeletonCard({ className = "" }: { className?: string }) {
@@ -100,11 +311,23 @@ export function SportsAnalytics() {
   const [selectedYear, setSelectedYear] = useState<string>("ALL");
   const [standingsTab, setStandingsTab] = useState<string>("");
   const [leaderboardTab, setLeaderboardTab] = useState<string>("Cricket");
+  const [activeSectionTab, setActiveSectionTab] = useState<
+    "ALL" | "CHARTS" | "REGISTRATIONS" | "SCHEDULING" | "STANDINGS" | "CRICKET" | "INVENTORY"
+  >("ALL");
+  const [trendSeriesMode, setTrendSeriesMode] = useState<"BOTH" | "PLAYERS" | "EVENTS">("BOTH");
+  const [monthlyBarStacked, setMonthlyBarStacked] = useState(false);
   const [inventorySearch, setInventorySearch] = useState("");
   const [inventoryFocus, setInventoryFocus] = useState<"all" | "tournaments" | "events" | "capacity" | "matches" | "open-events">("all");
   const [registrationStatusFilter, setRegistrationStatusFilter] = useState<"ALL" | "CONFIRMED" | "PENDING">("ALL");
   const [showPaymentDetails, setShowPaymentDetails] = useState(false);
+  const [showFiltersModal, setShowFiltersModal] = useState(false);
   const [paymentSearch, setPaymentSearch] = useState("");
+  const [playerPage, setPlayerPage] = useState(1);
+  const [playerPageSize, setPlayerPageSize] = useState<number>(TABLE_PAGE_SIZE_OPTIONS[0]);
+  const [inventoryPageSize, setInventoryPageSize] = useState<number>(TABLE_PAGE_SIZE_OPTIONS[0]);
+  // Server-paginated Registered players page; null means "fall back to the snapshot rows".
+  const [serverPlayers, setServerPlayers] = useState<{ rows: SportsAnalyticsRegistrationRow[]; total: number } | null>(null);
+  const [serverPlayersLoading, setServerPlayersLoading] = useState(false);
 
   const fetchData = useCallback(async (isManualRefresh = false) => {
     if (!canAccess) {
@@ -124,6 +347,7 @@ export function SportsAnalytics() {
         format: selectedFormat,
         eventId: selectedEventId,
         year: selectedYear,
+        forceRefresh: isManualRefresh,
       });
       setData(result);
 
@@ -145,43 +369,118 @@ export function SportsAnalytics() {
     fetchData();
   }, [fetchData]);
 
-  // Export all current filtered dashboard datasets into one workbook-friendly CSV.
-  const handleExportCSV = () => {
+  // Server-side pagination for the Registered players table. It mirrors the dashboard
+  // filters so only the visible page is transferred; any failure (offline, older
+  // backend) leaves `serverPlayers` null and the table falls back to snapshot rows.
+  const snapshotReady = Boolean(data);
+  const canUseServerPlayers = selectedGender === "ALL" && selectedFormat === "ALL";
+  useEffect(() => {
+    if (!snapshotReady || !canUseServerPlayers) {
+      setServerPlayers(null);
+      setServerPlayersLoading(false);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setServerPlayersLoading(true);
+      const eventId = selectedEventId === "ALL" ? undefined : Number(selectedEventId);
+      const tournamentId = selectedTournament === "ALL" ? undefined : Number(selectedTournament);
+      const year = selectedYear === "ALL" ? undefined : Number(selectedYear);
+      fetchRegistrationPage({
+        page: playerPage,
+        size: playerPageSize,
+        eventId: Number.isFinite(eventId) ? eventId : undefined,
+        tournamentId: Number.isFinite(tournamentId) ? tournamentId : undefined,
+        sport: selectedSport,
+        status: registrationStatusFilter === "CONFIRMED"
+          ? ["REGISTERED", "CONFIRMED"]
+          : registrationStatusFilter === "PENDING" ? "PENDING" : undefined,
+        search: inventorySearch,
+        sortBy: "registeredAt",
+        sortDirection: "desc",
+        year: Number.isFinite(year) ? year : undefined,
+        timeRange,
+      })
+        .then((page) => {
+          if (cancelled) return;
+          setServerPlayers({ rows: page.content.map(toPlayerRow), total: page.meta.totalElements });
+        })
+        .catch(() => {
+          if (!cancelled) setServerPlayers(null);
+        })
+        .finally(() => {
+          if (!cancelled) setServerPlayersLoading(false);
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [snapshotReady, canUseServerPlayers, playerPage, playerPageSize, selectedEventId, selectedTournament, selectedYear, selectedSport, timeRange, registrationStatusFilter, inventorySearch]);
+
+  // Any dashboard-scope change starts the players table at page one.
+  useEffect(() => {
+    setPlayerPage(1);
+  }, [timeRange, selectedSport, selectedTournament, selectedYear, selectedEventId, registrationStatusFilter]);
+
+  useEffect(() => {
+    if (!showFiltersModal) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setShowFiltersModal(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [showFiltersModal]);
+
+  // Filtering is memoised and reuses the per-row search text cache, so typing in
+  // the inventory search box does not re-scan every field of every row.
+  const searchQuery = inventorySearch.trim().toLowerCase();
+  const searchFiltered = useMemo(() => {
+    if (!data) return null;
+    const matches = (row: unknown) => !searchQuery || getSearchableText(row).includes(searchQuery);
+    return {
+      tournaments: data.tournamentInventory.filter(matches),
+      events: data.eventInventory.filter(matches),
+      registrations: data.registrationInventory.filter(matches),
+      matches: data.matchInventory.filter(matches),
+      teams: data.teamInventory.filter(matches),
+    };
+  }, [data, searchQuery]);
+
+  const registeredPlayerRows = useMemo(() => {
+    const registrations = searchFiltered?.registrations ?? [];
+    return registrations
+      .filter((row) => registrationStatusFilter === "ALL" || (registrationStatusFilter === "PENDING" ? row.status.toUpperCase() === "PENDING" : ["REGISTERED", "CONFIRMED"].includes(row.status.toUpperCase())))
+      .sort((a, b) => b.registeredAt.localeCompare(a.registeredAt));
+  }, [searchFiltered, registrationStatusFilter]);
+
+  const visiblePaymentRows = useMemo(() => {
+    const query = paymentSearch.trim().toLowerCase();
+    const payments = data?.paymentInventory ?? [];
+    return payments
+      .filter((payment) => !query || `${payment.playerName} ${payment.flatNumber} ${payment.tournament} ${payment.paymentMode} ${payment.transactionRef}`.toLowerCase().includes(query))
+      .sort((a, b) => b.paidAt.localeCompare(a.paidAt));
+  }, [data, paymentSearch]);
+
+  // Export all current filtered dashboard datasets in the selected report format.
+  const handleExport = (format: AnalyticsExportFormat) => {
     if (!data) return;
     try {
-      const quote = (value: unknown) => `"${String(value ?? "").replace(/"/g, '""')}"`;
-      const sections: string[] = [];
-      const add = (title: string, rows: any[]) => {
-        sections.push(quote(title));
-        if (!rows.length) { sections.push(quote("No records"), ""); return; }
-        const columns = Object.keys(rows[0]);
-        sections.push(columns.map(quote).join(","));
-        rows.forEach((row) => sections.push(columns.map((column) => quote(Array.isArray(row[column]) ? (row[column] as unknown[]).join("; ") : row[column])).join(",")));
-        sections.push("");
+      exportAnalyticsReport(data, format);
+      const successMessages: Record<AnalyticsExportFormat, string> = {
+        csv: "CSV report exported successfully",
+        xls: "Excel report exported successfully",
+        pdf: "PDF report opened for printing",
+        image: "PNG image exported successfully",
       };
-      add("Summary", Object.entries(data.kpis).map(([metric, value]) => ({ metric, value })));
-      add("Tournaments", data.tournamentInventory);
-      add("Events", data.eventInventory);
-      add("Registrations", data.registrationInventory);
-      add("Tournament payments", data.paymentInventory);
-      add("Matches", data.matchInventory);
-      add("Teams and squads", data.teamInventory);
-      const blob = new Blob(["\uFEFF" + sections.join("\r\n")], { type: "text/csv;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.setAttribute("href", url);
-      link.setAttribute("download", `sports_analytics_${new Date().toISOString().slice(0, 10)}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      toast.success("Analytics summary exported successfully");
-    } catch {
-      toast.error("Failed to export analytics");
+      toast.success(successMessages[format]);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to export analytics");
     }
   };
 
   // ── Access check ─────────────────────────────────────────────────────────
+
   if (!canAccess) {
     return (
       <div className="min-h-[50vh] flex flex-col items-center justify-center text-center p-8 bg-white border border-slate-200 rounded-2xl shadow-sm max-w-lg mx-auto mt-12 animate-in fade-in duration-300">
@@ -248,19 +547,21 @@ export function SportsAnalytics() {
     monthlyEvents,
     sportShare,
     participationTrend,
-    demographics,
     venueUtilization,
     sportLeaders,
     standings,
     sportNames,
     sportColorMap,
     eventInventory,
-    tournamentInventory,
     eventOptions,
     paymentInventory,
     registrationInventory,
     matchInventory,
-    teamInventory,
+    teamFormation,
+    eventReadiness,
+    schedulingAnalytics,
+    tournamentProgress,
+    tournamentProgressSources,
     dataWarnings,
   } = data;
 
@@ -289,149 +590,212 @@ export function SportsAnalytics() {
   const currentStandings = standingsTab && standings[standingsTab] ? standings[standingsTab] : [];
   const leaderSportKeys = Object.keys(sportLeaders);
   const currentSportLeaders = leaderboardTab && sportLeaders[leaderboardTab] ? sportLeaders[leaderboardTab] : [];
-  const searchMatches = (value: unknown) => !inventorySearch.trim() || JSON.stringify(value).toLowerCase().includes(inventorySearch.trim().toLowerCase());
-  const visibleTournaments = tournamentInventory.filter(searchMatches);
-  const visibleEvents = eventInventory.filter((event) => searchMatches(event));
-  const visibleRegistrations = registrationInventory.filter(searchMatches);
-  const visibleMatches = matchInventory.filter(searchMatches);
+  const visibleTournaments = searchFiltered?.tournaments ?? [];
+  const visibleEvents = searchFiltered?.events ?? [];
+  const visibleMatches = searchFiltered?.matches ?? [];
   const completedMatchResults = matchInventory
     .filter((match) => match.isCompleted && match.score !== "—")
     .sort((a, b) => Date.parse(b.scheduledAt) - Date.parse(a.scheduledAt));
   const tournamentWinners = matchInventory
     .filter((match) => match.isFinal && match.isCompleted && match.winner && match.winner.toLowerCase() !== "draw")
     .sort((a, b) => Date.parse(b.scheduledAt) - Date.parse(a.scheduledAt));
-  const visibleTeams = teamInventory.filter(searchMatches);
+  const visibleTeams = searchFiltered?.teams ?? [];
   const pendingRegistrationCount = registrationInventory.filter((row) => row.status.toUpperCase() === "PENDING").length;
-  const visiblePaymentRows = paymentInventory
-    .filter((payment) => !paymentSearch.trim() || `${payment.playerName} ${payment.flatNumber} ${payment.tournament} ${payment.paymentMode} ${payment.transactionRef}`.toLowerCase().includes(paymentSearch.trim().toLowerCase()))
-    .sort((a, b) => b.paidAt.localeCompare(a.paidAt));
-  const registeredPlayerRows = visibleRegistrations
-    .filter((row) => registrationStatusFilter === "ALL" || (registrationStatusFilter === "PENDING" ? row.status.toUpperCase() === "PENDING" : ["REGISTERED", "CONFIRMED"].includes(row.status.toUpperCase())))
-    .sort((a, b) => b.registeredAt.localeCompare(a.registeredAt));
+  const playerRowCount = serverPlayers ? serverPlayers.total : registeredPlayerRows.length;
+  const playerTotalPages = Math.max(1, Math.ceil(playerRowCount / playerPageSize));
+  const playerSafePage = Math.min(playerPage, playerTotalPages);
+  const pagedPlayerRows = serverPlayers
+    ? serverPlayers.rows
+    : registeredPlayerRows.slice((playerSafePage - 1) * playerPageSize, playerSafePage * playerPageSize);
   const jumpToInventory = (focus: typeof inventoryFocus) => {
+    setActiveSectionTab("ALL");
     setInventoryFocus(focus);
     setInventorySearch("");
+    setPlayerPage(1);
     window.setTimeout(() => document.getElementById("sports-operations-inventory")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
   };
   const jumpToPlayers = (status: typeof registrationStatusFilter = "ALL") => {
+    setActiveSectionTab("ALL");
     setInventoryFocus("all");
     setRegistrationStatusFilter(status);
     setInventorySearch("");
+    setPlayerPage(1);
     window.setTimeout(() => document.getElementById("registered-players")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
   };
-  const renderInventoryTable = (title: string, headers: string[], rows: (string | number)[][]) => (
-    <section className="overflow-hidden rounded-xl border border-border/70 bg-card">
-      <div className="flex items-center justify-between gap-3 border-b border-border/60 bg-muted/20 px-3 py-2.5">
-        <h4 className="m-0 text-xs font-bold text-foreground">{title}</h4>
-        <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">{rows.length} shown</span>
-      </div>
-      {rows.length ? <div className="max-h-72 overflow-auto">
-        <table className="w-full min-w-max text-left text-[11px]">
-          <thead className="sticky top-0 z-[1] bg-muted/80 text-[10px] uppercase tracking-wide text-muted-foreground"><tr>{headers.map((header) => <th key={header} className="px-3 py-2 font-bold">{header}</th>)}</tr></thead>
-          <tbody className="divide-y divide-border/40">{rows.map((row, rowIndex) => <tr key={`${title}-${rowIndex}`} className="hover:bg-muted/20">{row.map((cell, cellIndex) => <td key={cellIndex} className="max-w-64 truncate px-3 py-2 text-foreground" title={String(cell)}>{cell || "—"}</td>)}</tr>)}</tbody>
-        </table>
-      </div> : <p className="m-0 px-3 py-6 text-center text-xs text-muted-foreground">No {title.toLowerCase()} match the current filters.</p>}
-    </section>
-  );
+
+  const showSection = (section: Exclude<typeof activeSectionTab, "ALL">) =>
+    activeSectionTab === "ALL" || activeSectionTab === section;
 
   return (
     <div className="space-y-6 pb-14 animate-fade-in text-left">
-      {/* ── 1. Page heading and analytics controls ─────────────────────────── */}
-      <section className="overflow-hidden rounded-2xl border border-border/80 bg-card/80 shadow-sm backdrop-blur-md">
-        <div className="flex flex-col gap-3 border-b border-border/70 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-          <div className="flex min-w-0 items-center gap-3.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-primary text-white shadow-md shadow-primary/20">
-              <Activity className="h-6 w-6" />
-            </div>
-            <div className="min-w-0">
-              <h1 className="flex flex-wrap items-center gap-2 text-sm font-extrabold tracking-tight text-foreground">
-                Sports Analytics
-                <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${loading ? "bg-amber-500/10 text-amber-700 dark:text-amber-300" : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"}`}>
-                  <span className={`h-1.5 w-1.5 rounded-full ${loading ? "bg-amber-500 animate-pulse" : "bg-emerald-500"}`} />
-                  {loading ? "Updating" : "Live data"}
-                </span>
-              </h1>
-              <p className="mt-0.5 text-xs text-muted-foreground">Community sports activity, event operations, registrations and fixtures</p>
-            </div>
-          </div>
-          <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
-            {loading && data && <span role="status" className="text-xs text-muted-foreground">Updating results…</span>}
-            <button type="button" onClick={() => fetchData(true)} disabled={refreshing || loading} aria-label="Refresh analytics data" title="Refresh analytics data" className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground disabled:cursor-wait disabled:opacity-50">
-              <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin text-primary" : ""}`} />
-            </button>
-            <button type="button" onClick={handleExportCSV} disabled={!data} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-primary to-indigo-600 px-3.5 text-xs font-bold text-white shadow-md shadow-primary/20 transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50">
-              <Download className="h-3.5 w-3.5" /> Export CSV
-            </button>
-          </div>
-        </div>
-
-        <div className="space-y-3 p-4 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-xs font-bold text-foreground">Filter results</h2>
-              <p className="mt-0.5 text-[11px] text-muted-foreground">Choose a tournament first, then narrow by sport, gender, format and event.</p>
-            </div>
-            {hasActiveFilters && <button type="button" onClick={resetFilters} className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/10">Reset filters</button>}
-          </div>
-
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-5">
-            {/* Cascading analytics filters: Tournament → Sports → Gender → Format → Sports Event */}
-            <label className="min-w-0 text-[10px] font-semibold text-muted-foreground">Tournament
-              <span className="relative mt-1 block">
-                <select value={selectedTournament} onChange={(event) => { setSelectedTournament(event.target.value); setSelectedSport("ALL"); setSelectedGender("ALL"); setSelectedFormat("ALL"); setSelectedEventId("ALL"); }} aria-label="Filter analytics by tournament" className="h-10 w-full appearance-none rounded-xl border border-border bg-background px-3 pr-9 text-xs font-semibold text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15">
-                  <option value="ALL">All Tournaments</option>
-                  {data.tournamentOptions.map((tournament) => <option key={tournament.id} value={String(tournament.id)}>{tournament.name}</option>)}
-                </select><Trophy className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              </span>
-            </label>
-            <label className="min-w-0 text-[10px] font-semibold text-muted-foreground">Sport
-              <span className="relative mt-1 block">
-                <select value={selectedSport} onChange={(event) => { setSelectedSport(event.target.value); setSelectedGender("ALL"); setSelectedFormat("ALL"); setSelectedEventId("ALL"); }} aria-label="Filter analytics by sport" className="h-10 w-full appearance-none rounded-xl border border-border bg-background px-3 pr-9 text-xs font-semibold text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15">
-                  <option value="ALL">All Sports</option>{availableSports.map((sport) => <option key={sport} value={sport}>{sport}</option>)}
-                </select><Filter className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              </span>
-            </label>
-            <label className="min-w-0 text-[10px] font-semibold text-muted-foreground">Gender
-              <span className="relative mt-1 block">
-                <select value={selectedGender} onChange={(event) => { setSelectedGender(event.target.value); setSelectedFormat("ALL"); setSelectedEventId("ALL"); }} aria-label="Filter analytics by gender" className="h-10 w-full appearance-none rounded-xl border border-border bg-background px-3 pr-9 text-xs font-semibold text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15">
-                  <option value="ALL">All Genders</option>{availableGenders.map((gender) => <option key={gender} value={gender}>{formatAnalyticsFilterLabel(gender)}</option>)}
-                </select><Users className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              </span>
-            </label>
-            <label className="min-w-0 text-[10px] font-semibold text-muted-foreground">Format
-              <span className="relative mt-1 block">
-                <select value={selectedFormat} onChange={(event) => { setSelectedFormat(event.target.value); setSelectedEventId("ALL"); }} aria-label="Filter analytics by format" className="h-10 w-full appearance-none rounded-xl border border-border bg-background px-3 pr-9 text-xs font-semibold text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15">
-                  <option value="ALL">All Formats</option>{availableFormats.map((format) => <option key={format} value={format}>{formatAnalyticsFilterLabel(format)}</option>)}
-                </select><Filter className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              </span>
-            </label>
-            <label className="min-w-0 text-[10px] font-semibold text-muted-foreground">Sports event
-              <span className="relative mt-1 block">
-                <select value={selectedEventId} onChange={(event) => setSelectedEventId(event.target.value)} aria-label="Filter analytics by sports event" className="h-10 w-full appearance-none rounded-xl border border-border bg-background px-3 pr-9 text-xs font-semibold text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15">
-                  <option value="ALL">All Sports Events</option>{availableEvents.map((event) => <option key={event.id} value={String(event.id)}>{event.name}</option>)}
-                </select><Calendar className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              </span>
-            </label>
-          </div>
-
-          <div className="flex flex-col gap-2 border-t border-border/60 pt-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Date range</span>
-              <div className="flex items-center rounded-xl border border-border/60 bg-muted/60 p-1">
-                {[{ key: "ALL", label: "All time" }, { key: "THIS_YEAR", label: `${new Date().getFullYear()}` }, { key: "LAST_30_DAYS", label: "Past 30 days" }].map((t) => (
-                  <button key={t.key} type="button" aria-pressed={timeRange === t.key} onClick={() => setTimeRange(t.key as "ALL" | "THIS_YEAR" | "LAST_30_DAYS")} className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${timeRange === t.key ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
-                    {t.label}
-                  </button>
-                ))}
+      {/* ── 1. Hero Header & Analytics Controls ────────────────────────────── */}
+      <section className="overflow-hidden rounded-2xl border border-indigo-200/70 bg-card shadow-sm">
+        <div className="relative overflow-hidden bg-gradient-to-br from-slate-900 via-indigo-950 to-indigo-900 px-4 py-4 text-white sm:px-6 sm:py-5">
+          <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-indigo-500/20 blur-2xl" />
+          <div className="relative flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex min-w-0 items-center gap-3.5">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-white shadow-sm backdrop-blur-xs">
+                <Activity className="h-5 w-5 text-indigo-200" />
               </div>
-              <label className="sr-only" htmlFor="sports-analytics-year">Year</label>
-              <select id="sports-analytics-year" value={selectedYear} onChange={(event) => setSelectedYear(event.target.value)} aria-label="Filter analytics by year" className="h-9 rounded-xl border border-border bg-background px-3 text-xs font-semibold text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/15">
-                <option value="ALL">All years</option>{data.availableYears.map((year) => <option key={year} value={String(year)}>{year}</option>)}
-              </select>
+              <div className="min-w-0">
+                <h1 style={{ margin: 0 }} className="flex flex-wrap items-center gap-2 text-base font-extrabold tracking-tight text-white sm:text-xl">
+                  Sports Analytics
+                  <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${loading ? "border-amber-300/30 bg-amber-500/20 text-amber-200" : "border-emerald-300/30 bg-emerald-500/20 text-emerald-200"}`}>
+                    <span className={`h-1.5 w-1.5 rounded-full ${loading ? "bg-amber-400 animate-pulse" : "bg-emerald-400"}`} />
+                    {loading ? "Updating" : "Live data"}
+                  </span>
+                </h1>
+                <div className="mt-1 flex items-center gap-1.5">
+                  <p className="m-0 text-xs leading-tight text-indigo-100/85">
+                    Community sports activity, registration intelligence, scheduling readiness, and interactive match charts
+                  </p>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label="About Sports Analytics"
+                        title="About Sports Analytics"
+                        className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-indigo-200 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                      >
+                        <Info className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent align="start" className="z-[80] w-72 rounded-xl p-3 text-xs shadow-xl">
+                      <p className="m-0 text-xs font-bold text-foreground">About Sports Analytics</p>
+                      <p className="m-0 mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
+                        Community sports activity, event operations, registrations and fixtures. Use the filters to narrow tournaments, events or time ranges, then export the current view as PDF, Excel, CSV or a PNG snapshot.
+                      </p>
+                    </PopoverContent>
+                  </Popover>
+                </div>
+              </div>
             </div>
-            <p className="text-[10px] text-muted-foreground">Filters update the dashboard automatically.</p>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {loading && data && <span role="status" className="text-xs text-indigo-200">Updating results…</span>}
+              <button
+                type="button"
+                onClick={() => setShowFiltersModal(true)}
+                aria-haspopup="dialog"
+                title="Choose a tournament first, then narrow by sport, gender, format and event."
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3.5 text-xs font-bold text-white backdrop-blur-xs transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white cursor-pointer"
+              >
+                <Filter className="h-3.5 w-3.5 text-indigo-200" />
+                Filter results
+                {hasActiveFilters && <span className="rounded-full bg-amber-400 px-1.5 py-0.2 text-[10px] font-extrabold text-slate-950">Active</span>}
+              </button>
+              <button
+                type="button"
+                onClick={() => fetchData(true)}
+                disabled={refreshing || loading}
+                aria-label="Refresh analytics data"
+                title="Refresh analytics data"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/10 text-white backdrop-blur-xs transition-colors hover:bg-white/20 disabled:cursor-wait disabled:opacity-50 cursor-pointer"
+              >
+                <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin text-amber-300" : ""}`} />
+              </button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    disabled={!data}
+                    aria-label="Export analytics report"
+                    title="Export the current analytics view"
+                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-white px-3.5 text-xs font-bold text-slate-900 shadow-sm transition-colors hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                  >
+                    <Download className="h-3.5 w-3.5 text-indigo-600" /> Export
+                    <ChevronDown className="h-3 w-3 text-slate-500" aria-hidden="true" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="z-[80] w-52 rounded-xl p-1.5 shadow-xl">
+                  <DropdownMenuLabel className="px-2 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Export report
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => handleExport("pdf")} className="cursor-pointer gap-2 px-2 py-2 text-xs font-semibold">
+                    <FileText className="h-3.5 w-3.5 text-rose-500" aria-hidden="true" />
+                    <span>PDF document</span>
+                    <span className="ml-auto text-[10px] font-medium text-muted-foreground">Print view</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => handleExport("xls")} className="cursor-pointer gap-2 px-2 py-2 text-xs font-semibold">
+                    <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-500" aria-hidden="true" />
+                    <span>Excel workbook</span>
+                    <span className="ml-auto text-[10px] font-medium text-muted-foreground">XLS</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => handleExport("csv")} className="cursor-pointer gap-2 px-2 py-2 text-xs font-semibold">
+                    <FileDown className="h-3.5 w-3.5 text-indigo-500" aria-hidden="true" />
+                    <span>CSV spreadsheet</span>
+                    <span className="ml-auto text-[10px] font-medium text-muted-foreground">CSV</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => handleExport("image")} className="cursor-pointer gap-2 px-2 py-2 text-xs font-semibold">
+                    <FileImage className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+                    <span>Image snapshot</span>
+                    <span className="ml-auto text-[10px] font-medium text-muted-foreground">PNG</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
           </div>
         </div>
+
+        {/* Sub-Toolbar: Interactive Section Views + Time Range + Year */}
+        <div className="flex flex-col gap-3 border-t border-border/70 bg-card px-4 py-3 lg:flex-row lg:items-center lg:justify-between sm:px-6">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5" role="tablist" aria-label="Analytics sections">
+            {[
+              { id: "ALL" as const, label: "All Views" },
+              { id: "CHARTS" as const, label: "Charts & Trends" },
+              { id: "REGISTRATIONS" as const, label: "Registrations" },
+              { id: "SCHEDULING" as const, label: "Scheduling & Progress" },
+              { id: "STANDINGS" as const, label: "Standings & Winners" },
+              ...(selectedSport === "Cricket" || selectedSport === "ALL" ? [{ id: "CRICKET" as const, label: "Cricket Insights" }] : []),
+              { id: "INVENTORY" as const, label: "Inventory" },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={activeSectionTab === tab.id}
+                onClick={() => setActiveSectionTab(tab.id)}
+                className={`px-3 py-1.5 rounded-xl text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer border shrink-0 ${
+                  activeSectionTab === tab.id
+                    ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                    : "bg-muted/40 text-muted-foreground border-border/70 hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="flex items-center rounded-xl border border-border/70 bg-muted/50 p-0.5">
+              {[{ key: "ALL", label: "All time" }, { key: "THIS_YEAR", label: `${new Date().getFullYear()}` }, { key: "LAST_30_DAYS", label: "Past 30 days" }].map((t) => (
+                <button key={t.key} type="button" aria-pressed={timeRange === t.key} onClick={() => setTimeRange(t.key as "ALL" | "THIS_YEAR" | "LAST_30_DAYS")} className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-all cursor-pointer ${timeRange === t.key ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"}`}>
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            <label className="sr-only" htmlFor="sports-analytics-year">Year</label>
+            <select id="sports-analytics-year" value={selectedYear} onChange={(event) => setSelectedYear(event.target.value)} aria-label="Filter analytics by year" className="h-8 rounded-xl border border-border bg-background px-3 text-xs font-semibold text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/15">
+              <option value="ALL">All years</option>{data.availableYears.map((year) => <option key={year} value={String(year)}>{year}</option>)}
+            </select>
+            {hasActiveFilters && (
+              <button type="button" onClick={resetFilters} className="h-8 rounded-xl px-2.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/10 cursor-pointer">
+                Reset filters
+              </button>
+            )}
+          </div>
+        </div>
+
+        {hasActiveFilters && <div className="flex flex-wrap items-center gap-1.5 border-t border-border/70 bg-muted/20 px-4 py-2.5 sm:px-6">
+          {selectedTournament !== "ALL" && <span className="rounded-full bg-card border border-border px-2.5 py-1 text-[10px] font-semibold text-foreground">Tournament: {data.tournamentOptions.find((tournament) => String(tournament.id) === selectedTournament)?.name || selectedTournament}</span>}
+          {selectedSport !== "ALL" && <button type="button" onClick={() => setSelectedSport("ALL")} className="rounded-full bg-indigo-500/10 border border-indigo-500/20 px-2.5 py-1 text-[10px] font-semibold text-indigo-700 dark:text-indigo-300 inline-flex items-center gap-1 cursor-pointer">Sport: {selectedSport} <X className="h-2.5 w-2.5" /></button>}
+          {selectedGender !== "ALL" && <span className="rounded-full bg-card border border-border px-2.5 py-1 text-[10px] font-semibold text-foreground">Gender: {formatAnalyticsFilterLabel(selectedGender)}</span>}
+          {selectedFormat !== "ALL" && <span className="rounded-full bg-card border border-border px-2.5 py-1 text-[10px] font-semibold text-foreground">Format: {formatAnalyticsFilterLabel(selectedFormat)}</span>}
+          {selectedEventId !== "ALL" && <span className="rounded-full bg-card border border-border px-2.5 py-1 text-[10px] font-semibold text-foreground">Event: {eventOptions.find((event) => String(event.id) === selectedEventId)?.name || selectedEventId}</span>}
+          {timeRange !== "ALL" && <span className="rounded-full bg-card border border-border px-2.5 py-1 text-[10px] font-semibold text-foreground">Range: {timeRange === "THIS_YEAR" ? new Date().getFullYear() : timeRange === "LAST_30_DAYS" ? "Past 30 days" : "All time"}</span>}
+          {selectedYear !== "ALL" && <span className="rounded-full bg-card border border-border px-2.5 py-1 text-[10px] font-semibold text-foreground">Year: {selectedYear}</span>}
+        </div>}
       </section>
 
       {error && data && <div role="alert" className="flex flex-col gap-2 rounded-xl border border-rose-300/60 bg-rose-500/5 px-3.5 py-3 text-xs text-rose-900 dark:text-rose-100 sm:flex-row sm:items-center sm:justify-between">
@@ -443,141 +807,162 @@ export function SportsAnalytics() {
         {dataWarnings.map((warning) => <p key={warning} className="m-0 flex items-start gap-2"><AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{warning}</p>)}
       </div>}
 
-      {/* ── 2. KPI Cards Grid ────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-8 gap-2.5 sm:gap-3">
+      {/* ── 2. Executive KPI Cards Grid ─────────────────────────────────────── */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 2xl:grid-cols-8 gap-3">
         {/* Total Tournaments */}
-        <button type="button" onClick={() => jumpToInventory("tournaments")} aria-label={`View ${kpis.totalTournaments} tournament records`} aria-pressed={inventoryFocus === "tournaments"} className={`w-full cursor-pointer rounded-xl border bg-card p-2.5 text-left shadow-xs transition-all hover:border-primary/50 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:p-3 ${inventoryFocus === "tournaments" ? "border-primary ring-2 ring-primary/15" : "border-border/80"}`}>
-          <div className="flex items-center justify-between mb-1.5">
-            <div className="h-7 w-7 rounded-lg bg-amber-500/10 text-amber-500 flex items-center justify-center">
-              <Trophy className="h-3.5 w-3.5" />
+        <button type="button" onClick={() => jumpToInventory("tournaments")} aria-label={`View ${kpis.totalTournaments} tournament records`} aria-pressed={inventoryFocus === "tournaments"} className={`w-full cursor-pointer rounded-2xl border bg-card p-3.5 text-left shadow-xs transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${inventoryFocus === "tournaments" ? "border-primary ring-2 ring-primary/15" : "border-border/80"}`}>
+          <div className="flex items-center justify-between mb-2">
+            <div className="h-8 w-8 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
+              <Trophy className="h-4 w-4" />
             </div>
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400">
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400">
               Filtered
             </span>
           </div>
-          <p className="text-base sm:text-xl font-extrabold text-foreground">{kpis.totalTournaments}</p>
-          <p className="text-xs font-medium text-muted-foreground mt-0.5">Total Tournaments</p>
+          <p className="text-xl sm:text-2xl font-extrabold tabular-nums text-foreground">{kpis.totalTournaments}</p>
+          <p className="text-xs font-semibold text-muted-foreground mt-0.5">Total Tournaments</p>
         </button>
 
         {/* Total Events */}
-        <button type="button" onClick={() => jumpToInventory("events")} aria-label={`View ${kpis.totalEvents} sports events`} aria-pressed={inventoryFocus === "events"} className={`w-full cursor-pointer rounded-xl border bg-card p-2.5 text-left shadow-xs transition-all hover:border-primary/50 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:p-3 ${inventoryFocus === "events" ? "border-primary ring-2 ring-primary/15" : "border-border/80"}`}>
-          <div className="flex items-center justify-between mb-1.5">
-            <div className="h-7 w-7 rounded-lg bg-indigo-500/10 text-indigo-500 flex items-center justify-center">
-              <Target className="h-3.5 w-3.5" />
+        <button type="button" onClick={() => jumpToInventory("events")} aria-label={`View ${kpis.totalEvents} sports events`} aria-pressed={inventoryFocus === "events"} className={`w-full cursor-pointer rounded-2xl border bg-card p-3.5 text-left shadow-xs transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${inventoryFocus === "events" ? "border-primary ring-2 ring-primary/15" : "border-border/80"}`}>
+          <div className="flex items-center justify-between mb-2">
+            <div className="h-8 w-8 rounded-xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center">
+              <Target className="h-4 w-4" />
             </div>
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
-              {kpis.liveEvents} Live matches
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+              {kpis.liveEvents} Live
             </span>
           </div>
-          <p className="text-base sm:text-xl font-extrabold text-foreground">{kpis.totalEvents}</p>
-          <p className="text-xs font-medium text-muted-foreground mt-0.5">Total Sport Events</p>
+          <p className="text-xl sm:text-2xl font-extrabold tabular-nums text-foreground">{kpis.totalEvents}</p>
+          <p className="text-xs font-semibold text-muted-foreground mt-0.5">Total Sport Events</p>
         </button>
 
-        {/* Pending registrations are actionable and open the participant list filtered to pending records. */}
-        <button type="button" onClick={() => jumpToPlayers("PENDING")} aria-label={`View ${pendingRegistrationCount} pending player registrations`} className="w-full cursor-pointer rounded-xl border border-amber-200/80 bg-card p-2.5 text-left shadow-xs transition-all hover:border-amber-400 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 sm:p-3">
-          <div className="flex items-center justify-between mb-1.5">
-            <div className="h-7 w-7 rounded-lg bg-amber-500/10 text-amber-600 flex items-center justify-center">
-              <AlertCircle className="h-3.5 w-3.5" />
+        {/* Pending registrations */}
+        <button type="button" onClick={() => jumpToPlayers("PENDING")} aria-label={`View ${pendingRegistrationCount} pending player registrations`} className="w-full cursor-pointer rounded-2xl border border-amber-200/80 bg-card p-3.5 text-left shadow-xs transition-all hover:-translate-y-0.5 hover:border-amber-400 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500">
+          <div className="flex items-center justify-between mb-2">
+            <div className="h-8 w-8 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center">
+              <AlertCircle className="h-4 w-4" />
             </div>
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-400">
-              {pendingRegistrationCount ? "Needs attention" : "All reviewed"}
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-400">
+              {pendingRegistrationCount ? "Attention" : "Reviewed"}
             </span>
           </div>
-          <p className="text-base sm:text-xl font-extrabold text-foreground">{pendingRegistrationCount}</p>
-          <p className="text-xs font-medium text-muted-foreground mt-0.5">Pending Registrations</p>
+          <p className="text-xl sm:text-2xl font-extrabold tabular-nums text-foreground">{pendingRegistrationCount}</p>
+          <p className="text-xs font-semibold text-muted-foreground mt-0.5">Pending Approvals</p>
         </button>
 
         {/* Capacity Fill Rate */}
-        <button type="button" onClick={() => jumpToInventory("capacity")} aria-label="View events with capacity data" aria-pressed={inventoryFocus === "capacity"} className={`w-full cursor-pointer rounded-xl border bg-card p-2.5 text-left shadow-xs transition-all hover:border-primary/50 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:p-3 ${inventoryFocus === "capacity" ? "border-primary ring-2 ring-primary/15" : "border-border/80"}`}>
-          <div className="flex items-center justify-between mb-1.5">
-            <div className="h-7 w-7 rounded-lg bg-sky-500/10 text-sky-500 flex items-center justify-center">
-              <Zap className="h-3.5 w-3.5" />
+        <button type="button" onClick={() => jumpToInventory("capacity")} aria-label="View events with capacity data" aria-pressed={inventoryFocus === "capacity"} className={`w-full cursor-pointer rounded-2xl border bg-card p-3.5 text-left shadow-xs transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${inventoryFocus === "capacity" ? "border-primary ring-2 ring-primary/15" : "border-border/80"}`}>
+          <div className="flex items-center justify-between mb-2">
+            <div className="h-8 w-8 rounded-xl bg-sky-500/10 text-sky-500 flex items-center justify-center">
+              <Zap className="h-4 w-4" />
             </div>
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-sky-500/10 text-sky-600 dark:text-sky-400">
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-600 dark:text-sky-400">
               Slots
             </span>
           </div>
-          <p className="text-base sm:text-xl font-extrabold text-foreground">{kpis.capacityTracked ? `${kpis.capacityFillRate}%` : "—"}</p>
-          <div className="w-full bg-muted rounded-full h-1 mt-1 overflow-hidden">
+          <p className="text-xl sm:text-2xl font-extrabold tabular-nums text-foreground">{kpis.capacityTracked ? `${kpis.capacityFillRate}%` : "—"}</p>
+          <div className="w-full bg-muted rounded-full h-1.5 mt-1.5 overflow-hidden">
             <div className="bg-sky-500 h-full rounded-full transition-all duration-500" style={{ width: `${kpis.capacityTracked ? kpis.capacityFillRate : 0}%` }} />
           </div>
-          <p className="text-xs font-medium text-muted-foreground mt-0.5">Slot Fill Rate</p>
+          <p className="text-xs font-semibold text-muted-foreground mt-1">Slot Fill Rate</p>
         </button>
 
-        {/* A participant counts once per tournament, even when registered in multiple events. */}
-        <button type="button" onClick={() => jumpToInventory("tournaments")} aria-label={`View ${kpis.tournamentRegistrants} registered tournament users`} aria-pressed={inventoryFocus === "tournaments"} className={`w-full cursor-pointer rounded-xl border bg-card p-2.5 text-left shadow-xs transition-all hover:border-primary/50 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:p-3 ${inventoryFocus === "tournaments" ? "border-primary ring-2 ring-primary/15" : "border-border/80"}`}>
-          <div className="flex items-center justify-between mb-1.5">
-            <div className="h-7 w-7 rounded-lg bg-violet-500/10 text-violet-500 flex items-center justify-center">
-              <Trophy className="h-3.5 w-3.5" />
+        {/* Registered Tournament Users */}
+        <button type="button" onClick={() => jumpToInventory("tournaments")} aria-label={`View ${kpis.tournamentRegistrants} registered tournament users`} aria-pressed={inventoryFocus === "tournaments"} className={`w-full cursor-pointer rounded-2xl border bg-card p-3.5 text-left shadow-xs transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${inventoryFocus === "tournaments" ? "border-primary ring-2 ring-primary/15" : "border-border/80"}`}>
+          <div className="flex items-center justify-between mb-2">
+            <div className="h-8 w-8 rounded-xl bg-violet-500/10 text-violet-500 flex items-center justify-center">
+              <Trophy className="h-4 w-4" />
             </div>
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-violet-500/10 text-violet-600 dark:text-violet-400">
-              Across tournaments
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-violet-500/10 text-violet-600 dark:text-violet-400">
+              Unique
             </span>
           </div>
-          <p className="text-base sm:text-xl font-extrabold text-foreground">{kpis.tournamentRegistrants}</p>
-          <p className="text-xs font-medium text-muted-foreground mt-0.5">Registered Tournament Users</p>
+          <p className="text-xl sm:text-2xl font-extrabold tabular-nums text-foreground">{kpis.tournamentRegistrants}</p>
+          <p className="text-xs font-semibold text-muted-foreground mt-0.5">Tournament Users</p>
         </button>
 
-        {/* Event entries count each active player registration across the sports events. */}
-        <button type="button" onClick={() => jumpToPlayers()} aria-label={`View ${kpis.eventPlayerEntries} registered player entries across sports events`} className="w-full cursor-pointer rounded-xl border border-border/80 bg-card p-2.5 text-left shadow-xs transition-all hover:border-primary/50 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:p-3">
-          <div className="flex items-center justify-between mb-1.5">
-            <div className="h-7 w-7 rounded-lg bg-fuchsia-500/10 text-fuchsia-500 flex items-center justify-center">
-              <UserCheck className="h-3.5 w-3.5" />
+        {/* Registered Event Players */}
+        <button type="button" onClick={() => jumpToPlayers()} aria-label={`View ${kpis.eventPlayerEntries} registered player entries across sports events`} className="w-full cursor-pointer rounded-2xl border border-border/80 bg-card p-3.5 text-left shadow-xs transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <div className="flex items-center justify-between mb-2">
+            <div className="h-8 w-8 rounded-xl bg-fuchsia-500/10 text-fuchsia-500 flex items-center justify-center">
+              <UserCheck className="h-4 w-4" />
             </div>
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-fuchsia-500/10 text-fuchsia-600 dark:text-fuchsia-400">
-              All sports events
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-fuchsia-500/10 text-fuchsia-600 dark:text-fuchsia-400">
+              Entries
             </span>
           </div>
-          <p className="text-base sm:text-xl font-extrabold text-foreground">{kpis.eventPlayerEntries}</p>
-          <p className="text-xs font-medium text-muted-foreground mt-0.5">Registered Event Players</p>
+          <p className="text-xl sm:text-2xl font-extrabold tabular-nums text-foreground">{kpis.eventPlayerEntries}</p>
+          <p className="text-xs font-semibold text-muted-foreground mt-0.5">Event Entries</p>
         </button>
 
-        {/* Collected payments include paid records only; waived entries are excluded. */}
-        <button type="button" onClick={() => setShowPaymentDetails(true)} aria-label={paymentScopeUnavailable ? "Tournament payment totals are unavailable for event-level filters" : `View ${formatINR(kpis.paymentCollectedAmount)} collected in tournament payments`} aria-haspopup="dialog" className="w-full cursor-pointer rounded-xl border border-emerald-200/80 bg-card p-2.5 text-left shadow-xs transition-all hover:border-emerald-400 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 sm:p-3">
-          <div className="flex items-center justify-between mb-1.5">
-            <div className="h-7 w-7 rounded-lg bg-emerald-500/10 text-emerald-600 flex items-center justify-center">
-              <IndianRupee className="h-3.5 w-3.5" />
+        {/* Collected Payments */}
+        <button type="button" onClick={() => setShowPaymentDetails(true)} aria-label={paymentScopeUnavailable ? "Tournament payment totals are unavailable for event-level filters" : `View ${formatINR(kpis.paymentCollectedAmount)} collected in tournament payments`} aria-haspopup="dialog" className="w-full cursor-pointer rounded-2xl border border-emerald-200/80 bg-card p-3.5 text-left shadow-xs transition-all hover:-translate-y-0.5 hover:border-emerald-400 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+          <div className="flex items-center justify-between mb-2">
+            <div className="h-8 w-8 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center">
+              <IndianRupee className="h-4 w-4" />
             </div>
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
-              {paymentScopeUnavailable ? "Tournament-only data" : `${kpis.paidTournamentPlayers} paid`}
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
+              {paymentScopeUnavailable ? "Tournament-only" : `${kpis.paidTournamentPlayers} paid`}
             </span>
           </div>
-          <p className="text-base sm:text-xl font-extrabold text-foreground">{paymentScopeUnavailable ? "—" : formatINR(kpis.paymentCollectedAmount)}</p>
-          <p className="text-xs font-medium text-muted-foreground mt-0.5">{paymentScopeUnavailable ? "Payments not tracked by event" : "Payment Collected · View details"}</p>
+          <p className="text-xl sm:text-2xl font-extrabold tabular-nums text-foreground">{paymentScopeUnavailable ? "—" : formatINR(kpis.paymentCollectedAmount)}</p>
+          <p className="text-xs font-semibold text-muted-foreground mt-0.5">{paymentScopeUnavailable ? "By tournament only" : "Payment Collected →"}</p>
         </button>
 
         {/* Open Registrations */}
-        <button type="button" onClick={() => jumpToInventory("open-events")} aria-label={`View ${kpis.openRegistrations} events open for registration`} aria-pressed={inventoryFocus === "open-events"} className={`w-full cursor-pointer rounded-xl border bg-card p-2.5 text-left shadow-xs transition-all hover:border-primary/50 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:p-3 ${inventoryFocus === "open-events" ? "border-primary ring-2 ring-primary/15" : "border-border/80"}`}>
-          <div className="flex items-center justify-between mb-1.5">
-            <div className="h-7 w-7 rounded-lg bg-pink-500/10 text-pink-500 flex items-center justify-center">
-              <TrendingUp className="h-3.5 w-3.5" />
+        <button type="button" onClick={() => jumpToInventory("open-events")} aria-label={`View ${kpis.openRegistrations} events open for registration`} aria-pressed={inventoryFocus === "open-events"} className={`w-full cursor-pointer rounded-2xl border bg-card p-3.5 text-left shadow-xs transition-all hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${inventoryFocus === "open-events" ? "border-primary ring-2 ring-primary/15" : "border-border/80"}`}>
+          <div className="flex items-center justify-between mb-2">
+            <div className="h-8 w-8 rounded-xl bg-pink-500/10 text-pink-500 flex items-center justify-center">
+              <TrendingUp className="h-4 w-4" />
             </div>
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-pink-500/10 text-pink-600 dark:text-pink-400">
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-pink-500/10 text-pink-600 dark:text-pink-400">
               Joinable
             </span>
           </div>
-          <p className="text-base sm:text-xl font-extrabold text-foreground">{kpis.openRegistrations}</p>
-          <p className="text-xs font-medium text-muted-foreground mt-0.5">Open Registrations</p>
+          <p className="text-xl sm:text-2xl font-extrabold tabular-nums text-foreground">{kpis.openRegistrations}</p>
+          <p className="text-xs font-semibold text-muted-foreground mt-0.5">Open Registrations</p>
         </button>
       </div>
 
-      <section id="registered-players" className="scroll-mt-4 overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm">
+      {/* Tournament Progress & Event Tracking */}
+      {showSection("SCHEDULING") && (
+        <SportsTournamentProgressSection
+          analytics={tournamentProgress}
+          sources={tournamentProgressSources}
+        />
+      )}
+
+      {/* Registration intelligence: growth, sport mix, demographics and residence reach */}
+      {showSection("REGISTRATIONS") && (
+        <SportsRegistrationInsights registrations={registrationInventory} />
+      )}
+
+      {/* Team formation targets, registration gaps and partner matching */}
+      {showSection("SCHEDULING") && (
+        <SportsTeamFormationSection
+          analytics={teamFormation}
+          onSelectEvent={(eventId) => setSelectedEventId(String(eventId))}
+        />
+      )}
+
+      {showSection("REGISTRATIONS") && <section id="registered-players" className="scroll-mt-4 overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm">
         <div className="flex flex-col gap-3 border-b border-border/60 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="m-0 text-sm font-extrabold text-foreground">Registered players</h3>
-              <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-700">{registeredPlayerRows.length} shown · {registrationInventory.length} total</span>
+              <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-700">{playerRowCount} {serverPlayers ? "matching" : "shown"} · {registrationInventory.length} total{serverPlayersLoading ? " · loading…" : ""}</span>
             </div>
             <p className="mt-1 text-xs text-muted-foreground">Participants registered for events in the selected sport and date range.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <label className="relative block w-full sm:w-48">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <input value={inventorySearch} onChange={(event) => setInventorySearch(event.target.value)} placeholder="Search players or events" aria-label="Search registered players and sports records" className="w-full rounded-lg border border-border bg-background py-2 pl-8 pr-2.5 text-[11px] text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/15" />
+              <input value={inventorySearch} onChange={(event) => { setInventorySearch(event.target.value); setPlayerPage(1); }} placeholder="Search players or events" aria-label="Search registered players and sports records" className="w-full rounded-lg border border-border bg-background py-2 pl-8 pr-2.5 text-[11px] text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/15" />
             </label>
             <div className="flex rounded-lg bg-muted p-1" role="group" aria-label="Filter registrations by status">
               {[{ value: "ALL", label: "All" }, { value: "CONFIRMED", label: "Registered" }, { value: "PENDING", label: "Pending" }].map((option) => (
-                <button key={option.value} type="button" onClick={() => setRegistrationStatusFilter(option.value as typeof registrationStatusFilter)} className={`rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition ${registrationStatusFilter === option.value ? "bg-card text-primary shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+                <button key={option.value} type="button" onClick={() => { setRegistrationStatusFilter(option.value as typeof registrationStatusFilter); setPlayerPage(1); }} className={`rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition ${registrationStatusFilter === option.value ? "bg-card text-primary shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
                   {option.label}{option.value === "CONFIRMED" ? ` (${registrationInventory.filter((row) => ["REGISTERED", "CONFIRMED"].includes(row.status.toUpperCase())).length})` : option.value === "PENDING" ? ` (${registrationInventory.filter((row) => row.status.toUpperCase() === "PENDING").length})` : ""}
                 </button>
               ))}
@@ -587,27 +972,38 @@ export function SportsAnalytics() {
             </button>
           </div>
         </div>
-        {registeredPlayerRows.length ? <div className="max-h-[420px] overflow-auto">
-          <table className="w-full min-w-[760px] text-left text-xs">
-            <thead className="sticky top-0 z-[1] bg-muted/80 text-[10px] uppercase tracking-wide text-muted-foreground"><tr>
-              {["Player", "Event", "Tournament / category", "Flat", "Status", "Registered"].map((heading) => <th key={heading} className="px-4 py-2.5 font-bold">{heading}</th>)}
-            </tr></thead>
-            <tbody className="divide-y divide-border/40">
-              {registeredPlayerRows.map((row) => <tr key={row.id} className="hover:bg-muted/20">
-                <td className="px-4 py-3"><p className="m-0 font-bold text-foreground">{row.participant}</p><p className="mt-0.5 text-[10px] text-muted-foreground">{row.relation}</p></td>
-                <td className="px-4 py-3"><p className="m-0 font-semibold text-foreground">{row.event}</p><p className="mt-0.5 text-[10px] text-muted-foreground">{row.sport}</p></td>
-                <td className="px-4 py-3"><p className="m-0 text-foreground">{row.tournament}</p><p className="mt-0.5 text-[10px] text-muted-foreground">Role / category: {row.category}</p></td>
-                <td className="px-4 py-3 text-foreground">{row.flat}</td>
-                <td className="px-4 py-3"><span className={`rounded-full px-2 py-1 text-[10px] font-bold ${row.status.toUpperCase() === "PENDING" ? "bg-amber-500/10 text-amber-700" : "bg-emerald-500/10 text-emerald-700"}`}>{row.status}</span></td>
-                <td className="px-4 py-3 text-muted-foreground">{row.registeredAt}</td>
-              </tr>)}
-            </tbody>
-          </table>
-        </div> : <div className="px-4 py-10 text-center text-xs text-muted-foreground">No registrations match this status and the selected filters.</div>}
-      </section>
+        {playerRowCount ? <>
+          <div className="max-h-[420px] overflow-auto">
+            <table className="w-full min-w-[760px] text-left text-xs">
+              <thead className="sticky top-0 z-[1] bg-muted/80 text-[10px] uppercase tracking-wide text-muted-foreground"><tr>
+                {["Player", "Event", "Tournament / category", "Flat", "Status", "Registered"].map((heading) => <th key={heading} className="px-4 py-2.5 font-bold">{heading}</th>)}
+              </tr></thead>
+              <tbody className="divide-y divide-border/40">
+                {pagedPlayerRows.map((row) => <tr key={row.id} className="hover:bg-muted/20">
+                  <td className="px-4 py-3"><p className="m-0 font-bold text-foreground">{row.participant}</p><p className="mt-0.5 text-[10px] text-muted-foreground">{row.relation}</p></td>
+                  <td className="px-4 py-3"><p className="m-0 font-semibold text-foreground">{row.event}</p><p className="mt-0.5 text-[10px] text-muted-foreground">{row.sport}</p></td>
+                  <td className="px-4 py-3"><p className="m-0 text-foreground">{row.tournament}</p><p className="mt-0.5 text-[10px] text-muted-foreground">Role / category: {row.category}</p></td>
+                  <td className="px-4 py-3 text-foreground">{row.flat}</td>
+                  <td className="px-4 py-3"><span className={`rounded-full px-2 py-1 text-[10px] font-bold ${row.status.toUpperCase() === "PENDING" ? "bg-amber-500/10 text-amber-700" : "bg-emerald-500/10 text-emerald-700"}`}>{row.status}</span></td>
+                  <td className="px-4 py-3 text-muted-foreground">{row.registeredAt}</td>
+                </tr>)}
+              </tbody>
+            </table>
+          </div>
+          <TablePagination
+            total={playerRowCount}
+            page={playerSafePage}
+            pageSize={playerPageSize}
+            onPageChange={setPlayerPage}
+            onPageSizeChange={(next) => { setPlayerPageSize(next); setPlayerPage(1); }}
+            itemLabel="players"
+            ariaLabel="Registered players pagination"
+          />
+        </> : <div className="px-4 py-10 text-center text-xs text-muted-foreground">No registrations match this status and the selected filters.</div>}
+      </section>}
 
       {/* Complete filtered sports inventory for admin operations */}
-      <section id="sports-operations-inventory" className="scroll-mt-4 space-y-3 rounded-2xl border border-border/80 bg-muted/10 p-3 shadow-sm sm:p-4">
+      {showSection("INVENTORY") && <section id="sports-operations-inventory" className="scroll-mt-4 space-y-3 rounded-2xl border border-border/80 bg-muted/10 p-3 shadow-sm sm:p-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex items-center gap-2"><h3 className="m-0 text-sm font-extrabold text-foreground">Sports operations inventory</h3>{inventoryFocus !== "all" && <button type="button" onClick={() => setInventoryFocus("all")} className="text-[10px] font-bold text-primary hover:underline">Show all</button>}</div>
@@ -615,15 +1011,15 @@ export function SportsAnalytics() {
           </div>
         </div>
         <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-          {(inventoryFocus === "all" || inventoryFocus === "tournaments") && renderInventoryTable("Tournaments", ["Tournament", "Status", "Dates", "Events", "Registered users", "Event entries", "Sports"], visibleTournaments.map((row) => [row.name, row.status, `${row.startDate || "—"} – ${row.endDate || "—"}`, row.eventCount, row.registeredUsers, row.registrations, row.sports.join(", ")]))}
-          {(inventoryFocus === "all" || inventoryFocus === "events" || inventoryFocus === "capacity" || inventoryFocus === "open-events") && renderInventoryTable(inventoryFocus === "open-events" ? "Events open for registration" : inventoryFocus === "capacity" ? "Events with configured capacity" : "Events", ["Event", "Sport", "Gender", "Format", "Tournament", "Date", "Venue", "Status", "Registered / Capacity", "Confirmed", "Pending"], visibleEvents.filter((row) => inventoryFocus === "capacity" ? Number(row.capacity) > 0 : inventoryFocus === "open-events" ? ["OPEN", "REGISTRATION_OPEN"].includes(row.status.toUpperCase()) : true).map((row) => [row.name, row.sport, row.gender, row.formats.join(", "), row.tournament, row.date, row.venue, row.status, `${row.registered} / ${row.capacity ?? "—"}`, row.confirmed, row.pending]))}
-          {(inventoryFocus === "all" || inventoryFocus === "matches") && renderInventoryTable("Match schedule and results", ["Tournament", "Event", "Stage", "Fixture", "Score", "Winner", "Scheduled", "Venue", "Status"], visibleMatches.map((row) => [row.tournament, row.event, row.stage, `${row.homeTeam} vs ${row.awayTeam}`, row.score, row.winner || "—", row.scheduledAt, row.venue, row.status]))}
-          {inventoryFocus === "all" && renderInventoryTable("Teams and squads", ["Team", "Tournament / auction", "Event", "Sport", "Captain", "Players"], visibleTeams.map((row) => [row.team, row.tournament, row.event, row.sport, row.captain, row.players.length ? row.players.join(", ") : `${row.playerCount} players`]))}
+          {(inventoryFocus === "all" || inventoryFocus === "tournaments") && <InventoryTable key={`tournaments|${inventorySearch}|${inventoryFocus}`} pageSize={inventoryPageSize} onPageSizeChange={setInventoryPageSize} title="Tournaments" headers={["Tournament", "Status", "Dates", "Events", "Registered users", "Event entries", "Sports"]} rows={visibleTournaments.map((row) => [row.name, row.status, `${row.startDate || "—"} – ${row.endDate || "—"}`, row.eventCount, row.registeredUsers, row.registrations, row.sports.join(", ")])} />}
+          {(inventoryFocus === "all" || inventoryFocus === "events" || inventoryFocus === "capacity" || inventoryFocus === "open-events") && <InventoryTable key={`events|${inventorySearch}|${inventoryFocus}`} pageSize={inventoryPageSize} onPageSizeChange={setInventoryPageSize} title={inventoryFocus === "open-events" ? "Events open for registration" : inventoryFocus === "capacity" ? "Events with configured capacity" : "Events"} headers={["Event", "Sport", "Gender", "Format", "Tournament", "Date", "Venue", "Status", "Registered / Capacity", "Confirmed", "Pending"]} rows={visibleEvents.filter((row) => inventoryFocus === "capacity" ? Number(row.capacity) > 0 : inventoryFocus === "open-events" ? ["OPEN", "REGISTRATION_OPEN"].includes(row.status.toUpperCase()) : true).map((row) => [row.name, row.sport, row.gender, row.formats.join(", "), row.tournament, row.date, row.venue, row.status, `${row.registered} / ${row.capacity ?? "—"}`, row.confirmed, row.pending])} />}
+          {(inventoryFocus === "all" || inventoryFocus === "matches") && <InventoryTable key={`matches|${inventorySearch}|${inventoryFocus}`} pageSize={inventoryPageSize} onPageSizeChange={setInventoryPageSize} title="Match schedule and results" headers={["Tournament", "Event", "Stage", "Fixture", "Score", "Winner", "Scheduled", "Venue", "Status"]} rows={visibleMatches.map((row) => [row.tournament, row.event, row.stage, `${row.homeTeam} vs ${row.awayTeam}`, row.score, row.winner || "—", row.scheduledAt, row.venue, row.status])} />}
+          {inventoryFocus === "all" && <InventoryTable key={`teams|${inventorySearch}|${inventoryFocus}`} pageSize={inventoryPageSize} onPageSizeChange={setInventoryPageSize} title="Teams and squads" headers={["Team", "Tournament / auction", "Event", "Sport", "Captain", "Players"]} rows={visibleTeams.map((row) => [row.team, row.tournament, row.event, row.sport, row.captain, row.players.length ? row.players.join(", ") : `${row.playerCount} players`])} />}
         </div>
-      </section>
+      </section>}
 
       {/* Completed match outcomes and winners recorded from final fixtures */}
-      <section className="overflow-hidden rounded-3xl border border-indigo-100 bg-gradient-to-br from-indigo-50/70 via-background to-amber-50/40 p-3 shadow-sm sm:p-5">
+      {showSection("STANDINGS") && <section className="overflow-hidden rounded-3xl border border-indigo-100 bg-gradient-to-br from-indigo-50/70 via-background to-amber-50/40 p-3 shadow-sm sm:p-5">
         <header className="mb-4 flex flex-col gap-3 rounded-2xl border border-white/80 bg-card/90 p-3.5 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-4">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-500/20"><Trophy className="h-5 w-5" /></div>
@@ -714,30 +1110,44 @@ export function SportsAnalytics() {
             </div>}
           </section>
         </div>
-      </section>
+      </section>}
 
-      {/* ── 3. Performance & Demographics (2-Column Main Section) ─────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* LEFT COLUMN: Participation Area & Monthly Trends (8 Cols) */}
-        <div className="lg:col-span-8 space-y-6">
-          {/* Participation & Athlete Inflow Area Chart */}
-          <div className="bg-card border border-border/80 rounded-2xl p-5 shadow-sm">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h3 className="text-xs font-bold text-foreground flex items-center gap-2">
-                  <Flame className="w-4 h-4 text-orange-500" />
-                  Registrations and event activity
-                </h3>
-                <p className="text-xs text-muted-foreground mt-0.5">
-              Registration records and event dates by month
-                </p>
-              </div>
-              <span className="text-[10px] font-semibold px-2.5 py-1 rounded-lg bg-muted text-muted-foreground">
-                Monthly Wave
-              </span>
+      {/* ── 3. Performance & event coverage ─────────────────────────────────── */}
+      {showSection("CHARTS") && <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+        {/* Participation & Athlete Inflow Area Chart */}
+        <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm lg:col-span-7">
+          <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h3 className="flex items-center gap-2 text-xs font-bold text-foreground">
+                <Flame className="h-4 w-4 text-orange-500" />
+                Registrations and event activity
+              </h3>
+              <p className="mt-0.5 text-xs text-muted-foreground">Registration records and event dates by month</p>
             </div>
+            <div className="flex items-center gap-1 rounded-xl border border-border/60 bg-muted/50 p-0.5 self-start sm:self-auto" role="group" aria-label="Trend series visibility">
+              {[
+                { key: "BOTH" as const, label: "Both" },
+                { key: "PLAYERS" as const, label: "Athletes" },
+                { key: "EVENTS" as const, label: "Events" },
+              ].map((m) => (
+                <button
+                  key={m.key}
+                  type="button"
+                  onClick={() => setTrendSeriesMode(m.key)}
+                  className={`rounded-lg px-2.5 py-1 text-[10px] font-bold transition-all cursor-pointer ${
+                    trendSeriesMode === m.key
+                      ? "bg-card text-indigo-600 shadow-2xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          </div>
 
-            {participationTrend.length ? <ResponsiveContainer width="100%" height={240}>
+          {participationTrend.length ? (
+            <ResponsiveContainer width="100%" height={248}>
               <AreaChart data={participationTrend} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                 <defs>
                   <linearGradient id="colorPlayers" x1="0" y1="0" x2="0" y2="1">
@@ -752,168 +1162,175 @@ export function SportsAnalytics() {
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(99, 102, 241, 0.08)" vertical={false} />
                 <XAxis dataKey="month" tick={AXIS_TICK} axisLine={false} tickLine={false} />
                 <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} allowDecimals={false} />
-                <Tooltip contentStyle={TOOLTIP_STYLE} labelStyle={TOOLTIP_LABEL} />
+                <Tooltip content={<SportsChartTooltip />} />
                 <Legend wrapperStyle={{ fontSize: "12px", color: "#8b8fc8", paddingTop: "10px" }} />
-                <Area
-                  type="monotone"
-                  dataKey="players"
-                  name="Athletes Enrolled"
-                  stroke="#6366f1"
-                  strokeWidth={2.5}
-                  fillOpacity={1}
-                  fill="url(#colorPlayers)"
-                />
-                <Area
-                  type="monotone"
-                  dataKey="events"
-                  name="Events Hosted"
-                  stroke="#38bdf8"
-                  strokeWidth={2}
-                  fillOpacity={1}
-                  fill="url(#colorEvents)"
-                />
+                {(trendSeriesMode === "BOTH" || trendSeriesMode === "PLAYERS") && (
+                  <Area type="monotone" dataKey="players" name="Athletes enrolled" stroke="#6366f1" strokeWidth={2.5} fillOpacity={1} fill="url(#colorPlayers)" />
+                )}
+                {(trendSeriesMode === "BOTH" || trendSeriesMode === "EVENTS") && (
+                  <Area type="monotone" dataKey="events" name="Events hosted" stroke="#38bdf8" strokeWidth={2} fillOpacity={1} fill="url(#colorEvents)" />
+                )}
               </AreaChart>
-            </ResponsiveContainer> : <div className="flex h-48 items-center justify-center text-xs text-muted-foreground">No registration dates or events are available in this range.</div>}
-          </div>
+            </ResponsiveContainer>
+          ) : (
+            <div className="flex h-48 items-center justify-center text-xs text-muted-foreground">No registration dates or events are available in this range.</div>
+          )}
+        </div>
 
-          {/* Monthly Events Stacked Bar Chart */}
-          <div className="bg-card border border-border/80 rounded-2xl p-5 shadow-sm">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h3 className="text-xs font-bold text-foreground flex items-center gap-2">
-                  <Calendar className="w-4 h-4 text-primary" />
-                  Monthly Events Breakdown by Sport
-                </h3>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Distribution of events scheduled each month across all sports
-                </p>
+        {/* Event coverage by sport — Interactive Donut + Clickable Sport Filter Breakdown */}
+        <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm lg:col-span-5">
+          <div className="mb-3 flex items-start justify-between gap-2">
+            <div>
+              <h3 className="flex items-center gap-2 text-xs font-bold text-foreground">
+                <Target className="h-4 w-4 text-indigo-500" />
+                Event coverage by sport
+              </h3>
+              <p className="mt-0.5 text-xs text-muted-foreground">Click any sport slice or bar to filter the dashboard.</p>
+            </div>
+            <span className="shrink-0 rounded-full bg-indigo-500/10 px-2.5 py-1 text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
+              {eventInventory.length} events
+            </span>
+          </div>
+          {sportShare.length ? (
+            <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-[170px_minmax(0,1fr)]">
+              <div className="relative mx-auto h-[168px] w-[168px]">
+                <ResponsiveContainer width="100%" height={168}>
+                  <PieChart>
+                    <Pie
+                      data={sportShare}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={48}
+                      outerRadius={72}
+                      paddingAngle={3}
+                      dataKey="count"
+                      nameKey="name"
+                      stroke="none"
+                      isAnimationActive={false}
+                      onClick={(entry: any) => {
+                        const clickedName = entry?.name;
+                        if (!clickedName) return;
+                        setSelectedSport((prev) => (prev === clickedName ? "ALL" : clickedName));
+                      }}
+                      className="cursor-pointer outline-none"
+                    >
+                      {sportShare.map((sport) => (
+                        <Cell key={sport.name} fill={sport.color} opacity={selectedSport === "ALL" || selectedSport === sport.name ? 1 : 0.35} />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      content={
+                        <SportsChartTooltip
+                          formatter={(value, name, item) => [
+                            `${value} events · ${(item?.payload as { value?: number } | undefined)?.value ?? 0}%`,
+                            name,
+                          ]}
+                        />
+                      }
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                  <span className="text-lg font-extrabold tabular-nums leading-none text-foreground">{eventInventory.length}</span>
+                  <span className="mt-1 text-[9px] font-bold uppercase tracking-wide text-muted-foreground">events</span>
+                </div>
+              </div>
+              <div className="space-y-2.5">
+                {sportShare.map((sport) => {
+                  const isActiveSport = selectedSport === sport.name;
+                  return (
+                    <button
+                      key={sport.name}
+                      type="button"
+                      onClick={() => setSelectedSport((prev) => (prev === sport.name ? "ALL" : sport.name))}
+                      className={`w-full text-left rounded-lg px-2 py-1 transition-colors cursor-pointer ${
+                        isActiveSport ? "bg-indigo-500/10 ring-1 ring-indigo-500/30" : "hover:bg-muted/50"
+                      }`}
+                    >
+                      <div className="mb-1 flex items-center justify-between text-xs">
+                        <span className="flex items-center gap-1.5 font-semibold text-foreground truncate">
+                          <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: sport.color }} aria-hidden="true" />
+                          {sport.name}
+                        </span>
+                        <span className="text-muted-foreground tabular-nums shrink-0">{sport.count} · {sport.value}%</span>
+                      </div>
+                      <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                        <div className="h-full rounded-full transition-all duration-500" style={{ width: `${sport.value}%`, backgroundColor: sport.color }} />
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
+          ) : (
+            <div className="rounded-xl border border-dashed border-border p-5 text-center text-xs text-muted-foreground">No events match these filters.</div>
+          )}
+        </div>
 
-            {monthlyEvents.some((row) => sportNames.some((sport) => Number(row[sport]) > 0)) ? <ResponsiveContainer width="100%" height={220}>
-              <BarChart data={monthlyEvents} barSize={12} barGap={4} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+        {/* Monthly Events Bar Chart */}
+        <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-sm lg:col-span-12">
+          <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h3 className="flex items-center gap-2 text-xs font-bold text-foreground">
+                <Calendar className="h-4 w-4 text-primary" />
+                Monthly events breakdown by sport
+              </h3>
+              <p className="mt-0.5 text-xs text-muted-foreground">Distribution of events scheduled each month across all sports</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center rounded-xl border border-border/60 bg-muted/50 p-0.5" role="group" aria-label="Bar chart stacking mode">
+                <button
+                  type="button"
+                  onClick={() => setMonthlyBarStacked(false)}
+                  className={`rounded-lg px-2.5 py-1 text-[10px] font-bold transition-all cursor-pointer ${
+                    !monthlyBarStacked ? "bg-card text-indigo-600 shadow-2xs" : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Grouped
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMonthlyBarStacked(true)}
+                  className={`rounded-lg px-2.5 py-1 text-[10px] font-bold transition-all cursor-pointer ${
+                    monthlyBarStacked ? "bg-card text-indigo-600 shadow-2xs" : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Stacked
+                </button>
+              </div>
+              <span className="w-fit rounded-lg bg-muted px-2.5 py-1 text-[10px] font-semibold text-muted-foreground">
+                {monthlyEvents.length} months · top {Math.min(sportNames.length, 5)} sports
+              </span>
+            </div>
+          </div>
+
+          {monthlyEvents.some((row) => sportNames.some((sport) => Number(row[sport]) > 0)) ? (
+            <ResponsiveContainer width="100%" height={240}>
+              <BarChart data={monthlyEvents} barSize={monthlyBarStacked ? 24 : 14} barGap={4} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(99, 102, 241, 0.08)" vertical={false} />
                 <XAxis dataKey="month" tick={AXIS_TICK} axisLine={false} tickLine={false} />
                 <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} allowDecimals={false} />
-                <Tooltip contentStyle={TOOLTIP_STYLE} labelStyle={TOOLTIP_LABEL} />
+                <Tooltip content={<SportsChartTooltip />} />
                 <Legend wrapperStyle={{ fontSize: "12px", color: "#8b8fc8", paddingTop: "8px" }} />
                 {sportNames.slice(0, 5).map((name) => (
-                  <Bar key={name} dataKey={name} fill={sportColorMap[name] || "#6366f1"} radius={[4, 4, 0, 0]} />
+                  <Bar
+                    key={name}
+                    dataKey={name}
+                    stackId={monthlyBarStacked ? "sports" : undefined}
+                    fill={sportColorMap[name] || "#6366f1"}
+                    radius={monthlyBarStacked ? [2, 2, 2, 2] : [4, 4, 0, 0]}
+                  />
                 ))}
               </BarChart>
-            </ResponsiveContainer> : <div className="flex h-48 items-center justify-center text-xs text-muted-foreground">No dated sports events are available in this range.</div>}
-          </div>
+            </ResponsiveContainer>
+          ) : (
+            <div className="flex h-48 items-center justify-center text-xs text-muted-foreground">No dated sports events are available in this range.</div>
+          )}
         </div>
-
-        {/* RIGHT COLUMN: Registration details (4 Cols) */}
-        <div className="lg:col-span-4 space-y-6">
-          <div className="bg-card border border-border/80 rounded-2xl p-5 shadow-sm">
-            <h3 className="mb-1 text-xs font-bold text-foreground">Events by sport</h3>
-            <p className="mb-4 text-xs text-muted-foreground">Share of scheduled sports events within these filters.</p>
-            {sportShare.length ? <div className="space-y-3">{sportShare.map((sport) => (
-              <div key={sport.name}>
-                <div className="mb-1 flex items-center justify-between text-xs"><span className="font-semibold text-foreground">{sport.name}</span><span className="text-muted-foreground">{sport.count} events · {sport.value}%</span></div>
-                <div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full" style={{ width: `${sport.value}%`, backgroundColor: sport.color }} /></div>
-              </div>
-            ))}</div> : <div className="rounded-xl border border-dashed border-border p-5 text-center text-xs text-muted-foreground">No events match these filters.</div>}
-          </div>
-
-          {/* Gender Demographics Donut */}
-          <div className="bg-card border border-border/80 rounded-2xl p-5 shadow-sm">
-            <h3 className="text-xs font-bold text-foreground mb-1 flex items-center gap-2">
-              <Users className="w-4 h-4 text-pink-500" />
-              Gender Demographics
-            </h3>
-            <p className="text-xs text-muted-foreground mb-4">
-              Distribution from gender values recorded on registrations
-            </p>
-
-            {demographics.gender.length ? <ResponsiveContainer width="100%" height={150}>
-              <PieChart>
-                <Pie
-                  data={demographics.gender}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={42}
-                  outerRadius={65}
-                  paddingAngle={4}
-                  dataKey="value"
-                >
-                  {demographics.gender.map((entry) => (
-                    <Cell key={entry.name} fill={entry.color} />
-                  ))}
-                </Pie>
-                <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(value: any) => [`${value}%`, "Share"]} />
-              </PieChart>
-            </ResponsiveContainer> : <div className="flex h-32 items-center justify-center text-xs text-muted-foreground">Gender details are not included in the available registration data.</div>}
-
-            <div className="grid grid-cols-3 gap-2 mt-2 pt-2 border-t border-border/50 text-center">
-              {demographics.gender.map((g) => (
-                <div key={g.name} className="p-1.5 rounded-lg bg-muted/40">
-                  <p className="text-xs text-muted-foreground font-medium">{g.name}</p>
-                  <p className="text-xs font-bold text-foreground mt-0.5">{g.value}%</p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Age Group Distribution */}
-          <div className="bg-card border border-border/80 rounded-2xl p-5 shadow-sm">
-            <h3 className="text-xs font-bold text-foreground mb-1 flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-amber-500" />
-              Age Category Distribution
-            </h3>
-            <p className="text-xs text-muted-foreground mb-4">
-              Community athletes segmented by age brackets
-            </p>
-
-            {demographics.ageGroups.length ? <div className="space-y-3">
-              {demographics.ageGroups.map((a) => (
-                <div key={a.group}>
-                  <div className="flex items-center justify-between text-xs mb-1 font-medium">
-                    <span className="text-muted-foreground">{a.group}</span>
-                    <span className="text-foreground font-bold">{a.percentage}% ({a.count} players)</span>
-                  </div>
-                  <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all duration-500"
-                      style={{ width: `${a.percentage}%`, backgroundColor: a.color }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div> : <div className="rounded-xl border border-dashed border-border p-5 text-center text-xs text-muted-foreground">No participant ages are available.</div>}
-          </div>
-
-          {/* Tower / Block Participation Leaderboard */}
-          <div className="bg-card border border-border/80 rounded-2xl p-5 shadow-sm">
-            <h3 className="text-xs font-bold text-foreground mb-1 flex items-center gap-2">
-              <Building2 className="w-4 h-4 text-indigo-500" />
-              Residence participation
-            </h3>
-            <p className="text-xs text-muted-foreground mb-3">
-              Registration counts by recorded flat number
-            </p>
-
-            {demographics.blockDistribution.length ? <div className="space-y-2.5">
-              {demographics.blockDistribution.map((b, i) => (
-                <div key={b.block} className="flex items-center justify-between p-2 rounded-xl bg-muted/30 text-xs">
-                  <div className="flex items-center gap-2">
-                    <span className="w-4 h-4 rounded-full bg-primary/10 text-primary text-[10px] font-bold flex items-center justify-center">
-                      {i + 1}
-                    </span>
-                    <span className="font-semibold text-foreground">{b.block}</span>
-                  </div>
-                  <span className="font-bold text-primary">{b.players} athletes</span>
-                </div>
-              ))}
-            </div> : <div className="rounded-xl border border-dashed border-border p-5 text-center text-xs text-muted-foreground">No flat numbers were provided in registrations.</div>}
-          </div>
-        </div>
-      </div>
+      </div>}
 
       {/* ── 4. Dynamic Sport Leaders & Top Performers ──────────────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      {showSection("REGISTRATIONS") && <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Sport-Specific Performance Leaders (Orange/Purple Caps, Golden Boot) */}
         <div className="lg:col-span-12 bg-card border border-border/80 rounded-2xl p-5 shadow-sm">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
@@ -972,10 +1389,10 @@ export function SportsAnalytics() {
           </div>
           {currentSportLeaders.length === 0 && <div className="mt-3 rounded-xl border border-dashed border-border px-4 py-7 text-center text-xs text-muted-foreground">No participant registrations are available for this sport and time range.</div>}
         </div>
-      </div>
+      </div>}
 
       {/* ── 5. Standings & Venue Utilization ───────────────────────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      {showSection("STANDINGS") && <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* League Standings with Team Form */}
         <div className="lg:col-span-8 bg-card border border-border/80 rounded-2xl p-5 shadow-sm">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
@@ -1011,9 +1428,9 @@ export function SportsAnalytics() {
           </div>
 
           {currentStandings.length > 0 ? (
-            <div className="overflow-x-auto">
+            <div className="max-h-[26rem] overflow-auto">
               <table className="w-full text-left text-xs border-collapse">
-                <thead>
+                <thead className="sticky top-0 z-[1] bg-card">
                   <tr className="border-b border-border/60 text-muted-foreground font-bold">
                     <th className="pb-2.5 pl-2">#</th>
                     <th className="pb-2.5">Team Name</th>
@@ -1083,7 +1500,7 @@ export function SportsAnalytics() {
             </div>
           </div>
 
-          {venueUtilization.length ? <div className="space-y-3.5 mt-4">
+          {venueUtilization.length ? <div className="mt-4 max-h-[26rem] space-y-3.5 overflow-y-auto pr-1">
             {venueUtilization.map((v) => (
               <div key={v.name} className="p-3 rounded-xl bg-muted/20 border border-border/50">
                 <div className="flex items-center justify-between text-xs mb-1">
@@ -1101,14 +1518,90 @@ export function SportsAnalytics() {
             ))}
           </div> : <div className="mt-4 rounded-xl border border-dashed border-border p-5 text-center text-xs text-muted-foreground">No venue details are recorded for the selected events.</div>}
         </div>
-      </div>
+      </div>}
+
+      {/* Event Readiness Monitor */}
+      {showSection("SCHEDULING") && (
+        <SportsEventReadinessSection
+          analytics={eventReadiness}
+          onSelectEvent={(eventId) => setSelectedEventId(String(eventId))}
+        />
+      )}
+
+      {/* Tournament Scheduling Analytics */}
+      {showSection("SCHEDULING") && (
+        <SportsSchedulingAnalyticsSection analytics={schedulingAnalytics} />
+      )}
 
       {/* Cricket Analytics — visible when Cricket sport is selected or always */}
-      {(selectedSport === "Cricket" || selectedSport === "ALL") && (
+      {showSection("CRICKET") && (selectedSport === "Cricket" || selectedSport === "ALL") && (
         <div className="mt-6">
           <CricketAnalyticsSection />
         </div>
       )}
+
+      {showFiltersModal && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-sm" onClick={() => setShowFiltersModal(false)}>
+        <section role="dialog" aria-modal="true" aria-labelledby="sports-filters-dialog-title" onClick={(event) => event.stopPropagation()} className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
+          <header className="flex items-start justify-between gap-4 border-b border-border/70 px-4 py-4 sm:px-6">
+            <div>
+              <div className="flex items-center gap-2 text-indigo-500">
+                <Filter className="h-4 w-4" />
+                <p className="m-0 text-[10px] font-bold uppercase tracking-[0.14em]">Analytics scope</p>
+              </div>
+              <h2 id="sports-filters-dialog-title" className="mt-1 text-lg font-extrabold text-foreground">Filter results</h2>
+              <p className="mt-1 text-xs text-muted-foreground">Choose a tournament first, then narrow by sport, gender, format and event.</p>
+            </div>
+            <button type="button" onClick={() => setShowFiltersModal(false)} aria-label="Close filters" className="rounded-lg p-2 text-muted-foreground transition hover:bg-muted hover:text-foreground">
+              <X className="h-4 w-4" />
+            </button>
+          </header>
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {/* Cascading analytics filters: Tournament → Sports → Gender → Format → Sports Event */}
+              <label className="min-w-0 text-[10px] font-semibold text-muted-foreground">Tournament
+                <span className="relative mt-1 block">
+                  <select value={selectedTournament} onChange={(event) => { setSelectedTournament(event.target.value); setSelectedSport("ALL"); setSelectedGender("ALL"); setSelectedFormat("ALL"); setSelectedEventId("ALL"); }} aria-label="Filter analytics by tournament" className="h-10 w-full appearance-none rounded-xl border border-border bg-background px-3 pr-9 text-xs font-semibold text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15">
+                    <option value="ALL">All Tournaments</option>
+                    {data.tournamentOptions.map((tournament) => <option key={tournament.id} value={String(tournament.id)}>{tournament.name}</option>)}
+                  </select><Trophy className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                </span>
+              </label>
+              <label className="min-w-0 text-[10px] font-semibold text-muted-foreground">Sport
+                <span className="relative mt-1 block">
+                  <select value={selectedSport} onChange={(event) => { setSelectedSport(event.target.value); setSelectedGender("ALL"); setSelectedFormat("ALL"); setSelectedEventId("ALL"); }} aria-label="Filter analytics by sport" className="h-10 w-full appearance-none rounded-xl border border-border bg-background px-3 pr-9 text-xs font-semibold text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15">
+                    <option value="ALL">All Sports</option>{availableSports.map((sport) => <option key={sport} value={sport}>{sport}</option>)}
+                  </select><Filter className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                </span>
+              </label>
+              <label className="min-w-0 text-[10px] font-semibold text-muted-foreground">Gender
+                <span className="relative mt-1 block">
+                  <select value={selectedGender} onChange={(event) => { setSelectedGender(event.target.value); setSelectedFormat("ALL"); setSelectedEventId("ALL"); }} aria-label="Filter analytics by gender" className="h-10 w-full appearance-none rounded-xl border border-border bg-background px-3 pr-9 text-xs font-semibold text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15">
+                    <option value="ALL">All Genders</option>{availableGenders.map((gender) => <option key={gender} value={gender}>{formatAnalyticsFilterLabel(gender)}</option>)}
+                  </select><Users className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                </span>
+              </label>
+              <label className="min-w-0 text-[10px] font-semibold text-muted-foreground">Format
+                <span className="relative mt-1 block">
+                  <select value={selectedFormat} onChange={(event) => { setSelectedFormat(event.target.value); setSelectedEventId("ALL"); }} aria-label="Filter analytics by format" className="h-10 w-full appearance-none rounded-xl border border-border bg-background px-3 pr-9 text-xs font-semibold text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15">
+                    <option value="ALL">All Formats</option>{availableFormats.map((format) => <option key={format} value={format}>{formatAnalyticsFilterLabel(format)}</option>)}
+                  </select><Filter className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                </span>
+              </label>
+              <label className="min-w-0 text-[10px] font-semibold text-muted-foreground sm:col-span-2">Sports event
+                <span className="relative mt-1 block">
+                  <select value={selectedEventId} onChange={(event) => setSelectedEventId(event.target.value)} aria-label="Filter analytics by sports event" className="h-10 w-full appearance-none rounded-xl border border-border bg-background px-3 pr-9 text-xs font-semibold text-foreground outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15">
+                    <option value="ALL">All Sports Events</option>{availableEvents.map((event) => <option key={event.id} value={String(event.id)}>{event.name}</option>)}
+                  </select><Calendar className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                </span>
+              </label>
+            </div>
+          </div>
+          <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 bg-muted/20 px-4 py-3 sm:px-6">
+            <button type="button" onClick={resetFilters} disabled={!hasActiveFilters} className="rounded-lg px-3 py-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40">Reset filters</button>
+            <button type="button" onClick={() => setShowFiltersModal(false)} className="inline-flex h-9 items-center justify-center rounded-xl bg-gradient-to-r from-primary to-indigo-600 px-4 text-xs font-bold text-white shadow-md shadow-primary/20 transition-opacity hover:opacity-95">Apply filters</button>
+          </footer>
+        </section>
+      </div>}
 
       {showPaymentDetails && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-sm" onClick={() => setShowPaymentDetails(false)}>
         <section role="dialog" aria-modal="true" aria-labelledby="sports-payment-dialog-title" onClick={(event) => event.stopPropagation()} className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">

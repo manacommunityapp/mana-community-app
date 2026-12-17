@@ -301,10 +301,15 @@ export function getPartnerDetails(
  * Registrations as they should be exported: a partner's number that is only known from another
  * registration (the way the players list finds it) is filled in, so the file matches the screen.
  */
-export function withPartnerContacts(registrations: TournamentRegistration[], event?: any): TournamentRegistration[] {
+export function withPartnerContacts(
+  registrations: TournamentRegistration[],
+  event?: any,
+  lookupPool?: TournamentRegistration[]
+): TournamentRegistration[] {
+  const pool = lookupPool && lookupPool.length > 0 ? lookupPool : registrations;
   return registrations.map((reg) => {
     if (reg.partnerPhone) return reg;
-    const partner = getPartnerDetails(reg, registrations, event);
+    const partner = getPartnerDetails(reg, pool, event);
     return partner.hasPartner && partner.phone ? { ...reg, partnerPhone: partner.phone } : reg;
   });
 }

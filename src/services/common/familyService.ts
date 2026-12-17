@@ -1,4 +1,5 @@
 import { apiClient, getStoredUser, storeUser } from "./apiClient";
+import { isPhotoUrlValue, toPersistedPhotoUrl } from "../../utils/familyPhotoValidation";
 
 export interface FamilyMember {
   id: string | number;
@@ -88,7 +89,10 @@ function getSelfMember(): FamilyMember | null {
     email: user.email || "",
     bloodGroup: (user as any)?.bloodGroup || "",
     gotram: (user as any)?.gotram || (user as any)?.gothram || "",
-    avatar: userGender === "Female" ? "👩" : "👨",
+    photoUrl: isPhotoUrlValue(user.profilePicUrl) ? user.profilePicUrl : undefined,
+    avatar: isPhotoUrlValue(user.profilePicUrl)
+      ? user.profilePicUrl
+      : (userGender === "Female" ? "👩" : "👨"),
     emergencyContact: true,
     isDevotee: true,
     notes: "Primary resident and household head",
@@ -124,7 +128,8 @@ function mergeWithSelf(members: FamilyMember[]): FamilyMember[] {
       // Prefer server values, but keep any custom fields the self entry already carries
       gotram: existing.gotram || self.gotram,
       bloodGroup: existing.bloodGroup || self.bloodGroup,
-      avatar: existing.avatar || self.avatar,
+      photoUrl: existing.photoUrl || self.photoUrl,
+      avatar: existing.photoUrl || self.photoUrl || existing.avatar || self.avatar,
       notes: existing.notes || self.notes,
       emergencyContact: existing.emergencyContact !== undefined ? existing.emergencyContact : self.emergencyContact,
       isDevotee: existing.isDevotee !== undefined ? existing.isDevotee : self.isDevotee,
@@ -166,6 +171,83 @@ function notifyFamilyUpdated(members: FamilyMember[]): void {
   window.dispatchEvent(new CustomEvent("mana_family_updated", { detail: members }));
 }
 
+function resolveMemberAvatarAndPhoto(
+  data: Partial<FamilyMember>,
+  gender?: string,
+  age?: number,
+  existing?: FamilyMember
+): { avatar: string; photoUrl?: string; clearPhoto: boolean; emojiFallback: string } {
+  const defaultEmoji =
+    gender === "Female" ? ((age || 30) < 18 ? "👧" : "👩") : ((age || 30) < 18 ? "👦" : "👨");
+
+  const hasPhotoField = Object.prototype.hasOwnProperty.call(data, "photoUrl");
+  const rawPhoto = typeof data.photoUrl === "string" ? toPersistedPhotoUrl(data.photoUrl) : "";
+  const rawAvatar = typeof data.avatar === "string" ? data.avatar.trim() : "";
+  const normalizedAvatarUrl = isPhotoUrlValue(rawAvatar) ? toPersistedPhotoUrl(rawAvatar) : "";
+  const emojiFallback =
+    (rawAvatar && !isPhotoUrlValue(rawAvatar) ? rawAvatar : undefined) ||
+    (existing?.avatar && !isPhotoUrlValue(existing.avatar) ? existing.avatar : undefined) ||
+    defaultEmoji;
+
+  if (rawPhoto && isPhotoUrlValue(rawPhoto)) {
+    return { avatar: rawPhoto, photoUrl: rawPhoto, clearPhoto: false, emojiFallback };
+  }
+  if (normalizedAvatarUrl && !(hasPhotoField && rawPhoto === "")) {
+    return { avatar: normalizedAvatarUrl, photoUrl: normalizedAvatarUrl, clearPhoto: false, emojiFallback };
+  }
+
+  // Explicitly cleared photoUrl ("") -> fall back to chosen emoji/default icon
+  if (hasPhotoField && rawPhoto === "") {
+    return { avatar: emojiFallback, photoUrl: undefined, clearPhoto: true, emojiFallback };
+  }
+
+  // Partial update that didn't touch photoUrl or avatar -> keep existing
+  if (!hasPhotoField && data.avatar === undefined && existing) {
+    const existingPhotoRaw =
+      existing.photoUrl && isPhotoUrlValue(existing.photoUrl)
+        ? existing.photoUrl
+        : isPhotoUrlValue(existing.avatar)
+        ? existing.avatar
+        : undefined;
+    const existingPhoto = existingPhotoRaw ? toPersistedPhotoUrl(existingPhotoRaw) : undefined;
+    return {
+      avatar: existingPhoto || existing.avatar || emojiFallback,
+      photoUrl: existingPhoto,
+      clearPhoto: false,
+      emojiFallback,
+    };
+  }
+
+  return { avatar: emojiFallback, photoUrl: undefined, clearPhoto: false, emojiFallback };
+}
+
+function isValueTooLongError(err: any): boolean {
+  const code = String(err?.error || err?.response?.data?.error || "").toUpperCase();
+  if (code === "VALUE_TOO_LONG") return true;
+  const msg = String(err?.message || err?.response?.data?.message || "").toLowerCase();
+  return msg.includes("value_too_long") || msg.includes("values is too long") || msg.includes("too long");
+}
+
+async function sendWithAvatarLengthFallback<T, P extends { avatar?: string; photoUrl?: string }>(
+  payload: P,
+  emojiFallback: string,
+  send: (body: P) => Promise<T>
+): Promise<T> {
+  try {
+    return await send(payload);
+  } catch (err: any) {
+    if (
+      payload.photoUrl &&
+      payload.avatar &&
+      isPhotoUrlValue(payload.avatar) &&
+      isValueTooLongError(err)
+    ) {
+      return await send({ ...payload, avatar: emojiFallback });
+    }
+    throw err;
+  }
+}
+
 function getInMemoryOrSelf(): FamilyMember[] {
   if (lastFetchedData) return [...lastFetchedData];
   const self = getSelfMember();
@@ -182,6 +264,8 @@ export interface FamilyMemberSlim {
   age?: number;
   dob?: string;
   email?: string;
+  avatar?: string;
+  photoUrl?: string;
 }
 
 
@@ -282,7 +366,7 @@ export const familyService = {
               gotram: m.gothram || m.gotram,
               emergencyContact: m.emergencyContact !== undefined ? Boolean(m.emergencyContact) : false,
               isDevotee: m.isDevotee !== undefined ? Boolean(m.isDevotee) : true,
-              photoUrl: m.photoUrl || m.avatar,
+              photoUrl: isPhotoUrlValue(m.photoUrl) ? m.photoUrl : (isPhotoUrlValue(m.avatar) ? m.avatar : undefined),
               avatar: m.avatar || m.photoUrl,
               notes: m.notes,
               createdAt: m.createdAt,
@@ -331,6 +415,8 @@ export const familyService = {
       }
     }
 
+    const resolvedVisual = resolveMemberAvatarAndPhoto(data, finalGender, computedAge);
+
     const newMember: FamilyMember = {
       id: `fam-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       name: (data.name || "").trim() || "Family Member",
@@ -344,8 +430,8 @@ export const familyService = {
       gotram: data.gotram?.trim() || (data as any).gothram?.trim(),
       emergencyContact: Boolean(data.emergencyContact),
       isDevotee: data.isDevotee !== undefined ? Boolean(data.isDevotee) : true,
-      photoUrl: data.photoUrl,
-      avatar: (data as any).avatar || (finalGender === "Female" ? ((computedAge || 30) < 18 ? "👧" : "👩") : ((computedAge || 30) < 18 ? "👦" : "👨")),
+      photoUrl: resolvedVisual.photoUrl,
+      avatar: resolvedVisual.avatar,
       notes: data.notes?.trim(),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -357,7 +443,8 @@ export const familyService = {
       relation: newMember.relation,
       age: newMember.age,
       gender: newMember.gender,
-      avatar: newMember.avatar,
+      avatar: resolvedVisual.avatar,
+      ...(resolvedVisual.photoUrl ? { photoUrl: resolvedVisual.photoUrl } : {}),
       gothram: newMember.gotram || undefined,
       gotram: newMember.gotram || undefined,
       dob: newMember.dob || undefined,
@@ -370,11 +457,24 @@ export const familyService = {
       status: "ACTIVE",
     };
 
-    const serverRes = unwrapFamilyMemberResponse(await apiClient.post<any>("/users/family-members", serverPayload));
+    const serverRes = unwrapFamilyMemberResponse(
+      await sendWithAvatarLengthFallback(
+        serverPayload,
+        resolvedVisual.emojiFallback,
+        (body) => apiClient.post<any>("/users/family-members", body)
+      )
+    );
     if (serverRes && serverRes.id != null) {
       newMember.id = serverRes.id;
       if (serverRes.dob) newMember.dob = serverRes.dob;
       if (serverRes.age) newMember.age = serverRes.age;
+      if (serverRes.avatar) newMember.avatar = serverRes.avatar;
+      const serverPhoto = isPhotoUrlValue(serverRes.photoUrl)
+        ? serverRes.photoUrl
+        : isPhotoUrlValue(serverRes.avatar)
+        ? serverRes.avatar
+        : undefined;
+      if (serverPhoto) newMember.photoUrl = serverPhoto;
     }
 
     const updated = [newMember, ...current.filter((m) => m.name.toLowerCase() !== newMember.name.toLowerCase())];
@@ -418,11 +518,21 @@ export const familyService = {
       }
     }
 
+    const existingMember = index !== -1 ? current[index] : undefined;
+    const resolvedVisual = resolveMemberAvatarAndPhoto(
+      data,
+      data.gender || existingMember?.gender,
+      computedAge ?? existingMember?.age,
+      existingMember
+    );
+
     let updatedMember: FamilyMember;
     if (index !== -1) {
       updatedMember = {
         ...current[index],
         ...data,
+        avatar: resolvedVisual.avatar,
+        photoUrl: resolvedVisual.photoUrl,
         ...(resolvedDobVal !== undefined ? { dob: resolvedDobVal } : {}),
         ...(computedAge !== undefined ? { age: computedAge } : {}),
         updatedAt: new Date().toISOString(),
@@ -437,6 +547,8 @@ export const familyService = {
         name: data.name || "Family Member",
         relation: isSelf ? "Self (Head)" : (data.relation || "Family"),
         ...data,
+        avatar: resolvedVisual.avatar,
+        photoUrl: resolvedVisual.photoUrl,
         ...(resolvedDobVal !== undefined ? { dob: resolvedDobVal } : {}),
         ...(computedAge !== undefined ? { age: computedAge } : {}),
         updatedAt: new Date().toISOString(),
@@ -450,7 +562,12 @@ export const familyService = {
       relation: updatedMember.relation,
       age: updatedMember.age,
       gender: updatedMember.gender,
-      avatar: (data as any).avatar || updatedMember.avatar || (updatedMember.gender === "Female" ? "👩" : "👨"),
+      avatar: resolvedVisual.avatar,
+      ...(resolvedVisual.photoUrl
+        ? { photoUrl: resolvedVisual.photoUrl }
+        : resolvedVisual.clearPhoto
+        ? { photoUrl: "" }
+        : {}),
       gothram: updatedMember.gotram || (data as any).gothram,
       gotram: updatedMember.gotram || (data as any).gothram,
       dob: updatedMember.dob || undefined,
@@ -464,23 +581,56 @@ export const familyService = {
     };
 
     if (isRealNumericId) {
-      const serverRes = unwrapFamilyMemberResponse(await apiClient.put<any>(`/users/family-members/${id}`, serverPayload));
+      const serverRes = unwrapFamilyMemberResponse(
+        await sendWithAvatarLengthFallback(
+          serverPayload,
+          resolvedVisual.emojiFallback,
+          (body) => apiClient.put<any>(`/users/family-members/${id}`, body)
+        )
+      );
       if (serverRes?.dob) updatedMember.dob = serverRes.dob;
       if (serverRes?.age) updatedMember.age = serverRes.age;
+      if (serverRes?.avatar) updatedMember.avatar = serverRes.avatar;
+      const serverPhoto = isPhotoUrlValue(serverRes?.photoUrl)
+        ? serverRes.photoUrl
+        : isPhotoUrlValue(serverRes?.avatar)
+        ? serverRes.avatar
+        : undefined;
+      updatedMember.photoUrl = serverPhoto;
     } else if (!isSelf) {
       // A temporary local ID means the original add did not return a server ID; retry creation before committing edits.
-      const serverRes = unwrapFamilyMemberResponse(await apiClient.post<any>("/users/family-members", serverPayload));
+      const serverRes = unwrapFamilyMemberResponse(
+        await sendWithAvatarLengthFallback(
+          serverPayload,
+          resolvedVisual.emojiFallback,
+          (body) => apiClient.post<any>("/users/family-members", body)
+        )
+      );
       if (serverRes?.id != null) {
         updatedMember.id = serverRes.id;
       }
       if (serverRes?.dob) updatedMember.dob = serverRes.dob;
       if (serverRes?.age) updatedMember.age = serverRes.age;
+      if (serverRes?.avatar) updatedMember.avatar = serverRes.avatar;
+      const serverPhoto = isPhotoUrlValue(serverRes?.photoUrl)
+        ? serverRes.photoUrl
+        : isPhotoUrlValue(serverRes?.avatar)
+        ? serverRes.avatar
+        : undefined;
+      updatedMember.photoUrl = serverPhoto;
     } else {
+      const selfProfilePicUpdate =
+        resolvedVisual.photoUrl !== undefined
+          ? resolvedVisual.photoUrl
+          : resolvedVisual.clearPhoto
+          ? ""
+          : undefined;
       await apiClient.put<any>("/profile", {
         fullName: updatedMember.name,
         phone: updatedMember.phone,
         dob: updatedMember.dob,
         gender: updatedMember.gender,
+        ...(selfProfilePicUpdate !== undefined ? { profilePicUrl: selfProfilePicUpdate } : {}),
       });
       const user = getStoredUser();
       if (user) {
@@ -488,6 +638,9 @@ export const familyService = {
         if (updatedMember.phone) user.phone = updatedMember.phone;
         if (updatedMember.gender) user.gender = updatedMember.gender;
         if (updatedMember.dob) user.dateOfBirth = updatedMember.dob;
+        if (selfProfilePicUpdate !== undefined) {
+          user.profilePicUrl = selfProfilePicUpdate || undefined;
+        }
         storeUser(user);
       }
     }
@@ -587,6 +740,7 @@ export const familyService = {
     }
     const inferred = inferGenderFromRelation(data.relation);
     const finalGender = data.gender || (inferred !== "Other" ? inferred : "Other");
+    const resolvedVisual = resolveMemberAvatarAndPhoto(data, finalGender, computedAge);
     const serverPayload = {
       userId,
       name: (data.name || "").trim() || "Family Member",
@@ -602,17 +756,26 @@ export const familyService = {
       emergencyContact: Boolean(data.emergencyContact),
       isDevotee: data.isDevotee !== undefined ? Boolean(data.isDevotee) : true,
       notes: data.notes?.trim() || undefined,
-      avatar: (data as any).avatar || (finalGender === "Female" ? "👩" : "👨"),
+      avatar: resolvedVisual.avatar,
+      ...(resolvedVisual.photoUrl ? { photoUrl: resolvedVisual.photoUrl } : {}),
       status: "ACTIVE",
     };
 
     let rawRes: any;
     try {
-      rawRes = await apiClient.post<any>(`/users/${userId}/family-members`, serverPayload);
+      rawRes = await sendWithAvatarLengthFallback(
+        serverPayload,
+        resolvedVisual.emojiFallback,
+        (body) => apiClient.post<any>(`/users/${userId}/family-members`, body)
+      );
     } catch (err: any) {
       const status = err?.status ?? err?.response?.status;
       if (status === 404 || status === 405) {
-        rawRes = await apiClient.post<any>("/users/family-members", serverPayload);
+        rawRes = await sendWithAvatarLengthFallback(
+          serverPayload,
+          resolvedVisual.emojiFallback,
+          (body) => apiClient.post<any>("/users/family-members", body)
+        );
       } else {
         throw err;
       }
@@ -656,6 +819,7 @@ export const familyService = {
     }
     const inferred = inferGenderFromRelation(data.relation);
     const finalGender = data.gender || (inferred !== "Other" ? inferred : "Other");
+    const resolvedVisual = resolveMemberAvatarAndPhoto(data, finalGender, computedAge);
     const payload = {
       ...(targetUserId ? { userId: targetUserId } : {}),
       name: (data.name || "").trim(),
@@ -671,24 +835,41 @@ export const familyService = {
       emergencyContact: Boolean(data.emergencyContact),
       isDevotee: data.isDevotee !== undefined ? Boolean(data.isDevotee) : true,
       notes: data.notes?.trim() || undefined,
-      avatar: (data as any).avatar || (finalGender === "Female" ? "👩" : "👨"),
+      avatar: resolvedVisual.avatar,
+      ...(resolvedVisual.photoUrl
+        ? { photoUrl: resolvedVisual.photoUrl }
+        : resolvedVisual.clearPhoto
+        ? { photoUrl: "" }
+        : {}),
       status: "ACTIVE",
     };
 
     let rawRes: any;
     if (targetUserId != null) {
       try {
-        rawRes = await apiClient.put<any>(`/users/${targetUserId}/family-members/${memberId}`, payload);
+        rawRes = await sendWithAvatarLengthFallback(
+          payload,
+          resolvedVisual.emojiFallback,
+          (body) => apiClient.put<any>(`/users/${targetUserId}/family-members/${memberId}`, body)
+        );
       } catch (err: any) {
         const status = err?.status ?? err?.response?.status;
         if (status === 404 || status === 405) {
-          rawRes = await apiClient.put<any>(`/users/family-members/${memberId}`, payload);
+          rawRes = await sendWithAvatarLengthFallback(
+            payload,
+            resolvedVisual.emojiFallback,
+            (body) => apiClient.put<any>(`/users/family-members/${memberId}`, body)
+          );
         } else {
           throw err;
         }
       }
     } else {
-      rawRes = await apiClient.put<any>(`/users/family-members/${memberId}`, payload);
+      rawRes = await sendWithAvatarLengthFallback(
+        payload,
+        resolvedVisual.emojiFallback,
+        (body) => apiClient.put<any>(`/users/family-members/${memberId}`, body)
+      );
     }
     const serverRes = unwrapFamilyMemberResponse(rawRes);
     return {
@@ -732,7 +913,7 @@ export const familyService = {
   /**
    * Synchronize the primary user's profile info into the in-memory Self (Head) entry.
    */
-  syncUserProfile(fullName: string, dob?: string, gender?: string, phone?: string, email?: string): void {
+  syncUserProfile(fullName: string, dob?: string, gender?: string, phone?: string, email?: string, profilePicUrl?: string): void {
     if (!fullName) return;
     const current = getInMemoryOrSelf();
     const selfIndex = current.findIndex((m) => String(m.id) === "fam-self" || m.relation?.toLowerCase().includes("self") || m.relation?.toLowerCase().includes("head"));
@@ -745,6 +926,10 @@ export const familyService = {
       }
     }
 
+    const nextPhoto = profilePicUrl !== undefined
+      ? (isPhotoUrlValue(profilePicUrl) ? profilePicUrl : undefined)
+      : undefined;
+
     if (selfIndex !== -1) {
       current[selfIndex] = {
         ...current[selfIndex],
@@ -754,6 +939,12 @@ export const familyService = {
         gender: gender || current[selfIndex].gender,
         phone: phone || current[selfIndex].phone,
         email: email || current[selfIndex].email,
+        ...(profilePicUrl !== undefined
+          ? {
+              photoUrl: nextPhoto,
+              avatar: nextPhoto || (gender === "Female" ? "👩" : "👨"),
+            }
+          : {}),
         updatedAt: new Date().toISOString(),
       };
     } else {
@@ -766,7 +957,8 @@ export const familyService = {
         gender: gender || "Male",
         phone,
         email,
-        avatar: gender === "Female" ? "👩" : "👨",
+        photoUrl: nextPhoto,
+        avatar: nextPhoto || (gender === "Female" ? "👩" : "👨"),
         emergencyContact: true,
         isDevotee: true,
         createdAt: new Date().toISOString(),
@@ -776,5 +968,6 @@ export const familyService = {
 
     lastFetchedData = [...current];
     lastFetchTime = Date.now();
+    notifyFamilyUpdated([...current]);
   },
 };

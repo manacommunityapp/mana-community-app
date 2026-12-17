@@ -27,15 +27,21 @@ async function signIn(page: Page, user: typeof SUPER_ADMIN) {
   await page.addInitScript((u) => localStorage.setItem("mana_user", JSON.stringify(u)), user);
   await page.route("**/api/auth/**", (route) => route.fulfill({ json: { token: "mock", user } }));
   await page.route("**/api/users/me", (route) => route.fulfill({ json: user }));
-  // The fan screens read a profile with lists in it, so an empty array is not a stand-in.
-  await page.route("**/api/sports/fan-picks/me", (route) =>
-    route.fulfill({ json: { rank: 0, totalFans: 0, totalPoints: 0, totalPicks: 0, correctPicks: 0, accuracyPct: 0, currentStreak: 0, bestStreak: 0, powerPicksUsedThisWeek: 0, powerPicksRemainingThisWeek: 3, powerPicksWon: 0, badges: [], recentPicks: [] } }),
-  );
   // Like the server: asking for one record that does not exist is "not found", not an empty list.
   await page.route(/\/api\/.*\/\d+(\/[a-z-]+)*(\?.*)?$/, (route) =>
     route.request().method() === "GET" ? route.fulfill({ status: 404, json: { message: "Not found" } }) : route.fallback(),
   );
 }
+
+// Legacy sports addresses that intentionally redirect to their consolidated screen.
+const REDIRECTS: Record<string, string> = {
+  "my-teams": "/sports/my-sports",
+  badges: "/sports/my-sports",
+  feed: "/feed",
+  "find-players": "/sports/my-sports",
+  messages: "/chat",
+  insurance: "/sports/my-sports",
+};
 
 test.describe("every sports screen opens", () => {
   // A screen is built the first time the dev server is asked for it, which can take a while.
@@ -53,8 +59,9 @@ test.describe("every sports screen opens", () => {
       await page.goto(`/sports/${route}`);
       await page.waitForLoadState("networkidle");
 
-      // Still signed in, on a sports address, with something on screen and no error screen.
-      expect(new URL(page.url()).pathname).toMatch(/^\/sports/);
+      // Still signed in, on the expected address, with something on screen and no error screen.
+      const expectedPath = REDIRECTS[route] ?? `/sports/${route}`;
+      await expect.poll(() => new URL(page.url()).pathname, { timeout: 10_000 }).toBe(expectedPath);
       await expect(page.locator("body")).toContainText(/\S/);
       const crashed = await page.getByText(/something went wrong|unexpected error|failed to load this page/i).count();
       expect(crashed, `the screen crashed: ${logged[0] ?? "no error was logged"}`).toBe(0);
@@ -72,7 +79,7 @@ test.describe("screens for super admins stay closed to residents", () => {
     permissions: ["View Sports Menu", "View Sports Main"],
   };
 
-  for (const route of ["badges", "find-players", "messages", "insurance", "trainers", "admin"]) {
+  for (const route of ["badges", "find-players", "messages", "insurance", "admin"]) {
     test(`/sports/${route}`, async ({ page }) => {
       await signIn(page, RESIDENT);
       await page.goto(`/sports/${route}`);

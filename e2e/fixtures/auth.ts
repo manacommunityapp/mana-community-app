@@ -295,12 +295,41 @@ const MOCK_ADMIN_OVERVIEW = {
       matchType: "SINGLES",
       captainNomination: true,
       captainConfirmation: false,
+      flatNumber: "B-204",
+      age: 32,
+      gender: "FEMALE",
+      eventId: 100,
+      eventName: "Cricket Open · Men's Singles",
+      sportName: "Cricket",
       event: {
         id: 100,
         name: "Cricket Open · Men's Singles",
         sport: { name: "Cricket", icon: "🏏", iconUrl: null },
       },
       user: { fullName: "Suresh Patel", email: "suresh@test.com" },
+    },
+    {
+      id: 3,
+      proposedTeamName: null,
+      playerName: "Anita Rao",
+      email: "anita@test.com",
+      status: "PENDING",
+      registeredAt: "2026-09-30T10:00:00",
+      matchType: "SINGLES",
+      captainNomination: false,
+      captainConfirmation: false,
+      flatNumber: "A-101",
+      age: 12,
+      gender: "FEMALE",
+      eventId: 200,
+      eventName: "Badminton Men (19+)",
+      sportName: "Badminton",
+      event: {
+        id: 200,
+        name: "Badminton Men (19+)",
+        sport: { name: "Badminton", icon: "🏸", iconUrl: null },
+      },
+      user: { fullName: "Anita Rao", email: "anita@test.com" },
     },
   ],
   confirmedRegistrations: [
@@ -309,17 +338,46 @@ const MOCK_ADMIN_OVERVIEW = {
       proposedTeamName: "Team Alpha",
       playerName: "Ravi Kumar",
       email: "ravi@test.com",
-      status: "APPROVED",
+      status: "CONFIRMED",
       registeredAt: "2026-09-25T10:00:00",
       matchType: "SINGLES",
       captainNomination: false,
       captainConfirmation: true,
+      flatNumber: "A-101",
+      age: 28,
+      gender: "MALE",
+      eventId: 100,
+      eventName: "Cricket Open · Men's Singles",
+      sportName: "Cricket",
       event: {
         id: 100,
         name: "Cricket Open · Men's Singles",
         sport: { name: "Cricket", icon: "🏏", iconUrl: null },
       },
       user: { fullName: "Ravi Kumar", email: "ravi@test.com" },
+    },
+    {
+      id: 4,
+      proposedTeamName: "Team Gamma",
+      playerName: "Vikram Shah",
+      email: "vikram@test.com",
+      status: "CONFIRMED",
+      registeredAt: "2026-09-29T10:00:00",
+      matchType: "SINGLES",
+      captainNomination: false,
+      captainConfirmation: true,
+      flatNumber: "C-301",
+      age: 45,
+      gender: "MALE",
+      eventId: 200,
+      eventName: "Badminton Men (19+)",
+      sportName: "Badminton",
+      event: {
+        id: 200,
+        name: "Badminton Men (19+)",
+        sport: { name: "Badminton", icon: "🏸", iconUrl: null },
+      },
+      user: { fullName: "Vikram Shah", email: "vikram@test.com" },
     },
   ],
 };
@@ -1061,6 +1119,18 @@ export async function mockAnalyticsRoutes(page: Page): Promise<void> {
   });
 
   await page.route("**/api/sports/dashboard/upcoming**", async (route: Route) => {
+    await route.fulfill({ status: 200, json: [] });
+  });
+
+  // Partner-pool request counts folded into the team formation widget
+  await page.route("**/api/sports/partner-pool/requests/summary**", async (route: Route) => {
+    await route.fulfill({ status: 200, json: [] });
+  });
+
+  // Batched event registration lookup used by the analytics snapshot for partner
+  // matching and for events that share a name/sport. Individual specs override
+  // this route when they need real rows.
+  await page.route("**/api/sports/events/registrations/batch**", async (route: Route) => {
     await route.fulfill({ status: 200, json: [] });
   });
 }

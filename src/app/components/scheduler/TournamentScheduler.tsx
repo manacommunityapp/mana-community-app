@@ -6,7 +6,7 @@ import { tournamentService, type FeedVisibilityLevel } from "../../../services/s
 import { BroadcastSettingsModal } from "../sports/admin/BroadcastSettingsModal";
 import type { TournamentTypeInfo, EventInfo, ConfigInfo, TournamentDropdownItem } from "../../../services/sports/tournamentService";
 import { sportsService } from "../../../services/sports/sportsService";
-import type { EventRegistration } from "../../../types/api";
+import type { EventRegistration, SportsEvent } from "../../../types/api";
 import { venueService } from "../../../services/bookings/venueService";
 import type { Venue } from "../../../types/api";
 import { getPartnerDetails } from "../sports/admin/sportsPartnerUtils";
@@ -44,12 +44,21 @@ import {
 import { attachContactNumbers } from "./scheduleContacts";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "../ui/dropdown-menu";
 import { isPlaceholderOrTbd } from "../../../utils/sportsValidationUtils";
+import {
+  buildConfigCascadingFilterData,
+  enrichSportsEvents,
+  formatScheduleFilterLabel,
+  getEventFormatValues,
+  getEventGenderValue,
+} from "../../../utils/sportsScheduleFilterUtils";
+import { ScheduleCascadingFilterBar } from "../sports/ScheduleCascadingFilterBar";
 
 export interface TournamentSchedulerProps {
   onEditSchedule?: (config: ConfigInfo) => void;
+  onOpenSetup?: () => void;
 }
 
-export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps = {}) {
+export function TournamentScheduler({ onEditSchedule, onOpenSetup }: TournamentSchedulerProps = {}) {
   const { token, user } = useAuth() as any;
 
   const handleEditSchedule = (config: ConfigInfo) => {
@@ -68,7 +77,13 @@ export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps
   const [types, setTypes] = useState<TournamentTypeInfo[]>([]);
   const [tournaments, setTournaments] = useState<TournamentDropdownItem[]>([]);
   const [events, setEvents] = useState<EventInfo[]>([]);
+  const [communityEvents, setCommunityEvents] = useState<SportsEvent[]>([]);
   const [configs, setConfigs] = useState<ConfigInfo[]>([]);
+  const [selectedFilterTournamentId, setSelectedFilterTournamentId] = useState<number | null>(null);
+  const [selectedFilterSport, setSelectedFilterSport] = useState<string>("All");
+  const [selectedFilterGender, setSelectedFilterGender] = useState<string>("All");
+  const [selectedFilterFormat, setSelectedFilterFormat] = useState<string>("All");
+  const [selectedFilterEventId, setSelectedFilterEventId] = useState<number | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [viewingConfig, setViewingConfig] = useState<ConfigInfo | null>(null);
   const [isScheduleExpanded, setIsScheduleExpanded] = useState(false);
@@ -209,16 +224,20 @@ export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps
   const loadData = async () => {
     setLoading(true);
     try {
-      const [resTypes, resTournaments, resEvents, resConfigs] = await Promise.all([
+      const [resTypes, resTournaments, resEvents, resConfigs, resCommunityEvents] = await Promise.all([
         tournamentService.getTournamentTypes(),
         tournamentService.getTournamentsForDropdown(),
         tournamentService.getEventsForDropdown(),
         tournamentService.getConfigs(),
+        user?.communityId
+          ? sportsService.getCommunityEvents(user.communityId).catch(() => [] as SportsEvent[])
+          : Promise.resolve([] as SportsEvent[]),
       ]);
       setTypes(resTypes);
       setTournaments(resTournaments);
       setEvents(resEvents);
       setConfigs(resConfigs);
+      setCommunityEvents(resCommunityEvents);
     } catch (e) {
       console.error("Failed to load tournament data", e);
     }
@@ -230,6 +249,107 @@ export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps
       console.error('Failed to load venues', e);
     }
     setLoading(false);
+  };
+
+  const enrichedEvents = useMemo(
+    () => enrichSportsEvents(tournaments, events, communityEvents, configs),
+    [tournaments, events, communityEvents, configs]
+  );
+
+  const {
+    tournamentOptions: filterTournamentOptions,
+    sportOptions: filterSportOptions,
+    genderOptions: filterGenderOptions,
+    formatOptions: filterFormatOptions,
+    eventOptions: filterEventOptions,
+    filteredConfigs,
+  } = useMemo(
+    () =>
+      buildConfigCascadingFilterData({
+        tournaments,
+        events: enrichedEvents,
+        configs,
+        selectedTournamentId: selectedFilterTournamentId,
+        selectedSport: selectedFilterSport,
+        selectedGender: selectedFilterGender,
+        selectedFormat: selectedFilterFormat,
+        selectedSportsEventId: selectedFilterEventId,
+      }),
+    [
+      tournaments,
+      enrichedEvents,
+      configs,
+      selectedFilterTournamentId,
+      selectedFilterSport,
+      selectedFilterGender,
+      selectedFilterFormat,
+      selectedFilterEventId,
+    ]
+  );
+
+  const hasActiveConfigFilters =
+    selectedFilterTournamentId !== null ||
+    selectedFilterEventId !== null ||
+    selectedFilterSport !== "All" ||
+    selectedFilterGender !== "All" ||
+    selectedFilterFormat !== "All";
+
+  const handleFilterTournamentChange = (rawId: string) => {
+    const nextId = rawId ? Number(rawId) : null;
+    setSelectedFilterTournamentId(nextId);
+    setSelectedFilterSport("All");
+    setSelectedFilterGender("All");
+    setSelectedFilterFormat("All");
+    setSelectedFilterEventId(null);
+  };
+
+  const handleFilterSportChange = (nextSport: string) => {
+    setSelectedFilterSport(nextSport || "All");
+    setSelectedFilterGender("All");
+    setSelectedFilterFormat("All");
+    setSelectedFilterEventId(null);
+  };
+
+  const handleFilterGenderChange = (nextGender: string) => {
+    setSelectedFilterGender(nextGender || "All");
+    setSelectedFilterFormat("All");
+    setSelectedFilterEventId(null);
+  };
+
+  const handleFilterFormatChange = (nextFormat: string) => {
+    setSelectedFilterFormat(nextFormat || "All");
+    setSelectedFilterEventId(null);
+  };
+
+  const handleFilterEventChange = (rawEventId: string) => {
+    const nextEventId = rawEventId ? Number(rawEventId) : null;
+    setSelectedFilterEventId(nextEventId);
+    if (nextEventId === null) return;
+    const matched = enrichedEvents.find(ev => Number(ev.id) === nextEventId);
+    if (matched) {
+      if (matched.tournamentId != null && selectedFilterTournamentId === null) {
+        setSelectedFilterTournamentId(Number(matched.tournamentId));
+      }
+      if (matched.sportName) {
+        setSelectedFilterSport(matched.sportName);
+      }
+      const evGender = getEventGenderValue(matched);
+      if (evGender) {
+        setSelectedFilterGender(evGender);
+      }
+      const evFormats = getEventFormatValues(matched);
+      if (evFormats.length === 1) {
+        setSelectedFilterFormat(evFormats[0]);
+      }
+    }
+  };
+
+  const resetConfigFilters = () => {
+    setSelectedFilterTournamentId(null);
+    setSelectedFilterSport("All");
+    setSelectedFilterGender("All");
+    setSelectedFilterFormat("All");
+    setSelectedFilterEventId(null);
   };
 
   const showToast = (msg: string, type: "success" | "error" | "info" = "success") => {
@@ -716,12 +836,80 @@ export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps
         <div className="flex min-w-0 items-center gap-1.5">
           <Calendar className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
           <h1 className="truncate text-xs font-bold leading-4 text-slate-900">Tournament configurations</h1>
-          <span className="inline-flex h-3.5 min-w-3.5 shrink-0 items-center justify-center rounded-full bg-indigo-100 px-1 text-[8px] font-extrabold leading-none text-indigo-700">{configs.length}</span>
+          <span className="inline-flex h-3.5 min-w-3.5 shrink-0 items-center justify-center rounded-full bg-indigo-100 px-1 text-[8px] font-extrabold leading-none text-indigo-700">
+            {hasActiveConfigFilters ? `${filteredConfigs.length}/${configs.length}` : configs.length}
+          </span>
         </div>
-        <button onClick={() => openModal()} aria-label="New configuration" title="New configuration" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
-          <Plus className="h-4 w-4" />
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          {onOpenSetup && (
+            <button
+              onClick={onOpenSetup}
+              aria-label="Open schedule setup"
+              title="Open schedule setup to generate or edit fixtures"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-bold text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+            >
+              <Calendar className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Setup Schedule</span>
+            </button>
+          )}
+          <button onClick={() => openModal()} aria-label="New configuration" title="New configuration" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+            <Plus className="h-4 w-4" />
+          </button>
+        </div>
       </div>
+
+      {/* Cascading Tournament → Sport → Gender → Format → Sports Event filters */}
+      <ScheduleCascadingFilterBar
+        idPrefix="config"
+        tournamentValue={selectedFilterTournamentId !== null ? String(selectedFilterTournamentId) : ""}
+        tournamentOptions={filterTournamentOptions.map(option => ({
+          key: String(option.id),
+          value: String(option.id),
+          label: option.name,
+          badge: option.sports[0] || undefined,
+          subtitle: `${option.eventCount} event${option.eventCount === 1 ? "" : "s"} · ${option.configCount} config${option.configCount === 1 ? "" : "s"}`,
+          searchValue: option.searchValue,
+        }))}
+        onTournamentChange={handleFilterTournamentChange}
+        sportValue={selectedFilterSport !== "All" ? selectedFilterSport : ""}
+        sportOptions={filterSportOptions.map(sport => ({
+          key: sport,
+          value: sport,
+          label: sport,
+          searchValue: sport,
+        }))}
+        onSportChange={handleFilterSportChange}
+        genderValue={selectedFilterGender !== "All" ? selectedFilterGender : ""}
+        genderOptions={filterGenderOptions.map(gender => ({
+          key: gender,
+          value: gender,
+          label: formatScheduleFilterLabel(gender),
+          searchValue: gender,
+        }))}
+        onGenderChange={handleFilterGenderChange}
+        formatValue={selectedFilterFormat !== "All" ? selectedFilterFormat : ""}
+        formatOptions={filterFormatOptions.map(format => ({
+          key: format,
+          value: format,
+          label: formatScheduleFilterLabel(format),
+          searchValue: format,
+        }))}
+        onFormatChange={handleFilterFormatChange}
+        eventValue={selectedFilterEventId !== null ? String(selectedFilterEventId) : ""}
+        eventOptions={filterEventOptions.map(item => ({
+          key: String(item.event.id),
+          value: String(item.event.id),
+          label: item.event.name,
+          badge: item.event.sportName || undefined,
+          subtitle: item.detail,
+          searchValue: item.searchValue,
+        }))}
+        onEventChange={handleFilterEventChange}
+        hasActiveFilters={hasActiveConfigFilters}
+        onResetAll={resetConfigFilters}
+        allTournamentsSubtitle="Show configurations from all tournaments"
+        allSportsSubtitle="Show configurations across all sports"
+      />
 
       <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
         {loading ? (
@@ -733,11 +921,18 @@ export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps
             <p className="mt-1 max-w-md text-xs leading-relaxed text-slate-500">Create a configuration to set the format, dates and match rules for a tournament.</p>
             <button onClick={() => openModal()} className="mt-4 inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-indigo-700"><Plus className="h-3.5 w-3.5" /> Create configuration</button>
           </div>
+        ) : filteredConfigs.length === 0 ? (
+          <div className="flex min-h-56 flex-col items-center justify-center px-5 py-12 text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-500"><Trophy className="h-6 w-6" /></div>
+            <p className="mt-3 text-sm font-bold text-slate-800">No configurations match the selected filters</p>
+            <p className="mt-1 max-w-md text-xs leading-relaxed text-slate-500">Try clearing one of the Tournament, Sports, Gender, Format, or Sports Event filters.</p>
+            <button onClick={resetConfigFilters} className="mt-4 inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100 cursor-pointer">Reset filters</button>
+          </div>
         ) : (
           <>
             {/* Mobile View: Cards */}
             <div className="block sm:hidden divide-y divide-slate-100">
-              {configs.map((c) => (
+              {filteredConfigs.map((c) => (
                 <div key={c.id} className="p-3.5 space-y-2.5 hover:bg-slate-50/60 transition-colors">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
@@ -829,7 +1024,7 @@ export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {configs.map((c) => (
+                  {filteredConfigs.map((c) => (
                     <tr key={c.id} className="transition-colors hover:bg-indigo-50/40">
                       <td className="max-w-[260px] truncate px-4 py-3 text-sm font-bold text-slate-900">{c.tournamentName}</td>
                       <td className="px-4 py-3 text-sm text-slate-600">{formatType(c.tournamentType)}</td>
