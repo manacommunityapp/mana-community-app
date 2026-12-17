@@ -30,7 +30,7 @@ import {
   type BallEventData,
 } from "../../../services/sports/tournamentService";
 import { stompClient } from "../../../services/chat/stompClient";
-import { remainingBalls, requiredRunRate } from "./utils/cricketUtils";
+import { remainingBalls, requiredRunRate, describeMatchResult } from "./utils/cricketUtils";
 import { formatRoundStageLabel, getMatchStage, getStageMeta } from "../../../utils/sportsStageUtils";
 import { exportMatchScorecardToCSV, exportMatchScorecardToPDF } from "../../../utils/sportsExportUtils";
 
@@ -166,6 +166,19 @@ export function LiveMatchView({ matchId, maxOvers, roundName, tournamentName, ev
     }
   }, [state?.currentInnings]);
 
+  // The live state carries no result text, so read it from the match once it is over.
+  const [fetchedResult, setFetchedResult] = useState("");
+  useEffect(() => {
+    setFetchedResult("");
+    if (state?.status !== "COMPLETED") return;
+    let active = true;
+    tournamentService.getMatchDetail(matchId)
+      .then((detail) => { if (active && detail) setFetchedResult(describeMatchResult(detail)); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [matchId, state?.status]);
+  const resultNote = state?.resultNote || fetchedResult;
+
   const effectiveMaxOvers = state?.oversLimit ?? maxOvers ?? 20;
   const inn1BattingTeam = state?.innings1?.battingTeamName || state?.teamAName;
   const isTeamABattingFirst = Boolean(
@@ -190,21 +203,21 @@ export function LiveMatchView({ matchId, maxOvers, roundName, tournamentName, ev
       category: "CRICKET MATCH",
       title: `${team1Name} vs ${team2Name}`,
       subtitle: [eventName || state.eventName, roundName || state.roundName, `${effectiveMaxOvers} Overs`].filter(Boolean).join(" • "),
-      statusBadge: isCompleted ? (state.resultNote || "MATCH CONCLUDED") : (state.status === "IN_PROGRESS" ? "LIVE SCORE" : "UPCOMING"),
+      statusBadge: isCompleted ? (resultNote || "MATCH CONCLUDED") : (state.status === "LIVE" || state.status === "IN_PROGRESS" ? "LIVE SCORE" : "UPCOMING"),
       badgeColor: isCompleted ? "#059669" : "#DC2626",
       stats: [
         { label: team1Name, value: team1Score },
         { label: team2Name, value: team2Score },
       ],
       highlights: [
-        state.resultNote ? `Result: ${state.resultNote}` : (state.target ? `Target: ${state.target} runs` : "First Innings in progress"),
+        resultNote ? `Result: ${resultNote}` : (state.target ? `Target: ${state.target} runs` : "First Innings in progress"),
         state.tossWinner ? `Toss: ${state.tossWinner} chose to ${state.tossDecision || "bat"}` : "",
         state.currentBatsman1 ? `Striker: ${state.currentBatsman1.name} ${state.currentBatsman1.runs}(${state.currentBatsman1.balls})` : "",
       ].filter(Boolean),
       footerNote: "Mana Sports • Live Scorecard & Match Highlights",
       accentColor: "#10B981",
     };
-  }, [state, tournamentName, eventName, roundName, effectiveMaxOvers, isTeamABattingFirst]);
+  }, [state, resultNote, tournamentName, eventName, roundName, effectiveMaxOvers, isTeamABattingFirst]);
 
   // Only show full loading overlay if we don't have any state yet
   if (loading && !state) {
@@ -372,7 +385,7 @@ export function LiveMatchView({ matchId, maxOvers, roundName, tournamentName, ev
           <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
             <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-red-500/15 border border-red-500/30">
               <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
-              <span className="text-[10px] font-extrabold text-red-400 tracking-wider">LIVE</span>
+              <span className="text-[10px] font-extrabold text-red-400 tracking-wider">{state.status === "COMPLETED" ? "COMPLETED" : state.paused ? "PAUSED" : "LIVE"}</span>
             </div>
 
             {(roundName || state.roundName) && (() => {
@@ -472,7 +485,7 @@ export function LiveMatchView({ matchId, maxOvers, roundName, tournamentName, ev
           <div className="flex items-center justify-between gap-2 mb-3">
             <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase flex items-center gap-1.5">
               <Zap className="w-3.5 h-3.5 text-amber-400" />
-              {state.status === "COMPLETED" ? "Match Completed" : `Innings ${state.currentInnings} in Progress`}
+              {state.status === "COMPLETED" ? "Match Completed" : `Innings ${state.currentInnings} ${state.paused ? "Paused" : "in Progress"}`}
             </span>
             <span className="text-[11px] text-slate-400">
               Updated {lastUpdated.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
@@ -587,6 +600,12 @@ export function LiveMatchView({ matchId, maxOvers, roundName, tournamentName, ev
                   <strong className="text-amber-300 font-bold uppercase">{state.tossDecision === "BOWL" ? "bowl" : "bat"}</strong> first
                 </span>
               </div>
+            </div>
+          )}
+
+          {state.status === "COMPLETED" && resultNote && (
+            <div className="mt-3 p-2.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-xs font-bold text-emerald-200">
+              🏆 {resultNote}
             </div>
           )}
 

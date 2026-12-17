@@ -24,13 +24,21 @@ export async function fakeLiveSocket(page: Page) {
     });
   });
 
+  const send = (destination: string, body: string) => {
+    const target = subscriptions.get(destination);
+    if (!target) throw new Error(`The page has not subscribed to ${destination}`);
+    target.socket.send(`MESSAGE\nsubscription:${target.id}\nmessage-id:${Date.now()}\ndestination:${destination}\n\n${body}\0`);
+  };
+
   return {
     isSubscribed: (destination: string) => subscriptions.has(destination),
+    /** An event in the `{type, payload}` envelope. */
     push(destination: string, type: string, payload: unknown) {
-      const target = subscriptions.get(destination);
-      if (!target) throw new Error(`The page has not subscribed to ${destination}`);
-      const body = JSON.stringify({ type, payload, timestamp: new Date().toISOString() });
-      target.socket.send(`MESSAGE\nsubscription:${target.id}\nmessage-id:${Date.now()}\ndestination:${destination}\n\n${body}\0`);
+      send(destination, JSON.stringify({ type, payload, timestamp: new Date().toISOString() }));
+    },
+    /** A message the server sends as it is, such as a match score update. */
+    pushRaw(destination: string, message: unknown) {
+      send(destination, JSON.stringify(message));
     },
   };
 }

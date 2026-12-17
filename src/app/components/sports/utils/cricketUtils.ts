@@ -16,6 +16,16 @@ export function remainingBalls(currentOvers: string, maxOvers?: number): number 
   return Math.max(0, total - bowled);
 }
 
+/** One line for a finished match. Live scoring stores a whole sentence as the margin; manual entry may not. */
+export function describeMatchResult(result: { winnerName?: string; winMargin?: string; matchSummary?: string }): string {
+  const { winnerName, winMargin, matchSummary } = result;
+  if (winMargin && /\b(won|tied|draw)/i.test(winMargin)) return winMargin;
+  if (winnerName) {
+    return winMargin ? `${winnerName} won by ${winMargin.replace(/^by\s+/i, "")}` : `${winnerName} won`;
+  }
+  return winMargin || matchSummary || "";
+}
+
 export function requiredRunRate(target: number, currentRuns: number, currentOvers: string, maxOvers?: number): string {
   const remaining = remainingBalls(currentOvers, maxOvers);
   if (remaining <= 0) return "-";
