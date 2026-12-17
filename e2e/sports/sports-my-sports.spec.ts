@@ -59,6 +59,8 @@ test.describe("My Sports", () => {
     });
 
     await page.goto("/sports/my-sports");
+    // Wait for the lazily loaded My Sports chunk before asserting on its content.
+    await expect(page.getByRole("button", { name: /settings/i }).first()).toBeVisible({ timeout: 20_000 });
   });
 
   // ── Page renders ────────────────────────────────────────────────────────────
@@ -77,10 +79,9 @@ test.describe("My Sports", () => {
 
   test("renders the sport selection grid", async ({ page }) => {
     const settingsBtn = page.getByRole("button", { name: /settings/i }).first();
-    if (await settingsBtn.isVisible()) {
-      await settingsBtn.click();
-      await page.waitForTimeout(300);
-    }
+    await expect(settingsBtn).toBeVisible({ timeout: 15_000 });
+    await settingsBtn.click();
+    await expect(page.getByText("Preferred Role per Sport")).toBeVisible();
     const sportNames = ["Cricket", "Badminton", "Football", "Tennis"];
     let found = 0;
     for (const sport of sportNames) {
@@ -108,30 +109,19 @@ test.describe("My Sports", () => {
   // ── Registrations list ──────────────────────────────────────────────────────
 
   test("displays user's existing registrations", async ({ page }) => {
-    // After page loads, registrations from mock should appear
+    // After the athlete hub finishes loading, registrations from the mock should appear.
     const regText = ["Cricket Premier League 2026", "Badminton Open 2026", "Team Alpha", "APPROVED", "PENDING"];
-    let found = false;
-    for (const text of regText) {
-      if (await page.getByText(text).isVisible().catch(() => false)) {
-        found = true;
-        break;
-      }
-    }
-    // If registrations are behind a tab/selection, attempt to reveal them
-    if (!found) {
-      const myRegTab = page.getByRole("button", { name: /my registrations|registered/i });
-      if (await myRegTab.isVisible().catch(() => false)) {
-        await myRegTab.click();
-        await page.waitForTimeout(400);
-        for (const text of regText) {
-          if (await page.getByText(text).isVisible().catch(() => false)) {
-            found = true;
-            break;
+    await expect
+      .poll(
+        async () => {
+          for (const text of regText) {
+            if (await page.getByText(text).first().isVisible().catch(() => false)) return true;
           }
-        }
-      }
-    }
-    expect(found).toBe(true);
+          return false;
+        },
+        { timeout: 15_000 },
+      )
+      .toBe(true);
   });
 
   // ── Register button ─────────────────────────────────────────────────────────
@@ -148,12 +138,10 @@ test.describe("My Sports", () => {
 
   test("shows match type options after selecting a sport", async ({ page }) => {
     const settingsBtn = page.getByRole("button", { name: /settings/i }).first();
-    if (await settingsBtn.isVisible()) {
-      await settingsBtn.click();
-      await page.waitForTimeout(300);
-    }
+    await expect(settingsBtn).toBeVisible({ timeout: 15_000 });
+    await settingsBtn.click();
     const matchOptions = page.locator("select, [role='combobox'], option").filter({ hasText: /Batsman|Bowler|All-Rounder|Singles|Doubles/i });
-    await expect(matchOptions.first()).toBeAttached();
+    await expect(matchOptions.first()).toBeAttached({ timeout: 10_000 });
   });
 
   // ── Empty state ─────────────────────────────────────────────────────────────

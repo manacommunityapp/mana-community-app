@@ -1,4 +1,5 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useCallback, type ReactNode } from "react";
+import { useNavigate } from "react-router";
 import { SportsInsuranceBanner } from "./SportsInsuranceBanner";
 import {
   Users,
@@ -7,7 +8,6 @@ import {
   MapPin,
   Star,
   Clock,
-  Calendar,
   ChevronRight,
   Search,
   SlidersHorizontal,
@@ -15,36 +15,46 @@ import {
   UserPlus,
   UserMinus,
   Trophy,
-  Activity,
-  Target,
-  CheckCircle,
-  X,
-  Send,
   Sparkles,
   TrendingUp,
-  Shield,
+  Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { sportsSocialService } from "../../../services/sports/sportsSocialService";
+import { commService, type CommConversationView } from "../../../services/chat/commService";
+import { useAuth } from "../../../contexts/AuthContext";
 import type {
   MatchmakingProfile,
   MatchmakingResult,
   MatchmakingSkillLevel,
-  SportsConversation,
-  SportsMessage,
+  MatchmakingSport,
 } from "../../../types/sportsSocial";
 
 // ─── constants ────────────────────────────────────────────────────────────────
 
 const SPORTS = ["CRICKET", "FOOTBALL", "BADMINTON", "TABLE_TENNIS", "VOLLEYBALL"];
 const SKILL_LEVELS: MatchmakingSkillLevel[] = ["BEGINNER", "INTERMEDIATE", "ADVANCED", "PRO"];
-const TIMES = ["MORNING", "AFTERNOON", "EVENING", "FLEXIBLE"];
+type PreferredTime = MatchmakingProfile["preferredTime"];
+const TIMES: PreferredTime[] = ["MORNING", "AFTERNOON", "EVENING", "FLEXIBLE"];
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const PLAYPALS_KEY = "mana_sports_playpals_v1";
-const MY_PROFILE_KEY = "mana_sports_my_profile_v1";
 
-interface PlayPalEntry { playerId: string; playerName: string; status: "connected" | "pending_sent" | "pending_received"; connectedAt: string; }
-interface MyProfile { sport: string; skillLevel: MatchmakingSkillLevel; preferredTime: string; availability: string[]; location: string; bio: string; }
+interface MyProfile {
+  playerName: string;
+  sport: string;
+  skillLevel: MatchmakingSkillLevel;
+  preferredTime: PreferredTime;
+  availability: string[];
+  location: string;
+  bio: string;
+}
+
+type AuthUserLike = {
+  fullName?: string;
+  name?: string;
+  flatNo?: string;
+  flatNumber?: string;
+  block?: string;
+} | null;
 
 const SKILL_COLOR: Record<MatchmakingSkillLevel, string> = {
   BEGINNER:     "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300",
@@ -55,13 +65,24 @@ const SKILL_COLOR: Record<MatchmakingSkillLevel, string> = {
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
-function timeAgo(iso: string) {
-  const diff = Date.now() - new Date(iso).getTime();
+function timeAgo(iso?: string) {
+  if (!iso) return "recently";
+  const time = new Date(iso).getTime();
+  if (!Number.isFinite(time)) return "recently";
+  const diff = Date.now() - time;
+  if (diff < 60000) return "just now";
   const mins = Math.floor(diff / 60000);
-  if (mins < 60) return `${mins}m`;
+  if (mins < 60) return `${mins}m ago`;
   const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h`;
-  return `${Math.floor(hrs / 24)}d`;
+  if (hrs < 24) return `${hrs}h ago`;
+  return `${Math.floor(hrs / 24)}d ago`;
+}
+
+function formatChatTime(iso?: string | null) {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
 function matchScoreColor(score: number) {
@@ -77,11 +98,125 @@ function matchScoreLabel(score: number) {
   return "Possible match";
 }
 
-function loadPals(): PlayPalEntry[] {
-  try { return JSON.parse(localStorage.getItem(PLAYPALS_KEY) || "[]"); } catch { return []; }
+function defaultMyProfile(user: AuthUserLike): MyProfile {
+  const flat = user?.flatNo || user?.flatNumber || "";
+  const location = flat ? (user?.block ? `Block ${user.block}, ${flat}` : flat) : "";
+  return {
+    playerName: user?.fullName || user?.name || "Community Player",
+    sport: "CRICKET",
+    skillLevel: "INTERMEDIATE",
+    preferredTime: "EVENING",
+    availability: [],
+    location,
+    bio: "",
+  };
 }
-function savePals(p: PlayPalEntry[]) {
-  localStorage.setItem(PLAYPALS_KEY, JSON.stringify(p));
+
+function profileToForm(profile: MatchmakingProfile): MyProfile {
+  const primary = profile.sports?.[0];
+  return {
+    playerName: profile.playerName || "Community Player",
+    sport: primary?.sport || "CRICKET",
+    skillLevel: primary?.skillLevel || "INTERMEDIATE",
+    preferredTime: profile.preferredTime || "FLEXIBLE",
+    availability: profile.availability || [],
+    location: profile.location && profile.location !== "Community" ? profile.location : "",
+    bio: profile.bio || "",
+  };
+}
+
+function rankMatches(profiles: MatchmakingProfile[], myProfile: MyProfile): MatchmakingResult[] {
+  const levels: MatchmakingSkillLevel[] = ["BEGINNER", "INTERMEDIATE", "ADVANCED", "PRO"];
+  const myIdx = levels.indexOf(myProfile.skillLevel);
+  const now = Date.now();
+
+  return profiles
+    .map((profile) => {
+      const sportMatch = profile.sports.find((s) => s.sport === myProfile.sport);
+      if (!sportMatch) return null;
+
+      const theirIdx = levels.indexOf(sportMatch.skillLevel);
+      const skillDiff = Math.abs(myIdx - theirIdx);
+      const skillScore = skillDiff === 0 ? 100 : skillDiff === 1 ? 75 : skillDiff === 2 ? 40 : 20;
+      const ratingScore = profile.rating > 0 ? Math.min(100, profile.rating * 20) : 60;
+
+      const lastActiveMs = profile.lastActive ? new Date(profile.lastActive).getTime() : NaN;
+      const activeDays = Number.isFinite(lastActiveMs) ? (now - lastActiveMs) / 86400000 : Infinity;
+      const activeScore = activeDays <= 7 ? 100 : activeDays <= 30 ? 70 : activeDays <= 90 ? 40 : 15;
+
+      const timeScore = profile.preferredTime === myProfile.preferredTime
+        ? 100
+        : profile.preferredTime === "FLEXIBLE" || myProfile.preferredTime === "FLEXIBLE"
+          ? 65
+          : 25;
+
+      const sharedDays = profile.availability.filter((d) => myProfile.availability.includes(d));
+      const availScore = myProfile.availability.length === 0 ? 60 : sharedDays.length > 0 ? 100 : 30;
+
+      const matchScore = Math.round(
+        skillScore * 0.45 + ratingScore * 0.2 + activeScore * 0.15 + timeScore * 0.1 + availScore * 0.1,
+      );
+
+      const reasons: string[] = [];
+      if (skillDiff === 0) reasons.push("Same skill level");
+      else if (skillDiff === 1) reasons.push("Close skill level");
+      if (profile.rating >= 4.5) reasons.push("Highly rated");
+      if (profile.preferredTime === myProfile.preferredTime) reasons.push("Prefers same time");
+      if (sharedDays.length > 0) reasons.push(`Free ${sharedDays[0]}`);
+      else if (profile.availability.includes("Saturday") || profile.availability.includes("Sunday")) {
+        reasons.push("Weekend available");
+      }
+      if (activeDays <= 7) reasons.push("Recently active");
+
+      return {
+        player: profile,
+        matchScore,
+        matchReasons: reasons.slice(0, 3),
+        distanceKm: 0,
+      };
+    })
+    .filter((result): result is MatchmakingResult => result !== null)
+    .sort((a, b) => b.matchScore - a.matchScore);
+}
+
+function LoadingBlock({ label = "Loading..." }: { label?: string }) {
+  return (
+    <div className="flex flex-col items-center justify-center py-10 text-slate-400">
+      <Loader2 className="w-6 h-6 animate-spin mb-2" />
+      <p className="text-xs font-medium">{label}</p>
+    </div>
+  );
+}
+
+function EmptyBlock({
+  icon,
+  title,
+  description,
+  actionLabel,
+  onAction,
+}: {
+  icon: ReactNode;
+  title: string;
+  description: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}) {
+  return (
+    <div className="text-center py-8 px-4 bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-700 rounded-2xl">
+      <div className="flex justify-center mb-2 text-slate-300">{icon}</div>
+      <p className="text-sm font-bold text-slate-700 dark:text-slate-200">{title}</p>
+      <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">{description}</p>
+      {actionLabel && onAction && (
+        <button
+          type="button"
+          onClick={onAction}
+          className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-[11px] font-bold hover:bg-indigo-700 cursor-pointer"
+        >
+          {actionLabel}
+        </button>
+      )}
+    </div>
+  );
 }
 
 // ─── player card ──────────────────────────────────────────────────────────────
@@ -92,6 +227,7 @@ function PlayerCard({
   matchReasons,
   distanceKm,
   palStatus,
+  palBusy,
   onConnect,
   onRemove,
   onMessage,
@@ -101,13 +237,15 @@ function PlayerCard({
   matchScore?: number;
   matchReasons?: string[];
   distanceKm?: number;
-  palStatus?: PlayPalEntry["status"] | null;
+  palStatus?: "connected" | null;
+  palBusy?: boolean;
   onConnect: (p: MatchmakingProfile) => void;
   onRemove: (id: string) => void;
   onMessage: (p: MatchmakingProfile) => void;
   compact?: boolean;
 }) {
-  const initials = profile.playerName.split(" ").map(w => w[0]).join("").slice(0, 2).toUpperCase();
+  const name = profile.playerName?.trim() || "Community Player";
+  const initials = name.split(" ").filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "?";
 
   return (
     <div className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 ${compact ? "" : "hover:border-indigo-200 dark:hover:border-indigo-800 transition-colors"}`}>
@@ -120,11 +258,13 @@ function PlayerCard({
         <div className="flex-1 min-w-0">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <p className="text-sm font-bold text-slate-900 dark:text-white leading-tight">{profile.playerName}</p>
+              <p className="text-sm font-bold text-slate-900 dark:text-white leading-tight">{name}</p>
               <p className="text-[10px] text-slate-400 mt-0.5 flex items-center gap-1">
                 <MapPin className="w-2.5 h-2.5" />
-                {profile.location}
-                {distanceKm !== undefined && <span className="text-indigo-500 font-semibold ml-1">{distanceKm} km</span>}
+                {profile.location || "Community"}
+                {distanceKm !== undefined && distanceKm > 0 && (
+                  <span className="text-indigo-500 font-semibold ml-1">{distanceKm} km</span>
+                )}
               </p>
             </div>
             {matchScore !== undefined && (
@@ -137,18 +277,22 @@ function PlayerCard({
 
           {/* Sports badges */}
           <div className="flex flex-wrap gap-1 mt-2">
-            {profile.sports.map(s => (
-              <span key={s.sport} className={`inline-flex items-center gap-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full ${SKILL_COLOR[s.skillLevel]}`}>
+            {profile.sports.map((s) => (
+              <span key={`${s.sport}-${s.skillLevel}`} className={`inline-flex items-center gap-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full ${SKILL_COLOR[s.skillLevel]}`}>
                 {s.sport.charAt(0) + s.sport.slice(1).toLowerCase().replace("_", " ")} · {s.skillLevel.charAt(0) + s.skillLevel.slice(1).toLowerCase()}
                 {s.preferredPosition && <span className="font-normal opacity-70"> ({s.preferredPosition})</span>}
               </span>
             ))}
           </div>
 
+          {profile.bio && (
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-2 line-clamp-2">{profile.bio}</p>
+          )}
+
           {/* Match reasons */}
           {matchReasons && matchReasons.length > 0 && (
             <div className="flex flex-wrap gap-1 mt-1.5">
-              {matchReasons.map(r => (
+              {matchReasons.map((r) => (
                 <span key={r} className="text-[9px] px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 font-medium">
                   ✓ {r}
                 </span>
@@ -158,45 +302,47 @@ function PlayerCard({
 
           {/* Stats row */}
           <div className="flex items-center gap-3 mt-2 text-[10px] text-slate-500">
-            <span className="flex items-center gap-0.5"><Trophy className="w-2.5 h-2.5 text-amber-500" />{profile.matchesPlayed} matches</span>
-            <span className="flex items-center gap-0.5"><Star className="w-2.5 h-2.5 text-amber-500" />{profile.rating.toFixed(1)}</span>
+            <span className="flex items-center gap-0.5">
+              <Trophy className="w-2.5 h-2.5 text-amber-500" />
+              {profile.matchesPlayed} {profile.matchesPlayed === 1 ? "match" : "matches"}
+            </span>
+            {profile.rating > 0 && (
+              <span className="flex items-center gap-0.5"><Star className="w-2.5 h-2.5 text-amber-500" />{profile.rating.toFixed(1)}</span>
+            )}
             <span className="flex items-center gap-0.5"><Clock className="w-2.5 h-2.5" />Active {timeAgo(profile.lastActive)}</span>
           </div>
 
           {/* Availability */}
           <div className="flex flex-wrap gap-1 mt-2">
-            {profile.availability.map(d => (
+            {profile.availability.map((d) => (
               <span key={d} className="text-[9px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">{d.slice(0, 3)}</span>
             ))}
-            <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">{profile.preferredTime.charAt(0) + profile.preferredTime.slice(1).toLowerCase()}</span>
+            <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+              {profile.preferredTime.charAt(0) + profile.preferredTime.slice(1).toLowerCase()}
+            </span>
           </div>
 
           {/* Action buttons */}
           <div className="flex gap-2 mt-3">
-            {!palStatus && (
+            {palStatus === "connected" ? (
               <button
                 type="button"
-                onClick={() => onConnect(profile)}
-                className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-[11px] font-bold hover:bg-indigo-700 transition cursor-pointer"
-              >
-                <UserPlus className="w-3 h-3" />
-                Add PlayPal
-              </button>
-            )}
-            {palStatus === "pending_sent" && (
-              <span className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 text-[11px] font-bold">
-                <Clock className="w-3 h-3" />
-                Pending
-              </span>
-            )}
-            {palStatus === "connected" && (
-              <button
-                type="button"
+                disabled={palBusy}
                 onClick={() => onRemove(profile.playerId)}
-                className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 text-[11px] font-bold hover:bg-slate-200 transition cursor-pointer"
+                className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 text-[11px] font-bold hover:bg-slate-200 transition cursor-pointer disabled:opacity-50"
               >
                 <UserCheck className="w-3 h-3 text-emerald-500" />
                 PlayPal
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={palBusy}
+                onClick={() => onConnect(profile)}
+                className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-[11px] font-bold hover:bg-indigo-700 transition cursor-pointer disabled:opacity-50"
+              >
+                <UserPlus className="w-3 h-3" />
+                Add PlayPal
               </button>
             )}
             <button
@@ -219,106 +365,239 @@ function PlayerCard({
 type MMTab = "discover" | "matches" | "playpals" | "messages";
 
 export function SportsMatchmaking() {
+  const navigate = useNavigate();
+  const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<MMTab>("matches");
-  const [pals, setPals] = useState<PlayPalEntry[]>(loadPals);
-  const [convos, setConvos] = useState<SportsConversation[]>([]);
-  const [activeConvo, setActiveConvo] = useState<string | null>(null);
-  const [messages, setMessages] = useState<SportsMessage[]>([]);
-  const [msgInput, setMsgInput] = useState("");
-  const [showFilters, setShowFilters] = useState(false);
 
-  // Discover filters
+  // Server-backed matchmaking data
+  const [profiles, setProfiles] = useState<MatchmakingProfile[]>([]);
+  const [myBackendProfile, setMyBackendProfile] = useState<MatchmakingProfile | null>(null);
+  const [palIds, setPalIds] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadToken, setReloadToken] = useState(0);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [playpalBusyId, setPlaypalBusyId] = useState<string | null>(null);
+
+  // Existing unified Communication Engine chats (/chat)
+  const [chats, setChats] = useState<CommConversationView[]>([]);
+  const [chatsLoading, setChatsLoading] = useState(true);
+  const [chatsError, setChatsError] = useState<string | null>(null);
+
+  const [showFilters, setShowFilters] = useState(false);
   const [searchQ, setSearchQ] = useState("");
   const [filterSport, setFilterSport] = useState("");
   const [filterSkill, setFilterSkill] = useState<MatchmakingSkillLevel | "">("");
   const [filterTime, setFilterTime] = useState("");
 
-  // Smart match profile
-  const [myProfile, setMyProfile] = useState<MyProfile>(() => {
-    try { return JSON.parse(localStorage.getItem(MY_PROFILE_KEY) || "null") || { sport: "CRICKET", skillLevel: "INTERMEDIATE", preferredTime: "EVENING", availability: ["Saturday", "Sunday"], location: "Whitefield, Bangalore", bio: "" }; }
-    catch { return { sport: "CRICKET", skillLevel: "INTERMEDIATE", preferredTime: "EVENING", availability: ["Saturday", "Sunday"], location: "Whitefield, Bangalore", bio: "" }; }
-  });
+  const [myProfile, setMyProfile] = useState<MyProfile>(() => defaultMyProfile(user));
   const [editingProfile, setEditingProfile] = useState(false);
 
+  // Load profiles, my profile and PlayPals
   useEffect(() => {
-    setConvos(sportsSocialService.getConversations());
+    let cancelled = false;
+    setLoading(true);
+    setLoadError(null);
+
+    sportsSocialService
+      .fetchMatchmakingProfiles()
+      .then((res) => {
+        if (cancelled) return;
+        setProfiles(res.profiles);
+        setPalIds(res.playpals);
+        setMyBackendProfile(res.myProfile);
+        setMyProfile(res.myProfile ? profileToForm(res.myProfile) : defaultMyProfile(user));
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError("Could not load matchmaking profiles. Please try again.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    user?.userId,
+    user?.fullName,
+    user?.name,
+    user?.flatNo,
+    user?.flatNumber,
+    user?.block,
+    reloadToken,
+  ]);
+
+  const loadChats = useCallback(async () => {
+    setChatsLoading(true);
+    setChatsError(null);
+    try {
+      const list = await commService.listConversations("ALL");
+      setChats(Array.isArray(list) ? list : []);
+    } catch {
+      setChats([]);
+      setChatsError("Could not load conversations. Please try again.");
+    } finally {
+      setChatsLoading(false);
+    }
   }, []);
 
-  function saveMyProfile(p: MyProfile) {
-    setMyProfile(p);
-    localStorage.setItem(MY_PROFILE_KEY, JSON.stringify(p));
-  }
+  useEffect(() => {
+    void loadChats();
+  }, [loadChats]);
 
-  // ── PlayPal helpers ───────────────────────────────────────────────────────
-  function palStatus(playerId: string): PlayPalEntry["status"] | null {
-    return pals.find(p => p.playerId === playerId)?.status ?? null;
-  }
+  async function saveMyProfile(p: MyProfile) {
+    if (profileSaving) return;
+    setProfileSaving(true);
+    try {
+      const existingSports = myBackendProfile?.sports ?? [];
+      const existingForSport = existingSports.find((s) => s.sport === p.sport);
+      const primarySport: MatchmakingSport = {
+        sport: p.sport.toUpperCase(),
+        skillLevel: p.skillLevel,
+        yearsPlaying: existingForSport?.yearsPlaying ?? 0,
+        preferredPosition: existingForSport?.preferredPosition,
+      };
+      const sports = [primarySport, ...existingSports.filter((s) => s.sport !== p.sport)];
 
-  function handleConnect(profile: MatchmakingProfile) {
-    const updated = [...pals, { playerId: profile.playerId, playerName: profile.playerName, status: "pending_sent" as const, connectedAt: new Date().toISOString() }];
-    setPals(updated); savePals(updated);
-    toast.success(`PlayPal request sent to ${profile.playerName}`);
-  }
+      const saved = await sportsSocialService.saveMatchmakingProfile({
+        playerName: p.playerName.trim() || user?.fullName || user?.name || "Community Player",
+        sports,
+        availability: p.availability,
+        preferredTime: p.preferredTime,
+        location: p.location.trim(),
+        bio: p.bio.trim(),
+      });
 
-  function handleAccept(playerId: string) {
-    const updated = pals.map(p => p.playerId === playerId ? { ...p, status: "connected" as const } : p);
-    setPals(updated); savePals(updated);
-    toast.success("PlayPal connected!");
-  }
-
-  function handleRemove(playerId: string) {
-    const updated = pals.filter(p => p.playerId !== playerId);
-    setPals(updated); savePals(updated);
-    toast.success("Removed from PlayPals");
-  }
-
-  // ── Messaging ─────────────────────────────────────────────────────────────
-  function openConvoWith(profile: MatchmakingProfile) {
-    const existing = convos.find(c => c.type === "DM" && c.participantIds.includes(profile.playerId));
-    if (existing) {
-      setActiveConvo(existing.id);
-      setMessages(sportsSocialService.getMessages(existing.id));
-      sportsSocialService.markRead(existing.id);
-      setActiveTab("messages");
-    } else {
-      toast.info(`Messaging ${profile.playerName} — connect as PlayPal first to unlock DMs`);
+      if (saved) {
+        setMyBackendProfile(saved);
+        setMyProfile(profileToForm(saved));
+      } else {
+        setMyProfile(p);
+      }
+      setEditingProfile(false);
+      toast.success("Profile updated");
+    } catch {
+      toast.error("Could not save your match profile. Please try again.");
+    } finally {
+      setProfileSaving(false);
     }
   }
 
-  function handleSend() {
-    if (!msgInput.trim() || !activeConvo) return;
-    const msg = sportsSocialService.sendMessage(activeConvo, msgInput.trim());
-    setMessages(prev => [...prev, msg]);
-    setMsgInput("");
-    setConvos(sportsSocialService.getConversations());
+  const hasSavedProfile = Boolean(myBackendProfile && myBackendProfile.sports.length > 0);
+
+  // ── PlayPal helpers ───────────────────────────────────────────────────────
+  const profilesById = useMemo(
+    () => new Map(profiles.map((p) => [p.playerId, p])),
+    [profiles],
+  );
+
+  async function updatePlaypal(profile: MatchmakingProfile, connect: boolean) {
+    if (playpalBusyId) return;
+    if (palIds.includes(profile.playerId) === connect) return;
+    setPlaypalBusyId(profile.playerId);
+    try {
+      const res = await sportsSocialService.togglePlaypal(profile.playerId);
+      if (res.playpals) {
+        setPalIds(res.playpals);
+      } else {
+        const refreshed = await sportsSocialService.fetchMatchmakingProfiles();
+        setPalIds(refreshed.playpals);
+      }
+      toast.success(
+        res.added
+          ? `Added ${profile.playerName} to PlayPals`
+          : `Removed ${profile.playerName} from PlayPals`,
+      );
+    } catch {
+      toast.error(connect ? "Could not add PlayPal" : "Could not remove PlayPal");
+    } finally {
+      setPlaypalBusyId(null);
+    }
+  }
+
+  function handleConnect(profile: MatchmakingProfile) {
+    void updatePlaypal(profile, true);
+  }
+
+  function handleRemove(playerId: string) {
+    const existing = profilesById.get(playerId);
+    const profile: MatchmakingProfile = existing ?? {
+      playerId,
+      playerName: `Player #${playerId}`,
+      sports: [],
+      location: "Community",
+      matchesPlayed: 0,
+      rating: 0,
+      availability: [],
+      preferredTime: "FLEXIBLE",
+      lastActive: "",
+    };
+    void updatePlaypal(profile, false);
+  }
+
+  const palStatus = (playerId: string): "connected" | null =>
+    palIds.includes(playerId) ? "connected" : null;
+
+  const connectedPals = useMemo(
+    () => palIds.map((id) => {
+      const profile = profilesById.get(id) ?? null;
+      return {
+        playerId: id,
+        playerName: profile?.playerName || `Player #${id}`,
+        profile,
+      };
+    }),
+    [palIds, profilesById],
+  );
+
+  // ── Messaging: use the existing unified chat (/chat) ──────────────────────
+  async function openChatWithId(playerId: string) {
+    const numericId = Number(String(playerId).replace(/\D/g, ""));
+    if (!numericId) {
+      toast.error("Could not open chat for this player");
+      return;
+    }
+    try {
+      const conv = await commService.startDirect(numericId);
+      if (conv?.id) {
+        navigate(`/chat/${conv.id}`);
+      } else {
+        navigate(`/chat?userId=${numericId}`);
+      }
+    } catch {
+      toast.error("Could not open chat");
+    }
+  }
+
+  function openConvoWith(profile: MatchmakingProfile) {
+    void openChatWithId(profile.playerId);
   }
 
   // ── Derived data ──────────────────────────────────────────────────────────
-  const allProfiles = useMemo(() => sportsSocialService.getProfiles({
-    sport: filterSport || undefined,
-    skillLevel: filterSkill || undefined,
-    preferredTime: filterTime || undefined,
-  }), [filterSport, filterSkill, filterTime]);
+  const allProfiles = useMemo(() => profiles.filter((p) => {
+    if (filterSport && !p.sports.some((s) => s.sport === filterSport)) return false;
+    if (filterSkill && !p.sports.some((s) => s.skillLevel === filterSkill)) return false;
+    if (filterTime && p.preferredTime !== filterTime && p.preferredTime !== "FLEXIBLE") return false;
+    return true;
+  }), [profiles, filterSport, filterSkill, filterTime]);
 
   const filteredProfiles = useMemo(() => {
     if (!searchQ) return allProfiles;
     const q = searchQ.toLowerCase();
-    return allProfiles.filter(p =>
+    return allProfiles.filter((p) =>
       p.playerName.toLowerCase().includes(q) ||
       p.location.toLowerCase().includes(q) ||
-      p.sports.some(s => s.sport.toLowerCase().includes(q) || (s.preferredPosition?.toLowerCase().includes(q) ?? false))
+      p.sports.some((s) => s.sport.toLowerCase().includes(q) || (s.preferredPosition?.toLowerCase().includes(q) ?? false)),
     );
   }, [allProfiles, searchQ]);
 
   const smartMatches: MatchmakingResult[] = useMemo(
-    () => sportsSocialService.findMatches(myProfile.sport, myProfile.skillLevel),
-    [myProfile.sport, myProfile.skillLevel],
+    () => (hasSavedProfile ? rankMatches(profiles, myProfile) : []),
+    [profiles, myProfile, hasSavedProfile],
   );
 
-  const connectedPals = pals.filter(p => p.status === "connected");
-  const pendingReceived = pals.filter(p => p.status === "pending_received");
-  const pendingSent = pals.filter(p => p.status === "pending_sent");
-  const totalUnread = convos.reduce((s, c) => s + c.unreadCount, 0);
+  const totalUnread = chats.reduce((sum, c) => sum + (c.unreadCount || 0), 0);
 
   // ─────────────────────────────────────────────────────────────────────────
   return (
@@ -339,14 +618,17 @@ export function SportsMatchmaking() {
       <div className="flex bg-slate-100 dark:bg-slate-800 rounded-xl p-1 gap-0.5">
         {([
           { id: "matches"  as const, label: "Smart Matches", icon: Zap,         badge: 0            },
-          { id: "discover" as const, label: "Discover",      icon: Search,       badge: 0            },
-          { id: "playpals" as const, label: "PlayPals",      icon: UserCheck,    badge: pendingReceived.length },
-          { id: "messages" as const, label: "Messages",      icon: MessageCircle,badge: totalUnread   },
-        ] as const).map(t => (
+          { id: "discover" as const, label: "Discover",      icon: Search,      badge: 0            },
+          { id: "playpals" as const, label: "PlayPals",      icon: UserCheck,   badge: 0            },
+          { id: "messages" as const, label: "Messages",      icon: MessageCircle, badge: totalUnread },
+        ] as const).map((t) => (
           <button
             key={t.id}
             type="button"
-            onClick={() => setActiveTab(t.id)}
+            onClick={() => {
+              setActiveTab(t.id);
+              if (t.id === "messages") void loadChats();
+            }}
             className={`relative flex-1 flex items-center justify-center gap-1 py-2 rounded-lg text-[11px] font-bold transition cursor-pointer ${
               activeTab === t.id
                 ? "bg-white dark:bg-slate-700 text-indigo-700 dark:text-indigo-300 shadow-sm"
@@ -356,13 +638,26 @@ export function SportsMatchmaking() {
             <t.icon className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">{t.label}</span>
             {t.badge > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-red-500 text-[9px] text-white font-black flex items-center justify-center">
-                {t.badge}
+              <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-red-500 text-[9px] text-white font-black flex items-center justify-center">
+                {t.badge > 99 ? "99+" : t.badge}
               </span>
             )}
           </button>
         ))}
       </div>
+
+      {loadError && (
+        <div className="flex items-center justify-between gap-3 p-3 rounded-xl border border-rose-200 bg-rose-50 dark:border-rose-900 dark:bg-rose-950/30 text-xs text-rose-700 dark:text-rose-300">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={() => setReloadToken((t) => t + 1)}
+            className="flex-shrink-0 font-bold hover:underline cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* ════ SMART MATCHES ════ */}
       {activeTab === "matches" && (
@@ -389,16 +684,24 @@ export function SportsMatchmaking() {
                   </div>
                   <div>
                     <label className="text-[10px] font-bold text-slate-600 dark:text-slate-400 block mb-1">Preferred Time</label>
-                    <select value={myProfile.preferredTime} onChange={e => setMyProfile(p => ({ ...p, preferredTime: e.target.value }))}
+                    <select value={myProfile.preferredTime} onChange={e => setMyProfile(p => ({ ...p, preferredTime: e.target.value as PreferredTime }))}
                       className="w-full text-xs px-2 py-1.5 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-slate-800 dark:text-white outline-none">
                       {TIMES.map(t => <option key={t} value={t}>{t.charAt(0) + t.slice(1).toLowerCase()}</option>)}
                     </select>
                   </div>
                   <div>
                     <label className="text-[10px] font-bold text-slate-600 dark:text-slate-400 block mb-1">Location</label>
-                    <input value={myProfile.location} onChange={e => setMyProfile(p => ({ ...p, location: e.target.value }))}
+                    <input value={myProfile.location} maxLength={200} onChange={e => setMyProfile(p => ({ ...p, location: e.target.value }))}
+                      placeholder="Flat / block / area"
                       className="w-full text-xs px-2 py-1.5 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-slate-800 dark:text-white outline-none" />
                   </div>
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-slate-600 dark:text-slate-400 block mb-1">Bio</label>
+                  <textarea value={myProfile.bio} onChange={e => setMyProfile(p => ({ ...p, bio: e.target.value }))}
+                    rows={2}
+                    placeholder="Tell players a little about your game..."
+                    className="w-full text-xs px-2 py-1.5 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-slate-800 dark:text-white outline-none resize-none" />
                 </div>
                 <div>
                   <label className="text-[10px] font-bold text-slate-600 dark:text-slate-400 block mb-1">Availability</label>
@@ -412,30 +715,52 @@ export function SportsMatchmaking() {
                   </div>
                 </div>
                 <div className="flex gap-2">
-                  <button type="button" onClick={() => { saveMyProfile(myProfile); setEditingProfile(false); toast.success("Profile updated"); }}
-                    className="flex-1 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 cursor-pointer">Save Profile</button>
-                  <button type="button" onClick={() => setEditingProfile(false)}
-                    className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-500 cursor-pointer">Cancel</button>
+                  <button type="button" disabled={profileSaving} onClick={() => { void saveMyProfile(myProfile); }}
+                    className="flex-1 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 cursor-pointer disabled:opacity-60">
+                    {profileSaving ? "Saving..." : "Save Profile"}
+                  </button>
+                  <button type="button" disabled={profileSaving} onClick={() => {
+                    setMyProfile(myBackendProfile ? profileToForm(myBackendProfile) : defaultMyProfile(user));
+                    setEditingProfile(false);
+                  }}
+                    className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-500 cursor-pointer disabled:opacity-60">Cancel</button>
                 </div>
               </div>
             ) : (
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-[10px] font-extrabold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider mb-1">Matching you as</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${SKILL_COLOR[myProfile.skillLevel]}`}>
-                      {myProfile.sport.charAt(0) + myProfile.sport.slice(1).toLowerCase().replace("_", " ")} · {myProfile.skillLevel.charAt(0) + myProfile.skillLevel.slice(1).toLowerCase()}
-                    </span>
-                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
-                      {myProfile.preferredTime.charAt(0) + myProfile.preferredTime.slice(1).toLowerCase()}
-                    </span>
-                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 flex items-center gap-0.5">
-                      <MapPin className="w-2.5 h-2.5" />{myProfile.location.split(",")[0]}
-                    </span>
+              <div>
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-[10px] font-extrabold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider mb-1">
+                      {hasSavedProfile ? "Matching you as" : "Your Match Profile"}
+                    </p>
+                    {hasSavedProfile ? (
+                      <div className="flex flex-wrap gap-1.5">
+                        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${SKILL_COLOR[myProfile.skillLevel]}`}>
+                          {myProfile.sport.charAt(0) + myProfile.sport.slice(1).toLowerCase().replace("_", " ")} · {myProfile.skillLevel.charAt(0) + myProfile.skillLevel.slice(1).toLowerCase()}
+                        </span>
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
+                          {myProfile.preferredTime.charAt(0) + myProfile.preferredTime.slice(1).toLowerCase()}
+                        </span>
+                        {myProfile.location && (
+                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 flex items-center gap-0.5">
+                            <MapPin className="w-2.5 h-2.5" />{myProfile.location.split(",")[0]}
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Complete your profile to see compatibility matches with players in your community.
+                      </p>
+                    )}
                   </div>
+                  <button type="button" onClick={() => setEditingProfile(true)}
+                    className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer flex-shrink-0">
+                    {hasSavedProfile ? "Edit" : "Set up"}
+                  </button>
                 </div>
-                <button type="button" onClick={() => setEditingProfile(true)}
-                  className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer flex-shrink-0">Edit</button>
+                {hasSavedProfile && myProfile.bio && (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-2">{myProfile.bio}</p>
+                )}
               </div>
             )}
           </div>
@@ -444,25 +769,46 @@ export function SportsMatchmaking() {
           <div className="flex items-center gap-2">
             <TrendingUp className="w-4 h-4 text-indigo-500" />
             <p className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
-              {smartMatches.length} players ranked by compatibility
+              {hasSavedProfile
+                ? `${smartMatches.length} players ranked by compatibility`
+                : "Set up your profile to get smart matches"}
             </p>
           </div>
 
-          <div className="space-y-3">
-            {smartMatches.map(result => (
-              <PlayerCard
-                key={result.player.playerId}
-                profile={result.player}
-                matchScore={result.matchScore}
-                matchReasons={result.matchReasons}
-                distanceKm={result.distanceKm}
-                palStatus={palStatus(result.player.playerId)}
-                onConnect={handleConnect}
-                onRemove={handleRemove}
-                onMessage={openConvoWith}
-              />
-            ))}
-          </div>
+          {loading ? (
+            <LoadingBlock label="Loading players..." />
+          ) : !hasSavedProfile ? (
+            <EmptyBlock
+              icon={<Sparkles className="w-8 h-8" />}
+              title="Create your match profile"
+              description="Add your sport, skill level and availability so we can rank compatible players from your community."
+              actionLabel="Set up profile"
+              onAction={() => setEditingProfile(true)}
+            />
+          ) : smartMatches.length === 0 ? (
+            <EmptyBlock
+              icon={<Users className="w-8 h-8" />}
+              title="No compatible players yet"
+              description={`No other players in your community have listed ${myProfile.sport.charAt(0) + myProfile.sport.slice(1).toLowerCase().replace("_", " ")} yet. Check back later or try Discover.`}
+            />
+          ) : (
+            <div className="space-y-3">
+              {smartMatches.map(result => (
+                <PlayerCard
+                  key={result.player.playerId}
+                  profile={result.player}
+                  matchScore={result.matchScore}
+                  matchReasons={result.matchReasons}
+                  distanceKm={result.distanceKm}
+                  palStatus={palStatus(result.player.playerId)}
+                  palBusy={playpalBusyId === result.player.playerId}
+                  onConnect={handleConnect}
+                  onRemove={handleRemove}
+                  onMessage={openConvoWith}
+                />
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -531,91 +877,77 @@ export function SportsMatchmaking() {
           {/* Results count */}
           <p className="text-[11px] text-slate-400">{filteredProfiles.length} players found</p>
 
-          <div className="space-y-3">
-            {filteredProfiles.length === 0 ? (
-              <div className="text-center py-10">
-                <Users className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                <p className="text-sm text-slate-400">No players match your filters.</p>
-              </div>
-            ) : (
-              filteredProfiles.map(profile => (
+          {loading ? (
+            <LoadingBlock label="Loading players..." />
+          ) : filteredProfiles.length === 0 ? (
+            <EmptyBlock
+              icon={<Users className="w-8 h-8" />}
+              title="No players found"
+              description={profiles.length === 0
+                ? "No other community members have created a matchmaking profile yet."
+                : "No players match your filters. Try clearing filters or searching for another sport."}
+            />
+          ) : (
+            <div className="space-y-3">
+              {filteredProfiles.map(profile => (
                 <PlayerCard
                   key={profile.playerId}
                   profile={profile}
                   palStatus={palStatus(profile.playerId)}
+                  palBusy={playpalBusyId === profile.playerId}
                   onConnect={handleConnect}
                   onRemove={handleRemove}
                   onMessage={openConvoWith}
                 />
-              ))
-            )}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
       {/* ════ PLAYPALS ════ */}
       {activeTab === "playpals" && (
         <div className="space-y-5">
-          {/* Pending received */}
-          {pendingReceived.length > 0 && (
-            <div>
-              <p className="text-xs font-extrabold text-slate-700 dark:text-slate-200 mb-2 flex items-center gap-1.5">
-                <Shield className="w-4 h-4 text-amber-500" />
-                Requests ({pendingReceived.length})
-              </p>
-              <div className="space-y-2">
-                {pendingReceived.map(pal => (
-                  <div key={pal.playerId} className="flex items-center gap-3 p-3 bg-amber-50 dark:bg-amber-950/20 border border-amber-100 dark:border-amber-900 rounded-xl">
-                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-white text-xs font-bold flex-shrink-0">
-                      {pal.playerName.charAt(0)}
-                    </div>
-                    <p className="text-sm font-bold text-slate-800 dark:text-white flex-1">{pal.playerName}</p>
-                    <button type="button" onClick={() => handleAccept(pal.playerId)}
-                      className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-[11px] font-bold hover:bg-indigo-700 cursor-pointer">
-                      <CheckCircle className="w-3 h-3" />Accept
-                    </button>
-                    <button type="button" onClick={() => handleRemove(pal.playerId)}
-                      className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
-                      <X className="w-3.5 h-3.5 text-slate-400" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Connected pals */}
           <div>
             <p className="text-xs font-extrabold text-slate-700 dark:text-slate-200 mb-2 flex items-center gap-1.5">
               <UserCheck className="w-4 h-4 text-emerald-500" />
               My PlayPals ({connectedPals.length})
             </p>
-            {connectedPals.length === 0 ? (
-              <div className="text-center py-8 bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-700 rounded-2xl">
-                <Users className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                <p className="text-sm text-slate-400">No PlayPals yet.</p>
-                <p className="text-xs text-slate-400 mt-1">Go to Smart Matches or Discover to add players.</p>
-              </div>
+            {loading ? (
+              <LoadingBlock label="Loading PlayPals..." />
+            ) : connectedPals.length === 0 ? (
+              <EmptyBlock
+                icon={<Users className="w-8 h-8" />}
+                title="No PlayPals yet"
+                description="Go to Smart Matches or Discover to add players to your PlayPals."
+                actionLabel="Find players"
+                onAction={() => setActiveTab("discover")}
+              />
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {connectedPals.map(pal => {
-                  const profile = sportsSocialService.getProfiles().find(p => p.playerId === pal.playerId);
-                  if (!profile) return null;
+                  const profile = pal.profile;
                   return (
                     <div key={pal.playerId} className="flex items-center gap-3 p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl">
                       <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-500 flex items-center justify-center text-white text-xs font-bold flex-shrink-0">
-                        {profile.playerName.charAt(0)}
+                        {pal.playerName.charAt(0).toUpperCase()}
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="text-sm font-bold text-slate-800 dark:text-white truncate">{profile.playerName}</p>
-                        <p className="text-[10px] text-slate-400">{profile.sports[0]?.sport.charAt(0) + profile.sports[0]?.sport.slice(1).toLowerCase()} · {profile.location.split(",")[0]}</p>
+                        <p className="text-sm font-bold text-slate-800 dark:text-white truncate">{pal.playerName}</p>
+                        <p className="text-[10px] text-slate-400 truncate">
+                          {profile?.sports[0]
+                            ? `${profile.sports[0].sport.charAt(0) + profile.sports[0].sport.slice(1).toLowerCase().replace("_", " ")}${profile.location ? ` · ${profile.location.split(",")[0]}` : ""}`
+                            : "PlayPal"}
+                        </p>
                       </div>
-                      <button type="button" onClick={() => openConvoWith(profile)}
-                        className="p-2 rounded-xl hover:bg-indigo-50 dark:hover:bg-indigo-950 cursor-pointer text-indigo-500">
+                      <button type="button" onClick={() => void openChatWithId(pal.playerId)}
+                        className="p-2 rounded-xl hover:bg-indigo-50 dark:hover:bg-indigo-950 cursor-pointer text-indigo-500"
+                        title="Message in Chat">
                         <MessageCircle className="w-4 h-4" />
                       </button>
-                      <button type="button" onClick={() => handleRemove(pal.playerId)}
-                        className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer text-slate-400">
+                      <button type="button" disabled={playpalBusyId === pal.playerId} onClick={() => handleRemove(pal.playerId)}
+                        className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer text-slate-400 disabled:opacity-50"
+                        title="Remove PlayPal">
                         <UserMinus className="w-3.5 h-3.5" />
                       </button>
                     </div>
@@ -624,117 +956,95 @@ export function SportsMatchmaking() {
               </div>
             )}
           </div>
-
-          {/* Pending sent */}
-          {pendingSent.length > 0 && (
-            <div>
-              <p className="text-xs font-bold text-slate-500 mb-2">Sent Requests ({pendingSent.length})</p>
-              <div className="space-y-1.5">
-                {pendingSent.map(pal => (
-                  <div key={pal.playerId} className="flex items-center gap-3 px-3 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800 rounded-xl">
-                    <div className="w-7 h-7 rounded-lg bg-slate-300 dark:bg-slate-700 flex items-center justify-center text-xs font-bold text-slate-600 dark:text-slate-300 flex-shrink-0">
-                      {pal.playerName.charAt(0)}
-                    </div>
-                    <p className="text-xs font-bold text-slate-600 dark:text-slate-400 flex-1">{pal.playerName}</p>
-                    <span className="text-[10px] text-amber-500 font-bold">Pending</span>
-                    <button type="button" onClick={() => handleRemove(pal.playerId)}
-                      className="text-[10px] text-slate-400 hover:text-red-500 cursor-pointer">Cancel</button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
       )}
 
-      {/* ════ MESSAGES ════ */}
+      {/* ════ MESSAGES — existing unified chat ════ */}
       {activeTab === "messages" && (
         <div className="space-y-3">
-          {!activeConvo ? (
-            <>
-              <p className="text-[11px] text-slate-400">{convos.length} conversations</p>
-              <div className="space-y-2">
-                {convos.map(conv => {
-                  const other = conv.participants.find(p => p.playerId !== "me");
-                  const isOnline = conv.participants.some(p => p.playerId !== "me" && p.isOnline);
-                  return (
-                    <button key={conv.id} type="button"
-                      onClick={() => { setActiveConvo(conv.id); setMessages(sportsSocialService.getMessages(conv.id)); sportsSocialService.markRead(conv.id); }}
-                      className="w-full flex items-center gap-3 p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl hover:border-indigo-200 transition text-left cursor-pointer">
-                      <div className="relative flex-shrink-0">
-                        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-400 to-violet-500 flex items-center justify-center text-white text-xs font-bold">
-                          {conv.type === "GROUP" ? <Users className="w-4 h-4" /> : (other?.playerName.charAt(0) ?? "?")}
-                        </div>
-                        {isOnline && <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white dark:border-slate-900" />}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                          {conv.type === "GROUP" ? conv.groupName : other?.playerName}
-                        </p>
-                        <p className="text-[10px] text-slate-400 truncate mt-0.5">{conv.lastMessage}</p>
-                      </div>
-                      <div className="flex flex-col items-end gap-1 flex-shrink-0">
-                        {conv.unreadCount > 0 && (
-                          <span className="w-4 h-4 rounded-full bg-indigo-600 text-[9px] text-white font-black flex items-center justify-center">
-                            {conv.unreadCount}
-                          </span>
-                        )}
-                        <ChevronRight className="w-3 h-3 text-slate-300" />
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] text-slate-400">{chats.length} conversations</p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void loadChats()}
+                disabled={chatsLoading}
+                className="text-[11px] font-bold text-slate-500 hover:text-indigo-600 cursor-pointer disabled:opacity-50"
+              >
+                {chatsLoading ? "Refreshing..." : "Refresh"}
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate("/chat")}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-bold hover:bg-indigo-700 cursor-pointer"
+              >
+                <MessageCircle className="w-3 h-3" />
+                Open Chat
+              </button>
+            </div>
+          </div>
+
+          {chatsError ? (
+            <div className="flex items-center justify-between gap-3 p-3 rounded-xl border border-rose-200 bg-rose-50 dark:border-rose-900 dark:bg-rose-950/30 text-xs text-rose-700 dark:text-rose-300">
+              <span>{chatsError}</span>
+              <button
+                type="button"
+                onClick={() => void loadChats()}
+                className="flex-shrink-0 font-bold hover:underline cursor-pointer"
+              >
+                Retry
+              </button>
+            </div>
+          ) : chatsLoading && chats.length === 0 ? (
+            <LoadingBlock label="Loading conversations..." />
+          ) : chats.length === 0 ? (
+            <EmptyBlock
+              icon={<MessageCircle className="w-8 h-8" />}
+              title="No conversations yet"
+              description="Message a player from Smart Matches, Discover or PlayPals to start a chat in the community Chat."
+              actionLabel="Open Chat"
+              onAction={() => navigate("/chat")}
+            />
           ) : (
-            /* Message thread */
-            <div className="flex flex-col h-[480px]">
-              {/* Thread header */}
-              <div className="flex items-center gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
-                <button type="button" onClick={() => setActiveConvo(null)} className="text-indigo-500 hover:text-indigo-700 cursor-pointer">
-                  <ChevronRight className="w-4 h-4 rotate-180" />
-                </button>
-                {(() => {
-                  const conv = convos.find(c => c.id === activeConvo);
-                  const other = conv?.participants.find(p => p.playerId !== "me");
-                  return (
-                    <div>
-                      <p className="text-xs font-bold text-slate-900 dark:text-white">{conv?.type === "GROUP" ? conv.groupName : other?.playerName}</p>
-                      <p className="text-[10px] text-emerald-500">{other?.isOnline ? "Online" : "Offline"}</p>
+            <div className="space-y-2">
+              {chats.map(conv => {
+                const title = conv.title || conv.directPeer?.fullName || "Direct Chat";
+                const isOnline = !conv.isGroup && conv.directPeer?.isOnline;
+                return (
+                  <button
+                    key={conv.id}
+                    type="button"
+                    onClick={() => navigate(`/chat/${conv.id}`)}
+                    className="w-full flex items-center gap-3 p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl hover:border-indigo-200 transition text-left cursor-pointer"
+                  >
+                    <div className="relative flex-shrink-0">
+                      <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-400 to-violet-500 flex items-center justify-center text-white text-xs font-bold">
+                        {conv.isGroup ? <Users className="w-4 h-4" /> : title.charAt(0).toUpperCase()}
+                      </div>
+                      {isOnline && <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white dark:border-slate-900" />}
                     </div>
-                  );
-                })()}
-              </div>
-
-              {/* Messages */}
-              <div className="flex-1 overflow-y-auto space-y-3 py-3">
-                {messages.map(msg => (
-                  <div key={msg.id} className={`flex ${msg.senderId === "me" ? "justify-end" : "justify-start"}`}>
-                    <div className={`max-w-[75%] px-3 py-2 rounded-2xl text-xs ${
-                      msg.senderId === "me"
-                        ? "bg-indigo-600 text-white rounded-br-sm"
-                        : "bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-white rounded-bl-sm"
-                    }`}>
-                      {msg.senderId !== "me" && (
-                        <p className="text-[9px] font-bold opacity-60 mb-0.5">{msg.senderName}</p>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{title}</p>
+                        {conv.lastMessageAt && (
+                          <span className="text-[10px] text-slate-400 flex-shrink-0">{formatChatTime(conv.lastMessageAt)}</span>
+                        )}
+                      </div>
+                      <p className="text-[10px] text-slate-400 truncate mt-0.5">
+                        {conv.lastMessagePreview || String(conv.type || "CHAT").replace(/_/g, " ")}
+                      </p>
+                    </div>
+                    <div className="flex flex-col items-end gap-1 flex-shrink-0">
+                      {conv.unreadCount > 0 && (
+                        <span className="min-w-4 h-4 px-1 rounded-full bg-indigo-600 text-[9px] text-white font-black flex items-center justify-center">
+                          {conv.unreadCount > 99 ? "99+" : conv.unreadCount}
+                        </span>
                       )}
-                      <p className="leading-relaxed">{msg.content}</p>
+                      <ChevronRight className="w-3 h-3 text-slate-300" />
                     </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Input */}
-              <div className="flex gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
-                <input value={msgInput} onChange={e => setMsgInput(e.target.value)}
-                  onKeyDown={e => e.key === "Enter" && handleSend()}
-                  placeholder="Type a message..."
-                  className="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs text-slate-800 dark:text-white border border-slate-200 dark:border-slate-700 outline-none focus:ring-2 focus:ring-indigo-300" />
-                <button type="button" onClick={handleSend}
-                  className="p-2.5 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer">
-                  <Send className="w-4 h-4" />
-                </button>
-              </div>
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>

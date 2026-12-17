@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from "react";
 import { useNavigate, Link } from "react-router";
 import { Loader2, AlertTriangle, Bell, Trophy, Users, Zap, CalendarDays, ArrowUpRight, ChevronDown, ChevronRight, X, User, Crown, HeartHandshake, Info, Clock, Sparkles, LayoutGrid, ListTree, CheckCircle2, Award, Trash2, MapPin, Medal, Swords, Search, Check, Lock } from "lucide-react";
 import { toast } from "sonner";
@@ -9,10 +9,11 @@ import { sportsDashboardService, type DashboardTournamentCard } from "../../../s
 import { auctionService } from "../../../services/sports/auctionService";
 import { tournamentService, type ConfigInfo } from "../../../services/sports/tournamentService";
 import { familyService, type FamilyMember } from "../../../services/common/familyService";
-import { SportsRegister, findBestMatchingCategory, calculateAge, checkCategoryEligibility, getEventFormats, inferGender } from "./SportsRegister";
+import { findBestMatchingCategory, calculateAge, getEventFormats } from "./utils/sportsRegistrationHelpers";
+import { checkCategoryEligibility, inferGender } from "./utils/sportsEligibilityHelpers";
 import { getStoredUser } from "../../../services/common/apiClient";
 import { isTeamSport } from "./utils/sportsConstants";
-import { SportsPartnerSelector, type SelectedPartnerInfo } from "./SportsPartnerSelector";
+import type { SelectedPartnerInfo } from "./SportsPartnerSelector";
 import {
   VIEW_SPORTS_MAIN,
   VIEW_EVENT_REGISTRATIONS,
@@ -30,7 +31,6 @@ import {
 import { format, differenceInDays } from "date-fns";
 import { SPORTS_DATA } from "./sportsData";
 import type { OpenRegistration } from "./sportsData";
-import { TournamentDetailsModal } from "./TournamentDetailsModal";
 import { formatFlatLabel, formatUnitDisplay, isByeMatch, isExplicitTime, propagateByeAdvancements } from "../../../utils/sportsValidationUtils";
 import { formatRoundStageLabel, getMatchStage, getStageMeta } from "../../../utils/sportsStageUtils";
 import {
@@ -40,6 +40,18 @@ import {
   mapDbSponsorToTournamentSponsor,
   type TournamentSponsor,
 } from "./sponsors";
+
+const SportsRegister = lazy(() => import("./SportsRegister").then(m => ({ default: m.SportsRegister })));
+const SportsPartnerSelector = lazy(() => import("./SportsPartnerSelector").then(m => ({ default: m.SportsPartnerSelector })));
+const TournamentDetailsModal = lazy(() => import("./TournamentDetailsModal").then(m => ({ default: m.TournamentDetailsModal })));
+
+const scheduleIdleTask = (task: () => void) => {
+  if (typeof window !== "undefined" && typeof (window as any).requestIdleCallback === "function") {
+    (window as any).requestIdleCallback(() => task(), { timeout: 1200 });
+  } else {
+    setTimeout(task, 50);
+  }
+};
 
 function getSportEmoji(sportName: string | null | undefined): string {
   const n = (sportName || "").toLowerCase();
@@ -1299,6 +1311,10 @@ export function SportsDashboard() {
   }, [confirmedTeamRegistrations, upcomingFamilyFilter, isRegistrationForMember]);
 
   const fetchSeqRef = useRef(0);
+  const familyMembersRef = useRef<FamilyMember[]>(familyMembers);
+  familyMembersRef.current = familyMembers;
+  const withdrawnRegistrationIdsRef = useRef<Set<number>>(withdrawnRegistrationIds);
+  withdrawnRegistrationIdsRef.current = withdrawnRegistrationIds;
 
   const fetchData = useCallback(async () => {
     if (!user?.userId) return;
@@ -1306,33 +1322,24 @@ export function SportsDashboard() {
     setLoading(true);
     setError(null);
     try {
-      // Trigger all independent requests in a single parallel wave
-      const [
-        statsData,
-        upcomingData,
-        openTournamentsData,
-        closedTournamentsData,
-        myRegsData,
-        notificationsData,
-        communityTournamentsData,
-        configsData,
-        partnerInvitesData,
-        captainRegs,
-        fetchedFamilyMembers,
-      ] = await Promise.all([
+      // Critical first wave: only the data required to render stats, open events/registrations and family details.
+      // Everything else (closed tournaments, notifications, sponsors/metadata, partner invites, captaincies
+      // and scheduled match hydration) is loaded in a deferred background pass below.
+      const [statsData, openTournamentsData, myRegsData, fetchedFamilyMembers] = await Promise.all([
         sportsDashboardService.getStats(),
-        sportsDashboardService.getUpcomingEvents(),
         sportsDashboardService.getOpenTournaments(),
-        sportsDashboardService.getClosedTournaments(),
         sportsDashboardService.getMyRegistrations(),
-        sportsDashboardService.getNotifications(),
-        sportsService.getCommunityTournaments(user?.communityId).catch(() => [] as any[]),
-        tournamentService.getConfigs().catch(() => [] as ConfigInfo[]),
-        sportsService.getPartnerInvitations("PENDING").catch(() => [] as any[]),
-        auctionService.getCaptainRegistration().catch(() => [] as any[]),
-        familyService.getFamilyMembers(true).catch(() => [] as FamilyMember[]),
+        familyService.getFamilyMembers().catch(() => [] as FamilyMember[]),
       ]);
-      setCaptainRegistration(Array.isArray(captainRegs) ? captainRegs : []);
+      if (fetchSeqRef.current !== currentFetchId) return;
+
+      const effectiveFamilyMembers =
+        Array.isArray(fetchedFamilyMembers) && fetchedFamilyMembers.length > 0
+          ? fetchedFamilyMembers
+          : familyMembersRef.current;
+      const familyMembersOnlySnapshot = getFamilyMembersOnly(effectiveFamilyMembers, user?.fullName);
+      const withdrawnSnapshot = withdrawnRegistrationIdsRef.current;
+
       if (Array.isArray(fetchedFamilyMembers) && fetchedFamilyMembers.length > 0) {
         setFamilyMembers(fetchedFamilyMembers);
       }
@@ -1340,21 +1347,8 @@ export function SportsDashboard() {
       const fmtRange = (start: string | null, end: string | null) =>
         start && end ? `${format(new Date(start), "MMM d")} - ${format(new Date(end), "MMM d")}` : "TBD";
 
-      // Build tournament sponsors lookup from database response
-      const tournamentSponsorsMap = new Map<number, TournamentSponsor[]>();
-      if (communityTournamentsData && Array.isArray(communityTournamentsData)) {
-        communityTournamentsData.forEach((t: any) => {
-          if (t?.id && Array.isArray(t?.sponsors) && t.sponsors.length > 0) {
-            const mapped = t.sponsors.map((s: any) => mapDbSponsorToTournamentSponsor(s, t.id));
-            tournamentSponsorsMap.set(t.id, mapped);
-          }
-        });
-      }
-
+      // Sponsors are included directly in the dashboard tournament payload.
       const getSponsorsForTournament = (t: DashboardTournamentCard): TournamentSponsor[] => {
-        if (tournamentSponsorsMap.has(t.id)) {
-          return tournamentSponsorsMap.get(t.id)!;
-        }
         if (t.sponsors && t.sponsors.length > 0) {
           return t.sponsors.map(s => mapDbSponsorToTournamentSponsor(s, t.id));
         }
@@ -1400,22 +1394,34 @@ export function SportsDashboard() {
         partnerFamilyMember: (r as any).partnerFamilyMember,
       }));
       setMyRegistrations(fetchedMyRegs);
-      setPendingPartnerInvites(Array.isArray(partnerInvitesData) ? partnerInvitesData : []);
+
+      // Pre-compute per-registration flags once instead of repeatedly scanning/re-evaluating them per event card.
+      const regMeta = fetchedMyRegs.map(r => ({
+        r,
+        idNum: Number(r.id),
+        isSelf: isRegistrationForMemberHelper(r, "self", familyMembersOnlySnapshot, user?.fullName, user?.userId),
+        isActive: isActiveRegistrationStatus(r.status),
+        isWithdrawn: withdrawnSnapshot.has(Number(r.id)),
+      }));
+      const regMetaById = new Map<number, (typeof regMeta)[number]>();
+      for (const meta of regMeta) {
+        if (!Number.isNaN(meta.idNum)) regMetaById.set(meta.idNum, meta);
+      }
 
       // Helper event mapping function
       const mapEventCard = (e: any): OpenRegistration => {
         // ONLY match active registrations from fetchedMyRegs for SELF (family member registrations are mapped dynamically per selected dropdown member)
-        const matchingReg = fetchedMyRegs.find(r =>
-          isEventMatch(r, e) &&
-          isRegistrationForMemberHelper(r, "self", familyMembersOnly, user?.fullName, user?.userId) &&
-          isActiveRegistrationStatus(r.status) &&
-          !withdrawnRegistrationIds.has(Number(r.id))
-        );
+        const matchingReg = regMeta.find(m =>
+          isEventMatch(m.r, e) &&
+          m.isSelf &&
+          m.isActive &&
+          !m.isWithdrawn
+        )?.r;
 
         // Check if there is an explicit inactive (withdrawn/cancelled) record in fetchedMyRegs
-        const isWithdrawnInMyRegs = fetchedMyRegs.some(r =>
-          (r.id === e.myRegistrationId || isEventMatch(r, e)) &&
-          !isActiveRegistrationStatus(r.status)
+        const isWithdrawnInMyRegs = regMeta.some(m =>
+          (m.r.id === e.myRegistrationId || isEventMatch(m.r, e)) &&
+          !m.isActive
         );
 
         // Check if backend e.myRegistrationStatus itself says WITHDRAWN, CANCELLED, or REJECTED:
@@ -1424,16 +1430,16 @@ export function SportsDashboard() {
 
         // Check if locally marked withdrawn in this session:
         const isLocallyWithdrawn = Boolean(
-          (e.myRegistrationId && withdrawnRegistrationIds.has(Number(e.myRegistrationId))) ||
-          (matchingReg?.id && withdrawnRegistrationIds.has(Number(matchingReg.id)))
+          (e.myRegistrationId && withdrawnSnapshot.has(Number(e.myRegistrationId))) ||
+          (matchingReg?.id && withdrawnSnapshot.has(Number(matchingReg.id)))
         );
 
-        const isForFamilyInMyRegs = fetchedMyRegs.some(r =>
-          (Number(r.id) === Number(e.myRegistrationId) || isEventMatch(r, e)) &&
-          !isRegistrationForMemberHelper(r, "self", familyMembersOnly, user?.fullName, user?.userId)
+        const isForFamilyInMyRegs = regMeta.some(m =>
+          (Number(m.r.id) === Number(e.myRegistrationId) || isEventMatch(m.r, e)) &&
+          !m.isSelf
         );
 
-        const matchingRegByBackendId = e.myRegistrationId ? fetchedMyRegs.find(r => Number(r.id) === Number(e.myRegistrationId)) : undefined;
+        const matchingRegByBackendId = e.myRegistrationId ? regMetaById.get(Number(e.myRegistrationId))?.r : undefined;
         const isBackendIdValidForEvent = !matchingRegByBackendId || isEventMatch(matchingRegByBackendId, e);
 
         const hasActiveBackendReg = Boolean(e.myRegistrationId && isBackendIdValidForEvent && !isBackendInactive && !isWithdrawnInMyRegs && !isLocallyWithdrawn && !isForFamilyInMyRegs);
@@ -1481,11 +1487,12 @@ export function SportsDashboard() {
         };
       };
 
-      // Grouped open tournaments with real database sponsors
+      // Grouped open tournaments (community metadata/sponsors are merged when the deferred pass resolves)
       let totalOpenNonDraftEvents = 0;
+      let nonDraftOpenTournaments: any[] = [];
       if (openTournamentsData?.length) {
         // Exclude draft tournaments and draft events from open registrations
-        const nonDraftTournaments = openTournamentsData
+        nonDraftOpenTournaments = openTournamentsData
           .filter(t => !isDraftTournament(t))
           .map(t => ({
             ...t,
@@ -1493,76 +1500,77 @@ export function SportsDashboard() {
           }))
           .filter(t => (t.events || []).length > 0);
 
-        totalOpenNonDraftEvents = nonDraftTournaments.flatMap(t => t.events).length;
+        totalOpenNonDraftEvents = nonDraftOpenTournaments.flatMap(t => t.events).length;
+        const openEventCardCache = new Map<any, OpenRegistration>();
+        const getOpenEventCard = (e: any) => {
+          let card = openEventCardCache.get(e);
+          if (!card) {
+            card = mapEventCard(e);
+            openEventCardCache.set(e, card);
+          }
+          return card;
+        };
 
-        setOpenTournaments(nonDraftTournaments.map(t => {
-          const commTourney = (communityTournamentsData as any[])?.find(ct => ct?.id === t.id);
-          return {
-            ...t,
-            description: commTourney?.description ?? (t as any).description,
-            contactName: commTourney?.contactName ?? (t as any).contactName,
-            contactNumber: commTourney?.contactNumber ?? (t as any).contactNumber,
-            contactEmail: commTourney?.contactEmail ?? (t as any).contactEmail,
-            contactTitle: commTourney?.contactTitle ?? (t as any).contactTitle,
-            contacts: commTourney?.contacts ?? (t as any).contacts,
-            otherContacts: commTourney?.otherContacts ?? (t as any).otherContacts,
-            tournamentType: commTourney?.tournamentType ?? (t as any).tournamentType,
-            format: commTourney?.format ?? (t as any).format,
-            mappedEvents: t.events.map(mapEventCard),
-            sponsors: getSponsorsForTournament(t),
-          };
-        }));
-        setOpenRegs(nonDraftTournaments.flatMap(t => t.events).map(mapEventCard));
-        setExpandedTournaments(new Set(nonDraftTournaments.map(t => t.id)));
+        setOpenTournaments(nonDraftOpenTournaments.map(t => ({
+          ...t,
+          mappedEvents: t.events.map(getOpenEventCard),
+          sponsors: getSponsorsForTournament(t),
+        })));
+        setOpenRegs(nonDraftOpenTournaments.flatMap(t => t.events).map(getOpenEventCard));
+        setExpandedTournaments(new Set(nonDraftOpenTournaments.map(t => t.id)));
+
+        // Hero/sponsor showcase is rendered from the open tournament payload immediately.
+        let initialSponsors: TournamentSponsor[] = [];
+        let initialTourneyName = "";
+        for (const t of nonDraftOpenTournaments) {
+          const tSponsors = getSponsorsForTournament(t);
+          if (tSponsors.length > 0) {
+            initialSponsors = tSponsors;
+            initialTourneyName = t.name;
+            break;
+          }
+        }
+        setSponsors(initialSponsors);
+        setFeaturedTournamentName(initialTourneyName);
       } else {
         setOpenTournaments([]);
         setOpenRegs([]);
+        setSponsors([]);
+        setFeaturedTournamentName("");
       }
 
-      // Determine active tournament sponsors for the Hero banner & showcase
-      let activeSponsors: TournamentSponsor[] = [];
-      let activeTourneyName = "";
+      const activeRegCount = fetchedMyRegs.filter(r =>
+        isActiveRegistrationStatus(r.status) && !withdrawnSnapshot.has(Number(r.id))
+      ).length;
 
-      for (const t of (openTournamentsData?.length ? openTournamentsData.filter(t => !isDraftTournament(t)) : [])) {
-        const tSponsors = getSponsorsForTournament(t);
-        if (tSponsors.length > 0) {
-          activeSponsors = tSponsors;
-          activeTourneyName = t.name;
-          break;
-        }
-      }
+      // Stats (server-computed counts) — set immediately before deferred background work
+      setStats([
+        { id: 1, value: statsData.yourRegistrations ?? activeRegCount, label: "Your Registrations", badge: "Live Updates", badgeType: "orange", color: "#f97316", icon: Trophy },
+        { id: 2, value: statsData.liveEvents, label: "Live Events", badge: statsData.liveEvents > 0 ? "● Running" : "None live", badgeType: "green", color: "#10b981", icon: Zap },
+        { id: 3, value: statsData.openRegistrations ?? totalOpenNonDraftEvents, label: "Open Registrations", badge: "Join now", badgeType: "blue", color: "#3b82f6", icon: CalendarDays },
+        { id: 4, value: statsData.upcomingTournaments, label: "Upcoming Tournaments", badge: "Register", badgeType: "purple", color: "#8b5cf6", icon: Trophy },
+      ] as any);
 
-      if (activeSponsors.length === 0 && communityTournamentsData?.length) {
-        const tWithSponsors = (communityTournamentsData as any[]).find(t => t?.sponsors && t.sponsors.length > 0);
-        if (tWithSponsors && tWithSponsors.sponsors) {
-          activeSponsors = tWithSponsors.sponsors.map((s: any) => mapDbSponsorToTournamentSponsor(s, tWithSponsors.id));
-          activeTourneyName = tWithSponsors.name || "";
-        }
-      }
-
-      setSponsors(activeSponsors);
-      setFeaturedTournamentName(activeTourneyName);
-
-      // Helper closed event mapping function
+      // Helper closed event mapping function (also uses the pre-computed registration metadata)
       const mapClosedEventCard = (e: any): OpenRegistration => {
-        const isLocallyWithdrawn = withdrawnRegistrationIds.has(Number(e.id)) || (e.myRegistrationId && withdrawnRegistrationIds.has(Number(e.myRegistrationId)));
+        const isLocallyWithdrawn = withdrawnSnapshot.has(Number(e.id)) || (e.myRegistrationId && withdrawnSnapshot.has(Number(e.myRegistrationId)));
         const isBackendInactive = e.myRegistrationStatus && !isActiveRegistrationStatus(e.myRegistrationStatus);
-        const matchingReg = fetchedMyRegs.find(r =>
-          isEventMatch(r, e) &&
-          isRegistrationForMemberHelper(r, "self", familyMembersOnly, user?.fullName, user?.userId) &&
-          !withdrawnRegistrationIds.has(Number(r.id))
+        const matchingReg = regMeta.find(m =>
+          isEventMatch(m.r, e) &&
+          m.isSelf &&
+          !m.isWithdrawn
+        )?.r;
+        const isWithdrawnInMyRegs = regMeta.some(m =>
+          isEventMatch(m.r, e) &&
+          !m.isActive &&
+          m.isSelf
         );
-        const isWithdrawnInMyRegs = fetchedMyRegs.some(r =>
-          isEventMatch(r, e) &&
-          !isActiveRegistrationStatus(r.status) &&
-          isRegistrationForMemberHelper(r, "self", familyMembersOnly, user?.fullName, user?.userId)
-        );
-        const isForFamilyInMyRegs = fetchedMyRegs.some(r =>
-          isEventMatch(r, e) &&
-          !isRegistrationForMemberHelper(r, "self", familyMembersOnly, user?.fullName, user?.userId)
+        const isForFamilyInMyRegs = regMeta.some(m =>
+          isEventMatch(m.r, e) &&
+          !m.isSelf
         );
 
-        const matchingRegByBackendId = e.myRegistrationId ? fetchedMyRegs.find(r => Number(r.id) === Number(e.myRegistrationId)) : undefined;
+        const matchingRegByBackendId = e.myRegistrationId ? regMetaById.get(Number(e.myRegistrationId))?.r : undefined;
         const isBackendIdValidForEvent = !matchingRegByBackendId || isEventMatch(matchingRegByBackendId, e);
 
         const hasActiveBackendReg = Boolean(e.myRegistrationId && isBackendIdValidForEvent && !isBackendInactive && !isWithdrawnInMyRegs && !isLocallyWithdrawn && !isForFamilyInMyRegs);
@@ -1595,77 +1603,142 @@ export function SportsDashboard() {
         };
       };
 
-      // Grouped closed tournaments with real database sponsors and metadata
-      if (closedTournamentsData?.length) {
-        setClosedTournaments(closedTournamentsData.map(t => {
-          const commTourney = (communityTournamentsData as any[])?.find(ct => ct?.id === t.id);
-          return {
-            ...t,
-            description: commTourney?.description ?? (t as any).description,
-            contactName: commTourney?.contactName ?? (t as any).contactName,
-            contactNumber: commTourney?.contactNumber ?? (t as any).contactNumber,
-            contactEmail: commTourney?.contactEmail ?? (t as any).contactEmail,
-            contactTitle: commTourney?.contactTitle ?? (t as any).contactTitle,
-            contacts: commTourney?.contacts ?? (t as any).contacts,
-            otherContacts: commTourney?.otherContacts ?? (t as any).otherContacts,
-            tournamentType: commTourney?.tournamentType ?? (t as any).tournamentType,
-            format: commTourney?.format ?? (t as any).format,
-            mappedEvents: t.events.map(mapClosedEventCard),
-            sponsors: getSponsorsForTournament(t),
-          };
-        }));
-        setExpandedClosedTournaments(new Set(closedTournamentsData.map(t => t.id)));
-      } else {
-        setClosedTournaments([]);
-      }
+      // Deferred background pass runs when the main thread is idle so the dashboard paints first.
+      scheduleIdleTask(() => {
+        void (async () => {
+        if (fetchSeqRef.current !== currentFetchId) return;
 
-      // Re-populate closedRegs flat array just in case there are single fallback items
-      setClosedRegs(closedTournamentsData.flatMap(t => t.events).map(mapClosedEventCard));
+        const [closedDataRaw, notificationsDataRaw] = await Promise.all([
+          sportsDashboardService.getClosedTournaments().catch(() => [] as any[]),
+          sportsDashboardService.getNotifications().catch(() => [] as any[]),
+        ]);
+        if (fetchSeqRef.current !== currentFetchId) return;
 
-      const activeRegCount = fetchedMyRegs.filter(r =>
-        isActiveRegistrationStatus(r.status) && !withdrawnRegistrationIds.has(Number(r.id))
-      ).length;
+        const closedTournamentsData: any[] = Array.isArray(closedDataRaw) ? closedDataRaw : [];
+        const notificationsData: any[] = Array.isArray(notificationsDataRaw) ? notificationsDataRaw : [];
 
-      // Stats (server-computed counts) — set immediately before background match loading
-      setStats([
-        { id: 1, value: activeRegCount, label: "Your Registrations", badge: "Live Updates", badgeType: "orange", color: "#f97316", icon: Trophy },
-        { id: 2, value: statsData.liveEvents, label: "Live Events", badge: statsData.liveEvents > 0 ? "● Running" : "None live", badgeType: "green", color: "#10b981", icon: Zap },
-        { id: 3, value: openTournamentsData ? totalOpenNonDraftEvents : statsData.openRegistrations, label: "Open Registrations", badge: "Join now", badgeType: "blue", color: "#3b82f6", icon: CalendarDays },
-        { id: 4, value: statsData.upcomingTournaments, label: "Upcoming Tournaments", badge: "Register", badgeType: "purple", color: "#8b5cf6", icon: Trophy },
-      ] as any);
+        // Database notifications
+        setNotifications(notificationsData.map(n => ({
+          id: n.id,
+          icon: n.icon || "🔔",
+          iconBg: n.priority === "HIGH" ? "rgba(239,68,68,0.15)" : "rgba(99,102,241,0.15)",
+          iconColor: n.priority === "HIGH" ? "#ef4444" : "#6366f1",
+          text: n.title,
+          bold: n.body || "",
+          textAfter: "",
+          time: n.createdAt ? format(new Date(n.createdAt), "MMM d, h:mm a") : "Recent"
+        })));
 
-      // Database notifications — set immediately before background match loading
-      setNotifications(notificationsData.map(n => ({
-        id: n.id,
-        icon: n.icon || "🔔",
-        iconBg: n.priority === "HIGH" ? "rgba(239,68,68,0.15)" : "rgba(99,102,241,0.15)",
-        iconColor: n.priority === "HIGH" ? "#ef4444" : "#6366f1",
-        text: n.title,
-        bold: n.body || "",
-        textAfter: "",
-        time: n.createdAt ? format(new Date(n.createdAt), "MMM d, h:mm a") : "Recent"
-      })));
-
-      // Hydrate scheduled matches in the background so initial dashboard render is not blocked by N+1 match fetches
-      const activeFamilyMembersOnly = getFamilyMembersOnly(
-        Array.isArray(fetchedFamilyMembers) && fetchedFamilyMembers.length > 0 ? fetchedFamilyMembers : familyMembers,
-        user?.fullName
-      );
-      void (async () => {
-        if (!configsData || configsData.length === 0) {
-          if (fetchSeqRef.current === currentFetchId) {
-            setLiveEvents([]);
-            setNextMatch(null);
+        // Grouped closed tournaments
+        const closedEventCardCache = new Map<any, OpenRegistration>();
+        const getClosedEventCard = (e: any) => {
+          let card = closedEventCardCache.get(e);
+          if (!card) {
+            card = mapClosedEventCard(e);
+            closedEventCardCache.set(e, card);
           }
+          return card;
+        };
+
+        if (closedTournamentsData.length) {
+          setClosedTournaments(closedTournamentsData.map(t => ({
+            ...t,
+            mappedEvents: (t.events || []).map(getClosedEventCard),
+            sponsors: getSponsorsForTournament(t),
+          })));
+          setExpandedClosedTournaments(new Set(closedTournamentsData.map(t => t.id)));
+        } else {
+          setClosedTournaments([]);
+        }
+        setClosedRegs(closedTournamentsData.flatMap(t => (t.events || []).map(getClosedEventCard)));
+
+        const hasAnyOpenOrClosedEvents =
+          totalOpenNonDraftEvents > 0 || closedTournamentsData.some(t => (t.events || []).length > 0);
+        const shouldFetchCaptainRegistration =
+          regMeta.some(m => isItemTeamSport(m.r)) ||
+          (canAccessAdminSports && (
+            nonDraftOpenTournaments.some(t => (t.events || []).some((e: any) => isItemTeamSport(e))) ||
+            closedTournamentsData.some(t => (t.events || []).some((e: any) => isItemTeamSport(e)))
+          ));
+
+        const [partnerInvitesData, fetchedCaptainRegs] = await Promise.all([
+          hasAnyOpenOrClosedEvents
+            ? sportsService.getPartnerInvitations("PENDING").catch(() => [] as any[])
+            : Promise.resolve([] as any[]),
+          shouldFetchCaptainRegistration
+            ? auctionService.getCaptainRegistration().catch(() => [] as any[])
+            : Promise.resolve([] as any[]),
+        ]);
+        if (fetchSeqRef.current !== currentFetchId) return;
+
+        setPendingPartnerInvites(Array.isArray(partnerInvitesData) ? partnerInvitesData : []);
+        setCaptainRegistration(Array.isArray(fetchedCaptainRegs) ? fetchedCaptainRegs : []);
+
+        // Determine active tournament sponsors for the Hero banner & showcase from already-loaded cards.
+        let activeSponsors: TournamentSponsor[] = [];
+        let activeTourneyName = "";
+
+        for (const t of nonDraftOpenTournaments) {
+          const tSponsors = getSponsorsForTournament(t);
+          if (tSponsors.length > 0) {
+            activeSponsors = tSponsors;
+            activeTourneyName = t.name;
+            break;
+          }
+        }
+        if (activeSponsors.length === 0) {
+          for (const t of closedTournamentsData) {
+            const tSponsors = getSponsorsForTournament(t);
+            if (tSponsors.length > 0) {
+              activeSponsors = tSponsors;
+              activeTourneyName = t.name;
+              break;
+            }
+          }
+        }
+
+        setSponsors(activeSponsors);
+        setFeaturedTournamentName(activeTourneyName);
+
+        // Hydrate scheduled matches only for configs tied to events this user/family actually registered for
+        // (or captaincy appointments). This avoids the previous N+1 fan-out across every tournament config.
+        const relevantEventIds = new Set<string>();
+        for (const r of fetchedMyRegs) {
+          const rawEventId = (r as any).eventId ?? (r as any).event?.id;
+          if (rawEventId != null && String(rawEventId).trim()) {
+            relevantEventIds.add(String(rawEventId).trim());
+          }
+        }
+        for (const cap of (Array.isArray(fetchedCaptainRegs) ? fetchedCaptainRegs : [])) {
+          if (cap?.eventId != null) {
+            relevantEventIds.add(String(cap.eventId).trim());
+          }
+        }
+
+        if (relevantEventIds.size === 0) {
+          setLiveEvents([]);
+          setNextMatch(null);
           return;
         }
+
+        const configsData = await tournamentService.getConfigs();
+        if (fetchSeqRef.current !== currentFetchId) return;
+
+        const relevantConfigs = (configsData || []).filter(cfg =>
+          relevantEventIds.has(String(cfg.eventId)) &&
+          (canAccessAdminSports || cfg.status !== "DRAFT")
+        );
+        if (relevantConfigs.length === 0) {
+          setLiveEvents([]);
+          setNextMatch(null);
+          return;
+        }
+
         const scheduledMatchesRaw: { config: ConfigInfo; match: any }[] = [];
         const matchResults = await Promise.allSettled(
-          configsData
-            .filter(cfg => canAccessAdminSports || cfg.status !== "DRAFT")
-            .map(cfg =>
-              tournamentService.getMatchesByConfigId(cfg.id).then(matches => ({ cfg, matches }))
-            )
+          relevantConfigs.map(cfg =>
+            tournamentService.getMatchesByConfigId(cfg.id).then(matches => ({ cfg, matches }))
+          )
         );
         if (fetchSeqRef.current !== currentFetchId) return;
         matchResults.forEach(res => {
@@ -1680,243 +1753,247 @@ export function SportsDashboard() {
           }
         });
 
-      // Map scheduled matches belonging to the logged-in user or family members
-      const norm = (str?: string | null) => (str || "").trim().toLowerCase();
-      const currentUserName = norm(user?.fullName);
-      const currentUserIdStr = user?.userId ? String(user.userId) : null;
+        // Map scheduled matches belonging to the logged-in user or family members
+        const norm = (str?: string | null) => (str || "").trim().toLowerCase();
+        const currentUserName = norm(user?.fullName);
+        const currentUserIdStr = user?.userId ? String(user.userId) : null;
 
-      const userScheduledMatches: any[] = [];
-      const matchedConfigEventIds = new Set<number>();
+        const userScheduledMatches: any[] = [];
+        const matchedConfigEventIds = new Set<number>();
+        const captainRegs = Array.isArray(fetchedCaptainRegs) ? fetchedCaptainRegs : [];
 
-      for (const { config, match: m } of scheduledMatchesRaw) {
-        const rawTeamA = m.teamAName || m.homeName || m.teamA?.name || "";
-        const rawTeamB = m.teamBName || m.awayName || m.teamB?.name || "";
-        const teamA = norm(rawTeamA);
-        const teamB = norm(rawTeamB);
-        const teamAId = m.teamAId != null ? String(m.teamAId) : (m.homeId != null ? String(m.homeId) : (m.teamA?.id != null ? String(m.teamA.id) : null));
-        const teamBId = m.teamBId != null ? String(m.teamBId) : (m.awayId != null ? String(m.awayId) : (m.teamB?.id != null ? String(m.teamB.id) : null));
+        for (const { config, match: m } of scheduledMatchesRaw) {
+          const rawTeamA = m.teamAName || m.homeName || m.teamA?.name || "";
+          const rawTeamB = m.teamBName || m.awayName || m.teamB?.name || "";
+          const teamA = norm(rawTeamA);
+          const teamB = norm(rawTeamB);
+          const teamAId = m.teamAId != null ? String(m.teamAId) : (m.homeId != null ? String(m.homeId) : (m.teamA?.id != null ? String(m.teamA.id) : null));
+          const teamBId = m.teamBId != null ? String(m.teamBId) : (m.awayId != null ? String(m.awayId) : (m.teamB?.id != null ? String(m.teamB.id) : null));
 
-        const playersListA: string[] = (
-          Array.isArray(m.teamA?.players) ? m.teamA.players.map((p: any) => norm(p?.name || p?.playerName || p)) :
-          Array.isArray(m.teamAPlayers) ? m.teamAPlayers.map((p: any) => norm(p?.name || p)) : []
-        );
-        const playersListB: string[] = (
-          Array.isArray(m.teamB?.players) ? m.teamB.players.map((p: any) => norm(p?.name || p?.playerName || p)) :
-          Array.isArray(m.teamBPlayers) ? m.teamBPlayers.map((p: any) => norm(p?.name || p)) : []
-        );
-        const hasNameInA = (n: string) => Boolean(n && (teamA.includes(n) || playersListA.some(p => p.includes(n))));
-        const hasNameInB = (n: string) => Boolean(n && (teamB.includes(n) || playersListB.some(p => p.includes(n))));
+          const playersListA: string[] = (
+            Array.isArray(m.teamA?.players) ? m.teamA.players.map((p: any) => norm(p?.name || p?.playerName || p)) :
+            Array.isArray(m.teamAPlayers) ? m.teamAPlayers.map((p: any) => norm(p?.name || p)) : []
+          );
+          const playersListB: string[] = (
+            Array.isArray(m.teamB?.players) ? m.teamB.players.map((p: any) => norm(p?.name || p?.playerName || p)) :
+            Array.isArray(m.teamBPlayers) ? m.teamBPlayers.map((p: any) => norm(p?.name || p)) : []
+          );
+          const hasNameInA = (n: string) => Boolean(n && (teamA.includes(n) || playersListA.some(p => p.includes(n))));
+          const hasNameInB = (n: string) => Boolean(n && (teamB.includes(n) || playersListB.some(p => p.includes(n))));
 
-        let matchedMember: FamilyMember | null = null;
-        let matchedReg: any = null;
-        let isSelfMatch = false;
+          let matchedMember: FamilyMember | null = null;
+          let matchedReg: any = null;
+          let isSelfMatch = false;
 
-        // 1. Direct check if it's the primary user
-        if (currentUserName && (hasNameInA(currentUserName) || hasNameInB(currentUserName))) {
-          isSelfMatch = true;
-        }
+          // 1. Direct check if it's the primary user
+          if (currentUserName && (hasNameInA(currentUserName) || hasNameInB(currentUserName))) {
+            isSelfMatch = true;
+          }
 
-        // 2. Check genuine family members by name (strictly activeFamilyMembersOnly, excluding self/head)
-        if (!isSelfMatch) {
-          for (const fm of activeFamilyMembersOnly) {
-            const fmName = norm(fm.name);
-            if (fmName && (hasNameInA(fmName) || hasNameInB(fmName))) {
-              matchedMember = fm;
-              break;
+          // 2. Check genuine family members by name (strictly activeFamilyMembersOnly, excluding self/head)
+          if (!isSelfMatch) {
+            for (const fm of familyMembersOnlySnapshot) {
+              const fmName = norm(fm.name);
+              if (fmName && (hasNameInA(fmName) || hasNameInB(fmName))) {
+                matchedMember = fm;
+                break;
+              }
             }
           }
-        }
 
-        // 3. Check registrations in fetchedMyRegs
-        if (!isSelfMatch && !matchedMember) {
-          for (const r of fetchedMyRegs) {
-            const isSelfReg = Boolean(
-              currentUserName &&
-              (norm(r.playerName) === currentUserName ||
-                (!r.familyMemberId && isSelfRelationOrMember(r.relation, null, r.playerName, user?.fullName)))
-            );
-            const familyMemberMatch = !isSelfReg
-              ? activeFamilyMembersOnly.find(f =>
-                  (r.familyMemberId != null && String(f.id) === String(r.familyMemberId)) ||
-                  (r.playerName && norm(f.name) === norm(r.playerName))
-                )
-              : null;
+          // 3. Check registrations in fetchedMyRegs
+          if (!isSelfMatch && !matchedMember) {
+            for (const r of fetchedMyRegs) {
+              const isSelfReg = Boolean(
+                currentUserName &&
+                (norm(r.playerName) === currentUserName ||
+                  (!r.familyMemberId && isSelfRelationOrMember(r.relation, null, r.playerName, user?.fullName)))
+              );
+              const familyMemberMatch = !isSelfReg
+                ? familyMembersOnlySnapshot.find(f =>
+                    (r.familyMemberId != null && String(f.id) === String(r.familyMemberId)) ||
+                    (r.playerName && norm(f.name) === norm(r.playerName))
+                  )
+                : null;
 
-            // If r belongs to someone else (e.g. an external resident registered for others), skip it
-            if (!isSelfReg && !familyMemberMatch) {
-              continue;
+              // If r belongs to someone else (e.g. an external resident registered for others), skip it
+              if (!isSelfReg && !familyMemberMatch) {
+                continue;
+              }
+
+              const rName = norm(r.playerName);
+              const rTeam = norm((r as any).teamName || (r as any).proposedTeamName);
+              const isRegMatch =
+                (rName && (hasNameInA(rName) || hasNameInB(rName))) ||
+                (rTeam && (teamA === rTeam || teamB === rTeam));
+
+              if (isRegMatch) {
+                matchedReg = r;
+                if (isSelfReg) {
+                  isSelfMatch = true;
+                  matchedMember = null;
+                } else if (familyMemberMatch) {
+                  matchedMember = familyMemberMatch;
+                  isSelfMatch = false;
+                }
+                break;
+              }
             }
+          }
 
-            const rName = norm(r.playerName);
-            const rTeam = norm((r as any).teamName || (r as any).proposedTeamName);
-            const isRegMatch =
-              (rName && (hasNameInA(rName) || hasNameInB(rName))) ||
-              (rTeam && (teamA === rTeam || teamB === rTeam));
-
-            if (isRegMatch) {
-              matchedReg = r;
-              if (isSelfReg) {
+          // 4. Check captain teams if still not matched
+          if (!isSelfMatch && !matchedMember && captainRegs.length > 0) {
+            for (const cap of captainRegs) {
+              const capTeam = norm(cap.teamName);
+              if (capTeam && (teamA === capTeam || teamB === capTeam)) {
                 isSelfMatch = true;
-                matchedMember = null;
-              } else if (familyMemberMatch) {
-                matchedMember = familyMemberMatch;
-                isSelfMatch = false;
+                break;
               }
-              break;
-            }
-          }
-        }
-
-        // 4. Check captain teams if still not matched
-        if (!isSelfMatch && !matchedMember && captainRegs && captainRegs.length > 0) {
-          for (const cap of captainRegs) {
-            const capTeam = norm(cap.teamName);
-            if (capTeam && (teamA === capTeam || teamB === capTeam)) {
-              isSelfMatch = true;
-              break;
-            }
-          }
-        }
-
-        if (matchedMember || isSelfMatch) {
-          const isSelf = isSelfMatch;
-          const regPlayerName: string = isSelf
-            ? (user?.fullName || "You")
-            : matchedMember!.name;
-          const regRelation: string = isSelf
-            ? "SELF"
-            : (matchedMember!.relation || (matchedMember as any).relationship || "FAMILY");
-          const regFamId = isSelf ? "self" : matchedMember!.id;
-
-          let registrantBadge: string | undefined;
-          // Strictly omit badge for the logged-in user / Self
-          if (!isSelf && regPlayerName && !isSelfRelationOrMember(regRelation, regFamId, regPlayerName, user?.fullName)) {
-            if (regRelation && !isSelfRelationOrMember(regRelation)) {
-              registrantBadge = `👥 ${regPlayerName} (${regRelation})`;
-            } else {
-              registrantBadge = `👤 ${regPlayerName}`;
             }
           }
 
-          const myIdStr = norm(matchedMember?.name || (isSelf ? user?.fullName : "") || (matchedReg as any)?.teamName);
-          const isTeamASide = (myIdStr && hasNameInA(myIdStr)) || ((matchedReg as any)?.teamName && teamA === norm((matchedReg as any).teamName));
-          const userSideName = isTeamASide ? (rawTeamA || "You") : (rawTeamB || "You");
-          const opponentSideName = isTeamASide ? (rawTeamB || "TBD") : (rawTeamA || "TBD");
+          if (matchedMember || isSelfMatch) {
+            const isSelf = isSelfMatch;
+            const regPlayerName: string = isSelf
+              ? (user?.fullName || "You")
+              : matchedMember!.name;
+            const regRelation: string = isSelf
+              ? "SELF"
+              : (matchedMember!.relation || (matchedMember as any).relationship || "FAMILY");
+            const regFamId = isSelf ? "self" : matchedMember!.id;
 
-          const roundStr = m.roundName || m.round;
-          const roundPrefix = roundStr ? `${roundStr.replace(/_/g, " ")}: ` : "";
-          const matchTitle = `${roundPrefix}${userSideName} vs ${opponentSideName}`;
-
-          let exactMatchDate: Date | undefined;
-          let hasExplicitMatchTime = false;
-          if (m.scheduledAt) {
-            try {
-              const parsed = new Date(m.scheduledAt);
-              if (!isNaN(parsed.getTime())) {
-                exactMatchDate = parsed;
-                hasExplicitMatchTime = isExplicitTime(m.matchTime, m.scheduledAt);
+            let registrantBadge: string | undefined;
+            // Strictly omit badge for the logged-in user / Self
+            if (!isSelf && regPlayerName && !isSelfRelationOrMember(regRelation, regFamId, regPlayerName, user?.fullName)) {
+              if (regRelation && !isSelfRelationOrMember(regRelation)) {
+                registrantBadge = `👥 ${regPlayerName} (${regRelation})`;
+              } else {
+                registrantBadge = `👤 ${regPlayerName}`;
               }
-            } catch {}
-          } else if (m.matchDate) {
-            try {
-              hasExplicitMatchTime = isExplicitTime(m.matchTime);
-              const timeStr = hasExplicitMatchTime && m.matchTime
-                ? (m.matchTime.length === 5 ? `${m.matchTime}:00` : m.matchTime)
-                : "00:00:00";
-              const parsed = new Date(`${m.matchDate}T${timeStr}`);
-              if (!isNaN(parsed.getTime())) exactMatchDate = parsed;
-            } catch {}
+            }
+
+            const myIdStr = norm(matchedMember?.name || (isSelf ? user?.fullName : "") || (matchedReg as any)?.teamName);
+            const isTeamASide = (myIdStr && hasNameInA(myIdStr)) || ((matchedReg as any)?.teamName && teamA === norm((matchedReg as any).teamName));
+            const userSideName = isTeamASide ? (rawTeamA || "You") : (rawTeamB || "You");
+            const opponentSideName = isTeamASide ? (rawTeamB || "TBD") : (rawTeamA || "TBD");
+
+            const roundStr = m.roundName || m.round;
+            const roundPrefix = roundStr ? `${roundStr.replace(/_/g, " ")}: ` : "";
+            const matchTitle = `${roundPrefix}${userSideName} vs ${opponentSideName}`;
+
+            let exactMatchDate: Date | undefined;
+            let hasExplicitMatchTime = false;
+            if (m.scheduledAt) {
+              try {
+                const parsed = new Date(m.scheduledAt);
+                if (!isNaN(parsed.getTime())) {
+                  exactMatchDate = parsed;
+                  hasExplicitMatchTime = isExplicitTime(m.matchTime, m.scheduledAt);
+                }
+              } catch {}
+            } else if (m.matchDate) {
+              try {
+                hasExplicitMatchTime = isExplicitTime(m.matchTime);
+                const timeStr = hasExplicitMatchTime && m.matchTime
+                  ? (m.matchTime.length === 5 ? `${m.matchTime}:00` : m.matchTime)
+                  : "00:00:00";
+                const parsed = new Date(`${m.matchDate}T${timeStr}`);
+                if (!isNaN(parsed.getTime())) exactMatchDate = parsed;
+              } catch {}
+            }
+
+            const isMatchLive = m.status === "LIVE" || m.status === "IN_PROGRESS";
+            const isMatchCompleted = m.status === "COMPLETED";
+            const statusVal = isMatchLive ? "LIVE" : isMatchCompleted ? "COMPLETED" : "UPCOMING";
+            const statusTextVal = isMatchLive ? "LIVE NOW"
+              : isMatchCompleted ? (m.scoreTeamA && m.scoreTeamB ? `${m.scoreTeamA} - ${m.scoreTeamB}` : "Completed")
+              : exactMatchDate
+                ? (hasExplicitMatchTime ? format(exactMatchDate, "MMM d, h:mm a") : format(exactMatchDate, "MMM d"))
+                : "Scheduled";
+            const statusSubVal = isMatchLive ? "In Progress"
+              : isMatchCompleted ? "Finished"
+              : m.courtName || (roundStr ? roundStr.replace(/_/g, " ") : "Fixture Scheduled ✓");
+
+            const eventIdNum = config.eventId || m.eventId;
+            if (eventIdNum) {
+              matchedConfigEventIds.add(Number(eventIdNum));
+            }
+
+            userScheduledMatches.push({
+              id: m.id ? -Math.abs(Number(m.id)) : -Math.abs(Number(m.matchId || Math.floor(Math.random() * 100000))),
+              matchId: m.id || m.matchId,
+              eventId: eventIdNum,
+              name: matchTitle,
+              subtitle: `${config.tournamentName || "Tournament"}${config.eventName ? ` · ${config.eventName}` : ""}${roundStr ? ` · ${roundStr.replace(/_/g, " ")}` : ""}`,
+              tournamentName: config.tournamentName || "Tournament",
+              eventName: config.eventName,
+              roundName: roundStr ? roundStr.replace(/_/g, " ") : undefined,
+              matchNumber: m.matchNumber,
+              teamAName: rawTeamA,
+              teamBName: rawTeamB,
+              userSideName,
+              opponentSideName,
+              venue: [m.venueName, m.courtName].filter(Boolean).join(" · ") || (config as any).venueName || "Venue TBD",
+              venueName: m.venueName || (config as any).venueName || "Community Sports Arena",
+              courtName: m.courtName,
+              category: config.eventName || (roundStr ? roundStr.replace(/_/g, " ") : "Match"),
+              registrantBadge,
+              playerName: regPlayerName,
+              relation: regRelation,
+              familyMemberId: regFamId,
+              status: statusVal as any,
+              statusText: statusTextVal,
+              statusSub: statusSubVal,
+              scoreTeamA: m.scoreTeamA,
+              scoreTeamB: m.scoreTeamB,
+              dotColor: isMatchLive ? "#10b981" : "#f97316",
+              timeColor: isMatchLive ? "#10b981" : "#f97316",
+              targetDate: exactMatchDate,
+              isScheduledMatch: true,
+              matchData: m,
+              config,
+            });
           }
-
-          const isMatchLive = m.status === "LIVE" || m.status === "IN_PROGRESS";
-          const isMatchCompleted = m.status === "COMPLETED";
-          const statusVal = isMatchLive ? "LIVE" : isMatchCompleted ? "COMPLETED" : "UPCOMING";
-          const statusTextVal = isMatchLive ? "LIVE NOW"
-            : isMatchCompleted ? (m.scoreTeamA && m.scoreTeamB ? `${m.scoreTeamA} - ${m.scoreTeamB}` : "Completed")
-            : exactMatchDate
-              ? (hasExplicitMatchTime ? format(exactMatchDate, "MMM d, h:mm a") : format(exactMatchDate, "MMM d"))
-              : "Scheduled";
-          const statusSubVal = isMatchLive ? "In Progress"
-            : isMatchCompleted ? "Finished"
-            : m.courtName || (roundStr ? roundStr.replace(/_/g, " ") : "Fixture Scheduled ✓");
-
-          const eventIdNum = config.eventId || m.eventId;
-          if (eventIdNum) {
-            matchedConfigEventIds.add(Number(eventIdNum));
-          }
-
-          userScheduledMatches.push({
-            id: m.id ? -Math.abs(Number(m.id)) : -Math.abs(Number(m.matchId || Math.floor(Math.random() * 100000))),
-            matchId: m.id || m.matchId,
-            eventId: eventIdNum,
-            name: matchTitle,
-            subtitle: `${config.tournamentName || "Tournament"}${config.eventName ? ` · ${config.eventName}` : ""}${roundStr ? ` · ${roundStr.replace(/_/g, " ")}` : ""}`,
-            tournamentName: config.tournamentName || "Tournament",
-            eventName: config.eventName,
-            roundName: roundStr ? roundStr.replace(/_/g, " ") : undefined,
-            matchNumber: m.matchNumber,
-            teamAName: rawTeamA,
-            teamBName: rawTeamB,
-            userSideName,
-            opponentSideName,
-            venue: [m.venueName, m.courtName].filter(Boolean).join(" · ") || (config as any).venueName || "Venue TBD",
-            venueName: m.venueName || (config as any).venueName || "Community Sports Arena",
-            courtName: m.courtName,
-            category: config.eventName || (roundStr ? roundStr.replace(/_/g, " ") : "Match"),
-            registrantBadge,
-            playerName: regPlayerName,
-            relation: regRelation,
-            familyMemberId: regFamId,
-            status: statusVal as any,
-            statusText: statusTextVal,
-            statusSub: statusSubVal,
-            scoreTeamA: m.scoreTeamA,
-            scoreTeamB: m.scoreTeamB,
-            dotColor: isMatchLive ? "#10b981" : "#f97316",
-            timeColor: isMatchLive ? "#10b981" : "#f97316",
-            targetDate: exactMatchDate,
-            isScheduledMatch: true,
-            matchData: m,
-            config,
-          });
         }
-      }
 
-      // ONLY show scheduled matches when matches got scheduled (do not show generic registered events)
-      const finalEventsList: any[] = [...userScheduledMatches];
+        // ONLY show scheduled matches when matches got scheduled (do not show generic registered events)
+        const finalEventsList: any[] = [...userScheduledMatches];
 
-      // Sort with LIVE first, then closest upcoming targetDate
-      finalEventsList.sort((a, b) => {
-        if (a.status === "LIVE" && b.status !== "LIVE") return -1;
-        if (b.status === "LIVE" && a.status !== "LIVE") return 1;
-        const timeA = a.targetDate?.getTime() ?? Number.MAX_SAFE_INTEGER;
-        const timeB = b.targetDate?.getTime() ?? Number.MAX_SAFE_INTEGER;
-        return timeA - timeB;
-      });
-
-      if (fetchSeqRef.current !== currentFetchId) return;
-      setLiveEvents(finalEventsList);
-
-      // Next match (prioritizes concrete scheduled fixtures over generic registration events)
-      const upcoming = finalEventsList
-        .filter(e => e.targetDate && e.targetDate.getTime() > new Date().getTime() && e.status !== "COMPLETED")
-        .sort((a, b) => (a.targetDate?.getTime() ?? 0) - (b.targetDate?.getTime() ?? 0))[0];
-
-      if (upcoming && upcoming.targetDate) {
-        setNextMatch({
-          title: upcoming.name,
-          subtitle: upcoming.subtitle ? `${upcoming.subtitle} · ${upcoming.venue}` : `${upcoming.venue} · ${upcoming.category}`,
-          targetDate: upcoming.targetDate
+        // Sort with LIVE first, then closest upcoming targetDate
+        finalEventsList.sort((a, b) => {
+          if (a.status === "LIVE" && b.status !== "LIVE") return -1;
+          if (b.status === "LIVE" && a.status !== "LIVE") return 1;
+          const timeA = a.targetDate?.getTime() ?? Number.MAX_SAFE_INTEGER;
+          const timeB = b.targetDate?.getTime() ?? Number.MAX_SAFE_INTEGER;
+          return timeA - timeB;
         });
-      } else {
-        setNextMatch(null);
-      }
-      })().catch(() => {});
+
+        if (fetchSeqRef.current !== currentFetchId) return;
+        setLiveEvents(finalEventsList);
+
+        // Next match (prioritizes concrete scheduled fixtures over generic registration events)
+        const upcoming = finalEventsList
+          .filter(e => e.targetDate && e.targetDate.getTime() > new Date().getTime() && e.status !== "COMPLETED")
+          .sort((a, b) => (a.targetDate?.getTime() ?? 0) - (b.targetDate?.getTime() ?? 0))[0];
+
+        if (upcoming && upcoming.targetDate) {
+          setNextMatch({
+            title: upcoming.name,
+            subtitle: upcoming.subtitle ? `${upcoming.subtitle} · ${upcoming.venue}` : `${upcoming.venue} · ${upcoming.category}`,
+            targetDate: upcoming.targetDate
+          });
+        } else {
+          setNextMatch(null);
+        }
+        })().catch(() => {});
+      });
 
     } catch {
       setError("Could not load live events.");
     } finally {
-      setLoading(false);
+      if (fetchSeqRef.current === currentFetchId) {
+        setLoading(false);
+      }
     }
   }, [user?.userId]);
 
@@ -1972,16 +2049,18 @@ export function SportsDashboard() {
   }, [selectedCaptainEventId, selectedCaptainEvent, fetchCaptainRegs]);
 
   useEffect(() => {
-    fetchData();
-    const handleRegUpdate = () => {
-      fetchData();
-    };
-    const handleNotifUpdate = async () => {
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+    let registrationRefreshPending = false;
+    let notificationRefreshPending = false;
+    let disposed = false;
+
+    const refreshNotifications = async () => {
       try {
         const [notificationsData, partnerInvitesData] = await Promise.all([
           sportsDashboardService.getNotifications(),
           sportsService.getPartnerInvitations("PENDING").catch(() => [] as any[]),
         ]);
+        if (disposed) return;
         setPendingPartnerInvites(Array.isArray(partnerInvitesData) ? partnerInvitesData : []);
         setNotifications(notificationsData.map(n => ({
           id: n.id,
@@ -1995,9 +2074,43 @@ export function SportsDashboard() {
         })));
       } catch {}
     };
+
+    const scheduleRefresh = () => {
+      if (refreshTimer || disposed) return;
+      refreshTimer = setTimeout(() => {
+        refreshTimer = null;
+        if (disposed) return;
+        if (registrationRefreshPending) {
+          // fetchData also refreshes notifications + partner invites, so clear both flags.
+          registrationRefreshPending = false;
+          notificationRefreshPending = false;
+          fetchData();
+        } else if (notificationRefreshPending) {
+          notificationRefreshPending = false;
+          void refreshNotifications();
+        }
+      }, 0);
+    };
+
+    const handleRegUpdate = () => {
+      // Coalesce bursts of update events (e.g. a mutation that dispatches both
+      // registration and notification events, in either order) into one refresh.
+      registrationRefreshPending = true;
+      scheduleRefresh();
+    };
+    const handleNotifUpdate = () => {
+      notificationRefreshPending = true;
+      scheduleRefresh();
+    };
+
+    fetchData();
     window.addEventListener("mana_registrations_updated", handleRegUpdate);
     window.addEventListener("mana_notifications_updated", handleNotifUpdate);
     return () => {
+      disposed = true;
+      // Invalidate any in-flight initial/deferred loads so they stop issuing requests after unmount.
+      fetchSeqRef.current += 1;
+      if (refreshTimer) clearTimeout(refreshTimer);
       window.removeEventListener("mana_registrations_updated", handleRegUpdate);
       window.removeEventListener("mana_notifications_updated", handleNotifUpdate);
     };
@@ -2055,7 +2168,6 @@ export function SportsDashboard() {
       setIsCaptainDropdownOpen(false);
       setIsAdminNomination(false);
       window.dispatchEvent(new CustomEvent("mana_registrations_updated"));
-      await fetchData();
     } catch (err: any) {
       const errMsg = err?.response?.data?.message || err?.message || "Failed to appoint captain";
       toast.error(errMsg);
@@ -2082,7 +2194,6 @@ export function SportsDashboard() {
       toast.success("Partner invitation accepted!");
       window.dispatchEvent(new CustomEvent("mana_notifications_updated"));
       window.dispatchEvent(new CustomEvent("mana_registrations_updated"));
-      await fetchData();
     } catch (err: any) {
       toast.error(err?.response?.data?.message || err?.message || "Failed to accept partner invitation");
     } finally {
@@ -2100,7 +2211,6 @@ export function SportsDashboard() {
       toast.success("Partner invitation declined");
       window.dispatchEvent(new CustomEvent("mana_notifications_updated"));
       window.dispatchEvent(new CustomEvent("mana_registrations_updated"));
-      await fetchData();
     } catch (err: any) {
       toast.error(err?.response?.data?.message || err?.message || "Failed to decline partner invitation");
     } finally {
@@ -2407,7 +2517,6 @@ export function SportsDashboard() {
         const unregLabel = fmtList ? `${displayName} (${fmtList})` : displayName;
         toast.success(isAnyConfirmedPartner ? `Withdrew as partner from ${unregLabel}` : `Unregistered from ${unregLabel}`);
         window.dispatchEvent(new CustomEvent("mana_registrations_updated"));
-        await fetchData();
       } catch (err: any) {
         const msg = err?.message || err?.response?.data?.message || "Failed to unregister";
         toast.error(msg);
@@ -3617,7 +3726,7 @@ export function SportsDashboard() {
             return (
               <div key={s.id} className={`animate-fade-in-up stagger-${(idx % 8) + 1} ${isHiddenOnMobile ? "hidden sm:block" : ""}`}>
                 <StatCard
-                  value={s.id === 1 ? activeMyRegistrations.length : s.value}
+                  value={s.value}
                   label={s.label}
                   badge={s.badge}
                   color={s.color}
@@ -4673,35 +4782,41 @@ export function SportsDashboard() {
         )}
 
         {/* ── Tournament Details & Rules Modal ── */}
-        <TournamentDetailsModal
-          isOpen={isDetailsModalOpen}
-          onClose={() => setIsDetailsModalOpen(false)}
-          tournament={detailsModalTournament}
-          onRegisterEvent={(eventIdOrUuid) => {
-            const memberVal = selectedMemberByTournament[detailsModalTournament?.id] ?? (detailsModalTournament?.id ? selectedMemberByTournament[String(detailsModalTournament.id)] : undefined) ?? "self";
-            const isSelf = memberVal === "self";
-            const memberId = isSelf ? undefined : memberVal;
-            handleOpenRegistration(eventIdOrUuid, isSelf ? "self" : "family", memberId);
-          }}
-          onViewSchedule={(tournamentId) => {
-            navigate(`/sports/schedule/${tournamentId}`);
-          }}
-        />
+        {isDetailsModalOpen && (
+          <Suspense fallback={null}>
+            <TournamentDetailsModal
+              isOpen={isDetailsModalOpen}
+              onClose={() => setIsDetailsModalOpen(false)}
+              tournament={detailsModalTournament}
+              onRegisterEvent={(eventIdOrUuid) => {
+                const memberVal = selectedMemberByTournament[detailsModalTournament?.id] ?? (detailsModalTournament?.id ? selectedMemberByTournament[String(detailsModalTournament.id)] : undefined) ?? "self";
+                const isSelf = memberVal === "self";
+                const memberId = isSelf ? undefined : memberVal;
+                handleOpenRegistration(eventIdOrUuid, isSelf ? "self" : "family", memberId);
+              }}
+              onViewSchedule={(tournamentId) => {
+                navigate(`/sports/schedule/${tournamentId}`);
+              }}
+            />
+          </Suspense>
+        )}
 
         {/* ── Mobile Registration Modal Popup ── */}
         {regModalState.open && regModalState.eventUuid && (
-          <SportsRegister
-            isModal={true}
-            eventUuid={regModalState.eventUuid}
-            initialFor={regModalState.forType}
-            initialMemberId={regModalState.memberId}
-            familyMembers={familyMembers}
-            onClose={() => setRegModalState({ open: false, forType: "self" })}
-            onSuccess={() => {
-              setRegModalState({ open: false, forType: "self" });
-              fetchData();
-            }}
-          />
+          <Suspense fallback={null}>
+            <SportsRegister
+              isModal={true}
+              eventUuid={regModalState.eventUuid}
+              initialFor={regModalState.forType}
+              initialMemberId={regModalState.memberId}
+              familyMembers={familyMembers}
+              onClose={() => setRegModalState({ open: false, forType: "self" })}
+              onSuccess={() => {
+                setRegModalState({ open: false, forType: "self" });
+                window.dispatchEvent(new CustomEvent("mana_registrations_updated"));
+              }}
+            />
+          </Suspense>
         )}
 
         {/* ── Your Registrations Modal ── */}
@@ -4883,7 +4998,6 @@ export function SportsDashboard() {
                                         }
                                         toast.success(`Unregistered from ${evName}`);
                                         window.dispatchEvent(new CustomEvent("mana_registrations_updated"));
-                                        await fetchData();
                                       } catch (err: any) {
                                         const msg = err?.message || err?.response?.data?.message || "Failed to unregister";
                                         toast.error(msg);
@@ -5298,24 +5412,26 @@ export function SportsDashboard() {
                 </button>
               </div>
 
-              <SportsPartnerSelector
-                selectedPartner={partnerModalState.selectedPartner}
-                onChange={(partner) => {
-                  setPartnerModalState(prev => ({
-                    ...prev,
-                    selectedPartner: partner,
-                  }));
-                }}
-                matchType={partnerModalState.registration.matchType || "DOUBLES"}
-                currentGender={(partnerModalState.registration as any)?.gender || (user as any)?.gender}
-                currentUserId={user?.userId || (user as any)?.id}
-                currentFamilyMemberId={(partnerModalState.registration as any)?.familyMemberId}
-                currentUserName={(partnerModalState.registration as any)?.playerName || user?.fullName}
-                communityId={user?.communityId}
-                familyMembers={familyMembers}
-                disabled={partnerModalState.saving}
-                eventId={partnerModalState.registration?.eventId || (partnerModalState.registration as any)?.event?.id}
-              />
+              <Suspense fallback={<div className="h-24 flex items-center justify-center"><Loader2 className="w-4 h-4 animate-spin text-indigo-600" /></div>}>
+                <SportsPartnerSelector
+                  selectedPartner={partnerModalState.selectedPartner}
+                  onChange={(partner) => {
+                    setPartnerModalState(prev => ({
+                      ...prev,
+                      selectedPartner: partner,
+                    }));
+                  }}
+                  matchType={partnerModalState.registration.matchType || "DOUBLES"}
+                  currentGender={(partnerModalState.registration as any)?.gender || (user as any)?.gender}
+                  currentUserId={user?.userId || (user as any)?.id}
+                  currentFamilyMemberId={(partnerModalState.registration as any)?.familyMemberId}
+                  currentUserName={(partnerModalState.registration as any)?.playerName || user?.fullName}
+                  communityId={user?.communityId}
+                  familyMembers={familyMembers}
+                  disabled={partnerModalState.saving}
+                  eventId={partnerModalState.registration?.eventId || (partnerModalState.registration as any)?.event?.id}
+                />
+              </Suspense>
 
               <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 pt-3 border-t border-slate-100">
                 <button
