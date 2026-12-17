@@ -70,6 +70,7 @@ import {
   ReplaceBatterModal,
   WicketModal,
 } from "./scoring/ScoringSubModals";
+import { TeamLogoBadge } from "./teams/TeamLogoBadge";
 
 interface LiveScoringPanelProps {
   matchId: number;
@@ -1810,15 +1811,37 @@ export function LiveScoringPanel({
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-4">
-                  <div className="text-xs font-semibold text-slate-400">{scorerTeamAName}</div>
-                  <div className="mt-1 font-mono text-2xl font-black">{scoreA}</div>
+                  <div className="flex items-center gap-2">
+                    <TeamLogoBadge
+                      name={scorerTeamAName}
+                      logoUrl={state?.teamALogo}
+                      colorHex={state?.teamAColor || "#4f46e5"}
+                      teamId={state?.teamAId}
+                      className="w-6 h-6 border border-white/15"
+                      textClassName="text-[9px] font-bold"
+                      roundedClassName="rounded-md"
+                    />
+                    <span className="text-xs font-semibold text-slate-300 truncate">{scorerTeamAName}</span>
+                  </div>
+                  <div className="mt-1.5 font-mono text-2xl font-black">{scoreA}</div>
                   <div className="text-[11px] text-slate-400">
                     Run Rate: {inningsA?.runRate || "0.00"}
                   </div>
                 </div>
                 <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-4">
-                  <div className="text-xs font-semibold text-slate-400">{scorerTeamBName}</div>
-                  <div className="mt-1 font-mono text-2xl font-black">{scoreB}</div>
+                  <div className="flex items-center gap-2">
+                    <TeamLogoBadge
+                      name={scorerTeamBName}
+                      logoUrl={state?.teamBLogo}
+                      colorHex={state?.teamBColor || "#0d9488"}
+                      teamId={state?.teamBId}
+                      className="w-6 h-6 border border-white/15"
+                      textClassName="text-[9px] font-bold"
+                      roundedClassName="rounded-md"
+                    />
+                    <span className="text-xs font-semibold text-slate-300 truncate">{scorerTeamBName}</span>
+                  </div>
+                  <div className="mt-1.5 font-mono text-2xl font-black">{scoreB}</div>
                   <div className="text-[11px] text-slate-400">
                     Run Rate: {inningsB?.runRate || "0.00"}
                   </div>

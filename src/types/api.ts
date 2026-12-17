@@ -593,6 +593,7 @@ export interface AuctionTeam {
   captainUser?: AppUser;
   colorHex?: string;
   color?: string;
+  logoUrl?: string | null;
   emoji?: string;
   totalBudget: number;
   budget: number;
@@ -752,6 +753,8 @@ export interface AuctionTeamRequest {
   ownerUserId?: number;
   colorHex?: string;
   totalBudget: number;
+  logoUrl?: string;
+  logoEmoji?: string;
 }
 
 export interface AuctionConfigRequest {

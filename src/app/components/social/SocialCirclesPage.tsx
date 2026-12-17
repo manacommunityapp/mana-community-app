@@ -25,7 +25,8 @@ function GroupAvatar({ group }: { group: SocialGroup }) {
 
 export function SocialCirclesPage() {
   const user = getStoredUser();
-  const communityId: number = (user as { communityId?: number })?.communityId ?? 1;
+  const rawCommunityId = (user as { communityId?: number })?.communityId;
+  const communityId = typeof rawCommunityId === "number" && rawCommunityId > 0 ? rawCommunityId : null;
 
   const [myGroups, setMyGroups] = useState<SocialGroup[]>([]);
   const [allGroups, setAllGroups] = useState<SocialGroup[]>([]);
@@ -54,6 +55,12 @@ export function SocialCirclesPage() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (!communityId) {
+      setMyGroups([]);
+      setAllGroups([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     Promise.all([
       socialGroupService.getMyGroups(),
@@ -168,7 +175,10 @@ export function SocialCirclesPage() {
   }
 
   async function handleCreate() {
-    if (!newName.trim()) return;
+    if (!newName.trim() || !communityId) {
+      if (!communityId) toast.error("Community context is required");
+      return;
+    }
     setCreating(true);
     try {
       const g = await socialGroupService.createGroup({
@@ -218,7 +228,11 @@ export function SocialCirclesPage() {
         </div>
 
         <div className="flex-1 overflow-y-auto divide-y divide-slate-50">
-          {loading ? (
+          {!communityId ? (
+            <div className="text-center py-10 text-rose-500 text-sm px-4">
+              Community context is required to view social circles.
+            </div>
+          ) : loading ? (
             <div className="flex justify-center py-10"><Loader2 className="w-5 h-5 animate-spin text-indigo-600" /></div>
           ) : displayed.length === 0 ? (
             <div className="text-center py-10 text-slate-400 text-sm px-4">

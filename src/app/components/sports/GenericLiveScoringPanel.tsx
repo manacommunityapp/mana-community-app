@@ -33,6 +33,7 @@ import { MatchScoringRulesModal } from "./MatchScoringRulesModal";
 import { EmergencyScoreModal } from "./EmergencyScoreModal";
 import { TossSetupModal } from "./TossSetupModal";
 import { formatRoundStageLabel, getMatchStage, getStageMeta } from "../../../utils/sportsStageUtils";
+import { TeamLogoBadge } from "./teams/TeamLogoBadge";
 
 interface GenericLiveScoringPanelProps {
   matchId: number;
@@ -1059,12 +1060,15 @@ export function GenericLiveScoringPanel({
           <div className="flex items-center justify-between gap-2 mb-3">
             {/* Team A */}
             <div className="flex-1 text-center">
-              <div
-                className="w-10 h-10 rounded-full mx-auto mb-1 flex items-center justify-center text-white text-xs font-bold"
-                style={{ backgroundColor: teamA.color || "#6366f1" }}
-              >
-                {teamA.name.slice(0, 2).toUpperCase()}
-              </div>
+              <TeamLogoBadge
+                name={teamA.name}
+                logoUrl={state.teamALogo}
+                colorHex={teamA.color || "#6366f1"}
+                teamId={teamA.id}
+                className="w-11 h-11 mx-auto mb-1 border border-white/20 shadow-sm"
+                textClassName="text-xs font-bold"
+                roundedClassName="rounded-full"
+              />
               <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
                 {teamA.name}
               </p>
@@ -1093,12 +1097,15 @@ export function GenericLiveScoringPanel({
 
             {/* Team B */}
             <div className="flex-1 text-center">
-              <div
-                className="w-10 h-10 rounded-full mx-auto mb-1 flex items-center justify-center text-white text-xs font-bold"
-                style={{ backgroundColor: teamB.color || "#f97316" }}
-              >
-                {teamB.name.slice(0, 2).toUpperCase()}
-              </div>
+              <TeamLogoBadge
+                name={teamB.name}
+                logoUrl={state.teamBLogo}
+                colorHex={teamB.color || "#f97316"}
+                teamId={teamB.id}
+                className="w-11 h-11 mx-auto mb-1 border border-white/20 shadow-sm"
+                textClassName="text-xs font-bold"
+                roundedClassName="rounded-full"
+              />
               <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
                 {teamB.name}
               </p>

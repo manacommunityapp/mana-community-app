@@ -82,6 +82,14 @@ export const auctionService = {
     return apiClient.post<AuctionTeam>("/auction/teams", data);
   },
 
+  /** PUT /api/auction/teams/{teamId}/branding — update team logo, emoji, or jersey color */
+  async updateTeamBranding(
+    teamId: number,
+    data: { logoUrl?: string; logoEmoji?: string; colorHex?: string }
+  ): Promise<AuctionTeam> {
+    return apiClient.put<AuctionTeam>(`/auction/teams/${teamId}/branding`, data);
+  },
+
   /** GET /api/auction/live/{configId}/random-player — pick random QUEUED player */
   async getRandomPlayer(configId: number): Promise<PlayerWithBidResponse> {
     return apiClient.get<PlayerWithBidResponse>(`/auction/live/${configId}/random-player`);

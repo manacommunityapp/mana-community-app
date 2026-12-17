@@ -10,7 +10,8 @@ import { automationService } from "../../../../services/automation/automationSer
 import { showSuccess, showError, showInfo } from "../../../../utils/ToastUtils";
 import type { SportsTournament, AuctionTeam, EventRegistration, SportsEvent } from "../../../../types/api";
 import { formatFlatLabel } from "../../../../utils/sportsValidationUtils";
-import { getCachedTeamLogo } from "../teams/teamImageUtils";
+import { TeamLogoBadge } from "../teams/TeamLogoBadge";
+import { TeamLogoEditModal } from "../teams/TeamLogoEditModal";
 
 const toast = {
   success: (msg: string) => showSuccess(msg),
@@ -55,14 +56,21 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
-function TeamCard({ team, eventName }: { team: AuctionTeam; eventName?: string }) {
+function TeamCard({
+  team,
+  eventName,
+  onEditLogo,
+}: {
+  team: AuctionTeam;
+  eventName?: string;
+  onEditLogo?: (team: AuctionTeam) => void;
+}) {
   const [expanded, setExpanded] = useState(false);
   const color = team.colorHex || team.color || "#6366f1";
   const memberCount = team.players?.length ?? 0;
   const spent = team.spent ?? 0;
   const budget = team.totalBudget ?? 0;
   const spentPct = budget > 0 ? Math.min(100, Math.round((spent / budget) * 100)) : 0;
-  const teamLogo = (team as any).logoUrl || getCachedTeamLogo(team.teamName || team.name);
 
   return (
     <div
@@ -75,16 +83,15 @@ function TeamCard({ team, eventName }: { team: AuctionTeam; eventName?: string }
         onClick={() => setExpanded(e => !e)}
       >
         {/* Color swatch / emoji / uploaded logo */}
-        <div
-          className="h-10 w-10 rounded-xl flex items-center justify-center flex-shrink-0 text-lg font-bold text-white shadow-sm overflow-hidden"
-          style={{ background: color }}
-        >
-          {teamLogo ? (
-            <img src={teamLogo} alt={team.teamName || team.name} className="w-full h-full object-cover" />
-          ) : (
-            team.emoji || (team.teamName || team.name || "T")[0].toUpperCase()
-          )}
-        </div>
+        <TeamLogoBadge
+          name={team.teamName || team.name}
+          logoUrl={(team as any).logoUrl}
+          emoji={team.emoji}
+          colorHex={color}
+          teamId={team.id}
+          className="h-10 w-10 shadow-sm"
+          textClassName="text-lg font-bold"
+        />
 
         <div className="flex-1 min-w-0 text-left">
           <div className="flex items-center gap-2 flex-wrap">
@@ -125,6 +132,19 @@ function TeamCard({ team, eventName }: { team: AuctionTeam; eventName?: string }
               />
             </div>
           </div>
+          {onEditLogo && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onEditLogo(team);
+              }}
+              className="px-2 py-1 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-[10px] font-bold cursor-pointer"
+              title="Upload or edit team logo"
+            >
+              📷 Logo
+            </button>
+          )}
           <button className="p-1.5 rounded-lg transition-colors" style={{ color: "#6b7094" }}>
             {expanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </button>
@@ -396,6 +416,7 @@ export function TeamsTab({
   setViewMode: setControlledViewMode,
 }: TeamsTabProps) {
   const [internalViewMode, setInternalViewMode] = useState<"approved" | "pending" | "all">("all");
+  const [editingLogoTeam, setEditingLogoTeam] = useState<AuctionTeam | null>(null);
   const viewMode = controlledViewMode ?? internalViewMode;
   const setViewMode = setControlledViewMode ?? setInternalViewMode;
   const [groups, setGroups] = useState<TournamentTeamGroup[]>([]);
@@ -793,7 +814,12 @@ export function TeamsTab({
                 {g.teamsExpanded && (
                   <div className="space-y-3 mt-2 pb-2">
                     {g.teams.map(team => (
-                      <TeamCard key={team.id} team={team} eventName={eventName} />
+                      <TeamCard
+                        key={team.id}
+                        team={team}
+                        eventName={eventName}
+                        onEditLogo={setEditingLogoTeam}
+                      />
                     ))}
                   </div>
                 )}
@@ -842,6 +868,38 @@ export function TeamsTab({
           </div>
         );
       })}
+
+      {editingLogoTeam && (
+        <TeamLogoEditModal
+          team={{
+            id: editingLogoTeam.id,
+            name: editingLogoTeam.teamName || editingLogoTeam.name || "Team",
+            logoUrl: editingLogoTeam.logoUrl,
+            emoji: editingLogoTeam.emoji,
+            colorHex: editingLogoTeam.colorHex || editingLogoTeam.color,
+            eventId: editingLogoTeam.eventId,
+          }}
+          communityId={communityId ?? undefined}
+          onUpdated={(updated) => {
+            setGroups((prev) =>
+              prev.map((grp) => ({
+                ...grp,
+                teams: grp.teams.map((t) =>
+                  t.id === updated.id
+                    ? {
+                        ...t,
+                        logoUrl: updated.logoUrl,
+                        emoji: updated.emoji ?? t.emoji,
+                        colorHex: updated.colorHex ?? t.colorHex,
+                      }
+                    : t
+                ),
+              }))
+            );
+          }}
+          onClose={() => setEditingLogoTeam(null)}
+        />
+      )}
     </div>
   );
 }

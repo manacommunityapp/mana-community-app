@@ -104,6 +104,7 @@ export function SportsTeamRegistration({ eventId, event, onClose, onSuccess }: P
         categoryId,
         teamName: teamName.trim(),
         logoEmoji,
+        logoUrl,
         memberUserIds: selectedMembers.map((m) => m.id),
         captainUserId: captainId ?? undefined,
       });

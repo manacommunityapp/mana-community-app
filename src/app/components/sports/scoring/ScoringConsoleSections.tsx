@@ -38,6 +38,7 @@ import {
   type SyncHealth,
 } from "./CricketScoringTypes";
 import { formatRoundStageLabel } from "../../../../utils/sportsStageUtils";
+import { TeamLogoBadge } from "../teams/TeamLogoBadge";
 
 interface ScoringHeaderProps {
   tournamentLabel: string;
@@ -252,12 +253,26 @@ export function ScoreboardHero({
     oversLimit,
     ballsPerOver
   );
+  const isTeamABatting =
+    (innings.battingTeamId != null && state.teamAId != null && innings.battingTeamId === state.teamAId) ||
+    battingTeamName === state.teamAName;
+  const battingLogoUrl = isTeamABatting ? state.teamALogo : state.teamBLogo;
+  const battingTeamId = isTeamABatting ? state.teamAId : state.teamBId;
 
   return (
     <div className="rounded-2xl bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 p-3 text-white shadow-md sm:p-5">
       {/* Compact Mobile Hero Row (matches Figma M01) */}
       <div className="flex items-center justify-between gap-2 sm:hidden">
-        <div className="flex min-w-0 items-baseline gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <TeamLogoBadge
+            name={battingTeamName}
+            logoUrl={battingLogoUrl}
+            colorHex={battingTeamColor}
+            teamId={battingTeamId}
+            className="w-7 h-7 border border-white/20"
+            textClassName="text-[10px] font-bold"
+            roundedClassName="rounded-lg"
+          />
           <span className="font-mono text-2xl font-black tracking-tight">
             {innings.totalRuns}
             <span className="text-rose-400">/</span>
@@ -280,9 +295,14 @@ export function ScoreboardHero({
               {inningsNumber === 1 ? "1st Innings" : "2nd Innings"}
             </span>
             <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-white">
-              <span
-                className="h-2.5 w-2.5 shrink-0 rounded-full"
-                style={{ backgroundColor: battingTeamColor }}
+              <TeamLogoBadge
+                name={battingTeamName}
+                logoUrl={battingLogoUrl}
+                colorHex={battingTeamColor}
+                teamId={battingTeamId}
+                className="w-5 h-5 border border-white/20"
+                textClassName="text-[9px] font-bold"
+                roundedClassName="rounded-md"
               />
               <span className="truncate">{battingTeamName}</span>
               <span className="font-medium text-slate-400">vs {bowlingTeamName}</span>

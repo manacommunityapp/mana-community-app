@@ -530,6 +530,7 @@ export const sportsEventService = {
     categoryId: number;
     teamName: string;
     logoEmoji?: string;
+    logoUrl?: string;
     memberUserIds: number[];
     captainUserId?: number;
   }): Promise<EventRegistration[]> {

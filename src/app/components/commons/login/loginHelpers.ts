@@ -34,3 +34,25 @@ export function isNetworkOrServerError(err: unknown): boolean {
     msg.includes("connection failed")
   );
 }
+
+export const LOGIN_WELCOME_MIN_WIDTH = 768;
+
+export function shouldShowLoginWelcome(viewportWidth: number): boolean {
+  return Number.isFinite(viewportWidth) && viewportWidth >= LOGIN_WELCOME_MIN_WIDTH;
+}
+
+type WelcomeListener = () => void;
+const welcomeListeners = new Set<WelcomeListener>();
+
+export function subscribeLoginWelcome(listener: WelcomeListener): () => void {
+  welcomeListeners.add(listener);
+  return () => {
+    welcomeListeners.delete(listener);
+  };
+}
+
+export function emitLoginWelcome(): void {
+  for (const listener of welcomeListeners) {
+    listener();
+  }
+}

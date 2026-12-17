@@ -20,6 +20,7 @@ import {
 import { stompClient } from "../../../services/chat/stompClient";
 import { PERIOD_LABELS } from "./utils/sportScoringConstants";
 import { formatRoundStageLabel, getMatchStage, getStageMeta } from "../../../utils/sportsStageUtils";
+import { TeamLogoBadge } from "./teams/TeamLogoBadge";
 
 interface GenericLiveMatchViewProps {
   matchId: number;
@@ -386,14 +387,15 @@ export function GenericLiveMatchView({
           <div className="flex items-center justify-between gap-3 sm:gap-6">
             {/* Team / Player A */}
             <div className="flex-1 text-center">
-              <div
-                className="w-14 h-14 sm:w-16 sm:h-16 rounded-full mx-auto mb-2 flex items-center justify-center text-white text-base sm:text-lg font-extrabold shadow-lg border-2 border-white/20 transition-transform hover:scale-105"
-                style={{
-                  backgroundColor: state.teamAColor || "#6366f1",
-                }}
-              >
-                {state.teamAName.slice(0, 2).toUpperCase()}
-              </div>
+              <TeamLogoBadge
+                name={state.teamAName}
+                logoUrl={state.teamALogo}
+                colorHex={state.teamAColor || "#6366f1"}
+                teamId={state.teamAId}
+                className="w-14 h-14 sm:w-16 sm:h-16 mx-auto mb-2 shadow-lg border-2 border-white/20 transition-transform hover:scale-105"
+                textClassName="text-base sm:text-lg font-extrabold"
+                roundedClassName="rounded-full"
+              />
               <p className="text-xs sm:text-sm font-bold text-white truncate max-w-[130px] sm:max-w-[180px] mx-auto">
                 {state.teamAName}
               </p>
@@ -425,14 +427,15 @@ export function GenericLiveMatchView({
 
             {/* Team / Player B */}
             <div className="flex-1 text-center">
-              <div
-                className="w-14 h-14 sm:w-16 sm:h-16 rounded-full mx-auto mb-2 flex items-center justify-center text-white text-base sm:text-lg font-extrabold shadow-lg border-2 border-white/20 transition-transform hover:scale-105"
-                style={{
-                  backgroundColor: state.teamBColor || "#f97316",
-                }}
-              >
-                {state.teamBName.slice(0, 2).toUpperCase()}
-              </div>
+              <TeamLogoBadge
+                name={state.teamBName}
+                logoUrl={state.teamBLogo}
+                colorHex={state.teamBColor || "#f97316"}
+                teamId={state.teamBId}
+                className="w-14 h-14 sm:w-16 sm:h-16 mx-auto mb-2 shadow-lg border-2 border-white/20 transition-transform hover:scale-105"
+                textClassName="text-base sm:text-lg font-extrabold"
+                roundedClassName="rounded-full"
+              />
               <p className="text-xs sm:text-sm font-bold text-white truncate max-w-[130px] sm:max-w-[180px] mx-auto">
                 {state.teamBName}
               </p>

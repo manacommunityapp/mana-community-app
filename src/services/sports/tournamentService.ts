@@ -26,6 +26,8 @@ export interface FeedLiveMatch {
   teamBName: string;
   teamAId?: number | null;
   teamBId?: number | null;
+  teamALogo?: string | null;
+  teamBLogo?: string | null;
   teamAFlat?: string | null;
   teamBFlat?: string | null;
   scoreTeamA?: string | null;
@@ -246,8 +248,8 @@ export interface MatchDetailData {
   matchNumber: number;
   scheduledAt: string;
   status: string;
-  teamA: { id: number | null; name: string; color: string };
-  teamB: { id: number | null; name: string; color: string };
+  teamA: { id: number | null; name: string; color: string; logoUrl?: string | null };
+  teamB: { id: number | null; name: string; color: string; logoUrl?: string | null };
   resultType?: string;
   scoreTeamA?: string;
   scoreTeamB?: string;
@@ -420,6 +422,8 @@ export interface LiveMatchStateData {
   teamBColor: string;
   teamAId?: number;
   teamBId?: number;
+  teamALogo?: string | null;
+  teamBLogo?: string | null;
   target?: number;
   oversLimit?: number;
   maxOversPerBowler?: number;
@@ -540,9 +544,11 @@ export interface GenericMatchState {
   teamAId: number;
   teamAName: string;
   teamAColor: string;
+  teamALogo?: string | null;
   teamBId: number;
   teamBName: string;
   teamBColor: string;
+  teamBLogo?: string | null;
   currentPeriod: number;
   scoreTeamA: number;
   scoreTeamB: number;

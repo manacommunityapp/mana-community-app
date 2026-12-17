@@ -114,9 +114,15 @@ export function getCachedTeamLogo(teamKey?: string | number | null): string | nu
  * Caches a team logo URL to localStorage.
  */
 export function setCachedTeamLogo(teamKey?: string | number | null, logoUrl?: string | null): void {
-  if (!teamKey || !logoUrl || typeof localStorage === "undefined") return;
+  if (!teamKey || typeof localStorage === "undefined") return;
   try {
     const cleanKey = String(teamKey).trim().toLowerCase();
+    if (!cleanKey) return;
+    if (!logoUrl) {
+      localStorage.removeItem(`mc-team-logo-${cleanKey}`);
+      localStorage.removeItem(`mc-team-${cleanKey}-logo`);
+      return;
+    }
     localStorage.setItem(`mc-team-logo-${cleanKey}`, logoUrl);
   } catch {
     // Ignore storage quota errors
