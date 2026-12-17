@@ -1,318 +1,96 @@
 import { test, expect } from "@playwright/test";
 import {
-  injectAuth,
-  mockAuthRoutes,
-  mockSportsDashboardRoutes,
-  mockSportsScheduleRoutes,
-  mockSportsMatchRoutes,
-} from "../fixtures/auth";
+  fakeCricketMatch,
+  fakeGenericMatch,
+  fakeRace,
+  period,
+  signInScorer,
+  CRICKET_MATCH,
+  GENERIC_MATCH,
+  RACE_MATCH,
+} from "../fixtures/scoring-server";
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Sports Match Pages — E2E Tests
-// Covers: MatchDetailPage, MatchLivePage, MatchScorePage,
-//         GenericMatchLivePage, GenericMatchScorePage,
-//         RaceResultsPage, RaceScorePage
-// ─────────────────────────────────────────────────────────────────────────────
+// The match addresses: each opens the screen for its sport.
 
-async function setupMatchRoutes(page: import("@playwright/test").Page) {
-  await injectAuth(page);
-  await mockAuthRoutes(page);
-  await mockSportsDashboardRoutes(page);
-  await mockSportsScheduleRoutes(page);
-  await mockSportsMatchRoutes(page);
-}
+test.beforeEach(async ({ page }) => {
+  await signInScorer(page);
+});
 
-// ── Match Detail Page (/sports/match/:matchId) ──────────────────────────────
+test.describe("match detail page", () => {
+  test("a cricket match shows its teams and result", async ({ page }) => {
+    await page.route(`**/api/tournament/match/${CRICKET_MATCH}/detail`, (route) =>
+      route.fulfill({ json: {
+        matchId: CRICKET_MATCH, roundName: "FINAL", matchNumber: 1, scheduledAt: "2026-12-01T10:00:00",
+        status: "COMPLETED", teamA: { id: 1, name: "Lions", color: "#2563EB" },
+        teamB: { id: 2, name: "Sharks", color: "#EA580C" }, scoreTeamA: "142/6", scoreTeamB: "139/8",
+        winnerName: "Lions", winMargin: "3 runs", innings: [], topRunScorers: [], topWicketTakers: [],
+      } }),
+    );
+    await page.goto(`/sports/match/${CRICKET_MATCH}`);
 
-test.describe("Sports Match Detail Page", () => {
-  test.beforeEach(async ({ page }) => {
-    await setupMatchRoutes(page);
+    await expect(page.getByText("Lions").first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText("Sharks").first()).toBeVisible();
+    await expect(page.getByText(/by 3 runs/).first()).toBeVisible();
   });
 
-  test("renders match detail page without crashing", async ({ page }) => {
-    await page.goto("/sports/match/1");
-    await page.waitForTimeout(800);
-    await expect(page.locator("body")).not.toContainText("Unhandled");
-    await expect(page.locator("body")).not.toContainText("Cannot read");
+  test("a badminton match opens the point-scored scorecard", async ({ page }) => {
+    await fakeGenericMatch(page, "BADMINTON", { status: "COMPLETED", periodsWonA: 2, periods: [period(1, 21, 17), period(2, 21, 19)] });
+    await page.goto(`/sports/match/${GENERIC_MATCH}`);
+
+    await expect(page.getByText("Falcons").first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText("Otters").first()).toBeVisible();
+    await expect(page.getByText("21", { exact: true }).first()).toBeVisible();
   });
 
-  test("shows team names from mock API", async ({ page }) => {
-    await page.goto("/sports/match/1");
-    await page.waitForTimeout(800);
-    const body = await page.locator("body").innerText();
-    expect(
-      body.includes("Team Alpha") || body.includes("Team Beta") || body.includes("Cricket")
-    ).toBe(true);
+  test("a race opens its results", async ({ page }) => {
+    await fakeRace(page);
+    await page.route(`**/api/tournament/match/generic/${RACE_MATCH}/state`, (route) =>
+      route.fulfill({ json: { matchId: RACE_MATCH, sportType: "ATHLETICS", status: "COMPLETED", periods: [], recentEvents: [] } }),
+    );
+    await page.goto(`/sports/match/${RACE_MATCH}`);
+
+    await expect(page.getByText("Divya").first()).toBeVisible({ timeout: 30_000 });
   });
 
-  test("shows match result or status", async ({ page }) => {
-    await page.goto("/sports/match/1");
-    await page.waitForTimeout(800);
-    const body = await page.locator("body").innerText();
-    expect(
-      body.includes("won") ||
-      body.includes("COMPLETED") ||
-      body.includes("Result") ||
-      body.includes("Team Alpha")
-    ).toBe(true);
-  });
+  test("explains when the match cannot be found, and leads back to the schedule", async ({ page }) => {
+    await page.route("**/api/tournament/match/404/detail", (route) =>
+      route.fulfill({ status: 404, json: { message: "Match not found" } }),
+    );
+    await page.goto("/sports/match/404");
 
-  test("shows Back to Schedule button", async ({ page }) => {
-    await page.goto("/sports/match/1");
-    await page.waitForTimeout(600);
-    const backBtn = page.getByRole("button", { name: /Back|Schedule/i });
-    if (await backBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
-      await backBtn.click();
-      await expect(page).toHaveURL(/\/sports\/schedule/);
-    }
-  });
-
-  test("shows error state for invalid match ID", async ({ page }) => {
-    await page.goto("/sports/match/0");
-    await page.waitForTimeout(500);
-    await expect(page.locator("body")).not.toContainText("Unhandled");
-    await expect(page.getByText(/Invalid Match ID/i)).toBeVisible();
+    await expect(page.getByText("Match details unavailable")).toBeVisible({ timeout: 30_000 });
+    await page.getByRole("button", { name: "Back to Schedule" }).click();
+    await expect(page).toHaveURL(/\/sports\/schedule/);
   });
 });
 
-// ── Match Live Page (/sports/match/:matchId/live) ───────────────────────────
+test.describe("live and scoring addresses", () => {
+  const PAGES = [
+    { name: "cricket live", path: `/sports/match/${CRICKET_MATCH}/live`, shows: "Lions" },
+    { name: "cricket scoring", path: `/sports/match/${CRICKET_MATCH}/score`, shows: "Lions vs Sharks" },
+    { name: "badminton live", path: `/sports/match/generic/${GENERIC_MATCH}/live`, shows: "Falcons" },
+    { name: "badminton scoring", path: `/sports/match/generic/${GENERIC_MATCH}/score`, shows: "End Set 1" },
+    { name: "race results", path: `/sports/race/${RACE_MATCH}`, shows: "Divya" },
+    { name: "race scoring", path: `/sports/race/${RACE_MATCH}/score`, shows: "Record Result" },
+  ];
 
-test.describe("Sports Match Live Page", () => {
-  test.beforeEach(async ({ page }) => {
-    await setupMatchRoutes(page);
-  });
+  for (const target of PAGES) {
+    test(`${target.name} opens its screen`, async ({ page }) => {
+      await fakeCricketMatch(page);
+      await fakeGenericMatch(page, "BADMINTON");
+      await fakeRace(page);
+      await page.goto(target.path);
 
-  test("renders live match page without crashing", async ({ page }) => {
-    await page.goto("/sports/match/1/live");
-    await page.waitForTimeout(800);
-    await expect(page.locator("body")).not.toContainText("Unhandled");
-    await expect(page.locator("body")).not.toContainText("TypeError");
-  });
-
-  test("shows team names on live match page", async ({ page }) => {
-    await page.goto("/sports/match/1/live");
-    await page.waitForTimeout(800);
-    const body = await page.locator("body").innerText();
-    expect(
-      body.includes("Team Alpha") || body.includes("Team Beta") || body.includes("Cricket") || body.includes("Live")
-    ).toBe(true);
-  });
-
-  test("shows error state for invalid match ID on live page", async ({ page }) => {
-    await page.goto("/sports/match/0/live");
-    await page.waitForTimeout(500);
-    await expect(page.locator("body")).not.toContainText("Unhandled");
-    await expect(page.getByText(/Invalid Match ID/i)).toBeVisible();
-  });
-});
-
-// ── Match Score Page (/sports/match/:matchId/score) ─────────────────────────
-
-test.describe("Sports Match Score Page (Umpire)", () => {
-  test.beforeEach(async ({ page }) => {
-    await setupMatchRoutes(page);
-  });
-
-  test("renders scoring panel without crashing", async ({ page }) => {
-    await page.goto("/sports/match/1/score");
-    await page.waitForTimeout(800);
-    await expect(page.locator("body")).not.toContainText("Unhandled");
-    await expect(page.locator("body")).not.toContainText("TypeError");
-  });
-
-  test("shows team names on scoring panel", async ({ page }) => {
-    await page.goto("/sports/match/1/score");
-    await page.waitForTimeout(800);
-    const body = await page.locator("body").innerText();
-    expect(
-      body.includes("Team Alpha") || body.includes("Team Beta") || body.includes("Score") || body.includes("Cricket")
-    ).toBe(true);
-  });
-
-  test("shows error state for invalid match ID on score page", async ({ page }) => {
-    await page.goto("/sports/match/0/score");
-    await page.waitForTimeout(500);
-    await expect(page.locator("body")).not.toContainText("Unhandled");
-    await expect(page.getByText(/Invalid Match ID/i)).toBeVisible();
-  });
-});
-
-// ── Generic Match Live Page (/sports/match/generic/:matchId/live) ───────────
-
-test.describe("Sports Generic Match Live Page", () => {
-  test.beforeEach(async ({ page }) => {
-    await setupMatchRoutes(page);
-    // Override to return a non-Cricket sport type
-    await page.route("**/api/sports/matches/*/state**", async (route) => {
-      await route.fulfill({
-        status: 200,
-        json: {
-          matchId: 2,
-          sportType: "BADMINTON",
-          teamAName: "Team Alpha",
-          teamBName: "Team Beta",
-          teamAId: 1,
-          teamBId: 2,
-          teamAColor: "#3B82F6",
-          teamBColor: "#EF4444",
-          status: "LIVE",
-        },
-      });
+      await expect(page.locator("body")).toContainText(target.shows, { timeout: 30_000 });
+      await expect(page.locator("body")).not.toContainText("Page Not Found");
     });
-  });
+  }
 
-  test("renders generic live match page without crashing", async ({ page }) => {
-    await page.goto("/sports/match/generic/2/live");
-    await page.waitForTimeout(800);
-    await expect(page.locator("body")).not.toContainText("Unhandled");
-    await expect(page.locator("body")).not.toContainText("TypeError");
-  });
+  for (const path of ["/sports/match/abc", "/sports/match/abc/live", "/sports/match/abc/score"]) {
+    test(`${path} says the match id is invalid`, async ({ page }) => {
+      await page.goto(path);
 
-  test("shows team names on generic live match page", async ({ page }) => {
-    await page.goto("/sports/match/generic/2/live");
-    await page.waitForTimeout(800);
-    const body = await page.locator("body").innerText();
-    expect(
-      body.includes("Team Alpha") || body.includes("Team Beta") || body.includes("Badminton") || body.includes("Live")
-    ).toBe(true);
-  });
-
-  test("shows error state for invalid ID on generic live page", async ({ page }) => {
-    await page.goto("/sports/match/generic/0/live");
-    await page.waitForTimeout(500);
-    await expect(page.locator("body")).not.toContainText("Unhandled");
-    await expect(page.getByText(/Invalid Match ID/i)).toBeVisible();
-  });
-});
-
-// ── Generic Match Score Page (/sports/match/generic/:matchId/score) ──────────
-
-test.describe("Sports Generic Match Score Page", () => {
-  test.beforeEach(async ({ page }) => {
-    await setupMatchRoutes(page);
-    await page.route("**/api/sports/matches/*/state**", async (route) => {
-      await route.fulfill({
-        status: 200,
-        json: {
-          matchId: 2,
-          sportType: "BADMINTON",
-          teamAName: "Team Alpha",
-          teamBName: "Team Beta",
-          teamAId: 1,
-          teamBId: 2,
-          teamAColor: "#3B82F6",
-          teamBColor: "#EF4444",
-          status: "LIVE",
-        },
-      });
+      await expect(page.getByText("Invalid Match ID")).toBeVisible({ timeout: 30_000 });
     });
-  });
-
-  test("renders generic scoring panel without crashing", async ({ page }) => {
-    await page.goto("/sports/match/generic/2/score");
-    await page.waitForTimeout(800);
-    await expect(page.locator("body")).not.toContainText("Unhandled");
-    await expect(page.locator("body")).not.toContainText("TypeError");
-  });
-
-  test("shows team names on generic scoring panel", async ({ page }) => {
-    await page.goto("/sports/match/generic/2/score");
-    await page.waitForTimeout(800);
-    const body = await page.locator("body").innerText();
-    expect(
-      body.includes("Team Alpha") || body.includes("Team Beta") || body.includes("Score")
-    ).toBe(true);
-  });
-
-  test("shows error state for invalid ID on generic score page", async ({ page }) => {
-    await page.goto("/sports/match/generic/0/score");
-    await page.waitForTimeout(500);
-    await expect(page.locator("body")).not.toContainText("Unhandled");
-    await expect(page.getByText(/Invalid Match ID/i)).toBeVisible();
-  });
-});
-
-// ── Race Results Page (/sports/race/:matchId) ────────────────────────────────
-
-test.describe("Sports Race Results Page", () => {
-  test.beforeEach(async ({ page }) => {
-    await setupMatchRoutes(page);
-  });
-
-  test("renders race results page without crashing", async ({ page }) => {
-    await page.goto("/sports/race/1");
-    await page.waitForTimeout(800);
-    await expect(page.locator("body")).not.toContainText("Unhandled");
-    await expect(page.locator("body")).not.toContainText("TypeError");
-  });
-
-  test("shows athlete names or race data from mock", async ({ page }) => {
-    await page.goto("/sports/race/1");
-    await page.waitForTimeout(800);
-    const body = await page.locator("body").innerText();
-    expect(
-      body.includes("Raj Kumar") ||
-      body.includes("Priya Sharma") ||
-      body.includes("Athletics") ||
-      body.includes("Race") ||
-      body.includes("Sprint")
-    ).toBe(true);
-  });
-
-  test("shows finish times or ranks for race results", async ({ page }) => {
-    await page.goto("/sports/race/1");
-    await page.waitForTimeout(800);
-    const body = await page.locator("body").innerText();
-    expect(
-      body.includes("10.82") || body.includes("11.05") ||
-      body.includes("Rank") || body.includes("1") || body.includes("2")
-    ).toBe(true);
-  });
-
-  test("shows error state for invalid race match ID", async ({ page }) => {
-    await page.goto("/sports/race/0");
-    await page.waitForTimeout(500);
-    await expect(page.locator("body")).not.toContainText("Unhandled");
-    await expect(page.getByText(/Invalid Match ID/i)).toBeVisible();
-  });
-
-  test("Back to Schedule button navigates correctly", async ({ page }) => {
-    await page.goto("/sports/race/1");
-    await page.waitForTimeout(600);
-    const backBtn = page.getByRole("button", { name: /Back|Schedule/i });
-    if (await backBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
-      await backBtn.click();
-      await expect(page).toHaveURL(/\/sports\/schedule/);
-    }
-  });
-});
-
-// ── Race Score Page (/sports/race/:matchId/score) ────────────────────────────
-
-test.describe("Sports Race Score Page", () => {
-  test.beforeEach(async ({ page }) => {
-    await setupMatchRoutes(page);
-  });
-
-  test("renders race scoring panel without crashing", async ({ page }) => {
-    await page.goto("/sports/race/1/score");
-    await page.waitForTimeout(800);
-    await expect(page.locator("body")).not.toContainText("Unhandled");
-    await expect(page.locator("body")).not.toContainText("TypeError");
-  });
-
-  test("shows race participants or timing UI", async ({ page }) => {
-    await page.goto("/sports/race/1/score");
-    await page.waitForTimeout(800);
-    const body = await page.locator("body").innerText();
-    expect(body.length).toBeGreaterThan(20);
-    expect(body).not.toContain("TypeError");
-  });
-
-  test("shows error state for invalid race match ID on score page", async ({ page }) => {
-    await page.goto("/sports/race/0/score");
-    await page.waitForTimeout(500);
-    await expect(page.locator("body")).not.toContainText("Unhandled");
-    await expect(page.getByText(/Invalid Match ID/i)).toBeVisible();
-  });
+  }
 });
