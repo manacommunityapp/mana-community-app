@@ -55,6 +55,8 @@ import { SportsAuctionDiscovery } from "./SportsAuctionDiscovery";
 import { validateAuctionBid, validateSelfBidding } from "./sportsValidation";
 import { formatFlatLabel } from "../../../utils/sportsValidationUtils";
 import { sanitizeHref } from "../../../utils/sanitize";
+import { ProfileImageModal } from "../commons/ProfileImageModal";
+import { isPhotoUrlValue } from "../../../utils/familyPhotoValidation";
 import "./SportsAuction.css";
 
 // ─── Fallback Data ─────────────────────────────────────────────
@@ -288,6 +290,7 @@ export function SportsAuction() {
   const [bulkLinkingCricHeroes, setBulkLinkingCricHeroes] = useState(false);
   const [bulkCricHeroesScope, setBulkCricHeroesScope] = useState<FormatScope>("OVERALL");
   const [familyRelationMap, setFamilyRelationMap] = useState<Record<string, string>>({});
+  const [zoomedPhoto, setZoomedPhoto] = useState<{ imageUrl: string; name: string; subtitle?: string } | null>(null);
 
   // Fetch available configs on mount — scoped to user's community
   useEffect(() => {
@@ -470,7 +473,8 @@ export function SportsAuction() {
           setCommittee([]);
         }
 
-        if (config.status === "LIVE" || config.status === "ACTIVE") {
+        const hasSellingPlayer = (p || []).some((pl: any) => pl.status === "SELLING");
+        if ((config.status === "LIVE" || config.status === "ACTIVE") && hasSellingPlayer) {
           auctionService.getCurrentPlayer(configIdToFetch)
             .then(async (player) => {
               // With nobody on the block the server only previews the next queued player. That
@@ -610,10 +614,17 @@ export function SportsAuction() {
           const isFamilyReg = Boolean((r as any).familyMemberId || (r as any).familyMember) ||
             Boolean(r.relation && !r.relation.toLowerCase().includes('self'));
           const famAvatar = (r as any).familyMember?.photoUrl || (r as any).familyMember?.avatar;
-          const famPhoto = typeof famAvatar === 'string' && /^(https?:\/\/|\/)/.test(famAvatar.trim()) ? famAvatar.trim() : null;
-          const resolvedPhoto = (r as any).profilePicUrl || (isFamilyReg ? famPhoto : (r.user as any)?.profilePicUrl || null);
+          const famPhoto = isPhotoUrlValue(famAvatar) ? String(famAvatar).trim() : null;
+          const userPhoto = isPhotoUrlValue((r.user as any)?.profilePicUrl)
+            ? String((r.user as any).profilePicUrl).trim()
+            : null;
+          const directPhoto = isPhotoUrlValue((r as any).profilePicUrl)
+            ? String((r as any).profilePicUrl).trim()
+            : null;
+          const resolvedPhoto = directPhoto || (isFamilyReg ? famPhoto : userPhoto);
           return {
             id: r.user?.id || r.id,
+            regId: r.id,
             name: r.playerName || r.user?.fullName || 'Unknown',
             role: r.role || r.category?.name || 'Player',
             profilePicUrl: resolvedPhoto,
@@ -949,9 +960,12 @@ export function SportsAuction() {
         auctionService.getPlayers(selectedConfigId),
         auctionService.getTeamsSummary(selectedConfigId),
         auctionService.getAuctionStats(selectedConfigId),
-        auctionService.getCurrentPlayer(selectedConfigId),
         auctionService.getConfig(selectedConfigId),
-      ]).then(async ([nextPlayers, nextTeams, nextStats, current, config]) => {
+      ]).then(async ([nextPlayers, nextTeams, nextStats, config]) => {
+        const hasSellingPlayer = (nextPlayers || []).some((pl: any) => pl.status === 'SELLING');
+        const current = (config.status === 'LIVE' || config.status === 'ACTIVE') && hasSellingPlayer
+          ? await auctionService.getCurrentPlayer(selectedConfigId).catch(() => null)
+          : null;
         setPlayers(nextPlayers);
         setTeams(nextTeams.map((team: any, index: number) => mapTeamData(team, index)));
         setAuctionStats(nextStats);
@@ -1790,7 +1804,21 @@ export function SportsAuction() {
               const role = (p as any).playerRole || p.role;
               return (
                 <li key={p.id} className="squad__player" data-testid="squad-player">
-                  <PlayerAvatar className="squad__avatar" imageUrl={p.profilePicUrl} name={name}>{(name.match(/\b\w/g) || []).join('').substring(0, 2).toUpperCase()}</PlayerAvatar>
+                  <PlayerAvatar
+                    className="squad__avatar"
+                    testId="squad-player-avatar"
+                    imageUrl={p.profilePicUrl}
+                    name={name}
+                    onPhotoClick={({ imageUrl, name: playerName }) =>
+                      setZoomedPhoto({
+                        imageUrl,
+                        name: playerName,
+                        subtitle: [team.name, role].filter(Boolean).join(" • "),
+                      })
+                    }
+                  >
+                    {(name.match(/\b\w/g) || []).join('').substring(0, 2).toUpperCase()}
+                  </PlayerAvatar>
                   <div className="squad__who">
                     <div className="squad__pname">{name}</div>
                     <div className="squad__sub">
@@ -2827,7 +2855,21 @@ export function SportsAuction() {
                     <div className="player-spotlight">
                       <div className="player-hero">
                       <div className="player-portrait">
-                        <PlayerAvatar className="player-ring" portrait imageUrl={livePlayer.profilePicUrl || players.find(p => p.id === livePlayer.playerId)?.profilePicUrl} name={livePlayer.playerName}>{(livePlayer.playerName.match(/\b\w/g) || []).join('').substring(0, 2).toUpperCase()}</PlayerAvatar>
+                        <PlayerAvatar
+                          className="player-ring"
+                          portrait
+                          imageUrl={livePlayer.profilePicUrl || players.find(p => p.id === livePlayer.playerId)?.profilePicUrl}
+                          name={livePlayer.playerName}
+                          onPhotoClick={({ imageUrl, name }) =>
+                            setZoomedPhoto({
+                              imageUrl,
+                              name,
+                              subtitle: livePlayer.playerRole || (!isPlaceholderCategory(livePlayer.category) ? livePlayer.category : "On the block"),
+                            })
+                          }
+                        >
+                          {(livePlayer.playerName.match(/\b\w/g) || []).join('').substring(0, 2).toUpperCase()}
+                        </PlayerAvatar>
                         <div className="player-portrait__live" data-testid="on-the-block"><span className="player-portrait__dot" />On the block</div>
                         <div className="player-portrait__caption">
                           <div className="player-name-big">{livePlayer.playerName}</div>
@@ -3540,9 +3582,25 @@ export function SportsAuction() {
                     const filtered = eventRegistrations.filter(p =>
                       !playerSearchQuery || p.name?.toLowerCase().includes(playerSearchQuery.toLowerCase()) || p.role?.toLowerCase().includes(playerSearchQuery.toLowerCase())
                     );
-                    return filtered.length > 0 ? filtered.map(p => (
-                      <div key={p.id} className="player-row bg-[rgba(212,160,23,0.05)] border border-[rgba(212,160,23,0.1)] min-h-[48px] sm:min-h-0">
-                        <PlayerAvatar className="player-avatar av-bat !bg-[var(--gold)] !text-black overflow-hidden" imageUrl={p.profilePicUrl || players.find(pl => (pl.name || '').toLowerCase() === (p.name || '').toLowerCase())?.profilePicUrl} name={p.name}>{p.name[0].toUpperCase()}</PlayerAvatar>
+                    return filtered.length > 0 ? filtered.map(p => {
+                      const regPhoto = p.profilePicUrl || players.find(pl => (pl.name || '').toLowerCase() === (p.name || '').toLowerCase())?.profilePicUrl;
+                      return (
+                      <div key={p.regId ?? `${p.id}-${p.name}`} className="player-row bg-[rgba(212,160,23,0.05)] border border-[rgba(212,160,23,0.1)] min-h-[48px] sm:min-h-0">
+                        <PlayerAvatar
+                          className="player-avatar av-bat !bg-[var(--gold)] !text-black overflow-hidden"
+                          testId="registration-player-avatar"
+                          imageUrl={regPhoto}
+                          name={p.name}
+                          onPhotoClick={({ imageUrl, name }) =>
+                            setZoomedPhoto({
+                              imageUrl,
+                              name,
+                              subtitle: [p.role, "Confirmed"].filter(Boolean).join(" • "),
+                            })
+                          }
+                        >
+                          {(p.name || '?')[0].toUpperCase()}
+                        </PlayerAvatar>
                         <div className="flex-1">
                           <div className="text-[12px] sm:text-[13px] font-semibold text-[var(--text)]">{p.name}</div>
                           <div className="text-xs text-[var(--muted)]">Role: {p.role}</div>
@@ -3551,7 +3609,8 @@ export function SportsAuction() {
                           <span className="tag tag-green">Confirmed</span>
                         </div>
                       </div>
-                    )) : (
+                      );
+                    }) : (
                       <div className="text-center p-8 sm:p-10 text-[var(--muted)] bg-white/[0.02] rounded-lg">
                         <div className="text-3xl mb-3">📋</div>
                         <div>{playerSearchQuery ? 'No players match your search.' : 'No confirmed players found for this event.'}</div>
@@ -3576,14 +3635,20 @@ export function SportsAuction() {
                       (playerStatusFilter === 'ALL' || p.status === playerStatusFilter || (playerStatusFilter === 'QUEUED' && p.status === 'queue')) &&
                       (!playerSearchQuery || p.name?.toLowerCase().includes(playerSearchQuery.toLowerCase()))
                     );
-                    return filtered.length > 0 ? filtered.map(p => (
+                    return filtered.length > 0 ? filtered.map(p => {
+                      const fallbackRegPhoto = p.profilePicUrl
+                        ? p.profilePicUrl
+                        : eventRegistrations.find(r => (r.name || '').toLowerCase() === (p.name || '').toLowerCase())?.profilePicUrl || null;
+                      const cardPlayer = fallbackRegPhoto !== p.profilePicUrl ? { ...p, profilePicUrl: fallbackRegPhoto } : p;
+                      return (
                       <div key={p.id} className="relative">
                         <SportsPlayerProfileCard
-                          player={p}
+                          player={cardPlayer}
                           team={p.assignedTeam ? teams.find(t => t.id === p.assignedTeam?.id) : undefined}
                           cricHeroesProfile={cricHeroesProfiles[p.id]}
                           familyRelation={familyRelationMap[(p.name || '').toLowerCase()]}
                           kycVerified={!!p.verifiedAt}
+                          onPhotoClick={(info) => setZoomedPhoto(info)}
                         />
                         <div className="flex flex-wrap gap-2 items-center mt-1">
                           {canEditPlayerPool && sport.includes('cricket') && (
@@ -3623,7 +3688,8 @@ export function SportsAuction() {
                           />
                         )}
                       </div>
-                    )) : (
+                      );
+                    }) : (
                       <div style={{ textAlign: 'center', padding: 40, color: 'var(--muted)' }}>
                         <div style={{ fontSize: 32, marginBottom: 12 }}>🎯</div>
                         <div>{playerStatusFilter !== 'ALL' ? `No ${playerStatusFilter} players.` : 'No players in auction pool yet.'}</div>
@@ -4016,6 +4082,7 @@ export function SportsAuction() {
                                   cricHeroesProfile={cricHeroesProfiles[p.id]}
                                   kycVerified={!!p.verifiedAt}
                                   compact
+                                  onPhotoClick={(info) => setZoomedPhoto(info)}
                                 />
                               </div>
                             );
@@ -4197,6 +4264,15 @@ export function SportsAuction() {
             </div>
           </div>
         )}
+
+      {/* ── Zoomed Player Photo Modal ── */}
+      <ProfileImageModal
+        isOpen={Boolean(zoomedPhoto)}
+        onClose={() => setZoomedPhoto(null)}
+        imageUrl={zoomedPhoto?.imageUrl}
+        name={zoomedPhoto?.name}
+        subtitle={zoomedPhoto?.subtitle}
+      />
 
       {/* ── Sold Celebration Modal Overlay ── */}
       {soldCelebration && (
