@@ -223,8 +223,20 @@ export async function fakeRace(page: Page) {
     { id: 2, matchId: RACE_MATCH, playerId: 32, playerName: "Farid", teamName: "Otters", heatNumber: 1, laneNumber: 5,
       raceStatus: "DNF" },
   ];
-  const sent = { recalculations: 0 };
+  // Divya has a player record; Otters is an entrant known only as a team.
+  const athletes = [
+    { playerId: 31, teamId: 1, name: "Divya", teamName: "Falcons" },
+    { playerId: null, teamId: 2, name: "Otters", teamName: "Otters" },
+  ];
+  const sent = { recalculations: 0, results: [] as any[] };
 
+  await page.route(`**/api/tournament/match/race/${RACE_MATCH}/athletes`, (route) => route.fulfill({ json: athletes }));
+  await page.route("**/api/tournament/match/race/result", (route) => {
+    const result = route.request().postDataJSON();
+    sent.results.push(result);
+    results.push({ id: 100 + sent.results.length, ...result, playerName: "Recorded", raceStatus: result.raceStatus });
+    return route.fulfill({ json: results[results.length - 1] });
+  });
   await page.route(`**/api/tournament/match/race/${RACE_MATCH}/results`, (route) => route.fulfill({ json: results }));
   await page.route(`**/api/tournament/match/race/${RACE_MATCH}/recalculate-ranks`, (route) => {
     sent.recalculations += 1;

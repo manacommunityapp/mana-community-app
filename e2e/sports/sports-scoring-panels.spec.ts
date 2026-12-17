@@ -82,7 +82,7 @@ test.describe("race scoring screen", () => {
     await page.goto(`/sports/race/${RACE_MATCH}/score`);
 
     await expect(page.getByText("Results (2)")).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByText("Divya")).toBeVisible();
+    await expect(page.getByText("Divya", { exact: true })).toBeVisible();
     await expect(page.getByText("12.480")).toBeVisible();
     await expect(page.getByText("DNF").first()).toBeVisible();
   });
@@ -96,13 +96,40 @@ test.describe("race scoring screen", () => {
     await expect.poll(() => sent.recalculations).toBe(1);
   });
 
-  // Nothing that opens this screen passes it the athletes, so the list to pick from is empty
-  // and "Record Result" can never be pressed. Remove the fixme when the screen has athletes.
-  test.fixme("records a finisher's time", async ({ page }) => {
-    await fakeRace(page);
+  test("records a finisher's time", async ({ page }) => {
+    const { sent } = await fakeRace(page);
     await page.goto(`/sports/race/${RACE_MATCH}/score`);
 
-    await page.locator("select").first().selectOption({ label: "Divya" });
-    await expect(page.getByRole("button", { name: "Record Result" })).toBeEnabled();
+    await page.getByLabel("Select athlete").selectOption({ label: "Divya · Falcons" }, { timeout: 30_000 });
+    await page.getByPlaceholder("Sec").fill("12");
+    await page.getByPlaceholder("Ms").fill("480");
+    await page.getByRole("button", { name: "Record Result" }).click();
+
+    await expect.poll(() => sent.results.length).toBe(1);
+    expect(sent.results[0]).toMatchObject({
+      matchId: RACE_MATCH, playerId: 31, teamId: 1, finishTimeMillis: 12480, formattedTime: "12.480", raceStatus: "FINISHED",
+    });
+  });
+
+  test("records an entrant who has no player record by their team", async ({ page }) => {
+    const { sent } = await fakeRace(page);
+    await page.goto(`/sports/race/${RACE_MATCH}/score`);
+
+    await page.getByLabel("Select athlete").selectOption({ label: "Otters" }, { timeout: 30_000 });
+    await page.getByRole("button", { name: "DNF", exact: true }).click();
+    await page.getByRole("button", { name: "Record Result" }).click();
+
+    await expect.poll(() => sent.results.length).toBe(1);
+    expect(sent.results[0]).toMatchObject({ teamId: 2, raceStatus: "DNF" });
+    expect(sent.results[0]).not.toHaveProperty("playerId");
+  });
+
+  test("says when no one is entered", async ({ page }) => {
+    await fakeRace(page);
+    await page.route(`**/api/tournament/match/race/${RACE_MATCH}/athletes`, (route) => route.fulfill({ json: [] }));
+    await page.goto(`/sports/race/${RACE_MATCH}/score`);
+
+    await expect(page.getByText("No one is entered in this race yet.")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("button", { name: "Record Result" })).toBeDisabled();
   });
 });
