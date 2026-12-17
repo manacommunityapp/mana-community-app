@@ -43,6 +43,7 @@ const SportsVenueBrowse = lazyRoute(() => import("../components/sports/venues/Sp
 
 const SportsFeed = lazyRoute(() => import("../components/sports/SportsFeed"), "SportsFeed");
 const SportsFanPicks = lazyRoute(() => import("../components/sports/SportsFanPicks"), "SportsFanPicks");
+const SportsFanHub = lazyRoute(() => import("../components/sports/SportsFanHub"), "SportsFanHub");
 
 const SportsMatchmaking = lazyRoute(() => import("../components/sports/SportsMatchmaking"), "SportsMatchmaking");
 
@@ -109,6 +110,10 @@ export const sportsRoutes: RouteObject = {
           {
             path: "fan-picks",
             element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><SportsFanPicks /></PermissionGuard>
+          },
+          {
+            path: "fan-zone",
+            element: <PermissionGuard permission={VIEW_SPORTS_MENU} requiredModule="SPORTS"><SportsFanHub /></PermissionGuard>
           },
           {
             path: "find-players",

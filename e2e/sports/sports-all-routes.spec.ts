@@ -10,7 +10,7 @@ const ROUTES = [
   "schedule", "schedule/1", "trainers", "venues", "venues/1", "auction", "auction/1", "admin", "analytics",
   "match/1", "match/1/live", "match/1/score", "match/generic/1/live", "match/generic/1/score",
   "leaderboard", "leaderboard/1", "race/1", "race/1/score", "match/1/stream", "match/1/stream/manage",
-  "challenge", "challenges", "rankings", "fan-picks",
+  "challenge", "challenges", "rankings", "fan-picks", "fan-zone",
 ];
 
 /** Some screens are for super admins only, so the whole walk is done as one. */
@@ -27,6 +27,10 @@ async function signIn(page: Page, user: typeof SUPER_ADMIN) {
   await page.addInitScript((u) => localStorage.setItem("mana_user", JSON.stringify(u)), user);
   await page.route("**/api/auth/**", (route) => route.fulfill({ json: { token: "mock", user } }));
   await page.route("**/api/users/me", (route) => route.fulfill({ json: user }));
+  // The fan screens read a profile with lists in it, so an empty array is not a stand-in.
+  await page.route("**/api/sports/fan-picks/me", (route) =>
+    route.fulfill({ json: { rank: 0, totalFans: 0, totalPoints: 0, totalPicks: 0, correctPicks: 0, accuracyPct: 0, currentStreak: 0, bestStreak: 0, powerPicksUsedThisWeek: 0, powerPicksRemainingThisWeek: 3, powerPicksWon: 0, badges: [], recentPicks: [] } }),
+  );
   // Like the server: asking for one record that does not exist is "not found", not an empty list.
   await page.route(/\/api\/.*\/\d+(\/[a-z-]+)*(\?.*)?$/, (route) =>
     route.request().method() === "GET" ? route.fulfill({ status: 404, json: { message: "Not found" } }) : route.fallback(),
