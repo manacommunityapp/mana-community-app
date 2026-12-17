@@ -290,11 +290,11 @@ function extractCricketScores(state: LiveMatchStateData, match: FeedLiveMatch): 
     ? `${inn2.totalRuns}/${inn2.totalWickets ?? 0} (${inn2.totalOvers || "0.0"} ov)`
     : "";
 
-  const isTeamABattingFirst = Boolean(
-    (inn1?.battingTeamId && (inn1.battingTeamId === state.teamAId || (match.teamAId && inn1.battingTeamId === match.teamAId))) ||
-    (inn1?.battingTeamName && match.teamAName && inn1.battingTeamName.toLowerCase().includes(match.teamAName.toLowerCase())) ||
-    (inn1?.battingTeamName && state.teamAName && inn1.battingTeamName.toLowerCase().includes(state.teamAName.toLowerCase()))
-  );
+  const teamAId = state.teamAId ?? match.teamAId;
+  const battingName = inn1?.battingTeamName?.toLowerCase();
+  const isTeamABattingFirst = inn1?.battingTeamId != null && teamAId != null
+    ? inn1.battingTeamId === teamAId
+    : Boolean(battingName && [match.teamAName, state.teamAName].some((name) => name?.toLowerCase() === battingName));
 
   if (isTeamABattingFirst) {
     if (inn1ScoreStr) scoreA = inn1ScoreStr;
@@ -305,6 +305,23 @@ function extractCricketScores(state: LiveMatchStateData, match: FeedLiveMatch): 
   }
 
   return { scoreA, scoreB, isWicket };
+}
+
+/** The short update published for each scoring action in a cricket match. */
+export interface ScoreDelta {
+  eventType?: string;
+  matchStatus?: string;
+  score?: { teamAScore?: string | null; teamBScore?: string | null };
+  lastBall?: { isWicket?: boolean };
+}
+
+export function applyScoreDelta(match: FeedLiveMatch, delta: ScoreDelta): FeedLiveMatch {
+  return {
+    ...match,
+    scoreTeamA: delta.score?.teamAScore ?? match.scoreTeamA,
+    scoreTeamB: delta.score?.teamBScore ?? match.scoreTeamB,
+    status: delta.matchStatus || match.status,
+  };
 }
 
 function extractGenericScores(state: GenericMatchState, match: FeedLiveMatch): { scoreA: string; scoreB: string } {
@@ -382,6 +399,7 @@ export function LiveMatchesStrip() {
   const [flashingMatchIds, setFlashingMatchIds] = useState<Record<number, "score" | "wicket">>({});
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
+  const [pausedIds, setPausedIds] = useState<Record<number, boolean>>({});
 
   const checkScroll = useCallback(() => {
     const el = scrollContainerRef.current;
@@ -552,8 +570,9 @@ export function LiveMatchesStrip() {
             tossWinnerTeamId: params.tossWinnerTeamId,
             tossDecision: params.tossDecision,
           });
-        } catch {
-          // Non-blocking if toss API fails
+        } catch (error) {
+          // The toss decides which side bats in cricket, so scoring must not start without it.
+          if (isCricketSport(sportName)) throw error;
         }
       }
 
@@ -709,6 +728,18 @@ export function LiveMatchesStrip() {
     };
   }, [load, sportsEnabled]);
 
+  // Keeps the module cache in step, so a remount does not bring back an older score.
+  const patchMatch = useCallback((matchId: number, update: (m: FeedLiveMatch) => FeedLiveMatch) => {
+    const apply = (list: FeedLiveMatch[]) => list.map((m) => (m.matchId === matchId ? update(m) : m));
+    if (stripCache) stripCache = { ...stripCache, matches: apply(stripCache.matches) };
+    setMatches(apply);
+  }, []);
+
+  // Not cleared with the subscriptions below: completing a match changes them straight away.
+  useEffect(() => () => {
+    if (refreshTimer.current) clearTimeout(refreshTimer.current);
+  }, []);
+
   // 3. Real-time score updates: per-match websocket subscriptions for active live matches
   const liveIdsKey = matches.filter((m) => isLiveStatus(m.status)).map((m) => m.matchId).join(",");
   useEffect(() => {
@@ -721,41 +752,49 @@ export function LiveMatchesStrip() {
       unsubs.push(
         stompClient.subscribe(`/topic/match/${id}/state`, (body: any) => {
           if (!body) return;
+          // Scoring a ball publishes a delta; a recorded result or toss publishes the full
+          // match state. The bare ball record also sent here is covered by the delta.
+          const delta = body.score ? (body as ScoreDelta) : null;
+          const fullState = body.innings1 ? (body as LiveMatchStateData) : null;
+          if (!delta && !fullState) return;
           const matchNum = Number(id);
-          const stateData = body as LiveMatchStateData;
 
           // 1. Immediately patch the card in local state (0ms latency!)
-          setMatches((prev) =>
-            prev.map((m) => {
-              if (m.matchId !== matchNum) return m;
-              const { scoreA, scoreB } = extractCricketScores(stateData, m);
-              return {
-                ...m,
-                scoreTeamA: scoreA || m.scoreTeamA,
-                scoreTeamB: scoreB || m.scoreTeamB,
-                status: stateData.status || "LIVE",
-              };
-            })
-          );
+          patchMatch(matchNum, (m) => {
+            if (delta) return applyScoreDelta(m, delta);
+            const { scoreA, scoreB } = extractCricketScores(fullState!, m);
+            return {
+              ...m,
+              scoreTeamA: scoreA || m.scoreTeamA,
+              scoreTeamB: scoreB || m.scoreTeamB,
+              status: fullState!.status || m.status,
+            };
+          });
 
-          // 2. Trigger instant visual flash indicator
-          const isWicket = Boolean(
-            stateData.recentBalls?.[0]?.isWicket ||
-            (typeof body === "string" && body.includes("WICKET"))
-          );
-          setFlashingMatchIds((prev) => ({ ...prev, [matchNum]: isWicket ? "wicket" : "score" }));
-          setTimeout(() => {
-            setFlashingMatchIds((prev) => {
-              const copy = { ...prev };
-              delete copy[matchNum];
-              return copy;
-            });
-          }, 1200);
+          const paused = delta
+            ? delta.eventType === "MATCH_PAUSED" ? true : delta.eventType === "MATCH_RESUMED" ? false : undefined
+            : fullState!.paused;
+          if (paused !== undefined) setPausedIds((prev) => ({ ...prev, [matchNum]: paused }));
+
+          // 2. Trigger instant visual flash indicator (not for a pause or an innings change)
+          if (!delta || delta.eventType === "BALL_SCORED" || delta.eventType === "UNDO_BALL") {
+            const isWicket = delta
+              ? delta.eventType === "BALL_SCORED" && Boolean(delta.lastBall?.isWicket)
+              : Boolean(fullState!.recentBalls?.[0]?.isWicket);
+            setFlashingMatchIds((prev) => ({ ...prev, [matchNum]: isWicket ? "wicket" : "score" }));
+            setTimeout(() => {
+              setFlashingMatchIds((prev) => {
+                const copy = { ...prev };
+                delete copy[matchNum];
+                return copy;
+              });
+            }, 1200);
+          }
 
           // 3. Only if match completed or moved away from LIVE, reconcile structure in background
-          if (stateData.status === "COMPLETED") {
+          if ((delta?.matchStatus ?? fullState?.status) === "COMPLETED") {
             if (refreshTimer.current) clearTimeout(refreshTimer.current);
-            refreshTimer.current = setTimeout(load, 2000);
+            refreshTimer.current = setTimeout(() => load(true), 2000);
           }
         })
       );
@@ -763,23 +802,21 @@ export function LiveMatchesStrip() {
       // Generic sports state updates (badminton, football, tennis, etc.)
       unsubs.push(
         stompClient.subscribe(`/topic/match/${id}/generic-state`, (body: any) => {
-          if (!body) return;
+          // Without Redis, cricket ball messages are delivered on this topic too.
+          if (!body || body.score !== undefined || body.inningsNumber !== undefined) return;
           const matchNum = Number(id);
           const stateData = body as GenericMatchState;
 
           // 1. Immediately patch the card in local state (0ms latency!)
-          setMatches((prev) =>
-            prev.map((m) => {
-              if (m.matchId !== matchNum) return m;
-              const { scoreA, scoreB } = extractGenericScores(stateData, m);
-              return {
-                ...m,
-                scoreTeamA: scoreA || m.scoreTeamA,
-                scoreTeamB: scoreB || m.scoreTeamB,
-                status: stateData.status || "LIVE",
-              };
-            })
-          );
+          patchMatch(matchNum, (m) => {
+            const { scoreA, scoreB } = extractGenericScores(stateData, m);
+            return {
+              ...m,
+              scoreTeamA: scoreA || m.scoreTeamA,
+              scoreTeamB: scoreB || m.scoreTeamB,
+              status: stateData.status || "LIVE",
+            };
+          });
 
           // 2. Trigger instant visual flash indicator
           setFlashingMatchIds((prev) => ({ ...prev, [matchNum]: "score" }));
@@ -794,7 +831,7 @@ export function LiveMatchesStrip() {
           // 3. Only if match completed, reconcile structure in background
           if (stateData.status === "COMPLETED") {
             if (refreshTimer.current) clearTimeout(refreshTimer.current);
-            refreshTimer.current = setTimeout(load, 2000);
+            refreshTimer.current = setTimeout(() => load(true), 2000);
           }
         })
       );
@@ -802,9 +839,8 @@ export function LiveMatchesStrip() {
 
     return () => {
       unsubs.forEach((u) => u());
-      if (refreshTimer.current) clearTimeout(refreshTimer.current);
     };
-  }, [liveIdsKey, load]);
+  }, [liveIdsKey, load, patchMatch]);
 
   const dismiss = (matchId: number) => {
     const next = [...dismissed, matchId];
@@ -1124,7 +1160,9 @@ export function LiveMatchesStrip() {
             const isCompleted = m.status === "COMPLETED";
             const isUpcoming = !live && !isCompleted;
             const isCricketMatch = isCricket(m);
-            const narrative = getMatchContextNarrative(m, live);
+            const narrative = live && pausedIds[m.matchId]
+              ? { text: "Scoring paused", highlight: true }
+              : getMatchContextNarrative(m, live);
             const flashType = flashingMatchIds[m.matchId];
             const roundStageLabel = getRoundStageLabel(m.roundName);
 
