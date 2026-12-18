@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { useSearchParams } from "react-router";
 import { Users, Plus, Send, Loader2, MessageSquare, Calendar, Wallet, Lock, LogOut, UserPlus, MapPin, CheckCircle2 } from "lucide-react";
 import { toast } from "react-toastify";
 import {
@@ -24,6 +25,8 @@ function GroupAvatar({ group }: { group: SocialGroup }) {
 }
 
 export function SocialCirclesPage() {
+  const [searchParams] = useSearchParams();
+  const requestedGroupId = Number(searchParams.get("groupId") || 0);
   const user = getStoredUser();
   const rawCommunityId = (user as { communityId?: number })?.communityId;
   const communityId = typeof rawCommunityId === "number" && rawCommunityId > 0 ? rawCommunityId : null;
@@ -72,6 +75,15 @@ export function SocialCirclesPage() {
       setLoading(false);
     }).catch(() => setLoading(false));
   }, [communityId]);
+
+  // Deep-link resolver: Social Hub cards link to /social?groupId=<legacyId>.
+  useEffect(() => {
+    if (!requestedGroupId || selected?.id === requestedGroupId) return;
+    const match = [...myGroups, ...allGroups].find((g) => g.id === requestedGroupId);
+    if (match) {
+      setSelected(match.isMember ? match : { ...match, isMember: myGroups.some((g) => g.id === match.id) });
+    }
+  }, [requestedGroupId, myGroups, allGroups, selected?.id]);
 
   useEffect(() => {
     if (!selected) return;

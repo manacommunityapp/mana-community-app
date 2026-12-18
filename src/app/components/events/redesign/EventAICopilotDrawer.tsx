@@ -143,7 +143,7 @@ export const EventAICopilotDrawer: React.FC<EventAICopilotDrawerProps> = ({
             </div>
           </div>
 
-          <button
+          <button type="button"
             onClick={onClose}
             className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
           >
@@ -213,7 +213,7 @@ export const EventAICopilotDrawer: React.FC<EventAICopilotDrawerProps> = ({
         {/* Quick Suggestion Pills */}
         <div className="px-4 py-2 flex items-center gap-2 overflow-x-auto hide-scrollbar border-t border-slate-100 dark:border-slate-800 shrink-0">
           {quickPrompts.map((item, idx) => (
-            <button
+            <button type="button"
               key={idx}
               onClick={() => handleSend(item.prompt)}
               className="px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap bg-slate-100 dark:bg-slate-800 hover:bg-orange-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
@@ -225,7 +225,7 @@ export const EventAICopilotDrawer: React.FC<EventAICopilotDrawerProps> = ({
 
         {/* Input Bar */}
         <div className="p-3 border-t border-slate-100 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 shrink-0 flex items-center gap-2">
-          <button
+          <button type="button"
             onClick={() => setIsRecording(!isRecording)}
             className={`p-3 rounded-2xl transition-all cursor-pointer ${
               isRecording
@@ -246,7 +246,7 @@ export const EventAICopilotDrawer: React.FC<EventAICopilotDrawerProps> = ({
             className="flex-1 h-12 px-4 rounded-2xl bg-slate-100 dark:bg-slate-800 text-xs font-medium text-slate-900 dark:text-white placeholder-slate-400 outline-none border border-transparent focus:border-[#FF6B00] transition-colors"
           />
 
-          <button
+          <button type="button"
             onClick={() => handleSend()}
             style={{
               background: "linear-gradient(135deg, #FF6B00 0%, #FF8800 100%)",

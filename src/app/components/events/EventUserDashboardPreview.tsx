@@ -1,3 +1,4 @@
+import { eventLog } from "../../../utils/eventLog";
 import React, { useState, useEffect, useMemo } from "react";
 import { useAuth } from "../../../contexts/AuthContext";
 import { useEventMock } from "./EventMockToggle";
@@ -1068,7 +1069,7 @@ export function EventUserDashboardPreview() {
       }
 
     } catch (err) {
-      console.warn("Failed to fetch dashboard from /events/user-dashboard:", err);
+      eventLog.warn("Failed to fetch dashboard from /events/user-dashboard:", err);
       setActivitiesList([]);
     } finally {
       setLoadingApiData(false);
@@ -1136,7 +1137,7 @@ export function EventUserDashboardPreview() {
         return;
       }
     } catch (err) {
-      console.warn("Could not fetch family members from database API:", err);
+      eventLog.warn("Could not fetch family members from database API:", err);
     }
 
     // Default to the logged-in user as the primary devotee
@@ -1945,7 +1946,7 @@ export function EventUserDashboardPreview() {
         fetchLiveDataFromBackend();
       }, 1200);
     } catch (err: any) {
-      console.error("Failed to update registration:", err);
+      eventLog.error("Failed to update registration:", err);
       setManageError(err?.message || "Failed to update registration. Please try again.");
     } finally {
       setIsSavingManage(false);
@@ -1975,7 +1976,7 @@ export function EventUserDashboardPreview() {
       loadUserPasses();
       fetchLiveDataFromBackend();
     } catch (err: any) {
-      console.error("Failed to cancel registration:", err);
+      eventLog.error("Failed to cancel registration:", err);
       setManageError(err?.message || "Failed to cancel registration. Please try again.");
     } finally {
       setIsSavingManage(false);
@@ -2167,7 +2168,7 @@ export function EventUserDashboardPreview() {
     </div>
   </div>
   <div class="no-print" style="text-align: center; margin-top: 24px;">
-    <button data-print style="padding: 12px 28px; background: linear-gradient(to right, #4f46e5, #7c3aed); color: #ffffff; border: none; border-radius: 12px; font-weight: 800; font-size: 13px; cursor: pointer; box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);">
+    <button type="button" data-print style="padding: 12px 28px; background: linear-gradient(to right, #4f46e5, #7c3aed); color: #ffffff; border: none; border-radius: 12px; font-weight: 800; font-size: 13px; cursor: pointer; box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);">
       🖨️ Print / Save as PDF
     </button>
   </div>
@@ -2207,7 +2208,7 @@ export function EventUserDashboardPreview() {
                   className="w-full bg-muted/70 focus:bg-background text-xs text-foreground placeholder:text-muted-foreground pl-9 pr-8 py-2.5 rounded-2xl border border-border focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all shadow-2xs"
                 />
                 {searchQuery && (
-                  <button
+                  <button type="button"
                     onClick={() => setSearchQuery("")}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   >
@@ -2786,7 +2787,7 @@ export function EventUserDashboardPreview() {
                   <span>Quick Actions</span>
                 </h3>
                 {selectedCategoryFilter && (
-                  <button
+                  <button type="button"
                     onClick={() => setSelectedCategoryFilter(null)}
                     className="text-[10px] sm:text-[10.5px] font-bold text-rose-600 bg-rose-500/10 px-2.5 py-0.5 rounded-full border border-rose-500/20 hover:bg-rose-500/20 transition-all flex items-center gap-1 cursor-pointer"
                   >
@@ -2801,7 +2802,7 @@ export function EventUserDashboardPreview() {
                   const Icon = action.icon;
                   const isSelected = selectedCategoryFilter === action.category;
                   return (
-                    <button
+                    <button type="button"
                       key={action.id}
                       onClick={() => {
                         if (action.action === "family" || action.id === "family") {
@@ -2919,7 +2920,7 @@ export function EventUserDashboardPreview() {
                     </p>
                   </div>
                   {selectedCategoryFilter && (
-                    <button
+                    <button type="button"
                       onClick={() => setSelectedCategoryFilter(null)}
                       className="px-3.5 py-1.5 bg-primary text-primary-foreground text-xs font-bold rounded-xl cursor-pointer shadow-xs hover:bg-primary/90"
                     >
@@ -3131,7 +3132,7 @@ export function EventUserDashboardPreview() {
                 </h3>
                 <p className="text-xs text-muted-foreground">Digital gate passes for venue entry, pooja sevas &amp; food tokens</p>
               </div>
-              <button
+              <button type="button"
                 onClick={() => setActiveTab("home")}
                 className="px-3 py-1.5 rounded-xl bg-muted text-foreground text-xs font-bold hover:bg-muted/80 transition-colors cursor-pointer w-fit"
               >
@@ -3239,7 +3240,7 @@ export function EventUserDashboardPreview() {
                     : "Passes matching the selected criteria will appear here."}
                 </p>
                 {passesFilter === "ACTIVE" && (
-                  <button
+                  <button type="button"
                     onClick={() => setActiveTab("home")}
                     className="px-4 py-2 bg-primary text-primary-foreground text-xs font-bold rounded-xl cursor-pointer"
                   >
@@ -3390,13 +3391,13 @@ export function EventUserDashboardPreview() {
                       </div>
 
                       <div className="flex gap-2 pt-1">
-                        <button
+                        <button type="button"
                           onClick={() => openManageModal(p)}
                           className="flex-1 py-2.5 bg-muted hover:bg-accent border border-border hover:border-primary/40 text-foreground text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 cursor-pointer transition-all shadow-xs active:scale-95"
                         >
                           <Settings className="w-3.5 h-3.5" /> Details
                         </button>
-                        <button
+                        <button type="button"
                           onClick={() => setShowQRPass(p)}
                           className={`flex-[2] py-2.5 text-xs font-bold rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-all shadow-xs active:scale-95 ${
                             isCancelled
@@ -3426,7 +3427,7 @@ export function EventUserDashboardPreview() {
               <h3 className="text-sm font-bold text-foreground flex items-center gap-1.5">
                 <Receipt className="w-4 h-4 text-primary" /> Verified Payment Receipt
               </h3>
-              <button onClick={() => setViewReceiptModal(null)} className="text-muted-foreground hover:text-foreground cursor-pointer">
+              <button type="button" onClick={() => setViewReceiptModal(null)} className="text-muted-foreground hover:text-foreground cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -3434,7 +3435,7 @@ export function EventUserDashboardPreview() {
               <img src={viewReceiptModal} alt="Payment Receipt" className="max-h-[60vh] max-w-full rounded-lg object-contain" />
             </div>
             <div className="flex justify-end">
-              <button
+              <button type="button"
                 onClick={() => setViewReceiptModal(null)}
                 className="px-4 py-1.5 rounded-xl bg-primary text-primary-foreground text-xs font-bold shadow-xs cursor-pointer"
               >
@@ -3447,7 +3448,7 @@ export function EventUserDashboardPreview() {
 
       {/* ─── STICKY MOBILE BOTTOM NAVIGATION BAR ─── */}
       <div className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-card/95 backdrop-blur-md border-t border-border px-3 py-2 flex items-center justify-around shadow-lg">
-        <button
+        <button type="button"
           onClick={() => {
             setMobileModal(null);
             setActiveTab("home");
@@ -3462,7 +3463,7 @@ export function EventUserDashboardPreview() {
           <span className="text-[9.5px]">Home</span>
         </button>
 
-        <button
+        <button type="button"
           onClick={() => {
             const poojaAction = dynamicQuickActions.find((a) => a.id === "pooja" || a.category === "Pooja") || {
               id: "pooja",
@@ -3491,7 +3492,7 @@ export function EventUserDashboardPreview() {
           )}
         </button>
 
-        <button
+        <button type="button"
           onClick={() => {
             const lunchDinnerAction = dynamicQuickActions.find((a) => a.id === "lunchDinner" || a.category === "Food") || {
               id: "lunchDinner",
@@ -3514,7 +3515,7 @@ export function EventUserDashboardPreview() {
           <span className="text-[9.5px]">Meals</span>
         </button>
 
-        <button
+        <button type="button"
           onClick={() => setMobileModal(mobileModal === "passes" ? null : "passes")}
           className={`flex flex-col items-center gap-0.5 p-1 rounded-xl transition-all cursor-pointer relative ${
             mobileModal === "passes" || (!mobileModal && activeTab === "passes") ? "text-indigo-600 font-black scale-105" : "text-muted-foreground font-semibold"
@@ -3527,7 +3528,7 @@ export function EventUserDashboardPreview() {
           )}
         </button>
 
-        <button
+        <button type="button"
           onClick={() => setMobileModal(mobileModal === "family" ? null : "family")}
           className={`flex flex-col items-center gap-0.5 p-1 rounded-xl transition-all cursor-pointer ${
             mobileModal === "family" ? "text-rose-600 font-black scale-105" : "text-muted-foreground font-semibold"
@@ -3596,7 +3597,7 @@ export function EventUserDashboardPreview() {
                     <div className="text-center py-8 text-muted-foreground space-y-3">
                       <Flame className="w-8 h-8 mx-auto text-amber-500/60" />
                       <p className="font-semibold text-foreground">No specific pooja slots listed right now</p>
-                      <button
+                      <button type="button"
                         onClick={() => {
                           setMobileModal(null);
                           setSelectedActivity({
@@ -3659,7 +3660,7 @@ export function EventUserDashboardPreview() {
                         <Sparkles className="w-3.5 h-3.5 text-emerald-500" /> Open to All (No Pass Needed)
                       </div>
                     ) : (
-                      <button
+                      <button type="button"
                         onClick={() => {
                           setMobileModal(null);
                           setSelectedActivity(p);
@@ -3676,7 +3677,7 @@ export function EventUserDashboardPreview() {
             </div>
 
             <div className="pt-3 border-t border-border flex items-center justify-between">
-              <button
+              <button type="button"
                 onClick={() => {
                   setMobileModal(null);
                   setActiveTab("home");
@@ -3686,7 +3687,7 @@ export function EventUserDashboardPreview() {
               >
                 View all in main feed →
               </button>
-              <button
+              <button type="button"
                 onClick={() => setMobileModal(null)}
                 className="px-4 py-1.5 rounded-xl bg-muted text-muted-foreground hover:text-foreground text-xs font-semibold cursor-pointer flex items-center gap-1"
               >
@@ -3767,7 +3768,7 @@ export function EventUserDashboardPreview() {
                     <div className="p-4 rounded-2xl bg-card border border-border text-center space-y-2">
                       <p className="font-semibold text-foreground">Community Mahaprasadam Feast is Free for All Residents</p>
                       <p className="text-[11px] text-muted-foreground">Please show your festival member entry QR pass at the dining counter.</p>
-                      <button
+                      <button type="button"
                         onClick={() => {
                           setMobileModal("passes");
                         }}
@@ -3862,7 +3863,7 @@ export function EventUserDashboardPreview() {
             </div>
 
             <div className="pt-3 border-t border-border flex items-center justify-between">
-              <button
+              <button type="button"
                 onClick={() => {
                   setMobileModal(null);
                   setActiveTab("home");
@@ -3872,7 +3873,7 @@ export function EventUserDashboardPreview() {
               >
                 View all food events in feed →
               </button>
-              <button
+              <button type="button"
                 onClick={() => setMobileModal(null)}
                 className="px-4 py-1.5 rounded-xl bg-muted text-muted-foreground hover:text-foreground text-xs font-semibold cursor-pointer flex items-center gap-1"
               >
@@ -3984,7 +3985,7 @@ export function EventUserDashboardPreview() {
                       : "No passes match the current filter selection."}
                   </p>
                   {mobilePassesFilter === "ACTIVE" && (
-                    <button
+                    <button type="button"
                       onClick={() => {
                         setMobileModal(null);
                         setActiveTab("home");
@@ -4035,7 +4036,7 @@ export function EventUserDashboardPreview() {
                           <p className="text-[11px] text-muted-foreground font-mono">Pass #{pass.regId || pass.id}</p>
                         </div>
 
-                        <button
+                        <button type="button"
                           onClick={() => {
                             setMobileModal(null);
                             setShowQRPass(pass);
@@ -4077,7 +4078,7 @@ export function EventUserDashboardPreview() {
             </div>
 
             <div className="pt-3 border-t border-border flex items-center justify-between">
-              <button
+              <button type="button"
                 onClick={() => {
                   setMobileModal(null);
                   setActiveTab("passes");
@@ -4086,7 +4087,7 @@ export function EventUserDashboardPreview() {
               >
                 Open Full Passes Ledger →
               </button>
-              <button
+              <button type="button"
                 onClick={() => setMobileModal(null)}
                 className="px-4 py-1.5 rounded-xl bg-muted text-muted-foreground hover:text-foreground text-xs font-semibold cursor-pointer flex items-center gap-1"
               >
@@ -4172,7 +4173,7 @@ export function EventUserDashboardPreview() {
                       </div>
 
                       {!isSelf && (
-                        <button
+                        <button type="button"
                           onClick={(e) => handleDeleteFamilyMember(member.id, e)}
                           className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors cursor-pointer shrink-0"
                           title="Remove member"
@@ -4187,7 +4188,7 @@ export function EventUserDashboardPreview() {
             </div>
 
             <div className="pt-3 border-t border-border flex items-center justify-between gap-2">
-              <button
+              <button type="button"
                 onClick={() => {
                   setShowAddMemberModal(true);
                 }}
@@ -4195,7 +4196,7 @@ export function EventUserDashboardPreview() {
               >
                 <Plus className="w-3.5 h-3.5" /> Add Family Member
               </button>
-              <button
+              <button type="button"
                 onClick={() => setMobileModal(null)}
                 className="px-4 py-2 rounded-xl bg-muted text-muted-foreground hover:text-foreground text-xs font-semibold cursor-pointer"
               >

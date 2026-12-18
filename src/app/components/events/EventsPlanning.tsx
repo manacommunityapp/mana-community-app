@@ -301,20 +301,20 @@ export function EventsPlanning() {
           </div>
           <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto hide-scrollbar flex-wrap">
             {phases.map(p => (
-              <button key={p} onClick={() => setFilter(p)}
+              <button type="button" key={p} onClick={() => setFilter(p)}
                 className={`px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-semibold transition-all whitespace-nowrap
                   ${filter === p ? "bg-indigo-600 text-white shadow-sm" : "bg-slate-100 text-slate-500 hover:bg-indigo-50 hover:text-indigo-600"}`}>
                 {p}
               </button>
             ))}
-            <button
+            <button type="button"
               onClick={handleRunProposalScreener}
               disabled={isScreening}
               className="flex items-center gap-1.5 px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-semibold bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-sm hover:from-purple-700 hover:to-indigo-700 transition-all whitespace-nowrap disabled:opacity-50 cursor-pointer">
               {isScreening ? <Loader2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 animate-spin" /> : <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-300" />}
               AI Proposal Screener
             </button>
-            <button
+            <button type="button"
               onClick={() => { setTaskForm(emptyTaskForm); setFormError(""); setShowAddForm(true); }}
               className="flex items-center gap-1.5 px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-semibold bg-indigo-600 text-white shadow-sm hover:bg-indigo-700 transition-all whitespace-nowrap">
               <Plus className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> Add Task
@@ -328,7 +328,7 @@ export function EventsPlanning() {
             return (
               <div key={task.id}
                 className="flex items-start sm:items-center gap-2 sm:gap-4 px-3 sm:px-6 py-2 sm:py-4 hover:bg-slate-50/60 transition-colors animate-fade-in-up">
-                <button onClick={() => toggle(task.id)} className="flex-shrink-0 mt-0.5 sm:mt-0">
+                <button type="button" onClick={() => toggle(task.id)} className="flex-shrink-0 mt-0.5 sm:mt-0">
                   {task.done
                     ? <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-500" />
                     : <Circle className="w-4 h-4 sm:w-5 sm:h-5 text-slate-300 hover:text-indigo-400 transition-colors" />
@@ -353,11 +353,11 @@ export function EventsPlanning() {
                   <span className="text-xs text-slate-400 flex items-center gap-1">
                     <Clock className="w-3 h-3" /> {task.due}
                   </span>
-                  <button onClick={() => openEditTask(task)}
+                  <button type="button" onClick={() => openEditTask(task)}
                     className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition">
                     <Pencil className="w-3 h-3" />
                   </button>
-                  <button onClick={() => handleDeleteTask(task)}
+                  <button type="button" onClick={() => handleDeleteTask(task)}
                     className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition">
                     <Trash2 className="w-3 h-3" />
                   </button>
@@ -474,7 +474,7 @@ export function EventsPlanning() {
                   <p className="text-[11px] text-slate-500">Autonomous safety, curfew & budget viability assessment</p>
                 </div>
               </div>
-              <button
+              <button type="button"
                 onClick={() => setShowScreeningModal(false)}
                 className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition"
               >
@@ -552,7 +552,7 @@ export function EventsPlanning() {
 
             {/* Footer */}
             <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex justify-end">
-              <button
+              <button type="button"
                 onClick={() => setShowScreeningModal(false)}
                 className="px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm transition cursor-pointer"
               >

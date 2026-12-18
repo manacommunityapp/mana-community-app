@@ -156,7 +156,7 @@ function DownloadCard({ card, count, revenue, isDownloading, onDownload, onCopyW
         </div>
 
         <div className="flex items-center gap-1 mt-auto pt-2 border-t border-slate-100">
-          <button
+          <button type="button"
             onClick={() => onDownload(fmt)}
             disabled={isDownloading}
             className="flex-1 flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-[10px] font-bold text-white transition-all cursor-pointer disabled:opacity-50 active:scale-95"
@@ -165,14 +165,14 @@ function DownloadCard({ card, count, revenue, isDownloading, onDownload, onCopyW
             {isDownloading ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
             {isDownloading ? "Exporting…" : "Download"}
           </button>
-          <button
+          <button type="button"
             onClick={onCopyWhatsapp}
             className="flex items-center justify-center p-1.5 rounded-lg text-[10px] text-emerald-600 hover:bg-emerald-50 border border-slate-200 transition-all cursor-pointer"
             title="Copy WhatsApp summary"
           >
             <MessageSquare className="w-3 h-3" />
           </button>
-          <button
+          <button type="button"
             onClick={onPreview}
             className="flex items-center justify-center p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 border border-slate-200 transition-all cursor-pointer"
             title="Preview in table"
@@ -614,7 +614,7 @@ ${dataRows}
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-            <button
+            <button type="button"
               onClick={handleRunCrowdForecast}
               disabled={aiForecasting}
               className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white transition-all shadow-xs disabled:opacity-50 cursor-pointer"
@@ -622,7 +622,7 @@ ${dataRows}
               {aiForecasting ? <Loader2 className="w-3 h-3 animate-spin" /> : <TrendingUp className="w-3 h-3 text-amber-300" />}
               AI Crowd Forecast
             </button>
-            <button
+            <button type="button"
               onClick={handleRunPostRecap}
               disabled={aiRecapping}
               className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white transition-all shadow-xs disabled:opacity-50 cursor-pointer"
@@ -630,7 +630,7 @@ ${dataRows}
               {aiRecapping ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3 text-amber-200" />}
               AI Post-Event Recap
             </button>
-            <button
+            <button type="button"
               onClick={() => handleDownloadCategory("all", "All Event Registrations", "csv")}
               disabled={downloadingCategory === "all"}
               className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-indigo-600 hover:bg-indigo-700 text-white transition-all shadow-xs disabled:opacity-50 cursor-pointer"
@@ -638,7 +638,7 @@ ${dataRows}
               {downloadingCategory === "all" ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
               Master CSV
             </button>
-            <button
+            <button type="button"
               onClick={() => handlePrintRoster("Master Event Registration Roster", filteredRows)}
               className="flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-all cursor-pointer"
             >
@@ -708,13 +708,13 @@ ${dataRows}
                 {selectedActivity !== "all" && (
                   <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 bg-indigo-100 text-indigo-700 rounded-full">
                     🎯 {selectedActivity.length > 30 ? selectedActivity.slice(0,30)+"…" : selectedActivity}
-                    <button onClick={() => setSelectedActivity("all")} className="hover:text-indigo-900 cursor-pointer"><X className="w-2.5 h-2.5" /></button>
+                    <button type="button" onClick={() => setSelectedActivity("all")} className="hover:text-indigo-900 cursor-pointer"><X className="w-2.5 h-2.5" /></button>
                   </span>
                 )}
                 {venueFilter !== "all" && (
                   <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 bg-amber-100 text-amber-700 rounded-full">
                     📍 {venueFilter}
-                    <button onClick={() => setVenueFilter("all")} className="hover:text-amber-900 cursor-pointer"><X className="w-2.5 h-2.5" /></button>
+                    <button type="button" onClick={() => setVenueFilter("all")} className="hover:text-amber-900 cursor-pointer"><X className="w-2.5 h-2.5" /></button>
                   </span>
                 )}
               </div>
@@ -832,7 +832,7 @@ ${dataRows}
 
           <div className="pt-2 mt-2 border-t border-slate-100 flex items-center justify-between">
             <span className="text-[10px] text-slate-400">Need full audit?</span>
-            <button onClick={() => handleDownloadCategory("all", "Comprehensive Financial Register", "csv")}
+            <button type="button" onClick={() => handleDownloadCategory("all", "Comprehensive Financial Register", "csv")}
               className="text-[10px] font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 cursor-pointer">
               Export Audit Register <ChevronRight className="w-3 h-3" />
             </button>
@@ -858,7 +858,7 @@ ${dataRows}
                   onChange={e => setSearchQuery(e.target.value)}
                   className="pl-6 pr-6 py-1.5 w-full sm:w-48 rounded-lg border border-slate-200 bg-white text-[11px] font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-300"
                 />
-                {searchQuery && <button onClick={() => setSearchQuery("")} className="absolute right-2 top-1.5 text-slate-400 hover:text-slate-600"><X className="w-3 h-3" /></button>}
+                {searchQuery && <button type="button" onClick={() => setSearchQuery("")} className="absolute right-2 top-1.5 text-slate-400 hover:text-slate-600"><X className="w-3 h-3" /></button>}
               </div>
 
               <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}
@@ -889,13 +889,13 @@ ${dataRows}
                 />
               </div>
 
-              <button
+              <button type="button"
                 onClick={() => downloadCsvClientSide(filteredRows, `filtered_${activeCategoryTab}_${new Date().toISOString().slice(0,10)}.csv`)}
                 className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-all cursor-pointer"
               >
                 <Download className="w-3 h-3" /> Export
               </button>
-              <button
+              <button type="button"
                 onClick={() => copyWhatsappSummary("Filtered Results", filteredRows.length)}
                 className="flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition-all cursor-pointer"
                 title="Copy summary to clipboard"
@@ -910,7 +910,7 @@ ${dataRows}
             {CATEGORY_TABS.map(tab => {
               const count = allSource.filter(r => matchesCategory(r, tab.id)).length;
               return (
-                <button key={tab.id} onClick={() => setActiveCategoryTab(tab.id)}
+                <button type="button" key={tab.id} onClick={() => setActiveCategoryTab(tab.id)}
                   className={`flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer border ${
                     activeCategoryTab === tab.id
                       ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
@@ -1024,7 +1024,7 @@ ${dataRows}
                         )}
                       </td>
                       <td className="py-1.5 px-2.5 text-right">
-                        <button onClick={() => setSelectedRowDetails(row)}
+                        <button type="button" onClick={() => setSelectedRowDetails(row)}
                           className="px-2 py-1 rounded text-[9px] font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 border border-indigo-100 transition-colors cursor-pointer">
                           Details
                         </button>
@@ -1044,7 +1044,7 @@ ${dataRows}
               {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, filteredRows.length)} of {filteredRows.length}
             </span>
             <div className="flex items-center gap-1">
-              <button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1}
+              <button type="button" onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1}
                 className="p-1 rounded border border-slate-200 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-all">
                 <ChevronLeft className="w-3 h-3 text-slate-600" />
               </button>
@@ -1056,13 +1056,13 @@ ${dataRows}
                   else page = currentPage - 2 + i;
                 }
                 return (
-                  <button key={page} onClick={() => setCurrentPage(page)}
+                  <button type="button" key={page} onClick={() => setCurrentPage(page)}
                     className={`w-6 h-6 rounded text-[10px] font-bold transition-all ${page === currentPage ? "bg-indigo-600 text-white" : "border border-slate-200 text-slate-600 hover:bg-slate-100"}`}>
                     {page}
                   </button>
                 );
               })}
-              <button onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages}
+              <button type="button" onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages}
                 className="p-1 rounded border border-slate-200 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-all">
                 <ChevronRight className="w-3 h-3 text-slate-600" />
               </button>
@@ -1085,7 +1085,7 @@ ${dataRows}
                   <h3 className="text-sm font-black text-slate-900 mt-1">{selectedRowDetails.participantName}</h3>
                   <p className="text-[10px] font-mono text-slate-500">{selectedRowDetails.regCode}</p>
                 </div>
-                <button onClick={() => setSelectedRowDetails(null)} className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-all">
+                <button type="button" onClick={() => setSelectedRowDetails(null)} className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-all">
                   <X className="w-4 h-4" />
                 </button>
               </div>
@@ -1129,7 +1129,7 @@ ${dataRows}
                     ? `Checked In${selectedRowDetails.checkedInAt ? ` · ${formatDate(selectedRowDetails.checkedInAt)}` : ""}`
                     : "Not Checked In"}
                 </div>
-                <button onClick={() => setSelectedRowDetails(null)}
+                <button type="button" onClick={() => setSelectedRowDetails(null)}
                   className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-indigo-600 hover:bg-indigo-700 text-white transition-all">
                   Close
                 </button>
@@ -1157,7 +1157,7 @@ ${dataRows}
                   <p className="text-[11px] text-slate-500">{selectedEvent?.title || "Community Festival"}</p>
                 </div>
               </div>
-              <button
+              <button type="button"
                 onClick={() => setShowForecastModal(false)}
                 className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition"
               >
@@ -1208,7 +1208,7 @@ ${dataRows}
 
             {/* Footer */}
             <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex justify-end">
-              <button
+              <button type="button"
                 onClick={() => setShowForecastModal(false)}
                 className="px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm transition cursor-pointer"
               >
@@ -1237,7 +1237,7 @@ ${dataRows}
                   <p className="text-[11px] text-slate-500">{selectedEvent?.title || "Community Festival"}</p>
                 </div>
               </div>
-              <button
+              <button type="button"
                 onClick={() => setShowRecapModal(false)}
                 className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition"
               >
@@ -1282,7 +1282,7 @@ ${dataRows}
                     <span className="text-[11px] font-bold text-emerald-800 flex items-center gap-1.5">
                       💬 WhatsApp & Notice Board Community Bulletin
                     </span>
-                    <button
+                    <button type="button"
                       onClick={() => {
                         navigator.clipboard.writeText(postRecapResult.whatsappCommunityRecap);
                         setCopiedAiText("recap");
@@ -1303,7 +1303,7 @@ ${dataRows}
 
             {/* Footer */}
             <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex justify-end">
-              <button
+              <button type="button"
                 onClick={() => setShowRecapModal(false)}
                 className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm transition cursor-pointer"
               >

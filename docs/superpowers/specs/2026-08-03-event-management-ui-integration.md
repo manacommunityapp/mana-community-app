@@ -1,5 +1,9 @@
 # Event Management UI Integration — Design Spec
 
+> **Implementation update (December 2026):** The sections below describe the original
+> Figma port and are kept for history. For the current routes, permissions, service
+> contracts and testing conventions see **"Current Implementation"** at the end of this file.
+
 **Date:** 2026-08-03
 **Status:** Approved
 **Source:** Figma AI export at `D:\Application\applications\backup\Figma AI\event\Sports Scheduler Page\`
@@ -196,3 +200,84 @@ All other sub-pages (planning, sponsors, donations, etc.) are gated at the modul
 3. Port all 15 components with color/component/animation adaptations
 4. Update `routes.tsx` with nested event routes
 5. Verify in browser — all 15 routes render with mock data
+
+---
+
+## Current Implementation (December 2026)
+
+### Routes (`src/app/routes.tsx`)
+
+`/events` is a nested lazy-loaded portal wrapped in `EventsLayout` (shared breadcrumbs,
+permission-filtered pill nav, dev-only sample-data toggle, per-page `EventsErrorBoundary`).
+
+| Route | Component | Guard (any-of, unless noted) |
+|---|---|---|
+| `/events` | `EventDashboardWrapper` | `VIEW_EVENTS`, `VIEW_EVENT_DASHBOARD`, `VIEW_EVENT_ADMIN_DASHBOARD`, `VIEW_EVENT_USER_DASHBOARD` |
+| `/events/member-flow` | `EventMemberFlow` | super admin only |
+| `/events/schedule` | `EventsSchedule` | `VIEW_EVENTS`, `VIEW_EVENT_SCHEDULE` |
+| `/events/registration` | `EventsRegistrationHub` | `VIEW_EVENTS`, `VIEW_EVENT_REGISTRATION`, `REGISTER_EVENT` |
+| `/events/forms` | `EventsFormsHub` | `MANAGE_EVENT_FORMS`, `VIEW_EVENT_FORMS` (+ admin) |
+| `/events/pooja`, `/events/:id/pooja` | `EventsPoojaSeva` | `VIEW_EVENTS`, `REGISTER_EVENT` |
+| `/events/meals`, `/events/:id/meals` | `EventsMealTokens` | `VIEW_EVENTS`, `REGISTER_EVENT` |
+| `/events/people` | `EventsPeople` | `VIEW_EVENTS`, `VIEW_EVENT_PEOPLE` |
+| `/events/fundraising` | `EventsFundraising` | `VIEW_EVENTS`, `VIEW_EVENT_FUNDRAISING` |
+| `/events/operations` | `EventsOperations` | `VIEW_EVENTS`, `VIEW_EVENT_OPERATIONS` |
+| `/events/media` | `EventsGallery` | `VIEW_EVENTS`, `VIEW_EVENT_MEDIA`, `VIEW_EVENT_GALLERY` |
+| `/events/reports` | `EventsReports` | `VIEW_EVENTS`, `VIEW_EVENT_MEDIA`, `VIEW_EVENT_REPORTS`, `VIEW_EVENT_DASHBOARD` |
+| `/events/create`, `/events/:id/edit` | `EventEditor` | `CREATE_EVENT`, `MANAGE_EVENT_DASHBOARD` |
+| `/events/dashboard-preview` | `EventUserDashboardPreview` | admin + `VIEW_EVENTS`/`REGISTER_EVENT` |
+| `/events/access` | `EventsAccessManagement` | admin + `MANAGE_EVENT_DASHBOARD`/`VIEW_EVENT_ADMIN_DASHBOARD`/`VIEW_EVENT_DASHBOARD` |
+| `/event-register/:eventId` | `EventPublicRegistration` | authenticated (redirects to `/login?redirect=...`) |
+
+`EventDashboardWrapper` renders the admin dashboard, user dashboard or an explicit
+access-denied state based on dashboard permissions (it never silently swaps to another view).
+
+### Navigation and permissions
+
+- `src/app/components/events/eventNav.ts` is the single source of truth for the visible tabs.
+  Pure helpers `isEventNavItemVisible` / `getVisibleEventNavItems` are unit-tested.
+- `src/app/components/events/useEventPermissions.ts` maps granular event permissions
+  (`CREATE_EVENT`, `MANAGE_EVENT_SCHEDULE`, `EXPORT_EVENT_REGISTRATION`, ...) to action flags.
+- Granular permission strings live in `src/constants/permissions.ts` (`EVENTS - GRANULAR
+  PERMISSIONS` and `EVENT_PERMISSION_MATRIX`). `EventsAccessManagement` edits role grants via
+  `userService`.
+
+### Services and error handling
+
+- All event services use `apiClient` (`src/services/common/apiClient.ts`), including binary
+  downloads via `apiClient.getBlob` / `postBlobWithHeaders` (report CSV export and donation
+  template bulk upload).
+- `eventService` no longer fabricates fallback lists or `Date.now()` IDs. `parseNumericId`
+  accepts plain numeric ids and a single known prefix (`event-`, `ev-`, `pooja-`, `meal-`,
+  `comp-`, `food-`, `cult-`) and rejects ambiguous composites such as `event-2026-1`.
+- `getAllEvents` cache is keyed by `userId:communityId` and invalidated on scope switch or
+  `mana_community_switched`/mutation events.
+- `eventVenueService` and `eventProspectusService` propagate backend failures so pages show
+  real error states; a prospectus 404 resolves to `EMPTY_PROSPECTUS`.
+- Registration forms have no backend persistence endpoint yet. `EventsRegistrationForms`
+  stores draft templates in browser `localStorage` (key `mana_event_registration_forms_v1`)
+  and labels them as browser-only drafts. `EventsFormsHub` reuses this real UI instead of
+  duplicate hardcoded sample forms.
+- Public/member registration (`EventPublicRegistration`, `EventsUserRegistration`) loads the
+  selected event and programs from the API, validates email/phone/capacity/deadline, sends the
+  registration payload plus activity/meal registrations, and surfaces API errors. Sample data
+  is only used when the dev-only sample-data toggle (`EventMockToggle`, persisted in
+  `STORAGE_KEYS.EVENT_MOCK_MODE`) is enabled in development builds.
+
+### Logging and accessibility
+
+- `src/utils/eventLog.ts` is a development-only scoped logger; production consoles stay clean.
+  User-facing failures are shown through toasts/banners/error states.
+- Page render failures are caught by `EventsErrorBoundary` with a retry action.
+- Key modals (`PoojaRegistrationModal`, `GatePassModal`, `EventCompleteDetailsModal`) expose
+  `role="dialog"`/`aria-modal` and escape-to-close; raw icon/action buttons include
+  `type="button"` and accessible labels where needed.
+
+### Tests
+
+- Unit (Vitest): `src/services/events/eventService.cultural.test.ts`,
+  `src/services/events/eventService.hardening.test.ts`,
+  `src/services/events/eventVenueProspectus.test.ts`,
+  `src/app/components/events/eventNav.test.ts`, `src/utils/eventDeadlineUtils.test.ts`.
+- E2E (Playwright): `e2e/events/events-pages.spec.ts` covers the events dashboard,
+  schedule/registration/forms/access routes and unauthenticated redirect.

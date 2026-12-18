@@ -1,3 +1,4 @@
+import { eventLog } from "../../../utils/eventLog";
 import React, { useState, useEffect } from "react";
 import {
   X,
@@ -21,7 +22,7 @@ import {
 } from "lucide-react";
 import { useNavigate } from "react-router";
 import { useEscapeKey } from "../../../hooks/useEscapeKey";
-import { eventService } from "../../../services/events/eventService";
+import { eventService, parseNumericId } from "../../../services/events/eventService";
 import { eventSponsorService } from "../../../services/events/eventSponsorService";
 import { formatIndianTime, formatIndianDate } from "../../../utils/indianDateTimeUtils";
 import { resolveEventImage } from "../../../utils/imageUrlUtils";
@@ -55,7 +56,8 @@ export const EventCompleteDetailsModal: React.FC<EventCompleteDetailsModalProps>
   const [loadingSubEvents, setLoadingSubEvents] = useState(false);
 
   // Extract clean event properties
-  const eventId = event?.id != null ? String(event.id).replace(/\D/g, "") : null;
+  const parsedEventId = parseNumericId(event?.id);
+  const eventId = parsedEventId != null ? String(parsedEventId) : null;
   const rawId = event?.id != null ? String(event.id) : "";
   const eventTitle = event?.title || event?.name || "Community Event";
   const eventCategory = event?.category || event?.type || "Event";
@@ -249,7 +251,7 @@ export const EventCompleteDetailsModal: React.FC<EventCompleteDetailsModalProps>
           setSponsors(sponsorsRes.value);
         }
       } catch (err) {
-        console.warn("Could not load sub-events:", err);
+        eventLog.warn("Could not load sub-events:", err);
       } finally {
         setLoadingSubEvents(false);
       }
@@ -272,6 +274,9 @@ export const EventCompleteDetailsModal: React.FC<EventCompleteDetailsModalProps>
   return (
     <div
       className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto animate-fadeIn cursor-pointer"
+      role="dialog"
+      aria-modal="true"
+      aria-label={eventTitle}
       onClick={onClose}
     >
       <div

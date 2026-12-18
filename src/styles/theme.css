@@ -23,6 +23,7 @@
   --mana-accent-pressed: #312e81;
   --mana-accent-glow: rgba(79, 70, 229, 0.15);
   --mana-accent-soft: rgba(79, 70, 229, 0.10);
+  --hero-gradient: linear-gradient(120deg, #1e1b4b 0%, #312e81 55%, #4c1d95 100%);
 
   /* Status */
   --mana-success: #10b981;
@@ -388,7 +389,7 @@ canvas {
 .stagger-8 { animation-delay: 400ms; }
 
 .bg-sidebar {
-  background: #0f172a !important; /* Refined Slate-900 / Groww Dark */
+  background: var(--hero-gradient) !important;
 }
 
 /* Groww Clean Slate Design System Utilities */

@@ -196,7 +196,7 @@ export function EventsNotifications() {
           ))}
         </select>
 
-        <button
+        <button type="button"
           onClick={() => setShowForm(!showForm)}
           className="ml-auto flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 transition-all shadow-sm"
         >
@@ -226,7 +226,7 @@ export function EventsNotifications() {
             <h2 className="font-bold text-slate-800 flex items-center gap-2">
               <Bell className="w-4 h-4 text-indigo-500" /> New Notification
             </h2>
-            <button onClick={() => setShowForm(false)} className="text-slate-400 hover:text-slate-600 transition-colors">
+            <button type="button" onClick={() => setShowForm(false)} className="text-slate-400 hover:text-slate-600 transition-colors">
               <X className="w-4 h-4" />
             </button>
           </div>
@@ -354,7 +354,7 @@ export function EventsNotifications() {
           <h2 className="font-bold text-slate-800 flex items-center gap-2">
             <Bell className="w-4 h-4 text-indigo-500" /> Notification History
           </h2>
-          <button
+          <button type="button"
             onClick={loadNotifications}
             className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 transition-colors"
           >
@@ -414,7 +414,7 @@ export function EventsNotifications() {
                     ) : (
                       <>
                         {n.status === "scheduled" && (
-                          <button
+                          <button type="button"
                             onClick={() => doAction(n, "pause")}
                             title="Pause"
                             className="p-1.5 rounded-lg text-amber-500 hover:bg-amber-50 transition-colors"
@@ -423,7 +423,7 @@ export function EventsNotifications() {
                           </button>
                         )}
                         {n.status === "paused" && (
-                          <button
+                          <button type="button"
                             onClick={() => doAction(n, "resume")}
                             title="Resume"
                             className="p-1.5 rounded-lg text-emerald-500 hover:bg-emerald-50 transition-colors"
@@ -432,7 +432,7 @@ export function EventsNotifications() {
                           </button>
                         )}
                         {(n.status === "sent" || n.status === "failed") && (
-                          <button
+                          <button type="button"
                             onClick={() => doAction(n, "resend")}
                             title="Resend"
                             className="p-1.5 rounded-lg text-indigo-500 hover:bg-indigo-50 transition-colors"
@@ -441,7 +441,7 @@ export function EventsNotifications() {
                           </button>
                         )}
                         {(n.status === "scheduled" || n.status === "paused") && (
-                          <button
+                          <button type="button"
                             onClick={() => doAction(n, "cancel")}
                             title="Cancel"
                             className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 transition-colors"

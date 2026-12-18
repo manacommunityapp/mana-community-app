@@ -1,4 +1,4 @@
-import { apiClient, authenticatedFetch } from "../common/apiClient";
+import { apiClient } from "../common/apiClient";
 
 export interface EventDonationResponse {
   id: number;
@@ -49,9 +49,7 @@ export const eventDonationService = {
   },
 
   async downloadTemplate(): Promise<void> {
-    const res = await authenticatedFetch("/api/events/donations/bulk-upload/template");
-    if (!res.ok) throw new Error("Failed to download template");
-    const blob = await res.blob();
+    const blob = await apiClient.getBlob("/events/donations/bulk-upload/template");
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -67,26 +65,13 @@ export const eventDonationService = {
 
     const formData = new FormData();
     formData.append("file", file);
-    const res = await authenticatedFetch("/api/events/donations/bulk-upload", {
-      method: "POST",
-      body: formData,
-    });
-    if (!res.ok) {
-      let errorMessage = "Bulk upload failed. Please try again.";
-      const contentType = res.headers.get("content-type") ?? "";
-      if (contentType.includes("application/json")) {
-        const json = await res.json().catch(() => null);
-        errorMessage = json?.message ?? errorMessage;
-      } else {
-        const text = await res.text().catch(() => "");
-        if (text) errorMessage = text;
-      }
-      throw new Error(errorMessage);
-    }
-    const total  = parseInt(res.headers.get("X-Total-Rows")   ?? "0", 10);
-    const saved  = parseInt(res.headers.get("X-Saved-Count")  ?? "0", 10);
-    const failed = parseInt(res.headers.get("X-Failed-Count") ?? "0", 10);
-    const blob = await res.blob();
+    const { blob, headers } = await apiClient.postBlobWithHeaders(
+      "/events/donations/bulk-upload",
+      formData,
+    );
+    const total  = parseInt(headers["x-total-rows"] ?? "0", 10);
+    const saved  = parseInt(headers["x-saved-count"] ?? "0", 10);
+    const failed = parseInt(headers["x-failed-count"] ?? "0", 10);
     return { total, saved, failed, blob };
   },
 };

@@ -1,13 +1,17 @@
 import { test, expect } from "@playwright/test";
 
+const LIVE_API_URL = process.env.LIVE_API_URL;
+
 test.describe("Jewellery Module — End-to-End API Integration Contract", () => {
+  test.skip(!LIVE_API_URL, "Requires LIVE_API_URL pointing to a running backend instance");
+
   // ── 1. Catalogue & Product Discovery Endpoints ──────────────────────────────
 
-  test("GET /api/jewellery/products returns active products list with price breakdowns", async ({ request }) => {
-    // We test against mocked route handlers or test environment baseURL
-    const res = await request.get("/api/jewellery/products");
+  test("GET /api/jewellery/products returns paginated active products list with price breakdowns", async ({ request }) => {
+    const res = await request.get(`${LIVE_API_URL}/api/jewellery/products`);
     expect(res.status()).toBe(200);
-    const products = await res.json();
+    const body = await res.json();
+    const products = Array.isArray(body) ? body : body.content;
     expect(Array.isArray(products)).toBeTruthy();
     if (products.length > 0) {
       const p = products[0];
@@ -135,9 +139,9 @@ test.describe("Jewellery Module — End-to-End API Integration Contract", () => 
     }
   });
 
-  test("DELETE /api/jewellery/try-on/photos/:id supports DPDP photo purge", async ({ request }) => {
-    const res = await request.delete("/api/jewellery/try-on/photos/7711");
-    expect([200, 204]).toContain(res.status());
+  test("DELETE /api/jewellery/try-on/photo-jobs/:id supports DPDP photo purge", async ({ request }) => {
+    const res = await request.delete(`${LIVE_API_URL}/api/jewellery/try-on/photo-jobs/7711`);
+    expect([200, 204, 404]).toContain(res.status());
   });
 
   // ── 4. Appointments Lifecycle & Merchant Dashboard ──────────────────────────

@@ -195,7 +195,7 @@ export function EventsPoojaSeva() {
     <div className="max-w-6xl mx-auto px-4 py-6 space-y-6">
       {/* Top Navigation */}
       <div className="flex items-center justify-between">
-        <button
+        <button type="button"
           onClick={() => (eventId ? navigate(`/events/${eventId}`) : navigate("/events"))}
           className="flex items-center gap-2 text-slate-600 hover:text-slate-900 font-medium transition cursor-pointer"
         >
@@ -280,14 +280,14 @@ export function EventsPoojaSeva() {
               </div>
 
               <div className="flex gap-3 pt-2">
-                <button
+                <button type="button"
                   onClick={() => window.print()}
                   className="flex-1 flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 font-semibold text-xs cursor-pointer"
                 >
                   <Printer className="w-4 h-4" />
                   Print Token
                 </button>
-                <button
+                <button type="button"
                   onClick={() => setConfirmedToken(null)}
                   className="flex-1 py-2.5 px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs transition cursor-pointer"
                 >
@@ -310,7 +310,7 @@ export function EventsPoojaSeva() {
                 </span>
                 <h3 className="text-lg font-bold">{selectedSeva.name}</h3>
               </div>
-              <button
+              <button type="button"
                 onClick={() => setSelectedSeva(null)}
                 className="text-white/80 hover:text-white p-1 rounded-full cursor-pointer"
               >
@@ -460,7 +460,7 @@ export function EventsPoojaSeva() {
         <div className="flex gap-2 overflow-x-auto w-full sm:w-auto pb-1 sm:pb-0">
           {["ALL", "Vedic Homam", "Archana", "Community Aarti", "Katha & Sankalp", "Shanti Pooja"].map(
             (type) => (
-              <button
+              <button type="button"
                 key={type}
                 onClick={() => setFilterType(type)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
@@ -528,7 +528,7 @@ export function EventsPoojaSeva() {
                 <span className="text-[11px] text-slate-500 font-medium">
                   {seva.slots} family slots remaining
                 </span>
-                <button
+                <button type="button"
                   onClick={() => handleBook(seva)}
                   className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-sm transition flex items-center gap-1.5 cursor-pointer"
                 >

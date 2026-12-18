@@ -2036,6 +2036,8 @@ export function LiveScoringPanel({
                     partnership={partnership}
                     auditLogs={auditLogs}
                     queuedEvents={queuedBalls}
+                    currentBowlerId={bowlerId}
+                    maxOversPerBowler={maxOversPerBowler}
                   />
                 </div>
               </div>

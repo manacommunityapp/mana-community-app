@@ -6,7 +6,7 @@ import {
   ArrowUpDown, TrendingUp, Share2, Settings2,
   AlertCircle, Zap, ListChecks, ChevronRight,
   LayoutGrid, List, CheckSquare, Square, Timer, Star,
-  UserCheck, UserX, Hourglass, ChevronDown, X,
+  UserCheck, UserX, Hourglass, ChevronDown, X, Lock,
 } from "lucide-react";
 import { Input } from "../ui/input";
 import { Button } from "../ui/button";
@@ -14,7 +14,6 @@ import { Badge } from "../ui/badge";
 import { cn } from "../ui/utils";
 import { EventRegistrationFormBuilder, DEFAULT_REGISTRATION_FORM_CONFIG, GANESH_CHATURTHI_FORM_CONFIG, type RegistrationFormConfig } from "./EventRegistrationFormBuilder";
 import { FormSettingsPanel } from "./EventsFormEnhancements";
-import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 /* ─── Types ─── */
 type FormStatus = "draft" | "active" | "closed" | "archived";
@@ -52,11 +51,24 @@ interface RegistrationForm {
 }
 
 /* ─── Mock Data ─── */
+// Backend form-definition API is not available yet; drafts live in localStorage.
+const FORMS_STORAGE_KEY = "mana_event_registration_forms_v1";
+
+function loadStoredForms(): RegistrationForm[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(FORMS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as RegistrationForm[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 const MOCK_REGISTRANTS: Registrant[] = [];
 
 const MOCK_EVENTS: string[] = [];
-
-const MOCK_FORMS: RegistrationForm[] = [];
 
 const STATUS_CONFIG: Record<string, { label: string; icon: any; bg: string; text: string; dot: string }> = {
   active:    { label: "Active",    icon: CheckCircle2, bg: "bg-emerald-50", text: "text-emerald-700", dot: "bg-emerald-500" },
@@ -230,7 +242,7 @@ function SubmissionsDrawer({ form, onClose }: { form: RegistrationForm; onClose:
           {/* Status filter pills */}
           <div className="flex gap-1.5 flex-wrap mb-3">
             {(["all", "approved", "waitlisted", "pending", "cancelled"] as const).map(s => (
-              <button
+              <button type="button"
                 key={s}
                 onClick={() => setStatusFilter(s)}
                 className={cn(
@@ -524,7 +536,7 @@ function EventSelector({ value, onChange }: { value: string; onChange: (v: strin
       {open && suggestions.length > 0 && (
         <div className="absolute top-full left-0 right-0 mt-1 bg-white rounded-lg shadow-lg border border-slate-200 z-50 max-h-48 overflow-y-auto">
           {suggestions.map(e => (
-            <button
+            <button type="button"
               key={e}
               className="w-full text-left px-3 py-2 text-sm text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 transition-colors first:rounded-t-lg last:rounded-b-lg"
               onClick={() => { onChange(e); setQuery(e); setOpen(false); }}
@@ -564,7 +576,7 @@ function CreateFormDialog({ onClose, onCreate }: { onClose: () => void; onCreate
             </div>
             <p className="text-amber-100/90 text-xs mt-0.5">Pre-configured with Ganesh Chaturthi Grand Festival 2026 defaults</p>
           </div>
-          <button onClick={onClose} className="text-white/80 hover:text-white">
+          <button type="button" onClick={onClose} className="text-white/80 hover:text-white">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -601,7 +613,7 @@ function CreateFormDialog({ onClose, onCreate }: { onClose: () => void; onCreate
             <label className="text-sm font-medium text-slate-700">Select Template Preset</label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {TEMPLATES.map(t => (
-                <button
+                <button type="button"
                   key={t.id}
                   onClick={() => setTemplate(t.id)}
                   className={cn(
@@ -690,7 +702,7 @@ function FormCard({ form, selected, onSelect, onView, onPreview, onQR, onEdit, o
       selected ? "border-indigo-400 ring-2 ring-indigo-200" : "border-slate-100"
     )}>
       {/* Checkbox */}
-      <button
+      <button type="button"
         className="absolute top-3 left-3 z-10 opacity-0 group-hover:opacity-100 transition-opacity"
         onClick={e => { e.stopPropagation(); onSelect(); }}
         aria-label="Select form"
@@ -701,7 +713,7 @@ function FormCard({ form, selected, onSelect, onView, onPreview, onQR, onEdit, o
         }
       </button>
       {selected && (
-        <button className="absolute top-3 left-3 z-10" onClick={e => { e.stopPropagation(); onSelect(); }}>
+        <button type="button" className="absolute top-3 left-3 z-10" onClick={e => { e.stopPropagation(); onSelect(); }}>
           <CheckSquare className="w-4 h-4 text-indigo-600" />
         </button>
       )}
@@ -748,38 +760,38 @@ function FormCard({ form, selected, onSelect, onView, onPreview, onQR, onEdit, o
               <>
                 <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
                 <div className="absolute right-0 top-9 z-20 bg-white rounded-lg shadow-lg border border-slate-100 py-1 w-44">
-                  <button onClick={() => { onViewSubmissions(); setMenuOpen(false); }}
+                  <button type="button" onClick={() => { onViewSubmissions(); setMenuOpen(false); }}
                     className="w-full text-left px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2">
                     <ClipboardList className="w-3.5 h-3.5" /> View Submissions
                   </button>
-                  <button onClick={() => { onPreview(); setMenuOpen(false); }}
+                  <button type="button" onClick={() => { onPreview(); setMenuOpen(false); }}
                     className="w-full text-left px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2">
                     <Eye className="w-3.5 h-3.5" /> Preview
                   </button>
-                  <button onClick={() => { onEdit(); setMenuOpen(false); }}
+                  <button type="button" onClick={() => { onEdit(); setMenuOpen(false); }}
                     className="w-full text-left px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2">
                     <Pencil className="w-3.5 h-3.5" /> Edit Form
                   </button>
-                  <button onClick={() => { onQR(); setMenuOpen(false); }}
+                  <button type="button" onClick={() => { onQR(); setMenuOpen(false); }}
                     className="w-full text-left px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2">
                     <QrCode className="w-3.5 h-3.5" /> Share / QR Code
                   </button>
-                  <button className="w-full text-left px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2">
+                  <button type="button" className="w-full text-left px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2">
                     <Copy className="w-3.5 h-3.5" /> Duplicate
                   </button>
-                  <button className="w-full text-left px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2">
+                  <button type="button" className="w-full text-left px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2">
                     <Download className="w-3.5 h-3.5" /> Export Responses
                   </button>
                   <hr className="my-1 border-slate-100" />
                   {nextStatus && (
-                    <button
+                    <button type="button"
                       onClick={() => { onStatusChange(nextStatus.next); setMenuOpen(false); }}
                       className={cn("w-full text-left px-3 py-2 text-sm flex items-center gap-2", nextStatus.className.split(" ").filter(c => c.startsWith("text-")).join(" "), "hover:bg-slate-50")}
                     >
                       <nextStatus.icon className="w-3.5 h-3.5" /> {nextStatus.label}
                     </button>
                   )}
-                  <button className="w-full text-left px-3 py-2 text-sm text-rose-600 hover:bg-rose-50 flex items-center gap-2">
+                  <button type="button" className="w-full text-left px-3 py-2 text-sm text-rose-600 hover:bg-rose-50 flex items-center gap-2">
                     <Trash2 className="w-3.5 h-3.5" /> Delete
                   </button>
                 </div>
@@ -877,7 +889,7 @@ function FormTableRow({ form, selected, onSelect, onView, onEdit, onStatusChange
   return (
     <tr className={cn("border-b border-slate-50 hover:bg-slate-50 transition-colors", selected && "bg-indigo-50 hover:bg-indigo-50")}>
       <td className="pl-4 py-3 w-8">
-        <button onClick={e => { e.stopPropagation(); onSelect(); }}>
+        <button type="button" onClick={e => { e.stopPropagation(); onSelect(); }}>
           {selected
             ? <CheckSquare className="w-4 h-4 text-indigo-600" />
             : <Square className="w-4 h-4 text-slate-300" />
@@ -885,7 +897,7 @@ function FormTableRow({ form, selected, onSelect, onView, onEdit, onStatusChange
         </button>
       </td>
       <td className="py-3 pr-3 max-w-xs">
-        <button className="text-left" onClick={onView}>
+        <button type="button" className="text-left" onClick={onView}>
           <div className="flex items-center gap-1.5 truncate max-w-[220px]">
             <p className="text-sm font-semibold text-slate-800 hover:text-indigo-600 transition-colors truncate">{form.name}</p>
             {form.isDefault && (
@@ -949,7 +961,7 @@ function BulkActionBar({ count, onClose, onArchive, onClose2, onExport, onDelete
   return (
     <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 animate-in slide-in-from-bottom-4 duration-200">
       <div className="bg-slate-900 text-white rounded-2xl shadow-2xl px-4 py-3 flex items-center gap-3">
-        <button onClick={onClose} className="text-slate-400 hover:text-white transition-colors">
+        <button type="button" onClick={onClose} className="text-slate-400 hover:text-white transition-colors">
           <X className="w-4 h-4" />
         </button>
         <span className="text-sm font-semibold text-slate-200 pr-1 border-r border-slate-700">
@@ -1033,8 +1045,16 @@ function FormBuilderDialog({ form, onClose, onSave }: {
 
 /* ─── Main Component ─── */
 export function EventsRegistrationForms() {
-  const [forms, setForms] = useState<RegistrationForm[]>(MOCK_FORMS);
-  useSampleDataNotice(isSample(forms, MOCK_FORMS));
+  const [forms, setForms] = useState<RegistrationForm[]>(loadStoredForms);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(FORMS_STORAGE_KEY, JSON.stringify(forms));
+    } catch {
+      // Storage unavailable (private mode / quota exceeded) - changes stay in memory for this session.
+    }
+  }, [forms]);
+
   const [search, setSearch] = useState("");
   const [filterTab, setFilterTab] = useState<FormStatus | "all">("all");
   const [sortBy, setSortBy] = useState<"name" | "date" | "responses">("date");
@@ -1117,7 +1137,7 @@ export function EventsRegistrationForms() {
       responsesCount: 0,
       maxCapacity: null,
       allowFamily: false,
-      shareableLink: `/event-register/${Date.now()}`,
+      shareableLink: "/events/registration?tab=public",
       conversionRate: 0,
       registrationDeadline: partial.registrationDeadline ?? null,
       config: { ...DEFAULT_REGISTRATION_FORM_CONFIG },
@@ -1140,7 +1160,8 @@ export function EventsRegistrationForms() {
   };
 
   const handlePreview = (form: RegistrationForm) => {
-    window.open(`${window.location.origin}${form.shareableLink}`, "_blank");
+    const target = form.shareableLink || "/events/registration?tab=public";
+    window.open(`${window.location.origin}${target}`, "_blank", "noopener,noreferrer");
   };
 
   const handleEditForm = (form: RegistrationForm) => {
@@ -1154,7 +1175,9 @@ export function EventsRegistrationForms() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h2 className="text-lg sm:text-xl font-bold text-slate-800">Registration Forms</h2>
-          <p className="text-xs sm:text-sm text-slate-500">Create, manage, and share event registration forms</p>
+          <p className="text-xs sm:text-sm text-slate-500">
+            Draft and manage event registration form templates. Drafts are stored in this browser until backend form publishing is connected.
+          </p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" className="gap-1.5 text-xs" onClick={() => setShowSettings(true)}>
@@ -1182,7 +1205,7 @@ export function EventsRegistrationForms() {
           {FILTER_TABS.map(t => {
             const count = t.id === "all" ? forms.length : forms.filter(f => f.status === t.id).length;
             return (
-              <button
+              <button type="button"
                 key={t.id}
                 onClick={() => setFilterTab(t.id)}
                 className={cn(
@@ -1218,14 +1241,14 @@ export function EventsRegistrationForms() {
           </Button>
           {/* View Toggle */}
           <div className="flex items-center bg-white border border-slate-200 rounded-lg overflow-hidden">
-            <button
+            <button type="button"
               onClick={() => setViewMode("grid")}
               className={cn("p-1.5 transition-colors", viewMode === "grid" ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-slate-600")}
               title="Grid view"
             >
               <LayoutGrid className="w-3.5 h-3.5" />
             </button>
-            <button
+            <button type="button"
               onClick={() => setViewMode("table")}
               className={cn("p-1.5 transition-colors", viewMode === "table" ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-slate-600")}
               title="Table view"
@@ -1241,7 +1264,7 @@ export function EventsRegistrationForms() {
         <div className="flex items-center gap-2 py-1.5 px-3 bg-indigo-50 rounded-lg border border-indigo-100 text-xs text-indigo-700">
           <CheckSquare className="w-3.5 h-3.5" />
           <span className="font-medium">{selectedIds.size} form{selectedIds.size > 1 ? "s" : ""} selected</span>
-          <button onClick={clearSelection} className="ml-auto text-indigo-400 hover:text-indigo-700">
+          <button type="button" onClick={clearSelection} className="ml-auto text-indigo-400 hover:text-indigo-700">
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -1293,7 +1316,7 @@ export function EventsRegistrationForms() {
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-100">
                   <th className="pl-4 py-3 w-8">
-                    <button onClick={() => {
+                    <button type="button" onClick={() => {
                       if (selectedIds.size === filtered.length) clearSelection();
                       else setSelectedIds(new Set(filtered.map(f => f.id)));
                     }}>

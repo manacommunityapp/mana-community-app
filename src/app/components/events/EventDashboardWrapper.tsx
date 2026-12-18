@@ -1,47 +1,71 @@
 import { useState } from "react";
+import { Link } from "react-router";
 import { useAuth } from "../../../contexts/AuthContext";
 import { EventsDashboard } from "./EventsDashboard";
 import { EventMemberView } from "./EventMemberView";
-import { ShieldCheck, LayoutDashboard, Ticket } from "lucide-react";
+import { ShieldCheck, LayoutDashboard, Ticket, Lock } from "lucide-react";
+import { REGISTER_EVENT, VIEW_EVENTS } from "../../../constants/permissions";
 import {
+  MANAGE_EVENT_DASHBOARD,
   VIEW_EVENT_ADMIN_DASHBOARD,
+  VIEW_EVENT_DASHBOARD,
   VIEW_EVENT_USER_DASHBOARD,
 } from "../../../constants/permissions";
 
 /**
  * Event Dashboard Wrapper.
  * Permission-gated routing:
- *  - VIEW_EVENT_ADMIN_DASHBOARD only → Admin Dashboard with optional User View toggle
- *  - VIEW_EVENT_USER_DASHBOARD only  → User Dashboard directly (no toggle)
- *  - Both permissions (or SuperAdmin) → Admin Dashboard by default with both toggles
- *  - Neither                          → User Dashboard (safe fallback)
+ *  - Admin dashboard permissions -> Admin Dashboard (with User View toggle when also allowed)
+ *  - User dashboard permissions  -> User Dashboard directly (no toggle)
+ *  - No dashboard permission     -> explicit access-denied state (never silently swaps views)
  */
 export function EventDashboardWrapper() {
   const { isSuperAdmin, hasPermission } = useAuth();
 
-  const canViewAdmin = isSuperAdmin || hasPermission(VIEW_EVENT_ADMIN_DASHBOARD);
-  const canViewUser  = isSuperAdmin || hasPermission(VIEW_EVENT_USER_DASHBOARD);
+  const canViewAdmin =
+    isSuperAdmin ||
+    hasPermission(VIEW_EVENT_ADMIN_DASHBOARD) ||
+    hasPermission(MANAGE_EVENT_DASHBOARD);
+  const canViewUser =
+    isSuperAdmin ||
+    hasPermission(VIEW_EVENT_USER_DASHBOARD) ||
+    hasPermission(VIEW_EVENT_DASHBOARD) ||
+    hasPermission(VIEW_EVENTS) ||
+    hasPermission(REGISTER_EVENT);
 
-  // Default to admin view if allowed, otherwise user view
   const [viewMode, setViewMode] = useState<"admin" | "user">(
     canViewAdmin ? "admin" : "user"
   );
 
-  // ── Case 1: Only user dashboard access — render directly, no toggle ──
-  if (!canViewAdmin && canViewUser) {
-    return <EventMemberView />;
+  if (!canViewAdmin && !canViewUser) {
+    return (
+      <div role="alert" className="flex flex-col items-center justify-center gap-3 py-16 px-4 text-center">
+        <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center">
+          <Lock className="w-6 h-6" />
+        </div>
+        <div>
+          <h2 className="font-bold text-slate-800">You do not have access to the Event Dashboard</h2>
+          <p className="text-xs text-slate-500 mt-1">
+            Ask a community administrator for the Event Dashboard permission.
+          </p>
+        </div>
+        <Link
+          to="/"
+          className="inline-flex items-center px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700"
+        >
+          Back to Home
+        </Link>
+      </div>
+    );
   }
 
-  // ── Case 2: Only admin dashboard access — show admin, hide user toggle if no user perm ──
-  // ── Case 3: Both — show both toggles ──
-  // ── Case 4: Neither — fallback to user view ──
-  if (!canViewAdmin && !canViewUser) {
+  if (!canViewAdmin && canViewUser) {
     return <EventMemberView />;
   }
 
   return (
     <div className="space-y-4">
-      {/* ── View Switcher Header ── */}
+      {/* View Switcher Header */}
       <div className="bg-card border border-border rounded-xl p-3 shadow-xs flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <div className="p-2 rounded-lg bg-primary/10 text-primary">
@@ -59,11 +83,11 @@ export function EventDashboardWrapper() {
           </div>
         </div>
 
-        {/* View Mode Toggle — only show both buttons when user has both permissions */}
         <div className="flex items-center gap-1.5 bg-muted/50 p-1 rounded-lg border border-border/50">
-          {/* Admin tab — always visible here (we are in canViewAdmin branch) */}
           <button
+            type="button"
             onClick={() => setViewMode("admin")}
+            aria-pressed={viewMode === "admin"}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
               viewMode === "admin"
                 ? "bg-primary text-primary-foreground shadow-xs"
@@ -74,10 +98,11 @@ export function EventDashboardWrapper() {
             <span>Admin Dashboard</span>
           </button>
 
-          {/* User View tab — only shown when user also has VIEW_EVENT_USER_DASHBOARD */}
           {canViewUser && (
             <button
+              type="button"
               onClick={() => setViewMode("user")}
+              aria-pressed={viewMode === "user"}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
                 viewMode === "user"
                   ? "bg-primary text-primary-foreground shadow-xs"
@@ -91,7 +116,6 @@ export function EventDashboardWrapper() {
         </div>
       </div>
 
-      {/* ── Active Dashboard View ── */}
       {viewMode === "admin" ? <EventsDashboard /> : <EventMemberView />}
     </div>
   );

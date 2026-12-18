@@ -903,6 +903,8 @@ interface MatchLiveTabsProps {
   partnership: { runs: number; balls: number };
   auditLogs: AuditLogEntry[];
   queuedEvents: OfflineBallQueueEntry[];
+  currentBowlerId?: number;
+  maxOversPerBowler?: number;
 }
 
 export function MatchLiveTabs({
@@ -914,6 +916,8 @@ export function MatchLiveTabs({
   partnership,
   auditLogs,
   queuedEvents,
+  currentBowlerId,
+  maxOversPerBowler,
 }: MatchLiveTabsProps) {
   const innBalls = [...recentBalls]
     .filter((b) => b.inningsNumber === inningsNumber)
@@ -925,6 +929,7 @@ export function MatchLiveTabs({
     { id: "scorecard", label: "Scorecard & FoW" },
     { id: "partnerships", label: "Partnerships" },
     { id: "audit", label: `Timeline (${auditLogs.length + queuedEvents.length})` },
+    { id: "bowler", label: "Bowler" },
   ];
 
   return (
@@ -1082,6 +1087,79 @@ export function MatchLiveTabs({
                   )}
                 </div>
               ))
+            )}
+          </div>
+        )}
+
+        {activeTab === "bowler" && (
+          <div className="rounded-xl border border-slate-200 bg-white p-2.5">
+            <div className="mb-1.5 flex items-center justify-between">
+              <span className="text-[10px] font-black uppercase text-slate-400">
+                Bowling Figures
+              </span>
+              {maxOversPerBowler ? (
+                <span className="text-[10px] font-bold text-slate-500">
+                  Max {maxOversPerBowler} ov/bowler
+                </span>
+              ) : null}
+            </div>
+
+            {(innings?.bowlers || []).length === 0 ? (
+              <p className="m-0 text-[11px] text-slate-400">
+                No bowling stats recorded yet for Innings {inningsNumber}.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-[11px]">
+                  <thead>
+                    <tr className="border-b border-slate-100 text-[10px] font-bold uppercase text-slate-400">
+                      <th className="py-1 text-left font-bold">Bowler</th>
+                      <th className="px-1.5 py-1 text-right font-bold">O</th>
+                      <th className="px-1.5 py-1 text-right font-bold">M</th>
+                      <th className="px-1.5 py-1 text-right font-bold">R</th>
+                      <th className="px-1.5 py-1 text-right font-bold">W</th>
+                      <th className="pl-1.5 py-1 text-right font-bold">Econ</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {innings!.bowlers.map((b) => {
+                      const isActive = Boolean(currentBowlerId && b.playerId === currentBowlerId);
+                      return (
+                        <tr
+                          key={b.playerId}
+                          className={isActive ? "bg-indigo-50/60" : ""}
+                        >
+                          <td className="py-1.5 pr-2 font-bold text-slate-800">
+                            <span className="inline-flex items-center gap-1">
+                              <span className="truncate max-w-[120px]">{b.playerName}</span>
+                              {isActive && (
+                                <span className="rounded bg-indigo-100 px-1 py-0.2 text-[9px] font-black uppercase text-indigo-700">
+                                  Active
+                                </span>
+                              )}
+                            </span>
+                          </td>
+                          <td className="px-1.5 py-1.5 text-right font-mono font-semibold text-slate-700">
+                            {b.overs}
+                          </td>
+                          <td className="px-1.5 py-1.5 text-right font-mono text-slate-500">
+                            {b.maidens}
+                          </td>
+                          <td className="px-1.5 py-1.5 text-right font-mono text-slate-700">
+                            {b.runs}
+                          </td>
+                          <td className="px-1.5 py-1.5 text-right font-mono font-black text-rose-600">
+                            {b.wickets}
+                          </td>
+                          <td className="pl-1.5 py-1.5 text-right font-mono font-semibold text-indigo-700">
+                            {b.economy}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             )}
           </div>
         )}

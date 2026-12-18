@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useParams, Link } from "react-router";
+import { Download } from "lucide-react";
 import { kittyPartyService } from "../../../services/kittyPartyService";
 import type {
   KittyPartyCycle,
@@ -11,10 +12,16 @@ import { hasPermission, isAdminOrOwner, isFinanceRole } from "../../../utils/kit
 import { KittyPartyAuditTrailModal } from "./kittyPartyAuditTrailModal";
 import { KittyPartyDisputeModal } from "./kittyPartyDisputeModal";
 import { KittyPartyUpiModal } from "./kittyPartyUpiModal";
+import { SocialHubSubHeader } from "../social/SocialHubSubHeader";
 
-export const KittyPartyLedgerView: React.FC = () => {
+interface EmbeddedViewProps {
+  circleId?: number;
+  embedded?: boolean;
+}
+
+export const KittyPartyLedgerView: React.FC<EmbeddedViewProps> = ({ circleId: circleIdProp, embedded = false }) => {
   const { id } = useParams<{ id: string }>();
-  const circleId = Number(id);
+  const circleId = circleIdProp ?? Number(id);
 
   const [circle, setCircle] = useState<KittyPartyCircleSummary | null>(null);
   const [cycle, setCycle] = useState<KittyPartyCycle | null>(null);
@@ -250,23 +257,30 @@ export const KittyPartyLedgerView: React.FC = () => {
   };
 
   if (loading) {
-    return <div className="p-8 text-center text-gray-400">Loading Kitty Ledger...</div>;
+    return (
+      <div className={embedded ? "py-10 text-center text-muted-foreground text-sm font-sans" : "mx-auto max-w-7xl p-8 text-center text-muted-foreground text-sm font-sans"}>
+        Loading Kitty Ledger...
+      </div>
+    );
   }
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      {/* Top Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className={embedded ? "space-y-3.5 text-left font-sans" : "mx-auto max-w-7xl space-y-3.5 text-left font-sans"}>
+      {!embedded && (
+        <SocialHubSubHeader
+          section="Kitty Ledger"
+          subtitle="Record-only savings and monthly payout rotation tracker."
+          backToCircleId={circleId}
+          backToCircleName={circle?.circleName}
+        />
+      )}
+
+      {/* Compact Top Header */}
+      <div className="bg-card rounded-2xl px-5 py-3.5 border border-border shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <Link to={`/kitty-party/${circleId}`} className="text-xs font-semibold text-pink-600 hover:text-pink-700">
-              ← Back to {circle?.circleName || "Circle"}
-            </Link>
-            <span className="text-gray-300">•</span>
-            <span className="text-xs font-bold text-gray-500 uppercase tracking-wide">Record-Only Ledger</span>
-          </div>
-          <h1 className="text-2xl font-extrabold text-gray-900">Kitty Savings & Rotation Ledger</h1>
-          <p className="text-xs text-gray-500 mt-0.5">
+          <span className="text-[10px] font-bold text-primary uppercase tracking-wider">Record-Only Ledger</span>
+          <h1 className="m-0 text-lg sm:text-xl font-extrabold text-foreground">Kitty Savings &amp; Rotation Ledger</h1>
+          <p className="m-0 text-xs text-muted-foreground">
             Compliant financial tracking under Chit Funds Act 1982. Direct member-to-member payments with immutable audit history.
           </p>
         </div>
@@ -277,12 +291,13 @@ export const KittyPartyLedgerView: React.FC = () => {
             <>
               {/* Feature 7: Downloadable Statement */}
               <button
+                type="button"
                 onClick={handleDownloadStatement}
                 disabled={isDownloading}
-                className="px-3.5 py-2 bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 text-xs font-bold rounded-xl shadow-sm transition flex items-center gap-1.5"
+                className="px-3.5 py-2 bg-card hover:bg-muted text-foreground border border-border text-xs font-bold rounded-xl shadow-sm transition flex items-center gap-1.5"
                 title="Download monthly ledger statement CSV"
               >
-                <span>📥</span>
+                <Download className="w-3.5 h-3.5 text-primary" />
                 {isDownloading ? "Downloading..." : "Download Statement"}
               </button>
 

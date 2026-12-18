@@ -1,4 +1,4 @@
-import { apiClient } from "../common/apiClient";
+import { apiClient, getStoredUser } from "../common/apiClient";
 import { familyService } from "../common/familyService";
 
 export interface TicketTypeItem {
@@ -408,25 +408,46 @@ export interface PendingActionItemResponse {
   done: boolean;
 }
 
-function parseNumericId(id: number | string | undefined | null): number | null {
+const PREFIXED_ID_RE = /^(?:event|ev|pooja|meal|comp|food|cult)[-_](\d+)$/i;
+
+/**
+ * Resolves an entity id to a positive numeric id.
+ * Accepts plain numbers/numeric strings and a single known activity prefix
+ * (e.g. "event-12", "pooja-5"). Rejects ambiguous composite ids such as
+ * "event-2026-1" instead of stripping all non-digits (which would produce 20261).
+ */
+export function parseNumericId(id: number | string | undefined | null): number | null {
   if (id === undefined || id === null) return null;
-  if (typeof id === "number") return isNaN(id) || id <= 0 ? null : id;
+  if (typeof id === "number") return Number.isFinite(id) && id > 0 ? id : null;
   const str = String(id).trim();
-  if (!/^\d+$/.test(str)) return null; // reject prefixed strings like "ev-1", "pooja-5"
-  const num = Number(str);
-  return isNaN(num) || num <= 0 ? null : num;
+  let digits = str;
+  if (!/^\d+$/.test(str)) {
+    const match = PREFIXED_ID_RE.exec(str);
+    if (!match) return null;
+    digits = match[1];
+  }
+  const num = Number(digits);
+  return Number.isFinite(num) && num > 0 ? num : null;
 }
 
-// In-flight deduplication & short-lived caching for /events/all
+// In-flight deduplication & short-lived caching for /events/all.
+// Keyed by the active user/community so switching tenant never serves another scope's data.
 let getAllEventsPromise: Promise<EventResponse[]> | null = null;
 let cachedAllEvents: EventResponse[] | null = null;
 let cachedAllEventsTimestamp = 0;
+let cachedScopeKey = "";
 const EVENTS_CACHE_TTL_MS = 6000; // 6-second cache TTL to avoid duplicate bursts
+
+function currentScopeKey(): string {
+  const user = getStoredUser();
+  return `${user?.userId ?? ""}:${user?.communityId ?? ""}`;
+}
 
 export function clearEventsCache(): void {
   cachedAllEvents = null;
   cachedAllEventsTimestamp = 0;
   getAllEventsPromise = null;
+  cachedScopeKey = "";
 }
 
 if (typeof window !== "undefined") {
@@ -435,6 +456,7 @@ if (typeof window !== "undefined") {
   window.addEventListener("mana_event_deleted", clearEventsCache);
   window.addEventListener("mana_events_updated", clearEventsCache);
   window.addEventListener("mana_registrations_updated", clearEventsCache);
+  window.addEventListener("mana_community_switched", clearEventsCache);
 }
 
 export const eventService = {
@@ -451,6 +473,13 @@ export const eventService = {
 
   async getAllEvents(forceRefresh = false): Promise<EventResponse[]> {
     const now = Date.now();
+    const scopeKey = currentScopeKey();
+    if (scopeKey !== cachedScopeKey) {
+      cachedAllEvents = null;
+      cachedAllEventsTimestamp = 0;
+      getAllEventsPromise = null;
+      cachedScopeKey = scopeKey;
+    }
     if (!forceRefresh && cachedAllEvents && (now - cachedAllEventsTimestamp < EVENTS_CACHE_TTL_MS)) {
       return cachedAllEvents;
     }
@@ -463,6 +492,7 @@ export const eventService = {
       .then((data) => {
         cachedAllEvents = Array.isArray(data) ? data : [];
         cachedAllEventsTimestamp = Date.now();
+        cachedScopeKey = scopeKey;
         return cachedAllEvents;
       })
       .catch((err) => {
@@ -575,47 +605,17 @@ export const eventService = {
   },
 
   async getPoojaTypes(): Promise<{ id: number; name: string; description?: string }[]> {
-    try {
-      const res = await apiClient.get<{ id: number; name: string; description?: string }[]>("/events/pooja-types");
-      if (Array.isArray(res) && res.length > 0) return res;
-    } catch {
-      // Fallback
-    }
-    return [
-      { id: 1, name: "Ganesh Puja" },
-      { id: 2, name: "Ganapati Homam" },
-      { id: 3, name: "Abhishekam" },
-      { id: 4, name: "Maha Aarti" },
-      { id: 5, name: "Satyanarayan Puja" },
-      { id: 6, name: "Laghu Rudra" },
-      { id: 7, name: "Navagraha Puja" },
-      { id: 8, name: "Sahasranama Archana" },
-    ];
+    const res = await apiClient.get<{ id: number; name: string; description?: string }[]>("/events/pooja-types");
+    return Array.isArray(res) ? res : [];
   },
 
   async createPoojaType(name: string, description?: string): Promise<{ id: number; name: string; description?: string }> {
-    try {
-      return await apiClient.post<{ id: number; name: string; description?: string }>("/events/pooja-types", { name, description });
-    } catch {
-      return { id: Date.now(), name, description };
-    }
+    return apiClient.post<{ id: number; name: string; description?: string }>("/events/pooja-types", { name, description });
   },
 
   async getCulturalCategories(): Promise<{ id: number; name: string; description?: string }[]> {
-    try {
-      const res = await apiClient.get<{ id: number; name: string; description?: string }[]>("/events/cultural-categories");
-      if (Array.isArray(res) && res.length > 0) return res;
-    } catch {
-      // Fallback
-    }
-    return [
-      { id: 1, name: "Classical Dance" },
-      { id: 2, name: "Folk Dance" },
-      { id: 3, name: "Vocal Music" },
-      { id: 4, name: "Instrumental Music" },
-      { id: 5, name: "Drama / Skit" },
-      { id: 6, name: "Devotional Chanting" },
-    ];
+    const res = await apiClient.get<{ id: number; name: string; description?: string }[]>("/events/cultural-categories");
+    return Array.isArray(res) ? res : [];
   },
 
   /** Marks a cultural-event registration as arrived. The server may answer with no body. */
@@ -628,38 +628,21 @@ export const eventService = {
   },
 
   async createCulturalCategory(name: string, description?: string): Promise<{ id: number; name: string; description?: string }> {
-    try {
-      return await apiClient.post<{ id: number; name: string; description?: string }>("/events/cultural-categories", { name, description });
-    } catch {
-      return { id: Date.now(), name, description };
-    }
+    return apiClient.post<{ id: number; name: string; description?: string }>("/events/cultural-categories", { name, description });
   },
 
   async getCulturalPerformanceTypes(): Promise<{ id: number; name: string; description?: string }[]> {
-    try {
-      const res = await apiClient.get<{ id: number; name: string; description?: string }[]>("/events/cultural-performance-types");
-      if (Array.isArray(res) && res.length > 0) return res;
-    } catch {
-      // Fallback
-    }
-    return [
-      { id: 1, name: "Solo Performance" },
-      { id: 2, name: "Duet" },
-      { id: 3, name: "Group Performance (3-8 members)" },
-      { id: 4, name: "Mega Group Performance (8+ members)" },
-    ];
+    const res = await apiClient.get<{ id: number; name: string; description?: string }[]>("/events/cultural-performance-types");
+    return Array.isArray(res) ? res : [];
   },
 
   async createCulturalPerformanceType(name: string, description?: string): Promise<{ id: number; name: string; description?: string }> {
-    try {
-      return await apiClient.post<{ id: number; name: string; description?: string }>("/events/cultural-performance-types", { name, description });
-    } catch {
-      return { id: Date.now(), name, description };
-    }
+    return apiClient.post<{ id: number; name: string; description?: string }>("/events/cultural-performance-types", { name, description });
   },
 
   async getCompetitionCategories(): Promise<{ id: number; name: string; description?: string }[]> {
-    return apiClient.get<{ id: number; name: string; description?: string }[]>("/events/competition-categories");
+    const res = await apiClient.get<{ id: number; name: string; description?: string }[]>("/events/competition-categories");
+    return Array.isArray(res) ? res : [];
   },
 
   async createCompetitionCategory(name: string, description?: string): Promise<{ id: number; name: string; description?: string }> {

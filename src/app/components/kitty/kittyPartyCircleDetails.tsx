@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router";
+import { Check, Dices, Globe, MessageCircle, UserPlus, Wallet } from "lucide-react";
 import { kittyPartyService, type KittyPartyJoinRequest } from "../../../services/kittyPartyService";
 import type { KittyPartyCircleSummary, KittyPartyMember } from "../../../types/kittyPartyTypes";
 import { hasPermission, isAdminOrOwner as checkAdminOrOwner, getRoleLabel, getRoleBadgeColor } from "../../../utils/kittyPartyPermissions";
@@ -7,6 +8,7 @@ import { KittyPartyEventView } from "./kittyPartyEventView";
 import { KittyPartyFeedView } from "./kittyPartyFeedView";
 import { KittyPartyLeaderboardView } from "./kittyPartyLeaderboardView";
 import { KittyPartyVendorPackagesView } from "./kittyPartyVendorPackagesView";
+import { SocialHubSubHeader } from "../social/SocialHubSubHeader";
 
 export const KittyPartyCircleDetails: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -94,16 +96,23 @@ export const KittyPartyCircleDetails: React.FC = () => {
   };
 
   if (loading) {
-    return <div className="p-8 text-center text-gray-400">Loading circle details...</div>;
+    return (
+      <div className="mx-auto max-w-7xl p-8 text-center text-muted-foreground text-sm font-sans">
+        Loading circle details...
+      </div>
+    );
   }
 
   if (!circle) {
     return (
-      <div className="p-8 text-center">
-        <h2 className="text-xl font-bold text-gray-800">Circle Not Found</h2>
-        <Link to="/kitty-party" className="text-pink-600 text-sm mt-2 inline-block">
-          ← Back to Circles
-        </Link>
+      <div className="mx-auto max-w-7xl space-y-5 text-left font-sans">
+        <SocialHubSubHeader section="Circle Details" />
+        <div className="bg-card rounded-2xl p-8 text-center border border-border shadow-sm">
+          <h2 className="m-0 text-xl font-bold text-foreground">Circle Not Found</h2>
+          <Link to="/kitty-party" className="text-primary text-sm font-semibold mt-2 inline-block hover:underline">
+            ← Back to Kitty &amp; Play
+          </Link>
+        </div>
       </div>
     );
   }
@@ -113,38 +122,45 @@ export const KittyPartyCircleDetails: React.FC = () => {
   const isAdminOrOwner = checkAdminOrOwner(currentUserRole);
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
+    <div className="mx-auto max-w-7xl space-y-3.5 text-left font-sans">
+      <SocialHubSubHeader
+        section={circle.circleName}
+        subtitle={circle.description || "Circle workspace, kitty ledger, and live Tambola access."}
+      />
+
       {/* Circle Header Card */}
-      <div className="bg-white rounded-2xl p-6 border border-gray-100 shadow-sm">
+      <div className="bg-card rounded-2xl p-4 sm:p-5 border border-border shadow-2xs">
         <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 mb-2">
-              <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-pink-100 text-pink-800">
+            <div className="flex flex-wrap items-center gap-2 mb-2">
+              <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/70">
                 {circle.categoryCode}
               </span>
-              <span className="text-xs text-gray-400 uppercase font-medium">
+              <span className="text-xs text-muted-foreground uppercase font-medium">
                 {circle.privacyType.replace("_", " ")}
               </span>
               {circle.currentUserRole && (
-                <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-purple-100 text-purple-700">
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-violet-50 text-violet-700 border border-violet-200/70">
                   Role: {circle.currentUserRole}
                 </span>
               )}
               {circle.allowExternalMembers && (
-                <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800">
-                  🌍 Guests Allowed ({circle.externalMembersCount || 0}/{circle.maxExternalMembers || 0})
+                <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800">
+                  <Globe className="w-3 h-3" />
+                  Guests Allowed ({circle.externalMembersCount || 0}/{circle.maxExternalMembers || 0})
                 </span>
               )}
             </div>
-            <h1 className="text-2xl font-extrabold text-gray-900">{circle.circleName}</h1>
-            <p className="text-sm text-gray-500 mt-1 max-w-2xl">{circle.description || "Active community circle."}</p>
+            <h1 className="m-0 text-2xl font-extrabold text-foreground">{circle.circleName}</h1>
+            <p className="m-0 text-sm text-muted-foreground mt-1 max-w-2xl">{circle.description || "Active community circle."}</p>
           </div>
 
           <div className="flex flex-wrap gap-2">
             {!isMember ? (
               <button
+                type="button"
                 onClick={handleJoin}
-                className="px-5 py-2 bg-pink-600 text-white font-bold rounded-xl text-sm shadow hover:bg-pink-700 transition"
+                className="px-5 py-2 bg-primary text-primary-foreground font-bold rounded-xl text-sm shadow-sm hover:opacity-90 transition"
               >
                 Request to Join
               </button>
@@ -152,23 +168,27 @@ export const KittyPartyCircleDetails: React.FC = () => {
               <>
                 {isAdminOrOwner && (
                   <button
+                    type="button"
                     onClick={() => setShowInviteModal(true)}
-                    className="px-4 py-2 bg-pink-50 text-pink-700 font-semibold rounded-xl text-sm border border-pink-200 hover:bg-pink-100"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-50 text-primary font-semibold rounded-xl text-sm border border-indigo-200 hover:bg-indigo-100"
                   >
-                    + Invite Friend
+                    <UserPlus className="w-4 h-4" />
+                    Invite Friend
                   </button>
                 )}
                 <Link
                   to={`/kitty-party/${circleId}/ledger`}
-                  className="px-4 py-2 bg-purple-600 text-white font-semibold rounded-xl text-sm shadow hover:bg-purple-700 transition"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-primary text-primary-foreground font-semibold rounded-xl text-sm shadow-sm hover:opacity-90 transition"
                 >
-                  💰 Kitty Ledger
+                  <Wallet className="w-4 h-4" />
+                  Kitty Ledger
                 </Link>
                 <Link
                   to={`/kitty-party/${circleId}/housie`}
-                  className="px-4 py-2 bg-indigo-600 text-white font-semibold rounded-xl text-sm shadow hover:bg-indigo-700 transition"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-950 text-white font-semibold rounded-xl text-sm shadow-sm hover:bg-indigo-900 transition"
                 >
-                  🎲 Mana Play (Tambola)
+                  <Dices className="w-4 h-4" />
+                  Mana Play (Tambola)
                 </Link>
                 <a
                   href={`https://wa.me/?text=${encodeURIComponent(
@@ -176,10 +196,11 @@ export const KittyPartyCircleDetails: React.FC = () => {
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-4 py-2 bg-emerald-50 text-emerald-700 font-semibold rounded-xl text-sm border border-emerald-200 hover:bg-emerald-100 flex items-center gap-1.5 transition"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-50 text-emerald-700 font-semibold rounded-xl text-sm border border-emerald-200 hover:bg-emerald-100 transition"
                   title="Share on WhatsApp"
                 >
-                  <span>💬 Share WhatsApp</span>
+                  <MessageCircle className="w-4 h-4" />
+                  Share WhatsApp
                 </a>
               </>
             )}
@@ -187,7 +208,7 @@ export const KittyPartyCircleDetails: React.FC = () => {
         </div>
 
         {actionMsg && (
-          <div className="mt-4 p-3 bg-pink-50 border border-pink-200 text-pink-800 text-xs rounded-xl">
+          <div className="mt-4 p-3 bg-indigo-50 border border-indigo-200 text-indigo-900 text-xs rounded-xl font-medium">
             {actionMsg}
           </div>
         )}
@@ -201,16 +222,18 @@ export const KittyPartyCircleDetails: React.FC = () => {
               {joinRequests.map((jr) => (
                 <div key={jr.id} className="py-2 flex items-center justify-between gap-3">
                   <div>
-                    <div className="text-xs font-bold text-gray-900">{jr.fullName}</div>
+                    <div className="text-xs font-bold text-foreground">{jr.fullName}</div>
                     {jr.requestMessage && (
-                      <div className="text-[11px] text-gray-600">{jr.requestMessage}</div>
+                      <div className="text-[11px] text-muted-foreground">{jr.requestMessage}</div>
                     )}
                   </div>
                   <button
+                    type="button"
                     onClick={() => handleApproveJoinRequest(jr.id)}
-                    className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-sm"
+                    className="inline-flex items-center gap-1 px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-sm"
                   >
-                    ✓ Approve
+                    <Check className="w-3.5 h-3.5" />
+                    Approve
                   </button>
                 </div>
               ))}
@@ -220,56 +243,61 @@ export const KittyPartyCircleDetails: React.FC = () => {
       </div>
 
       {/* Navigation Tabs */}
-      <div className="flex items-center gap-2 border-b border-gray-200">
+      <div className="flex items-center gap-2 border-b border-border overflow-x-auto">
         <button
+          type="button"
           onClick={() => setActiveTab("OVERVIEW")}
           className={`pb-3 px-4 text-sm font-bold border-b-2 transition ${
             activeTab === "OVERVIEW"
-              ? "border-pink-600 text-pink-600"
-              : "border-transparent text-gray-500 hover:text-gray-800"
+              ? "border-primary text-primary"
+              : "border-transparent text-muted-foreground hover:text-foreground"
           }`}
         >
           Circle Overview
         </button>
         <button
+          type="button"
           onClick={() => setActiveTab("FEED")}
-          className={`pb-3 px-4 text-sm font-bold border-b-2 transition flex items-center gap-1.5 ${
+          className={`pb-3 px-4 text-sm font-bold border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${
             activeTab === "FEED"
-              ? "border-purple-600 text-purple-600"
-              : "border-transparent text-gray-500 hover:text-gray-800"
+              ? "border-primary text-primary"
+              : "border-transparent text-muted-foreground hover:text-foreground"
           }`}
         >
-          <span>💬</span> Discussion Feed & Announcements
+          Discussion Feed &amp; Announcements
         </button>
         <button
+          type="button"
           onClick={() => setActiveTab("EVENTS")}
-          className={`pb-3 px-4 text-sm font-bold border-b-2 transition flex items-center gap-1.5 ${
+          className={`pb-3 px-4 text-sm font-bold border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${
             activeTab === "EVENTS"
-              ? "border-emerald-600 text-emerald-600"
-              : "border-transparent text-gray-500 hover:text-gray-800"
+              ? "border-primary text-primary"
+              : "border-transparent text-muted-foreground hover:text-foreground"
           }`}
         >
-          <span>🎉</span> Gatherings & RSVP
+          Gatherings &amp; RSVP
         </button>
         <button
+          type="button"
           onClick={() => setActiveTab("LEADERBOARD")}
-          className={`pb-3 px-4 text-sm font-bold border-b-2 transition flex items-center gap-1.5 ${
+          className={`pb-3 px-4 text-sm font-bold border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${
             activeTab === "LEADERBOARD"
-              ? "border-amber-600 text-amber-600"
-              : "border-transparent text-gray-500 hover:text-gray-800"
+              ? "border-primary text-primary"
+              : "border-transparent text-muted-foreground hover:text-foreground"
           }`}
         >
-          <span>🏆</span> Leaderboard & Trophies
+          Leaderboard &amp; Trophies
         </button>
         <button
+          type="button"
           onClick={() => setActiveTab("VENDORS")}
-          className={`pb-3 px-4 text-sm font-bold border-b-2 transition flex items-center gap-1.5 ${
+          className={`pb-3 px-4 text-sm font-bold border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${
             activeTab === "VENDORS"
-              ? "border-emerald-600 text-emerald-600"
-              : "border-transparent text-gray-500 hover:text-gray-800"
+              ? "border-primary text-primary"
+              : "border-transparent text-muted-foreground hover:text-foreground"
           }`}
         >
-          <span>🛍️</span> Party Vendors & Packages
+          Party Vendors &amp; Packages
         </button>
       </div>
 

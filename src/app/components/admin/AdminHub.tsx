@@ -62,6 +62,7 @@ import { AdminAccessManagement } from "./AdminAccessManagement";
 import { SmartDashboard } from "../commons/SmartDashboard";
 import { PlatformOperationsConsole } from "./PlatformOperationsConsole";
 import { AdminSportsMeta } from "./AdminSportsMeta";
+import { AdminJewelleryVendors } from "./AdminJewelleryVendors";
 import { EmailTemplatesTab } from "./EmailTemplatesTab";
 import { NoticeBoard } from "../notices/NoticeBoard";
 import { EmailDeliveryLogTab } from "./EmailDeliveryLogTab";
@@ -114,6 +115,7 @@ const TAB_ITEMS = [
   { id: "email-templates", label: "Email Builder", icon: Mail },
   { id: "email-logs", label: "Email Delivery Logs", icon: Clock },
   { id: "sports-meta", label: "Sports Meta",  icon: Dumbbell },
+  { id: "jewellery-vendors", label: "Jewellery Vendors", icon: Gem },
   { id: "operations", label: "Platform Ops", icon: Server },
   { id: "privacy", label: "Privacy & Retention", icon: Shield },
   { id: "platform-payments", label: "Platform Payments", icon: CreditCard },
@@ -801,6 +803,7 @@ export function AdminHub() {
     if (t.id === "community") return canManageCommunities;
     if (t.id === "users-roles" || t.id === "access-roles") return isSuperAdmin || isAdmin || hasPermission("Manage Roles");
     if (t.id === "sports-meta") return isSuperAdmin || isAdmin;
+    if (t.id === "jewellery-vendors") return isSuperAdmin || isAdmin;
     if (t.id === "platform-payments") return isSuperAdmin;
     if (t.id === "community-payments") return isAdmin || isSuperAdmin;
     if (t.id === "payment-analytics") return isAdmin || isSuperAdmin;
@@ -903,6 +906,7 @@ export function AdminHub() {
         {activeTab === "email-logs" && <EmailDeliveryLogTab />}
         {activeTab === "directory" && <AdminDirectory />}
         {activeTab === "sports-meta" && <AdminSportsMeta isTab />}
+        {activeTab === "jewellery-vendors" && <AdminJewelleryVendors />}
         {activeTab === "operations" && <PlatformOperationsConsole />}
         {activeTab === "privacy" && <PrivacyAdminHub />}
         {activeTab === "platform-payments" && <SuperAdminPaymentSettings />}

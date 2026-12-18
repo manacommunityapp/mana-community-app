@@ -1,7 +1,8 @@
+import { eventLog } from "../../../utils/eventLog";
 import React, { useState, useEffect, useMemo } from "react";
 import { useAuth } from "../../../contexts/AuthContext";
 import { useEventMock } from "./EventMockToggle";
-import { eventService, type DashboardStatsResponse } from "../../../services/events/eventService";
+import { eventService, parseNumericId, type DashboardStatsResponse } from "../../../services/events/eventService";
 import {
   Flame,
   Music,
@@ -165,6 +166,12 @@ interface UserPass {
 
 const INITIAL_PASSES: UserPass[] = [];
 
+/** Normalises a backend id (number, numeric string or single known prefix) to digits, or "". */
+function toNumericIdString(value: string | number | null | undefined): string {
+  const n = parseNumericId(value);
+  return n == null ? "" : String(n);
+}
+
 function countdownFrom(dateStr?: string | null, timeStr?: string | null) {
   if (!dateStr) return { days: 0, hours: 0, mins: 0, secs: 0 };
   const parsedTime = Date.parse(dateStr);
@@ -194,7 +201,7 @@ interface MemberAuctionBidModalProps {
 
 function MemberAuctionBidModal({ activity, onClose, onSuccess }: MemberAuctionBidModalProps) {
   const item = activity.rawAuctionItem || {
-    id: typeof activity.id === "string" ? Number(activity.id.replace(/\D/g, "")) : activity.id,
+    id: typeof activity.id === "string" ? parseNumericId(activity.id) ?? 0 : activity.id,
     name: activity.title,
     category: activity.category || "General",
     description: activity.description,
@@ -207,7 +214,7 @@ function MemberAuctionBidModal({ activity, onClose, onSuccess }: MemberAuctionBi
     leaderName: null,
   };
 
-  const itemId = typeof item.id === "number" ? item.id : Number(String(item.id).replace(/\D/g, "")) || 1;
+  const itemId = typeof item.id === "number" ? item.id : parseNumericId(String(item.id)) ?? 1;
   const isLive = item.status === "LIVE";
   const isClosed = item.status === "CLOSED";
   const minInc = item.minIncrement || 500;
@@ -653,7 +660,7 @@ export function EventMemberView() {
       const getBookedCount = (actId: string, title?: string) => {
         if (!Array.isArray(allRegistrations)) return 0;
         const isPoojaAct = actId.startsWith("pooja-");
-        const actIdNumeric = actId.replace(/\D/g, "");
+        const actIdNumeric = toNumericIdString(actId);
         return allRegistrations
           .filter((r: any) => {
             if (!r || r.status === "CANCELLED") return false;
@@ -963,7 +970,7 @@ export function EventMemberView() {
 
       setActivitiesList(fetchedActivities);
     } catch (err) {
-      console.warn("Failed to fetch live API events:", err);
+      eventLog.warn("Failed to fetch live API events:", err);
       setActivitiesList([]);
     } finally {
       setLoadingApiData(false);
@@ -1032,7 +1039,7 @@ export function EventMemberView() {
         return;
       }
     } catch (err) {
-      console.warn("Could not fetch family members from database API:", err);
+      eventLog.warn("Could not fetch family members from database API:", err);
     }
 
     // Default to the logged-in user as the primary devotee
@@ -1184,7 +1191,7 @@ export function EventMemberView() {
             activityId: r.activityId ? String(r.activityId) : undefined,
             category: isPoojaPass ? "Pooja" : isCompPass ? "Competitions" : isCultPass ? "Cultural" : isFoodPass ? "Food" : "General",
             // Canonical numeric-only id of the Pooja Seva strictly when it is an actual pooja registration
-            poojaSevaId: isPoojaPass ? (rawActId.startsWith("pooja-") ? rawActId.replace(/^pooja-/, "") : (String(r.poojaSevaId || r.activityId || "").replace(/\D/g, "") || undefined)) : undefined,
+            poojaSevaId: isPoojaPass ? (toNumericIdString(r.poojaSevaId || r.activityId) || undefined) : undefined,
             // Parent community event id (different from the pooja seva's own id)
             mainEventId: r.mainEventId != null ? String(r.mainEventId) : undefined,
             eventId: r.eventId ? String(r.eventId) : undefined,
@@ -1220,7 +1227,7 @@ export function EventMemberView() {
         return;
       }
     } catch (err) {
-      console.warn("Could not fetch user registrations from API:", err);
+      eventLog.warn("Could not fetch user registrations from API:", err);
     }
 
     setPassesList([]);
@@ -1258,7 +1265,7 @@ export function EventMemberView() {
   // Fetch user meal registrations for all events that have food activities
   useEffect(() => {
     const foodActs = activitiesList.filter((a) => a.category === "Food" && a.mainEventId);
-    const uniqueEventIds = [...new Set(foodActs.map((a) => String(a.mainEventId!).replace(/\D/g, "")))].filter(Boolean);
+    const uniqueEventIds = [...new Set(foodActs.map((a) => toNumericIdString(a.mainEventId)))].filter(Boolean);
     if (uniqueEventIds.length === 0) return;
     let cancelled = false;
     Promise.all(
@@ -1289,7 +1296,7 @@ export function EventMemberView() {
 
   const isFoodActivityRegistered = (act: Activity): boolean => {
     if (!act.mainEventId) return false;
-    const eid = String(act.mainEventId).replace(/\D/g, "");
+    const eid = toNumericIdString(act.mainEventId);
     const regs = userMealRegs.get(eid);
     if (!regs || !Array.isArray(regs.meals) || regs.meals.length === 0) return false;
     const mealType = (act.mealType || "").toUpperCase();
@@ -1462,9 +1469,9 @@ export function EventMemberView() {
     if (!listToCheck || listToCheck.length === 0) return undefined;
 
     const actIdStr = String(act.id || "").trim();
-    const actIdNumeric = actIdStr.replace(/\D/g, "");
+    const actIdNumeric = toNumericIdString(actIdStr);
     const cleanActTitle = (act.title || "").trim().toLowerCase();
-    const actMainEventId = act.mainEventId ? String(act.mainEventId).replace(/\D/g, "") : null;
+    const actMainEventId = act.mainEventId ? toNumericIdString(act.mainEventId) || null : null;
     const isActPooja = isPoojaActivity(act.category) || actIdStr.startsWith("pooja-");
     const isActComp = act.category?.toLowerCase().includes("competition") || actIdStr.startsWith("comp-");
     const isActCult = act.category?.toLowerCase().includes("cultural") || actIdStr.startsWith("cult-");
@@ -1484,7 +1491,7 @@ export function EventMemberView() {
       if (p.status === "CANCELLED" || p.isEventCancelled) return false;
 
       const passActIdStr = String(p.activityId || "").trim();
-      const passActIdNumeric = passActIdStr.replace(/\D/g, "");
+      const passActIdNumeric = toNumericIdString(passActIdStr);
       const passPoojaIdStr = p.poojaSevaId ? String(p.poojaSevaId).trim() : "";
       const passCatLower = String(p.category || "").toLowerCase();
       const passTypeLower = String(p.passType || "").toLowerCase();
@@ -1510,7 +1517,7 @@ export function EventMemberView() {
                          (p.title || "").toLowerCase().includes("meal");
       const isPassMainEvent = passActIdStr.startsWith("event-") || (!isPassPooja && !isPassComp && !isPassCult && !isPassFood);
       const cleanPassTitle = (p.title || "").trim().toLowerCase();
-      const passMainEventId = p.mainEventId ? String(p.mainEventId).replace(/\D/g, "") : (p.eventId ? String(p.eventId).replace(/\D/g, "") : null);
+      const passMainEventId = p.mainEventId ? (toNumericIdString(p.mainEventId) || null) : (p.eventId ? (toNumericIdString(p.eventId) || null) : null);
 
       // ── Category Check 1: POOJA ACTIVITY ──
       if (isActPooja) {
@@ -1587,14 +1594,14 @@ export function EventMemberView() {
    */
   const isMainEventRegistered = (targetMainEventId?: string | number | null): boolean => {
     if (!targetMainEventId) return true;
-    const targetIdStr = String(targetMainEventId).replace(/\D/g, "");
+    const targetIdStr = toNumericIdString(targetMainEventId);
     if (!targetIdStr) return true;
 
     // 1. Check in active passes for main event pass
     const hasPass = activePasses.some((p) => {
       if (p.status === "CANCELLED" || p.isEventCancelled || p.isEventExpired) return false;
       const passActIdStr = String(p.activityId || "").trim();
-      const passActIdNumeric = passActIdStr.replace(/\D/g, "");
+      const passActIdNumeric = toNumericIdString(passActIdStr);
       const passCatLower = String(p.category || "").toLowerCase();
       const passTypeLower = String(p.passType || "").toLowerCase();
 
@@ -1605,7 +1612,7 @@ export function EventMemberView() {
       const isPassMainEvent = passActIdStr.startsWith("event-") || passCatLower === "general" || (!isPassPooja && !isPassComp && !isPassCult && !isPassFood);
 
       if (isPassMainEvent) {
-        const passMainEventId = p.mainEventId ? String(p.mainEventId).replace(/\D/g, "") : (p.eventId ? String(p.eventId).replace(/\D/g, "") : null);
+        const passMainEventId = p.mainEventId ? (toNumericIdString(p.mainEventId) || null) : (p.eventId ? (toNumericIdString(p.eventId) || null) : null);
         if (passActIdNumeric && passActIdNumeric === targetIdStr) return true;
         if (passMainEventId && passMainEventId === targetIdStr) return true;
       }
@@ -1615,7 +1622,7 @@ export function EventMemberView() {
     if (hasPass) return true;
 
     // 2. Check in mainEventsList / bannerMainEvents
-    const parentEvent = (mainEventsList || []).find((e) => String(e.id || (e as any).rawId).replace(/\D/g, "") === targetIdStr);
+    const parentEvent = (mainEventsList || []).find((e) => toNumericIdString(e.id || (e as any).rawId) === targetIdStr);
     if (parentEvent && (parentEvent.isRegistered || (parentEvent as any).hasRegistered)) {
       return true;
     }
@@ -1793,7 +1800,7 @@ export function EventMemberView() {
 
     const numericId = typeof managePassModal.id === "number"
       ? managePassModal.id
-      : Number(String(managePassModal.id).replace(/\D/g, ""));
+      : parseNumericId(String(managePassModal.id)) ?? NaN;
 
     const updatedData = {
       primaryName: editParticipantName.trim() || managePassModal.participantName,
@@ -1841,7 +1848,7 @@ export function EventMemberView() {
         fetchLiveDataFromBackend();
       }, 1200);
     } catch (err: any) {
-      console.error("Failed to update registration:", err);
+      eventLog.error("Failed to update registration:", err);
       setManageError(err?.message || "Failed to update registration. Please try again.");
     } finally {
       setIsSavingManage(false);
@@ -1857,7 +1864,7 @@ export function EventMemberView() {
     try {
       const numericId = typeof managePassModal.id === "number"
         ? managePassModal.id
-        : Number(String(managePassModal.id).replace(/\D/g, ""));
+        : parseNumericId(String(managePassModal.id)) ?? NaN;
 
       if (!isNaN(numericId) && numericId > 0) {
         await eventService.cancelRegistration(numericId);
@@ -1871,7 +1878,7 @@ export function EventMemberView() {
       loadUserPasses();
       fetchLiveDataFromBackend();
     } catch (err: any) {
-      console.error("Failed to cancel registration:", err);
+      eventLog.error("Failed to cancel registration:", err);
       setManageError(err?.message || "Failed to cancel registration. Please try again.");
     } finally {
       setIsSavingManage(false);
@@ -1894,16 +1901,16 @@ export function EventMemberView() {
       const isPaid = (selectedActivity.fee || 0) > 0;
       const resolvedMainId: number | undefined = (() => {
         if (selectedActivity.mainEventId) {
-          const n = Number(String(selectedActivity.mainEventId).replace(/\D/g, ""));
-          if (!isNaN(n) && n > 0) return n;
+          const n = parseNumericId(selectedActivity.mainEventId);
+          if (n != null) return n;
         }
         if ((selectedActivity as any).eventId) {
-          const n = Number(String((selectedActivity as any).eventId).replace(/\D/g, ""));
-          if (!isNaN(n) && n > 0) return n;
+          const n = parseNumericId((selectedActivity as any).eventId);
+          if (n != null) return n;
         }
         if (activeMainEvent?.id) {
-          const n = typeof activeMainEvent.id === "number" ? activeMainEvent.id : Number(String(activeMainEvent.id).replace(/\D/g, ""));
-          if (!isNaN(n) && n > 0) return n;
+          const n = parseNumericId(activeMainEvent.id);
+          if (n != null) return n;
         }
         return undefined;
       })();
@@ -2070,7 +2077,7 @@ export function EventMemberView() {
     </div>
   </div>
   <div class="no-print" style="text-align: center; margin-top: 24px;">
-    <button data-print style="padding: 12px 28px; background: linear-gradient(to right, #4f46e5, #7c3aed); color: #ffffff; border: none; border-radius: 12px; font-weight: 800; font-size: 13px; cursor: pointer; box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);">
+    <button type="button" data-print style="padding: 12px 28px; background: linear-gradient(to right, #4f46e5, #7c3aed); color: #ffffff; border: none; border-radius: 12px; font-weight: 800; font-size: 13px; cursor: pointer; box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);">
       🖨️ Print / Save as PDF
     </button>
   </div>
@@ -2110,7 +2117,7 @@ export function EventMemberView() {
                   className="w-full bg-muted/70 focus:bg-background text-xs text-foreground placeholder:text-muted-foreground pl-9 pr-8 py-2.5 rounded-2xl border border-border focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all shadow-2xs"
                 />
                 {searchQuery && (
-                  <button
+                  <button type="button"
                     onClick={() => setSearchQuery("")}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   >
@@ -2672,7 +2679,7 @@ export function EventMemberView() {
                   <span>Quick Actions</span>
                 </h3>
                 {selectedCategoryFilter && (
-                  <button
+                  <button type="button"
                     onClick={() => setSelectedCategoryFilter(null)}
                     className="text-[10px] sm:text-[10.5px] font-bold text-rose-600 bg-rose-500/10 px-2.5 py-0.5 rounded-full border border-rose-500/20 hover:bg-rose-500/20 transition-all flex items-center gap-1 cursor-pointer"
                   >
@@ -2687,7 +2694,7 @@ export function EventMemberView() {
                   const Icon = action.icon;
                   const isSelected = selectedCategoryFilter === action.category;
                   return (
-                    <button
+                    <button type="button"
                       key={action.id}
                       onClick={() => {
                         if (action.action === "family" || action.id === "family") {
@@ -2805,7 +2812,7 @@ export function EventMemberView() {
                     </p>
                   </div>
                   {selectedCategoryFilter && (
-                    <button
+                    <button type="button"
                       onClick={() => setSelectedCategoryFilter(null)}
                       className="px-3.5 py-1.5 bg-primary text-primary-foreground text-xs font-bold rounded-xl cursor-pointer shadow-xs hover:bg-primary/90"
                     >
@@ -3017,7 +3024,7 @@ export function EventMemberView() {
                 </h3>
                 <p className="text-xs text-muted-foreground">Digital gate passes for venue entry, pooja sevas &amp; food tokens</p>
               </div>
-              <button
+              <button type="button"
                 onClick={() => setActiveTab("home")}
                 className="px-3 py-1.5 rounded-xl bg-muted text-foreground text-xs font-bold hover:bg-muted/80 transition-colors cursor-pointer w-fit"
               >
@@ -3125,7 +3132,7 @@ export function EventMemberView() {
                     : "Passes matching the selected criteria will appear here."}
                 </p>
                 {passesFilter === "ACTIVE" && (
-                  <button
+                  <button type="button"
                     onClick={() => setActiveTab("home")}
                     className="px-4 py-2 bg-primary text-primary-foreground text-xs font-bold rounded-xl cursor-pointer"
                   >
@@ -3276,13 +3283,13 @@ export function EventMemberView() {
                       </div>
 
                       <div className="flex gap-2 pt-1">
-                        <button
+                        <button type="button"
                           onClick={() => openManageModal(p)}
                           className="flex-1 py-2.5 bg-muted hover:bg-accent border border-border hover:border-primary/40 text-foreground text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 cursor-pointer transition-all shadow-xs active:scale-95"
                         >
                           <Settings className="w-3.5 h-3.5" /> Details
                         </button>
-                        <button
+                        <button type="button"
                           onClick={() => setShowQRPass(p)}
                           className={`flex-[2] py-2.5 text-xs font-bold rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-all shadow-xs active:scale-95 ${
                             isCancelled
@@ -3312,7 +3319,7 @@ export function EventMemberView() {
               <h3 className="text-sm font-bold text-foreground flex items-center gap-1.5">
                 <Receipt className="w-4 h-4 text-primary" /> Verified Payment Receipt
               </h3>
-              <button onClick={() => setViewReceiptModal(null)} className="text-muted-foreground hover:text-foreground cursor-pointer">
+              <button type="button" onClick={() => setViewReceiptModal(null)} className="text-muted-foreground hover:text-foreground cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -3331,7 +3338,7 @@ export function EventMemberView() {
               />
             </div>
             <div className="flex justify-end">
-              <button
+              <button type="button"
                 onClick={() => setViewReceiptModal(null)}
                 className="px-4 py-1.5 rounded-xl bg-primary text-primary-foreground text-xs font-bold shadow-xs cursor-pointer"
               >
@@ -3344,7 +3351,7 @@ export function EventMemberView() {
 
       {/* ─── STICKY MOBILE BOTTOM NAVIGATION BAR ─── */}
       <div className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-card/95 backdrop-blur-md border-t border-border px-3 py-2 flex items-center justify-around shadow-lg">
-        <button
+        <button type="button"
           onClick={() => {
             setMobileModal(null);
             setActiveTab("home");
@@ -3359,7 +3366,7 @@ export function EventMemberView() {
           <span className="text-[9.5px]">Home</span>
         </button>
 
-        <button
+        <button type="button"
           onClick={() => {
             const poojaAction = dynamicQuickActions.find((a) => a.id === "pooja" || a.category === "Pooja") || {
               id: "pooja",
@@ -3388,7 +3395,7 @@ export function EventMemberView() {
           )}
         </button>
 
-        <button
+        <button type="button"
           onClick={() => {
             const lunchDinnerAction = dynamicQuickActions.find((a) => a.id === "lunchDinner" || a.category === "Food") || {
               id: "lunchDinner",
@@ -3411,7 +3418,7 @@ export function EventMemberView() {
           <span className="text-[9.5px]">Meals</span>
         </button>
 
-        <button
+        <button type="button"
           onClick={() => setMobileModal(mobileModal === "passes" ? null : "passes")}
           className={`flex flex-col items-center gap-0.5 p-1 rounded-xl transition-all cursor-pointer relative ${
             mobileModal === "passes" || (!mobileModal && activeTab === "passes") ? "text-indigo-600 font-black scale-105" : "text-muted-foreground font-semibold"
@@ -3424,7 +3431,7 @@ export function EventMemberView() {
           )}
         </button>
 
-        <button
+        <button type="button"
           onClick={() => setMobileModal(mobileModal === "family" ? null : "family")}
           className={`flex flex-col items-center gap-0.5 p-1 rounded-xl transition-all cursor-pointer ${
             mobileModal === "family" ? "text-rose-600 font-black scale-105" : "text-muted-foreground font-semibold"
@@ -3493,7 +3500,7 @@ export function EventMemberView() {
                     <div className="text-center py-8 text-muted-foreground space-y-3">
                       <Flame className="w-8 h-8 mx-auto text-amber-500/60" />
                       <p className="font-semibold text-foreground">No specific pooja slots listed right now</p>
-                      <button
+                      <button type="button"
                         onClick={() => {
                           setMobileModal(null);
                           setSelectedActivity({
@@ -3556,7 +3563,7 @@ export function EventMemberView() {
                         <Sparkles className="w-3.5 h-3.5 text-emerald-500" /> Open to All (No Pass Needed)
                       </div>
                     ) : (
-                      <button
+                      <button type="button"
                         onClick={() => {
                           setMobileModal(null);
                           setSelectedActivity(p);
@@ -3573,7 +3580,7 @@ export function EventMemberView() {
             </div>
 
             <div className="pt-3 border-t border-border flex items-center justify-between">
-              <button
+              <button type="button"
                 onClick={() => {
                   setMobileModal(null);
                   setActiveTab("home");
@@ -3583,7 +3590,7 @@ export function EventMemberView() {
               >
                 View all in main feed →
               </button>
-              <button
+              <button type="button"
                 onClick={() => setMobileModal(null)}
                 className="px-4 py-1.5 rounded-xl bg-muted text-muted-foreground hover:text-foreground text-xs font-semibold cursor-pointer flex items-center gap-1"
               >
@@ -3664,7 +3671,7 @@ export function EventMemberView() {
                     <div className="p-4 rounded-2xl bg-card border border-border text-center space-y-2">
                       <p className="font-semibold text-foreground">Community Mahaprasadam Feast is Free for All Residents</p>
                       <p className="text-[11px] text-muted-foreground">Please show your festival member entry QR pass at the dining counter.</p>
-                      <button
+                      <button type="button"
                         onClick={() => {
                           setMobileModal("passes");
                         }}
@@ -3753,7 +3760,7 @@ export function EventMemberView() {
             </div>
 
             <div className="pt-3 border-t border-border flex items-center justify-between">
-              <button
+              <button type="button"
                 onClick={() => {
                   setMobileModal(null);
                   setActiveTab("home");
@@ -3763,7 +3770,7 @@ export function EventMemberView() {
               >
                 View all food events in feed →
               </button>
-              <button
+              <button type="button"
                 onClick={() => setMobileModal(null)}
                 className="px-4 py-1.5 rounded-xl bg-muted text-muted-foreground hover:text-foreground text-xs font-semibold cursor-pointer flex items-center gap-1"
               >
@@ -3875,7 +3882,7 @@ export function EventMemberView() {
                       : "No passes match the current filter selection."}
                   </p>
                   {mobilePassesFilter === "ACTIVE" && (
-                    <button
+                    <button type="button"
                       onClick={() => {
                         setMobileModal(null);
                         setActiveTab("home");
@@ -3926,7 +3933,7 @@ export function EventMemberView() {
                           <p className="text-[11px] text-muted-foreground font-mono">Pass #{pass.regId || pass.id}</p>
                         </div>
 
-                        <button
+                        <button type="button"
                           onClick={() => {
                             setMobileModal(null);
                             setShowQRPass(pass);
@@ -3968,7 +3975,7 @@ export function EventMemberView() {
             </div>
 
             <div className="pt-3 border-t border-border flex items-center justify-between">
-              <button
+              <button type="button"
                 onClick={() => {
                   setMobileModal(null);
                   setActiveTab("passes");
@@ -3977,7 +3984,7 @@ export function EventMemberView() {
               >
                 Open Full Passes Ledger →
               </button>
-              <button
+              <button type="button"
                 onClick={() => setMobileModal(null)}
                 className="px-4 py-1.5 rounded-xl bg-muted text-muted-foreground hover:text-foreground text-xs font-semibold cursor-pointer flex items-center gap-1"
               >
@@ -4093,7 +4100,7 @@ export function EventMemberView() {
                           <Edit3 className="w-3.5 h-3.5" />
                         </button>
                         {!isSelf && (
-                          <button
+                          <button type="button"
                             onClick={(e) => handleDeleteFamilyMember(member.id, e)}
                             className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors cursor-pointer"
                             title="Remove member"
@@ -4109,7 +4116,7 @@ export function EventMemberView() {
             </div>
 
             <div className="pt-3 border-t border-border flex items-center justify-between gap-2">
-              <button
+              <button type="button"
                 onClick={() => {
                   setShowAddMemberModal(true);
                 }}
@@ -4117,7 +4124,7 @@ export function EventMemberView() {
               >
                 <Plus className="w-3.5 h-3.5" /> Add Family Member
               </button>
-              <button
+              <button type="button"
                 onClick={() => setMobileModal(null)}
                 className="px-4 py-2 rounded-xl bg-muted text-muted-foreground hover:text-foreground text-xs font-semibold cursor-pointer"
               >
@@ -4609,7 +4616,7 @@ export function EventMemberView() {
                 loadUserPasses();
               }}
               meal={{
-                id: actId.replace(/\D/g, "") || actId,
+                id: toNumericIdString(actId) || actId,
                 name: selectedActivity.title,
                 mealType: cat.includes("dinner") || actTitle.includes("dinner") ? "DINNER" : cat.includes("lunch") || actTitle.includes("lunch") ? "LUNCH" : "MEAL PASS",
                 date: selectedActivity.date || selectedActivity.startDate,
@@ -4618,7 +4625,7 @@ export function EventMemberView() {
                 venue: selectedActivity.venue,
                 fee: selectedActivity.fee,
                 isFree: selectedActivity.isFree,
-                mainEventId: selectedActivity.mainEventId ? Number(String(selectedActivity.mainEventId).replace(/\D/g, "")) : undefined,
+                mainEventId: selectedActivity.mainEventId ? parseNumericId(selectedActivity.mainEventId) ?? undefined : undefined,
               }}
               existingRegistration={(selectedActivity as any)?.existingRegistration || null}
               onSuccess={() => {
@@ -4666,7 +4673,7 @@ export function EventMemberView() {
               isMainEventRegistered={isMainEventRegistered(selectedActivity.mainEventId)}
               onRegisterMainEvent={() => {
                 const targetParentId = selectedActivity.mainEventId || activeMainEvent?.id;
-                const parentEv = (mainEventsList || []).find((e) => String(e.id || (e as any).rawId).replace(/\D/g, "") === String(targetParentId).replace(/\D/g, "")) || activeMainEvent;
+                const parentEv = (mainEventsList || []).find((e) => toNumericIdString(e.id || (e as any).rawId) === toNumericIdString(targetParentId)) || activeMainEvent;
                 if (parentEv) {
                   setSelectedActivity({
                     id: `event-${parentEv.id}`,
@@ -4703,7 +4710,7 @@ export function EventMemberView() {
                   const optimisticPass: UserPass = {
                     id: `optimistic-${Date.now()}`,
                     activityId: actIdStr,
-                    poojaSevaId: actIdStr.replace(/\D/g, "") || undefined,
+                    poojaSevaId: toNumericIdString(actIdStr) || undefined,
                     category: "Pooja",
                     passType: "Pooja Registration Pass",
                     title: selectedActivity.title,

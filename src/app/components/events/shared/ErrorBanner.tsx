@@ -17,7 +17,7 @@ export function ErrorBanner({ message, variant = "error", onRetry, className = "
       <AlertCircle className="w-4 h-4 flex-shrink-0" />
       <span className="flex-1">{message}</span>
       {onRetry && (
-        <button onClick={onRetry}
+        <button type="button" onClick={onRetry}
           className="flex items-center gap-1 text-xs font-semibold underline-offset-2 hover:underline ml-2 flex-shrink-0">
           <RefreshCw className="w-3 h-3" /> Retry
         </button>

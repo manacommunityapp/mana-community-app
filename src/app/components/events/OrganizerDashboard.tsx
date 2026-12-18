@@ -1,3 +1,4 @@
+import { eventLog } from "../../../utils/eventLog";
 import React, { useState, useEffect } from 'react';
 import {
   Shield, Search, Filter, Download, CheckCircle2, Clock, XCircle,
@@ -416,7 +417,7 @@ export function OrganizerDashboard({ initialTab = 'registrations' }: OrganizerDa
         if (useMock) setPassesList(INITIAL_PASSES);
       }
     } catch (e: any) {
-      console.warn('Could not load registrations from API:', e);
+      eventLog.warn('Could not load registrations from API:', e);
       if (useMock) {
         setAllRegs(MOCK_REGISTRATIONS);
       } else {
@@ -671,7 +672,7 @@ export function OrganizerDashboard({ initialTab = 'registrations' }: OrganizerDa
                           </span>
                         </td>
                         <td className="p-3 text-right">
-                          <button
+                          <button type="button"
                             onClick={() => handleToggleStatus(pass.id)}
                             className="px-2.5 py-1 rounded-lg text-[10px] font-semibold bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 text-slate-700 transition-all cursor-pointer border border-slate-200"
                           >
@@ -785,7 +786,7 @@ export function OrganizerDashboard({ initialTab = 'registrations' }: OrganizerDa
                 { value: 'competition', label: 'Competition', icon: '🏆' },
                 { value: 'food', label: 'Food & Meals', icon: '🍲' },
               ].map(opt => (
-                <button
+                <button type="button"
                   key={opt.value}
                   onClick={() => { setRegCategory(opt.value as any); setExpandedActivity(null); }}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all border ${
@@ -891,7 +892,7 @@ export function OrganizerDashboard({ initialTab = 'registrations' }: OrganizerDa
             return (
               <div key={key} className="bg-white rounded-xl border border-slate-200/80 overflow-hidden shadow-[0_2px_8px_rgba(0,0,0,0.03)]">
                 {/* Activity header */}
-                <button
+                <button type="button"
                   onClick={() => setExpandedActivity(isExpanded ? null : key)}
                   className="w-full px-4 sm:px-5 py-3.5 flex items-center gap-3 hover:bg-slate-50/60 transition-colors text-left"
                 >

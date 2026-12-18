@@ -45,43 +45,44 @@ export interface EventProspectusDto {
   updatedAt?: string;
 }
 
+export const EMPTY_PROSPECTUS: EventProspectusDto = {
+  bankName: "",
+  accountName: "",
+  accountNumber: "",
+  ifscCode: "",
+  upiId: "",
+  qrCodeUrl: "",
+  helplines: [],
+  contacts: [],
+  packages: [],
+  donations: [],
+};
+
 export const eventProspectusService = {
+  /**
+   * Loads the saved prospectus. A 404 means no prospectus has been configured yet and resolves
+   * to an empty record; other failures propagate so the UI can show a real error state.
+   */
   async getProspectus(eventId?: number): Promise<EventProspectusDto> {
+    const url = eventId ? `/events/prospectus?eventId=${eventId}` : "/events/prospectus";
     try {
-      const url = eventId ? `/events/prospectus?eventId=${eventId}` : `/events/prospectus`;
-      return await apiClient.get<EventProspectusDto>(url);
-    } catch {
+      const data = await apiClient.get<EventProspectusDto | null>(url);
+      if (!data) return { ...EMPTY_PROSPECTUS };
       return {
-        bankName: "State Bank of India",
-        accountName: "Mana Community Cultural Trust",
-        accountNumber: "394820194829",
-        ifscCode: "SBIN0004829",
-        upiId: "manacommunity@sbi",
-        qrCodeUrl: "https://images.unsplash.com/photo-1607604276583-eef5d076aa5f?w=400&q=80",
-        helplines: ["+91 98765 43210", "+91 91234 56789"],
-        contacts: [
-          { id: "c1", name: "Rajesh Sharma", role: "Treasurer", flatNo: "A-402", phone: "+91 98765 43210" },
-          { id: "c2", name: "Suresh Varma", role: "President", flatNo: "B-105", phone: "+91 91234 56789" },
-        ],
-        packages: [
-          { id: "sp1", title: "Title Sponsor", amount: "₹1,00,000", badge: "Exclusive", features: ["Main Stage Banner Branding", "VIP Seating (10 Passes)", "Stall Space 10x10", "Logo on All Banners & Passes"], color: "from-amber-500 to-yellow-600", totalSlots: "1", claimedSlots: "0" },
-          { id: "sp2", title: "Platinum Sponsor", amount: "₹50,000", badge: "Popular", features: ["Main Stage Side Banner", "VIP Seating (6 Passes)", "Stall Space 8x8", "Logo on Passes"], color: "from-slate-400 to-slate-600", totalSlots: "3", claimedSlots: "1" },
-          { id: "sp3", title: "Gold Sponsor", amount: "₹25,000", badge: "Value", features: ["Ground Perimeter Banner", "VIP Seating (4 Passes)", "Logo on Flyer"], color: "from-amber-600 to-amber-700", totalSlots: "5", claimedSlots: "2" },
-        ],
-        donations: [
-          { id: "d1", title: "Mahaprasadam Seva", amount: "₹5,001", desc: "Sponsor lunch & dinner prasadam for 500+ devotees on festival day", badge: "80G Tax Exempt", category: "Annadhanam" },
-          { id: "d2", title: "Pushpalankara Seva", amount: "₹3,001", desc: "Sponsor grand floral decoration for deity & main stage area", badge: "80G Tax Exempt", category: "Decoration" },
-        ],
+        ...EMPTY_PROSPECTUS,
+        ...data,
+        helplines: Array.isArray(data.helplines) ? data.helplines : [],
+        contacts: Array.isArray(data.contacts) ? data.contacts : [],
+        packages: Array.isArray(data.packages) ? data.packages : [],
+        donations: Array.isArray(data.donations) ? data.donations : [],
       };
+    } catch (err: any) {
+      if (err?.status === 404) return { ...EMPTY_PROSPECTUS };
+      throw err;
     }
   },
 
   async saveProspectus(dto: EventProspectusDto): Promise<EventProspectusDto> {
-    try {
-      return await apiClient.post<EventProspectusDto>("/events/prospectus", dto);
-    } catch (e) {
-      console.warn("Prospectus saved locally:", e);
-      return dto;
-    }
+    return apiClient.post<EventProspectusDto>("/events/prospectus", dto);
   },
 };

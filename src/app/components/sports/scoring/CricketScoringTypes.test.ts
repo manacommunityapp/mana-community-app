@@ -1,4 +1,7 @@
 import { describe, it, expect } from "vitest";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MatchLiveTabs } from "./ScoringConsoleSections";
 import {
   calculateProjectedScore,
   calculateOverRuns,
@@ -75,5 +78,66 @@ describe("CricketScoringTypes helpers", () => {
       { id: 4, matchId: 1, inningsNumber: 1, overNumber: 0, ballNumber: 3, deliveryNumber: 4, runsScored: 0, isBoundary: false, isSix: false, extrasType: "WIDE", extrasRuns: 1, isWicket: false, batsmanId: 2, batsmanName: "C", bowlerId: 10, bowlerName: "B", totalRuns: 11, totalWickets: 1, totalOvers: "0.3" },
     ];
     expect(calculateCurrentPartnership(recentBalls, 1)).toEqual({ runs: 7, balls: 1 });
+  });
+});
+
+describe("MatchLiveTabs Bowler tab", () => {
+  it("renders the Bowler tab beside Timeline and displays bowling figures with Active highlight", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(MatchLiveTabs, {
+        activeTab: "bowler",
+        onChangeTab: () => {},
+        innings: {
+          battingTeamId: 10,
+          battingTeamName: "Breeze Blasters",
+          totalRuns: 68,
+          totalWickets: 2,
+          totalOvers: "6.4",
+          runRate: "10.20",
+          thisOver: ["•", "4", "1", "6"],
+          batters: [],
+          bowlers: [
+            { playerId: 91, playerName: "Vikram Nair", overs: "2.4", runs: 21, wickets: 1, maidens: 0, economy: "7.88", dots: 6 },
+            { playerId: 92, playerName: "Karan Patel", overs: "2.0", runs: 19, wickets: 1, maidens: 0, economy: "9.50", dots: 4 },
+          ],
+        },
+        inningsNumber: 1,
+        recentBalls: [],
+        partnership: { runs: 24, balls: 15 },
+        auditLogs: [],
+        queuedEvents: [],
+        currentBowlerId: 91,
+        maxOversPerBowler: 4,
+      })
+    );
+
+    const timelineIdx = html.indexOf("Timeline (0)");
+    const bowlerTabIdx = html.indexOf(">Bowler</button>");
+    expect(timelineIdx).toBeGreaterThan(-1);
+    expect(bowlerTabIdx).toBeGreaterThan(timelineIdx);
+
+    expect(html).toContain("Bowling Figures");
+    expect(html).toContain("Max 4 ov/bowler");
+    expect(html).toContain("Vikram Nair");
+    expect(html).toContain("Active");
+    expect(html).toContain("7.88");
+    expect(html).toContain("Karan Patel");
+  });
+
+  it("renders empty bowling figures message when no bowlers have bowled yet", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(MatchLiveTabs, {
+        activeTab: "bowler",
+        onChangeTab: () => {},
+        innings: null,
+        inningsNumber: 2,
+        recentBalls: [],
+        partnership: { runs: 0, balls: 0 },
+        auditLogs: [],
+        queuedEvents: [],
+      })
+    );
+
+    expect(html).toContain("No bowling stats recorded yet for Innings 2.");
   });
 });

@@ -12,7 +12,7 @@ export interface PlayerOption {
   teamId?: number;
 }
 
-export type ConsoleTab = "commentary" | "scorecard" | "partnerships" | "audit";
+export type ConsoleTab = "commentary" | "scorecard" | "partnerships" | "audit" | "bowler";
 
 export type SyncHealth = "live" | "offline" | "pending" | "failed";
 

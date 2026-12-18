@@ -482,6 +482,8 @@ export function Layout() {
     "Wellness Nutrition": ["FOOD_OS", "HEALTH"],
     "Kitty & Social Circles": "SOCIAL_CIRCLES",
     "Social Circles": "SOCIAL_CIRCLES",
+    "Social Hub": "SOCIAL_CIRCLES",
+    "Mana Social Hub": "SOCIAL_CIRCLES",
     "Movie Night": ["ENTERTAINMENT", "MOVIES"],
     "Fixed Deposits": ["FINANCE_MGMT", "PERSONAL_FINANCE"],
     "Digital Gold": ["FINANCE_MGMT", "PERSONAL_FINANCE"],
@@ -571,8 +573,7 @@ export function Layout() {
         { to: "/events", icon: CalendarDays, label: "Events", menuKey: "events" },
         { to: "/movies", icon: Film, label: "Movie Night", badge: "Cinema", menuKey: "movies" },
         { to: "/trips", icon: Compass, label: "Community Trips", menuKey: "trips" },
-        { to: "/kitty-party", icon: Sparkles, label: "Kitty & Social Circles", badge: "New", menuKey: "kitty-party" },
-        { to: "/social", icon: Users, label: "Social Circles", badge: "New", menuKey: "social-circles" },
+        { to: "/social-hub", icon: Users, label: "Social Hub", badge: "New", menuKey: "social-hub" },
         { to: "/manakit", icon: Calculator, label: "ManaKit", badge: "Hot", menuKey: "manakit-tools" },
         { to: "/split", icon: PieChart, label: "Mana Split", badge: "New", menuKey: "split-bill" },
         { to: "/pets", icon: Heart, label: "Pet Registry", menuKey: "pets" },
@@ -664,6 +665,13 @@ export function Layout() {
 
     // Tier 1: dynamic menuPermissions from backend (populated after /users/me)
     if (menuKey && user?.menuPermissions && user.menuPermissions.length > 0) {
+      if (menuKey === "social-hub") {
+        return (
+          hasMenuPermission("social-hub", "view") ||
+          hasMenuPermission("social-circles", "view") ||
+          hasMenuPermission("kitty-party", "view")
+        );
+      }
       return hasMenuPermission(menuKey, "view");
     }
 
@@ -715,7 +723,7 @@ export function Layout() {
     if (label === "Fresh" || label === "Mana Fresh") return isModuleEnabled("FOOD_OS");
     if (label === "Daily Basket") return isModuleEnabled("FOOD_OS");
     if (label === "Wellness Nutrition") return isModuleEnabled(["FOOD_OS", "HEALTH"]);
-    if (label === "Kitty & Social Circles" || label === "Social Circles") return isModuleEnabled("SOCIAL_CIRCLES");
+    if (label === "Kitty & Social Circles" || label === "Social Circles" || label === "Social Hub" || label === "Mana Social Hub") return isModuleEnabled("SOCIAL_CIRCLES");
     if (label === "Fixed Deposits") return true;
     if (label === "Digital Gold") return true;
     if (label === "Jewellery & Try-On") return true;
@@ -799,7 +807,7 @@ export function Layout() {
             effectiveCollapsed ? "lg:w-[68px]" : "lg:w-64"
           )}
         >
-          <div className="flex flex-col h-full overflow-hidden w-full bg-sidebar">
+          <div className="flex flex-col h-full overflow-hidden w-full">
             {/* Header: App Logo & Collapse Action */}
             <div
               className={cn(
@@ -843,7 +851,7 @@ export function Layout() {
                 "my-2 shrink-0 transition-all",
                 effectiveCollapsed
                   ? "mx-2 rounded-xl p-1 lg:mx-0 lg:px-2 lg:border-0 lg:bg-transparent lg:flex lg:justify-center"
-                  : "mx-3 rounded-2xl p-2.5 border border-white/10 bg-slate-800/50 backdrop-blur-xs"
+                  : "mx-3 rounded-2xl p-2.5 border border-white/15 bg-white/10 backdrop-blur-xs"
               )}
             >
               {/* On Desktop Collapsed: Avatar only */}

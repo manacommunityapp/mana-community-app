@@ -18,7 +18,7 @@ import { Textarea } from "../ui/textarea";
 import { cn } from "../ui/utils";
 import { eventService, type EventResponse } from "../../../services/events/eventService";
 import { eventProgramService, type ActivityRegistrationResponse, type EventProgramResponse } from "../../../services/events/eventProgramService";
-import { CollapsibleFormSection, type RegistrationFormConfig, type FormField } from "./EventRegistrationFormBuilder";
+import { CollapsibleFormSection } from "./EventRegistrationFormBuilder";
 import { userService } from "../../../services/common/userService";
 import { isRegistrationClosed } from "../../../utils/eventDeadlineUtils";
 import { unifiedPaymentService } from "../../../services/payments/unifiedPaymentService";
@@ -49,7 +49,7 @@ const AGE_CATEGORIES = [
 
 /* ─── Mock event for demo ─── */
 /** Placeholder with nothing in it, used only while there is no event to show. */
-const MOCK_EVENT = {
+const EMPTY_EVENT = {
   id: 0,
   title: "",
   description: "",
@@ -168,7 +168,7 @@ function Step1Type({ form, update }: { form: RegistrationForm; update: (k: keyof
         {types.map(t => {
           const isSelected = form.registrationType === t.id;
           return (
-            <button
+            <button type="button"
               key={t.id}
               onClick={() => update("registrationType", t.id)}
               className={cn(
@@ -393,7 +393,7 @@ function Step3Family({
                     {member.relationship && <span className="text-indigo-500 ml-1">· {member.relationship}</span>}
                   </span>
                 </div>
-                <button
+                <button type="button"
                   onClick={() => removeMember(member.id)}
                   className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-500 hover:bg-rose-50 transition-all"
                 >
@@ -458,7 +458,7 @@ function Step3Family({
       </div>
 
       {/* Add member button */}
-      <button
+      <button type="button"
         onClick={addMember}
         className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl border-2 border-dashed border-slate-300 text-sm font-bold text-slate-500 hover:border-indigo-300 hover:text-indigo-600 hover:bg-indigo-50/30 transition-all"
       >
@@ -570,7 +570,7 @@ function Step4Additional({ form, update }: { form: RegistrationForm; update: (k:
             <Label className={LABEL_CLS}>T-Shirt Size</Label>
             <div className="flex gap-2 flex-wrap">
               {TSHIRT_SIZES.map(sz => (
-                <button
+                <button type="button"
                   key={sz}
                   onClick={() => update("tshirtSize", form.tshirtSize === sz ? "" : sz)}
                   className={cn(
@@ -595,7 +595,7 @@ function Step4Additional({ form, update }: { form: RegistrationForm; update: (k:
         </p>
         <div className="flex gap-2 flex-wrap">
           {REFERRAL_SOURCES.map(src => (
-            <button
+            <button type="button"
               key={src}
               onClick={() => update("referralSource", form.referralSource === src ? "" : src)}
               className={cn(
@@ -614,7 +614,7 @@ function Step4Additional({ form, update }: { form: RegistrationForm; update: (k:
       {/* Terms */}
       <div className="pt-3 border-t border-slate-100 space-y-3">
         <label className="flex items-start gap-3 cursor-pointer group">
-          <button
+          <button type="button"
             onClick={() => update("agreeTerms", !form.agreeTerms)}
             className={cn(
               "w-5 h-5 rounded-md border-2 flex items-center justify-center flex-shrink-0 mt-0.5 transition-all",
@@ -633,7 +633,7 @@ function Step4Additional({ form, update }: { form: RegistrationForm; update: (k:
         </label>
 
         <label className="flex items-start gap-3 cursor-pointer group">
-          <button
+          <button type="button"
             onClick={() => update("agreePhotography", !form.agreePhotography)}
             className={cn(
               "w-5 h-5 rounded-md border-2 flex items-center justify-center flex-shrink-0 mt-0.5 transition-all",
@@ -667,7 +667,7 @@ function StepPayment({ form, update }: { form: RegistrationForm; update: (k: key
 
       <div className="space-y-2.5">
         {paymentMethods.map(m => (
-          <button
+          <button type="button"
             key={m.id}
             onClick={() => update("paymentMethod", m.id)}
             className={cn(
@@ -725,7 +725,7 @@ function StepPayment({ form, update }: { form: RegistrationForm; update: (k: key
 }
 
 /* ─── Step 5: Review & Confirm ─── */
-function Step5Review({ form, event }: { form: RegistrationForm; event: typeof MOCK_EVENT | EventResponse }) {
+function Step5Review({ form, event }: { form: RegistrationForm; event: typeof EMPTY_EVENT | EventResponse }) {
   const regId = `REG-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
   const name = `${form.firstName} ${form.lastName}`.trim() || "Attendee";
   const totalAttendees = form.registrationType === "family" ? form.familyMembers.length + 1 : 1;
@@ -901,7 +901,7 @@ function Step5Review({ form, event }: { form: RegistrationForm; event: typeof MO
             { icon: Download, label: "Download" },
             { icon: Share2, label: "Share" },
           ].map(a => (
-            <button
+            <button type="button"
               key={a.label}
               className="flex-1 flex items-center justify-center gap-2 py-3.5 text-xs font-bold text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 transition-all"
             >
@@ -909,128 +909,6 @@ function Step5Review({ form, event }: { form: RegistrationForm; event: typeof MO
             </button>
           ))}
         </div>
-      </div>
-    </div>
-  );
-}
-
-/* ─── Dynamic Form Renderer ─── */
-function DynamicFormRenderer({
-  fields,
-  values,
-  onChange,
-}: {
-  fields: FormField[];
-  values: Record<string, any>;
-  onChange: (id: string, value: any) => void;
-}) {
-  return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap gap-x-4 gap-y-4">
-        {fields.map(field => {
-          const widthCls = field.width === "half" ? "w-full sm:w-[calc(50%-8px)]" : "w-full";
-
-          if (field.type === "section") {
-            return (
-              <div key={field.id} className="w-full pt-3 first:pt-0">
-                <p className="text-sm font-bold text-indigo-600">{field.label}</p>
-                {field.description && <p className="text-[10px] text-slate-400 mt-0.5">{field.description}</p>}
-              </div>
-            );
-          }
-
-          if (field.type === "family_repeater") return null;
-
-          if (field.type === "checkbox") {
-            return (
-              <div key={field.id} className={cn(widthCls)}>
-                <label className="flex items-start gap-3 cursor-pointer group">
-                  <button
-                    onClick={() => onChange(field.id, !values[field.id])}
-                    className={cn(
-                      "w-5 h-5 rounded-md border-2 flex items-center justify-center flex-shrink-0 mt-0.5 transition-all",
-                      values[field.id]
-                        ? "border-indigo-500 bg-indigo-500"
-                        : "border-slate-300 group-hover:border-indigo-300"
-                    )}
-                  >
-                    {values[field.id] && <CheckCircle2 className="w-3.5 h-3.5 text-white" />}
-                  </button>
-                  <span className="text-xs text-slate-600 leading-relaxed">
-                    {field.label}
-                    {field.required && <span className="text-rose-500 ml-0.5">*</span>}
-                  </span>
-                </label>
-              </div>
-            );
-          }
-
-          if (field.type === "radio") {
-            return (
-              <div key={field.id} className={cn(widthCls)}>
-                <Label className={LABEL_CLS}>
-                  {field.label}{field.required && <span className="text-rose-500 ml-0.5">*</span>}
-                </Label>
-                <div className="flex gap-2 flex-wrap">
-                  {field.options.map(opt => (
-                    <button
-                      key={opt}
-                      onClick={() => onChange(field.id, values[field.id] === opt ? "" : opt)}
-                      className={cn(
-                        "px-3 py-2 rounded-xl border text-xs font-semibold transition-all",
-                        values[field.id] === opt
-                          ? "border-indigo-400 bg-indigo-50 text-indigo-700"
-                          : "border-slate-200 bg-white text-slate-600 hover:border-indigo-200 hover:bg-indigo-50/30"
-                      )}
-                    >
-                      {opt}
-                    </button>
-                  ))}
-                </div>
-                {field.description && <p className="text-[10px] text-slate-400 mt-1">{field.description}</p>}
-              </div>
-            );
-          }
-
-          return (
-            <div key={field.id} className={cn(widthCls)}>
-              <Label className={LABEL_CLS}>
-                {field.label}{field.required && <span className="text-rose-500 ml-0.5">*</span>}
-              </Label>
-              {field.type === "textarea" ? (
-                <Textarea
-                  value={values[field.id] ?? ""}
-                  onChange={e => onChange(field.id, e.target.value)}
-                  placeholder={field.placeholder}
-                  className="w-full px-4 py-3 rounded-xl border-slate-200 bg-white text-sm text-slate-800 focus-visible:border-indigo-400 focus-visible:ring-indigo-50 min-h-[60px]"
-                  rows={2}
-                />
-              ) : field.type === "select" || field.type === "multiselect" ? (
-                <Select value={values[field.id] ?? ""} onValueChange={v => onChange(field.id, v)}>
-                  <SelectTrigger className={INPUT_CLS}>
-                    <SelectValue placeholder={field.placeholder || "Select..."} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {field.options.map(opt => (
-                      <SelectItem key={opt} value={opt}>{opt}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              ) : (
-                <Input
-                  type={field.type === "number" ? "number" : field.type === "email" ? "email" : field.type === "phone" ? "tel" : field.type === "date" ? "date" : "text"}
-                  value={values[field.id] ?? ""}
-                  onChange={e => onChange(field.id, e.target.value)}
-                  placeholder={field.placeholder}
-                  min={field.validation?.min}
-                  max={field.validation?.max}
-                  className={INPUT_CLS}
-                />
-              )}
-              {field.description && <p className="text-[10px] text-slate-400 mt-1">{field.description}</p>}
-            </div>
-          );
-        })}
       </div>
     </div>
   );
@@ -1049,46 +927,47 @@ export function EventPublicRegistration() {
   const [programs, setPrograms] = useState<EventProgramResponse[]>([]);
   const [registrationResult, setRegistrationResult] = useState<ActivityRegistrationResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [formConfig, setFormConfig] = useState<RegistrationFormConfig | null>(null);
-  const [dynamicValues, setDynamicValues] = useState<Record<string, any>>({});
+  const [loadError, setLoadError] = useState("");
   const [idempotencyKey] = useState(() => globalThis.crypto?.randomUUID?.() ?? generateId());
-
-  const handleDynamicChange = (id: string, value: any) => {
-    setDynamicValues(prev => ({ ...prev, [id]: value }));
-  };
 
   useEffect(() => {
     if (!isAuthenticated) {
-      const params = new URLSearchParams({ redirect: "/events" });
-      if (eventId) params.set("event", eventId);
+      const target = eventId ? `/event-register/${encodeURIComponent(eventId)}` : "/events";
+      const params = new URLSearchParams({ redirect: target });
       navigate(`/login?${params.toString()}`, { replace: true });
     }
   }, [isAuthenticated, eventId, navigate]);
 
   useEffect(() => {
-    if (eventId) {
-      const id = parseInt(eventId);
-      if (!isNaN(id)) {
-        eventService
-          .getById(id)
-          .then(ev => {
-            setEvent(ev);
-            // TODO: fetch form config from API when available
-            // eventService.getRegistrationFormConfig(id).then(setFormConfig);
-            return eventProgramService.getByEvent(id).then(setPrograms).catch(() => setPrograms([]));
-          })
-          .catch(() => {})
-          .finally(() => setLoading(false));
-      } else {
-        setLoading(false);
-      }
-    } else {
+    setLoadError("");
+    if (!eventId) {
       setLoading(false);
+      return;
     }
+    const id = Number(eventId);
+    if (!Number.isFinite(id) || id <= 0) {
+      setLoadError("Invalid event link. Please check the address and try again.");
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    eventService
+      .getById(id)
+      .then(ev => {
+        if (!ev) {
+          setLoadError("This event could not be found or is no longer available.");
+          return;
+        }
+        setEvent(ev);
+        return eventProgramService.getByEvent(id).then(setPrograms).catch(() => setPrograms([]));
+      })
+      .catch((err: any) => {
+        setLoadError(err?.message || "We could not load this event. Please try again later.");
+      })
+      .finally(() => setLoading(false));
   }, [eventId]);
 
-  const displayEvent = event ?? MOCK_EVENT;
-  const hasDynamicForm = formConfig && formConfig.fields.length > 0;
+  const displayEvent = event ?? EMPTY_EVENT;
   const isClosed = isRegistrationClosed(displayEvent) && !isRegistered;
   const maxCapacity = (displayEvent as any)?.maxAttendees ?? displayEvent?.capacity;
   const currentCount = displayEvent?.attendees ?? (displayEvent as any)?.registrationCount ?? 0;
@@ -1206,7 +1085,11 @@ export function EventPublicRegistration() {
 
   const handleConfirm = async () => {
     if (isRegistrationBlocked) return;
-    if (event) {
+    if (!event) {
+      setRegError("Event details are unavailable. Please reload the page and try again.");
+      return;
+    }
+    {
       setRegistering(true);
       setRegError("");
       try {
@@ -1255,7 +1138,6 @@ export function EventPublicRegistration() {
               referralSource: form.referralSource,
               agreeTerms: form.agreeTerms,
               agreePhotography: form.agreePhotography,
-              dynamicValues,
             },
           });
           setRegistrationResult(result);
@@ -1263,7 +1145,8 @@ export function EventPublicRegistration() {
           await eventService.register(event.id);
         }
 
-        // If event requires payment and user chose an online payment method
+        // If event requires payment and user chose an online payment method, a failed payment
+        // order must not be silently treated as a completed registration.
         const eventPrice = "price" in displayEvent ? Number(displayEvent.price) : 0;
         if (eventPrice && eventPrice > 0 && form.paymentMethod !== "cash") {
           try {
@@ -1274,8 +1157,12 @@ export function EventPublicRegistration() {
               description: `Event Registration: ${eventTitle || "Community Event"}`,
               gateway: form.paymentMethod === "upi" ? "CASHFREE" : "RAZORPAY",
             });
-          } catch (payErr) {
-            console.warn("Payment order creation notice:", payErr);
+          } catch (payErr: any) {
+            setRegError(
+              payErr?.message ||
+                "Your registration was received, but the payment could not be started. Please retry payment or contact the organizer.",
+            );
+            return;
           }
         }
 
@@ -1297,8 +1184,6 @@ export function EventPublicRegistration() {
       } finally {
         setRegistering(false);
       }
-    } else {
-      setIsRegistered(true);
     }
   };
 
@@ -1346,7 +1231,26 @@ export function EventPublicRegistration() {
   }
 
   if (!event) {
-    return <p role="alert" className="p-10 text-center text-sm text-slate-600">This event could not be found.</p>;
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-indigo-50/30 flex items-center justify-center px-4">
+        <div role="alert" className="max-w-md w-full rounded-2xl border border-rose-100 bg-white p-6 text-center space-y-3 shadow-sm">
+          <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-500 flex items-center justify-center mx-auto">
+            <AlertCircle className="w-6 h-6" />
+          </div>
+          <h1 className="font-black text-slate-900">Event unavailable</h1>
+          <p className="text-sm text-slate-500">
+            {loadError || "This event could not be found."}
+          </p>
+          <Button
+            type="button"
+            onClick={() => navigate("/events")}
+            className="inline-flex items-center gap-1.5 px-4 py-2 h-auto rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700"
+          >
+            Back to Events
+          </Button>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -1502,11 +1406,7 @@ export function EventPublicRegistration() {
               ) : step === 3 ? (
                 <Step3Family form={form} setForm={setForm} />
               ) : step === 4 ? (
-                hasDynamicForm ? (
-                  <DynamicFormRenderer fields={formConfig!.fields} values={dynamicValues} onChange={handleDynamicChange} />
-                ) : (
-                  <Step4Additional form={form} update={update} />
-                )
+                <Step4Additional form={form} update={update} />
               ) : step === 55 ? (
                 <StepPayment form={form} update={update} />
               ) : step === 5 ? (

@@ -690,6 +690,8 @@ interface RequestInitLike {
   signal?: AbortSignal;
   timeoutMs?: number;
   retries?: number;
+  /** When set to "blob" or "blobWithHeaders", the raw binary response is returned instead of JSON. */
+  responseType?: "blob" | "blobWithHeaders";
 }
 
 /**
@@ -831,6 +833,17 @@ async function request<T>(path: string, init: RequestInitLike, isRetry = false):
       correlationId,
       path,
     });
+  }
+
+  if (init.responseType === "blob" || init.responseType === "blobWithHeaders") {
+    if (!res.ok) {
+      return handleResponse<never>(res, correlationId, path);
+    }
+    const blob = await res.blob();
+    if (init.responseType === "blobWithHeaders") {
+      return { blob, headers: Object.fromEntries(res.headers.entries()) } as unknown as T;
+    }
+    return blob as unknown as T;
   }
 
   return handleResponse<T>(res, correlationId, path);
@@ -1000,6 +1013,36 @@ export const apiClient = {
       signal: options?.signal,
       timeoutMs: options?.timeoutMs,
       idempotencyKey: options?.idempotencyKey,
+    });
+  },
+
+  /** Download a binary/CSV response through the shared API client (auth, refresh, errors). */
+  async getBlob(path: string, options?: RequestOptions): Promise<Blob> {
+    return request<Blob>(appendQueryParams(path, options?.params), {
+      method: "GET",
+      headers: options?.headers,
+      signal: options?.signal,
+      timeoutMs: options?.timeoutMs ?? 60000,
+      responseType: "blob",
+    });
+  },
+
+  /** POST a binary/CSV response through the shared API client, returning headers for metadata. */
+  async postBlobWithHeaders(
+    path: string,
+    formData: FormData,
+    options?: RequestOptions
+  ): Promise<{ blob: Blob; headers: Record<string, string> }> {
+    getCache.clear();
+    return request<{ blob: Blob; headers: Record<string, string> }>(path, {
+      method: "POST",
+      body: formData,
+      form: true,
+      headers: options?.headers,
+      signal: options?.signal,
+      timeoutMs: options?.timeoutMs ?? 60000,
+      idempotencyKey: options?.idempotencyKey,
+      responseType: "blobWithHeaders",
     });
   },
 

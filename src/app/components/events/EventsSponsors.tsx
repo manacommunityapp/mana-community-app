@@ -162,6 +162,8 @@ export function ConfigureProspectusModal({
   setBankConfig: React.Dispatch<React.SetStateAction<BankPaymentConfig>>;
 }) {
   const [tab, setTab] = useState<"tiers" | "schemes" | "bank" | "contacts">("tiers");
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
   if (!isOpen) return null;
 
@@ -227,36 +229,45 @@ export function ConfigureProspectusModal({
     }));
   };
 
-  const handleSave = () => {
-    eventProspectusService.saveProspectus({
-      bankName: bankConfig.bankName,
-      accountName: bankConfig.accountName,
-      accountNumber: bankConfig.accountNumber,
-      ifscCode: bankConfig.ifscCode,
-      upiId: bankConfig.upiId,
-      qrCodeUrl: bankConfig.qrCodeUrl,
-      helplines: Array.isArray(bankConfig.helplines) ? bankConfig.helplines : bankConfig.helplines ? [bankConfig.helplines] : [],
-      contacts: bankConfig.contacts,
-      packages: packages.map(p => ({
-        id: p.id,
-        title: p.name,
-        amount: p.price,
-        badge: p.badge || "Standard",
-        features: p.perks,
-        color: p.color,
-        totalSlots: p.slots || "0",
-        claimedSlots: p.claimed || "0",
-      })),
-      donations: donationSchemes.map(d => ({
-        id: d.id,
-        title: d.title,
-        amount: d.amount,
-        desc: d.desc,
-        badge: d.badge || "80G Exempt",
-        category: d.category || "General",
-      })),
-    }).catch(() => {});
-    onClose();
+  const handleSave = async () => {
+    if (saving) return;
+    setSaving(true);
+    setSaveError("");
+    try {
+      await eventProspectusService.saveProspectus({
+        bankName: bankConfig.bankName,
+        accountName: bankConfig.accountName,
+        accountNumber: bankConfig.accountNumber,
+        ifscCode: bankConfig.ifscCode,
+        upiId: bankConfig.upiId,
+        qrCodeUrl: bankConfig.qrCodeUrl,
+        helplines: Array.isArray(bankConfig.helplines) ? bankConfig.helplines : bankConfig.helplines ? [bankConfig.helplines] : [],
+        contacts: bankConfig.contacts,
+        packages: packages.map(p => ({
+          id: p.id,
+          title: p.name,
+          amount: p.price,
+          badge: p.badge || "Standard",
+          features: p.perks,
+          color: p.color,
+          totalSlots: p.slots || "0",
+          claimedSlots: p.claimed || "0",
+        })),
+        donations: donationSchemes.map(d => ({
+          id: d.id,
+          title: d.title,
+          amount: d.amount,
+          desc: d.desc,
+          badge: d.badge || "80G Exempt",
+          category: d.category || "General",
+        })),
+      });
+      onClose();
+    } catch (err: any) {
+      setSaveError(err?.message || "Failed to save prospectus. Please try again.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -272,23 +283,23 @@ export function ConfigureProspectusModal({
               <p className="text-xs text-slate-400">Add/edit sponsorship tiers, donation schemes, bank details & contact persons</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100">
+          <button type="button" onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100">
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Tab Selection */}
         <div className="flex gap-1 bg-slate-100 p-1 rounded-xl text-xs font-bold text-slate-600">
-          <button onClick={() => setTab("tiers")} className={cn("flex-1 py-2 rounded-lg transition-all", tab === "tiers" ? "bg-white text-indigo-600 shadow-xs" : "hover:text-slate-800")}>
+          <button type="button" onClick={() => setTab("tiers")} className={cn("flex-1 py-2 rounded-lg transition-all", tab === "tiers" ? "bg-white text-indigo-600 shadow-xs" : "hover:text-slate-800")}>
             Sponsorship Tiers ({packages.length})
           </button>
-          <button onClick={() => setTab("schemes")} className={cn("flex-1 py-2 rounded-lg transition-all", tab === "schemes" ? "bg-white text-indigo-600 shadow-xs" : "hover:text-slate-800")}>
+          <button type="button" onClick={() => setTab("schemes")} className={cn("flex-1 py-2 rounded-lg transition-all", tab === "schemes" ? "bg-white text-indigo-600 shadow-xs" : "hover:text-slate-800")}>
             Donation Schemes ({donationSchemes.length})
           </button>
-          <button onClick={() => setTab("bank")} className={cn("flex-1 py-2 rounded-lg transition-all", tab === "bank" ? "bg-white text-indigo-600 shadow-xs" : "hover:text-slate-800")}>
+          <button type="button" onClick={() => setTab("bank")} className={cn("flex-1 py-2 rounded-lg transition-all", tab === "bank" ? "bg-white text-indigo-600 shadow-xs" : "hover:text-slate-800")}>
             Bank & QR Details
           </button>
-          <button onClick={() => setTab("contacts")} className={cn("flex-1 py-2 rounded-lg transition-all", tab === "contacts" ? "bg-white text-indigo-600 shadow-xs" : "hover:text-slate-800")}>
+          <button type="button" onClick={() => setTab("contacts")} className={cn("flex-1 py-2 rounded-lg transition-all", tab === "contacts" ? "bg-white text-indigo-600 shadow-xs" : "hover:text-slate-800")}>
             Contact Persons ({bankConfig.contacts.length})
           </button>
         </div>
@@ -308,7 +319,7 @@ export function ConfigureProspectusModal({
                   <div className="flex items-center justify-between">
                     <Badge className="bg-indigo-600 text-white text-[10px]">{pkg.badge || "Tier"}</Badge>
                     {packages.length > 1 && (
-                      <button onClick={() => removePackage(pkg.id)} className="text-slate-400 hover:text-rose-600">
+                      <button type="button" onClick={() => removePackage(pkg.id)} className="text-slate-400 hover:text-rose-600">
                         <Trash2 className="w-4 h-4" />
                       </button>
                     )}
@@ -352,7 +363,7 @@ export function ConfigureProspectusModal({
                   <div className="flex items-center justify-between">
                     <Badge className="bg-emerald-600 text-white text-[10px]">{ds.category || "Seva"}</Badge>
                     {donationSchemes.length > 1 && (
-                      <button onClick={() => removeDonationScheme(ds.id)} className="text-slate-400 hover:text-rose-600">
+                      <button type="button" onClick={() => removeDonationScheme(ds.id)} className="text-slate-400 hover:text-rose-600">
                         <Trash2 className="w-4 h-4" />
                       </button>
                     )}
@@ -434,7 +445,7 @@ export function ConfigureProspectusModal({
                       <User className="w-3.5 h-3.5" /> {c.name || "Contact Person"}
                     </span>
                     {bankConfig.contacts.length > 1 && (
-                      <button onClick={() => removeContact(c.id)} className="text-slate-400 hover:text-rose-600">
+                      <button type="button" onClick={() => removeContact(c.id)} className="text-slate-400 hover:text-rose-600">
                         <Trash2 className="w-4 h-4" />
                       </button>
                     )}
@@ -463,9 +474,16 @@ export function ConfigureProspectusModal({
           </div>
         )}
 
+        {saveError && (
+          <div role="alert" className="flex items-center gap-2 px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700">
+            <AlertCircle className="w-4 h-4 flex-shrink-0" /> {saveError}
+          </div>
+        )}
+
         <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
-          <Button size="sm" onClick={handleSave} className="bg-indigo-600 hover:bg-indigo-700 text-white">
-            Done & Save Prospectus
+          <Button size="sm" onClick={onClose} variant="outline">Cancel</Button>
+          <Button size="sm" onClick={handleSave} disabled={saving} className="bg-indigo-600 hover:bg-indigo-700 text-white">
+            {saving ? "Saving..." : "Done & Save Prospectus"}
           </Button>
         </div>
       </div>
@@ -520,14 +538,14 @@ export function SponsorshipProspectusModal({
           </div>
           <div className="flex items-center gap-2">
             {onOpenConfigModal && (
-              <button
+              <button type="button"
                 onClick={onOpenConfigModal}
                 className="px-2.5 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700 text-xs font-bold hover:bg-indigo-100 flex items-center gap-1.5 transition-all"
               >
                 <Settings2 className="w-3.5 h-3.5" /> Edit Fields
               </button>
             )}
-            <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100">
+            <button type="button" onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100">
               <X className="w-5 h-5" />
             </button>
           </div>
@@ -762,7 +780,7 @@ export function SponsorshipAppealEmailModal({
               <p className="text-xs text-slate-400">Broadcast sponsorship prospectus & donation details via email</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100">
+          <button type="button" onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -875,10 +893,26 @@ export function EventsSponsors() {
   const [savingSponsor, setSavingSponsor] = useState(false);
   const [editingSponsorId, setEditingSponsorId] = useState<number | null>(null);
 
-  // Dynamic Prospectus Configuration state
-  const [customPackages, setCustomPackages] = useState<SponsorPackageConfig[]>(DEFAULT_PACKAGES);
-  const [customDonationSchemes, setCustomDonationSchemes] = useState<DonationSchemeConfig[]>(DEFAULT_DONATION_SCHEMES);
-  const [bankConfig, setBankConfig] = useState<BankPaymentConfig>(DEFAULT_BANK_CONFIG);
+  // Dynamic Prospectus Configuration state. Live mode starts empty until the saved
+  // prospectus loads so placeholder bank details are never mistaken for real ones.
+  const emptyBankConfig: BankPaymentConfig = {
+    accountName: "",
+    bankName: "",
+    accountNumber: "",
+    ifscCode: "",
+    upiId: "",
+    qrCodeUrl: "",
+    contacts: [],
+  };
+  const [customPackages, setCustomPackages] = useState<SponsorPackageConfig[]>(() =>
+    useMock ? DEFAULT_PACKAGES : [],
+  );
+  const [customDonationSchemes, setCustomDonationSchemes] = useState<DonationSchemeConfig[]>(() =>
+    useMock ? DEFAULT_DONATION_SCHEMES : [],
+  );
+  const [bankConfig, setBankConfig] = useState<BankPaymentConfig>(() =>
+    useMock ? DEFAULT_BANK_CONFIG : emptyBankConfig,
+  );
 
   // Modal states
   const [prospectusOpen, setProspectusOpen] = useState(false);
@@ -888,43 +922,52 @@ export function EventsSponsors() {
   useEffect(() => {
     eventProspectusService.getProspectus()
       .then(data => {
-        if (data.packages && data.packages.length > 0) {
-          setCustomPackages(data.packages.map(p => ({
-            id: p.id,
-            name: p.title,
-            price: p.amount,
-            perks: p.features || [],
-            color: p.color || "#6366f1",
-            bg: "#eef2ff",
-            slots: p.totalSlots || "5",
-            claimed: p.claimedSlots || "0",
-            badge: p.badge || "Standard",
-          })));
-        }
-        if (data.donations && data.donations.length > 0) {
-          setCustomDonationSchemes(data.donations.map(d => ({
-            id: d.id,
-            title: d.title,
-            amount: d.amount,
-            desc: d.desc,
-            badge: d.badge || "80G Tax Exempt",
-            category: d.category || "General",
-          })));
-        }
-        if (data.bankName || data.upiId) {
-          setBankConfig({
-            bankName: data.bankName || "State Bank of India",
-            accountName: data.accountName || "Mana Community Cultural Trust",
-            accountNumber: data.accountNumber || "394820194829",
-            ifscCode: data.ifscCode || "SBIN0004829",
-            upiId: data.upiId || "manacommunity@sbi",
-            qrCodeUrl: data.qrCodeUrl || "https://images.unsplash.com/photo-1607604276583-eef5d076aa5f?w=400&q=80",
-            helplines: data.helplines || ["+91 98765 43210"],
-            contacts: data.contacts || [],
-          });
+        setCustomPackages(
+          data.packages && data.packages.length > 0
+            ? data.packages.map(p => ({
+                id: p.id,
+                name: p.title,
+                price: p.amount,
+                perks: p.features || [],
+                color: p.color || "#6366f1",
+                bg: "#eef2ff",
+                slots: p.totalSlots || "5",
+                claimed: p.claimedSlots || "0",
+                badge: p.badge || "Standard",
+              }))
+            : useMock ? DEFAULT_PACKAGES : [],
+        );
+        setCustomDonationSchemes(
+          data.donations && data.donations.length > 0
+            ? data.donations.map(d => ({
+                id: d.id,
+                title: d.title,
+                amount: d.amount,
+                desc: d.desc,
+                badge: d.badge || "80G Tax Exempt",
+                category: d.category || "General",
+              }))
+            : useMock ? DEFAULT_DONATION_SCHEMES : [],
+        );
+        if (data.bankName || data.upiId || data.accountNumber) {
+          setBankConfig(prev => ({
+            ...prev,
+            bankName: data.bankName || prev.bankName,
+            accountName: data.accountName || prev.accountName,
+            accountNumber: data.accountNumber || prev.accountNumber,
+            ifscCode: data.ifscCode || prev.ifscCode,
+            upiId: data.upiId || prev.upiId,
+            qrCodeUrl: data.qrCodeUrl || prev.qrCodeUrl,
+            helplines: data.helplines?.length ? data.helplines : prev.helplines,
+            contacts: data.contacts || prev.contacts,
+          }));
+        } else if (!useMock) {
+          setBankConfig(emptyBankConfig);
         }
       })
-      .catch(() => {});
+      .catch((e: any) => {
+        if (!useMock) setError(e?.message || "Failed to load prospectus configuration.");
+      });
 
     if (useMock) return;
     setLoading(true);
@@ -936,10 +979,14 @@ export function EventsSponsors() {
   }, [useMock]);
 
   useEffect(() => {
-    eventService.getAllEvents().then(evts => {
-      setEvents(evts);
-      if (evts.length > 0) setSelectedEventId(evts[0].id);
-    }).catch(() => {});
+    eventService.getAllEvents()
+      .then(evts => {
+        setEvents(evts);
+        if (evts.length > 0) setSelectedEventId(evts[0].id);
+      })
+      .catch((e: any) => {
+        setError(e?.message || "Failed to load events for sponsorship");
+      });
   }, []);
 
   const handleAddSponsor = async (e: React.FormEvent) => {
@@ -1179,13 +1226,13 @@ export function EventsSponsors() {
         <div className="flex items-center justify-between px-3 sm:px-6 pt-3 sm:pt-5 pb-2 sm:pb-4 border-b border-slate-50">
           <h2 className="font-bold text-slate-800 text-sm sm:text-base">Sponsors List</h2>
           <div className="flex items-center gap-2">
-            <button
+            <button type="button"
               onClick={() => setProspectusOpen(true)}
               className="flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl text-[10px] sm:text-xs font-semibold border border-indigo-200 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition-all shadow-2xs"
             >
               <FileText className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> View Prospectus
             </button>
-            <button
+            <button type="button"
               onClick={() => { setSponsorForm(emptySponsorForm); setSponsorFormError(""); setShowAddSponsor(true); }}
               className="flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl text-[10px] sm:text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 transition-all shadow-sm"
             >
@@ -1221,11 +1268,11 @@ export function EventsSponsors() {
                 <p className="font-black text-slate-800 text-xs tabular-nums sm:hidden">{s.amount}</p>
                 <span className={`px-2 sm:px-2.5 py-1 rounded-full text-[10px] font-bold flex-shrink-0 ${ss.bg} ${ss.text}`}>{s.status}</span>
                 <div className="hidden sm:flex items-center gap-1">
-                  <button onClick={() => openEditSponsor(s)}
+                  <button type="button" onClick={() => openEditSponsor(s)}
                     className="p-1.5 rounded-lg hover:bg-indigo-50 text-slate-400 hover:text-indigo-600 transition-colors" title="Edit">
                     <Pencil className="w-3.5 h-3.5" />
                   </button>
-                  <button onClick={() => handleDeleteSponsor(s)}
+                  <button type="button" onClick={() => handleDeleteSponsor(s)}
                     className="p-1.5 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-colors" title="Delete">
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>

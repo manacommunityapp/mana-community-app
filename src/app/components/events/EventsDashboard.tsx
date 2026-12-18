@@ -133,23 +133,10 @@ const DEFAULT_BANNER_EVENTS = [
   },
 ];
 
-const DEFAULT_TODAYS_ACTIVITIES = [
-  { time: "09:00 AM", title: "Morning Aarti & Prasadam Distribution", dept: "Rituals Team", status: "Live", count: "450 attendees" },
-  { time: "02:30 PM", title: "Children's Drawing Competition", dept: "Cultural Wing", status: "Upcoming", count: "120 kids" },
-  { time: "06:00 PM", title: "Volunteers Shift Briefing", dept: "Ops Division", status: "Planning", count: "45 volunteers" },
-];
-
-const DEFAULT_PENDING_TASKS = [
-  { id: 101, task: "Confirm catering vendor for Maha Prasadam", priority: "high", due: "2 days", done: false },
-  { id: 102, task: "Send QR pass reminder emails to pending registrants", priority: "medium", due: "Today", done: false },
-  { id: 103, task: "Finalize stage sound & light layout diagram", priority: "high", due: "3 days", done: false },
-  { id: 104, task: "Collect pending sponsor payments from Apollo", priority: "medium", due: "1 week", done: false },
-];
-
 export function EventsDashboard() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const useMock = false;
+  const { useMock } = useEventMock();
 
   // ── UI state ──
   const [carouselIndex, setCarouselIndex] = useState(0);
@@ -498,7 +485,9 @@ export function EventsDashboard() {
     if (!target) return;
     eventService.getEventRegistrations(target.id)
       .then(regs => setRegistrations(regs))
-      .catch(() => {}); // silent — chart falls back to mock data
+      .catch((err: any) => {
+        setError(err?.message || "Registration trend data failed to load — showing available data.");
+      });
   }, [useMock, events]);
 
   // ── Task toggle ──
@@ -894,7 +883,7 @@ export function EventsDashboard() {
         <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800">
           <AlertCircle className="w-4 h-4 flex-shrink-0" />
           <span>{error}</span>
-          <button onClick={fetchAll} className="ml-auto flex items-center gap-1.5 text-xs font-semibold text-amber-700 hover:text-amber-900">
+          <button type="button" onClick={fetchAll} className="ml-auto flex items-center gap-1.5 text-xs font-semibold text-amber-700 hover:text-amber-900">
             <RefreshCw className="w-3.5 h-3.5" /> Retry
           </button>
         </div>
@@ -1055,7 +1044,7 @@ export function EventsDashboard() {
             {/* Buttons */}
             {(useMock || events.length > 0) ? (
               <div className="flex items-center gap-2">
-                <button onClick={() => setShowQRModal(true)} className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white border border-white/20 text-[11px] font-bold transition-all shadow-xs cursor-pointer">
+                <button type="button" onClick={() => setShowQRModal(true)} className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white border border-white/20 text-[11px] font-bold transition-all shadow-xs cursor-pointer">
                   <QrCode className="w-3.5 h-3.5 text-amber-300" /> My Pass
                 </button>
                 {(() => {
@@ -1075,7 +1064,7 @@ export function EventsDashboard() {
                   }
 
                   return (
-                    <button
+                    <button type="button"
                       onClick={() => {
                         setSelectedRegisterEvent(targetEvent);
                         setShowRegisterModal(true);
@@ -1173,7 +1162,7 @@ export function EventsDashboard() {
                 <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
               </h3>
             </div>
-            <button
+            <button type="button"
               onClick={() => navigate("/events/registration")}
               className="text-[10.5px] font-bold text-[#4F46E5] bg-indigo-50 hover:bg-indigo-100 px-2.5 py-0.5 rounded-full border border-indigo-200 cursor-pointer transition-colors"
             >
@@ -1223,7 +1212,7 @@ export function EventsDashboard() {
                 <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
               </h3>
             </div>
-            <button
+            <button type="button"
               onClick={() => navigate("/events/registration")}
               className="text-[10.5px] font-bold text-emerald-600 bg-emerald-50 hover:bg-emerald-100 px-2.5 py-0.5 rounded-full border border-emerald-200 cursor-pointer transition-colors"
             >
@@ -1275,7 +1264,7 @@ export function EventsDashboard() {
                 <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
               </h3>
             </div>
-            <button
+            <button type="button"
               onClick={() => navigate("/events/schedule?tab=programs")}
               className="text-[10.5px] font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-0.5 rounded-full border border-indigo-200 cursor-pointer transition-colors"
             >
@@ -1317,7 +1306,7 @@ export function EventsDashboard() {
                 <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
               </h3>
             </div>
-            <button
+            <button type="button"
               onClick={() => navigate("/events/operations?tab=finance")}
               className="text-[10.5px] font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-0.5 rounded-full border border-indigo-200 cursor-pointer transition-colors"
             >
@@ -1369,7 +1358,7 @@ export function EventsDashboard() {
               <Clock className="w-4 h-4 text-indigo-500" /> Today's Schedule & Duty
               <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
             </h3>
-            <button
+            <button type="button"
               onClick={() => navigate("/events/schedule?tab=programs")}
               className="text-[10.5px] font-bold text-indigo-600 hover:text-indigo-800 cursor-pointer"
             >
@@ -1420,7 +1409,7 @@ export function EventsDashboard() {
               <ClipboardCheck className="w-4 h-4 text-indigo-500" /> Pending Action Items
               <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
             </h3>
-            <button
+            <button type="button"
               onClick={() => navigate("/events/schedule?tab=planning")}
               className="text-[10.5px] font-bold text-rose-500 hover:text-rose-700 cursor-pointer"
             >
@@ -1449,7 +1438,7 @@ export function EventsDashboard() {
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <button
+                    <button type="button"
                       onClick={() => toggleTask(t.id)}
                       className={`w-4.5 h-4.5 rounded-md border-2 flex items-center justify-center flex-shrink-0 transition-colors ${
                         tasksDone[t.id] ? "bg-indigo-500 border-indigo-500" : "bg-white border-slate-300 hover:border-indigo-400"
@@ -1509,7 +1498,7 @@ export function EventsDashboard() {
                 { value:'competition', label:'Competition', icon:'🏆' },
                 { value:'meal', label:'Meals', icon:'🍽️' },
               ] as const).map(opt => (
-                <button key={opt.value} onClick={() => { setRegCat(opt.value); setExpandedActivity(null); }}
+                <button type="button" key={opt.value} onClick={() => { setRegCat(opt.value); setExpandedActivity(null); }}
                   className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold whitespace-nowrap transition-all border ${
                     regCat === opt.value ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-indigo-300 hover:text-indigo-600'
                   }`}>
@@ -1529,7 +1518,7 @@ export function EventsDashboard() {
                 { value: 'PENDING', label: 'Pending' },
                 { value: 'CANCELLED', label: 'Cancelled' },
               ] as const).map(s => (
-                <button
+                <button type="button"
                   key={s.value}
                   onClick={() => setRegStatusFilter(s.value)}
                   className={`px-2 py-0.5 rounded-md text-[9.5px] font-bold transition-all ${
@@ -1593,7 +1582,7 @@ export function EventsDashboard() {
             const m = catMeta[cat] || catMeta['event'];
             return (
               <div key={key}>
-                <button onClick={() => setExpandedActivity(isOpen ? null : key)}
+                <button type="button" onClick={() => setExpandedActivity(isOpen ? null : key)}
                   className="w-full px-4 sm:px-5 py-3 flex items-center gap-3 hover:bg-slate-50/60 transition-colors text-left">
                   <span className={`w-8 h-8 rounded-xl ${m.bg} flex items-center justify-center text-sm flex-shrink-0`}>{m.icon}</span>
                   <div className="flex-1 min-w-0">

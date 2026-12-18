@@ -120,7 +120,7 @@ export function Events() {
           </h1>
           <p className="text-sm text-slate-500 mt-1">Discover and join events in your community</p>
         </div>
-        <button
+        <button type="button"
           onClick={() => setShowCreate(true)}
           className="flex items-center gap-2 bg-gradient-to-r from-indigo-600 to-violet-600 text-white px-4 py-2.5 rounded-xl font-semibold shadow-lg hover:shadow-xl transition-all text-sm"
         >
@@ -146,7 +146,7 @@ export function Events() {
       <div className="flex items-center justify-between">
         <div className="flex gap-1 bg-slate-100 rounded-xl p-1">
           {([["upcoming", "Upcoming"], ["all", "All Events"], ["mine", "My Events"]] as const).map(([key, label]) => (
-            <button
+            <button type="button"
               key={key}
               onClick={() => { setTab(key); setTypeFilter("All"); }}
               className={cn(
@@ -257,7 +257,7 @@ function EventCard({ event, onClick, onRegister, onUnregister }: {
         <div className="flex items-center justify-between">
           <span className="text-xs text-slate-400">by {event.createdByName}</span>
           {event.isRegistered ? (
-            <button
+            <button type="button"
               onClick={e => { e.stopPropagation(); onUnregister(event.id); }}
               className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-green-50 text-green-700 border border-green-200 hover:bg-green-100 transition-all"
             >
@@ -268,7 +268,7 @@ function EventCard({ event, onClick, onRegister, onUnregister }: {
               Registration Closed
             </span>
           ) : (
-            <button
+            <button type="button"
               onClick={e => { e.stopPropagation(); onRegister(event.id); }}
               className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-all"
             >
@@ -303,7 +303,7 @@ function EventDetailModal({ event, onClose, onRegister, onUnregister, onDelete }
               </span>
               <h2 className="text-xl font-bold text-slate-800">{event.title}</h2>
             </div>
-            <button onClick={onClose} className="text-slate-400 hover:text-slate-600 p-1"><X className="w-5 h-5" /></button>
+            <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-600 p-1"><X className="w-5 h-5" /></button>
           </div>
 
           {event.description && (
@@ -346,7 +346,7 @@ function EventDetailModal({ event, onClose, onRegister, onUnregister, onDelete }
 
           <div className="flex gap-2 pt-2">
             {event.isRegistered ? (
-              <button
+              <button type="button"
                 onClick={() => onUnregister(event.id)}
                 className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-green-50 text-green-700 border border-green-200 hover:bg-green-100 transition-all"
               >
@@ -357,14 +357,14 @@ function EventDetailModal({ event, onClose, onRegister, onUnregister, onDelete }
                 Registration Closed
               </span>
             ) : (
-              <button
+              <button type="button"
                 onClick={() => onRegister(event.id)}
                 className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-lg hover:shadow-xl transition-all"
               >
                 Register Now
               </button>
             )}
-            <button
+            <button type="button"
               onClick={() => onDelete(event.id)}
               className="px-3 py-2.5 border border-slate-200 rounded-xl text-slate-400 hover:text-red-500 hover:border-red-200 transition-colors"
               title="Delete event"

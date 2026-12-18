@@ -141,7 +141,7 @@ export const TouchButton: React.FC<TouchButtonProps> = ({
   };
 
   return (
-    <button
+    <button type="button"
       disabled={disabled}
       style={{
         ...getVariantStyles(),
@@ -278,7 +278,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
               )}
               {subtitle && <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{subtitle}</p>}
             </div>
-            <button
+            <button type="button"
               onClick={onClose}
               className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
             >

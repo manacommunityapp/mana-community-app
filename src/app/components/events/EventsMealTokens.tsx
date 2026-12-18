@@ -1,3 +1,4 @@
+import { eventLog } from "../../../utils/eventLog";
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router";
 import {
@@ -127,7 +128,7 @@ export function EventsMealTokens() {
           }
         }
       } catch (e) {
-        console.warn("Could not load meal preferences from backend, using default state", e);
+        eventLog.warn("Could not load meal preferences from backend, using default state", e);
       } finally {
         setLoading(false);
       }
@@ -172,7 +173,7 @@ export function EventsMealTokens() {
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 4000);
     } catch (e) {
-      console.warn("Falling back to local confirmation", e);
+      eventLog.warn("Falling back to local confirmation", e);
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 4000);
     } finally {
@@ -189,7 +190,7 @@ export function EventsMealTokens() {
     <div className="max-w-5xl mx-auto px-4 py-6 space-y-6">
       {/* Back button and status bar */}
       <div className="flex items-center justify-between">
-        <button
+        <button type="button"
           onClick={() => (id ? navigate(`/events/${id}`) : navigate("/events"))}
           className="flex items-center gap-2 text-slate-600 hover:text-slate-900 font-medium transition cursor-pointer"
         >
@@ -444,7 +445,7 @@ export function EventsMealTokens() {
               </p>
             </div>
 
-            <button
+            <button type="button"
               onClick={handleSave}
               disabled={saving}
               className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-sm shadow-md transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"

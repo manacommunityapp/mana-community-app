@@ -26,7 +26,7 @@ export function FilterChip({ label, active, onSelect, count, onRemove, className
         </span>
       )}
       {onRemove && (
-        <button
+        <button type="button"
           onClick={e => { e.stopPropagation(); onRemove(); }}
           className="ml-0.5 hover:text-rose-400 transition-colors">
           <X className="w-2.5 h-2.5" />
