@@ -336,6 +336,7 @@ const MobileRechargeHub = lazyRoute(() => import("./components/recharge/MobileRe
 const EducationHub = lazyRoute(() => import("./components/education/EducationHub"), "EducationHub");
 const PublicAdmissionForm = lazyRoute(() => import("./components/education/PublicAdmissionForm"), "PublicAdmissionForm");
 const PublicInstitutionMicrosite = lazyRoute(() => import("./components/education/PublicInstitutionMicrosite"), "PublicInstitutionMicrosite");
+const PublicDocumentVerify = lazyRoute(() => import("./components/education/PublicDocumentVerify"), "PublicDocumentVerify");
 const AcademyLayout = lazyRoute(() => import("./components/academy/AcademyLayout"), "AcademyLayout");
 const AcademyDashboard = lazyRoute(() => import("./components/academy/AcademyDashboard"), "AcademyDashboard");
 const MyLearningView = lazyRoute(() => import("./components/academy/MyLearningView"), "MyLearningView");
@@ -429,6 +430,10 @@ export const router = createBrowserRouter([
   {
     path: "/education/school/:code",
     Component: PublicInstitutionMicrosite,
+  },
+  {
+    path: "/education/verify/:token",
+    Component: PublicDocumentVerify,
   },
   {
     path: "/privacy",
