@@ -857,13 +857,13 @@ export function SocialHubCircleWorkspace() {
               </div>
               {nextKittyEvent ? (
                 <div className="mt-3 space-y-2">
-                  <p className="text-sm font-bold text-slate-900">{nextKittyEvent.title}</p>
+                  <p className="text-sm font-bold text-slate-900">{nextKittyEvent.eventName}</p>
                   <p className="text-xs text-slate-500">
-                    {new Date(nextKittyEvent.eventDate).toLocaleString("en-IN", {
+                    {new Date(nextKittyEvent.startTime).toLocaleString("en-IN", {
                       dateStyle: "medium",
                       timeStyle: "short",
                     })}
-                    {nextKittyEvent.venueName ? ` · ${nextKittyEvent.venueName}` : ""}
+                    {nextKittyEvent.venueAddress ? ` · ${nextKittyEvent.venueAddress}` : ""}
                   </p>
                   <button
                     type="button"
@@ -1101,9 +1101,9 @@ export function SocialHubCircleWorkspace() {
                 </div>
               ) : nextKittyEvent ? (
                 <div className="mt-3 space-y-2">
-                  <p className="text-sm font-bold text-slate-900">{nextKittyEvent.title}</p>
+                  <p className="text-sm font-bold text-slate-900">{nextKittyEvent.eventName}</p>
                   <p className="text-xs text-slate-500">
-                    {new Date(nextKittyEvent.eventDate).toLocaleString("en-IN")}
+                    {new Date(nextKittyEvent.startTime).toLocaleString("en-IN")}
                   </p>
                   <button
                     type="button"

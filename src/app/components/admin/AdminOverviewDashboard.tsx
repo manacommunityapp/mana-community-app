@@ -170,6 +170,89 @@ export function AdminOverviewDashboard({
     return { labels, series, maxVal };
   }, [data, dateRange]);
 
+  const systemRows = useMemo(() => {
+    const services = platformOps?.services ?? [];
+    const findStatus = (keywords: string[]) => {
+      const match = services.find((s) =>
+        keywords.some((kw) => s.name.toLowerCase().includes(kw) || s.category.toLowerCase().includes(kw)),
+      );
+      if (!match) return platformOps?.overallStatus === "DOWN" ? "Degraded" : "Healthy";
+      return match.status === "UP" ? "Healthy" : match.status === "DEGRADED" ? "Degraded" : "Offline";
+    };
+
+    const dbHealthy =
+      platformOps?.databasePools?.some((p) => p.status !== "HEALTHY")
+        ? "Degraded"
+        : platformOps?.overallStatus === "DOWN"
+          ? "Degraded"
+          : "Healthy";
+
+    const notifHealthy =
+      (platformOps?.notifications?.failedLast1h ?? 0) > 5 ? "Degraded" : "Healthy";
+
+    return [
+      { label: "API Services", icon: Server, iconBg: "bg-[#E7F9F1] text-[#059669]", status: findStatus(["api", "core", "gateway"]), points: "2,18 14,15 26,17 38,11 50,12 62,6" },
+      { label: "Database", icon: Database, iconBg: "bg-[#EAF4FF] text-[#0284C7]", status: dbHealthy, points: "2,17 14,16 26,14 38,14 50,10 62,7" },
+      { label: "Payments", icon: CreditCard, iconBg: "bg-[#F3EAFF] text-[#7C3AED]", status: findStatus(["payment", "billing", "commerce"]), points: "2,19 14,17 26,15 38,13 50,11 62,8" },
+      { label: "Notifications", icon: BellRing, iconBg: "bg-[#EEF2FF] text-[#4F46E5]", status: notifHealthy, points: "2,16 14,15 26,13 38,12 50,9 62,5" },
+    ];
+  }, [platformOps]);
+
+  const allSystemsOperational = systemRows.every((r) => r.status === "Healthy");
+
+  // Activity rows backed by real audit logs or fallback session activity
+  const activityRows = useMemo(() => {
+    if (auditLogs.length > 0) {
+      return auditLogs.slice(0, 5).map((log) => ({
+        id: String(log.id),
+        actor: log.userId ? `Admin #${log.userId}` : "System",
+        initials: log.userId ? `A${String(log.userId).slice(-1)}` : "SY",
+        action: log.action.replace(/_/g, " "),
+        module: log.module.replace(/_/g, " "),
+        details: log.entityName ? `${log.entityName}${log.entityId ? ` (#${log.entityId})` : ""}` : "Platform update",
+        time: formatRelativeTime(log.createdAt),
+      }));
+    }
+    return [
+      {
+        id: "sync-kyc",
+        actor: "KYC Pipeline",
+        initials: "KY",
+        action: "Status Sync",
+        module: "KYC Verification",
+        details: `${data?.approvedKyc ?? 0} verified · ${data?.pendingKyc ?? 0} pending`,
+        time: "Live",
+      },
+      {
+        id: "sync-users",
+        actor: "Directory Service",
+        initials: "DS",
+        action: "Active Roster",
+        module: "People & Access",
+        details: `${data?.activeUsers ?? 0} active of ${data?.totalUsers ?? 0} members`,
+        time: "Live",
+      },
+      {
+        id: "sync-modules",
+        actor: "Feature Catalog",
+        initials: "FC",
+        action: "Module Snapshot",
+        module: "Modules",
+        details: `${data?.enabledModules ?? 0} of ${data?.totalModules ?? 0} enabled`,
+        time: "Live",
+      },
+      {
+        id: "sync-venues",
+        actor: "Community Ops",
+        initials: "CO",
+        action: "Asset Inventory",
+        module: "Venues & Sports",
+        details: `${data?.totalVenues ?? 0} venues · ${data?.totalSports ?? 0} sports`,
+        time: "Live",
+      },
+    ];
+  }, [auditLogs, data]);
+
   if (error) {
     return (
       <div className="flex flex-col items-center justify-center py-12">
@@ -255,89 +338,6 @@ export function AdminOverviewDashboard({
       onClick: () => onNavigateTab("announcements"),
     },
   ];
-
-  const systemRows = useMemo(() => {
-    const services = platformOps?.services ?? [];
-    const findStatus = (keywords: string[]) => {
-      const match = services.find((s) =>
-        keywords.some((kw) => s.name.toLowerCase().includes(kw) || s.category.toLowerCase().includes(kw)),
-      );
-      if (!match) return platformOps?.overallStatus === "DOWN" ? "Degraded" : "Healthy";
-      return match.status === "UP" ? "Healthy" : match.status === "DEGRADED" ? "Degraded" : "Offline";
-    };
-
-    const dbHealthy =
-      platformOps?.databasePools?.some((p) => p.status !== "HEALTHY")
-        ? "Degraded"
-        : platformOps?.overallStatus === "DOWN"
-          ? "Degraded"
-          : "Healthy";
-
-    const notifHealthy =
-      (platformOps?.notifications?.failedLast1h ?? 0) > 5 ? "Degraded" : "Healthy";
-
-    return [
-      { label: "API Services", icon: Server, iconBg: "bg-[#E7F9F1] text-[#059669]", status: findStatus(["api", "core", "gateway"]), points: "2,18 14,15 26,17 38,11 50,12 62,6" },
-      { label: "Database", icon: Database, iconBg: "bg-[#EAF4FF] text-[#0284C7]", status: dbHealthy, points: "2,17 14,16 26,14 38,14 50,10 62,7" },
-      { label: "Payments", icon: CreditCard, iconBg: "bg-[#F3EAFF] text-[#7C3AED]", status: findStatus(["payment", "billing", "commerce"]), points: "2,19 14,17 26,15 38,13 50,11 62,8" },
-      { label: "Notifications", icon: BellRing, iconBg: "bg-[#EEF2FF] text-[#4F46E5]", status: notifHealthy, points: "2,16 14,15 26,13 38,12 50,9 62,5" },
-    ];
-  }, [platformOps]);
-
-  const allSystemsOperational = systemRows.every((r) => r.status === "Healthy");
-
-  // Activity rows backed by real audit logs or fallback session activity
-  const activityRows = useMemo(() => {
-    if (auditLogs.length > 0) {
-      return auditLogs.slice(0, 5).map((log) => ({
-        id: String(log.id),
-        actor: log.userId ? `Admin #${log.userId}` : "System",
-        initials: log.userId ? `A${String(log.userId).slice(-1)}` : "SY",
-        action: log.action.replace(/_/g, " "),
-        module: log.module.replace(/_/g, " "),
-        details: log.entityName ? `${log.entityName}${log.entityId ? ` (#${log.entityId})` : ""}` : "Platform update",
-        time: formatRelativeTime(log.createdAt),
-      }));
-    }
-    return [
-      {
-        id: "sync-kyc",
-        actor: "KYC Pipeline",
-        initials: "KY",
-        action: "Status Sync",
-        module: "KYC Verification",
-        details: `${data?.approvedKyc ?? 0} verified · ${data?.pendingKyc ?? 0} pending`,
-        time: "Live",
-      },
-      {
-        id: "sync-users",
-        actor: "Directory Service",
-        initials: "DS",
-        action: "Active Roster",
-        module: "People & Access",
-        details: `${data?.activeUsers ?? 0} active of ${data?.totalUsers ?? 0} members`,
-        time: "Live",
-      },
-      {
-        id: "sync-modules",
-        actor: "Feature Catalog",
-        initials: "FC",
-        action: "Module Snapshot",
-        module: "Modules",
-        details: `${data?.enabledModules ?? 0} of ${data?.totalModules ?? 0} enabled`,
-        time: "Live",
-      },
-      {
-        id: "sync-venues",
-        actor: "Community Ops",
-        initials: "CO",
-        action: "Asset Inventory",
-        module: "Venues & Sports",
-        details: `${data?.totalVenues ?? 0} venues · ${data?.totalSports ?? 0} sports`,
-        time: "Live",
-      },
-    ];
-  }, [auditLogs, data]);
 
   const svgWidth = 440;
   const svgHeight = 160;

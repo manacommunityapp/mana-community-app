@@ -742,7 +742,7 @@ export function SocialHubPage() {
                       {share.expenseDescription || "Circle Expense Share"}
                     </p>
                     <p className="m-0 mt-0.5 text-xs text-muted-foreground">
-                      Paid by {share.paidByName || "Circle member"} · Status: {share.status}
+                      Member: {share.userName || "Circle member"} · Status: {share.settlementStatus}
                     </p>
                   </div>
                   <div className="flex items-center gap-3">
@@ -827,7 +827,7 @@ export function SocialHubPage() {
                   {share.expenseDescription || "Pending Expense Settlement"}
                 </p>
                 <p className="m-0 text-[11px] text-muted-foreground">
-                  Due to {share.paidByName || "member"} · <span className="font-mono font-semibold text-foreground">₹{share.shareAmount.toFixed(0)}</span>
+                  {share.userName || "Member"} ({share.settlementStatus}) · <span className="font-mono font-semibold text-foreground">₹{share.shareAmount.toFixed(0)}</span>
                 </p>
                 <button
                   type="button"
