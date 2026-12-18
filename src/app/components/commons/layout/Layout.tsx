@@ -127,7 +127,7 @@ function UserProfileMenu({
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
-        className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white p-1 shadow-xs transition-all hover:border-emerald-200 hover:bg-emerald-50 active:scale-95 cursor-pointer group select-none sm:h-auto sm:w-auto sm:justify-start sm:gap-2 sm:py-1 sm:pl-1 sm:pr-2.5"
+        className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white p-1 shadow-xs transition-all hover:border-indigo-200 hover:bg-indigo-50/70 active:scale-95 cursor-pointer group select-none sm:h-auto sm:w-auto sm:justify-start sm:gap-2 sm:py-1 sm:pl-1 sm:pr-2.5"
         title="Profile & Account Menu"
         aria-expanded={open}
       >
@@ -135,21 +135,21 @@ function UserProfileMenu({
           <img
             src={userAvatar}
             alt={user?.fullName ?? "Profile"}
-            className="h-6.5 w-6.5 rounded-lg object-cover ring-1 ring-[#EBEFF2] transition-all shrink-0 group-hover:ring-2 group-hover:ring-[#00D09C]/30"
+            className="h-6.5 w-6.5 rounded-lg object-cover ring-1 ring-[#EBEFF2] transition-all shrink-0 group-hover:ring-2 group-hover:ring-[#4F46E5]/30"
             onError={() => setImgError(true)}
           />
         ) : (
-          <div className="h-6.5 w-6.5 rounded-lg flex items-center justify-center text-white text-[10px] font-black bg-[#00D09C] shadow-xs group-hover:ring-2 group-hover:ring-[#00D09C]/30 transition-all shrink-0">
+          <div className="h-6.5 w-6.5 rounded-lg flex items-center justify-center text-white text-[10px] font-black bg-gradient-to-br from-[#6366F1] to-[#4F46E5] shadow-xs group-hover:ring-2 group-hover:ring-[#4F46E5]/30 transition-all shrink-0">
             {initials}
           </div>
         )}
-        <span className="hidden sm:block text-xs font-semibold text-[#44475B] max-w-[85px] truncate">
+        <span className="hidden sm:block text-xs font-semibold text-[#1E255E] max-w-[85px] truncate">
           {firstName}
         </span>
         <ChevronDown
           className={cn(
-            "hidden h-3 w-3 shrink-0 text-[#7C7E8C] transition-transform duration-200 sm:block",
-            open && "rotate-180 text-[#00D09C]"
+            "hidden h-3 w-3 shrink-0 text-slate-400 transition-transform duration-200 sm:block",
+            open && "rotate-180 text-[#4F46E5]"
           )}
         />
       </button>
@@ -177,15 +177,15 @@ function UserProfileMenu({
                 }}
               />
             ) : (
-              <div className="h-9 w-9 rounded-xl flex items-center justify-center text-white text-xs font-black bg-[#00D09C] shadow-2xs shrink-0">
+              <div className="h-9 w-9 rounded-xl flex items-center justify-center text-white text-xs font-black bg-gradient-to-br from-[#6366F1] to-[#4F46E5] shadow-2xs shrink-0">
                 {initials}
               </div>
             )}
             <div className="flex-1 min-w-0">
-              <p className="text-xs font-bold text-[#44475B] truncate leading-tight">{user?.fullName ?? "Community Member"}</p>
-              <p className="text-[10px] text-[#7C7E8C] truncate leading-tight font-mono mt-0.5">{user?.email || "user@community.org"}</p>
+              <p className="text-xs font-bold text-[#1E255E] truncate leading-tight">{user?.fullName ?? "Community Member"}</p>
+              <p className="text-[10px] text-slate-500 truncate leading-tight font-mono mt-0.5">{user?.email || "user@community.org"}</p>
               <div className="flex items-center gap-1.5 mt-1">
-                <span className="px-2 py-0.5 rounded-full text-[9px] font-bold tracking-wide uppercase bg-[#E6FAF5] text-[#008767] border border-[#A7F3D0] leading-none">
+                <span className="px-2 py-0.5 rounded-full text-[9px] font-bold tracking-wide uppercase bg-[#EEF2FF] text-[#4F46E5] border border-[#C7D2FE] leading-none">
                   {roleLabel}
                 </span>
                 {(user?.flatNo || user?.block) && (
@@ -205,7 +205,7 @@ function UserProfileMenu({
                 setOpen(false);
                 navigate("/profile");
               }}
-              className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium text-[#44475B] hover:text-[#008767] hover:bg-[#E6FAF5]/60 transition-all cursor-pointer group text-left"
+              className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium text-[#1E255E] hover:text-[#4F46E5] hover:bg-[#EEF2FF]/70 transition-all cursor-pointer group text-left"
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="h-6.5 w-6.5 rounded-lg bg-[#EEF2FF] text-[#5367FF] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -213,7 +213,7 @@ function UserProfileMenu({
                 </div>
                 <span className="truncate">My Profile &amp; Settings</span>
               </div>
-              <ChevronRight className="h-3 w-3 text-[#DFE4E8] group-hover:text-[#00D09C] group-hover:translate-x-0.5 transition-all shrink-0" />
+              <ChevronRight className="h-3 w-3 text-[#DFE4E8] group-hover:text-[#4F46E5] group-hover:translate-x-0.5 transition-all shrink-0" />
             </button>
 
             {canAccessEvents && (
@@ -223,7 +223,7 @@ function UserProfileMenu({
                   setOpen(false);
                   navigate("/events");
                 }}
-                className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium text-[#44475B] hover:text-[#008767] hover:bg-[#E6FAF5]/60 transition-all cursor-pointer group text-left"
+                className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium text-[#1E255E] hover:text-[#4F46E5] hover:bg-[#EEF2FF]/70 transition-all cursor-pointer group text-left"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="h-6.5 w-6.5 rounded-lg bg-[#FFFBEB] text-[#FFB800] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -231,7 +231,7 @@ function UserProfileMenu({
                   </div>
                   <span className="truncate">Events &amp; Passes</span>
                 </div>
-                <ChevronRight className="h-3 w-3 text-[#DFE4E8] group-hover:text-[#00D09C] group-hover:translate-x-0.5 transition-all shrink-0" />
+                <ChevronRight className="h-3 w-3 text-[#DFE4E8] group-hover:text-[#4F46E5] group-hover:translate-x-0.5 transition-all shrink-0" />
               </button>
             )}
 
@@ -242,15 +242,15 @@ function UserProfileMenu({
                   setOpen(false);
                   navigate("/sports");
                 }}
-                className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium text-[#44475B] hover:text-[#008767] hover:bg-[#E6FAF5]/60 transition-all cursor-pointer group text-left"
+                className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium text-[#1E255E] hover:text-[#4F46E5] hover:bg-[#EEF2FF]/70 transition-all cursor-pointer group text-left"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="h-6.5 w-6.5 rounded-lg bg-[#E6FAF5] text-[#008767] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                  <div className="h-6.5 w-6.5 rounded-lg bg-[#E7F9F1] text-[#059669] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                     <Trophy className="h-3.5 w-3.5" />
                   </div>
                   <span className="truncate">Sports &amp; Tournaments</span>
                 </div>
-                <ChevronRight className="h-3 w-3 text-[#DFE4E8] group-hover:text-[#00D09C] group-hover:translate-x-0.5 transition-all shrink-0" />
+                <ChevronRight className="h-3 w-3 text-[#DFE4E8] group-hover:text-[#4F46E5] group-hover:translate-x-0.5 transition-all shrink-0" />
               </button>
             )}
 
@@ -261,7 +261,7 @@ function UserProfileMenu({
                   setOpen(false);
                   navigate("/admin");
                 }}
-                className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium text-[#44475B] hover:text-[#008767] hover:bg-[#E6FAF5]/60 transition-all cursor-pointer group text-left"
+                className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium text-[#1E255E] hover:text-[#4F46E5] hover:bg-[#EEF2FF]/70 transition-all cursor-pointer group text-left"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="h-6.5 w-6.5 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -269,7 +269,7 @@ function UserProfileMenu({
                   </div>
                   <span className="truncate">Admin Hub</span>
                 </div>
-                <ChevronRight className="h-3 w-3 text-[#DFE4E8] group-hover:text-[#00D09C] group-hover:translate-x-0.5 transition-all shrink-0" />
+                <ChevronRight className="h-3 w-3 text-[#DFE4E8] group-hover:text-[#4F46E5] group-hover:translate-x-0.5 transition-all shrink-0" />
               </button>
             )}
 
@@ -279,7 +279,7 @@ function UserProfileMenu({
                 setOpen(false);
                 setShowPrivacyModal(true);
               }}
-              className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium text-[#44475B] hover:text-[#008767] hover:bg-[#E6FAF5]/60 transition-all cursor-pointer group text-left"
+              className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium text-[#1E255E] hover:text-[#4F46E5] hover:bg-[#EEF2FF]/70 transition-all cursor-pointer group text-left"
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="h-6.5 w-6.5 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -287,7 +287,7 @@ function UserProfileMenu({
                 </div>
                 <span className="truncate">Privacy &amp; Data Policy</span>
               </div>
-              <ChevronRight className="h-3 w-3 text-[#DFE4E8] group-hover:text-[#00D09C] group-hover:translate-x-0.5 transition-all shrink-0" />
+              <ChevronRight className="h-3 w-3 text-[#DFE4E8] group-hover:text-[#4F46E5] group-hover:translate-x-0.5 transition-all shrink-0" />
             </button>
           </div>
 
@@ -799,7 +799,7 @@ export function Layout() {
           data-sidebar="content"
           data-collapsible={effectiveCollapsed ? "icon" : "offcanvas"}
           className={cn(
-            "fixed inset-y-0 left-0 z-50 flex flex-col bg-sidebar border-r border-sidebar-border shadow-[4px_0_20px_rgba(0,0,0,0.15)] transition-[width,transform] duration-300 ease-in-out select-none",
+            "fixed inset-y-0 left-0 z-50 flex flex-col bg-sidebar [background-image:linear-gradient(180deg,#1B246E_0%,#222E87_55%,#273493_100%)] border-r border-white/10 shadow-[4px_0_24px_rgba(18,24,78,0.22)] transition-[width,transform] duration-300 ease-in-out select-none",
             // Mobile: slide-in drawer
             isMobileSidebarOpen ? "translate-x-0 w-64 shadow-2xl" : "-translate-x-full lg:translate-x-0",
             // Desktop: relative in-flow width
@@ -821,15 +821,15 @@ export function Layout() {
                 className="flex items-center gap-2.5 hover:opacity-95 transition-opacity min-w-0 group"
                 title="Mana Community"
               >
-                <div className="h-8 w-8 rounded-xl flex items-center justify-center flex-shrink-0 bg-[#00D09C] shadow-md shadow-[#00D09C]/25 group-hover:scale-105 transition-transform">
+                <div className="h-8 w-8 rounded-xl flex items-center justify-center flex-shrink-0 bg-gradient-to-br from-[#6366F1] to-[#4338CA] ring-1 ring-white/25 shadow-md shadow-indigo-950/40 group-hover:scale-105 transition-transform">
                   <Zap className="h-4.5 w-4.5 text-white" />
                 </div>
-                <div className={cn("min-w-0 flex flex-col", effectiveCollapsed && "lg:hidden")}>
+                <div className={cn("min-w-0 flex flex-col text-left", effectiveCollapsed && "lg:hidden")}>
                   <span className="font-extrabold text-white tracking-tight text-sm truncate leading-tight">
                     Mana Community
                   </span>
-                  <span className="text-[10px] text-slate-400 font-medium tracking-wide">
-                    Super App
+                  <span className="text-[10px] text-indigo-200/75 font-medium tracking-wide">
+                    Community Hub
                   </span>
                 </div>
               </Link>
@@ -873,7 +873,7 @@ export function Layout() {
                     }}
                   />
                 ) : (
-                  <div className="h-8.5 w-8.5 rounded-xl flex items-center justify-center text-white text-xs font-black bg-[#00D09C] shadow-2xs group-hover:scale-105 transition-transform">
+                  <div className="h-8.5 w-8.5 rounded-xl flex items-center justify-center text-white text-xs font-black bg-gradient-to-br from-[#6366F1] to-[#4F46E5] ring-1 ring-white/25 shadow-2xs group-hover:scale-105 transition-transform">
                     {user?.fullName ? user.fullName.split(" ").map((n: string) => n[0]).join("").slice(0, 2).toUpperCase() : "ME"}
                   </div>
                 )}
@@ -891,18 +891,18 @@ export function Layout() {
                     }}
                   />
                 ) : (
-                  <div className="h-9 w-9 rounded-xl flex items-center justify-center text-white text-xs font-black flex-shrink-0 bg-[#00D09C] shadow-2xs">
+                  <div className="h-9 w-9 rounded-xl flex items-center justify-center text-white text-xs font-black flex-shrink-0 bg-gradient-to-br from-[#6366F1] to-[#4F46E5] ring-1 ring-white/25 shadow-2xs">
                     {user?.fullName ? user.fullName.split(" ").map((n: string) => n[0]).join("").slice(0, 2).toUpperCase() : "ME"}
                   </div>
                 )}
                 <div className="flex-1 min-w-0 text-left">
                   <p className="text-xs font-bold text-white truncate leading-tight">{displayName}</p>
                   <div className="flex items-center gap-1.5 mt-1">
-                    <span className="px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-[#00D09C]/20 text-[#A7F3D0] border border-[#00D09C]/30 uppercase tracking-wide leading-none">
+                    <span className="px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-white/15 text-indigo-100 border border-white/20 uppercase tracking-wide leading-none">
                       {roleLabel}
                     </span>
                     {(user?.flatNo || user?.block) && (
-                      <span className="text-[9px] text-slate-400 font-medium truncate leading-none">
+                      <span className="text-[9px] text-indigo-200/75 font-medium truncate leading-none">
                         Flat {user?.block ? `${user.block}-` : ""}{user?.flatNo}
                       </span>
                     )}
@@ -923,7 +923,7 @@ export function Layout() {
                   {/* Category Section Header / Divider */}
                   <div className={cn(sIdx > 0 && "pt-3 pb-1", effectiveCollapsed && "lg:hidden")}>
                     <div className="flex items-center justify-between px-2.5">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-200/65">
                         {section.title}
                       </span>
                     </div>
@@ -946,8 +946,8 @@ export function Layout() {
                             ? "px-2.5 py-2 lg:justify-center lg:h-9 lg:w-9 lg:mx-auto lg:px-0"
                             : "px-2.5 py-1.5",
                           isActive
-                            ? "text-[#008767] bg-[#E6FAF5] border-[#A7F3D0]/60 shadow-xs font-bold"
-                            : "text-slate-300 hover:text-white hover:bg-white/10"
+                            ? "text-white bg-[#3949AB]/90 border-white/15 shadow-[0_2px_10px_rgba(15,23,42,0.2)] font-semibold"
+                            : "text-indigo-100/80 hover:text-white hover:bg-white/10"
                         )
                       }
                     >
@@ -957,7 +957,7 @@ export function Layout() {
                             className={cn(
                               "h-4 w-4 flex-shrink-0 transition-transform group-hover:scale-105",
                               effectiveCollapsed ? "mr-2.5 lg:m-0" : "mr-2.5",
-                              isActive ? "text-[#00D09C]" : "text-slate-400 group-hover:text-slate-200"
+                              isActive ? "text-white" : "text-indigo-200/75 group-hover:text-white"
                             )}
                           />
                           <span className={cn("truncate flex-1 text-left", effectiveCollapsed && "lg:hidden")}>
@@ -969,17 +969,17 @@ export function Layout() {
                                 "ml-1.5 px-1.5 py-0.2 rounded-full text-[9px] font-bold tracking-tight uppercase leading-none",
                                 effectiveCollapsed && "lg:hidden",
                                 isActive
-                                  ? "bg-[#00D09C] text-white"
+                                  ? "bg-white/25 text-white"
                                   : link.badge === "24/7"
-                                  ? "bg-rose-500/20 text-rose-300 border border-rose-500/30"
-                                  : "bg-[#00D09C]/20 text-[#A7F3D0] border border-[#00D09C]/30"
+                                  ? "bg-rose-500/20 text-rose-200 border border-rose-400/30"
+                                  : "bg-indigo-400/20 text-indigo-100 border border-indigo-300/30"
                               )}
                             >
                               {link.badge}
                             </span>
                           )}
                           {isActive && !link.badge && (
-                            <div className={cn("ml-auto h-1.5 w-1.5 rounded-full bg-[#00D09C]", effectiveCollapsed && "lg:hidden")} />
+                            <div className={cn("ml-auto h-1.5 w-1.5 rounded-full bg-white/85", effectiveCollapsed && "lg:hidden")} />
                           )}
                         </>
                       )}
@@ -1001,7 +1001,7 @@ export function Layout() {
                       title="Community Management"
                       className={cn(
                         "hidden lg:flex h-9 w-9 items-center justify-center mx-auto rounded-lg transition-all text-white/50 hover:text-white hover:bg-white/10 cursor-pointer",
-                        location.pathname.startsWith("/community") && "text-white bg-primary/40 border border-primary/30"
+                        location.pathname.startsWith("/community") && "text-white bg-[#3949AB] border border-white/20"
                       )}
                     >
                       <Package className="h-4.5 w-4.5" />
@@ -1033,14 +1033,14 @@ export function Layout() {
                               cn(
                                 "flex items-center px-3 py-2 rounded-xl text-xs font-semibold transition-all duration-150 group border border-transparent",
                                 isActive
-                                  ? "text-[#008767] bg-[#E6FAF5] border-[#A7F3D0]/60 shadow-xs font-bold"
-                                  : "text-slate-300 hover:text-white hover:bg-white/10"
+                                  ? "text-white bg-[#3949AB]/90 border-white/15 shadow-[0_2px_10px_rgba(15,23,42,0.2)] font-semibold"
+                                  : "text-indigo-100/80 hover:text-white hover:bg-white/10"
                               )
                             }
                           >
                             {({ isActive }) => (
                               <>
-                                <Package className={cn("h-4 w-4 mr-2.5 flex-shrink-0", isActive ? "text-[#00D09C]" : "text-slate-400 group-hover:text-slate-200")} />
+                                <Package className={cn("h-4 w-4 mr-2.5 flex-shrink-0", isActive ? "text-white" : "text-indigo-200/75 group-hover:text-white")} />
                                 Inventory
                               </>
                             )}
@@ -1055,14 +1055,14 @@ export function Layout() {
                               cn(
                                 "flex items-center px-3 py-2 rounded-xl text-xs font-semibold transition-all duration-150 group border border-transparent",
                                 isActive
-                                  ? "text-[#008767] bg-[#E6FAF5] border-[#A7F3D0]/60 shadow-xs font-bold"
-                                  : "text-slate-300 hover:text-white hover:bg-white/10"
+                                  ? "text-white bg-[#3949AB]/90 border-white/15 shadow-[0_2px_10px_rgba(15,23,42,0.2)] font-semibold"
+                                  : "text-indigo-100/80 hover:text-white hover:bg-white/10"
                               )
                             }
                           >
                             {({ isActive }) => (
                               <>
-                                <Store className={cn("h-4 w-4 mr-2.5 flex-shrink-0", isActive ? "text-[#00D09C]" : "text-slate-400 group-hover:text-slate-200")} />
+                                <Store className={cn("h-4 w-4 mr-2.5 flex-shrink-0", isActive ? "text-white" : "text-indigo-200/75 group-hover:text-white")} />
                                 Inventory Management
                               </>
                             )}
@@ -1077,14 +1077,14 @@ export function Layout() {
                               cn(
                                 "flex items-center px-3 py-2 rounded-xl text-xs font-semibold transition-all duration-150 group border border-transparent",
                                 isActive
-                                  ? "text-[#008767] bg-[#E6FAF5] border-[#A7F3D0]/60 shadow-xs font-bold"
-                                  : "text-slate-300 hover:text-white hover:bg-white/10"
+                                  ? "text-white bg-[#3949AB]/90 border-white/15 shadow-[0_2px_10px_rgba(15,23,42,0.2)] font-semibold"
+                                  : "text-indigo-100/80 hover:text-white hover:bg-white/10"
                               )
                             }
                           >
                             {({ isActive }) => (
                               <>
-                                <Truck className={cn("h-4 w-4 mr-2.5 flex-shrink-0", isActive ? "text-[#00D09C]" : "text-slate-400 group-hover:text-slate-200")} />
+                                <Truck className={cn("h-4 w-4 mr-2.5 flex-shrink-0", isActive ? "text-white" : "text-indigo-200/75 group-hover:text-white")} />
                                 Procurement
                               </>
                             )}
@@ -1099,14 +1099,14 @@ export function Layout() {
                               cn(
                                 "flex items-center px-3 py-2 rounded-xl text-xs font-semibold transition-all duration-150 group border border-transparent",
                                 isActive
-                                  ? "text-[#008767] bg-[#E6FAF5] border-[#A7F3D0]/60 shadow-xs font-bold"
-                                  : "text-slate-300 hover:text-white hover:bg-white/10"
+                                  ? "text-white bg-[#3949AB]/90 border-white/15 shadow-[0_2px_10px_rgba(15,23,42,0.2)] font-semibold"
+                                  : "text-indigo-100/80 hover:text-white hover:bg-white/10"
                               )
                             }
                           >
                             {({ isActive }) => (
                               <>
-                                <CalendarDays className={cn("h-4 w-4 mr-2.5 flex-shrink-0", isActive ? "text-[#00D09C]" : "text-slate-400 group-hover:text-slate-200")} />
+                                <CalendarDays className={cn("h-4 w-4 mr-2.5 flex-shrink-0", isActive ? "text-white" : "text-indigo-200/75 group-hover:text-white")} />
                                 Maintenance
                               </>
                             )}
@@ -1121,14 +1121,14 @@ export function Layout() {
                               cn(
                                 "flex items-center px-3 py-2 rounded-xl text-xs font-semibold transition-all duration-150 group border border-transparent",
                                 isActive
-                                  ? "text-[#008767] bg-[#E6FAF5] border-[#A7F3D0]/60 shadow-xs font-bold"
-                                  : "text-slate-300 hover:text-white hover:bg-white/10"
+                                  ? "text-white bg-[#3949AB]/90 border-white/15 shadow-[0_2px_10px_rgba(15,23,42,0.2)] font-semibold"
+                                  : "text-indigo-100/80 hover:text-white hover:bg-white/10"
                               )
                             }
                           >
                             {({ isActive }) => (
                               <>
-                                <ClipboardList className={cn("h-4 w-4 mr-2.5 flex-shrink-0", isActive ? "text-[#00D09C]" : "text-slate-400 group-hover:text-slate-200")} />
+                                <ClipboardList className={cn("h-4 w-4 mr-2.5 flex-shrink-0", isActive ? "text-white" : "text-indigo-200/75 group-hover:text-white")} />
                                 Asset Audit
                               </>
                             )}
@@ -1143,14 +1143,14 @@ export function Layout() {
                               cn(
                                 "flex items-center px-3 py-2 rounded-xl text-xs font-semibold transition-all duration-150 group border border-transparent",
                                 isActive
-                                  ? "text-[#008767] bg-[#E6FAF5] border-[#A7F3D0]/60 shadow-xs font-bold"
-                                  : "text-slate-300 hover:text-white hover:bg-white/10"
+                                  ? "text-white bg-[#3949AB]/90 border-white/15 shadow-[0_2px_10px_rgba(15,23,42,0.2)] font-semibold"
+                                  : "text-indigo-100/80 hover:text-white hover:bg-white/10"
                               )
                             }
                           >
                             {({ isActive }) => (
                               <>
-                                <Server className={cn("h-4 w-4 mr-2.5 flex-shrink-0", isActive ? "text-[#00D09C]" : "text-slate-400 group-hover:text-slate-200")} />
+                                <Server className={cn("h-4 w-4 mr-2.5 flex-shrink-0", isActive ? "text-white" : "text-indigo-200/75 group-hover:text-white")} />
                                 Resource Booking
                               </>
                             )}
@@ -1175,7 +1175,7 @@ export function Layout() {
                       title="Finance Management"
                       className={cn(
                         "hidden lg:flex h-9 w-9 items-center justify-center mx-auto rounded-lg transition-all text-white/50 hover:text-white hover:bg-white/10 cursor-pointer",
-                        location.pathname.startsWith("/finance") && "text-[#008767] bg-[#E6FAF5] border border-[#A7F3D0]"
+                        location.pathname.startsWith("/finance") && "text-white bg-[#3949AB] border border-white/20"
                       )}
                     >
                       <Landmark className="h-4.5 w-4.5" />
@@ -1207,14 +1207,14 @@ export function Layout() {
                               cn(
                                 "flex items-center px-3 py-2 rounded-xl text-xs font-semibold transition-all duration-150 group border border-transparent",
                                 isActive
-                                  ? "text-[#008767] bg-[#E6FAF5] border-[#A7F3D0]/60 shadow-xs font-bold"
-                                  : "text-slate-300 hover:text-white hover:bg-white/10"
+                                  ? "text-white bg-[#3949AB]/90 border-white/15 shadow-[0_2px_10px_rgba(15,23,42,0.2)] font-semibold"
+                                  : "text-indigo-100/80 hover:text-white hover:bg-white/10"
                               )
                             }
                           >
                             {({ isActive }) => (
                               <>
-                                <Receipt className={cn("h-4 w-4 mr-2.5 flex-shrink-0", isActive ? "text-[#00D09C]" : "text-slate-400 group-hover:text-slate-200")} />
+                                <Receipt className={cn("h-4 w-4 mr-2.5 flex-shrink-0", isActive ? "text-white" : "text-indigo-200/75 group-hover:text-white")} />
                                 Expenses
                               </>
                             )}
@@ -1229,14 +1229,14 @@ export function Layout() {
                               cn(
                                 "flex items-center px-3 py-2 rounded-xl text-xs font-semibold transition-all duration-150 group border border-transparent",
                                 isActive
-                                  ? "text-[#008767] bg-[#E6FAF5] border-[#A7F3D0]/60 shadow-xs font-bold"
-                                  : "text-slate-300 hover:text-white hover:bg-white/10"
+                                  ? "text-white bg-[#3949AB]/90 border-white/15 shadow-[0_2px_10px_rgba(15,23,42,0.2)] font-semibold"
+                                  : "text-indigo-100/80 hover:text-white hover:bg-white/10"
                               )
                             }
                           >
                             {({ isActive }) => (
                               <>
-                                <FileText className={cn("h-4 w-4 mr-2.5 flex-shrink-0", isActive ? "text-[#00D09C]" : "text-slate-400 group-hover:text-slate-200")} />
+                                <FileText className={cn("h-4 w-4 mr-2.5 flex-shrink-0", isActive ? "text-white" : "text-indigo-200/75 group-hover:text-white")} />
                                 Invoices & Payments
                               </>
                             )}
@@ -1251,14 +1251,14 @@ export function Layout() {
                               cn(
                                 "flex items-center px-3 py-2 rounded-xl text-xs font-semibold transition-all duration-150 group border border-transparent",
                                 isActive
-                                  ? "text-[#008767] bg-[#E6FAF5] border-[#A7F3D0]/60 shadow-xs font-bold"
-                                  : "text-slate-300 hover:text-white hover:bg-white/10"
+                                  ? "text-white bg-[#3949AB]/90 border-white/15 shadow-[0_2px_10px_rgba(15,23,42,0.2)] font-semibold"
+                                  : "text-indigo-100/80 hover:text-white hover:bg-white/10"
                               )
                             }
                           >
                             {({ isActive }) => (
                               <>
-                                <Landmark className={cn("h-4 w-4 mr-2.5 flex-shrink-0", isActive ? "text-[#00D09C]" : "text-slate-400 group-hover:text-slate-200")} />
+                                <Landmark className={cn("h-4 w-4 mr-2.5 flex-shrink-0", isActive ? "text-white" : "text-indigo-200/75 group-hover:text-white")} />
                                 Budget Allocation
                               </>
                             )}
@@ -1273,14 +1273,14 @@ export function Layout() {
                               cn(
                                 "flex items-center px-3 py-2 rounded-xl text-xs font-semibold transition-all duration-150 group border border-transparent",
                                 isActive
-                                  ? "text-[#008767] bg-[#E6FAF5] border-[#A7F3D0]/60 shadow-xs font-bold"
-                                  : "text-slate-300 hover:text-white hover:bg-white/10"
+                                  ? "text-white bg-[#3949AB]/90 border-white/15 shadow-[0_2px_10px_rgba(15,23,42,0.2)] font-semibold"
+                                  : "text-indigo-100/80 hover:text-white hover:bg-white/10"
                               )
                             }
                           >
                             {({ isActive }) => (
                               <>
-                                <BarChart3 className={cn("h-4 w-4 mr-2.5 flex-shrink-0", isActive ? "text-[#00D09C]" : "text-slate-400 group-hover:text-slate-200")} />
+                                <BarChart3 className={cn("h-4 w-4 mr-2.5 flex-shrink-0", isActive ? "text-white" : "text-indigo-200/75 group-hover:text-white")} />
                                 Financial Reports
                               </>
                             )}
@@ -1300,7 +1300,7 @@ export function Layout() {
                     <div className="h-px bg-white/10" />
                   </div>
                   <div className={cn("px-2.5 mb-1.5", effectiveCollapsed && "lg:hidden")}>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-200/65">
                       Admin Settings
                     </span>
                   </div>
@@ -1316,8 +1316,8 @@ export function Layout() {
                           "flex items-center rounded-xl text-xs font-semibold transition-all duration-150 group border border-transparent",
                           effectiveCollapsed ? "px-2.5 py-2 lg:justify-center lg:h-9 lg:w-9 lg:mx-auto lg:px-0" : "px-2.5 py-1.5",
                           isActive
-                            ? "text-[#008767] bg-[#E6FAF5] border-[#A7F3D0]/60 shadow-xs font-bold"
-                            : "text-slate-300 hover:text-white hover:bg-white/10"
+                            ? "text-white bg-[#3949AB]/90 border-white/15 shadow-[0_2px_10px_rgba(15,23,42,0.2)] font-semibold"
+                            : "text-indigo-100/80 hover:text-white hover:bg-white/10"
                         )
                       }
                     >
@@ -1327,12 +1327,12 @@ export function Layout() {
                             className={cn(
                               "h-4 w-4 flex-shrink-0 transition-transform group-hover:scale-105",
                               effectiveCollapsed ? "mr-2.5 lg:m-0" : "mr-2.5",
-                              isActive ? "text-[#00D09C]" : "text-slate-400 group-hover:text-slate-200"
+                              isActive ? "text-white" : "text-indigo-200/75 group-hover:text-white"
                             )}
                           />
                           <span className={cn("truncate flex-1 text-left", effectiveCollapsed && "lg:hidden")}>{link.label}</span>
                           {isActive && (
-                            <div className={cn("ml-auto h-1.5 w-1.5 rounded-full bg-[#00D09C]", effectiveCollapsed && "lg:hidden")} />
+                            <div className={cn("ml-auto h-1.5 w-1.5 rounded-full bg-white/85", effectiveCollapsed && "lg:hidden")} />
                           )}
                         </>
                       )}
@@ -1348,7 +1348,7 @@ export function Layout() {
                 <Link
                   to="/privacy-settings"
                   onClick={handleNavClick}
-                  className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-[10px] text-slate-400 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
+                  className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-[10px] text-indigo-200/70 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
                 >
                   <Shield className="w-3 h-3 shrink-0" />
                   <span className="truncate">Privacy Centre</span>
@@ -1356,34 +1356,34 @@ export function Layout() {
                 <Link
                   to="/terms"
                   onClick={handleNavClick}
-                  className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-[10px] text-slate-400 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
+                  className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-[10px] text-indigo-200/70 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
                 >
                   <FileText className="w-3 h-3 shrink-0" />
                   <span className="truncate">Terms of Use</span>
                 </Link>
                 <a
                   href="mailto:dpo@manacommunity.app"
-                  className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-[10px] text-slate-400 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
+                  className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-[10px] text-indigo-200/70 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
                 >
                   <HeartHandshake className="w-3 h-3 shrink-0" />
                   <span className="truncate">Grievance Officer</span>
                 </a>
               </div>
-              <p className="text-[9px] text-slate-500 mt-1.5 px-2">DPDP Act 2023 Compliant</p>
+              <p className="text-[9px] text-indigo-300/50 mt-1.5 px-2">DPDP Act 2023 Compliant</p>
             </div>
           </div>
         </aside>
 
         {/* Main Content */}
-        <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-[#F9FAFC]">
-          <header style={{ paddingTop: "env(safe-area-inset-top, 0px)" }} className="sticky top-0 z-30 flex min-h-[58px] items-center justify-between gap-2 border-b border-slate-200/80 bg-white/95 px-3 py-2.5 shadow-[0_4px_18px_rgba(15,23,42,0.045)] backdrop-blur-xl sm:min-h-16 sm:px-6 lg:px-8">
+        <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-[#F4F6FB]">
+          <header style={{ paddingTop: "env(safe-area-inset-top, 0px)" }} className="sticky top-0 z-30 flex min-h-[58px] items-center justify-between gap-2 border-b border-slate-200/80 bg-white/95 px-3 py-2.5 shadow-[0_4px_18px_rgba(15,23,42,0.04)] backdrop-blur-xl sm:min-h-16 sm:px-6 lg:px-8">
             <div className="flex min-w-0 shrink-0 items-center gap-2 sm:gap-3">
               {/* Desktop Menu Toggle Button */}
               <button
                 type="button"
                 onClick={toggleSidebar}
                 title={effectiveCollapsed ? "Expand Sidebar Menu" : "Collapse to Icons"}
-                className="hidden lg:flex p-2 text-[#7C7E8C] hover:text-[#44475B] hover:bg-[#F1F4F7] rounded-xl transition-all border border-[#EBEFF2] hover:border-[#DFE4E8] shrink-0 cursor-pointer shadow-2xs items-center justify-center active:scale-95"
+                className="hidden lg:flex p-2 text-slate-500 hover:text-[#1E2772] hover:bg-indigo-50/70 rounded-xl transition-all border border-slate-200/80 hover:border-indigo-200 shrink-0 cursor-pointer shadow-2xs items-center justify-center active:scale-95"
               >
                 <Menu className="h-4.5 w-4.5" />
               </button>
@@ -1393,8 +1393,8 @@ export function Layout() {
                 aria-label="Mana Community home"
                 className="group flex items-center gap-2 lg:hidden"
               >
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-[#00D09C] to-[#00A87E] text-xs font-black text-white shadow-[0_4px_10px_rgba(0,208,156,0.25)] transition-transform group-hover:scale-[1.03]">M</span>
-                <span className="text-[15px] font-extrabold tracking-tight text-[#263746] sm:text-base">Mana</span>
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-[#6366F1] to-[#4338CA] text-xs font-black text-white shadow-[0_4px_10px_rgba(79,70,229,0.28)] transition-transform group-hover:scale-[1.03]">M</span>
+                <span className="text-[15px] font-extrabold tracking-tight text-[#1E255E] sm:text-base">Mana</span>
               </Link>
             </div>
 
@@ -1403,12 +1403,12 @@ export function Layout() {
               <button
                 type="button"
                 onClick={() => window.dispatchEvent(new CustomEvent("mana:open-search"))}
-                className="w-full flex items-center gap-2.5 px-3.5 py-1.5 rounded-xl bg-[#F9FAFC] hover:bg-[#F1F4F7] border border-[#EBEFF2] hover:border-[#A7F3D0] text-xs text-[#7C7E8C] hover:text-[#44475B] transition-all cursor-pointer shadow-2xs group"
+                className="w-full flex items-center gap-2.5 px-3.5 py-1.5 rounded-xl bg-[#F4F6FB] hover:bg-[#ECEFFB] border border-slate-200/80 hover:border-indigo-300 text-xs text-slate-500 hover:text-[#1E255E] transition-all cursor-pointer shadow-2xs group"
                 title="Search features, modules, pages (Ctrl+K / âŒ˜K)"
               >
-                <Search className="w-3.5 h-3.5 text-[#9CA3AF] group-hover:text-[#00D09C] transition-colors shrink-0" />
+                <Search className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#4F46E5] transition-colors shrink-0" />
                 <span className="flex-1 text-left truncate font-medium">Search features, events, bookings, directory...</span>
-                <kbd className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[#7C7E8C] bg-white border border-[#EBEFF2] px-1.5 py-0.5 rounded-md shadow-2xs">
+                <kbd className="inline-flex items-center gap-0.5 text-[10px] font-bold text-slate-500 bg-white border border-slate-200 px-1.5 py-0.5 rounded-md shadow-2xs">
                   âŒ˜K
                 </kbd>
               </button>
@@ -1416,14 +1416,14 @@ export function Layout() {
 
             <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2.5 lg:gap-3">
             {communities.length > 1 ? (
-              <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#F9FAFC] border border-[#EBEFF2] text-xs font-semibold text-[#44475B]">
-                <Building2 className="w-3.5 h-3.5 text-[#00A87E] shrink-0" />
+              <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#F4F6FB] border border-slate-200/80 text-xs font-semibold text-[#1E255E]">
+                <Building2 className="w-3.5 h-3.5 text-[#4F46E5] shrink-0" />
                 <select
                   aria-label="Switch active community"
                   value={user?.communityId ?? communities[0]?.communityId ?? ""}
                   disabled={switchingCommunity}
                   onChange={(e) => void handleSwitchCommunity(Number(e.target.value))}
-                  className="bg-transparent text-xs font-semibold text-[#44475B] outline-none cursor-pointer pr-1 max-w-[160px] truncate"
+                  className="bg-transparent text-xs font-semibold text-[#1E255E] outline-none cursor-pointer pr-1 max-w-[160px] truncate"
                 >
                   {communities.map((c) => (
                     <option key={c.communityId} value={c.communityId}>
@@ -1433,8 +1433,8 @@ export function Layout() {
                 </select>
               </div>
             ) : communities.length === 1 ? (
-              <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#F9FAFC] border border-[#EBEFF2] text-xs font-semibold text-[#44475B] max-w-[160px]">
-                <Building2 className="w-3.5 h-3.5 text-[#00A87E] shrink-0" />
+              <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#F4F6FB] border border-slate-200/80 text-xs font-semibold text-[#1E255E] max-w-[160px]">
+                <Building2 className="w-3.5 h-3.5 text-[#4F46E5] shrink-0" />
                 <span className="truncate">{communities[0]?.communityName || user?.communityName || `Community #${communities[0]?.communityId}`}</span>
               </div>
             ) : null}

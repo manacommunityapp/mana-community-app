@@ -33,18 +33,17 @@ export const KittyPartyDashboard: React.FC = () => {
         setPendingShares(sharesRes.value);
       }
 
-      // Try fetching active cycle for user's primary circle
+      // Fetch active cycle across user circles in parallel instead of sequential N+1 awaiting
       if (userCircles.length > 0) {
-        for (const c of userCircles) {
-          try {
-            const cycle = await kittyPartyService.getCircleActiveCycle(c.id);
-            if (cycle?.id) {
-              setActiveCycle(cycle);
-              break;
-            }
-          } catch {
-            // continue checking next circle
-          }
+        const cycleResults = await Promise.allSettled(
+          userCircles.slice(0, 6).map((c) => kittyPartyService.getCircleActiveCycle(c.id)),
+        );
+        const firstActive = cycleResults.find(
+          (r): r is PromiseFulfilledResult<KittyPartyCycle> =>
+            r.status === "fulfilled" && Boolean(r.value?.id),
+        );
+        if (firstActive) {
+          setActiveCycle(firstActive.value);
         }
       }
     } catch (e) {

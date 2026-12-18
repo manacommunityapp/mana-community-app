@@ -147,6 +147,8 @@ export function SocialHubCircleWorkspace() {
   const [evDate, setEvDate] = useState("");
   const [evLocation, setEvLocation] = useState("");
   const [hostCadence, setHostCadence] = useState<"MONTHLY" | "WEEKLY" | "QUARTERLY">("MONTHLY");
+  const [hostOrderUserIds, setHostOrderUserIds] = useState<number[]>([]);
+  const [savingHostSchedule, setSavingHostSchedule] = useState(false);
   const [expDesc, setExpDesc] = useState("");
   const [expAmt, setExpAmt] = useState("");
   const [wsLive, setWsLive] = useState(false);
@@ -213,7 +215,21 @@ export function SocialHubCircleWorkspace() {
           : Promise.resolve(null),
       ]);
       if (membersRes.status === "fulfilled") setMembers(membersRes.value);
-      if (capsRes.status === "fulfilled") setCapabilities(capsRes.value);
+      const resolvedCaps =
+        capsRes.status === "fulfilled" ? capsRes.value : c.capabilities ?? [];
+      setCapabilities(resolvedCaps);
+      const eventsCfg = resolvedCaps.find((cap) => cap.capabilityCode === "EVENTS")?.config as
+        | { hostSchedule?: { cadence?: string; hostOrderUserIds?: number[] } }
+        | undefined;
+      if (eventsCfg?.hostSchedule) {
+        const cad = eventsCfg.hostSchedule.cadence?.toUpperCase();
+        if (cad === "WEEKLY" || cad === "MONTHLY" || cad === "QUARTERLY") {
+          setHostCadence(cad);
+        }
+        if (Array.isArray(eventsCfg.hostSchedule.hostOrderUserIds)) {
+          setHostOrderUserIds(eventsCfg.hostSchedule.hostOrderUserIds);
+        }
+      }
       if (reqRes.status === "fulfilled") {
         setJoinRequests(reqRes.value.filter((r) => r.status === "PENDING"));
       }
@@ -411,6 +427,52 @@ export function SocialHubCircleWorkspace() {
       toast.error("Could not initialize workspace modules.");
     } finally {
       setProvisioning(false);
+    }
+  }
+
+  const orderedHostMembers = useMemo(() => {
+    if (hostOrderUserIds.length === 0) return members;
+    const byUserId = new Map(members.map((m) => [m.userId, m]));
+    const ordered: SocialHubMember[] = [];
+    for (const uid of hostOrderUserIds) {
+      const match = byUserId.get(uid);
+      if (match) ordered.push(match);
+    }
+    for (const m of members) {
+      if (!hostOrderUserIds.includes(m.userId)) ordered.push(m);
+    }
+    return ordered;
+  }, [members, hostOrderUserIds]);
+
+  function handleRotateHostOrder() {
+    if (orderedHostMembers.length < 2) return;
+    const [first, ...rest] = orderedHostMembers;
+    setHostOrderUserIds([...rest, first].map((m) => m.userId));
+  }
+
+  async function handleSaveHostSchedule() {
+    if (!circle) return;
+    setSavingHostSchedule(true);
+    try {
+      const updated = await socialHubService.updateCapabilities(
+        circle.id,
+        { EVENTS: true },
+        {
+          EVENTS: {
+            hostSchedule: {
+              cadence: hostCadence,
+              hostOrderUserIds: orderedHostMembers.map((m) => m.userId),
+              updatedAt: new Date().toISOString(),
+            },
+          },
+        },
+      );
+      setCapabilities(updated);
+      toast.success("Recurring host rotation saved!");
+    } catch {
+      toast.error("Could not save host rotation schedule.");
+    } finally {
+      setSavingHostSchedule(false);
     }
   }
 
@@ -1093,28 +1155,50 @@ export function SocialHubCircleWorkspace() {
                     Recurring Host Rotation (Social Hosting)
                   </h3>
                   <p className="m-0 text-[11px] text-muted-foreground">
-                    Separate from kitty payout rotation — tracks who hosts upcoming gatherings.
+                    Separate from kitty payout rotation — persisted on this circle&apos;s Gatherings config.
                   </p>
                 </div>
-                <div className="flex items-center gap-1 rounded-xl bg-muted p-1">
-                  {(["WEEKLY", "MONTHLY", "QUARTERLY"] as const).map((cad) => (
-                    <button
-                      key={cad}
-                      type="button"
-                      onClick={() => setHostCadence(cad)}
-                      className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
-                        hostCadence === cad
-                          ? "bg-card text-primary shadow-2xs"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      {cad === "WEEKLY" ? "Weekly" : cad === "MONTHLY" ? "Monthly" : "Quarterly"}
-                    </button>
-                  ))}
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-center gap-1 rounded-xl bg-muted p-1">
+                    {(["WEEKLY", "MONTHLY", "QUARTERLY"] as const).map((cad) => (
+                      <button
+                        key={cad}
+                        type="button"
+                        onClick={() => setHostCadence(cad)}
+                        className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
+                          hostCadence === cad
+                            ? "bg-card text-primary shadow-2xs"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        {cad === "WEEKLY" ? "Weekly" : cad === "MONTHLY" ? "Monthly" : "Quarterly"}
+                      </button>
+                    ))}
+                  </div>
+                  {isAdmin && canWrite && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={handleRotateHostOrder}
+                        disabled={orderedHostMembers.length < 2}
+                        className="rounded-xl border border-border bg-card px-2.5 py-1.5 text-[11px] font-semibold text-foreground hover:bg-muted disabled:opacity-50 cursor-pointer"
+                      >
+                        Rotate Order
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleSaveHostSchedule()}
+                        disabled={savingHostSchedule}
+                        className="rounded-xl bg-primary px-3 py-1.5 text-[11px] font-bold text-primary-foreground hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                      >
+                        {savingHostSchedule ? "Saving..." : "Save Schedule"}
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                {members.slice(0, 4).map((m, idx) => {
+                {orderedHostMembers.slice(0, 4).map((m, idx) => {
                   const baseDate = new Date();
                   if (hostCadence === "WEEKLY") baseDate.setDate(baseDate.getDate() + idx * 7);
                   else if (hostCadence === "QUARTERLY") baseDate.setMonth(baseDate.getMonth() + idx * 3);

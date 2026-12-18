@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
+import { Link } from "react-router";
 import { X } from "lucide-react";
 import { CalendarEventDto, PersonalEventRequest, CalendarType, calendarService } from "../../../services/calendar/calendarService";
 import { CALENDAR_CONFIG, ALL_CALENDAR_TYPES } from "./calendarConfig";
@@ -10,223 +11,143 @@ interface Props {
   onSaved: () => void;
 }
 
-const PRESET_COLORS = ["#2563EB", "#7C3AED", "#059669", "#D97706", "#DC2626", "#0891B2", "#DB2777", "#6B7280"];
-
+const PRESET_COLORS = ["#4F46E5", "#7C3AED", "#059669", "#16A34A", "#EA580C", "#0284C7", "#DB2777", "#475569"];
+const STEPS = ["Basics", "Schedule", "Location", "Audience", "Registration", "Review"];
 type Recurrence = "NONE" | "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY";
 
-function buildRrule(rec: Recurrence): string | undefined {
-  if (rec === "NONE") return undefined;
-  const freqMap: Record<Recurrence, string> = { NONE: "", DAILY: "DAILY", WEEKLY: "WEEKLY", MONTHLY: "MONTHLY", YEARLY: "YEARLY" };
-  return `FREQ=${freqMap[rec]}`;
+function buildRrule(value: Recurrence): string | undefined {
+  return value === "NONE" ? undefined : `FREQ=${value}`;
 }
 
-function toLocalDT(iso: string): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+function toLocalDateTime(value: string): string {
+  if (!value) return "";
+  const date = new Date(value);
+  const pad = (number: number) => String(number).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-function fromLocalDT(local: string): string {
-  if (!local) return "";
-  return new Date(local).toISOString();
+function fromLocalDateTime(value: string): string {
+  if (!value) return "";
+  return new Date(value).toISOString();
 }
 
-function defaultStart(d?: Date): string {
-  const base = d ? new Date(d) : new Date();
-  base.setMinutes(0, 0, 0);
-  base.setHours(base.getHours() + 1);
-  return toLocalDT(base.toISOString());
+function defaultStart(day?: Date): string {
+  const value = day ? new Date(day) : new Date();
+  value.setMinutes(0, 0, 0);
+  value.setHours(value.getHours() + 1);
+  return toLocalDateTime(value.toISOString());
 }
 
 function defaultEnd(start: string): string {
   if (!start) return "";
-  const d = new Date(start);
-  d.setHours(d.getHours() + 1);
-  return toLocalDT(d.toISOString());
+  const value = new Date(start);
+  value.setHours(value.getHours() + 1);
+  return toLocalDateTime(value.toISOString());
 }
 
 export function PersonalEventModal({ event, defaultDate, onClose, onSaved }: Props) {
   const editing = Boolean(event);
   const [title, setTitle] = useState(event?.title ?? "");
-  const [calType, setCalType] = useState<CalendarType>(event?.calendarType ?? "MY_CALENDAR");
-  const [startDT, setStartDT] = useState(event ? toLocalDT(event.startTime) : defaultStart(defaultDate));
-  const [endDT, setEndDT] = useState(event ? toLocalDT(event.endTime) : "");
+  const [calendarType, setCalendarType] = useState<CalendarType>(event?.calendarType ?? "MY_CALENDAR");
+  const [start, setStart] = useState(event ? toLocalDateTime(event.startTime) : defaultStart(defaultDate));
+  const [end, setEnd] = useState(event ? toLocalDateTime(event.endTime) : "");
   const [allDay, setAllDay] = useState(event?.allDay ?? false);
   const [location, setLocation] = useState(event?.location ?? "");
   const [description, setDescription] = useState(event?.description ?? "");
   const [recurrence, setRecurrence] = useState<Recurrence>("NONE");
   const [color, setColor] = useState(event?.color ?? PRESET_COLORS[0]);
+  const [step, setStep] = useState(0);
   const [saving, setSaving] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!endDT && startDT) setEndDT(defaultEnd(startDT));
+    if (!end && start) setEnd(defaultEnd(start));
   }, []);
 
-  const handleStartChange = (v: string) => {
-    setStartDT(v);
-    if (endDT < v) setEndDT(defaultEnd(v));
+  const handleStartChange = (value: string) => {
+    setStart(value);
+    if (end && end < value) setEnd(defaultEnd(value));
   };
 
-  const handleSave = async () => {
-    if (!title.trim()) { setErr("Title is required"); return; }
-    if (!startDT) { setErr("Start time is required"); return; }
-    if (!allDay && !endDT) { setErr("End time is required"); return; }
+  const next = () => {
+    setError(null);
+    if (step === 0 && !title.trim()) { setError("Add a title before continuing."); return; }
+    if (step === 1) {
+      if (!start) { setError("Choose a start date and time."); return; }
+      if (!allDay && (!end || new Date(end) < new Date(start))) { setError("Choose an end time after the start."); return; }
+    }
+    setStep((value) => Math.min(value + 1, STEPS.length - 1));
+  };
 
+  const save = async () => {
+    if (!title.trim() || !start || (!allDay && (!end || new Date(end) < new Date(start)))) {
+      setError("Check the title and event dates before saving.");
+      setStep(!title.trim() ? 0 : 1);
+      return;
+    }
     setSaving(true);
-    setErr(null);
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const req: PersonalEventRequest = {
+    setError(null);
+    const request: PersonalEventRequest = {
       title: title.trim(),
       description: description.trim() || undefined,
       location: location.trim() || undefined,
-      startTime: fromLocalDT(startDT),
-      endTime: allDay ? fromLocalDT(startDT) : fromLocalDT(endDT),
+      startTime: fromLocalDateTime(start),
+      endTime: allDay ? fromLocalDateTime(start) : fromLocalDateTime(end),
       allDay,
-      timezone: tz,
-      calendarType: calType,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      calendarType,
       rrule: buildRrule(recurrence),
       color,
     };
-
     try {
-      if (editing && event) {
-        await calendarService.updatePersonal(event.id, req);
-      } else {
-        await calendarService.createPersonal(req);
-      }
+      if (editing && event) await calendarService.updatePersonal(event.id, request);
+      else await calendarService.createPersonal(request);
       onSaved();
       onClose();
-    } catch (e: unknown) {
-      const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? "Failed to save event";
-      setErr(msg);
+    } catch (cause: unknown) {
+      setError((cause as { response?: { data?: { message?: string } } })?.response?.data?.message ?? "Could not save this calendar item.");
     } finally {
       setSaving(false);
     }
   };
 
   const inputStyle: React.CSSProperties = {
-    width: "100%", fontSize: 13, padding: "8px 12px", borderRadius: 8, boxSizing: "border-box",
-    border: "1px solid rgba(148,163,184,0.2)", background: "var(--card)", color: "var(--text)",
+    width: "100%", boxSizing: "border-box", border: "1px solid #dbe2ee", borderRadius: 10,
+    padding: "9px 11px", background: "white", color: "#1e255e", fontSize: 13, outlineColor: "#4f46e5",
   };
+  const fieldLabel: React.CSSProperties = { display: "block", marginBottom: 5, color: "#64748b", fontSize: 10, fontWeight: 800, letterSpacing: ".06em" };
 
-  return (
-    <div style={{
-      position: "fixed", inset: 0, zIndex: 9100, background: "rgba(0,0,0,0.5)",
-      display: "flex", alignItems: "center", justifyContent: "center", padding: 16,
-    }} onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div style={{
-        background: "var(--card)", borderRadius: 16, width: "100%", maxWidth: 480, maxHeight: "90vh",
-        border: "1px solid rgba(148,163,184,0.15)", overflow: "hidden", boxShadow: "0 20px 60px rgba(0,0,0,0.3)",
-        display: "flex", flexDirection: "column",
-      }}>
-        <div style={{ padding: "16px 20px", borderBottom: "1px solid rgba(148,163,184,0.1)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <h2 style={{ fontSize: 16, fontWeight: 800, color: "var(--text)", margin: 0 }}>
-            {editing ? "Edit Event" : "New Event"}
-          </h2>
-          <button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer", color: "var(--muted)" }}>
-            <X size={18} />
-          </button>
-        </div>
+  return <div role="presentation" className="fixed inset-0 z-[9100] flex items-center justify-center bg-slate-950/50 p-3 sm:p-5" onClick={(event) => event.target === event.currentTarget && onClose()}>
+    <section role="dialog" aria-modal="true" aria-labelledby="calendar-wizard-title" className="flex max-h-[92vh] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+      <header className="border-b border-slate-100 px-5 py-4">
+        <div className="flex items-center justify-between gap-3"><div><h2 id="calendar-wizard-title" className="m-0 text-base font-extrabold text-[#1E255E]">{editing ? "Edit calendar item" : "Create an event"}</h2><p className="mb-0 mt-1 text-[11px] text-slate-500">Step {step + 1} of {STEPS.length} · {STEPS[step]}</p></div><button type="button" onClick={onClose} aria-label="Close event wizard" className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100"><X className="h-4 w-4" /></button></div>
+        <div aria-label="Creation progress" className="mt-3 grid grid-cols-6 gap-1">{STEPS.map((name, index) => <div key={name} title={name} className={`h-1 rounded-full ${index <= step ? "bg-indigo-600" : "bg-slate-200"}`} />)}</div>
+      </header>
 
-        <div style={{ padding: "16px 20px", overflowY: "auto", display: "flex", flexDirection: "column", gap: 14 }}>
-          {err && <div style={{ fontSize: 12, color: "#DC2626", padding: "8px 12px", background: "#FEE2E2", borderRadius: 8 }}>{err}</div>}
-
-          <div>
-            <label style={{ fontSize: 11, fontWeight: 700, color: "var(--muted)", display: "block", marginBottom: 5 }}>TITLE *</label>
-            <input style={inputStyle} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Event title" />
-          </div>
-
-          <div>
-            <label style={{ fontSize: 11, fontWeight: 700, color: "var(--muted)", display: "block", marginBottom: 5 }}>CALENDAR</label>
-            <select style={inputStyle} value={calType} onChange={(e) => setCalType(e.target.value as CalendarType)}>
-              {ALL_CALENDAR_TYPES.map((ct) => (
-                <option key={ct} value={ct}>{CALENDAR_CONFIG[ct].icon} {CALENDAR_CONFIG[ct].label}</option>
-              ))}
-            </select>
-          </div>
-
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <input type="checkbox" id="allday" checked={allDay} onChange={(e) => setAllDay(e.target.checked)} />
-            <label htmlFor="allday" style={{ fontSize: 13, color: "var(--text)", cursor: "pointer" }}>All day</label>
-          </div>
-
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-            <div>
-              <label style={{ fontSize: 11, fontWeight: 700, color: "var(--muted)", display: "block", marginBottom: 5 }}>START *</label>
-              <input
-                style={inputStyle}
-                type={allDay ? "date" : "datetime-local"}
-                value={startDT}
-                onChange={(e) => handleStartChange(e.target.value)}
-              />
-            </div>
-            {!allDay && (
-              <div>
-                <label style={{ fontSize: 11, fontWeight: 700, color: "var(--muted)", display: "block", marginBottom: 5 }}>END *</label>
-                <input style={inputStyle} type="datetime-local" value={endDT} onChange={(e) => setEndDT(e.target.value)} />
-              </div>
-            )}
-          </div>
-
-          <div>
-            <label style={{ fontSize: 11, fontWeight: 700, color: "var(--muted)", display: "block", marginBottom: 5 }}>LOCATION</label>
-            <input style={inputStyle} value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Optional location" />
-          </div>
-
-          <div>
-            <label style={{ fontSize: 11, fontWeight: 700, color: "var(--muted)", display: "block", marginBottom: 5 }}>DESCRIPTION</label>
-            <textarea
-              style={{ ...inputStyle, height: 72, resize: "vertical" }}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Optional notes…"
-            />
-          </div>
-
-          <div>
-            <label style={{ fontSize: 11, fontWeight: 700, color: "var(--muted)", display: "block", marginBottom: 5 }}>REPEAT</label>
-            <select style={inputStyle} value={recurrence} onChange={(e) => setRecurrence(e.target.value as Recurrence)}>
-              <option value="NONE">No repeat</option>
-              <option value="DAILY">Daily</option>
-              <option value="WEEKLY">Weekly</option>
-              <option value="MONTHLY">Monthly</option>
-              <option value="YEARLY">Yearly</option>
-            </select>
-          </div>
-
-          <div>
-            <label style={{ fontSize: 11, fontWeight: 700, color: "var(--muted)", display: "block", marginBottom: 8 }}>COLOR</label>
-            <div style={{ display: "flex", gap: 8 }}>
-              {PRESET_COLORS.map((c) => (
-                <button
-                  key={c}
-                  onClick={() => setColor(c)}
-                  style={{
-                    width: 26, height: 26, borderRadius: "50%", border: color === c ? `3px solid #fff` : "2px solid transparent",
-                    background: c, cursor: "pointer",
-                    outline: color === c ? `2px solid ${c}` : "none",
-                  }}
-                />
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <div style={{ padding: "12px 20px", borderTop: "1px solid rgba(148,163,184,0.1)", display: "flex", gap: 8, justifyContent: "flex-end" }}>
-          <button onClick={onClose} style={{ fontSize: 13, padding: "8px 18px", borderRadius: 8, border: "1px solid rgba(148,163,184,0.2)", background: "transparent", color: "var(--muted)", cursor: "pointer" }}>
-            Cancel
-          </button>
-          <button
-            onClick={handleSave}
-            disabled={saving}
-            style={{ fontSize: 13, fontWeight: 700, padding: "8px 20px", borderRadius: 8, border: "none", background: "#2563EB", color: "#fff", cursor: "pointer", opacity: saving ? 0.6 : 1 }}
-          >
-            {saving ? "Saving…" : editing ? "Save Changes" : "Create Event"}
-          </button>
-        </div>
+      <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+        {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">{error}</div>}
+        {step === 0 && <>
+          <label><span style={fieldLabel}>TITLE *</span><input autoFocus style={inputStyle} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Give your event a clear name" /></label>
+          <label><span style={fieldLabel}>DESCRIPTION</span><textarea style={{ ...inputStyle, minHeight: 100, resize: "vertical" }} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Share a few details" /></label>
+        </>}
+        {step === 1 && <>
+          <label className="flex items-center gap-2 text-xs font-semibold text-slate-700"><input type="checkbox" checked={allDay} onChange={(event) => setAllDay(event.target.checked)} /> All day</label>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><label><span style={fieldLabel}>START *</span><input style={inputStyle} type={allDay ? "date" : "datetime-local"} value={allDay ? start.slice(0, 10) : start} onChange={(event) => handleStartChange(event.target.value)} /></label>{!allDay && <label><span style={fieldLabel}>END *</span><input style={inputStyle} type="datetime-local" value={end} onChange={(event) => setEnd(event.target.value)} /></label>}</div>
+          <label><span style={fieldLabel}>REPEAT</span><select style={inputStyle} value={recurrence} onChange={(event) => setRecurrence(event.target.value as Recurrence)}><option value="NONE">Does not repeat</option><option value="DAILY">Daily</option><option value="WEEKLY">Weekly</option><option value="MONTHLY">Monthly</option><option value="YEARLY">Yearly</option></select></label>
+        </>}
+        {step === 2 && <div className="space-y-2"><label><span style={fieldLabel}>VENUE OR MEETING LINK</span><input style={inputStyle} value={location} onChange={(event) => setLocation(event.target.value)} placeholder="Optional location" /></label><p className="m-0 text-xs text-slate-500">Add a place people can find, or leave it blank for a flexible or online activity.</p></div>}
+        {step === 3 && <div className="space-y-3"><label><span style={fieldLabel}>CALENDAR</span><select style={inputStyle} value={calendarType} onChange={(event) => setCalendarType(event.target.value as CalendarType)}>{ALL_CALENDAR_TYPES.map((type) => <option key={type} value={type}>{CALENDAR_CONFIG[type].icon} {CALENDAR_CONFIG[type].label}</option>)}</select></label><div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-600">This item is visible according to the selected calendar&apos;s existing access rules. Community events and tournaments are created in their source modules.</div></div>}
+        {step === 4 && <div className="space-y-3"><div className="rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-xs leading-relaxed text-indigo-900">Registration, attendee capacity and payments belong to the Events module. This calendar wizard creates personal or family items through the existing calendar API.</div><Link to="/events" onClick={onClose} className="inline-flex items-center gap-1 text-xs font-bold text-indigo-600 hover:underline">Open Events to create a community event <span aria-hidden="true">↗</span></Link></div>}
+        {step === 5 && <>
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4"><h3 className="m-0 text-sm font-extrabold text-[#1E255E]">{title || "Untitled event"}</h3><p className="mb-0 mt-1 text-xs text-slate-600">{start ? new Date(start).toLocaleString() : "Choose a date"}{!allDay && end ? ` – ${new Date(end).toLocaleTimeString()}` : allDay ? " · All day" : ""}</p>{location && <p className="mb-0 mt-1 text-xs text-slate-600">{location}</p>}{description && <p className="mb-0 mt-2 text-xs leading-relaxed text-slate-500">{description}</p>}<div className="mt-3 text-xs font-bold text-indigo-700">{CALENDAR_CONFIG[calendarType].label} · {recurrence === "NONE" ? "Does not repeat" : `Repeats ${recurrence.toLowerCase()}`}</div></div>
+          <div><span style={fieldLabel}>EVENT COLOR</span><div className="flex flex-wrap gap-2">{PRESET_COLORS.map((value) => <button key={value} type="button" aria-label={`Choose color ${value}`} aria-pressed={color === value} onClick={() => setColor(value)} className={`h-7 w-7 rounded-full ${color === value ? "ring-2 ring-indigo-700 ring-offset-2" : ""}`} style={{ background: value }} />)}</div></div>
+        </>}
       </div>
-    </div>
-  );
+
+      <footer className="flex items-center justify-between gap-2 border-t border-slate-100 px-5 py-3">
+        <button type="button" onClick={onClose} className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">Cancel</button>
+        <div className="flex gap-2">{step > 0 && <button type="button" onClick={() => { setStep((value) => value - 1); setError(null); }} className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">Back</button>}{step < STEPS.length - 1 ? <button type="button" onClick={next} className="rounded-xl bg-[#4F46E5] px-4 py-2 text-xs font-bold text-white hover:bg-[#4338CA]">Continue</button> : <button type="button" onClick={save} disabled={saving} className="rounded-xl bg-[#4F46E5] px-4 py-2 text-xs font-bold text-white hover:bg-[#4338CA] disabled:opacity-60">{saving ? "Saving…" : editing ? "Save changes" : "Create event"}</button>}</div>
+      </footer>
+    </section>
+  </div>;
 }
