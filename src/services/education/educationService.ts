@@ -3,9 +3,18 @@ import { apiClient, authenticatedFetch } from '../common/apiClient';
 export type EducationRecord = Record<string, any>;
 const root = '/education';
 
-async function downloadPdf(path: string, filename: string): Promise<void> {
+const downloadPdf = (path: string, filename: string) => downloadFile(path, filename);
+
+function queryString(params: Record<string, string | number | undefined | null>): string {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && String(v) !== '') q.set(k, String(v));
+  const s = q.toString();
+  return s ? `?${s}` : '';
+}
+
+async function downloadFile(path: string, filename: string): Promise<void> {
   const res = await authenticatedFetch(`/api${path}`);
-  if (!res.ok) throw new Error(`PDF download failed (${res.status})`);
+  if (!res.ok) throw new Error(`Download failed (${res.status})`);
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -407,4 +416,159 @@ export const educationService = {
   studentLifecycle: (id: number, studentId: number) => apiClient.get<EducationRecord>(`${root}/institutions/${id}/students/${studentId}/lifecycle`),
   simulateEdusysWebhook: (id: number, payload?: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/edusys/webhooks/simulate`, payload ?? {}),
   edusysWebhookEndpoint: (id: number) => `${root}/edusys/webhooks/${id}`,
+
+  // P0 gaps: discipline & behaviour register
+  disciplineIncidents: (id: number, filters: { studentId?: number; status?: string; severity?: string } = {}) =>
+    apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/discipline/incidents`, { params: filters }),
+  createDisciplineIncident: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/discipline/incidents`, payload),
+  updateDisciplineIncident: (id: number, incidentId: number, payload: EducationRecord) => apiClient.patch<EducationRecord>(`${root}/institutions/${id}/discipline/incidents/${incidentId}`, payload),
+  disciplineFollowups: (id: number, incidentId: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/discipline/incidents/${incidentId}/followups`),
+  addDisciplineFollowup: (id: number, incidentId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/discipline/incidents/${incidentId}/followups`, payload),
+  completeDisciplineFollowup: (id: number, followupId: number) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/discipline/followups/${followupId}/complete`, {}),
+  disciplineSummary: (id: number, studentId: number) => apiClient.get<EducationRecord>(`${root}/institutions/${id}/students/${studentId}/discipline/summary`),
+
+  // P0 gaps: parent-teacher meetings
+  ptmSlots: (id: number, filters: { from?: string; teacherUserId?: number } = {}) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/ptm/slots`, { params: filters }),
+  createPtmSlots: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord[]>(`${root}/institutions/${id}/ptm/slots`, payload),
+  cancelPtmSlot: (id: number, slotId: number) => apiClient.delete<EducationRecord>(`${root}/institutions/${id}/ptm/slots/${slotId}`),
+  bookPtmSlot: (id: number, slotId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/ptm/slots/${slotId}/book`, payload),
+  ptmBookings: (id: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/ptm/bookings`),
+  cancelPtmBooking: (id: number, bookingId: number) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/ptm/bookings/${bookingId}/cancel`, {}),
+  completePtmBooking: (id: number, bookingId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/ptm/bookings/${bookingId}/complete`, payload),
+
+  // P0 gaps: complaint workflow
+  complaints: (id: number, filters: { status?: string; mine?: boolean } = {}) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/complaints`, { params: filters }),
+  createComplaint: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/complaints`, payload),
+  assignComplaint: (id: number, ticketId: number, assigneeUserId: number) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/complaints/${ticketId}/assign`, { assigneeUserId }),
+  complaintComments: (id: number, ticketId: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/complaints/${ticketId}/comments`),
+  addComplaintComment: (id: number, ticketId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/complaints/${ticketId}/comments`, payload),
+
+  // P0 gaps: report centre
+  reportCatalog: (id: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/report-center/catalog`),
+  reportPreview: (id: number, code: string, filters: Record<string, string>) =>
+    apiClient.get<EducationRecord>(`${root}/institutions/${id}/report-center/${code}`, { params: filters, bypassCache: true }),
+  downloadReport: (id: number, code: string, format: 'xlsx' | 'pdf', filters: Record<string, string>) =>
+    downloadFile(`${root}/institutions/${id}/report-center/${code}/export${queryString({ ...filters, format })}`, `${code.toLowerCase().replace(/_/g, '-')}.${format}`),
+
+  // P0 gaps: attendance correction approvals
+  requestAttendanceCorrection: (id: number, entryId: number, payload: EducationRecord) =>
+    apiClient.post<EducationRecord>(`${root}/institutions/${id}/timetable-entries/${entryId}/attendance-corrections`, payload),
+  attendanceCorrections: (id: number, status?: string) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/attendance-corrections`, { params: { status } }),
+  decideAttendanceCorrection: (id: number, requestId: number, decision: 'APPROVED' | 'REJECTED', note?: string) =>
+    apiClient.post<EducationRecord>(`${root}/institutions/${id}/attendance-corrections/${requestId}/decision`, { decision, ...(note ? { note } : {}) }),
+  cancelAttendanceCorrection: (id: number, requestId: number) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/attendance-corrections/${requestId}/cancel`, {}),
+
+  // P1 gaps: library reservations and fines
+  librarySettings: (id: number) => apiClient.get<EducationRecord>(`${root}/institutions/${id}/library/settings`),
+  updateLibrarySettings: (id: number, payload: EducationRecord) => apiClient.put<EducationRecord>(`${root}/institutions/${id}/library/settings`, payload),
+  reserveBook: (id: number, bookId: number, studentId: number) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/library/books/${bookId}/reservations`, { studentId }),
+  libraryReservations: (id: number, filters: { studentId?: number; status?: string } = {}) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/library/reservations`, { params: filters }),
+  cancelReservation: (id: number, reservationId: number) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/library/reservations/${reservationId}/cancel`, {}),
+  libraryFines: (id: number, filters: { studentId?: number; status?: string } = {}) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/library/fines`, { params: filters }),
+  settleLibraryFine: (id: number, fineId: number, status: 'PAID' | 'WAIVED', note?: string) =>
+    apiClient.post<EducationRecord>(`${root}/institutions/${id}/library/fines/${fineId}/settle`, { status, ...(note ? { note } : {}) }),
+  libraryOverdue: (id: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/library/overdue`),
+
+  // P1 gaps: hostel roll call and mess menu
+  rollCallSheet: (id: number, date: string, session: string) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/hostel/roll-call`, { params: { date, session }, bypassCache: true }),
+  markRollCall: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/hostel/roll-call`, payload),
+  rollCallHistory: (id: number, studentId: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/students/${studentId}/hostel/roll-calls`),
+  setMessMenu: (id: number, payload: EducationRecord) => apiClient.put<EducationRecord>(`${root}/institutions/${id}/hostel/mess-menu`, payload),
+  messMenu: (id: number, from?: string, to?: string) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/hostel/mess-menu`, { params: { from, to } }),
+
+  // P1 gaps: transport maintenance, fuel and route overview
+  transportVehicles: (id: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/transport/vehicles`),
+  addVehicleMaintenance: (id: number, vehicleId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/transport/vehicles/${vehicleId}/maintenance`, payload),
+  vehicleMaintenance: (id: number, vehicleId?: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/transport/maintenance`, { params: { vehicleId } }),
+  vehicleMaintenanceDue: (id: number, withinDays = 30) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/transport/maintenance/due`, { params: { withinDays } }),
+  addFuelLog: (id: number, vehicleId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/transport/vehicles/${vehicleId}/fuel`, payload),
+  fuelLogs: (id: number, vehicleId?: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/transport/fuel`, { params: { vehicleId } }),
+  fuelSummary: (id: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/transport/fuel/summary`),
+  routeOverview: (id: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/transport/route-overview`),
+
+  // P1 gaps: health room
+  recordNurseVisit: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/health/nurse-visits`, payload),
+  nurseVisits: (id: number, filters: { studentId?: number; injuriesOnly?: boolean } = {}) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/health/nurse-visits`, { params: filters }),
+  recordCheckup: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/health/checkups`, payload),
+  healthCheckups: (id: number, studentId?: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/health/checkups`, { params: { studentId } }),
+  healthCheckupsDue: (id: number, withinDays = 30) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/health/checkups/due`, { params: { withinDays } }),
+
+  // P1 gaps: admissions pipeline
+  admissionsPipeline: (id: number, onlyFlagged = false) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/admissions/pipeline`, { params: { onlyFlagged }, bypassCache: true }),
+  scheduleAdmissionTest: (id: number, enquiryId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/enquiries/${enquiryId}/tests`, payload),
+  admissionTests: (id: number, filters: { enquiryId?: number; status?: string } = {}) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/admission-tests`, { params: filters }),
+  admissionTestOutcome: (id: number, testId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/admission-tests/${testId}/outcome`, payload),
+  setAdmissionDocument: (id: number, enquiryId: number, payload: EducationRecord) => apiClient.put<EducationRecord>(`${root}/institutions/${id}/enquiries/${enquiryId}/documents`, payload),
+  admissionDocuments: (id: number, enquiryId: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/enquiries/${enquiryId}/documents`),
+  addAdmissionFollowup: (id: number, enquiryId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/enquiries/${enquiryId}/followups`, payload),
+  admissionFollowups: (id: number, enquiryId: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/enquiries/${enquiryId}/followups`),
+  completeAdmissionFollowup: (id: number, followupId: number) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/admission-followups/${followupId}/complete`, {}),
+
+  // P1 gaps: vendors, purchase requests, assets
+  vendors: (id: number, activeOnly = false) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/vendors`, { params: { activeOnly } }),
+  createVendor: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/vendors`, payload),
+  setVendorActive: (id: number, vendorId: number, active: boolean) => apiClient.patch<EducationRecord>(`${root}/institutions/${id}/vendors/${vendorId}/active`, { active }),
+  purchaseRequests: (id: number, status?: string) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/purchase-requests`, { params: { status } }),
+  purchaseRequest: (id: number, requestId: number) => apiClient.get<EducationRecord>(`${root}/institutions/${id}/purchase-requests/${requestId}`),
+  createPurchaseRequest: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/purchase-requests`, payload),
+  purchaseRequestAction: (id: number, requestId: number, action: 'submit' | 'decision' | 'order' | 'receive' | 'cancel', payload: EducationRecord = {}) =>
+    apiClient.post<EducationRecord>(`${root}/institutions/${id}/purchase-requests/${requestId}/${action}`, payload),
+  assets: (id: number, status?: string) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/assets`, { params: { status } }),
+  createAsset: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/assets`, payload),
+  updateAsset: (id: number, assetId: number, payload: EducationRecord) => apiClient.patch<EducationRecord>(`${root}/institutions/${id}/assets/${assetId}`, payload),
+  scheduleAssetMaintenance: (id: number, assetId: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/assets/${assetId}/maintenance`, payload),
+  completeAssetMaintenance: (id: number, maintenanceId: number, payload: EducationRecord = {}) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/asset-maintenance/${maintenanceId}/complete`, payload),
+  assetMaintenance: (id: number, filters: { assetId?: number; dueOnly?: boolean } = {}) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/asset-maintenance`, { params: filters }),
+
+  // P2 gaps: houses and points
+  houses: (id: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/houses`),
+  createHouse: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/houses`, payload),
+  updateHouse: (id: number, houseId: number, payload: EducationRecord) => apiClient.patch<EducationRecord>(`${root}/institutions/${id}/houses/${houseId}`, payload),
+  assignHouseMembers: (id: number, houseId: number, studentIds: number[]) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/houses/${houseId}/members`, { studentIds }),
+  autoAssignHouses: (id: number) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/houses/auto-assign`, {}),
+  houseCategories: (id: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/houses/categories`),
+  createHouseCategory: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/houses/categories`, payload),
+  awardHousePoints: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/houses/points`, payload),
+  reverseHousePoints: (id: number, pointId: number, reason: string) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/houses/points/${pointId}/reverse`, { reason }),
+  housePointsLedger: (id: number, filters: { houseId?: number; studentId?: number } = {}) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/houses/points`, { params: filters, bypassCache: true }),
+  houseLeaderboard: (id: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/houses/leaderboard`, { bypassCache: true }),
+  houseStudent: (id: number, studentId: number) => apiClient.get<EducationRecord>(`${root}/institutions/${id}/houses/students/${studentId}`),
+
+  // P2 gaps: document templates, generated documents, signatures and expiry
+  documentTemplates: (id: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/documents/templates`),
+  saveDocumentTemplate: (id: number, payload: EducationRecord) => apiClient.put<EducationRecord>(`${root}/institutions/${id}/documents/templates`, payload),
+  previewDocument: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/documents/preview`, payload),
+  generateDocument: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/documents`, payload),
+  generatedDocuments: (id: number, filters: { studentId?: number; status?: string } = {}) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/documents`, { params: filters, bypassCache: true }),
+  signDocument: (id: number, documentId: number) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/documents/${documentId}/sign`, {}),
+  revokeDocument: (id: number, documentId: number, reason: string) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/documents/${documentId}/revoke`, { reason }),
+  documentIntegrity: (id: number, documentId: number) => apiClient.get<EducationRecord>(`${root}/institutions/${id}/documents/${documentId}/integrity`, { bypassCache: true }),
+  downloadGeneratedDocument: (id: number, documentId: number, number: string) => downloadFile(`${root}/institutions/${id}/documents/${documentId}/pdf`, `${number || `document-${documentId}`}.pdf`),
+  expiringDocuments: (id: number, withinDays = 30) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/documents/expiring`, { params: { withinDays } }),
+  setStudentDocumentExpiry: (id: number, documentId: number, expiresOn: string | null) => apiClient.put<EducationRecord>(`${root}/institutions/${id}/student-documents/${documentId}/expiry`, { expiresOn }),
+
+  // P2 gaps: HR bridge
+  hrStatus: (id: number) => apiClient.get<EducationRecord>(`${root}/institutions/${id}/hr`, { bypassCache: true }),
+  hrLink: (id: number, hrOrganizationId: number) => apiClient.put<EducationRecord>(`${root}/institutions/${id}/hr/link`, { hrOrganizationId }),
+  hrUnlink: (id: number) => apiClient.delete<EducationRecord>(`${root}/institutions/${id}/hr/link`),
+  hrProvision: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/hr/provision`, payload),
+  hrOffboard: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/hr/offboard`, payload),
+  hrDirectory: (id: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/hr/directory`, { bypassCache: true }),
+  hrVacancies: (id: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/hr/vacancies`),
+  hrAppraisals: (id: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/hr/appraisals`),
+  hrOffboarding: (id: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/hr/offboarding`),
+  verifyDocument: (token: string) => apiClient.get<EducationRecord>(`${root}/public/documents/verify/${encodeURIComponent(token)}`, { bypassCache: true }),
+  publicVacancies: (code: string) => apiClient.get<EducationRecord[]>(`${root}/public/institutions/${encodeURIComponent(code)}/vacancies`),
+
+  // P3 gaps: roles, permission matrix, campus scope and the campus dashboard
+  myAccess: (id: number) => apiClient.get<EducationRecord>(`${root}/institutions/${id}/access/me`, { bypassCache: true }),
+  accessCatalogue: (id: number) => apiClient.get<EducationRecord>(`${root}/institutions/${id}/access/catalogue`, { bypassCache: true }),
+  setRolePermissions: (id: number, roleCode: string, permissions: string[]) => apiClient.put<EducationRecord>(`${root}/institutions/${id}/access/roles/${roleCode}/permissions`, { permissions }),
+  resetRolePermissions: (id: number, roleCode: string) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/access/roles/${roleCode}/reset`, {}),
+  accessMembers: (id: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/access/members`, { bypassCache: true }),
+  assignMemberRoles: (id: number, userId: number, roles: string[]) => apiClient.put<EducationRecord>(`${root}/institutions/${id}/access/members/${userId}/roles`, { roles }),
+  setMemberCampuses: (id: number, userId: number, branchIds: number[]) => apiClient.put<EducationRecord>(`${root}/institutions/${id}/access/members/${userId}/campuses`, { branchIds }),
+  setClassTeacher: (id: number, sectionId: number, userId: number | null) => apiClient.put<EducationRecord>(`${root}/institutions/${id}/access/sections/${sectionId}/class-teacher`, { userId }),
+  accessAudit: (id: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/access/audit`, { bypassCache: true }),
+  campusDashboard: (id: number, branchId?: number) => apiClient.get<EducationRecord>(`${root}/institutions/${id}/dashboard`, { params: { branchId }, bypassCache: true }),
 };

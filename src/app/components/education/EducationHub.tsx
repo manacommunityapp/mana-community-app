@@ -12,6 +12,10 @@ import { EducationEnhancementsPanel } from './EducationEnhancementsPanel';
 import { EducationP1ParityPanel } from './EducationP1ParityPanel';
 import { EducationP2ConsolidationPanel } from './EducationP2ConsolidationPanel';
 import { EducationP3EnhancementsPanel } from './EducationP3EnhancementsPanel';
+import { EducationP0OperationsPanel } from './EducationP0OperationsPanel';
+import { EducationP1OperationsPanel } from './EducationP1OperationsPanel';
+import { EducationP2OperationsPanel } from './EducationP2OperationsPanel';
+import { EducationP3OperationsPanel } from './EducationP3OperationsPanel';
 import { EducationS3UploadField } from './EducationS3UploadField';
 import { EducationEcosystemPortalNav, type EducationHubPortal } from './EducationEcosystemPortalNav';
 import { EDUCATION_LOCALES, useEducationI18n, type EducationLocale } from '../../../services/education/educationI18n';
@@ -47,6 +51,7 @@ export function EducationHub() {
   const { locale, setLocale, t } = useEducationI18n();
   const [tab, setTab] = useState<Tab>('overview');
   const [selectedInstitutionId, setSelectedInstitutionId] = useState<number>(0);
+  const [campusId, setCampusId] = useState('');
   const [showSchoolForm, setShowSchoolForm] = useState(false);
   const [showStudentForm, setShowStudentForm] = useState(false);
   const [school, setSchool] = useState({ name: '', code: '', institutionType: 'SCHOOL', contactName: '', contactEmail: '', contactPhone: '', primaryBranchName: '' });
@@ -213,8 +218,14 @@ export function EducationHub() {
           <select value={locale} onChange={(e) => setLocale(e.target.value as EducationLocale)} className="rounded-xl border bg-white px-2.5 py-2 text-xs font-semibold text-slate-700">
             {EDUCATION_LOCALES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
           </select>
+          {(branches.data?.length ?? 0) > 1 && (
+            <select aria-label="Campus" value={campusId} onChange={(e) => setCampusId(e.target.value)} className="rounded-xl border bg-white px-3 py-2 text-sm">
+              <option value="">All campuses</option>
+              {branches.data?.map((b) => <option key={String(b.id)} value={String(b.id)}>{text(b, 'name')}</option>)}
+            </select>
+          )}
           {(schools.data?.length ?? 0) > 1 && (
-            <select value={id} onChange={(e) => setSelectedInstitutionId(Number(e.target.value))} className="rounded-xl border bg-white px-3 py-2 text-sm">
+            <select value={id} onChange={(e) => { setSelectedInstitutionId(Number(e.target.value)); setCampusId(''); }} className="rounded-xl border bg-white px-3 py-2 text-sm">
               {schools.data?.map((s) => <option key={s.id} value={s.id}>{text(s, 'name')}</option>)}
             </select>
           )}
@@ -273,6 +284,7 @@ export function EducationHub() {
 
       {tab === 'overview' && (
         <>
+          {id > 0 && <EducationP3OperationsPanel institutionId={id} mode="dashboard" branchId={campusId} onNavigate={(t) => setTab(t as Tab)} />}
           <section className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Metric label="Students" value={String(students.data?.length ?? 0)} icon={<Users />} />
             <Metric label="Admitted" value={String(activeStudents)} icon={<Check />} />
@@ -364,6 +376,8 @@ export function EducationHub() {
           )}
           {id > 0 && <EducationP2ConsolidationPanel institutionId={id} communityId={Number(institution?.community_id ?? 0)} institutionCode={text(institution, 'code')} mode="overview" branches={branches.data ?? []} sections={sections.data ?? []} students={students.data ?? []} />}
           {id > 0 && <EducationP3EnhancementsPanel institutionId={id} mode="overview" students={students.data ?? []} sections={sections.data ?? []} />}
+          {id > 0 && <EducationP0OperationsPanel institutionId={id} mode="reports" sections={sections.data ?? []} />}
+          {id > 0 && <EducationP3OperationsPanel institutionId={id} mode="roles" branches={branches.data ?? []} sections={sections.data ?? []} />}
         </>
       )}
 
@@ -409,6 +423,10 @@ export function EducationHub() {
           {id > 0 && <EducationExtendedPanel institutionId={id} mode="students" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />}
           {id > 0 && <EducationEnhancementsPanel institutionId={id} mode="students" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />}
           {id > 0 && <EducationP1ParityPanel institutionId={id} institutionCode={text(institution, 'code')} mode="students" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />}
+          {id > 0 && <EducationP0OperationsPanel institutionId={id} mode="discipline" students={students.data ?? []} />}
+          {id > 0 && <EducationP1OperationsPanel institutionId={id} mode="health" students={students.data ?? []} />}
+          {id > 0 && <EducationP1OperationsPanel institutionId={id} mode="admissions" />}
+          {id > 0 && <EducationP2OperationsPanel institutionId={id} mode="documents" students={students.data ?? []} />}
         </>
       )}
 
@@ -433,6 +451,7 @@ export function EducationHub() {
           {!students.data?.length && <Empty text="Add and admit students before taking attendance." />}
           {id > 0 && <EducationExtendedPanel institutionId={id} mode="attendance" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />}
           {id > 0 && <EducationEnhancementsPanel institutionId={id} mode="attendance" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />}
+          {id > 0 && <EducationP0OperationsPanel institutionId={id} mode="corrections" students={students.data ?? []} />}
         </section>
       )}
 
@@ -550,6 +569,11 @@ export function EducationHub() {
           <EducationCampusPanel institutionId={id} branches={branches.data ?? []} students={students.data ?? []} />
           <EducationExtendedPanel institutionId={id} mode="campus" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />
           <EducationP1ParityPanel institutionId={id} mode="campus" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />
+          <EducationP1OperationsPanel institutionId={id} mode="library" students={students.data ?? []} />
+          <EducationP1OperationsPanel institutionId={id} mode="hostel" />
+          <EducationP1OperationsPanel institutionId={id} mode="transport" />
+          <EducationP1OperationsPanel institutionId={id} mode="procurement" />
+          <EducationP2OperationsPanel institutionId={id} mode="hr" />
         </>
       )}
 
@@ -583,6 +607,7 @@ export function EducationHub() {
           </div>
           {id > 0 && <EducationStudentPanel institutionId={id} communityId={Number(institution?.community_id ?? 0)} students={students.data ?? []} branches={branches.data ?? []} sections={sections.data ?? []} years={years.data ?? []} courses={courses.data ?? []} />}
           {id > 0 && <EducationCommunityPanel institutionId={id} communityId={Number(institution?.community_id ?? 0)} mode="family" students={students.data ?? []} sections={sections.data ?? []} />}
+          {id > 0 && <EducationP2OperationsPanel institutionId={id} mode="houses" readOnly />}
         </div>
       )}
 
@@ -617,6 +642,11 @@ export function EducationHub() {
           </div>
           {id > 0 && <EducationEnhancementsPanel institutionId={id} mode="family" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />}
           {id > 0 && <EducationP2ConsolidationPanel institutionId={id} communityId={Number(institution?.community_id ?? 0)} institutionCode={text(institution, 'code')} mode="family" branches={branches.data ?? []} sections={sections.data ?? []} students={students.data ?? []} />}
+          {id > 0 && <EducationP0OperationsPanel institutionId={id} mode="discipline" readOnly students={[]} />}
+          {id > 0 && <EducationP1OperationsPanel institutionId={id} mode="parent" />}
+          {id > 0 && <EducationP2OperationsPanel institutionId={id} mode="houses" readOnly />}
+          {id > 0 && <EducationP2OperationsPanel institutionId={id} mode="documents" readOnly />}
+          {id > 0 && <EducationP0OperationsPanel institutionId={id} mode="family" students={students.data ?? []} sections={sections.data ?? []} />}
         </div>
       )}
 
@@ -672,6 +702,7 @@ export function EducationHub() {
           {id > 0 && <EducationExtendedPanel institutionId={id} mode="family" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} />}
           {id > 0 && <EducationEnhancementsPanel institutionId={id} mode="family" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />}
           {id > 0 && <EducationP2ConsolidationPanel institutionId={id} communityId={Number(institution?.community_id ?? 0)} institutionCode={text(institution, 'code')} mode="family" branches={branches.data ?? []} sections={sections.data ?? []} students={students.data ?? []} />}
+          {id > 0 && <EducationP0OperationsPanel institutionId={id} mode="family" students={students.data ?? []} sections={sections.data ?? []} />}
         </>
       )}
 
@@ -682,6 +713,7 @@ export function EducationHub() {
           {tab === 'ecosystem' && id > 0 && <EducationEnhancementsPanel institutionId={id} mode="ecosystem" branches={branches.data ?? []} students={students.data ?? []} courses={courses.data ?? []} years={years.data ?? []} sections={sections.data ?? []} />}
           {tab === 'ecosystem' && id > 0 && <EducationP2ConsolidationPanel institutionId={id} communityId={Number(institution?.community_id ?? 0)} institutionCode={text(institution, 'code')} mode="ecosystem" branches={branches.data ?? []} sections={sections.data ?? []} students={students.data ?? []} />}
           {tab === 'ecosystem' && id > 0 && <EducationP3EnhancementsPanel institutionId={id} mode="ecosystem" students={students.data ?? []} sections={sections.data ?? []} />}
+          {tab === 'ecosystem' && id > 0 && <EducationP2OperationsPanel institutionId={id} mode="houses" students={students.data ?? []} />}
         </>
       )}
     </main>
