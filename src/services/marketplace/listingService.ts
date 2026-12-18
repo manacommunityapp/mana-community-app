@@ -94,13 +94,21 @@ export interface ReviewStats {
   totalReviews: number;
 }
 
+/**
+ * Mirrors Java `MarketOrderRequest`. One request is one order from ONE seller; a cart with several
+ * sellers is split into one request per seller by the caller.
+ */
 export interface OrderRequest {
-  listingId: number;
-  quantity?: number;
-  notes?: string;
+  sellerId: number;
+  items: { listingId: number; quantity: number; unitPrice: number }[];
+  /** Required by the API, but the server re-prices the order from the listings. */
+  totalAmount: number;
+  deliveryFee?: number;
+  couponCode?: string;
+  paymentMethod?: "UPI" | "CARD" | "NET_BANKING" | "CASH_ON_HANDOVER" | "WALLET";
+  deliveryMode?: "DOORSTEP" | "CLUBHOUSE_PICKUP" | "GATE_HANDOVER";
   deliveryAddress?: string;
-  deliveryMethod?: string;
-  paymentMode?: string;
+  notes?: string;
 }
 
 export interface OrderResponse {
@@ -492,8 +500,33 @@ export const groupOrderService = {
 };
 
 export const couponService = {
+  /**
+   * The API answers with the coupon on success and an error status (404 unknown/expired, 400 minimum
+   * not met or limit reached) otherwise, so errors are turned into `valid: false` with their message.
+   */
   async validateCoupon(code: string, orderSubtotal: number): Promise<{ valid: boolean; coupon?: CouponItem; discount: number; message?: string }> {
-    return apiClient.post<{ valid: boolean; coupon?: CouponItem; discount: number; message?: string }>("/marketplace/coupons/validate", { code, orderSubtotal });
+    try {
+      const res = await apiClient.post<{
+        code: string; description: string; discountType: CouponItem["discountType"];
+        discountValue: number; minOrderAmount?: number | null; maxDiscountAmount?: number | null;
+        validTo: string; calculatedDiscount?: number | null;
+      }>("/marketplace/coupons/validate", { code, subtotal: orderSubtotal });
+      return {
+        valid: true,
+        discount: Number(res.calculatedDiscount ?? 0),
+        coupon: {
+          code: res.code,
+          description: res.description,
+          discountType: res.discountType,
+          discountValue: Number(res.discountValue),
+          minOrderAmount: Number(res.minOrderAmount ?? 0),
+          maxDiscount: res.maxDiscountAmount != null ? Number(res.maxDiscountAmount) : undefined,
+          validUntil: res.validTo,
+        },
+      };
+    } catch (e) {
+      return { valid: false, discount: 0, message: e instanceof Error ? e.message : undefined };
+    }
   },
 };
 

@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, type ReactNode } from "react";
-import { orderService, couponService, type OrderResponse, type CouponItem } from "../services/marketplace/listingService";
+import { orderService, couponService, type OrderRequest, type OrderResponse, type CouponItem } from "../services/marketplace/listingService";
 import { showSuccess, showError } from "../utils/ToastUtils";
 import { USE_MOCK_DATA, MOCK_ORDERS, MOCK_COUPONS } from "../app/components/marketplace/mockData";
 import { safeStorage, STORAGE_KEYS } from "../utils/storage";
@@ -45,8 +45,27 @@ interface CartContextType {
   isPaymentModalOpen: boolean;
   setIsPaymentModalOpen: (open: boolean) => void;
   isCheckingOut: boolean;
-  checkout: () => Promise<OrderResponse | null>;
+  checkout: () => Promise<CheckoutResult | null>;
 }
+
+/** One order is created per seller, so a cart can partly succeed. */
+export interface CheckoutResult {
+  orders: OrderResponse[];
+  /** Sellers whose order could not be placed; their items stay in the cart. */
+  failedSellers: string[];
+}
+
+/** What the server accepts for each delivery choice (`MarketOrder.DeliveryMode`). */
+const DELIVERY_MODE: Record<DeliveryMethod, NonNullable<OrderRequest["deliveryMode"]>> = {
+  FLAT_PICKUP: "CLUBHOUSE_PICKUP",
+  CLUBHOUSE: "CLUBHOUSE_PICKUP",
+  GATE_SECURITY: "GATE_HANDOVER",
+  DOORSTEP_DELIVERY: "DOORSTEP",
+};
+
+/** Marketplace orders only exist for real listings: a numeric listing id and a seller to pay. */
+const isOrderable = (item: Pick<CartItem, "id" | "sellerId">) =>
+  typeof item.sellerId === "number" && Number.isInteger(Number(item.id)) && String(item.id).trim() !== "";
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
@@ -58,7 +77,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
   });
 
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>("FLAT_PICKUP");
-  const [paymentMode, setPaymentMode] = useState<PaymentMode>("UPI_QR");
+  // Cash on handover is the only mode the marketplace can settle today: the payment gateways are
+  // wired to commerce orders, not to marketplace orders.
+  const [paymentMode, setPaymentMode] = useState<PaymentMode>("CASH_ON_HANDOVER");
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [deliveryNotes, setDeliveryNotes] = useState("");
   const [deliveryAddress, setDeliveryAddress] = useState("");
@@ -70,6 +91,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [items]);
 
   const addItem = (item: Omit<CartItem, "quantity">, qty = 1) => {
+    if (!USE_MOCK_DATA && !isOrderable(item)) {
+      showError("This is sample content and can't be ordered yet.");
+      return;
+    }
     setItems((prev) => {
       const existing = prev.find((i) => String(i.id) === String(item.id));
       if (existing) {
@@ -105,7 +130,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const totalItems = items.reduce((acc, curr) => acc + curr.quantity, 0);
   const subtotal = items.reduce((acc, curr) => acc + curr.price * curr.quantity, 0);
-  const rawDeliveryFee = deliveryMethod === "DOORSTEP_DELIVERY" ? 30 : deliveryMethod === "GATE_SECURITY" ? 15 : 0;
+  // Each seller delivers separately, so the fee is charged once per seller order.
+  const sellerCount = new Set(items.map((i) => i.sellerId ?? `name:${i.sellerName ?? ""}`)).size;
+  const feePerOrder = deliveryMethod === "DOORSTEP_DELIVERY" ? 30 : deliveryMethod === "GATE_SECURITY" ? 15 : 0;
+  const rawDeliveryFee = feePerOrder * sellerCount;
   
   let discountAmount = 0;
   let deliveryFee = rawDeliveryFee;
@@ -162,7 +190,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     showSuccess("Coupon removed.");
   };
 
-  const checkout = async (): Promise<OrderResponse | null> => {
+  const checkout = async (): Promise<CheckoutResult | null> => {
     if (items.length === 0) {
       showError("Your cart is empty!");
       return null;
@@ -170,17 +198,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
     setIsCheckingOut(true);
     try {
-      const firstItem = items[0];
       const deliveryInfo = `${deliveryMethod.replace(/_/g, " ")} | ${deliveryAddress}${deliveryNotes ? ` (${deliveryNotes})` : ""}`;
-      
-      let order: OrderResponse;
 
       if (USE_MOCK_DATA) {
+        const firstItem = items[0];
         const randomOtp = ["GATE_SECURITY", "CLUBHOUSE"].includes(deliveryMethod)
           ? String(Math.floor(1000 + Math.random() * 9000))
           : undefined;
 
-        order = {
+        const order: OrderResponse = {
           id: Date.now(),
           orderNumber: `ORD-${Math.floor(100000 + Math.random() * 900000)}`,
           buyer: { id: 100, fullName: "Demo Resident" },
@@ -205,25 +231,70 @@ export function CartProvider({ children }: { children: ReactNode }) {
           updatedAt: new Date().toISOString(),
         };
         MOCK_ORDERS.unshift(order);
-      } else {
-        const createdOrders = await Promise.all(
-          items.map((item) =>
-            orderService.create({
-              listingId: typeof item.id === "number" ? item.id : Number(item.id) || 1,
-              quantity: item.quantity,
-              notes: deliveryNotes,
-              deliveryAddress: deliveryInfo,
-              deliveryMethod,
-              paymentMode,
-            })
-          )
-        );
-        order = createdOrders[0];
+        showSuccess(`Order #${order.orderNumber || order.id} placed successfully!`);
+        clearCart();
+        return { orders: [order], failedSellers: [] };
       }
 
-      showSuccess(`Order #${order.orderNumber || order.id} placed successfully!`);
-      clearCart();
-      return order;
+      // Sample or stale items (saved in an older cart) have no listing behind them: never order them.
+      const orderable = items.filter(isOrderable);
+      if (orderable.length !== items.length) {
+        setItems(orderable);
+        showError("Removed sample items from your cart that can't be ordered. Review it and try again.");
+        return null;
+      }
+      if (paymentMode !== "CASH_ON_HANDOVER") {
+        showError("Only cash on pickup is available right now. Choose it to place your order.");
+        return null;
+      }
+
+      // One order per seller, as the API takes a single seller per order.
+      const bySeller = new Map<number, CartItem[]>();
+      for (const item of orderable) {
+        const sellerId = item.sellerId as number;
+        bySeller.set(sellerId, [...(bySeller.get(sellerId) ?? []), item]);
+      }
+
+      const orders: OrderResponse[] = [];
+      const failedSellers: string[] = [];
+      let couponSent = false;
+
+      for (const [sellerId, sellerItems] of bySeller) {
+        const sellerSubtotal = sellerItems.reduce((acc, i) => acc + i.price * i.quantity, 0);
+        const request: OrderRequest = {
+          sellerId,
+          items: sellerItems.map((i) => ({ listingId: Number(i.id), quantity: i.quantity, unitPrice: i.price })),
+          totalAmount: sellerSubtotal,
+          deliveryFee: feePerOrder,
+          // The code is applied to a single order so one coupon is never redeemed once per seller.
+          couponCode: appliedCoupon && !couponSent ? appliedCoupon.code : undefined,
+          paymentMethod: "CASH_ON_HANDOVER",
+          deliveryMode: DELIVERY_MODE[deliveryMethod],
+          deliveryAddress: deliveryInfo,
+          notes: deliveryNotes || undefined,
+        };
+        try {
+          orders.push(await orderService.create(request));
+          couponSent = couponSent || request.couponCode !== undefined;
+          // Drop what was ordered right away, so a retry after a partial failure cannot order it twice.
+          const orderedIds = new Set(sellerItems.map((i) => String(i.id)));
+          setItems((prev) => prev.filter((i) => !orderedIds.has(String(i.id))));
+        } catch {
+          failedSellers.push(sellerItems[0].sellerName || "a seller");
+        }
+      }
+
+      if (orders.length > 0) {
+        if (couponSent) setAppliedCoupon(null);
+        const label = orders.length === 1
+          ? `Order #${orders[0].orderNumber || orders[0].id}`
+          : `${orders.length} orders`;
+        showSuccess(`${label} placed successfully!`);
+      }
+      if (failedSellers.length > 0) {
+        showError(`Couldn't place the order for ${failedSellers.join(", ")}. Those items are still in your cart.`);
+      }
+      return orders.length > 0 || failedSellers.length > 0 ? { orders, failedSellers } : null;
     } catch {
       showError("Failed to complete order. Please try again.");
       return null;
