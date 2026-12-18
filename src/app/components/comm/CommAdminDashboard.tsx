@@ -106,7 +106,7 @@ export const CommAdminDashboard: React.FC = () => {
         const listToUse = adminContexts.length > 0 ? adminContexts : contexts;
         listToUse.forEach((c) => {
           if (c.communityId) {
-            map.set(c.communityId, c.communityName || `Community #${c.communityId}`);
+            map.set(c.communityId, c.communityName || "Community");
           }
         });
       } catch {
@@ -119,7 +119,7 @@ export const CommAdminDashboard: React.FC = () => {
           if (Array.isArray(allComms)) {
             allComms.forEach((c) => {
               if (c.id) {
-                map.set(c.id, c.name || `Community #${c.id}`);
+                map.set(c.id, c.name || "Community");
               }
             });
           }
@@ -131,7 +131,7 @@ export const CommAdminDashboard: React.FC = () => {
       if (user?.communityId && !map.has(user.communityId)) {
         map.set(
           user.communityId,
-          user.communityName || `Community #${user.communityId}`
+          user.communityName || "My Community"
         );
       }
 
@@ -167,7 +167,7 @@ export const CommAdminDashboard: React.FC = () => {
       return (
         communityOptions.find((c) => c.id === scopedCommunityId)?.name ||
         user?.communityName ||
-        `Community #${scopedCommunityId}`
+        "Selected Community"
       );
     }
     return user?.communityName || "Mana Community Association";

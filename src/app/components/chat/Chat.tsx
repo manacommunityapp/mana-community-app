@@ -37,6 +37,8 @@ import {
 } from "../../../services/chat/commWsService";
 import { stompClient } from "../../../services/chat/stompClient";
 import { useAuth } from "../../../contexts/AuthContext";
+import { apiClient } from "../../../services/common/apiClient";
+import { communityService } from "../../../services/community/communityService";
 import { CommThreadView } from "../comm/CommThreadView";
 import { CommInfoDrawer } from "../comm/CommInfoDrawer";
 import { CommCreateModal } from "../comm/CommCreateModal";
@@ -69,6 +71,39 @@ export function Chat() {
   const navigate = useNavigate();
   const { user, isAnyAdmin } = useAuth();
   const currentUserId = user?.userId ? Number(user.userId) : 0;
+  const [resolvedCommunityName, setResolvedCommunityName] = useState(user?.communityName || "");
+
+  useEffect(() => {
+    setResolvedCommunityName(user?.communityName || "");
+    if (!user?.communityId || user.communityName) return;
+    let active = true;
+    const resolveName = async () => {
+      let communityId = user.communityId;
+      try {
+        const response = await apiClient.getMyCommunities();
+        communityId = response.activeCommunityId || communityId;
+        const membershipName = response.communities?.find(
+          (community) => community.communityId === communityId,
+        )?.communityName;
+        if (membershipName) {
+          if (active) setResolvedCommunityName(membershipName);
+          return;
+        }
+      } catch {
+        // Fall back to the community directory below.
+      }
+
+      try {
+        const communities = await communityService.getCommunities();
+        const name = communities.find((community) => community.id === communityId)?.name;
+        if (active && name) setResolvedCommunityName(name);
+      } catch {
+        // Keep the neutral label when community context is unavailable.
+      }
+    };
+    void resolveName();
+    return () => { active = false; };
+  }, [user?.communityId, user?.communityName]);
 
   const [filter, setFilter] = useState<FilterTab>("ALL");
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>(
@@ -444,8 +479,7 @@ export function Chat() {
     .reduce((acc, c) => acc + (c.unreadCount || 0), 0);
 
   const communityDisplayName =
-    user?.communityName ||
-    (user?.communityId ? `Community #${user.communityId}` : "Mana Community Hub");
+    resolvedCommunityName || "My Community";
 
   const openThread = (convId: string) => {
     setActiveConvId(convId);

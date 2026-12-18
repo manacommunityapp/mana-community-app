@@ -203,6 +203,23 @@ function UserProfileMenu({
               type="button"
               onClick={() => {
                 setOpen(false);
+                navigate("/my-dashboard");
+              }}
+              className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium text-indigo-950 hover:text-indigo-600 hover:bg-indigo-50/70 transition-all cursor-pointer group text-left"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="h-6.5 w-6.5 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                  <Gauge className="h-3.5 w-3.5" />
+                </div>
+                <span className="truncate">My Dashboard</span>
+              </div>
+              <ChevronRight className="h-3 w-3 text-[#DFE4E8] group-hover:text-indigo-600 group-hover:translate-x-0.5 transition-all shrink-0" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
                 navigate("/profile");
               }}
               className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium text-indigo-950 hover:text-indigo-600 hover:bg-indigo-50/70 transition-all cursor-pointer group text-left"

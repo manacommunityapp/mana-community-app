@@ -65,29 +65,19 @@ export const sessionMonitorService = {
     return apiClient.delete<{ success: boolean; revokedCount: number; message: string }>(`/user/sessions/others${query}`);
   },
   async getSecurityAuditLogs(page = 0, size = 5): Promise<PagedAuditResponse> {
-    try {
-      const res = await apiClient.get<any>(`/user/security-audit?page=${page}&size=${size}`);
-      if (res && Array.isArray(res.content)) {
-        return res as PagedAuditResponse;
-      }
-      if (Array.isArray(res)) {
-        return {
-          content: res,
-          page,
-          size,
-          totalElements: res.length,
-          totalPages: Math.max(1, Math.ceil(res.length / size)),
-        };
-      }
-    } catch {
-      // fallback
+    const res = await apiClient.get<any>(`/user/security-audit?page=${page}&size=${size}`);
+    if (res && Array.isArray(res.content)) {
+      return res as PagedAuditResponse;
     }
-    return {
-      content: [],
-      page: 0,
-      size,
-      totalElements: 0,
-      totalPages: 1,
-    };
+    if (Array.isArray(res)) {
+      return {
+        content: res,
+        page,
+        size,
+        totalElements: res.length,
+        totalPages: Math.max(1, Math.ceil(res.length / size)),
+      };
+    }
+    return { content: [], page, size, totalElements: 0, totalPages: 1 };
   },
 };
