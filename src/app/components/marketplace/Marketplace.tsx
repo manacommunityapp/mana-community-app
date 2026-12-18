@@ -16,6 +16,8 @@ import {
   type ListingResponse, type ListingRequest, type ReportedListingResponse, type ProductRequestItem, type GroupOrderItem, type DisputeItem, type MarketplaceAuditLog
 } from "../../../services/marketplace/listingService";
 import { commerceFlashSaleService, type CommerceFlashSaleDto } from "../../../services/commerce/commerceFlashSaleService";
+import { useCheckoutOptions } from "../../../hooks/payments/useCheckoutOptions";
+import { isAwaitingOnlinePayment } from "../../../services/marketplace/listingService";
 import { useAuth } from "../../../contexts/AuthContext";
 import { useChat } from "../../../contexts/ChatContext";
 import { useCart, type DeliveryMethod, type PaymentMode } from "../../../contexts/CartContext";
@@ -54,7 +56,10 @@ export function Marketplace() {
   const activeTab = new URLSearchParams(location.search).get("tab") || "dashboard";
 
   const [activeCategory, setActiveCategory] = useState("All");
-  const [searchQuery, setSearchQuery] = useState("");
+  // The top search box sends people here as /marketplace?q=…
+  const urlQuery = new URLSearchParams(location.search).get("q") ?? "";
+  const [searchQuery, setSearchQuery] = useState(urlQuery);
+  useEffect(() => { setSearchQuery(urlQuery); }, [urlQuery]);
   const [sortBy, setSortBy] = useState<"newest" | "price_asc" | "price_desc" | "popular">("newest");
   const [minPrice, setMinPrice] = useState<number | "">("");
   const [maxPrice, setMaxPrice] = useState<number | "">("");
@@ -114,19 +119,19 @@ export function Marketplace() {
         setTotalPages(data.totalPages);
         setTotalElements(data.totalElements);
       } else {
+        // Price range and sort are applied by the server, so pages and totals are right.
         const data = await listingService.getListings(
           activeCategory !== "All" ? activeCategory : undefined,
           searchQuery || undefined,
           pageNum,
-          12
+          12,
+          {
+            minPrice: minPrice !== "" ? Number(minPrice) : undefined,
+            maxPrice: maxPrice !== "" ? Number(maxPrice) : undefined,
+            sort: sortBy === "price_asc" || sortBy === "price_desc" ? sortBy : "newest",
+          },
         );
-        let content = [...data.content];
-        if (minPrice !== "") content = content.filter((l) => l.price >= Number(minPrice));
-        if (maxPrice !== "") content = content.filter((l) => l.price <= Number(maxPrice));
-        if (sortBy === "price_asc") content.sort((a, b) => a.price - b.price);
-        if (sortBy === "price_desc") content.sort((a, b) => b.price - a.price);
-        
-        setListings(content);
+        setListings(data.content);
         setTotalPages(data.totalPages);
         setTotalElements(data.totalElements);
       }
@@ -1490,7 +1495,7 @@ function VendorsView() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-lg font-black text-slate-900 dark:text-white">Community Sellers</h2>
+          <h2 className="text-lg font-black text-slate-900 dark:text-white">Stores</h2>
           <p className="text-xs text-slate-400">
             Neighbours with active listings{truncated ? " (from the latest 50 listings)" : ""}.
           </p>
@@ -1540,12 +1545,21 @@ function VendorsView() {
                 <div className="py-2.5 border-t border-slate-100 dark:border-slate-800 text-xs font-bold text-slate-500">
                   {s.listingCount} {s.listingCount === 1 ? "listing" : "listings"}
                 </div>
-                <button
-                  onClick={() => startConversation(String(s.id))}
-                  className="w-full py-2 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-600 hover:text-white text-xs font-bold rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-1"
-                >
-                  <MessageCircle className="w-3.5 h-3.5" /> Message Seller
-                </button>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => navigate(`/marketplace/store/${s.id}`)}
+                    className="flex-1 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer"
+                  >
+                    View Store
+                  </button>
+                  <button
+                    onClick={() => startConversation(String(s.id))}
+                    title="Message seller"
+                    className="px-3 py-2 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 rounded-xl transition-colors cursor-pointer flex items-center justify-center"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
             </div>
           ))}
@@ -1719,11 +1733,17 @@ function CartView() {
   const [applyingCoupon, setApplyingCoupon] = useState(false);
   const navigate = useNavigate();
 
+  const { options: checkoutOptions } = useCheckoutOptions();
+  const walletAvailable = !!checkoutOptions?.gatewayOptions.includes("MANA_PAY");
+  const canPlace = paymentMode === "CASH_ON_HANDOVER" || (paymentMode === "COMMUNITY_WALLET" && walletAvailable);
+
   // Go to Orders only when something was placed; a full failure keeps the cart on screen to retry.
+  // A wallet order is placed unpaid, so the first one opens its payment straight away.
   const handleFinalCheckout = async () => {
     const result = await checkout();
     if (result && result.orders.length > 0) {
-      navigate("/marketplace/orders");
+      const unpaid = result.orders.find(isAwaitingOnlinePayment);
+      navigate("/marketplace/orders", { state: unpaid ? { payOrderId: unpaid.id } : undefined });
     }
   };
 
@@ -1874,8 +1894,8 @@ function CartView() {
             <div className="grid grid-cols-2 gap-2">
               {[
                 { id: "CASH_ON_HANDOVER", label: "Cash on Pickup", icon: Banknote, available: true },
+                { id: "COMMUNITY_WALLET", label: "Mana Wallet", icon: Wallet, available: walletAvailable },
                 { id: "UPI_QR", label: "UPI", icon: QrCode, available: false },
-                { id: "COMMUNITY_WALLET", label: "Mana Wallet", icon: Wallet, available: false },
                 { id: "CARD_NETBANKING", label: "Cards / NetBank", icon: CreditCard, available: false },
               ].map((p) => {
                 const Icon = p.icon;
@@ -1902,7 +1922,9 @@ function CartView() {
               })}
             </div>
             <p className="text-[10px] text-slate-400">
-              Pay the seller in cash when you collect your order. Online payment for marketplace orders isn't available yet.
+              {paymentMode === "COMMUNITY_WALLET"
+                ? "You'll pay from your Mana Wallet right after placing the order; the seller starts once it is paid."
+                : "Pay the seller in cash when you collect your order. UPI and cards aren't available for marketplace orders yet."}
             </p>
           </div>
 
@@ -2000,11 +2022,13 @@ function CartView() {
 
           <button
             onClick={handleFinalCheckout}
-            disabled={isCheckingOut || paymentMode !== "CASH_ON_HANDOVER"}
+            disabled={isCheckingOut || !canPlace}
             className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-black rounded-xl transition-all shadow-lg shadow-indigo-500/25 cursor-pointer flex items-center justify-center gap-2"
           >
             {isCheckingOut ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
-            Place Order · Pay {formatPrice(totalAmount)} on Pickup
+            {paymentMode === "COMMUNITY_WALLET"
+              ? `Place Order · Pay ${formatPrice(totalAmount)} Next`
+              : `Place Order · Pay ${formatPrice(totalAmount)} on Pickup`}
           </button>
         </div>
       </div>
@@ -2012,7 +2036,7 @@ function CartView() {
   );
 }
 
-function ListingCard({ item }: { item: ListingResponse }) {
+export function ListingCard({ item }: { item: ListingResponse }) {
   const imageUrl = item.imageUrls?.[0];
   const { startConversation } = useChat();
   const { addItem } = useCart();
@@ -2035,6 +2059,7 @@ function ListingCard({ item }: { item: ListingResponse }) {
       imageUrl: item.imageUrls?.[0],
       sellerId: item.seller.id,
       sellerName: item.seller.fullName,
+      maxQuantity: item.availableQuantity,
       type: "PRODUCT",
     });
   };
@@ -2075,6 +2100,14 @@ function ListingCard({ item }: { item: ListingResponse }) {
           {item.condition && (
             <span className="bg-black/60 backdrop-blur-md text-white text-[9px] font-bold uppercase px-2 py-1 rounded-full">
               {item.condition.replace(/_/g, " ")}
+            </span>
+          )}
+          {item.availableQuantity !== undefined && item.availableQuantity <= 0 && (
+            <span className="bg-rose-600 text-white text-[9px] font-bold uppercase px-2 py-1 rounded-full">Out of stock</span>
+          )}
+          {item.availableQuantity !== undefined && item.availableQuantity > 0 && item.availableQuantity <= 3 && (
+            <span className="bg-amber-500 text-white text-[9px] font-bold uppercase px-2 py-1 rounded-full">
+              Only {item.availableQuantity} left
             </span>
           )}
         </div>
@@ -2129,7 +2162,8 @@ function ListingCard({ item }: { item: ListingResponse }) {
           <div className="flex items-center gap-1.5">
             <button
               onClick={handleAddToCart}
-              className="p-2 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-600 hover:text-white text-indigo-600 dark:text-indigo-400 text-xs font-bold rounded-lg transition-all flex items-center justify-center cursor-pointer"
+              disabled={item.availableQuantity !== undefined && item.availableQuantity <= 0}
+              className="p-2 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-600 hover:text-white text-indigo-600 dark:text-indigo-400 text-xs font-bold rounded-lg transition-all flex items-center justify-center cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               title="Add to Cart"
             >
               <ShoppingCart className="w-3.5 h-3.5" />

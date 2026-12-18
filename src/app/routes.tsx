@@ -42,6 +42,7 @@ const Feed = lazyRoute(() => import("./components/community/Feed"), "Feed");
 const Marketplace = lazyRoute(() => import("./components/marketplace/Marketplace"), "Marketplace");
 const MarketplaceLayout = lazyRoute(() => import("./components/marketplace/MarketplaceLayout"), "MarketplaceLayout");
 const ProductDetail = lazyRoute(() => import("./components/marketplace/ProductDetail"), "ProductDetail");
+const StorePage = lazyRoute(() => import("./components/marketplace/StorePage"), "StorePage");
 const MyListings = lazyRoute(() => import("./components/marketplace/MyListings"), "MyListings");
 const WishlistPage = lazyRoute(() => import("./components/marketplace/WishlistPage"), "WishlistPage");
 const OrdersPage = lazyRoute(() => import("./components/marketplace/OrdersPage"), "OrdersPage");
@@ -478,6 +479,7 @@ export const router = createBrowserRouter([
         element: <PermissionGuard permission={VIEW_MARKETPLACE} requiredModule="MARKETPLACE"><MarketplaceLayout /></PermissionGuard>,
         children: [
           { index: true, Component: Marketplace },
+          { path: "store/:sellerId", Component: StorePage },
           { path: ":id", Component: ProductDetail },
           {
             path: "my-listings",

@@ -14,6 +14,8 @@ export interface CartItem {
   sellerId?: number;
   sellerName?: string;
   quantity: number;
+  /** Units the seller has; a cart line can never go above it. */
+  maxQuantity?: number;
   type?: "PRODUCT" | "FOOD" | "RENTAL" | "SERVICE";
 }
 
@@ -63,6 +65,15 @@ const DELIVERY_MODE: Record<DeliveryMethod, NonNullable<OrderRequest["deliveryMo
   DOORSTEP_DELIVERY: "DOORSTEP",
 };
 
+/**
+ * What the server accepts for each payment choice. Cash is settled in person; Mana Wallet orders wait
+ * as PENDING until paid online. UPI and card have no marketplace flow yet, so they map to nothing.
+ */
+const PAYMENT_METHOD: Partial<Record<PaymentMode, NonNullable<OrderRequest["paymentMethod"]>>> = {
+  CASH_ON_HANDOVER: "CASH_ON_HANDOVER",
+  COMMUNITY_WALLET: "WALLET",
+};
+
 /** Marketplace orders only exist for real listings: a numeric listing id and a seller to pay. */
 const isOrderable = (item: Pick<CartItem, "id" | "sellerId">) =>
   typeof item.sellerId === "number" && Number.isInteger(Number(item.id)) && String(item.id).trim() !== "";
@@ -77,8 +88,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   });
 
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>("FLAT_PICKUP");
-  // Cash on handover is the only mode the marketplace can settle today: the payment gateways are
-  // wired to commerce orders, not to marketplace orders.
+  // Cash needs no gateway, so it is the safe default.
   const [paymentMode, setPaymentMode] = useState<PaymentMode>("CASH_ON_HANDOVER");
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [deliveryNotes, setDeliveryNotes] = useState("");
@@ -97,10 +107,16 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
     setItems((prev) => {
       const existing = prev.find((i) => String(i.id) === String(item.id));
+      const cap = item.maxQuantity ?? existing?.maxQuantity;
+      const wanted = (existing?.quantity ?? 0) + qty;
+      if (cap !== undefined && wanted > cap) {
+        showError(cap <= 0 ? `${item.title} is out of stock.` : `Only ${cap} of ${item.title} available.`);
+        return prev;
+      }
       if (existing) {
         showSuccess(`Updated ${item.title} quantity in cart`);
         return prev.map((i) =>
-          String(i.id) === String(item.id) ? { ...i, quantity: i.quantity + qty } : i
+          String(i.id) === String(item.id) ? { ...i, maxQuantity: cap, quantity: wanted } : i
         );
       }
       showSuccess(`Added ${item.title} to cart`);
@@ -119,7 +135,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
       return;
     }
     setItems((prev) =>
-      prev.map((i) => (String(i.id) === String(id) ? { ...i, quantity: qty } : i))
+      prev.map((i) => {
+        if (String(i.id) !== String(id)) return i;
+        if (i.maxQuantity !== undefined && qty > i.maxQuantity) {
+          showError(`Only ${i.maxQuantity} of ${i.title} available.`);
+          return i;
+        }
+        return { ...i, quantity: qty };
+      })
     );
   };
 
@@ -243,8 +266,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
         showError("Removed sample items from your cart that can't be ordered. Review it and try again.");
         return null;
       }
-      if (paymentMode !== "CASH_ON_HANDOVER") {
-        showError("Only cash on pickup is available right now. Choose it to place your order.");
+      const paymentMethod = PAYMENT_METHOD[paymentMode];
+      if (!paymentMethod) {
+        showError("That payment option isn't available yet. Choose cash on pickup or Mana Wallet.");
         return null;
       }
 
@@ -268,7 +292,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
           deliveryFee: feePerOrder,
           // The code is applied to a single order so one coupon is never redeemed once per seller.
           couponCode: appliedCoupon && !couponSent ? appliedCoupon.code : undefined,
-          paymentMethod: "CASH_ON_HANDOVER",
+          paymentMethod,
           deliveryMode: DELIVERY_MODE[deliveryMethod],
           deliveryAddress: deliveryInfo,
           notes: deliveryNotes || undefined,

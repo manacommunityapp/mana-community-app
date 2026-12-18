@@ -19,6 +19,8 @@ export interface ListingResponse {
   visibility: string;
   location: string;
   imageUrls: string[];
+  /** Units left; absent on sample data. */
+  availableQuantity?: number;
   seller: { id: number; fullName: string; verified: boolean };
   communityId: number;
   createdAt: string;
@@ -122,11 +124,69 @@ export interface OrderResponse {
   deliveryAddress: string;
   deliveryMethod?: string;
   paymentMode?: string;
-  paymentStatus?: "PAID" | "PENDING" | "REFUNDED";
-  pickupOtp?: string; // 4-digit security handover OTP
+  paymentStatus?: "PAID" | "PENDING" | "REFUNDED" | "FAILED";
+  /** Only present in the response that placed the order; later it can be re-issued with `issueHandoverPin`. */
+  pickupOtp?: string;
+  subtotalAmount?: number;
+  discountAmount?: number;
+  deliveryFee?: number;
+  couponCode?: string | null;
+  /** Handover pass state (ACTIVE until the seller enters the buyer's PIN). */
+  handoverStatus?: string;
   items: OrderItemResponse[];
   createdAt: string;
   updatedAt: string;
+}
+
+/** True when the buyer still has to pay this order online (not cash, not paid, not closed). */
+export function isAwaitingOnlinePayment(order: Pick<OrderResponse, "paymentMode" | "paymentStatus" | "status">): boolean {
+  return order.paymentMode !== "CASH_ON_HANDOVER"
+    && order.paymentStatus !== "PAID" && order.paymentStatus !== "REFUNDED"
+    && !["CANCELLED", "COMPLETED", "REFUNDED"].includes(order.status);
+}
+
+const DELIVERY_MODE_TO_METHOD: Record<string, string> = {
+  DOORSTEP: "DOORSTEP_DELIVERY",
+  CLUBHOUSE_PICKUP: "CLUBHOUSE",
+  GATE_HANDOVER: "GATE_SECURITY",
+};
+
+/**
+ * The API describes an order flat (`buyerName`, `sellerId`, `paymentMethod`, `deliveryMode`, `pass`);
+ * the screens use nested buyer/seller objects and `paymentMode`/`deliveryMethod`. Anything already in
+ * the screens' shape (sample data) passes through untouched.
+ */
+export function normalizeOrder(raw: any): OrderResponse {
+  if (raw && raw.buyer && raw.seller) return raw as OrderResponse;
+  return {
+    id: raw.id,
+    orderNumber: raw.orderNumber,
+    buyer: { id: raw.buyerId, fullName: raw.buyerName ?? "Neighbor" },
+    seller: { id: raw.sellerId, fullName: raw.sellerName ?? "Neighbor", verified: true },
+    status: raw.status,
+    totalAmount: Number(raw.totalAmount),
+    subtotalAmount: raw.subtotalAmount != null ? Number(raw.subtotalAmount) : undefined,
+    discountAmount: raw.discountAmount != null ? Number(raw.discountAmount) : undefined,
+    deliveryFee: raw.deliveryFee != null ? Number(raw.deliveryFee) : undefined,
+    couponCode: raw.couponCode ?? null,
+    notes: raw.notes ?? "",
+    deliveryAddress: raw.deliveryAddress ?? "",
+    deliveryMethod: DELIVERY_MODE_TO_METHOD[raw.deliveryMode] ?? raw.deliveryMode,
+    paymentMode: raw.paymentMethod,
+    paymentStatus: raw.paymentStatus,
+    pickupOtp: raw.pass?.otpPin ?? undefined,
+    handoverStatus: raw.pass?.status ?? undefined,
+    items: (raw.items ?? []).map((i: any) => ({
+      id: i.id,
+      listingId: i.listingId,
+      listingTitle: i.listingTitle,
+      quantity: i.quantity,
+      unitPrice: Number(i.unitPrice),
+      imageUrl: i.imageUrl ?? null,
+    })),
+    createdAt: raw.createdAt,
+    updatedAt: raw.updatedAt,
+  };
 }
 
 export interface OrderItemResponse {
@@ -220,10 +280,17 @@ export interface LostAndFoundResponse {
 }
 
 export const listingService = {
-  async getListings(category?: string, search?: string, page = 0, size = 12): Promise<PaginatedResponse<ListingResponse>> {
+  async getListings(
+    category?: string, search?: string, page = 0, size = 12,
+    opts: { minPrice?: number; maxPrice?: number; sellerId?: number; sort?: "newest" | "price_asc" | "price_desc" } = {},
+  ): Promise<PaginatedResponse<ListingResponse>> {
     const params = new URLSearchParams();
     if (category && category !== "All") params.set("category", category);
     if (search) params.set("search", search);
+    if (opts.minPrice !== undefined) params.set("minPrice", String(opts.minPrice));
+    if (opts.maxPrice !== undefined) params.set("maxPrice", String(opts.maxPrice));
+    if (opts.sellerId !== undefined) params.set("sellerId", String(opts.sellerId));
+    if (opts.sort && opts.sort !== "newest") params.set("sort", opts.sort);
     params.set("page", String(page));
     params.set("size", String(size));
     return apiClient.get<PaginatedResponse<ListingResponse>>(`/marketplace/listings?${params.toString()}`);
@@ -332,22 +399,29 @@ export const reviewService = {
 
 export const orderService = {
   async getMyOrders(page = 0, size = 10): Promise<PaginatedResponse<OrderResponse>> {
-    return apiClient.get<PaginatedResponse<OrderResponse>>(`/marketplace/orders/purchases?page=${page}&size=${size}`);
+    const res = await apiClient.get<PaginatedResponse<any>>(`/marketplace/orders/purchases?page=${page}&size=${size}`);
+    return { ...res, content: res.content.map(normalizeOrder) };
   },
   async getSellerOrders(page = 0, size = 10): Promise<PaginatedResponse<OrderResponse>> {
-    return apiClient.get<PaginatedResponse<OrderResponse>>(`/marketplace/orders/sales?page=${page}&size=${size}`);
+    const res = await apiClient.get<PaginatedResponse<any>>(`/marketplace/orders/sales?page=${page}&size=${size}`);
+    return { ...res, content: res.content.map(normalizeOrder) };
   },
   async getById(id: number): Promise<OrderResponse> {
-    return apiClient.get<OrderResponse>(`/marketplace/orders/${id}`);
+    return normalizeOrder(await apiClient.get<any>(`/marketplace/orders/${id}`));
   },
   async create(data: OrderRequest): Promise<OrderResponse> {
-    return apiClient.post<OrderResponse>("/marketplace/orders", data);
+    return normalizeOrder(await apiClient.post<any>("/marketplace/orders", data));
   },
   async updateStatus(id: number, status: string): Promise<OrderResponse> {
-    return apiClient.put<OrderResponse>(`/marketplace/orders/${id}/status?status=${status}`, {});
+    return normalizeOrder(await apiClient.put<any>(`/marketplace/orders/${id}/status?status=${status}`, {}));
   },
+  /** The seller confirms handover with the PIN the buyer reads out; the server marks the order DELIVERED. */
   async verifyOtp(orderId: number, otp: string): Promise<OrderResponse> {
-    return apiClient.post<OrderResponse>(`/marketplace/orders/${orderId}/verify-otp?otp=${otp}`, {});
+    return normalizeOrder(await apiClient.post<any>(`/marketplace/orders/${orderId}/verify-otp?otp=${encodeURIComponent(otp)}`, {}));
+  },
+  /** The buyer asks for a handover PIN. It replaces any earlier one, which stops working. */
+  async issueHandoverPin(orderId: number): Promise<{ otpPin: string; expiresAt: string }> {
+    return apiClient.post<{ otpPin: string; expiresAt: string }>(`/marketplace/orders/${orderId}/handover-pin`, {});
   },
   async cancel(id: number): Promise<void> {
     await apiClient.put<void>(`/marketplace/orders/${id}/status?status=CANCELLED`, {});

@@ -5,7 +5,7 @@ import { twMerge } from "tailwind-merge";
 import {
   LayoutDashboard, ShoppingBag, Store, Wrench, Home, Utensils, Zap,
   ShoppingCart, Package, Gift, Search as SearchIcon, Heart, User,
-  Sun, Moon, ShieldAlert, Users, Sparkles, HelpCircle, Scale, BarChart3
+  Sun, Moon, ShieldAlert, Users, Sparkles, HelpCircle, Scale, BarChart3, ChevronDown, PlusCircle
 } from "lucide-react";
 import { useAuth } from "../../../contexts/AuthContext";
 import { CREATE_LISTING, VIEW_ADMIN } from "../../../constants/permissions";
@@ -27,7 +27,8 @@ function MarketplaceLayoutContent() {
   const { user, hasPermission, isAnyAdmin } = useAuth();
   const { totalItems } = useCart();
   const [isDark, setIsDark] = useState(false);
-  const [globalSearch, setGlobalSearch] = useState("");
+  const [globalSearch, setGlobalSearch] = useState(() => new URLSearchParams(location.search).get("q") ?? "");
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const toggleTheme = () => {
     setIsDark(!isDark);
@@ -40,42 +41,57 @@ function MarketplaceLayoutContent() {
 
   const currentTabParam = new URLSearchParams(location.search).get("tab") || "dashboard";
 
-  const allTabs = [
-    { id: "dashboard", label: "Dashboard", path: "/marketplace", icon: LayoutDashboard, exact: true },
-    { id: "products", label: "Products", path: "/marketplace?tab=products", icon: Store },
-    { id: "requests", label: "Buyer Requests", path: "/marketplace?tab=requests", icon: HelpCircle, badge: "New" },
-    { id: "group-buying", label: "Group Buying", path: "/marketplace?tab=group-buying", icon: Users },
-    { id: "festivals", label: "Festival Specials", path: "/marketplace?tab=festivals", icon: Sparkles },
-    { id: "vendors", label: "Vendors", path: "/marketplace?tab=vendors", icon: ShoppingBag },
-    { id: "services", label: "Services", path: "/marketplace?tab=services", icon: Wrench },
-    { id: "rentals", label: "Rentals", path: "/marketplace?tab=rentals", icon: Home },
-    { id: "food", label: "Homemade Food", path: "/marketplace?tab=food", icon: Utensils },
+  type Tab = { id: string; label: string; path: string; icon: typeof Store; badge?: number | string; exact?: boolean; more?: boolean };
+
+  // A short bar for what shoppers use every day; everything else lives under "More".
+  const allTabs: Tab[] = [
+    { id: "dashboard", label: "Discover", path: "/marketplace", icon: LayoutDashboard, exact: true },
+    { id: "vendors", label: "Stores", path: "/marketplace?tab=vendors", icon: ShoppingBag },
     { id: "deals", label: "Deals", path: "/marketplace?tab=deals", icon: Zap },
+    { id: "wishlist", label: "Wishlist", path: "/marketplace/wishlist", icon: Heart },
     { id: "cart", label: "Cart", path: "/marketplace?tab=cart", icon: ShoppingCart, badge: totalItems > 0 ? totalItems : undefined },
     { id: "orders", label: "Orders", path: "/marketplace/orders", icon: Package },
-    { id: "donate", label: "Donations & Sharing", path: "/marketplace/donations", icon: Gift },
-    { id: "lostfound", label: "Lost & Found", path: "/marketplace/lost-found", icon: SearchIcon },
-    { id: "disputes", label: "Disputes & Support", path: "/marketplace?tab=disputes", icon: Scale },
-    { id: "wishlist", label: "Wishlist", path: "/marketplace/wishlist", icon: Heart },
   ];
-
   if (hasPermission(CREATE_LISTING)) {
-    allTabs.splice(15, 0, { id: "my-listings", label: "My Listings", path: "/marketplace/my-listings", icon: User });
+    allTabs.push({ id: "sell", label: "Sell", path: "/marketplace/sell", icon: PlusCircle });
   }
-
+  allTabs.push(
+    { id: "food", label: "Homemade Food", path: "/marketplace?tab=food", icon: Utensils, more: true },
+    { id: "requests", label: "Buyer Requests", path: "/marketplace?tab=requests", icon: HelpCircle, more: true },
+    { id: "group-buying", label: "Group Buying", path: "/marketplace?tab=group-buying", icon: Users, more: true },
+    { id: "festivals", label: "Festival Specials", path: "/marketplace?tab=festivals", icon: Sparkles, more: true },
+    { id: "services", label: "Services", path: "/marketplace?tab=services", icon: Wrench, more: true },
+    { id: "rentals", label: "Rentals", path: "/marketplace?tab=rentals", icon: Home, more: true },
+    { id: "donate", label: "Donations & Sharing", path: "/marketplace/donations", icon: Gift, more: true },
+    { id: "lostfound", label: "Lost & Found", path: "/marketplace/lost-found", icon: SearchIcon, more: true },
+    { id: "disputes", label: "Disputes & Support", path: "/marketplace?tab=disputes", icon: Scale, more: true },
+  );
+  if (hasPermission(CREATE_LISTING)) {
+    allTabs.push({ id: "my-listings", label: "My Listings", path: "/marketplace/my-listings", icon: User, more: true });
+  }
   if (isAnyAdmin || hasPermission(VIEW_ADMIN)) {
-    allTabs.push({ id: "admin-hub", label: "Admin Hub", path: "/marketplace?tab=admin-hub", icon: BarChart3 });
-    allTabs.push({ id: "moderation", label: "Moderation Queue", path: "/marketplace?tab=moderation", icon: ShieldAlert, badge: 1 });
+    allTabs.push({ id: "admin-hub", label: "Admin Hub", path: "/marketplace?tab=admin-hub", icon: BarChart3, more: true });
+    allTabs.push({ id: "moderation", label: "Moderation Queue", path: "/marketplace?tab=moderation", icon: ShieldAlert, more: true });
   }
 
-  const isTabActive = (tab: typeof allTabs[0]) => {
+  const isTabActive = (tab: Tab) => {
     if (tab.path.includes("?tab=")) {
       return location.pathname === "/marketplace" && currentTabParam === tab.id;
     }
     if (tab.exact) {
-      return location.pathname === "/marketplace" && !location.search;
+      // The product grid is the "dashboard" tab (and the legacy "products" one), with or without a search.
+      return location.pathname === "/marketplace" && (currentTabParam === "dashboard" || currentTabParam === "products");
     }
     return location.pathname.startsWith(tab.path);
+  };
+
+  const primaryTabs = allTabs.filter((t) => !t.more);
+  const moreTabs = allTabs.filter((t) => t.more);
+  const moreActive = moreTabs.some(isTabActive) || location.pathname.startsWith("/marketplace/store");
+
+  const submitSearch = () => {
+    const q = globalSearch.trim();
+    navigate(q ? `/marketplace?q=${encodeURIComponent(q)}` : "/marketplace");
   };
 
   return (
@@ -101,9 +117,10 @@ function MarketplaceLayoutContent() {
           <SearchIcon className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
             type="text"
-            placeholder="Search products, services, food, rentals..."
+            placeholder="Search products and stores…"
             value={globalSearch}
             onChange={(e) => setGlobalSearch(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") submitSearch(); }}
             className="w-full pl-10 pr-4 py-2 text-xs font-medium bg-slate-100/80 dark:bg-[#262644] border border-slate-200 dark:border-slate-700 rounded-full focus:outline-none focus:border-indigo-600 dark:focus:border-indigo-400 transition-all text-slate-900 dark:text-white placeholder-slate-400"
           />
         </div>
@@ -127,14 +144,16 @@ function MarketplaceLayoutContent() {
 
       {/* ── Single Main Navigation Menu Bar (HTML Mockup) ── */}
       <div className="bg-white dark:bg-[#1E1E36] border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 shadow-xs">
-        <div className="flex items-center gap-1 overflow-x-auto hide-scrollbar -mb-px">
-          {allTabs.map((tab) => {
+        <div className="flex items-center gap-1 -mb-px">
+          {/* The tabs scroll sideways on a narrow screen; the More menu sits outside so it is not clipped. */}
+          <div className="flex items-center gap-1 overflow-x-auto hide-scrollbar">
+          {primaryTabs.map((tab) => {
             const Icon = tab.icon;
             const active = isTabActive(tab);
             return (
               <button
                 key={tab.id}
-                onClick={() => navigate(tab.path)}
+                onClick={() => { setMoreOpen(false); navigate(tab.path); }}
                 className={cn(
                   "flex items-center gap-2 px-4 py-3.5 text-xs font-bold whitespace-nowrap border-b-2 transition-all cursor-pointer relative",
                   active
@@ -152,6 +171,47 @@ function MarketplaceLayoutContent() {
               </button>
             );
           })}
+          </div>
+
+          <div className="relative">
+            <button
+              onClick={() => setMoreOpen((o) => !o)}
+              aria-expanded={moreOpen}
+              className={cn(
+                "flex items-center gap-1.5 px-4 py-3.5 text-xs font-bold whitespace-nowrap border-b-2 transition-all cursor-pointer",
+                moreActive
+                  ? "border-indigo-600 text-indigo-600 dark:text-indigo-400 dark:border-indigo-400 bg-indigo-50/50 dark:bg-indigo-950/20"
+                  : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+              )}
+            >
+              More <ChevronDown className={cn("w-3.5 h-3.5 transition-transform", moreOpen && "rotate-180")} />
+            </button>
+            {moreOpen && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setMoreOpen(false)} />
+                <div className="absolute right-0 top-full mt-1 z-50 w-56 bg-white dark:bg-[#1E1E36] border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl p-1.5">
+                  {moreTabs.map((tab) => {
+                    const Icon = tab.icon;
+                    return (
+                      <button
+                        key={tab.id}
+                        onClick={() => { setMoreOpen(false); navigate(tab.path); }}
+                        className={cn(
+                          "w-full flex items-center gap-2.5 px-3 py-2 text-xs font-bold rounded-xl text-left cursor-pointer",
+                          isTabActive(tab)
+                            ? "bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400"
+                            : "text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#262644]"
+                        )}
+                      >
+                        <Icon className="w-4 h-4" />
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
