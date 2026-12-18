@@ -1,4 +1,4 @@
-﻿import { Outlet, NavLink, Link, useNavigate, useLocation } from "react-router";
+import { Outlet, NavLink, Link, useNavigate, useLocation } from "react-router";
 import {
   Users, Package, Store, Briefcase, Trophy, CalendarDays, Menu, X, UserCircle, ShieldCheck,
   Zap, Search, LogOut, MessageCircle, Layers, Gauge, ChevronDown, ChevronRight, ChevronLeft,
@@ -45,7 +45,7 @@ function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-/* â”€â”€ Merged User Profile & Account Dropdown Menu â”€â”€ */
+/* ── Merged User Profile & Account Dropdown Menu ── */
 function UserProfileMenu({
   user,
   isAdmin,
@@ -135,21 +135,21 @@ function UserProfileMenu({
           <img
             src={userAvatar}
             alt={user?.fullName ?? "Profile"}
-            className="h-6.5 w-6.5 rounded-lg object-cover ring-1 ring-[#EBEFF2] transition-all shrink-0 group-hover:ring-2 group-hover:ring-[#4F46E5]/30"
+            className="h-6.5 w-6.5 rounded-lg object-cover ring-1 ring-[#EBEFF2] transition-all shrink-0 group-hover:ring-2 group-hover:ring-indigo-600/30"
             onError={() => setImgError(true)}
           />
         ) : (
-          <div className="h-6.5 w-6.5 rounded-lg flex items-center justify-center text-white text-[10px] font-black bg-gradient-to-br from-[#6366F1] to-[#4F46E5] shadow-xs group-hover:ring-2 group-hover:ring-[#4F46E5]/30 transition-all shrink-0">
+          <div className="h-6.5 w-6.5 rounded-lg flex items-center justify-center text-white text-[10px] font-black bg-gradient-to-br from-[#6366F1] to-[#4F46E5] shadow-xs group-hover:ring-2 group-hover:ring-indigo-600/30 transition-all shrink-0">
             {initials}
           </div>
         )}
-        <span className="hidden sm:block text-xs font-semibold text-[#1E255E] max-w-[85px] truncate">
+        <span className="hidden sm:block text-xs font-semibold text-indigo-950 max-w-[85px] truncate">
           {firstName}
         </span>
         <ChevronDown
           className={cn(
             "hidden h-3 w-3 shrink-0 text-slate-400 transition-transform duration-200 sm:block",
-            open && "rotate-180 text-[#4F46E5]"
+            open && "rotate-180 text-indigo-600"
           )}
         />
       </button>
@@ -182,10 +182,10 @@ function UserProfileMenu({
               </div>
             )}
             <div className="flex-1 min-w-0">
-              <p className="text-xs font-bold text-[#1E255E] truncate leading-tight">{user?.fullName ?? "Community Member"}</p>
+              <p className="text-xs font-bold text-indigo-950 truncate leading-tight">{user?.fullName ?? "Community Member"}</p>
               <p className="text-[10px] text-slate-500 truncate leading-tight font-mono mt-0.5">{user?.email || "user@community.org"}</p>
               <div className="flex items-center gap-1.5 mt-1">
-                <span className="px-2 py-0.5 rounded-full text-[9px] font-bold tracking-wide uppercase bg-[#EEF2FF] text-[#4F46E5] border border-[#C7D2FE] leading-none">
+                <span className="px-2 py-0.5 rounded-full text-[9px] font-bold tracking-wide uppercase bg-indigo-50 text-indigo-600 border border-indigo-200 leading-none">
                   {roleLabel}
                 </span>
                 {(user?.flatNo || user?.block) && (
@@ -205,15 +205,15 @@ function UserProfileMenu({
                 setOpen(false);
                 navigate("/profile");
               }}
-              className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium text-[#1E255E] hover:text-[#4F46E5] hover:bg-[#EEF2FF]/70 transition-all cursor-pointer group text-left"
+              className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium text-indigo-950 hover:text-indigo-600 hover:bg-indigo-50/70 transition-all cursor-pointer group text-left"
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="h-6.5 w-6.5 rounded-lg bg-[#EEF2FF] text-[#5367FF] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                <div className="h-6.5 w-6.5 rounded-lg bg-indigo-50 text-[#5367FF] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                   <UserCircle className="h-3.5 w-3.5" />
                 </div>
                 <span className="truncate">My Profile &amp; Settings</span>
               </div>
-              <ChevronRight className="h-3 w-3 text-[#DFE4E8] group-hover:text-[#4F46E5] group-hover:translate-x-0.5 transition-all shrink-0" />
+              <ChevronRight className="h-3 w-3 text-[#DFE4E8] group-hover:text-indigo-600 group-hover:translate-x-0.5 transition-all shrink-0" />
             </button>
 
             {canAccessEvents && (
@@ -223,7 +223,7 @@ function UserProfileMenu({
                   setOpen(false);
                   navigate("/events");
                 }}
-                className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium text-[#1E255E] hover:text-[#4F46E5] hover:bg-[#EEF2FF]/70 transition-all cursor-pointer group text-left"
+                className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium text-indigo-950 hover:text-indigo-600 hover:bg-indigo-50/70 transition-all cursor-pointer group text-left"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="h-6.5 w-6.5 rounded-lg bg-[#FFFBEB] text-[#FFB800] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -231,7 +231,7 @@ function UserProfileMenu({
                   </div>
                   <span className="truncate">Events &amp; Passes</span>
                 </div>
-                <ChevronRight className="h-3 w-3 text-[#DFE4E8] group-hover:text-[#4F46E5] group-hover:translate-x-0.5 transition-all shrink-0" />
+                <ChevronRight className="h-3 w-3 text-[#DFE4E8] group-hover:text-indigo-600 group-hover:translate-x-0.5 transition-all shrink-0" />
               </button>
             )}
 
@@ -242,15 +242,15 @@ function UserProfileMenu({
                   setOpen(false);
                   navigate("/sports");
                 }}
-                className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium text-[#1E255E] hover:text-[#4F46E5] hover:bg-[#EEF2FF]/70 transition-all cursor-pointer group text-left"
+                className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium text-indigo-950 hover:text-indigo-600 hover:bg-indigo-50/70 transition-all cursor-pointer group text-left"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="h-6.5 w-6.5 rounded-lg bg-[#E7F9F1] text-[#059669] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                  <div className="h-6.5 w-6.5 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                     <Trophy className="h-3.5 w-3.5" />
                   </div>
                   <span className="truncate">Sports &amp; Tournaments</span>
                 </div>
-                <ChevronRight className="h-3 w-3 text-[#DFE4E8] group-hover:text-[#4F46E5] group-hover:translate-x-0.5 transition-all shrink-0" />
+                <ChevronRight className="h-3 w-3 text-[#DFE4E8] group-hover:text-indigo-600 group-hover:translate-x-0.5 transition-all shrink-0" />
               </button>
             )}
 
@@ -261,7 +261,7 @@ function UserProfileMenu({
                   setOpen(false);
                   navigate("/admin");
                 }}
-                className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium text-[#1E255E] hover:text-[#4F46E5] hover:bg-[#EEF2FF]/70 transition-all cursor-pointer group text-left"
+                className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium text-indigo-950 hover:text-indigo-600 hover:bg-indigo-50/70 transition-all cursor-pointer group text-left"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="h-6.5 w-6.5 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -269,7 +269,7 @@ function UserProfileMenu({
                   </div>
                   <span className="truncate">Admin Hub</span>
                 </div>
-                <ChevronRight className="h-3 w-3 text-[#DFE4E8] group-hover:text-[#4F46E5] group-hover:translate-x-0.5 transition-all shrink-0" />
+                <ChevronRight className="h-3 w-3 text-[#DFE4E8] group-hover:text-indigo-600 group-hover:translate-x-0.5 transition-all shrink-0" />
               </button>
             )}
 
@@ -279,7 +279,7 @@ function UserProfileMenu({
                 setOpen(false);
                 setShowPrivacyModal(true);
               }}
-              className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium text-[#1E255E] hover:text-[#4F46E5] hover:bg-[#EEF2FF]/70 transition-all cursor-pointer group text-left"
+              className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-medium text-indigo-950 hover:text-indigo-600 hover:bg-indigo-50/70 transition-all cursor-pointer group text-left"
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="h-6.5 w-6.5 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -287,7 +287,7 @@ function UserProfileMenu({
                 </div>
                 <span className="truncate">Privacy &amp; Data Policy</span>
               </div>
-              <ChevronRight className="h-3 w-3 text-[#DFE4E8] group-hover:text-[#4F46E5] group-hover:translate-x-0.5 transition-all shrink-0" />
+              <ChevronRight className="h-3 w-3 text-[#DFE4E8] group-hover:text-indigo-600 group-hover:translate-x-0.5 transition-all shrink-0" />
             </button>
           </div>
 
@@ -393,7 +393,7 @@ export function Layout() {
     }
   }, [location.pathname]);
 
-  // â”€â”€ Global Escape Key handler to close any active modal or mobile sidebar across the app â”€â”€
+  // ── Global Escape Key handler to close any active modal or mobile sidebar across the app ──
   useEffect(() => {
     const handleGlobalEscape = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -590,7 +590,7 @@ export function Layout() {
         { to: "/deals", icon: Tag, label: "Mana Deals", menuKey: "deals" },
         { to: "/food", icon: ShoppingCart, label: "Food & Dining", menuKey: "food" },
         { to: "/fresh", icon: ShoppingBag, label: "Mana Fresh", badge: "Fresh", menuKey: "mana-fresh" },
-        { to: "/fresh-kitchen", icon: Sparkles, label: "Fresh Kitchen", badge: "2-4Â°C", menuKey: "fresh-kitchen" },
+        { to: "/fresh-kitchen", icon: Sparkles, label: "Fresh Kitchen", badge: "2-4°C", menuKey: "fresh-kitchen" },
         { to: "/daily-basket", icon: ShoppingBag, label: "Daily Basket", badge: "Daily", menuKey: "daily-basket" },
         { to: "/wellness-basket", icon: HeartPulse, label: "Wellness Nutrition", badge: "Sub", menuKey: "wellness-basket" },
         { to: "/academy", icon: GraduationCap, label: "Mana Academy", menuKey: "academy" },
@@ -794,12 +794,13 @@ export function Layout() {
           />
         )}
 
-        {/* â”€â”€â”€ Collapsible Sidebar (Hidden on Mobile by default; Collapsible to Icons on Desktop) â”€â”€â”€ */}
+        {/* ─── Collapsible Sidebar (Hidden on Mobile by default; Collapsible to Icons on Desktop) ─── */}
         <aside
           data-sidebar="content"
           data-collapsible={effectiveCollapsed ? "icon" : "offcanvas"}
+          style={{ backgroundImage: "linear-gradient(180deg, #1B246E 0%, #222E87 55%, #273493 100%)" }}
           className={cn(
-            "fixed inset-y-0 left-0 z-50 flex flex-col bg-sidebar [background-image:linear-gradient(180deg,#1B246E_0%,#222E87_55%,#273493_100%)] border-r border-white/10 shadow-[4px_0_24px_rgba(18,24,78,0.22)] transition-[width,transform] duration-300 ease-in-out select-none",
+            "fixed inset-y-0 left-0 z-50 flex flex-col bg-sidebar border-r border-white/10 shadow-xl transition-[width,transform] duration-300 ease-in-out select-none",
             // Mobile: slide-in drawer
             isMobileSidebarOpen ? "translate-x-0 w-64 shadow-2xl" : "-translate-x-full lg:translate-x-0",
             // Desktop: relative in-flow width
@@ -856,7 +857,7 @@ export function Layout() {
             >
               {/* On Desktop Collapsed: Avatar only */}
               <div
-                title={`${displayName} â€¢ ${roleLabel}`}
+                title={`${displayName} • ${roleLabel}`}
                 className={cn(
                   "cursor-pointer group items-center justify-center",
                   effectiveCollapsed ? "hidden lg:flex" : "hidden"
@@ -1342,7 +1343,7 @@ export function Layout() {
               )}
             </nav>
 
-            {/* Sidebar Footer â€” Grievance & Legal Links (DPDP Act 2023 s.13) */}
+            {/* Sidebar Footer — Grievance & Legal Links (DPDP Act 2023 s.13) */}
             <div className={cn("mt-auto px-3 py-3 border-t border-white/10 shrink-0", effectiveCollapsed && "lg:hidden")}>
               <div className="flex flex-col gap-1">
                 <Link
@@ -1375,7 +1376,7 @@ export function Layout() {
         </aside>
 
         {/* Main Content */}
-        <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-[#F4F6FB]">
+        <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-slate-50">
           <header style={{ paddingTop: "env(safe-area-inset-top, 0px)" }} className="sticky top-0 z-30 flex min-h-[58px] items-center justify-between gap-2 border-b border-slate-200/80 bg-white/95 px-3 py-2.5 shadow-[0_4px_18px_rgba(15,23,42,0.04)] backdrop-blur-xl sm:min-h-16 sm:px-6 lg:px-8">
             <div className="flex min-w-0 shrink-0 items-center gap-2 sm:gap-3">
               {/* Desktop Menu Toggle Button */}
@@ -1394,7 +1395,7 @@ export function Layout() {
                 className="group flex items-center gap-2 lg:hidden"
               >
                 <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-[#6366F1] to-[#4338CA] text-xs font-black text-white shadow-[0_4px_10px_rgba(79,70,229,0.28)] transition-transform group-hover:scale-[1.03]">M</span>
-                <span className="text-[15px] font-extrabold tracking-tight text-[#1E255E] sm:text-base">Mana</span>
+                <span className="text-[15px] font-extrabold tracking-tight text-indigo-950 sm:text-base">Mana</span>
               </Link>
             </div>
 
@@ -1403,27 +1404,27 @@ export function Layout() {
               <button
                 type="button"
                 onClick={() => window.dispatchEvent(new CustomEvent("mana:open-search"))}
-                className="w-full flex items-center gap-2.5 px-3.5 py-1.5 rounded-xl bg-[#F4F6FB] hover:bg-[#ECEFFB] border border-slate-200/80 hover:border-indigo-300 text-xs text-slate-500 hover:text-[#1E255E] transition-all cursor-pointer shadow-2xs group"
-                title="Search features, modules, pages (Ctrl+K / âŒ˜K)"
+                className="w-full flex items-center gap-2.5 px-3.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 hover:border-indigo-300 text-xs text-slate-500 hover:text-indigo-950 transition-all cursor-pointer shadow-2xs group"
+                title="Search features, modules, pages (Ctrl+K / ⌘K)"
               >
-                <Search className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#4F46E5] transition-colors shrink-0" />
+                <Search className="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 transition-colors shrink-0" />
                 <span className="flex-1 text-left truncate font-medium">Search features, events, bookings, directory...</span>
                 <kbd className="inline-flex items-center gap-0.5 text-[10px] font-bold text-slate-500 bg-white border border-slate-200 px-1.5 py-0.5 rounded-md shadow-2xs">
-                  âŒ˜K
+                  ⌘K
                 </kbd>
               </button>
             </div>
 
             <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2.5 lg:gap-3">
             {communities.length > 1 ? (
-              <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#F4F6FB] border border-slate-200/80 text-xs font-semibold text-[#1E255E]">
-                <Building2 className="w-3.5 h-3.5 text-[#4F46E5] shrink-0" />
+              <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-50 border border-slate-200/80 text-xs font-semibold text-indigo-950">
+                <Building2 className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                 <select
                   aria-label="Switch active community"
                   value={user?.communityId ?? communities[0]?.communityId ?? ""}
                   disabled={switchingCommunity}
                   onChange={(e) => void handleSwitchCommunity(Number(e.target.value))}
-                  className="bg-transparent text-xs font-semibold text-[#1E255E] outline-none cursor-pointer pr-1 max-w-[160px] truncate"
+                  className="bg-transparent text-xs font-semibold text-indigo-950 outline-none cursor-pointer pr-1 max-w-[160px] truncate"
                 >
                   {communities.map((c) => (
                     <option key={c.communityId} value={c.communityId}>
@@ -1433,8 +1434,8 @@ export function Layout() {
                 </select>
               </div>
             ) : communities.length === 1 ? (
-              <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#F4F6FB] border border-slate-200/80 text-xs font-semibold text-[#1E255E] max-w-[160px]">
-                <Building2 className="w-3.5 h-3.5 text-[#4F46E5] shrink-0" />
+              <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-50 border border-slate-200/80 text-xs font-semibold text-indigo-950 max-w-[160px]">
+                <Building2 className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                 <span className="truncate">{communities[0]?.communityName || user?.communityName || `Community #${communities[0]?.communityId}`}</span>
               </div>
             ) : null}

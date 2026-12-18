@@ -399,11 +399,11 @@ export function ManaCalendar() {
       {/* ─── Header Row ─── */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="h-11 w-11 rounded-2xl bg-[#EEF2FF] border border-[#C7D2FE] flex items-center justify-center text-[#4F46E5] shadow-2xs shrink-0">
+          <div className="h-11 w-11 rounded-2xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-600 shadow-2xs shrink-0">
             <CalendarDays className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <h1 className="m-0 text-xl sm:text-2xl font-extrabold text-[#1E255E] tracking-tight leading-tight truncate">
+            <h1 className="m-0 text-xl sm:text-2xl font-extrabold text-indigo-950 tracking-tight leading-tight truncate">
               {sectionTitle}
             </h1>
             <p className="m-0 text-xs sm:text-[13px] text-slate-500 mt-0.5 truncate">
@@ -417,14 +417,14 @@ export function ManaCalendar() {
             type="button"
             onClick={() => reload()}
             title="Refresh calendar"
-            className="inline-flex items-center justify-center h-9.5 w-9.5 rounded-xl border border-slate-200 bg-white text-slate-500 hover:text-[#4F46E5] hover:border-indigo-200 transition-colors cursor-pointer shadow-2xs"
+            className="inline-flex items-center justify-center h-9.5 w-9.5 rounded-xl border border-slate-200 bg-white text-slate-500 hover:text-indigo-600 hover:border-indigo-200 transition-colors cursor-pointer shadow-2xs"
           >
-            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin text-[#4F46E5]" : ""}`} />
+            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin text-indigo-600" : ""}`} />
           </button>
           <button
             type="button"
             onClick={handleExportIcs}
-            className="hidden sm:inline-flex items-center gap-1.5 h-9.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:border-indigo-200 hover:text-[#4F46E5] transition-colors cursor-pointer shadow-2xs"
+            className="hidden sm:inline-flex items-center gap-1.5 h-9.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:border-indigo-200 hover:text-indigo-600 transition-colors cursor-pointer shadow-2xs"
           >
             <Download className="h-3.5 w-3.5" />
             Export ICS
@@ -435,7 +435,7 @@ export function ManaCalendar() {
               setCreateDate(selectedDay ?? viewDate);
               setShowCreate(true);
             }}
-            className="inline-flex items-center gap-1.5 h-9.5 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] px-4 text-xs font-bold text-white shadow-sm shadow-indigo-500/20 transition-all cursor-pointer active:scale-[0.99]"
+            className="inline-flex items-center gap-1.5 h-9.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 px-4 text-xs font-bold text-white shadow-sm shadow-indigo-500/20 transition-all cursor-pointer active:scale-[0.99]"
           >
             <span>Create Event</span>
             <Plus className="h-4 w-4" />
@@ -473,106 +473,98 @@ export function ManaCalendar() {
 
       {/* ─── 4 Pastel KPI Summary Cards ─── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {/* Card 1: Sky Blue */}
-        <button
-          type="button"
-          onClick={() => {
-            const now = new Date();
-            setViewDate(now);
-            setSelectedDay(now);
-            setActionsOnly(false);
-            setView("day");
-          }}
-          className="text-left rounded-2xl bg-[#EAF4FF] border border-[#CFE3FF] px-4 py-3.5 transition-all hover:shadow-sm hover:border-[#A7CCFF] cursor-pointer group"
-        >
-          <div className="flex items-start gap-3">
-            <div className="h-10 w-10 rounded-xl bg-[#D6E9FF] text-[#2563EB] flex items-center justify-center shrink-0">
-              <CalendarDays className="h-5 w-5" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="text-[11px] font-semibold text-slate-600 truncate">Today&apos;s Activities</div>
-              <div className="text-2xl font-extrabold text-[#1E255E] leading-tight mt-0.5">{todayCount}</div>
-              <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#2563EB] mt-1 group-hover:translate-x-0.5 transition-transform">
-                <span>View today</span>
-                <ArrowRight className="h-3 w-3" />
+        {[
+          {
+            label: "Today's Activities",
+            value: todayCount,
+            cta: "View today",
+            bg: "#EAF4FF",
+            bd: "#CFE3FF",
+            ibg: "#D6E9FF",
+            fg: "#2563EB",
+            icon: CalendarDays,
+            onClick: () => {
+              const now = new Date();
+              setViewDate(now);
+              setSelectedDay(now);
+              setActionsOnly(false);
+              setView("day");
+            },
+          },
+          {
+            label: "This Week",
+            value: weekCount,
+            cta: "View week",
+            bg: "#E7F9F1",
+            bd: "#BBEBD5",
+            ibg: "#CCF3E1",
+            fg: "#059669",
+            icon: CalendarCheck,
+            onClick: () => {
+              setActionsOnly(false);
+              setView("week");
+            },
+          },
+          {
+            label: "Community Activities",
+            value: monthCount,
+            cta: "View month",
+            bg: "#F3EAFF",
+            bd: "#DFCCFF",
+            ibg: "#E5D5FF",
+            fg: "#6D28D9",
+            icon: ListChecks,
+            onClick: () => {
+              setActionsOnly(false);
+              setView("agenda");
+            },
+          },
+          {
+            label: "Pending Actions",
+            value: pendingActionCount,
+            cta: "View actions",
+            bg: "#FFF2E2",
+            bd: "#FEDCB8",
+            ibg: "#FFE3C2",
+            fg: "#EA580C",
+            icon: Bell,
+            onClick: () => {
+              setActionsOnly(true);
+              setView("agenda");
+            },
+          },
+        ].map((card) => {
+          const Icon = card.icon;
+          return (
+            <button
+              key={card.label}
+              type="button"
+              onClick={card.onClick}
+              style={{ backgroundColor: card.bg, borderColor: card.bd }}
+              className="text-left rounded-2xl border px-4 py-3.5 transition-all hover:shadow-sm cursor-pointer group"
+            >
+              <div className="flex items-start gap-3">
+                <div
+                  style={{ backgroundColor: card.ibg, color: card.fg }}
+                  className="h-10 w-10 rounded-xl flex items-center justify-center shrink-0"
+                >
+                  <Icon className="h-5 w-5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-[11px] font-semibold text-slate-600 truncate">{card.label}</div>
+                  <div className="text-2xl font-extrabold text-indigo-950 leading-tight mt-0.5">{card.value}</div>
+                  <div
+                    style={{ color: card.fg }}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold mt-1 group-hover:translate-x-0.5 transition-transform"
+                  >
+                    <span>{card.cta}</span>
+                    <ArrowRight className="h-3 w-3" />
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
-        </button>
-
-        {/* Card 2: Mint Green */}
-        <button
-          type="button"
-          onClick={() => {
-            setActionsOnly(false);
-            setView("week");
-          }}
-          className="text-left rounded-2xl bg-[#E7F9F1] border border-[#BBEBD5] px-4 py-3.5 transition-all hover:shadow-sm hover:border-[#8ADDB8] cursor-pointer group"
-        >
-          <div className="flex items-start gap-3">
-            <div className="h-10 w-10 rounded-xl bg-[#CCF3E1] text-[#059669] flex items-center justify-center shrink-0">
-              <CalendarCheck className="h-5 w-5" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="text-[11px] font-semibold text-slate-600 truncate">This Week</div>
-              <div className="text-2xl font-extrabold text-[#1E255E] leading-tight mt-0.5">{weekCount}</div>
-              <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#059669] mt-1 group-hover:translate-x-0.5 transition-transform">
-                <span>View week</span>
-                <ArrowRight className="h-3 w-3" />
-              </div>
-            </div>
-          </div>
-        </button>
-
-        {/* Card 3: Soft Lavender */}
-        <button
-          type="button"
-          onClick={() => {
-            setActionsOnly(false);
-            setView("agenda");
-          }}
-          className="text-left rounded-2xl bg-[#F3EAFF] border border-[#DFCCFF] px-4 py-3.5 transition-all hover:shadow-sm hover:border-[#C7A8FF] cursor-pointer group"
-        >
-          <div className="flex items-start gap-3">
-            <div className="h-10 w-10 rounded-xl bg-[#E5D5FF] text-[#6D28D9] flex items-center justify-center shrink-0">
-              <ListChecks className="h-5 w-5" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="text-[11px] font-semibold text-slate-600 truncate">Community Activities</div>
-              <div className="text-2xl font-extrabold text-[#1E255E] leading-tight mt-0.5">{monthCount}</div>
-              <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6D28D9] mt-1 group-hover:translate-x-0.5 transition-transform">
-                <span>View month</span>
-                <ArrowRight className="h-3 w-3" />
-              </div>
-            </div>
-          </div>
-        </button>
-
-        {/* Card 4: Soft Peach */}
-        <button
-          type="button"
-          onClick={() => {
-            setActionsOnly(true);
-            setView("agenda");
-          }}
-          className="text-left rounded-2xl bg-[#FFF2E2] border border-[#FEDCB8] px-4 py-3.5 transition-all hover:shadow-sm hover:border-[#FBC58B] cursor-pointer group"
-        >
-          <div className="flex items-start gap-3">
-            <div className="h-10 w-10 rounded-xl bg-[#FFE3C2] text-[#EA580C] flex items-center justify-center shrink-0">
-              <Bell className="h-5 w-5" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="text-[11px] font-semibold text-slate-600 truncate">Pending Actions</div>
-              <div className="text-2xl font-extrabold text-[#1E255E] leading-tight mt-0.5">
-                {pendingActionCount}
-              </div>
-              <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#EA580C] mt-1 group-hover:translate-x-0.5 transition-transform">
-                <span>View actions</span>
-                <ArrowRight className="h-3 w-3" />
-              </div>
-            </div>
-          </div>
-        </button>
+            </button>
+          );
+        })}
       </div>
 
       {/* ─── Main Split Area: Calendar Workspace + Sticky Event Details Drawer ─── */}
@@ -587,7 +579,7 @@ export function ManaCalendar() {
                   type="button"
                   onClick={() => setViewDate(shiftDate(viewDate, view, -1))}
                   aria-label="Previous period"
-                  className="p-1.5 text-slate-500 hover:text-[#1E255E] hover:bg-slate-50 transition-colors cursor-pointer"
+                  className="p-1.5 text-slate-500 hover:text-indigo-950 hover:bg-slate-50 transition-colors cursor-pointer"
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
@@ -596,7 +588,7 @@ export function ManaCalendar() {
                   type="button"
                   onClick={() => setViewDate(shiftDate(viewDate, view, 1))}
                   aria-label="Next period"
-                  className="p-1.5 text-slate-500 hover:text-[#1E255E] hover:bg-slate-50 transition-colors cursor-pointer"
+                  className="p-1.5 text-slate-500 hover:text-indigo-950 hover:bg-slate-50 transition-colors cursor-pointer"
                 >
                   <ChevronRight className="h-4 w-4" />
                 </button>
@@ -609,20 +601,20 @@ export function ManaCalendar() {
                   setViewDate(now);
                   setSelectedDay(now);
                 }}
-                className="rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-3 py-1.5 text-xs font-semibold text-[#1E255E] transition-colors cursor-pointer"
+                className="rounded-xl border border-slate-200 bg-white hover:bg-slate-50 px-3 py-1.5 text-xs font-semibold text-indigo-950 transition-colors cursor-pointer"
               >
                 Today
               </button>
 
-              <h2 className="m-0 text-base sm:text-lg font-extrabold text-[#1E255E] ml-1">
+              <h2 className="m-0 text-base sm:text-lg font-extrabold text-indigo-950 ml-1">
                 {rangeLabel}
               </h2>
-              {loading && <Loader2 className="h-4 w-4 text-[#4F46E5] animate-spin" />}
+              {loading && <Loader2 className="h-4 w-4 text-indigo-600 animate-spin" />}
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
               {/* View Switcher */}
-              <div className="inline-flex items-center rounded-xl bg-[#F4F6FB] border border-slate-200/80 p-1">
+              <div className="inline-flex items-center rounded-xl bg-slate-50 border border-slate-200/80 p-1">
                 {(["month", "week", "day", "agenda"] as ViewMode[]).map((v) => (
                   <button
                     key={v}
@@ -633,8 +625,8 @@ export function ManaCalendar() {
                     }}
                     className={`px-3 py-1 rounded-lg text-xs font-semibold capitalize transition-all cursor-pointer ${
                       view === v
-                        ? "bg-[#4F46E5] text-white shadow-xs"
-                        : "text-slate-600 hover:text-[#1E255E]"
+                        ? "bg-indigo-600 text-white shadow-xs"
+                        : "text-slate-600 hover:text-indigo-950"
                     }`}
                   >
                     {v}
@@ -648,14 +640,14 @@ export function ManaCalendar() {
                 onClick={() => setShowFilters((s) => !s)}
                 className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                   showFilters || activeCalendars.length > 0
-                    ? "bg-[#EEF2FF] border-[#C7D2FE] text-[#4F46E5]"
+                    ? "bg-indigo-50 border-indigo-200 text-indigo-600"
                     : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
                 }`}
               >
                 <SlidersHorizontal className="h-3.5 w-3.5" />
                 <span>Filters</span>
                 {activeCalendars.length > 0 && (
-                  <span className="ml-0.5 rounded-full bg-[#4F46E5] text-white px-1.5 py-0.2 text-[10px] font-bold">
+                  <span className="ml-0.5 rounded-full bg-indigo-600 text-white px-1.5 py-0.2 text-[10px] font-bold">
                     {activeCalendars.length}
                   </span>
                 )}
@@ -665,7 +657,7 @@ export function ManaCalendar() {
 
           {/* Expandable Category Filters Bar */}
           {showFilters && (
-            <div className="px-4 py-2.5 bg-[#FAFBFD] border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+            <div className="px-4 py-2.5 bg-slate-50/80 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
               <CalendarTypeFilter
                 active={activeCalendars}
                 onToggle={toggleCalendar}
@@ -678,7 +670,7 @@ export function ManaCalendar() {
           {view === "month" && (
             <div>
               {/* Day headers */}
-              <div className="grid grid-cols-7 bg-[#F8FAFE] border-b border-slate-100">
+              <div className="grid grid-cols-7 bg-slate-50 border-b border-slate-100">
                 {DAY_NAMES.map((d) => (
                   <div
                     key={d}
@@ -704,7 +696,7 @@ export function ManaCalendar() {
                       onClick={() => day && setSelectedDay(day)}
                       className={`min-h-[104px] sm:min-h-[118px] p-1.5 border-b border-r border-slate-100 flex flex-col gap-1 transition-colors ${
                         day ? "cursor-pointer" : "bg-slate-50/40"
-                      } ${isSelected ? "bg-[#F4F6FF]" : day ? "bg-white hover:bg-[#FAFBFD]" : ""}`}
+                      } ${isSelected ? "bg-indigo-50/60" : day ? "bg-white hover:bg-slate-50/80" : ""}`}
                     >
                       {day && (
                         <>
@@ -712,9 +704,9 @@ export function ManaCalendar() {
                             <span
                               className={`inline-flex items-center justify-center text-xs font-bold ${
                                 isToday
-                                  ? "h-6 w-6 rounded-full bg-[#4F46E5] text-white shadow-xs"
+                                  ? "h-6 w-6 rounded-full bg-indigo-600 text-white shadow-xs"
                                   : isSelected
-                                    ? "text-[#4F46E5]"
+                                    ? "text-indigo-600"
                                     : "text-slate-700"
                               }`}
                             >
@@ -729,7 +721,7 @@ export function ManaCalendar() {
                                   setShowCreate(true);
                                 }}
                                 title="Add event on this day"
-                                className="opacity-0 hover:opacity-100 focus:opacity-100 text-slate-400 hover:text-[#4F46E5] text-xs font-bold px-1 rounded cursor-pointer"
+                                className="opacity-0 hover:opacity-100 focus:opacity-100 text-slate-400 hover:text-indigo-600 text-xs font-bold px-1 rounded cursor-pointer"
                               >
                                 +
                               </button>
@@ -755,7 +747,7 @@ export function ManaCalendar() {
                                   setViewDate(day);
                                   setView("day");
                                 }}
-                                className="w-full text-left px-1.5 text-[10px] font-bold text-[#4F46E5] hover:underline cursor-pointer"
+                                className="w-full text-left px-1.5 text-[10px] font-bold text-indigo-600 hover:underline cursor-pointer"
                               >
                                 +{dayEvts.length - 3} more
                               </button>
@@ -796,14 +788,14 @@ export function ManaCalendar() {
           {view === "agenda" && (
             <div className="p-4 space-y-4">
               {actionsOnly && (
-                <div className="rounded-xl bg-[#FFF2E2] border border-[#FEDCB8] px-3.5 py-2 flex items-center justify-between gap-2 text-xs">
-                  <span className="font-semibold text-[#C2410C]">
+                <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2 flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-orange-700">
                     Showing events with reminders, payment dues & appointments
                   </span>
                   <button
                     type="button"
                     onClick={() => setActionsOnly(false)}
-                    className="font-bold text-[#EA580C] hover:underline cursor-pointer"
+                    className="font-bold text-orange-600 hover:underline cursor-pointer"
                   >
                     Show all
                   </button>
@@ -825,7 +817,7 @@ export function ManaCalendar() {
                     <div key={date.toISOString()} className="space-y-2">
                       <div
                         className={`text-xs font-extrabold uppercase tracking-wider px-1 ${
-                          isSameDay(date, today) ? "text-[#4F46E5]" : "text-slate-500"
+                          isSameDay(date, today) ? "text-indigo-600" : "text-slate-500"
                         }`}
                       >
                         {date.toLocaleDateString("en-IN", {
@@ -853,14 +845,14 @@ export function ManaCalendar() {
           )}
 
           {/* ─── Bottom Quick Links Bar ─── */}
-          <div className="px-4 py-2.5 bg-[#FAFBFD] border-t border-slate-100 flex flex-wrap items-center gap-2">
+          <div className="px-4 py-2.5 bg-slate-50/80 border-t border-slate-100 flex flex-wrap items-center gap-2">
             <span className="text-[11px] font-bold text-slate-500 mr-1">Quick Links:</span>
             <button
               type="button"
               onClick={() => applyPresetFilter(["MY_CALENDAR", "FAMILY_CALENDAR"], "agenda")}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-[#1E255E] hover:border-indigo-200 hover:text-[#4F46E5] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-indigo-950 hover:border-indigo-200 hover:text-indigo-600 transition-colors cursor-pointer"
             >
-              <CalendarCheck className="h-3.5 w-3.5 text-[#4F46E5]" />
+              <CalendarCheck className="h-3.5 w-3.5 text-indigo-600" />
               My Schedule
             </button>
             <button
@@ -868,17 +860,17 @@ export function ManaCalendar() {
               onClick={() =>
                 applyPresetFilter(["COMMUNITY_CALENDAR", "SPORTS_CALENDAR", "TRIP_EVENT_CALENDAR"], "month")
               }
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-[#1E255E] hover:border-indigo-200 hover:text-[#4F46E5] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-indigo-950 hover:border-indigo-200 hover:text-indigo-600 transition-colors cursor-pointer"
             >
-              <Compass className="h-3.5 w-3.5 text-[#7C3AED]" />
+              <Compass className="h-3.5 w-3.5 text-violet-600" />
               Discover Activities
             </button>
             <button
               type="button"
               onClick={handleExportIcs}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-[#1E255E] hover:border-indigo-200 hover:text-[#4F46E5] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-indigo-950 hover:border-indigo-200 hover:text-indigo-600 transition-colors cursor-pointer"
             >
-              <Download className="h-3.5 w-3.5 text-[#2563EB]" />
+              <Download className="h-3.5 w-3.5 text-blue-600" />
               Calendar Sync
             </button>
             <button
@@ -888,9 +880,9 @@ export function ManaCalendar() {
                 setActionsOnly(false);
                 setView("agenda");
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-[#1E255E] hover:border-indigo-200 hover:text-[#4F46E5] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-indigo-950 hover:border-indigo-200 hover:text-indigo-600 transition-colors cursor-pointer"
             >
-              <History className="h-3.5 w-3.5 text-[#059669]" />
+              <History className="h-3.5 w-3.5 text-emerald-600" />
               Event History
             </button>
           </div>
@@ -957,7 +949,7 @@ export function ManaCalendar() {
               <div className="p-4 space-y-3.5">
                 <div>
                   <h3
-                    className={`m-0 text-base font-extrabold text-[#1E255E] leading-snug ${
+                    className={`m-0 text-base font-extrabold text-indigo-950 leading-snug ${
                       featuredEvent.isCancelled ? "line-through opacity-60" : ""
                     }`}
                   >
@@ -975,7 +967,7 @@ export function ManaCalendar() {
                       <span>{featuredCfg.icon}</span>
                       <span>{featuredCfg.label}</span>
                     </span>
-                    <span className="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold bg-[#EEF2FF] text-[#4F46E5] border border-[#C7D2FE]">
+                    <span className="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold bg-indigo-50 text-indigo-600 border border-indigo-200">
                       {featuredEvent.allDay ? "All day" : "Timed Event"}
                     </span>
                   </div>
@@ -985,7 +977,7 @@ export function ManaCalendar() {
                   <div className="flex items-start gap-2">
                     <Clock className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
                     <div className="min-w-0">
-                      <div className="font-semibold text-[#1E255E]">
+                      <div className="font-semibold text-indigo-950">
                         {featuredEvent.allDay
                           ? "All day event"
                           : fmtDatetime(featuredEvent.startTime, featuredEvent.timezone)}
@@ -1002,7 +994,7 @@ export function ManaCalendar() {
                     <div className="flex items-start gap-2">
                       <MapPin className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
                       <div className="min-w-0 flex-1">
-                        <span className="text-[#1E255E] font-medium break-words">
+                        <span className="text-indigo-950 font-medium break-words">
                           {featuredEvent.location}
                         </span>
                         {isAddress(featuredEvent.location) && (
@@ -1010,7 +1002,7 @@ export function ManaCalendar() {
                             href={`https://maps.google.com/?q=${encodeURIComponent(featuredEvent.location)}`}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-0.5 ml-1.5 text-[11px] font-semibold text-[#4F46E5] hover:underline"
+                            className="inline-flex items-center gap-0.5 ml-1.5 text-[11px] font-semibold text-indigo-600 hover:underline"
                           >
                             Map <ExternalLink className="h-2.5 w-2.5" />
                           </a>
@@ -1029,7 +1021,7 @@ export function ManaCalendar() {
                       <button
                         type="button"
                         onClick={() => setExpandDesc((v) => !v)}
-                        className="mt-1 text-[11px] font-bold text-[#4F46E5] hover:underline cursor-pointer"
+                        className="mt-1 text-[11px] font-bold text-indigo-600 hover:underline cursor-pointer"
                       >
                         {expandDesc ? "Show less" : "Read more"}
                       </button>
@@ -1038,10 +1030,10 @@ export function ManaCalendar() {
                 )}
 
                 {/* Reminder Control */}
-                <div className="rounded-xl bg-[#F6F8FF] border border-indigo-100 p-2.5 space-y-2">
-                  <div className="flex items-center justify-between text-[11px] font-bold text-[#1E255E]">
+                <div className="rounded-xl bg-indigo-50/50 border border-indigo-100 p-2.5 space-y-2">
+                  <div className="flex items-center justify-between text-[11px] font-bold text-indigo-950">
                     <span className="inline-flex items-center gap-1.5">
-                      <Bell className="h-3.5 w-3.5 text-[#4F46E5]" />
+                      <Bell className="h-3.5 w-3.5 text-indigo-600" />
                       Event Reminder
                     </span>
                     {reminderSaved && (
@@ -1055,7 +1047,7 @@ export function ManaCalendar() {
                       aria-label="Reminder lead time"
                       value={reminderVal}
                       onChange={(e) => setReminderVal(Number(e.target.value))}
-                      className="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-[#1E255E] outline-none focus:border-[#4F46E5]"
+                      className="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-indigo-950 outline-none focus:border-indigo-600"
                     >
                       {REMINDER_OPTIONS.map((o) => (
                         <option key={o.value} value={o.value}>
@@ -1067,7 +1059,7 @@ export function ManaCalendar() {
                       type="button"
                       onClick={handleSaveReminder}
                       disabled={savingReminder}
-                      className="rounded-lg bg-[#4F46E5] hover:bg-[#4338CA] px-3 py-1.5 text-xs font-bold text-white transition-colors cursor-pointer disabled:opacity-60"
+                      className="rounded-lg bg-indigo-600 hover:bg-indigo-700 px-3 py-1.5 text-xs font-bold text-white transition-colors cursor-pointer disabled:opacity-60"
                     >
                       {savingReminder ? "Saving..." : "Save"}
                     </button>
@@ -1079,7 +1071,7 @@ export function ManaCalendar() {
                   <button
                     type="button"
                     onClick={() => setModalEvent(featuredEvent)}
-                    className="w-full rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] py-2.5 text-xs font-bold text-white shadow-xs transition-colors cursor-pointer"
+                    className="w-full rounded-xl bg-indigo-600 hover:bg-indigo-700 py-2.5 text-xs font-bold text-white shadow-xs transition-colors cursor-pointer"
                   >
                     Open Event Details
                   </button>
@@ -1089,7 +1081,7 @@ export function ManaCalendar() {
                       <button
                         type="button"
                         onClick={() => setEditEvent(featuredEvent)}
-                        className="inline-flex items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 py-2 text-xs font-semibold text-[#1E255E] cursor-pointer"
+                        className="inline-flex items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 py-2 text-xs font-semibold text-indigo-950 cursor-pointer"
                       >
                         <Edit2 className="h-3.5 w-3.5" /> Edit
                       </button>
@@ -1109,15 +1101,15 @@ export function ManaCalendar() {
                   <button
                     type="button"
                     onClick={() => handleSingleIcs(featuredEvent)}
-                    className="flex flex-col items-center justify-center gap-1 rounded-xl py-2 px-1 text-[10.5px] font-semibold text-slate-600 hover:bg-slate-50 hover:text-[#4F46E5] transition-colors cursor-pointer text-center"
+                    className="flex flex-col items-center justify-center gap-1 rounded-xl py-2 px-1 text-[10.5px] font-semibold text-slate-600 hover:bg-slate-50 hover:text-indigo-600 transition-colors cursor-pointer text-center"
                   >
-                    <CalendarIcon className="h-4 w-4 text-[#4F46E5]" />
+                    <CalendarIcon className="h-4 w-4 text-indigo-600" />
                     <span>Add to Cal</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => handleShareEvent(featuredEvent)}
-                    className="flex flex-col items-center justify-center gap-1 rounded-xl py-2 px-1 text-[10.5px] font-semibold text-slate-600 hover:bg-slate-50 hover:text-[#4F46E5] transition-colors cursor-pointer text-center"
+                    className="flex flex-col items-center justify-center gap-1 rounded-xl py-2 px-1 text-[10.5px] font-semibold text-slate-600 hover:bg-slate-50 hover:text-indigo-600 transition-colors cursor-pointer text-center"
                   >
                     {copiedId === featuredEvent.id ? (
                       <Check className="h-4 w-4 text-emerald-600" />
@@ -1134,7 +1126,7 @@ export function ManaCalendar() {
                       setSelectedDay(d);
                       setView("day");
                     }}
-                    className="flex flex-col items-center justify-center gap-1 rounded-xl py-2 px-1 text-[10.5px] font-semibold text-slate-600 hover:bg-slate-50 hover:text-[#4F46E5] transition-colors cursor-pointer text-center"
+                    className="flex flex-col items-center justify-center gap-1 rounded-xl py-2 px-1 text-[10.5px] font-semibold text-slate-600 hover:bg-slate-50 hover:text-indigo-600 transition-colors cursor-pointer text-center"
                   >
                     <CalendarDays className="h-4 w-4 text-slate-500" />
                     <span>View Day</span>
@@ -1144,11 +1136,11 @@ export function ManaCalendar() {
             </>
           ) : (
             <div className="p-6 text-center space-y-3">
-              <div className="h-12 w-12 rounded-2xl bg-[#EEF2FF] text-[#4F46E5] flex items-center justify-center mx-auto">
+              <div className="h-12 w-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto">
                 <CalendarDays className="h-6 w-6" />
               </div>
               <div>
-                <h3 className="m-0 text-sm font-extrabold text-[#1E255E]">
+                <h3 className="m-0 text-sm font-extrabold text-indigo-950">
                   No event selected
                 </h3>
                 <p className="text-xs text-slate-500 mt-1">
@@ -1161,7 +1153,7 @@ export function ManaCalendar() {
                   setCreateDate(selectedDay ?? viewDate);
                   setShowCreate(true);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#4F46E5] hover:bg-[#4338CA] px-4 py-2 text-xs font-bold text-white cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 px-4 py-2 text-xs font-bold text-white cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" /> Create Event
               </button>
@@ -1170,13 +1162,13 @@ export function ManaCalendar() {
 
           {/* Related / Upcoming Events List */}
           {relatedEvents.length > 0 && (
-            <div className="border-t border-slate-100 px-4 py-3 bg-[#FAFBFD] space-y-2.5">
+            <div className="border-t border-slate-100 px-4 py-3 bg-slate-50/80 space-y-2.5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-extrabold text-[#1E255E]">Related Events</span>
+                <span className="text-xs font-extrabold text-indigo-950">Related Events</span>
                 <button
                   type="button"
                   onClick={() => setView("agenda")}
-                  className="inline-flex items-center gap-0.5 text-[11px] font-bold text-[#4F46E5] hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-0.5 text-[11px] font-bold text-indigo-600 hover:underline cursor-pointer"
                 >
                   View all <ArrowRight className="h-3 w-3" />
                 </button>
@@ -1199,7 +1191,7 @@ export function ManaCalendar() {
                         {cfg.icon}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="text-xs font-bold text-[#1E255E] truncate">{ev.title}</div>
+                        <div className="text-xs font-bold text-indigo-950 truncate">{ev.title}</div>
                         <div className="text-[10.5px] text-slate-500 truncate mt-0.5">
                           {new Date(ev.startTime).toLocaleDateString("en-IN", {
                             weekday: "short",

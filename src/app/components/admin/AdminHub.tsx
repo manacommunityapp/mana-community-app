@@ -293,7 +293,7 @@ function ModulesTab({ initialCommunityId }: { initialCommunityId?: number | null
   if (loading) {
     return (
       <div className="flex items-center justify-center py-16">
-        <Loader2 className="h-5 w-5 animate-spin text-[#4F46E5]" />
+        <Loader2 className="h-5 w-5 animate-spin text-indigo-600" />
       </div>
     );
   }
@@ -303,14 +303,14 @@ function ModulesTab({ initialCommunityId }: { initialCommunityId?: number | null
   return (
     <div className="space-y-3.5 animate-fade-in-up text-left">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white border border-slate-200/90 rounded-2xl p-4 shadow-xs">
-        <h3 className="m-0 font-bold text-xs sm:text-sm text-[#1E255E] flex items-center gap-2">
-          <Building2 className="h-4 w-4 text-[#4F46E5]" />
+        <h3 className="m-0 font-bold text-xs sm:text-sm text-indigo-950 flex items-center gap-2">
+          <Building2 className="h-4 w-4 text-indigo-600" />
           Select Community
         </h3>
         <select
           value={selectedCommunityId ?? ""}
           onChange={(e) => handleCommunityChange(Number(e.target.value))}
-          className="w-full sm:max-w-xs bg-[#F4F6FB] border border-slate-200 rounded-xl text-xs font-semibold px-3 py-2 text-[#1E255E] focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/25 cursor-pointer"
+          className="w-full sm:max-w-xs bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold px-3 py-2 text-indigo-950 focus:outline-none focus:ring-2 focus:ring-[#4F46E5]/25 cursor-pointer"
         >
           {communities.map((c) => (
             <option key={c.id} value={c.id}>{c.name}</option>
@@ -321,13 +321,13 @@ function ModulesTab({ initialCommunityId }: { initialCommunityId?: number | null
       {selectedCommunity && (
         <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-xs">
           <div className="flex items-center justify-between mb-3 pb-2.5 border-b border-slate-100">
-            <h3 className="m-0 font-bold text-xs sm:text-sm text-[#1E255E] flex items-center gap-1.5">
-              <ToggleLeft className="h-4 w-4 text-[#4F46E5]" />
-              Feature Modules for <span className="text-[#4F46E5]">{selectedCommunity.name}</span>
+            <h3 className="m-0 font-bold text-xs sm:text-sm text-indigo-950 flex items-center gap-1.5">
+              <ToggleLeft className="h-4 w-4 text-indigo-600" />
+              Feature Modules for <span className="text-indigo-600">{selectedCommunity.name}</span>
             </h3>
             <button
               onClick={toggleAll}
-              className="text-[11px] font-semibold px-3 py-1 rounded-lg bg-[#F4F6FB] border border-slate-200 hover:bg-[#EEF2FF] hover:border-indigo-200 transition-all cursor-pointer text-slate-600 hover:text-[#4F46E5]"
+              className="text-[11px] font-semibold px-3 py-1 rounded-lg bg-slate-50 border border-slate-200 hover:bg-indigo-50 hover:border-indigo-200 transition-all cursor-pointer text-slate-600 hover:text-indigo-600"
             >
               {enabledModules.length === catalogModules.length ? "Disable All" : "Enable All"}
             </button>
@@ -343,7 +343,7 @@ function ModulesTab({ initialCommunityId }: { initialCommunityId?: number | null
                   onClick={() => toggleModule(mod.key)}
                   className={`flex items-center gap-2.5 p-3 rounded-xl border transition-all duration-200 cursor-pointer text-left ${
                     isEnabled
-                      ? "border-[#C7D2FE] bg-[#F5F7FF] shadow-2xs"
+                      ? "border-indigo-200 bg-indigo-50/60 shadow-2xs"
                       : "border-slate-200/80 bg-white hover:bg-slate-50"
                   }`}
                 >
@@ -354,7 +354,7 @@ function ModulesTab({ initialCommunityId }: { initialCommunityId?: number | null
                     <Icon className="h-4 w-4" style={{ color: isEnabled ? mod.color : "#888" }} />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className={`m-0 text-xs font-bold truncate ${isEnabled ? "text-[#1E255E]" : "text-slate-500"}`}>
+                    <p className={`m-0 text-xs font-bold truncate ${isEnabled ? "text-indigo-950" : "text-slate-500"}`}>
                       {mod.label}
                     </p>
                     <p className="m-0 text-[9.5px] text-slate-400 uppercase font-bold tracking-wider">
@@ -362,7 +362,7 @@ function ModulesTab({ initialCommunityId }: { initialCommunityId?: number | null
                     </p>
                   </div>
                   <div className={`h-5 w-9 rounded-full transition-all duration-200 flex items-center px-0.5 shrink-0 ${
-                    isEnabled ? "bg-[#4F46E5]" : "bg-slate-200"
+                    isEnabled ? "bg-indigo-600" : "bg-slate-200"
                   }`}>
                     <div className={`h-4 w-4 rounded-full bg-white shadow-xs transition-transform duration-200 ${
                       isEnabled ? "translate-x-4" : "translate-x-0"
@@ -375,12 +375,12 @@ function ModulesTab({ initialCommunityId }: { initialCommunityId?: number | null
 
           <div className="flex items-center justify-between gap-4 mt-4 pt-3 border-t border-slate-100">
             <p className="m-0 text-xs text-slate-500">
-              <span className="font-bold text-[#1E255E]">{enabledModules.length}</span> of {catalogModules.length} modules enabled
+              <span className="font-bold text-indigo-950">{enabledModules.length}</span> of {catalogModules.length} modules enabled
             </p>
             <button
               onClick={handleSave}
               disabled={saving}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#4F46E5] text-white text-xs font-bold hover:bg-[#4338CA] transition-all disabled:opacity-50 cursor-pointer shadow-xs"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 transition-all disabled:opacity-50 cursor-pointer shadow-xs"
             >
               {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               Save Changes
@@ -562,7 +562,7 @@ export function AdminHub() {
       <div className="flex items-center justify-center min-h-[400px]">
         <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center shadow-xs">
           <ShieldCheck className="h-12 w-12 text-slate-300 mx-auto mb-3" />
-          <p className="text-[#1E255E] font-bold m-0">Access Denied</p>
+          <p className="text-indigo-950 font-bold m-0">Access Denied</p>
           <p className="text-sm text-slate-500 mt-1">Administrative privileges required.</p>
         </div>
       </div>
@@ -604,19 +604,24 @@ export function AdminHub() {
 
   const activeCommunityName =
     selectedCommunityId != null
-      ? communities.find((c) => c.id === selectedCommunityId)?.name ?? `Community #${selectedCommunityId}`
+      ? communities.find((c) => c.id === selectedCommunityId)?.name || "Selected Community"
       : isSuperAdmin
         ? "All Communities"
-        : user?.communityName || (user?.communityId ? `Community #${user.communityId}` : "My Community");
+        : user?.communityName || communities.find((c) => c.id === user?.communityId)?.name || "My Community";
 
   const effectiveCommunityId = selectedCommunityId ?? (user?.communityId as number);
 
+  const gradientSidebarStyle = { backgroundImage: "linear-gradient(180deg, #1B246E 0%, #222E87 55%, #273493 100%)" };
+
   return (
-    <div className="flex min-h-screen flex-col bg-[#F4F6FB] text-left font-sans lg:min-h-[calc(100vh-4rem)] rounded-2xl overflow-hidden border border-slate-200/80 shadow-xs">
+    <div className="flex min-h-screen flex-col bg-slate-50 text-left font-sans lg:min-h-[calc(100vh-4rem)] rounded-2xl overflow-hidden border border-slate-200 shadow-xs">
       {/* ─── Categorized Shell: Left Admin Sidebar + Right Control Center Workspace ─── */}
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         {/* Categorized Left Admin Sub-Navigation */}
-        <aside className="bg-gradient-to-b from-[#1B246E] via-[#212D85] to-[#273493] px-3 py-3 text-white lg:w-64 lg:shrink-0 lg:px-3.5 lg:py-4 flex flex-col border-b border-white/10 lg:border-b-0 lg:border-r lg:border-white/10">
+        <aside
+          style={gradientSidebarStyle}
+          className="px-3 py-3 text-white lg:w-64 lg:shrink-0 lg:px-3.5 lg:py-4 flex flex-col border-b border-white/10 lg:border-b-0 lg:border-r lg:border-white/10"
+        >
           {/* Admin Hub Workspace Badge */}
           <div className="mb-3 flex items-center justify-between rounded-xl bg-white/10 border border-white/15 px-3 py-2">
             <div className="flex items-center gap-2 min-w-0">
@@ -761,7 +766,7 @@ export function AdminHub() {
                   <ShieldCheck className="h-5 w-5 text-white" />
                 </div>
                 <div className="min-w-0">
-                  <h1 className="m-0 truncate text-xl sm:text-2xl font-extrabold tracking-tight text-[#1E255E]">
+                  <h1 className="m-0 truncate text-xl sm:text-2xl font-extrabold tracking-tight text-indigo-950">
                     Admin Control Center
                   </h1>
                   <p className="m-0 mt-0.5 text-xs sm:text-[13px] text-slate-500 truncate">
@@ -795,7 +800,7 @@ export function AdminHub() {
                       }
                     }}
                     placeholder="Search users, tools, modules..."
-                    className="h-9.5 w-full rounded-xl border border-slate-200 bg-[#F4F6FB] pl-9 pr-11 text-xs font-medium text-[#1E255E] outline-none transition focus:border-[#4F46E5] focus:bg-white focus:ring-2 focus:ring-indigo-100"
+                    className="h-9.5 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-11 text-xs font-medium text-indigo-950 outline-none transition focus:border-indigo-600 focus:bg-white focus:ring-2 focus:ring-indigo-100"
                   />
                   <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 hidden sm:inline-flex items-center rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-bold text-slate-400">
                     ⌘K
@@ -814,9 +819,9 @@ export function AdminHub() {
                                 setAdminSearch("");
                                 setSearchOpen(false);
                               }}
-                              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-[#1E255E] hover:bg-[#EEF2FF] hover:text-[#4F46E5] cursor-pointer"
+                              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-indigo-950 hover:bg-indigo-50 hover:text-indigo-600 cursor-pointer"
                             >
-                              <Icon className="h-4 w-4 text-[#4F46E5]" />
+                              <Icon className="h-4 w-4 text-indigo-600" />
                               {tab.label}
                             </button>
                           );
@@ -829,8 +834,8 @@ export function AdminHub() {
                 </div>
 
                 {/* Admin Identity Chip */}
-                <div className="hidden sm:flex items-center gap-2 rounded-xl border border-slate-200/80 bg-[#FAFBFD] px-3 py-1.5">
-                  <div className="h-6.5 w-6.5 rounded-full bg-[#4F46E5] text-white text-[10px] font-bold flex items-center justify-center">
+                <div className="hidden sm:flex items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/80 px-3 py-1.5">
+                  <div className="h-6.5 w-6.5 rounded-full bg-indigo-600 text-white text-[10px] font-bold flex items-center justify-center">
                     {user?.fullName
                       ? user.fullName
                           .split(" ")
@@ -841,7 +846,7 @@ export function AdminHub() {
                       : "AD"}
                   </div>
                   <div className="text-left leading-tight">
-                    <div className="text-[11px] font-bold text-[#1E255E] truncate max-w-[110px]">
+                    <div className="text-[11px] font-bold text-indigo-950 truncate max-w-[110px]">
                       {user?.fullName || "Admin"}
                     </div>
                     <div className="text-[9.5px] font-semibold text-slate-500 uppercase tracking-wide">
@@ -856,7 +861,7 @@ export function AdminHub() {
             <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-slate-100">
               <div className="flex flex-wrap items-center gap-2.5">
                 {isSuperAdmin && communities.length > 0 ? (
-                  <div className="inline-flex items-center gap-1.5 rounded-xl bg-[#4F46E5] px-3 py-1.5 text-xs font-bold text-white shadow-xs">
+                  <div className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs">
                     <Building2 className="h-3.5 w-3.5 text-indigo-100 shrink-0" />
                     <select
                       aria-label="Filter dashboard by community"
@@ -864,7 +869,7 @@ export function AdminHub() {
                       onChange={(e) =>
                         setSelectedCommunityId(e.target.value ? Number(e.target.value) : null)
                       }
-                      className="bg-transparent text-xs font-bold text-white outline-none cursor-pointer pr-1 [&>option]:text-[#1E255E] [&>option]:bg-white"
+                      className="bg-transparent text-xs font-bold text-white outline-none cursor-pointer pr-1 [&>option]:text-indigo-950 [&>option]:bg-white"
                     >
                       <option value="">All Communities ({communities.length})</option>
                       {communities.map((c) => (
@@ -875,19 +880,19 @@ export function AdminHub() {
                     </select>
                   </div>
                 ) : (
-                  <div className="inline-flex items-center gap-1.5 rounded-xl bg-[#4F46E5] px-3 py-1.5 text-xs font-bold text-white shadow-xs">
+                  <div className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs">
                     <Building2 className="h-3.5 w-3.5 text-indigo-100 shrink-0" />
                     <span>{activeCommunityName}</span>
                   </div>
                 )}
 
                 <span className="text-xs text-slate-500">
-                  <span className="font-bold text-[#1E255E]">{activeTabLabel}</span>
+                  <span className="font-bold text-indigo-950">{activeTabLabel}</span>
                   {activeTab !== "overview" && (
                     <button
                       type="button"
                       onClick={() => setActiveTab("overview")}
-                      className="ml-2 text-[11px] font-semibold text-[#4F46E5] hover:underline cursor-pointer"
+                      className="ml-2 text-[11px] font-semibold text-indigo-600 hover:underline cursor-pointer"
                     >
                       ← Back to Overview
                     </button>
@@ -896,13 +901,13 @@ export function AdminHub() {
               </div>
 
               <div className="flex items-center gap-2">
-                <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#1E255E]">
+                <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-950">
                   <Calendar className="h-3.5 w-3.5 text-slate-500" />
                   <select
                     aria-label="Analytics date filter"
                     value={dateRange}
                     onChange={(e) => setDateRange(e.target.value as DateRangeKey)}
-                    className="bg-transparent text-xs font-semibold text-[#1E255E] outline-none cursor-pointer"
+                    className="bg-transparent text-xs font-semibold text-indigo-950 outline-none cursor-pointer"
                   >
                     <option value="7d">Last 7 Days</option>
                     <option value="30d">Last 30 Days</option>
@@ -915,9 +920,9 @@ export function AdminHub() {
                   type="button"
                   onClick={fetchOverview}
                   aria-label="Refresh overview"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#1E255E] transition hover:border-indigo-200 hover:bg-[#EEF2FF] hover:text-[#4F46E5] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-950 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-600 cursor-pointer"
                 >
-                  <RefreshCw className={`h-3.5 w-3.5 ${overviewLoading ? "animate-spin text-[#4F46E5]" : ""}`} />
+                  <RefreshCw className={`h-3.5 w-3.5 ${overviewLoading ? "animate-spin text-indigo-600" : ""}`} />
                   <span className="hidden sm:inline">Refresh</span>
                 </button>
               </div>
