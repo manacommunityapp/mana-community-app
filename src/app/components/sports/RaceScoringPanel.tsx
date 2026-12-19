@@ -180,28 +180,38 @@ export function RaceScoringPanel({
 
   return (
     <div
-      className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-start justify-center p-2 sm:p-4 overflow-y-auto"
+      className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[60] flex items-center justify-center p-2 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-lg my-4"
+        role="dialog"
+        aria-modal="true"
+        className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-lg max-h-[94dvh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="bg-gradient-to-r from-cyan-600 to-blue-600 px-4 py-3 flex items-center justify-between rounded-t-2xl">
-          <div className="flex items-center gap-2">
-            <Timer className="w-5 h-5 text-white" />
-            <div>
-              <div className="text-sm font-bold text-white">Race Scoring</div>
-              <div className="text-xs text-cyan-200">{sportType}</div>
+        <div
+          style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top, 0px))" }}
+          className="shrink-0 bg-gradient-to-r from-cyan-600 to-blue-600 px-4 pb-3 sm:py-3 flex items-center justify-between gap-2 rounded-t-2xl"
+        >
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <Timer className="w-5 h-5 shrink-0 text-white" />
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-bold text-white truncate">Race Scoring</div>
+              <div className="text-xs text-cyan-200 truncate">{sportType}</div>
             </div>
           </div>
-          <button onClick={onClose} className="p-1.5 hover:bg-white/10 rounded-lg transition">
+          <button
+            type="button"
+            aria-label="Close race scoring"
+            onClick={onClose}
+            className="shrink-0 p-1.5 hover:bg-white/10 rounded-lg transition"
+          >
             <X className="w-5 h-5 text-white" />
           </button>
         </div>
 
-        <div className="p-4 space-y-4">
+        <div className="p-4 space-y-4 flex-1 min-h-0 overflow-y-auto overscroll-contain">
           {/* Entry Form */}
           <div className="space-y-3 bg-slate-50 dark:bg-slate-700/50 rounded-2xl p-3 sm:p-4">
             <div className="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">

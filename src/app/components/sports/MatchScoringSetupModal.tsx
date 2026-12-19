@@ -387,31 +387,34 @@ export function MatchScoringSetupModal({
 
   return (
     <div
-      className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/70 p-3 backdrop-blur-sm sm:p-5"
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/70 p-2 sm:p-5 backdrop-blur-sm"
       onClick={onClose}
     >
       <section
         role="dialog"
         aria-modal="true"
         aria-labelledby="score-setup-title"
-        className="relative flex w-full max-w-lg sm:max-w-xl min-h-[520px] max-h-[92vh] flex-col overflow-hidden rounded-2xl sm:rounded-3xl border border-slate-200 bg-white font-sans text-left text-slate-900 shadow-2xl transition-all"
+        className="relative flex w-full max-w-lg sm:max-w-xl min-h-0 sm:min-h-[520px] max-h-[94dvh] sm:max-h-[92dvh] flex-col overflow-hidden rounded-2xl sm:rounded-3xl border border-slate-200 bg-white font-sans text-left text-slate-900 shadow-2xl transition-all"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <header className="flex items-start justify-between gap-3 border-b border-slate-100 bg-gradient-to-r from-indigo-50/90 via-indigo-50/50 to-white px-5 py-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-indigo-600 text-[11px] font-black text-white shadow-sm shadow-indigo-600/30">
+        <header
+          style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top, 0px))" }}
+          className="flex shrink-0 items-start justify-between gap-2 sm:gap-3 border-b border-slate-100 bg-gradient-to-r from-indigo-50/90 via-indigo-50/50 to-white px-4 pb-3 sm:px-5 sm:py-4"
+        >
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-[11px] font-black text-white shadow-sm shadow-indigo-600/30">
                 ⚡
               </span>
               <h2
                 id="score-setup-title"
-                className="m-0 text-base sm:text-lg font-black tracking-tight text-slate-900"
+                className="m-0 truncate text-sm sm:text-lg font-black tracking-tight text-slate-900"
               >
                 Match Scoring Setup
               </h2>
             </div>
-            <p className="mb-0 mt-1 text-xs font-semibold text-slate-500">
+            <p className="mb-0 mt-1 truncate text-xs font-semibold text-slate-500">
               {match.teamAName} <span className="font-normal text-slate-400">vs</span> {match.teamBName}
               {match.eventName ? ` · ${match.eventName}` : ""}
             </p>
@@ -420,7 +423,7 @@ export function MatchScoringSetupModal({
             type="button"
             aria-label="Close scoring setup"
             onClick={onClose}
-            className="rounded-xl p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+            className="shrink-0 rounded-xl p-1.5 sm:p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
           >
             <X className="h-5 w-5" />
           </button>
@@ -429,7 +432,7 @@ export function MatchScoringSetupModal({
         {/* Match Scoring Setup Stepper: 1. Teams -> 2. Rules -> 3. Toss -> 4. Score */}
         <nav
           aria-label="Match setup progress"
-          className="grid grid-cols-4 border-b border-slate-100 bg-slate-50/70 px-3 py-2.5 sm:px-5"
+          className="grid shrink-0 grid-cols-4 gap-1 border-b border-slate-100 bg-slate-50/70 px-2 py-2 sm:px-5 sm:py-2.5"
         >
           {/* Step 1: Teams */}
           <button
@@ -525,7 +528,7 @@ export function MatchScoringSetupModal({
         </nav>
 
         {/* Scrollable Content Body */}
-        <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-4 sm:space-y-5">
           {/* STEP 1: TEAMS VIEW */}
           {currentStep === "teams" && (
             <div className="space-y-4 animate-fade-in">
