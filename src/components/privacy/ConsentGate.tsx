@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ShieldCheck, Info, Loader2 } from 'lucide-react';
 import { useConsent } from '../../hooks/useConsent';
 import { type ConsentPurpose } from '../../services/privacy/privacyService';
@@ -32,6 +32,20 @@ interface ConsentGateProps {
 
 export function ConsentGate({ purpose, children, description }: ConsentGateProps) {
   const { loading, hasConsent, grant } = useConsent();
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  const accept = async () => {
+    setSaving(true);
+    setFailed(false);
+    try {
+      await grant(purpose);
+    } catch {
+      setFailed(true);
+    } finally {
+      setSaving(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -67,8 +81,12 @@ export function ConsentGate({ purpose, children, description }: ConsentGateProps
           Under the Digital Personal Data Protection Act, 2023, you have the right to withdraw this consent at any time
           from your Privacy Centre.
         </p>
+        {failed && (
+          <p role="alert" className="text-xs text-red-600">Your consent could not be saved. Please try again.</p>
+        )}
         <button
-          onClick={() => grant(purpose)}
+          onClick={accept}
+          disabled={saving}
           className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-sm transition-colors cursor-pointer border-none"
         >
           I Consent & Continue
