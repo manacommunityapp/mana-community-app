@@ -22,6 +22,7 @@ import { PERIOD_LABELS } from "./utils/sportScoringConstants";
 import { formatRoundStageLabel, getMatchStage, getStageMeta } from "../../../utils/sportsStageUtils";
 import { TeamLogoBadge } from "./teams/TeamLogoBadge";
 import { shareCardScores, shareCardStatus } from "./utils/shareCardScores";
+import { isSetWon, SET_BASED_SPORT_TYPES } from "./utils/setScoringHelpers";
 
 interface GenericLiveMatchViewProps {
   matchId: number;
@@ -31,18 +32,7 @@ interface GenericLiveMatchViewProps {
   onClose: () => void;
 }
 
-const isSetBased = (sport: string) =>
-  [
-    "BADMINTON",
-    "VOLLEYBALL",
-    "BEACH_VOLLEYBALL",
-    "GRASS_VOLLEYBALL",
-    "THROWBALL",
-    "TENNIS",
-    "TABLE_TENNIS",
-    "PICKLEBALL",
-    "SQUASH",
-  ].includes(sport);
+const isSetBased = (sport: string) => SET_BASED_SPORT_TYPES.has(sport);
 
 export function GenericLiveMatchView({
   matchId,
@@ -215,35 +205,6 @@ export function GenericLiveMatchView({
 
   const isCompleted = state.status === "COMPLETED";
 
-  // Check whether individual periods/sets are completed according to sport rules
-  const checkSetWon = (
-    scoreA: number,
-    scoreB: number,
-    sport: string,
-    config?: typeof state.scoringConfig
-  ) => {
-    const target =
-      config?.pointsToWinPeriod ??
-      (sport === "TENNIS" ? 6 : sport === "TABLE_TENNIS" || sport === "SQUASH" ? 11 : 21);
-    const mustWinByTwo = config?.mustWinByTwo ?? (sport !== "TENNIS");
-    const maxCap =
-      config?.tiebreakPointsToWin ??
-      (sport === "BADMINTON" ? 30 : sport === "PICKLEBALL" ? 15 : undefined);
-
-    if (maxCap && (scoreA >= maxCap || scoreB >= maxCap)) {
-      return true;
-    }
-    if (sport === "TENNIS") {
-      if ((scoreA >= target || scoreB >= target) && Math.abs(scoreA - scoreB) >= 2) return true;
-      if ((scoreA === 7 && scoreB === 6) || (scoreB === 7 && scoreA === 6)) return true;
-      return false;
-    }
-    if (mustWinByTwo) {
-      return (scoreA >= target || scoreB >= target) && Math.abs(scoreA - scoreB) >= 2;
-    }
-    return scoreA >= target || scoreB >= target;
-  };
-
   let computedSetsWonA = 0;
   let computedSetsWonB = 0;
   let hasAnySetCompleted = false;
@@ -254,7 +215,7 @@ export function GenericLiveMatchView({
       const isSetDone =
         isPast ||
         (p.periodNumber === state.currentPeriod && isCompleted) ||
-        checkSetWon(p.scoreTeamA, p.scoreTeamB, sportType, state.scoringConfig);
+        isSetWon(p.scoreTeamA, p.scoreTeamB, sportType, state.scoringConfig, p.periodNumber);
 
       if (isSetDone) {
         hasAnySetCompleted = true;
