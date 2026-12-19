@@ -39,16 +39,17 @@ import {
   ShieldAlert,
   Wallet,
   UserCheck,
-  MessageCircle,
   RotateCcw,
 } from "lucide-react";
-import { Link, useLocation } from "react-router";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { toast, Toaster } from "sonner";
+import { confirmAction } from "../../../utils/AlertUtils";
 import { useAuth } from "../../../contexts/AuthContext";
 import { safeStorage, STORAGE_KEYS } from "../../../utils/storage";
 import "./SportsAuction.css";
 import { sportsService } from "../../../services/sports/sportsService";
 import { sportsScheduleService, type EventListItem, type RegistrationListItem } from "../../../services/sports/sportsScheduleService";
+import { tournamentService, type FeedLiveMatch } from "../../../services/sports/tournamentService";
 import { auctionService } from "../../../services/sports/auctionService";
 import { isTeamSport } from "./utils/sportsConstants";
 import { communityService } from "../../../services/community/communityService";
@@ -56,14 +57,20 @@ import { formatFlatLabel } from "../../../utils/sportsValidationUtils";
 import { venueService } from "../../../services/bookings/venueService";
 import { familyService, type FamilyMember } from "../../../services/common/familyService";
 import { SportsPartnerSelector, type SelectedPartnerInfo } from "./SportsPartnerSelector";
+import { SportsPartnerHub } from "./SportsPartnerHub";
 import type { SportMeta, AuctionTeam, CommunityResponse, Venue } from "../../../types/api";
 import { sportsTrainerApi } from "../../../services/sports/sportsTrainerService";
 import type { TrainerSlot, TrainerSlotBooking, AcademyInstructor } from "../../../types/academy";
 import { SportsFinanceHub } from "./SportsFinanceHub";
 import { SportsMatchmaking } from "./SportsMatchmaking";
-import { SportsMessaging } from "./SportsMessaging";
+import { SportsMyTeams } from "./SportsMyTeams";
 import { SportsTeamPolicyWizard } from "./SportsTeamPolicyWizard";
 import { SportsClaimShortcut } from "./SportsClaimShortcut";
+import { SportsBadgeShowcase } from "./SportsBadgeShowcase";
+import { SportsInsuranceWidget } from "./SportsInsuranceWidget";
+import { sportsCricHeroesService } from "../../../services/sports/sportsCricHeroesService";
+import type { CricHeroesPlayerProfile } from "../../../types/sportsCricheroes";
+import { isSafeRedirectUrl, sanitizeHref } from "../../../utils/sanitize";
 
 const ALL_SPORTS = [
   { id: "cricket",     icon: "🏏", name: "Cricket",     roles: ["Top-order Batsman", "Middle-order Batsman", "All-Rounder", "Fast Bowler", "Spin Bowler", "Wicket-keeper"] },
@@ -84,19 +91,22 @@ const SKILL_LEVELS = [
 ];
 
 const TABS = [
-  { id: "overview",    label: "Overview",        icon: Trophy },
-  { id: "tournaments", label: "My Tournaments",  icon: Trophy },
-  { id: "community",   label: "My Community",    icon: Building2 },
-  { id: "teams",       label: "My Teams",        icon: Users },
-  { id: "matches",     label: "My Matches",      icon: Calendar },
-  { id: "my-training", label: "My Training",     icon: Dumbbell },
-  { id: "finance",      label: "Finance",         icon: Wallet        },
-  { id: "matchmaking",  label: "PlayPals",        icon: UserCheck     },
-  { id: "messages",    label: "Messages",        icon: MessageCircle },
-  { id: "team-policy", label: "Team Policy",     icon: ShieldCheck   },
-  { id: "claim",       label: "File Claim",      icon: ShieldAlert   },
-  { id: "settings",    label: "Settings",        icon: Settings      },
+  { id: "overview",    label: "Overview",        icon: Trophy,        group: "Athlete" },
+  { id: "tournaments", label: "My Tournaments",  icon: Trophy,        group: "Athlete" },
+  { id: "teams",       label: "My Teams",        icon: Users,         group: "Athlete" },
+  { id: "matches",     label: "My Matches",      icon: Calendar,      group: "Athlete" },
+  { id: "my-training", label: "My Training",     icon: Dumbbell,      group: "Athlete" },
+  { id: "badges",      label: "Badges",          icon: Award,         group: "Athlete" },
+  { id: "matchmaking", label: "PlayPals",        icon: UserCheck,     group: "Social & Club" },
+  { id: "community",   label: "My Community",    icon: Building2,     group: "Social & Club" },
+  { id: "finance",     label: "Finance",         icon: Wallet,        group: "Account & Gear" },
+  { id: "insurance",   label: "Insurance",       icon: Shield,        group: "Account & Gear" },
+  { id: "team-policy", label: "Team Policy",     icon: ShieldCheck,   group: "Account & Gear" },
+  { id: "claim",       label: "File Claim",      icon: ShieldAlert,   group: "Account & Gear" },
+  { id: "settings",    label: "Settings",        icon: Settings,      group: "Account & Gear" },
 ] as const;
+
+const TAB_GROUPS = ["Athlete", "Social & Club", "Account & Gear"] as const;
 
 type TabId = typeof TABS[number]["id"];
 type StatsTab = string;
@@ -153,6 +163,7 @@ interface PlayerPassport {
   sportRoles: Record<string, string>;
   preferredSlots: string[];
   bio: string;
+  cricHeroesUrl?: string;
 }
 
 const DEFAULT_PASSPORT: PlayerPassport = {
@@ -176,8 +187,14 @@ export function MySports() {
   const { user, isAdmin, isSuperAdmin, isSportsAdmin } = useAuth();
   const canAccess = isAdmin || isSuperAdmin || isSportsAdmin;
   const location = useLocation();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [activeTab, setActiveTab] = useState<TabId>(() => {
+  const [activeTab, setActiveTabState] = useState<TabId>(() => {
+    const tabParam = searchParams.get("tab");
+    if (tabParam && TABS.some(t => t.id === tabParam)) {
+      return tabParam as TabId;
+    }
     if (location.pathname.endsWith("/register") || location.pathname.endsWith("/settings") || location.pathname.endsWith("/passport")) {
       return "settings";
     }
@@ -185,18 +202,41 @@ export function MySports() {
   });
   const [activeStatsTab, setActiveStatsTab] = useState<StatsTab>("");
 
-  useEffect(() => {
-    if (location.pathname.endsWith("/register") || location.pathname.endsWith("/settings") || location.pathname.endsWith("/passport")) {
-      setActiveTab("settings");
-    } else if (location.pathname.endsWith("/my-sports")) {
-      setActiveTab("overview");
+  const setActiveTab = (tab: TabId) => {
+    setActiveTabState(tab);
+    const next = new URLSearchParams(searchParams);
+    if (tab === "overview") {
+      next.delete("tab");
+    } else {
+      next.set("tab", tab);
     }
-  }, [location.pathname]);
+    setSearchParams(next, { replace: true });
+  };
+
+  useEffect(() => {
+    const tabParam = new URLSearchParams(location.search).get("tab");
+    // The sports Messages tab was retired in favour of the unified Community Chat.
+    if (tabParam === "messages") {
+      navigate("/chat", { replace: true });
+      return;
+    }
+    if (tabParam && TABS.some(t => t.id === tabParam)) {
+      setActiveTabState(tabParam as TabId);
+      return;
+    }
+    if (location.pathname.endsWith("/register") || location.pathname.endsWith("/settings") || location.pathname.endsWith("/passport")) {
+      setActiveTabState("settings");
+    } else if (location.pathname.endsWith("/my-sports")) {
+      setActiveTabState("overview");
+    }
+  }, [location.pathname, location.search, navigate]);
 
   // Dashboard states
   const [registrations, setRegistrations] = useState<RegistrationListItem[]>([]);
   const [teams, setTeams] = useState<AuctionTeam[]>([]);
   const [myMatches, setMyMatches] = useState<EventListItem[]>([]);
+  const [matchFixtures, setMatchFixtures] = useState<FeedLiveMatch[]>([]);
+  const [matchFixtureScope, setMatchFixtureScope] = useState<"mine" | "all">("mine");
   const [communities, setCommunities] = useState<CommunityResponse[]>([]);
   const [venues, setVenues] = useState<Venue[]>([]);
   const [partnerInvitations, setPartnerInvitations] = useState<any[]>([]);
@@ -264,6 +304,8 @@ export function MySports() {
     };
   });
   const [passportSaved, setPassportSaved] = useState(false);
+  const [chPreview, setChPreview] = useState<CricHeroesPlayerProfile | null>(null);
+  const [chPreviewLoading, setChPreviewLoading] = useState(false);
 
   const displayName = user?.fullName ?? "Player";
   const userInitials = user?.fullName
@@ -301,6 +343,25 @@ export function MySports() {
 
   useEffect(() => {
     if (!user?.userId) return;
+    if (activeTab === "matches" && !hydratedRef.current.has("matches")) {
+      hydratedRef.current.add("matches");
+      const cid = user?.communityId;
+      Promise.all([
+        tournamentService.getLiveFeedMatches(cid).catch(() => []),
+        tournamentService.getUpcomingFeedMatches(cid, 30).catch(() => []),
+        tournamentService.getRecentCompletedMatches(cid, 30).catch(() => []),
+      ]).then(([live, upcoming, completed]) => {
+        const seen = new Set<number>();
+        const combined: FeedLiveMatch[] = [];
+        for (const item of [...live, ...upcoming, ...completed]) {
+          if (item?.matchId && !seen.has(item.matchId)) {
+            seen.add(item.matchId);
+            combined.push(item);
+          }
+        }
+        setMatchFixtures(combined);
+      }).catch(() => {});
+    }
     if (activeTab === "community" && !hydratedRef.current.has("community")) {
       hydratedRef.current.add("community");
       communityService.getCommunities().then(c => setCommunities(c || [])).catch(() => {});
@@ -327,7 +388,14 @@ export function MySports() {
   }, [activeTab, user?.userId, user?.communityId]);
 
   const handleWithdraw = async (regId: number) => {
-    if (!confirm("Are you sure you want to withdraw from this tournament event?")) return;
+    const ok = await confirmAction({
+      title: "Withdraw from Tournament?",
+      text: "Are you sure you want to withdraw from this tournament event?",
+      confirmButtonText: "Yes, Withdraw",
+      cancelButtonText: "Keep Registration",
+      icon: "warning",
+    });
+    if (!ok) return;
     // Optimistic UI update
     setRegistrations(prev => prev.map(r => r.id === regId ? { ...r, status: "WITHDRAWN" } : r));
     try {
@@ -402,6 +470,7 @@ export function MySports() {
             partnerUserId,
             partnerName: partnerModalState.selectedPartner?.name || (partnerUserId || partnerFamilyMemberId ? "Nominated Partner" : null),
             partnerStatus: partnerUserId || partnerFamilyMemberId ? "PENDING" : "LOOKING_FOR_PARTNER",
+            lookingForPartner: !partnerUserId && !partnerFamilyMemberId,
           };
         }
         return r;
@@ -451,8 +520,39 @@ export function MySports() {
     }
   };
 
+  const handlePreviewCricHeroes = async () => {
+    const raw = (passport.cricHeroesUrl || "").trim();
+    if (!raw) return;
+    if (raw.startsWith("/") || !isSafeRedirectUrl(raw)) {
+      toast.error("Enter a valid http(s) CricHeroes profile URL");
+      return;
+    }
+    setChPreviewLoading(true);
+    try {
+      let targetUrl = raw;
+      if (!raw.includes("/player-profile/")) {
+        try {
+          const resolved = await sportsCricHeroesService.resolveUrl(raw);
+          if (resolved?.resolvedUrl) targetUrl = resolved.resolvedUrl;
+        } catch {}
+      }
+      const p = await sportsCricHeroesService.previewProfile(targetUrl);
+      setChPreview(p);
+    } catch (err: any) {
+      toast.error(err?.message || "Could not preview CricHeroes profile");
+      setChPreview(null);
+    } finally {
+      setChPreviewLoading(false);
+    }
+  };
+
   const handleSavePassport = () => {
-    safeStorage.setItem("mana_player_sports_passport", JSON.stringify(passport));
+    const chUrl = (passport.cricHeroesUrl || "").trim();
+    if (chUrl && (chUrl.startsWith("/") || !isSafeRedirectUrl(chUrl))) {
+      toast.error("Enter a valid http(s) CricHeroes profile URL");
+      return;
+    }
+    safeStorage.setItem("mana_player_sports_passport", JSON.stringify({ ...passport, cricHeroesUrl: chUrl }));
     setPassportSaved(true);
     toast.success("Player Settings saved successfully!");
     setTimeout(() => setPassportSaved(false), 2500);
@@ -726,41 +826,60 @@ export function MySports() {
           </div>
           <div className="brand-title">My Sports Hub</div>
         </div>
-        <div className="nav-section">
-          <div className="nav-label">Hub Menu</div>
-          {TABS.map(tab => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                className={`nav-item ${isActive ? "active" : ""}`}
-                onClick={() => setActiveTab(tab.id)}
-              >
-                <Icon className="nav-icon" size={16} />
-                <span className="nav-text flex items-center justify-between flex-1">
-                  {tab.label}
-                  {tab.id === "tournaments" && (partnerInvitations?.length ?? 0) > 0 && (
-                    <span className="ml-1.5 px-1.5 py-0.2 bg-amber-500 text-white text-[10px] font-black rounded-full animate-pulse">
-                      {partnerInvitations?.length ?? 0}
-                    </span>
-                  )}
-                  {tab.id === "settings" && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-600 font-bold ml-1">
-                      PRO
-                    </span>
-                  )}
-                </span>
-                <div className="active-indicator" />
-              </button>
-            );
-          })}
-        </div>
+        {TAB_GROUPS.map(group => (
+          <div className="nav-section" key={group}>
+            <div className="nav-label">{group}</div>
+            {TABS.filter(tab => tab.group === group).map(tab => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  className={`nav-item ${isActive ? "active" : ""}`}
+                  onClick={() => setActiveTab(tab.id)}
+                >
+                  <Icon className="nav-icon" size={16} />
+                  <span className="nav-text flex items-center justify-between flex-1">
+                    {tab.label}
+                    {tab.id === "tournaments" && (partnerInvitations?.length ?? 0) > 0 && (
+                      <span className="ml-1.5 px-1.5 py-0.2 bg-amber-500 text-white text-[10px] font-black rounded-full animate-pulse">
+                        {partnerInvitations?.length ?? 0}
+                      </span>
+                    )}
+                  </span>
+                  <div className="active-indicator" />
+                </button>
+              );
+            })}
+          </div>
+        ))}
       </aside>
 
       {/* Main Container */}
       <main className="main-content">
         <div className="page active space-y-3 sm:space-y-6">
+          {/* Mobile Sub-menu Pill Bar */}
+          <div className="flex md:hidden items-center gap-1.5 overflow-x-auto pb-1 hide-scrollbar">
+            {TABS.map(tab => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-colors shrink-0 ${
+                    isActive
+                      ? "bg-indigo-600 text-white border-indigo-600"
+                      : "bg-white text-slate-600 border-slate-200"
+                  }`}
+                >
+                  <Icon size={13} />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
           {/* Header */}
           <div className="page-hdr hidden sm:flex items-center justify-between">
             <div className="hidden sm:block">
@@ -918,6 +1037,12 @@ export function MySports() {
                       {/* Pending Doubles Partner Invitations */}
                       {renderPartnerInvitationsBanner()}
 
+                      <SportsPartnerHub
+                        registrations={registrations}
+                        currentUserId={user?.userId || (user as any)?.id}
+                        onChanged={fetchCoreData}
+                      />
+
                       {/* Next Upcoming Match Hero Card */}
                       {nextMatch && (
                         <div className="bg-gradient-to-r from-slate-900 to-indigo-950 rounded-xl sm:rounded-2xl p-3 sm:p-5 text-white shadow-md border border-indigo-500/20 space-y-2 sm:space-y-3">
@@ -1044,6 +1169,12 @@ export function MySports() {
                     <div className="space-y-4 text-left animate-fade-in-up">
                       {/* Pending Doubles Partner Invitations Banner */}
                       {renderPartnerInvitationsBanner()}
+
+                      <SportsPartnerHub
+                        registrations={registrations}
+                        currentUserId={user?.userId || (user as any)?.id}
+                        onChanged={fetchCoreData}
+                      />
 
                       {/* Search & Filter Bar */}
                       <div className="bg-white rounded-xl sm:rounded-2xl p-2.5 sm:p-4 border border-slate-100 shadow-sm flex flex-col sm:flex-row gap-2 sm:gap-3 items-stretch sm:items-center justify-between">
@@ -1225,10 +1356,17 @@ export function MySports() {
                                         })()
                                       ) : (
                                         <div className="flex items-center gap-1.5">
-                                          <span className="text-[10px] px-2 py-0.5 rounded-full font-bold inline-flex items-center gap-1 bg-purple-50 text-purple-700 border border-purple-200">
-                                            <Sparkles className="w-3 h-3 text-purple-600" />
-                                            <span>Open Pairing Pool</span>
-                                          </span>
+                                          {reg.lookingForPartner ? (
+                                            <span className="text-[10px] px-2 py-0.5 rounded-full font-bold inline-flex items-center gap-1 bg-purple-50 text-purple-700 border border-purple-200">
+                                              <Sparkles className="w-3 h-3 text-purple-600" />
+                                              <span>Looking for partner</span>
+                                            </span>
+                                          ) : (
+                                            <span className="text-[10px] px-2 py-0.5 rounded-full font-bold inline-flex items-center gap-1 bg-slate-50 text-slate-600 border border-slate-200">
+                                              <Users className="w-3 h-3 text-slate-500" />
+                                              <span>No partner yet</span>
+                                            </span>
+                                          )}
                                         </div>
                                       )}
 
@@ -1393,7 +1531,7 @@ export function MySports() {
                               <div>
                                 <span className="text-slate-400 font-semibold uppercase text-[10px] tracking-wider">Location / City</span>
                                 <p className="font-bold text-slate-800 mt-0.5">
-                                  {myCommunity.area ? `${myCommunity.area}, ` : ""}{myCommunity.city || "Bangalore"}
+                                  {[myCommunity.area, myCommunity.city].filter(Boolean).join(", ") || "Location not set"}
                                 </p>
                               </div>
                             </div>
@@ -1407,7 +1545,13 @@ export function MySports() {
                                 <span className="hidden sm:inline">Community Sports Facilities & Venues ({venues.length})</span>
                                 <span className="sm:hidden">Venues ({venues.length})</span>
                               </h3>
-                              <span className="text-[10px] text-slate-400 font-medium">Auto-synced</span>
+                              <Link
+                                to="/sports/venues"
+                                className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 hover:text-indigo-800"
+                              >
+                                <span>Book Court</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </Link>
                             </div>
 
                             {venues.length === 0 ? (
@@ -1444,92 +1588,124 @@ export function MySports() {
                   {/* ════════════════════ MY TEAMS TAB ════════════════════ */}
                   {activeTab === "teams" && (
                     <div className="space-y-4 text-left animate-fade-in-up">
-                      {teams.length === 0 ? (
-                        <div className="text-center py-8 sm:py-16 bg-white rounded-2xl border border-slate-100 p-3 sm:p-6 shadow-sm space-y-2.5 sm:space-y-3">
-                          <Users className="w-10 h-10 sm:w-12 sm:h-12 text-slate-300 mx-auto" />
-                          <p className="font-bold text-slate-800 text-[13px] sm:text-sm">No auction / league teams found</p>
-                          <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                            You will see your squads here once player auctions or team drafts are completed.
-                          </p>
-                          <Link
-                            to="/sports/auction"
-                            className="inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition shadow-md shadow-indigo-100"
-                          >
-                            <TrendingUp className="w-3.5 h-3.5" />
-                            <span>Go to Player Auction</span>
-                          </Link>
-                        </div>
-                      ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                          {teams.map(team => {
-                            const total = team.totalBudget || 1000;
-                            const spent = team.spent || 0;
-                            const remaining = team.remainingBudget || (total - spent);
-                            const percent = Math.min(100, Math.round((spent / total) * 100));
-
-                            return (
-                              <div
-                                key={team.id}
-                                className="p-3 sm:p-5 bg-white rounded-xl sm:rounded-2xl border border-slate-100 shadow-sm hover:border-indigo-200 transition space-y-3 sm:space-y-3.5"
-                              >
-                                <div className="flex items-center justify-between border-b border-slate-100 gap-2">
-                                  <div className="min-w-0">
-                                    <h3 className="text-xs font-extrabold text-slate-900 flex items-center gap-1.5 truncate m-0 mb-0">
-                                      {team.emoji || "🛡️"} {team.teamName}
-                                    </h3>
-                                    <span className="text-[10px] text-slate-400 font-semibold block m-0 truncate">
-                                      Owner: {team.ownerName || "Community Franchise"}
-                                    </span>
-                                  </div>
-                                  <span className={`text-[10px] px-2 py-0.5 rounded-full font-extrabold uppercase tracking-wide shrink-0 ${ team.captainConfirmation ? "bg-emerald-50 text-emerald-600 border border-emerald-200" : "bg-indigo-50 text-indigo-600 border border-indigo-200" }`}>
-                                    {team.captainConfirmation ? "Captain" : "Squad"}
-                                  </span>
-                                </div>
-
-                                <div className="space-y-1.5">
-                                  <div className="flex justify-between text-[13px] sm:text-xs font-semibold text-slate-600">
-                                    <span>Budget Spent</span>
-                                    <span>₹{spent.toLocaleString()} / ₹{total.toLocaleString()}</span>
-                                  </div>
-                                  <div className="w-full bg-slate-100 rounded-full h-2">
-                                    <div
-                                      className="bg-gradient-to-r from-indigo-500 to-emerald-500 h-2 rounded-full transition-all duration-500"
-                                      style={{ width: `${percent}%` }}
-                                    />
-                                  </div>
-                                  <div className="flex justify-between text-xs font-bold text-slate-400">
-                                    <span>{percent}% utilized</span>
-                                    <span className="text-emerald-600">Remaining: ₹{remaining.toLocaleString()}</span>
-                                  </div>
-                                </div>
-
-                                <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-                                  <span className="text-[10px] text-slate-400 font-medium">Roster Active</span>
-                                  <Link
-                                    to="/sports/auction"
-                                    className="text-[13px] sm:text-xs font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 min-h-[36px] sm:min-h-0"
-                                  >
-                                    <span>Team Details</span>
-                                    <ArrowUpRight className="w-3 h-3" />
-                                  </Link>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
+                      <SportsMyTeams />
                     </div>
                   )}
 
                   {/* ════════════════════ MY MATCHES TAB ════════════════════ */}
-                  {activeTab === "matches" && (
+                  {activeTab === "matches" && (() => {
+                    const myEventIds = new Set<number>([
+                      ...registrations.map(r => r.eventId).filter((id): id is number => typeof id === "number"),
+                      ...myMatches.map(e => e.id).filter((id): id is number => typeof id === "number"),
+                    ]);
+                    const myTeamNames = new Set<string>(
+                      teams.map(t => (t.teamName || t.name || "").trim().toLowerCase()).filter(Boolean)
+                    );
+                    const myFixtures = matchFixtures.filter(f =>
+                      (f.eventId != null && myEventIds.has(f.eventId)) ||
+                      myTeamNames.has((f.teamAName || "").trim().toLowerCase()) ||
+                      myTeamNames.has((f.teamBName || "").trim().toLowerCase())
+                    );
+                    const displayedFixtures = matchFixtureScope === "mine" ? myFixtures : matchFixtures;
+
+                    return (
                     <div className="space-y-4 text-left animate-fade-in-up">
+                      {/* Scheduled Fixtures Section */}
+                      <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-5 border border-slate-100 shadow-sm space-y-3">
+                        <div className="flex items-center justify-between gap-2 flex-wrap border-b border-slate-100 pb-2.5">
+                          <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider m-0">
+                            Match Fixtures ({displayedFixtures.length})
+                          </h3>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setMatchFixtureScope("mine")}
+                              className={`px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer ${
+                                matchFixtureScope === "mine"
+                                  ? "bg-indigo-600 text-white"
+                                  : "bg-slate-100 text-slate-600"
+                              }`}
+                            >
+                              My Events ({myFixtures.length})
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setMatchFixtureScope("all")}
+                              className={`px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer ${
+                                matchFixtureScope === "all"
+                                  ? "bg-indigo-600 text-white"
+                                  : "bg-slate-100 text-slate-600"
+                              }`}
+                            >
+                              Community ({matchFixtures.length})
+                            </button>
+                            <Link
+                              to="/sports/schedule"
+                              className="text-xs font-bold text-indigo-600 hover:text-indigo-800 ml-1"
+                            >
+                              Full Schedule →
+                            </Link>
+                          </div>
+                        </div>
+
+                        {displayedFixtures.length === 0 ? (
+                          <div className="text-center py-6 space-y-2">
+                            <Calendar className="w-8 h-8 text-slate-300 mx-auto" />
+                            <p className="text-xs font-medium text-slate-600 m-0">
+                              {matchFixtureScope === "mine" && matchFixtures.length > 0
+                                ? "No fixtures published for your registered events yet."
+                                : "No published match fixtures found."}
+                            </p>
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            {displayedFixtures.slice(0, 12).map(f => (
+                              <Link
+                                key={f.matchId}
+                                to={`/sports/match/${f.matchId}`}
+                                className="block rounded-xl border border-slate-200 p-3 hover:border-indigo-300 hover:shadow-xs transition-all space-y-2"
+                              >
+                                <div className="flex items-center justify-between text-[11px]">
+                                  <span className="font-bold text-indigo-600 truncate">
+                                    {f.sportName || "Sports"} · {f.roundName || f.tournamentName || "Match"}
+                                  </span>
+                                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                    f.status === "LIVE"
+                                      ? "bg-rose-50 text-rose-700"
+                                      : f.status === "COMPLETED"
+                                      ? "bg-emerald-50 text-emerald-700"
+                                      : "bg-slate-100 text-slate-600"
+                                  }`}>
+                                    {f.status}
+                                  </span>
+                                </div>
+                                <div className="flex items-center justify-between gap-2 text-xs font-bold text-slate-900">
+                                  <span className="truncate">{f.teamAName}</span>
+                                  <span className="text-[10px] text-slate-400">vs</span>
+                                  <span className="truncate text-right">{f.teamBName}</span>
+                                </div>
+                                {(f.scoreTeamA || f.scoreTeamB) && (
+                                  <div className="flex items-center justify-between text-xs font-semibold text-indigo-700">
+                                    <span>{f.scoreTeamA || "—"}</span>
+                                    <span>{f.scoreTeamB || "—"}</span>
+                                  </div>
+                                )}
+                                <div className="flex items-center justify-between text-[10px] text-slate-500 pt-1 border-t border-slate-100">
+                                  <span>{f.scheduledAt ? new Date(f.scheduledAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "TBD"}</span>
+                                  <span>{f.winnerName ? `Winner: ${f.winnerName}` : f.venueName || "View Match →"}</span>
+                                </div>
+                              </Link>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
                       {myMatches.length === 0 ? (
-                        <div className="text-center py-8 sm:py-16 bg-white rounded-2xl border border-slate-100 p-3 sm:p-6 shadow-sm space-y-2.5 sm:space-y-3">
+                        <div className="text-center py-8 sm:py-12 bg-white rounded-2xl border border-slate-100 p-3 sm:p-6 shadow-sm space-y-2.5 sm:space-y-3">
                           <Calendar className="w-10 h-10 sm:w-12 sm:h-12 text-slate-300 mx-auto" />
-                          <p className="font-bold text-slate-800 text-[13px] sm:text-sm">No scheduled matches found</p>
+                          <p className="font-bold text-slate-800 text-[13px] sm:text-sm">No registered events found</p>
                           <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                            Matches will appear in your timeline as soon as tournament brackets and round-robin draws are published.
+                            Events you join will appear in your timeline as soon as tournament brackets and round-robin draws are published.
                           </p>
                           <Link
                             to="/sports/schedule"
@@ -1596,24 +1772,41 @@ export function MySports() {
                         </div>
                       )}
                     </div>
-                  )}
+                  );
+                  })()}
 
                   {/* ════════════════════ MY TRAINING TAB ════════════════════ */}
                   {activeTab === "my-training" && (
                     <div className="space-y-4 text-left animate-fade-in-up">
                       <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-5 border border-slate-100 shadow-sm">
-                        <div className="flex items-center gap-2 mb-4 pb-3 border-b border-slate-100">
-                          <Dumbbell className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-600" />
-                          <div>
-                            <h3 className="text-[13px] sm:text-base font-extrabold text-slate-900 m-0">My Trainer Bookings</h3>
-                            <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5 m-0">Upcoming coaching sessions you've booked</p>
+                        <div className="flex items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-100">
+                          <div className="flex items-center gap-2">
+                            <Dumbbell className="w-4 h-4 sm:w-5 sm:h-5 text-indigo-600" />
+                            <div>
+                              <h3 className="text-[13px] sm:text-base font-extrabold text-slate-900 m-0">My Trainer Bookings</h3>
+                              <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5 m-0">Upcoming coaching sessions you've booked</p>
+                            </div>
                           </div>
+                          <Link
+                            to="/sports/trainers"
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition-colors"
+                          >
+                            <Plus className="w-3.5 h-3.5" /> Book Session
+                          </Link>
                         </div>
                         {mySlotBookings.length === 0 ? (
-                          <div className="text-center py-10 text-slate-400">
-                            <Dumbbell className="w-10 h-10 mx-auto mb-2 opacity-30" />
-                            <p className="text-sm font-medium">No training sessions booked yet</p>
-                            <p className="text-xs mt-1">Head to Sports → Trainers to find certified coaches</p>
+                          <div className="text-center py-10 text-slate-400 space-y-3">
+                            <Dumbbell className="w-10 h-10 mx-auto opacity-30" />
+                            <div>
+                              <p className="text-sm font-medium text-slate-600">No training sessions booked yet</p>
+                              <p className="text-xs mt-1">Browse certified coaches and reserve your training slot.</p>
+                            </div>
+                            <Link
+                              to="/sports/trainers"
+                              className="inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition"
+                            >
+                              <Dumbbell className="w-3.5 h-3.5" /> Find a Trainer
+                            </Link>
                           </div>
                         ) : (
                           <div className="space-y-3">
@@ -1644,15 +1837,53 @@ export function MySports() {
                                       </>
                                     )}
                                   </div>
-                                  <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 border border-emerald-200 text-emerald-700">
-                                    {booking.status}
-                                  </span>
+                                  <div className="flex flex-col items-end gap-1.5 shrink-0">
+                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                      booking.status === "CANCELLED"
+                                        ? "bg-rose-50 border-rose-200 text-rose-700"
+                                        : "bg-emerald-50 border-emerald-200 text-emerald-700"
+                                    }`}>
+                                      {booking.status}
+                                    </span>
+                                    {booking.status !== "CANCELLED" && (
+                                      <button
+                                        type="button"
+                                        onClick={async () => {
+                                          const ok = await confirmAction({
+                                            title: "Cancel Training Session?",
+                                            text: "This will release your reserved trainer slot.",
+                                            confirmButtonText: "Yes, Cancel",
+                                            cancelButtonText: "Keep Booking",
+                                            icon: "warning",
+                                          });
+                                          if (!ok) return;
+                                          try {
+                                            const updated = await sportsTrainerApi.cancelBooking(booking.id);
+                                            setMySlotBookings(prev => prev.map(b => b.id === booking.id ? updated : b));
+                                            toast.success("Training booking cancelled");
+                                          } catch {
+                                            toast.error("Could not cancel booking");
+                                          }
+                                        }}
+                                        className="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer"
+                                      >
+                                        Cancel
+                                      </button>
+                                    )}
+                                  </div>
                                 </div>
                               );
                             })}
                           </div>
                         )}
                       </div>
+                    </div>
+                  )}
+
+                  {/* ════════════════════ BADGES TAB ════════════════════ */}
+                  {activeTab === "badges" && (
+                    <div className="bg-white rounded-xl sm:rounded-2xl p-3 sm:p-5 border border-slate-100 shadow-sm text-left animate-fade-in-up">
+                      <SportsBadgeShowcase inline />
                     </div>
                   )}
 
@@ -1670,10 +1901,10 @@ export function MySports() {
                     </div>
                   )}
 
-                  {/* ════════════════════ MESSAGES TAB ════════════════════ */}
-                  {activeTab === "messages" && (
+                  {/* ════════════════════ INSURANCE TAB ════════════════════ */}
+                  {activeTab === "insurance" && (
                     <div className="text-left animate-fade-in-up">
-                      <SportsMessaging />
+                      <SportsInsuranceWidget />
                     </div>
                   )}
 
@@ -1786,7 +2017,7 @@ export function MySports() {
                             Preferred Role per Sport
                           </label>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3">
-                            {ALL_SPORTS.slice(0, 4).map(s => (
+                            {ALL_SPORTS.map(s => (
                               <div key={s.id} className="p-2.5 sm:p-3 bg-slate-50 border border-slate-200/70 rounded-xl space-y-1.5">
                                 <span className="text-[13px] text-[10px] font-bold text-slate-800 flex items-center gap-1.5">
                                   <span>{s.icon}</span>
@@ -1838,6 +2069,75 @@ export function MySports() {
                               );
                             })}
                           </div>
+                        </div>
+
+                        {/* CricHeroes Profile URL */}
+                        <div className="space-y-2">
+                          <label htmlFor="mysports-cricheroes-url" className="text-xs font-bold text-slate-700 uppercase tracking-wider block">
+                            CricHeroes Profile URL <span className="text-[10px] font-normal normal-case text-slate-400">(optional · auto-filled on Cricket registration)</span>
+                          </label>
+                          <div className="flex flex-col sm:flex-row gap-2">
+                            <input
+                              id="mysports-cricheroes-url"
+                              type="url"
+                              value={passport.cricHeroesUrl || ""}
+                              onChange={e => {
+                                const val = e.target.value;
+                                setPassport(p => ({ ...p, cricHeroesUrl: val }));
+                                if (!val.trim()) setChPreview(null);
+                              }}
+                              placeholder="https://cricheroes.com/player-profile/..."
+                              className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 sm:py-2 text-[13px] sm:text-xs font-semibold text-slate-800 outline-none focus:border-indigo-500 min-h-[44px] sm:min-h-0"
+                            />
+                            <button
+                              type="button"
+                              onClick={handlePreviewCricHeroes}
+                              disabled={chPreviewLoading || !(passport.cricHeroesUrl || "").trim()}
+                              className="px-4 py-2 min-h-[44px] sm:min-h-0 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 transition cursor-pointer disabled:opacity-50"
+                            >
+                              {chPreviewLoading ? "Loading..." : "Preview"}
+                            </button>
+                            {(passport.cricHeroesUrl || "").trim() && !(passport.cricHeroesUrl || "").trim().startsWith("/") && isSafeRedirectUrl((passport.cricHeroesUrl || "").trim()) && (
+                              <a
+                                href={sanitizeHref((passport.cricHeroesUrl || "").trim())}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="px-3 py-2 min-h-[44px] sm:min-h-0 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-xs font-bold text-indigo-700 transition flex items-center justify-center gap-1 whitespace-nowrap"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" />
+                                <span>Open on CricHeroes</span>
+                              </a>
+                            )}
+                          </div>
+                          {chPreview && (
+                            <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/80 space-y-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <div>
+                                  <div className="text-xs font-extrabold text-slate-900">{chPreview.bio?.fullName}</div>
+                                  <div className="text-[11px] text-slate-600">{chPreview.bio?.primaryRole} · {chPreview.bio?.battingStyle}</div>
+                                </div>
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Verified Preview</span>
+                              </div>
+                              <div className="grid grid-cols-4 gap-2 text-center">
+                                <div className="bg-white rounded-lg p-1.5 border border-amber-100">
+                                  <div className="text-xs font-extrabold text-slate-900">{chPreview.batting?.matches ?? 0}</div>
+                                  <div className="text-[10px] text-slate-500">Matches</div>
+                                </div>
+                                <div className="bg-white rounded-lg p-1.5 border border-amber-100">
+                                  <div className="text-xs font-extrabold text-slate-900">{chPreview.batting?.runs ?? 0}</div>
+                                  <div className="text-[10px] text-slate-500">Runs</div>
+                                </div>
+                                <div className="bg-white rounded-lg p-1.5 border border-amber-100">
+                                  <div className="text-xs font-extrabold text-slate-900">{chPreview.bowling?.wickets ?? 0}</div>
+                                  <div className="text-[10px] text-slate-500">Wickets</div>
+                                </div>
+                                <div className="bg-white rounded-lg p-1.5 border border-amber-100">
+                                  <div className="text-xs font-extrabold text-slate-900">{(chPreview.batting?.strikeRate ?? 0).toFixed(1)}</div>
+                                  <div className="text-[10px] text-slate-500">SR</div>
+                                </div>
+                              </div>
+                            </div>
+                          )}
                         </div>
 
                         {/* Save Action */}

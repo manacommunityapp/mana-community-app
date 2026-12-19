@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useCallback, useEffect, useLayoutEffect, type ReactNode } from "react";
+import { createContext, useContext, useState, useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import {
   removeToken,
   getStoredUser,
@@ -69,6 +69,9 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(restoreSession);
   const [authSyncStatus, setAuthSyncStatus] = useState<AuthSyncStatus>("loading");
+  const lastMeFetchAtRef = useRef<number>(0);
+  const inFlightMeRef = useRef<Promise<void> | null>(null);
+  const ME_REFRESH_COOLDOWN_MS = 60_000;
 
   const updateUser = useCallback((patch: Partial<StoredUser>) => {
     setUser((prev) => {
@@ -119,6 +122,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           residentType: me.residentType,
           userType: me.userType || me.occupancyStatus,
         });
+        lastMeFetchAtRef.current = Date.now();
         setAuthSyncStatus("ready");
         communityService.getModuleCatalog()
           .then((catalog) => syncModuleCatalog(catalog))
@@ -284,39 +288,52 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })();
   }, []);
 
-  const refreshUser = useCallback(async (): Promise<void> => {
-    try {
-      const me = await userService.getMe();
-      const resolvedPic = me.profilePicUrl || (me as any).profilePic;
-      updateUser({
-        role: me.role,
-        roles: me.roles,
-        fullName: me.fullName,
-        email: me.email,
-        phone: me.phone,
-        communityId: me.communityId,
-        towerId: me.towerId,
-        flatId: me.flatId,
-        roleId: me.roleId,
-        gender: me.gender,
-        dateOfBirth: me.dateOfBirth || (me as any).dob,
-        flatNo: me.flatNo,
-        block: me.block,
-        tower: me.tower,
-        permissions: me.permissions ?? [],
-        enabledModules: me.enabledModules ?? [],
-        menuPermissions: me.menuPermissions ?? [],
-        ...(resolvedPic ? { profilePicUrl: resolvedPic } : {}),
-        occupancyStatus: me.occupancyStatus,
-        residentType: me.residentType,
-        userType: me.userType || me.occupancyStatus,
-      });
-      setAuthSyncStatus("ready");
-    } catch (err) {
-      console.warn("Failed to refresh user profile:", err);
-      setAuthSyncStatus("error");
+  const syncMe = useCallback((force = false): Promise<void> => {
+    if (inFlightMeRef.current) return inFlightMeRef.current;
+    if (!force && Date.now() - lastMeFetchAtRef.current < ME_REFRESH_COOLDOWN_MS) {
+      return Promise.resolve();
     }
+    const req = (async () => {
+      try {
+        const me = await userService.getMe();
+        lastMeFetchAtRef.current = Date.now();
+        const resolvedPic = me.profilePicUrl || (me as any).profilePic;
+        updateUser({
+          role: me.role,
+          roles: me.roles,
+          fullName: me.fullName,
+          email: me.email,
+          phone: me.phone,
+          communityId: me.communityId,
+          towerId: me.towerId,
+          flatId: me.flatId,
+          roleId: me.roleId,
+          gender: me.gender,
+          dateOfBirth: me.dateOfBirth || (me as any).dob,
+          flatNo: me.flatNo,
+          block: me.block,
+          tower: me.tower,
+          permissions: me.permissions ?? [],
+          enabledModules: me.enabledModules ?? [],
+          menuPermissions: me.menuPermissions ?? [],
+          ...(resolvedPic ? { profilePicUrl: resolvedPic } : {}),
+          occupancyStatus: me.occupancyStatus,
+          residentType: me.residentType,
+          userType: me.userType || me.occupancyStatus,
+        });
+        setAuthSyncStatus("ready");
+      } catch (err) {
+        console.warn("Failed to refresh user profile:", err);
+        setAuthSyncStatus("error");
+      } finally {
+        inFlightMeRef.current = null;
+      }
+    })();
+    inFlightMeRef.current = req;
+    return req;
   }, [updateUser]);
+
+  const refreshUser = useCallback((): Promise<void> => syncMe(true), [syncMe]);
 
   // Layout effects run before any child's data fetch, so requests see the current grants.
   useLayoutEffect(() => {
@@ -340,11 +357,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [authSyncStatus, refreshUser]);
 
   // Re-check community module entitlements whenever a signed-in user returns to
-  // the app, so changes made by an administrator appear without a fresh login.
+  // the app (throttled with a 60s cooldown + in-flight deduplication).
+  const isSignedIn = Boolean(user);
   useEffect(() => {
-    if (!user) return;
+    if (!isSignedIn) return;
     const refreshOnReturn = () => {
-      if (document.visibilityState === "visible") void refreshUser();
+      if (document.visibilityState === "visible") void syncMe(false);
     };
     window.addEventListener("focus", refreshOnReturn);
     document.addEventListener("visibilitychange", refreshOnReturn);
@@ -352,7 +370,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("focus", refreshOnReturn);
       document.removeEventListener("visibilitychange", refreshOnReturn);
     };
-  }, [refreshUser, user]);
+  }, [syncMe, isSignedIn]);
 
   const switchCommunity = useCallback(async (communityId: number) => {
     const res = await apiClient.switchCommunity(communityId);

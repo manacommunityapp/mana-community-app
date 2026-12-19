@@ -21,7 +21,7 @@ export function EmptyState({ icon, label, sub, action, onAction, className = "" 
         {sub && <p className="text-sm text-slate-400 mt-0.5">{sub}</p>}
       </div>
       {action && onAction && (
-        <button
+        <button type="button"
           onClick={onAction}
           className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 transition-colors shadow-sm">
           {action}

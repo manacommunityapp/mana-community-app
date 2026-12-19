@@ -273,7 +273,7 @@ function AssignDialog({ mode, initial, useMock, eventId, onClose, onSaved }: Ass
           <h3 className="font-bold text-slate-800 text-sm">
             {mode === "assign" ? "Assign Volunteer" : "Edit Volunteer"}
           </h3>
-          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
+          <button type="button" onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -428,11 +428,11 @@ function DeleteConfirm({ volunteer, useMock, onClose, onDeleted }: DeleteConfirm
           </div>
         </div>
         <div className="flex gap-3">
-          <button onClick={onClose}
+          <button type="button" onClick={onClose}
             className="flex-1 px-4 py-2.5 rounded-xl text-sm font-semibold border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors">
             Cancel
           </button>
-          <button onClick={confirm} disabled={busy}
+          <button type="button" onClick={confirm} disabled={busy}
             className="flex-1 px-4 py-2.5 rounded-xl text-sm font-semibold bg-rose-500 text-white hover:bg-rose-600 transition-colors disabled:opacity-60 flex items-center justify-center gap-2">
             {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
             Remove
@@ -506,7 +506,7 @@ function AddDepartmentDialog({ useMock, onClose, onSaved }: AddDepartmentDialogP
           <h3 className="font-bold text-slate-800 text-sm flex items-center gap-2">
             <Users className="w-4 h-4 text-indigo-600" /> Add New Department
           </h3>
-          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
+          <button type="button" onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -829,7 +829,7 @@ export function EventsVolunteers() {
                   <p className="text-[11px] text-slate-500">Autonomous squad assignment powered by Gemini 3.5 Flash Lite</p>
                 </div>
               </div>
-              <button
+              <button type="button"
                 onClick={() => setAiModalOpen(false)}
                 className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition"
               >
@@ -908,7 +908,7 @@ export function EventsVolunteers() {
                     <span className="text-[11px] font-bold text-emerald-800 flex items-center gap-1.5">
                       💬 WhatsApp Volunteer Duty Broadcast
                     </span>
-                    <button
+                    <button type="button"
                       onClick={() => {
                         navigator.clipboard.writeText(aiRosterResult.sampleVolunteerBroadcast);
                         setCopiedDuty(true);
@@ -929,13 +929,13 @@ export function EventsVolunteers() {
 
             {/* Modal Footer */}
             <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2.5">
-              <button
+              <button type="button"
                 onClick={() => setAiModalOpen(false)}
                 className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-200/60 rounded-xl transition cursor-pointer"
               >
                 Dismiss
               </button>
-              <button
+              <button type="button"
                 onClick={applyAiRoster}
                 className="px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 rounded-xl shadow-sm transition flex items-center gap-1.5 cursor-pointer"
               >
@@ -951,7 +951,7 @@ export function EventsVolunteers() {
       {error && (
         <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-sm text-rose-700">
           <AlertCircle className="w-4 h-4 flex-shrink-0" /> {error}
-          <button className="ml-auto text-rose-400 hover:text-rose-600" onClick={() => setError("")}>
+          <button type="button" className="ml-auto text-rose-400 hover:text-rose-600" onClick={() => setError("")}>
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -976,7 +976,7 @@ export function EventsVolunteers() {
       <div className="bg-white rounded-2xl p-3 sm:p-6 border border-slate-100 shadow-[0_2px_12px_rgba(0,0,0,0.05)]">
         <div className="flex items-center justify-between mb-3 sm:mb-5">
           <h2 className="font-bold text-slate-800 text-xs sm:text-base">Departments</h2>
-          <button
+          <button type="button"
             onClick={() => setModal({ type: "addDepartment" })}
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 transition-all shadow-sm"
           >
@@ -1036,7 +1036,7 @@ export function EventsVolunteers() {
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <h2 className="font-bold text-slate-800 text-xs sm:text-base">Volunteer Directory</h2>
             <div className="flex items-center gap-2">
-              <button
+              <button type="button"
                 onClick={handleRunAiAllocation}
                 disabled={aiAllocating}
                 className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-purple-600 to-indigo-600 text-white hover:from-purple-700 hover:to-indigo-700 transition-all shadow-sm disabled:opacity-50 cursor-pointer"
@@ -1044,7 +1044,7 @@ export function EventsVolunteers() {
                 {aiAllocating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-amber-300" />}
                 AI Seva & Shift Allocator
               </button>
-              <button
+              <button type="button"
                 onClick={() => setModal({ type: "assign" })}
                 className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 transition-all shadow-sm"
               >
@@ -1064,7 +1064,7 @@ export function EventsVolunteers() {
                 onChange={e => setSearch(e.target.value)}
               />
               {search && (
-                <button
+                <button type="button"
                   className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
                   onClick={() => setSearch("")}
                 >
@@ -1076,7 +1076,7 @@ export function EventsVolunteers() {
             {/* Status filter chips */}
             <div className="flex items-center gap-1 flex-wrap">
               {["All", "Checked In", "Checked Out", "Assigned", "No Show"].map(s => (
-                <button
+                <button type="button"
                   key={s}
                   onClick={() => setStatusFilter(s)}
                   className={`px-2.5 py-1 rounded-full text-[10px] font-semibold transition-colors ${
@@ -1095,7 +1095,7 @@ export function EventsVolunteers() {
 
             {/* Active dept filter chip */}
             {deptFilter !== "All" && (
-              <button
+              <button type="button"
                 onClick={() => setDeptFilter("All")}
                 className="flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold bg-violet-100 text-violet-700 hover:bg-violet-200 transition-colors"
               >
@@ -1202,7 +1202,7 @@ export function EventsVolunteers() {
                       <TableCell className="px-3 sm:px-5 py-3">
                         <div className="flex items-center gap-1">
                           {canIn && (
-                            <button
+                            <button type="button"
                               onClick={() => checkIn(v)}
                               disabled={busy}
                               title="Check In"
@@ -1213,7 +1213,7 @@ export function EventsVolunteers() {
                             </button>
                           )}
                           {canOut && (
-                            <button
+                            <button type="button"
                               onClick={() => checkOut(v)}
                               disabled={busy}
                               title="Check Out"
@@ -1223,14 +1223,14 @@ export function EventsVolunteers() {
                               <span className="hidden sm:inline">Out</span>
                             </button>
                           )}
-                          <button
+                          <button type="button"
                             onClick={() => setModal({ type: "edit", volunteer: v })}
                             title="Edit"
                             className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-indigo-600 transition-colors"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
                           </button>
-                          <button
+                          <button type="button"
                             onClick={() => setModal({ type: "delete", volunteer: v })}
                             title="Remove volunteer"
                             className="p-1.5 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-500 transition-colors"

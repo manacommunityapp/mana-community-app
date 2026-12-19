@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { useSearchParams } from "react-router";
 import { Users, Plus, Send, Loader2, MessageSquare, Calendar, Wallet, Lock, LogOut, UserPlus, MapPin, CheckCircle2 } from "lucide-react";
 import { toast } from "react-toastify";
 import {
@@ -24,8 +25,11 @@ function GroupAvatar({ group }: { group: SocialGroup }) {
 }
 
 export function SocialCirclesPage() {
+  const [searchParams] = useSearchParams();
+  const requestedGroupId = Number(searchParams.get("groupId") || 0);
   const user = getStoredUser();
-  const communityId: number = (user as { communityId?: number })?.communityId ?? 1;
+  const rawCommunityId = (user as { communityId?: number })?.communityId;
+  const communityId = typeof rawCommunityId === "number" && rawCommunityId > 0 ? rawCommunityId : null;
 
   const [myGroups, setMyGroups] = useState<SocialGroup[]>([]);
   const [allGroups, setAllGroups] = useState<SocialGroup[]>([]);
@@ -54,6 +58,12 @@ export function SocialCirclesPage() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (!communityId) {
+      setMyGroups([]);
+      setAllGroups([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     Promise.all([
       socialGroupService.getMyGroups(),
@@ -65,6 +75,15 @@ export function SocialCirclesPage() {
       setLoading(false);
     }).catch(() => setLoading(false));
   }, [communityId]);
+
+  // Deep-link resolver: Social Hub cards link to /social?groupId=<legacyId>.
+  useEffect(() => {
+    if (!requestedGroupId || selected?.id === requestedGroupId) return;
+    const match = [...myGroups, ...allGroups].find((g) => g.id === requestedGroupId);
+    if (match) {
+      setSelected(match.isMember ? match : { ...match, isMember: myGroups.some((g) => g.id === match.id) });
+    }
+  }, [requestedGroupId, myGroups, allGroups, selected?.id]);
 
   useEffect(() => {
     if (!selected) return;
@@ -168,7 +187,10 @@ export function SocialCirclesPage() {
   }
 
   async function handleCreate() {
-    if (!newName.trim()) return;
+    if (!newName.trim() || !communityId) {
+      if (!communityId) toast.error("Community context is required");
+      return;
+    }
     setCreating(true);
     try {
       const g = await socialGroupService.createGroup({
@@ -218,7 +240,11 @@ export function SocialCirclesPage() {
         </div>
 
         <div className="flex-1 overflow-y-auto divide-y divide-slate-50">
-          {loading ? (
+          {!communityId ? (
+            <div className="text-center py-10 text-rose-500 text-sm px-4">
+              Community context is required to view social circles.
+            </div>
+          ) : loading ? (
             <div className="flex justify-center py-10"><Loader2 className="w-5 h-5 animate-spin text-indigo-600" /></div>
           ) : displayed.length === 0 ? (
             <div className="text-center py-10 text-slate-400 text-sm px-4">

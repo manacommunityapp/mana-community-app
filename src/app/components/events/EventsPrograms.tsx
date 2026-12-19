@@ -1,3 +1,4 @@
+import { eventLog } from "../../../utils/eventLog";
 import { useState, useEffect } from "react";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
@@ -300,7 +301,7 @@ export function AgendaNotificationModal({
               <p className="text-xs text-slate-400">Notify registered attendees of day-wise program updates</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100">
+          <button type="button" onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -453,7 +454,7 @@ export function EditProgramModal({
               <p className="text-xs text-slate-400">Update event schedule timing and details</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100">
+          <button type="button" onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -635,7 +636,7 @@ export function EventsPrograms({ initialEventId, onEventChange }: EventsPrograms
           });
         }
       } catch (err: any) {
-        console.warn("Failed to load events:", err);
+        eventLog.warn("Failed to load events:", err);
       }
     }
     loadEvents();
@@ -1120,7 +1121,7 @@ export function EventsPrograms({ initialEventId, onEventChange }: EventsPrograms
       {/* Day tabs */}
       <div className="bg-white rounded-lg sm:rounded-xl p-0.5 flex gap-0.5 border border-slate-100 shadow-[0_2px_8px_rgba(0,0,0,0.04)] overflow-x-auto hide-scrollbar">
         {currentDays.map(d => (
-          <button key={d} onClick={() => setCurrentDay(d)}
+          <button type="button" key={d} onClick={() => setCurrentDay(d)}
             className={`flex-1 px-2 sm:px-3 py-1 sm:py-1.5 rounded-md sm:rounded-lg text-[10px] sm:text-xs font-semibold transition-all whitespace-nowrap
               ${currentDay === d ? "text-white shadow-sm" : "text-slate-500 hover:bg-indigo-50 hover:text-indigo-600"}`}
             style={currentDay === d ? { background: "linear-gradient(135deg, #4f46e5, #7c3aed)" } : undefined}>
@@ -1136,7 +1137,7 @@ export function EventsPrograms({ initialEventId, onEventChange }: EventsPrograms
             <h2 className="font-bold text-slate-800 text-sm sm:text-base">Program Schedule</h2>
             <p className="text-[10px] sm:text-xs text-slate-400 mt-0.5">{items.length} events · {currentDay}</p>
           </div>
-          <button
+          <button type="button"
             onClick={() => handleOpenNotification()}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold border border-indigo-200 transition-all"
           >
@@ -1220,21 +1221,21 @@ export function EventsPrograms({ initialEventId, onEventChange }: EventsPrograms
                         <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold flex-shrink-0 ${tc.bg} ${tc.text}`}>
                           {item.type}
                         </span>
-                        <button
+                        <button type="button"
                           onClick={() => setEditingProgram(item)}
                           title="Edit this program / activity"
                           className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-600 hover:text-indigo-600 hover:border-indigo-200 flex items-center gap-1 shadow-2xs transition-all cursor-pointer"
                         >
                           <Pencil className="w-3 h-3 text-indigo-500" /> Edit
                         </button>
-                        <button
+                        <button type="button"
                           onClick={() => handleOpenNotification(item.title)}
                           title="Send Email Notification for this activity"
                           className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-600 hover:text-indigo-600 hover:border-indigo-200 flex items-center gap-1 shadow-2xs transition-all cursor-pointer"
                         >
                           <Mail className="w-3 h-3 text-indigo-500" /> Notify
                         </button>
-                        <button
+                        <button type="button"
                           onClick={() => handleDeleteProgram(item)}
                           title="Delete this program / activity"
                           className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-600 hover:text-rose-600 hover:border-rose-200 flex items-center gap-1 shadow-2xs transition-all cursor-pointer"
@@ -1242,7 +1243,7 @@ export function EventsPrograms({ initialEventId, onEventChange }: EventsPrograms
                           <Trash2 className="w-3 h-3 text-rose-400" /> Delete
                         </button>
                         {!useMock && item.id && !isNaN(Number(item.id)) && (
-                          <button
+                          <button type="button"
                             onClick={() => openRegistrations(item)}
                             title="View activity registrations"
                             className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-600 hover:text-emerald-600 hover:border-emerald-200 flex items-center gap-1 shadow-2xs transition-all cursor-pointer"
@@ -1275,7 +1276,7 @@ export function EventsPrograms({ initialEventId, onEventChange }: EventsPrograms
                   <p className="text-xs text-slate-400">Select event day and configure multiple program activities at once</p>
                 </div>
               </div>
-              <button
+              <button type="button"
                 onClick={() => setShowAddActivityModal(false)}
                 className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-all"
               >
@@ -1665,14 +1666,14 @@ export function EventsPrograms({ initialEventId, onEventChange }: EventsPrograms
                           }`}>{reg.status}</span>
                           {isPending && (
                             <>
-                              <button
+                              <button type="button"
                                 onClick={() => handleApprove(reg.id)}
                                 disabled={regActioning === reg.id}
                                 className="px-2 py-1 rounded-lg text-[10px] font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-colors disabled:opacity-50"
                               >
                                 {regActioning === reg.id ? "..." : "Approve"}
                               </button>
-                              <button
+                              <button type="button"
                                 onClick={() => handleReject(reg.id)}
                                 disabled={regActioning === reg.id}
                                 className="px-2 py-1 rounded-lg text-[10px] font-bold bg-rose-50 text-rose-700 hover:bg-rose-100 transition-colors disabled:opacity-50"

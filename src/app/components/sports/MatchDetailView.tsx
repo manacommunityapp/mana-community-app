@@ -6,6 +6,7 @@ import { SportsMatchPhotoGallery } from "./SportsMatchPhotoGallery";
 import { SportsMatchRatings } from "./SportsMatchRatings";
 import { toast } from "sonner";
 import { formatRoundStageLabel, getMatchStage, getStageMeta } from "../../../utils/sportsStageUtils";
+import { TeamLogoBadge } from "./teams/TeamLogoBadge";
 
 interface MatchDetailViewProps {
   matchId: number;
@@ -260,17 +261,37 @@ export function MatchDetailView({ matchId, tournamentName, eventName, onClose }:
               </div>
 
               <div className="flex items-center justify-center gap-2 sm:gap-4">
-                <div className="text-right flex-1">
-                  <div className="text-xs sm:text-sm font-bold" style={{ color: detail.teamA.color }}>{detail.teamA.name}</div>
+                <div className="text-right flex-1 min-w-0">
+                  <div className="flex items-center justify-end gap-2">
+                    <span className="text-xs sm:text-sm font-bold truncate" style={{ color: detail.teamA.color }}>{detail.teamA.name}</span>
+                    <TeamLogoBadge
+                      name={detail.teamA.name}
+                      logoUrl={detail.teamA.logoUrl}
+                      colorHex={detail.teamA.color}
+                      teamId={detail.teamA.id}
+                      className="w-8 h-8 sm:w-10 sm:h-10 border border-slate-200 shadow-xs"
+                      textClassName="text-[10px] sm:text-xs font-bold"
+                    />
+                  </div>
                   {detail.scoreTeamA && (
-                    <div className="text-base sm:text-2xl font-bold text-slate-800 mt-0.5 sm:mt-1">{detail.scoreTeamA}</div>
+                    <div className="text-base sm:text-2xl font-bold text-slate-800 mt-1">{detail.scoreTeamA}</div>
                   )}
                 </div>
-                <div className="text-xs font-bold text-slate-300 px-1.5 sm:px-3">VS</div>
-                <div className="text-left flex-1">
-                  <div className="text-xs sm:text-sm font-bold" style={{ color: detail.teamB.color }}>{detail.teamB.name}</div>
+                <div className="text-xs font-bold text-slate-300 px-1.5 sm:px-3 shrink-0">VS</div>
+                <div className="text-left flex-1 min-w-0">
+                  <div className="flex items-center justify-start gap-2">
+                    <TeamLogoBadge
+                      name={detail.teamB.name}
+                      logoUrl={detail.teamB.logoUrl}
+                      colorHex={detail.teamB.color}
+                      teamId={detail.teamB.id}
+                      className="w-8 h-8 sm:w-10 sm:h-10 border border-slate-200 shadow-xs"
+                      textClassName="text-[10px] sm:text-xs font-bold"
+                    />
+                    <span className="text-xs sm:text-sm font-bold truncate" style={{ color: detail.teamB.color }}>{detail.teamB.name}</span>
+                  </div>
                   {detail.scoreTeamB && (
-                    <div className="text-base sm:text-2xl font-bold text-slate-800 mt-0.5 sm:mt-1">{detail.scoreTeamB}</div>
+                    <div className="text-base sm:text-2xl font-bold text-slate-800 mt-1">{detail.scoreTeamB}</div>
                   )}
                 </div>
               </div>

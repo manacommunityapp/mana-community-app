@@ -172,9 +172,103 @@ export const sportsTrainerApi = {
     return (res || []).map(mapSlot);
   },
 
+  async getById(id: string): Promise<AcademyInstructor> {
+    const res = await apiClient.get<BackendSportsTrainer>(`/sports/trainers/${id}`);
+    return mapTrainer(res);
+  },
+
+  async myApplication(): Promise<AcademyInstructor | null> {
+    const res = await apiClient.get<BackendSportsTrainer | null>("/sports/trainers/my-application");
+    return res ? mapTrainer(res) : null;
+  },
+
+  async updateTrainer(
+    id: string,
+    payload: Partial<{
+      fullName: string;
+      email: string;
+      phone: string;
+      sport: string;
+      certBody: string;
+      certNumber: string;
+      certYear: number;
+      ageGroupsCoached: string;
+      bio: string;
+      experienceYears: number;
+      profilePicUrl: string;
+    }>
+  ): Promise<AcademyInstructor> {
+    const res = await apiClient.put<BackendSportsTrainer>(`/sports/trainers/${id}`, payload);
+    return mapTrainer(res);
+  },
+
+  async createSlot(payload: {
+    trainerId: string;
+    sport: string;
+    slotDate: string;
+    startTime: string;
+    endTime: string;
+    durationMinutes: number;
+    slotType?: "INDIVIDUAL" | "GROUP";
+    maxCapacity?: number;
+    venueId?: number;
+    venueName?: string;
+    price: number;
+    notes?: string;
+  }): Promise<TrainerSlot> {
+    const res = await apiClient.post<BackendTrainerSlot>("/sports/trainer-slots", payload);
+    return mapSlot(res);
+  },
+
+  async updateSlot(
+    slotId: string,
+    payload: Partial<{
+      sport: string;
+      slotDate: string;
+      startTime: string;
+      endTime: string;
+      durationMinutes: number;
+      slotType: "INDIVIDUAL" | "GROUP";
+      maxCapacity: number;
+      venueId: number;
+      venueName: string;
+      price: number;
+      notes: string;
+    }>
+  ): Promise<TrainerSlot> {
+    const res = await apiClient.put<BackendTrainerSlot>(`/sports/trainer-slots/${slotId}`, payload);
+    return mapSlot(res);
+  },
+
+  async deleteSlot(slotId: string): Promise<void> {
+    await apiClient.delete(`/sports/trainer-slots/${slotId}`);
+  },
+
   async bookSlot(slotId: string, payload: { userName: string; tower?: string; flatNumber?: string }): Promise<TrainerSlotBooking> {
     const res = await apiClient.post<BackendTrainerSlotBooking>(`/sports/trainer-slots/${slotId}/book`, payload);
     return mapBooking(res);
+  },
+
+  async cancelBooking(bookingId: string): Promise<TrainerSlotBooking> {
+    const res = await apiClient.post<BackendTrainerSlotBooking>(`/sports/trainer-bookings/${bookingId}/cancel`);
+    return mapBooking(res);
+  },
+
+  async rescheduleBooking(
+    bookingId: string,
+    newSlotId: string,
+    payload: { userName: string; tower?: string; flatNumber?: string }
+  ): Promise<TrainerSlotBooking> {
+    const res = await apiClient.post<BackendTrainerSlotBooking>(
+      `/sports/trainer-bookings/${bookingId}/reschedule?newSlotId=${encodeURIComponent(newSlotId)}`,
+      payload
+    );
+    return mapBooking(res);
+  },
+
+  async getTrainerBookings(trainerId: string): Promise<TrainerSlotBooking[]> {
+    const res = await apiClient.get<BackendTrainerSlotBooking[]>(`/sports/trainers/${trainerId}/bookings`);
+    return (res || []).map(mapBooking);
   },
 
   async getMyBookings(): Promise<TrainerSlotBooking[]> {

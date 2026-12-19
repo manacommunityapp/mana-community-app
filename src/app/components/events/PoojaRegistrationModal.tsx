@@ -1,3 +1,4 @@
+import { eventLog } from "../../../utils/eventLog";
 import React, { useState, useEffect } from "react";
 import {
   Calendar,
@@ -23,7 +24,7 @@ import { useAuth } from "../../../contexts/AuthContext";
 import { userService } from "../../../services/common/userService";
 import { getStoredUser } from "../../../services/common/apiClient";
 import { familyService, type FamilyMember, type FamilyMemberSlim } from "../../../services/common/familyService";
-import { eventService, type PoojaRegistrationRequest, type PoojaScheduleDto } from "../../../services/events/eventService";
+import { eventService, parseNumericId, type PoojaRegistrationRequest, type PoojaScheduleDto } from "../../../services/events/eventService";
 import { isRegistrationClosed, isPoojaSlotPassed } from "../../../utils/eventDeadlineUtils";
 import { formatIndianTime, formatIndianDate, formatIndianDateTime } from "../../../utils/indianDateTimeUtils";
 import { showSuccess, showWarning } from "../../../utils/ToastUtils";
@@ -415,7 +416,7 @@ export const PoojaRegistrationModal: React.FC<PoojaRegistrationModalProps> = ({
           if (Array.isArray(users)) setCommunityUsers(users);
         })
         .catch((err) => {
-          console.warn("Could not load community users for pooja admin registration:", err);
+          eventLog.warn("Could not load community users for pooja admin registration:", err);
         });
     }
   }, [isAnyAdmin]);
@@ -438,7 +439,7 @@ export const PoojaRegistrationModal: React.FC<PoojaRegistrationModalProps> = ({
     familyService.getSlimFamilyMembers().then((members) => {
       if (!cancelled) setSavedFamilyMembers(members);
     }).catch((err) => {
-      console.warn("Could not load family members for Pooja registration:", err);
+      eventLog.warn("Could not load family members for Pooja registration:", err);
     });
     return () => { cancelled = true; };
   }, [currentStep]);
@@ -620,7 +621,7 @@ export const PoojaRegistrationModal: React.FC<PoojaRegistrationModalProps> = ({
         }
       })
       .catch((err) => {
-        console.warn("Could not fetch database event registrations for Gotram:", err);
+        eventLog.warn("Could not fetch database event registrations for Gotram:", err);
       })
       .finally(() => {
         setIsGotramLoading(false);
@@ -869,22 +870,17 @@ export const PoojaRegistrationModal: React.FC<PoojaRegistrationModalProps> = ({
       // community event id stored in community_events and event_booking_registrations.
       // Never fall back to the pooja's own numeric id for mainEventId because the backend
       // validates "user registered for event_id=mainEventId" and the pooja id ≠ parent event id.
-      const explicitMainEventId: number | undefined = (() => {
-        if (event?.mainEventId) {
-          const n = Number(String(event.mainEventId).replace(/\D/g, ""));
-          if (!isNaN(n) && n > 0) return n;
-        }
-        return undefined;
-      })();
+      const explicitMainEventId: number | undefined =
+        parseNumericId(event?.mainEventId ?? undefined) ?? undefined;
 
       // eventId is used for grouping; use mainEventId when available, otherwise the pooja's own numeric id.
-      const resolvedParentEventId: number = explicitMainEventId ?? (() => {
-        if (event?.id) {
-          const n = typeof event.id === "number" ? event.id : Number(String(event.id).replace(/\D/g, ""));
-          if (!isNaN(n) && n > 0) return n;
-        }
-        return 1;
-      })();
+      const resolvedParentEventId: number | null =
+        explicitMainEventId ?? parseNumericId(event?.id as number | string | undefined);
+      if (!resolvedParentEventId) {
+        showWarning("Unable to determine the event for this Pooja Seva. Please refresh and try again.");
+        setIsSubmitting(false);
+        return;
+      }
 
       const regPayload: PoojaRegistrationRequest = {
         // eventId = best-effort parent event id for grouping
@@ -932,9 +928,12 @@ export const PoojaRegistrationModal: React.FC<PoojaRegistrationModalProps> = ({
         ...(selectedTargetUserId ? { targetUserId: selectedTargetUserId } : {}),
       };
 
+      const getApiErrorMessage = (err: any, fallback: string): string =>
+        err?.response?.data?.message || err?.message || fallback;
+
       if (isUpdateMode && existingRegId) {
-        const numericId = typeof existingRegId === "number" ? existingRegId : Number(String(existingRegId).replace(/\D/g, ""));
-        if (!isNaN(numericId) && numericId > 0) {
+        const numericId = parseNumericId(existingRegId);
+        if (numericId) {
           try {
             // C-3: If the user picked a (possibly new) schedule slot, use the reschedule endpoint
             // which atomically releases the old slot hold and acquires the new one.
@@ -963,8 +962,7 @@ export const PoojaRegistrationModal: React.FC<PoojaRegistrationModalProps> = ({
             showSuccess("🪔 Pooja registration updated successfully!");
 
           } catch (apiErr: any) {
-            const errMsg = apiErr?.response?.data?.message || apiErr?.message || "Failed to update pooja registration.";
-            showWarning(errMsg);
+            showWarning(getApiErrorMessage(apiErr, "Failed to update pooja registration."));
             return;
           }
         }
@@ -975,25 +973,25 @@ export const PoojaRegistrationModal: React.FC<PoojaRegistrationModalProps> = ({
           if (savedReg?.tokenNumber) setTokenNumber(savedReg.tokenNumber);
           showSuccess("🪔 Pooja Seva booked successfully! Digital Sankalpam Pass generated.");
         } catch (apiErr: any) {
-          const errMsg = apiErr?.response?.data?.message || apiErr?.message || "";
-          const status = apiErr?.response?.status;
-          console.warn("Backend createPoojaRegistration API note:", apiErr);
-          if (status === 409 || (errMsg && (
-            errMsg.toLowerCase().includes("already registered") ||
-            errMsg.toLowerCase().includes("already have an active registration") ||
-            errMsg.toLowerCase().includes("deadline") ||
-            errMsg.toLowerCase().includes("passed") ||
-            errMsg.toLowerCase().includes("cancelled") ||
-            errMsg.toLowerCase().includes("ended") ||
-            errMsg.toLowerCase().includes("full")
-          ))) {
+          const errMsg = getApiErrorMessage(apiErr, "Failed to book pooja seva. Please try again.");
+          const status = apiErr?.response?.status ?? apiErr?.statusCode;
+          if (status === 409) {
             showWarning(errMsg || "You are already registered for this pooja seva.");
             return;
           }
-          if (errMsg) {
+          if (errMsg.toLowerCase().includes("already registered") ||
+              errMsg.toLowerCase().includes("already have an active registration") ||
+              errMsg.toLowerCase().includes("deadline") ||
+              errMsg.toLowerCase().includes("passed") ||
+              errMsg.toLowerCase().includes("cancelled") ||
+              errMsg.toLowerCase().includes("ended") ||
+              errMsg.toLowerCase().includes("full")) {
             showWarning(errMsg);
             return;
           }
+          // Never fall through to the success screen when the backend call failed.
+          showWarning(errMsg);
+          return;
         }
       }
 
@@ -1004,7 +1002,6 @@ export const PoojaRegistrationModal: React.FC<PoojaRegistrationModalProps> = ({
       if (onSuccess) onSuccess();
     } catch (err: any) {
       const errMsg = err?.response?.data?.message || err?.message || "Registration failed. Please try again.";
-      console.error("Failed to process pooja registration:", err);
       showWarning(errMsg);
     } finally {
       setIsSubmitting(false);
@@ -1020,7 +1017,12 @@ export const PoojaRegistrationModal: React.FC<PoojaRegistrationModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/70 backdrop-blur-md overflow-y-auto animate-fadeIn">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/70 backdrop-blur-md overflow-y-auto animate-fadeIn"
+      role="dialog"
+      aria-modal="true"
+      aria-label={isUpdateMode ? "Update Pooja Seva registration" : "Register for Pooja Seva"}
+    >
       <div className="relative w-full max-w-lg sm:max-w-xl bg-card text-card-foreground rounded-2xl p-3.5 sm:p-4 shadow-2xl border border-border max-h-[90vh] flex flex-col justify-between overflow-hidden animate-scaleUp">
         {/* Submitting Loading Overlay */}
         {isSubmitting && (
@@ -1077,7 +1079,7 @@ export const PoojaRegistrationModal: React.FC<PoojaRegistrationModalProps> = ({
                 ₹{numericFee}
               </span>
             )}
-            <button
+            <button type="button"
               onClick={onClose}
               className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer shrink-0"
               title="Close (Esc)"
@@ -1709,7 +1711,7 @@ export const PoojaRegistrationModal: React.FC<PoojaRegistrationModalProps> = ({
                   </span>
                   <strong className="text-xs font-black text-foreground truncate block max-w-[200px]">{poojaTitle}</strong>
                 </div>
-                <button
+                <button type="button"
                   onClick={copyPassCode}
                   className="flex items-center gap-1 text-[10px] text-primary font-bold bg-primary/10 px-2 py-0.5 rounded-md border border-primary/20 hover:bg-primary/20 transition-all cursor-pointer"
                 >

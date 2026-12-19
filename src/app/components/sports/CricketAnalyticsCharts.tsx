@@ -3,15 +3,12 @@ import {
   LineChart, Line, ResponsiveContainer, Legend,
 } from "recharts";
 import { Activity, Target, TrendingUp, User, Zap, Medal, Trophy, BarChart2, Globe, MapPin, ArrowUp, ArrowDown, Minus } from "lucide-react";
-import { useState } from "react";
-import { useCricketPlayerProfile } from "./CricketPlayerProfile";
+import { useState, useEffect, useMemo } from "react";
+import { useCricketPlayerProfile, type CricketPlayerDetail } from "./CricketPlayerProfile";
+import { apiClient } from "../../../services/common/apiClient";
+import { SportsChartTooltip } from "./SportsChartTooltip";
 
 // ── Shared tooltip/axis styles (match SportsAnalytics) ─────────────────────
-const TOOLTIP_STYLE = {
-  background: "#12132d", border: "1px solid rgba(99,102,241,0.3)", borderRadius: "14px",
-  color: "#e8eaf6", boxShadow: "0 10px 25px -5px rgba(0,0,0,0.5)", padding: "10px 14px",
-};
-const TOOLTIP_LABEL = { color: "#e8eaf6", fontWeight: 700, marginBottom: "4px" };
 const AXIS_TICK = { fill: "#8b8fc8", fontSize: 11, fontWeight: 500 };
 
 // ── Types ───────────────────────────────────────────────────────────────────
@@ -120,10 +117,10 @@ export function ManhattanChart({ balls, team1, team2 }: { balls: BallEvent[]; te
           <CartesianGrid strokeDasharray="3 3" stroke="rgba(99,102,241,0.08)" vertical={false} />
           <XAxis dataKey="over" tick={AXIS_TICK} axisLine={false} tickLine={false} label={{ value: "Over", position: "insideBottom", offset: -2, fill: "#8b8fc8", fontSize: 10 }} />
           <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} allowDecimals={false} />
-          <Tooltip contentStyle={TOOLTIP_STYLE} labelStyle={TOOLTIP_LABEL} labelFormatter={(v) => `Over ${v}`} formatter={(val: unknown, name?: unknown): [string | number, string] => [
-            typeof val === "number" || typeof val === "string" ? val : "—",
+          <Tooltip content={<SportsChartTooltip labelFormatter={(v) => `Over ${String(v)}`} formatter={(val, name) => [
+            typeof val === "number" || typeof val === "string" ? val : "-",
             String(name ?? ""),
-          ]} />
+          ]} />} />
           <Legend wrapperStyle={{ fontSize: "11px", color: "#8b8fc8", paddingTop: "8px" }} />
           <Bar dataKey={team1} fill="#6366f1" radius={[3, 3, 0, 0]} maxBarSize={18} />
           <Bar dataKey={team2} fill="#f59e0b" radius={[3, 3, 0, 0]} maxBarSize={18} />
@@ -156,10 +153,10 @@ export function WormChart({ balls, team1, team2 }: { balls: BallEvent[]; team1: 
           <CartesianGrid strokeDasharray="3 3" stroke="rgba(99,102,241,0.08)" vertical={false} />
           <XAxis dataKey="over" tick={AXIS_TICK} axisLine={false} tickLine={false} label={{ value: "Over", position: "insideBottom", offset: -2, fill: "#8b8fc8", fontSize: 10 }} />
           <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} allowDecimals={false} />
-          <Tooltip contentStyle={TOOLTIP_STYLE} labelStyle={TOOLTIP_LABEL} labelFormatter={(v) => `Over ${v}`} formatter={(val: unknown, name?: unknown): [string | number, string] => [
-            typeof val === "number" || typeof val === "string" ? val : "—",
+          <Tooltip content={<SportsChartTooltip labelFormatter={(v) => `Over ${String(v)}`} formatter={(val, name) => [
+            typeof val === "number" || typeof val === "string" ? val : "-",
             String(name ?? ""),
-          ]} />
+          ]} />} />
           <Legend wrapperStyle={{ fontSize: "11px", color: "#8b8fc8", paddingTop: "8px" }} />
           <Line connectNulls dataKey={team1} stroke="#6366f1" strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} />
           <Line connectNulls dataKey={team2} stroke="#f59e0b" strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} />
@@ -515,9 +512,15 @@ function IndexBar({ value, color }: { value: number; color: string }) {
 }
 
 // ── Global / Local Rankings ──────────────────────────────────────────────────
-export function PlayerRankings({ onPlayerClick }: { onPlayerClick?: (name: string) => void }) {
+export function PlayerRankings({
+  onPlayerClick,
+  liveRows,
+}: {
+  onPlayerClick?: (name: string) => void;
+  liveRows?: RankedPlayer[];
+}) {
   const [scope, setScope] = useState<"local" | "global">("local");
-  const rows = scope === "local" ? LOCAL_RANKINGS : GLOBAL_RANKINGS;
+  const rows = liveRows ?? (scope === "local" ? LOCAL_RANKINGS : GLOBAL_RANKINGS);
 
   return (
     <div className="bg-card border border-border/80 rounded-2xl p-5 shadow-sm">
@@ -567,8 +570,18 @@ export function PlayerRankings({ onPlayerClick }: { onPlayerClick?: (name: strin
 }
 
 // ── Tournament Leaderboard ───────────────────────────────────────────────────
-export function TournamentLeaderboard({ onPlayerClick }: { onPlayerClick?: (name: string) => void }) {
+export function TournamentLeaderboard({
+  onPlayerClick,
+  battingRows,
+  bowlingRows,
+}: {
+  onPlayerClick?: (name: string) => void;
+  battingRows?: Array<{ rank: number; name: string; team: string; runs: number; avg?: number; sr?: number; matches: number }>;
+  bowlingRows?: Array<{ rank: number; name: string; team: string; wickets: number; bowlAvg?: number; economy?: number; matches: number }>;
+}) {
   const [tab, setTab] = useState<"batting" | "bowling">("batting");
+  const effectiveBatting = battingRows ?? BATTING_LEADERBOARD;
+  const effectiveBowling = bowlingRows ?? BOWLING_LEADERBOARD;
 
   return (
     <div className="bg-card border border-border/80 rounded-2xl p-5 shadow-sm">
@@ -596,7 +609,7 @@ export function TournamentLeaderboard({ onPlayerClick }: { onPlayerClick?: (name
               <tr>{["#", "Player", "Team", "Runs", "Avg", "SR", "M"].map(h => <th key={h} className="px-3 py-2 font-bold">{h}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-border/40">
-              {BATTING_LEADERBOARD.map(r => (
+              {effectiveBatting.map(r => (
                 <tr key={r.name} className="hover:bg-muted/20">
                   <td className="px-3 py-2.5"><RankBadge rank={r.rank} /></td>
                   <td className="px-3 py-2.5 font-semibold text-foreground">
@@ -617,7 +630,7 @@ export function TournamentLeaderboard({ onPlayerClick }: { onPlayerClick?: (name
               <tr>{["#", "Player", "Team", "Wkts", "Avg", "Econ", "M"].map(h => <th key={h} className="px-3 py-2 font-bold">{h}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-border/40">
-              {BOWLING_LEADERBOARD.map(r => (
+              {effectiveBowling.map(r => (
                 <tr key={r.name} className="hover:bg-muted/20">
                   <td className="px-3 py-2.5"><RankBadge rank={r.rank} /></td>
                   <td className="px-3 py-2.5 font-semibold text-foreground">
@@ -639,10 +652,10 @@ export function TournamentLeaderboard({ onPlayerClick }: { onPlayerClick?: (name
 }
 
 // ── Performance Index ────────────────────────────────────────────────────────
-export function PerformanceIndices() {
+export function PerformanceIndices({ liveIndices }: { liveIndices?: PerformanceIndex[] }) {
   const [view, setView] = useState<"batting" | "bowling" | "allrounder">("allrounder");
 
-  const sorted = [...PERFORMANCE_INDICES].sort((a, b) => {
+  const sorted = [...(liveIndices ?? PERFORMANCE_INDICES)].sort((a, b) => {
     if (view === "batting")   return b.battingIdx - a.battingIdx;
     if (view === "bowling")   return b.bowlingIdx - a.bowlingIdx;
     return b.allRounderIdx - a.allRounderIdx;
@@ -680,7 +693,7 @@ export function PerformanceIndices() {
           <CartesianGrid strokeDasharray="3 3" stroke="rgba(99,102,241,0.08)" vertical={false} />
           <XAxis dataKey="name" tick={AXIS_TICK} axisLine={false} tickLine={false} />
           <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} domain={[0, 100]} />
-          <Tooltip contentStyle={TOOLTIP_STYLE} labelStyle={TOOLTIP_LABEL} />
+          <Tooltip content={<SportsChartTooltip />} />
           {view === "allrounder" ? (
             <>
               <Bar dataKey="Batting"   fill="#6366f1" radius={[3,3,0,0]} maxBarSize={16} />
@@ -715,10 +728,296 @@ export function PerformanceIndices() {
   );
 }
 
+interface CricketAnalyticsApiSummary {
+  totalScorecards: number;
+  battingLeaderboard: Array<{
+    rank: number;
+    playerId?: number | null;
+    playerName: string;
+    teamName: string;
+    matches: number;
+    innings: number;
+    notOuts: number;
+    runs: number;
+    balls: number;
+    fours: number;
+    sixes: number;
+    highestScore: number;
+    average: number;
+    strikeRate: number;
+    hundreds: number;
+    fifties: number;
+  }>;
+  bowlingLeaderboard: Array<{
+    rank: number;
+    playerId?: number | null;
+    playerName: string;
+    teamName: string;
+    matches: number;
+    overs: number;
+    maidens: number;
+    runsConceded: number;
+    wickets: number;
+    average: number;
+    economy: number;
+    strikeRate: number;
+    bestFigures: string;
+  }>;
+  playerRankings?: Array<{
+    rank: number;
+    playerId?: number | null;
+    playerName: string;
+    teamName: string;
+    score: number;
+    matches: number;
+    momCount: number;
+  }>;
+  performanceIndices?: Array<{
+    playerName: string;
+    matches: number;
+    battingIdx: number;
+    bowlingIdx: number;
+    allRounderIdx: number;
+  }>;
+  recentMatches?: Array<{
+    matchId: number;
+    team1Name: string;
+    team1Runs: number;
+    team1Wickets: number;
+    team1Overs: string;
+    team2Name: string;
+    team2Runs: number;
+    team2Wickets: number;
+    team2Overs: string;
+    result?: string | null;
+    momPlayerName?: string | null;
+  }>;
+}
+
+let cricketAnalyticsCache: { data: CricketAnalyticsApiSummary; ts: number } | null = null;
+let cricketAnalyticsInFlight: Promise<CricketAnalyticsApiSummary> | null = null;
+
+async function fetchCricketAnalyticsCached(): Promise<CricketAnalyticsApiSummary> {
+  const now = Date.now();
+  if (cricketAnalyticsCache && now - cricketAnalyticsCache.ts < 60_000) {
+    return cricketAnalyticsCache.data;
+  }
+  if (!cricketAnalyticsInFlight) {
+    cricketAnalyticsInFlight = apiClient
+      .get<CricketAnalyticsApiSummary>("/api/sports/analytics/cricket")
+      .then((res) => {
+        cricketAnalyticsCache = { data: res, ts: Date.now() };
+        return res;
+      })
+      .finally(() => {
+        cricketAnalyticsInFlight = null;
+      });
+  }
+  return cricketAnalyticsInFlight;
+}
+
 // ── Main exported section ────────────────────────────────────────────────────
 export function CricketAnalyticsSection() {
-  const demo = generateDemoData(42);
   const { open: openProfile, modal: profileModal } = useCricketPlayerProfile();
+  const [summary, setSummary] = useState<CricketAnalyticsApiSummary | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    fetchCricketAnalyticsCached()
+      .then((res) => {
+        if (active) setSummary(res);
+      })
+      .catch(() => {
+        if (active) setSummary({ totalScorecards: 0, battingLeaderboard: [], bowlingLeaderboard: [] });
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const liveBattingRows = useMemo(
+    () =>
+      (summary?.battingLeaderboard ?? []).map((b) => ({
+        rank: b.rank,
+        name: b.playerName,
+        team: b.teamName || "—",
+        runs: b.runs,
+        avg: b.average,
+        sr: b.strikeRate,
+        matches: b.matches,
+      })),
+    [summary?.battingLeaderboard]
+  );
+
+  const liveBowlingRows = useMemo(
+    () =>
+      (summary?.bowlingLeaderboard ?? []).map((b) => ({
+        rank: b.rank,
+        name: b.playerName,
+        team: b.teamName || "—",
+        wickets: b.wickets,
+        bowlAvg: b.average,
+        economy: b.economy,
+        matches: b.matches,
+      })),
+    [summary?.bowlingLeaderboard]
+  );
+
+  const { livePlayers, liveProfileMap, playerIdByName, liveRankings, livePerfIndices } = useMemo(() => {
+    const playerMap = new Map<string, PlayerCareer>();
+    const profileMap: Record<string, CricketPlayerDetail> = {};
+    const idMap: Record<string, number | undefined> = {};
+
+    for (const b of summary?.battingLeaderboard ?? []) {
+      if (b.playerId) idMap[b.playerName] = b.playerId;
+      playerMap.set(b.playerName, {
+        name: b.playerName,
+        matches: b.matches,
+        battingRuns: b.runs,
+        battingAvg: b.average,
+        strikeRate: b.strikeRate,
+        hundreds: b.hundreds,
+        fifties: b.fifties,
+        wickets: 0,
+        bowlingAvg: 0,
+        economy: 0,
+      });
+      profileMap[b.playerName] = {
+        id: b.playerId ? String(b.playerId) : `bat-${b.rank}-${b.playerName}`,
+        name: b.playerName,
+        community: b.teamName || "Community",
+        role: "Batsman",
+        batHand: "Right-hand bat",
+        verified: true,
+        rank: b.rank,
+        rankScope: "Local",
+        since: "Live",
+        batting: {
+          matches: b.matches,
+          innings: b.innings,
+          notOuts: b.notOuts ?? 0,
+          runs: b.runs,
+          highScore: b.highestScore,
+          avg: b.average,
+          sr: b.strikeRate,
+          hundreds: b.hundreds,
+          fifties: b.fifties,
+          fours: b.fours,
+          sixes: b.sixes,
+        },
+        bowling: null,
+        milestones: [],
+      };
+    }
+
+    for (const bw of summary?.bowlingLeaderboard ?? []) {
+      if (bw.playerId && !idMap[bw.playerName]) idMap[bw.playerName] = bw.playerId;
+      const existing = playerMap.get(bw.playerName);
+      if (existing) {
+        existing.wickets = bw.wickets;
+        existing.bowlingAvg = bw.average;
+        existing.economy = bw.economy;
+        existing.matches = Math.max(existing.matches, bw.matches);
+      } else {
+        playerMap.set(bw.playerName, {
+          name: bw.playerName,
+          matches: bw.matches,
+          battingRuns: 0,
+          battingAvg: 0,
+          strikeRate: 0,
+          hundreds: 0,
+          fifties: 0,
+          wickets: bw.wickets,
+          bowlingAvg: bw.average,
+          economy: bw.economy,
+        });
+      }
+
+      const existingProf = profileMap[bw.playerName];
+      const bowlingBlock = {
+        overs: bw.overs,
+        wickets: bw.wickets,
+        runs: bw.runsConceded,
+        avg: bw.average,
+        economy: bw.economy,
+        sr: bw.strikeRate,
+        fiveWickets: 0,
+        best: bw.bestFigures || "-",
+      };
+      if (existingProf) {
+        existingProf.role = "All-rounder";
+        existingProf.bowling = bowlingBlock;
+      } else {
+        profileMap[bw.playerName] = {
+          id: bw.playerId ? String(bw.playerId) : `bowl-${bw.rank}-${bw.playerName}`,
+          name: bw.playerName,
+          community: bw.teamName || "Community",
+          role: "Bowler",
+          batHand: "Right-hand bat",
+          verified: true,
+          rank: bw.rank,
+          rankScope: "Local",
+          since: "Live",
+          batting: {
+            matches: bw.matches,
+            innings: 0,
+            notOuts: 0,
+            runs: 0,
+            highScore: 0,
+            avg: 0,
+            sr: 0,
+            hundreds: 0,
+            fifties: 0,
+            fours: 0,
+            sixes: 0,
+          },
+          bowling: bowlingBlock,
+          milestones: [],
+        };
+      }
+    }
+
+    const rankings: RankedPlayer[] = (summary?.playerRankings ?? []).map((r) => {
+      if (r.playerId && !idMap[r.playerName]) idMap[r.playerName] = r.playerId;
+      return {
+        rank: r.rank,
+        prevRank: r.rank,
+        name: r.playerName,
+        community: r.momCount > 0 ? `${r.teamName} · ${r.momCount} MOM` : r.teamName,
+        sport: "Cricket",
+        score: r.score,
+        matches: r.matches,
+      };
+    });
+
+    const perf: PerformanceIndex[] = (summary?.performanceIndices ?? []).map((p) => ({
+      name: p.playerName,
+      matches: p.matches,
+      battingIdx: p.battingIdx,
+      bowlingIdx: p.bowlingIdx,
+      allRounderIdx: p.allRounderIdx,
+    }));
+
+    return {
+      livePlayers: Array.from(playerMap.values()),
+      liveProfileMap: profileMap,
+      playerIdByName: idMap,
+      liveRankings: rankings,
+      livePerfIndices: perf,
+    };
+  }, [summary]);
+
+  const handlePlayerClick = (name: string) => {
+    openProfile(name, playerIdByName[name], liveProfileMap[name]);
+  };
+
+  const hasLiveData = Boolean(
+    summary && (summary.totalScorecards > 0 || liveBattingRows.length > 0 || liveBowlingRows.length > 0)
+  );
 
   return (
     <section className="space-y-5">
@@ -731,37 +1030,91 @@ export function CricketAnalyticsSection() {
             🏏 Cricket Analytics
           </h3>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Advanced match visualizations — connect to live scoring for real match data
+            {hasLiveData
+              ? "Aggregated from submitted community cricket scorecards"
+              : "Submit cricket scorecards in tournament matches to populate live player stats"}
           </p>
         </div>
-        <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-600 border border-amber-200/60">
-          Demo data
+        <span
+          className={`text-[10px] font-bold px-2.5 py-1 rounded-full border ${
+            hasLiveData
+              ? "bg-emerald-500/10 text-emerald-600 border-emerald-200/60"
+              : "bg-slate-500/10 text-slate-600 border-slate-200/60"
+          }`}
+        >
+          {loading
+            ? "Loading..."
+            : hasLiveData
+            ? `Live (${summary?.totalScorecards ?? 0} scorecards)`
+            : "No scorecards yet"}
         </span>
       </div>
 
-      {/* Rankings + Leaderboard side by side */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <PlayerRankings onPlayerClick={openProfile} />
-        <TournamentLeaderboard onPlayerClick={openProfile} />
-      </div>
+      {!loading && !hasLiveData ? (
+        <div className="bg-card border border-dashed border-border rounded-2xl p-8 text-center space-y-2">
+          <Trophy className="w-8 h-8 text-muted-foreground mx-auto opacity-50" />
+          <p className="text-sm font-bold text-foreground">No cricket scorecards recorded yet</p>
+          <p className="text-xs text-muted-foreground max-w-md mx-auto">
+            Once match scorecards are saved in Cricket tournaments, top batsmen, bowlers, and clickable player career profiles will appear here automatically.
+          </p>
+        </div>
+      ) : (
+        <>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            {liveRankings.length > 0 && (
+              <PlayerRankings onPlayerClick={handlePlayerClick} liveRows={liveRankings} />
+            )}
+            <TournamentLeaderboard
+              onPlayerClick={handlePlayerClick}
+              battingRows={liveBattingRows}
+              bowlingRows={liveBowlingRows}
+            />
+          </div>
 
-      {/* Performance Index full width */}
-      <PerformanceIndices />
+          {livePerfIndices.length > 0 && <PerformanceIndices liveIndices={livePerfIndices} />}
 
-      {/* Manhattan + Worm side by side */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <ManhattanChart balls={demo.balls} team1={demo.team1} team2={demo.team2} />
-        <WormChart balls={demo.balls} team1={demo.team1} team2={demo.team2} />
-      </div>
+          {(summary?.recentMatches?.length ?? 0) > 0 && (
+            <div className="bg-card border border-border/80 rounded-2xl p-5 shadow-sm">
+              <div className="flex items-center gap-2 mb-1">
+                <div className="h-7 w-7 rounded-lg bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
+                  <Activity className="h-3.5 w-3.5" />
+                </div>
+                <h3 className="text-xs font-bold text-foreground">Recent Match Scorecards</h3>
+              </div>
+              <p className="text-xs text-muted-foreground mb-4">
+                1st vs 2nd innings totals from completed community cricket matches
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {summary?.recentMatches?.map((rm) => (
+                  <div key={rm.matchId} className="p-3 rounded-xl bg-muted/20 border border-border/60 space-y-1.5">
+                    <div className="flex items-center justify-between text-xs font-bold text-foreground">
+                      <span className="truncate">{rm.team1Name}</span>
+                      <span className="text-indigo-500 shrink-0">
+                        {rm.team1Runs}/{rm.team1Wickets} ({rm.team1Overs} ov)
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-xs font-bold text-foreground">
+                      <span className="truncate">{rm.team2Name}</span>
+                      <span className="text-emerald-500 shrink-0">
+                        {rm.team2Runs}/{rm.team2Wickets} ({rm.team2Overs} ov)
+                      </span>
+                    </div>
+                    {(rm.result || rm.momPlayerName) && (
+                      <p className="text-[10px] text-muted-foreground pt-1 border-t border-border/40 truncate">
+                        {rm.result || ""}
+                        {rm.result && rm.momPlayerName ? " · " : ""}
+                        {rm.momPlayerName ? `MOM: ${rm.momPlayerName}` : ""}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
-      {/* Wagon Wheel + Pitch Map side by side */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        <WagonWheel balls={demo.balls} />
-        <PitchMap balls={demo.balls} />
-      </div>
-
-      {/* Player Career Stats full width */}
-      <PlayerCareerStats players={demo.players} />
+          {livePlayers.length > 0 && <PlayerCareerStats players={livePlayers} />}
+        </>
+      )}
     </section>
   );
 }

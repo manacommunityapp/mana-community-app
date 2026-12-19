@@ -11,17 +11,19 @@ import {
   Building,
 } from 'lucide-react';
 import type { TeamProfile } from './TeamHubTypes';
-import { getCachedTeamLogo } from './teamImageUtils';
+import { TeamLogoBadge } from './TeamLogoBadge';
 
 interface TeamCardRichProps {
   team: TeamProfile;
   onViewRoster: (team: TeamProfile) => void;
+  onEditLogo?: (team: TeamProfile) => void;
   className?: string;
 }
 
 export const TeamCardRich: React.FC<TeamCardRichProps> = ({
   team,
   onViewRoster,
+  onEditLogo,
   className = '',
 }) => {
   const color = team.colorHex || '#4f46e5';
@@ -31,7 +33,6 @@ export const TeamCardRich: React.FC<TeamCardRichProps> = ({
   const budget = team.totalBudget;
   const remaining = team.remainingBudget ?? (budget != null && spent != null ? Math.max(0, budget - spent) : undefined);
   const spentPct = budget != null && budget > 0 && spent != null ? Math.min(100, Math.round((spent / budget) * 100)) : 0;
-  const teamLogo = team.logoUrl || getCachedTeamLogo(team.name);
 
   // Role counters
   const batsmenCount = squad.filter((p) => p.role === 'BATSMAN').length;
@@ -57,22 +58,16 @@ export const TeamCardRich: React.FC<TeamCardRichProps> = ({
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             {/* Team Logo / Badge */}
-            <div
-              className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center text-2xl font-black text-white shadow-md shrink-0 transition-transform group-hover:scale-105 overflow-hidden"
-              style={{
-                background: `linear-gradient(135deg, ${color}, ${team.secondaryColor || color}dd)`,
-              }}
-            >
-              {teamLogo ? (
-                <img
-                  src={teamLogo}
-                  alt={team.name}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                team.emoji || team.name.slice(0, 2).toUpperCase()
-              )}
-            </div>
+            <TeamLogoBadge
+              name={team.name}
+              logoUrl={team.logoUrl}
+              emoji={team.emoji}
+              colorHex={color}
+              teamId={team.id}
+              className="w-12 h-12 sm:w-14 sm:h-14 shadow-md transition-transform group-hover:scale-105"
+              textClassName="text-xl font-black"
+              roundedClassName="rounded-2xl"
+            />
 
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap">
@@ -97,8 +92,21 @@ export const TeamCardRich: React.FC<TeamCardRichProps> = ({
             </div>
           </div>
 
-          {/* Quick Badges: Titles / Win Ratio */}
+          {/* Quick Badges: Titles / Win Ratio / Edit Logo */}
           <div className="flex flex-col items-end gap-1 shrink-0">
+            {onEditLogo && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEditLogo(team);
+                }}
+                className="px-2 py-0.5 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-indigo-50/90 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold hover:bg-indigo-100 cursor-pointer"
+                title="Upload or change team image"
+              >
+                📷 Logo
+              </button>
+            )}
             {team.titlesCount !== undefined && team.titlesCount > 0 && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/20 shadow-2xs">
                 <Trophy className="w-3 h-3" />

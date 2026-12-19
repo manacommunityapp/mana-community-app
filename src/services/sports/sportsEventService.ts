@@ -9,6 +9,9 @@ import type {
   SportsTournamentRequest,
   TournamentRegistration,
   PaginatedResponse,
+  PartnerPoolEntry,
+  PartnerRequest,
+  PartnerRequestSummary,
 } from "../../types/api";
 
 export interface EventRegistrationDetailsResponse {
@@ -383,6 +386,15 @@ export const sportsEventService = {
     return this.getTournamentRegistrations(eventId, latestOnly);
   },
 
+  /** GET /api/sports/events/registrations/batch?eventIds=... — single batch call across multiple events */
+  async getRegistrationsBatch(eventIds: number[]): Promise<EventRegistration[]> {
+    const uniqueIds = Array.from(new Set(eventIds.filter((id) => Number.isFinite(id))));
+    if (uniqueIds.length === 0) return [];
+    return apiClient.get<EventRegistration[]>(
+      `/sports/events/registrations/batch?eventIds=${uniqueIds.join(",")}`
+    );
+  },
+
   /** GET /api/sports/tournaments/{tournamentId}/all-registrations — batch load registrations across events */
   async getAllTournamentRegistrations(
     tournamentId: number,
@@ -465,12 +477,60 @@ export const sportsEventService = {
     return apiClient.put<EventRegistration>(`/sports/registrations/${registrationId}/nominate-partner${qs}`);
   },
 
+  /** GET /api/sports/partner-pool/events/{eventId} — players looking for a partner */
+  async getOpenPartnerPool(eventId: number): Promise<PartnerPoolEntry[]> {
+    return apiClient.get<PartnerPoolEntry[]>(`/sports/partner-pool/events/${eventId}`);
+  },
+
+  /** PUT /api/sports/partner-pool/registrations/{id}/looking — join or leave the open pool */
+  async setLookingForPartner(registrationId: number, value: boolean): Promise<PartnerPoolEntry> {
+    return apiClient.put<PartnerPoolEntry>(`/sports/partner-pool/registrations/${registrationId}/looking?value=${value}`);
+  },
+
+  /** POST /api/sports/partner-pool/requests — ask to pair with an open pool entry */
+  async createPartnerRequest(body: {
+    targetRegistrationId: number;
+    requesterFamilyMemberId?: number | null;
+    message?: string;
+  }): Promise<PartnerRequest> {
+    return apiClient.post<PartnerRequest>("/sports/partner-pool/requests", body);
+  },
+
+  /** GET /api/sports/partner-pool/requests/mine — sent and received partner requests */
+  async getMyPartnerRequests(): Promise<PartnerRequest[]> {
+    return apiClient.get<PartnerRequest[]>("/sports/partner-pool/requests/mine");
+  },
+
+  /** GET /api/sports/partner-pool/requests/event/{eventId} — admin view of event requests */
+  async getEventPartnerRequests(eventId: number): Promise<PartnerRequest[]> {
+    return apiClient.get<PartnerRequest[]>(`/sports/partner-pool/requests/event/${eventId}`);
+  },
+
+  /** GET /api/sports/partner-pool/requests/summary — per-event request counts for analytics */
+  async getPartnerRequestSummary(eventIds: number[]): Promise<PartnerRequestSummary[]> {
+    if (!eventIds.length) return [];
+    const params = new URLSearchParams({ eventIds: eventIds.join(",") });
+    return apiClient.get<PartnerRequestSummary[]>(`/sports/partner-pool/requests/summary?${params.toString()}`);
+  },
+
+  /** PUT /api/sports/partner-pool/requests/{id}/respond — accepting pairs the players */
+  async respondToPartnerRequest(requestId: number, accept: boolean, reason?: string): Promise<PartnerRequest> {
+    const reasonParam = reason ? `&reason=${encodeURIComponent(reason)}` : "";
+    return apiClient.put<PartnerRequest>(`/sports/partner-pool/requests/${requestId}/respond?accept=${accept}${reasonParam}`);
+  },
+
+  /** PUT /api/sports/partner-pool/requests/{id}/cancel — requester withdraws a request */
+  async cancelPartnerRequest(requestId: number): Promise<PartnerRequest> {
+    return apiClient.put<PartnerRequest>(`/sports/partner-pool/requests/${requestId}/cancel`);
+  },
+
   /** POST /api/sports/register-team — register a team with multiple members */
   async registerTeam(data: {
     eventId: number;
     categoryId: number;
     teamName: string;
     logoEmoji?: string;
+    logoUrl?: string;
     memberUserIds: number[];
     captainUserId?: number;
   }): Promise<EventRegistration[]> {

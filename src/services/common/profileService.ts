@@ -290,33 +290,9 @@ export const profileService = {
     };
   },
 
-  /** GET /api/profile/activities with graceful fallback */
+  /** GET /api/profile/activities. An empty list is valid; never synthesize activity. */
   async getActivities(): Promise<UserActivityItem[]> {
-    try {
-      const res = await apiClient.get<UserActivityItem[]>("/profile/activities");
-      if (Array.isArray(res) && res.length > 0) {
-        return res;
-      }
-    } catch {
-      // Fallback
-    }
-    return [
-      {
-        id: 1,
-        type: "community",
-        text: "Joined Mana Community",
-        time: "Recently",
-        iconType: "users",
-        color: "indigo",
-      },
-      {
-        id: 2,
-        type: "post",
-        text: "Active in Community Feed & Discussions",
-        time: "Recently",
-        iconType: "message",
-        color: "indigo",
-      },
-    ];
+    const res = await apiClient.get<UserActivityItem[]>("/profile/activities");
+    return Array.isArray(res) ? res : [];
   },
 };

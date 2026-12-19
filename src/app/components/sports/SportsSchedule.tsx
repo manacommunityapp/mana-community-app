@@ -33,7 +33,7 @@ import { TournamentScheduler } from "../scheduler/TournamentScheduler";
 import { SetupSchedule } from "../scheduler/SetupSchedule";
 import { ManualScheduler } from "../scheduler/ManualScheduler";
 import { ScheduleAdminTab } from "./admin/ScheduleAdminTab";
-import { tournamentService, type ConfigInfo, type EventInfo, type TournamentDropdownItem } from "../../../services/sports/tournamentService";
+import { tournamentService, type ConfigInfo, type EventInfo, type FeedLiveMatch, type ScoringConfig, type TossDecision, type TournamentDropdownItem } from "../../../services/sports/tournamentService";
 import { MatchDetailView } from "./MatchDetailView";
 import { LiveMatchView } from "./LiveMatchView";
 import { LiveScoringPanel } from "./LiveScoringPanel";
@@ -56,13 +56,15 @@ import { GenericLeaderboard } from "./GenericLeaderboard";
 import { RaceScoringPanel } from "./RaceScoringPanel";
 import { RaceResultsView } from "./RaceResultsView";
 import { TournamentSponsorBanner, DEFAULT_TOURNAMENT_SPONSORS } from "./sponsors";
-import { TeamsHubShowcase } from "./teams";
+import { TeamLogoBadge, TeamsHubShowcase } from "./teams";
 import { TournamentStageManager } from "./admin/TournamentStageManager";
 import { SchedulePublicationManager } from "./admin/SchedulePublicationManager";
 import { ScheduleVersionHistory } from "./admin/ScheduleVersionHistory";
 import { TournamentEventSelector } from "./admin/TournamentEventSelector";
 import { TournamentOperationsHub } from "./admin/TournamentOperationsHub";
 import { MatchScoringRulesModal } from "./MatchScoringRulesModal";
+import { MatchScoringSetupModal } from "./MatchScoringSetupModal";
+import type { HouseRulesConfig } from "./utils/cricketUtils";
 import { EmergencyScoreModal } from "./EmergencyScoreModal";
 import { StageProgressionBar } from "./StageProgressionBar";
 import {
@@ -1257,6 +1259,18 @@ export function SportsSchedule() {
     }, { replace: true });
   }, [setSearchParams]);
 
+  const handleScheduleSaved = useCallback(() => {
+    setSetupScheduleConfigId(null);
+    setActiveTab("Config");
+    setSearchParams(prev => {
+      const next = new URLSearchParams(prev);
+      next.set('tab', getScheduleTabSlug("Config"));
+      next.delete('configId');
+      lastSyncedSearchRef.current = next.toString();
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
+
   // Guard: Published Schedules is strictly for Admin and Sports Admin only
   useEffect(() => {
     if (!isSportsAdminOnly && activeTab === "Published Schedules") {
@@ -1268,7 +1282,7 @@ export function SportsSchedule() {
   const [scheduleLoadError, setScheduleLoadError] = useState<string | null>(null);
 
   // ─── Fixtures / Schedule state & handlers ───
-  const [fixturesList, setFixturesList] = useState<{ id: number; matchId?: number; configId?: number; tournamentName?: string; eventName?: string; roundName?: string; groupName?: string; stageKey?: TournamentStageKey; teamAId?: number; teamBId?: number; winnerTeamId?: number; winnerName?: string; name: string; sport: string; venue: string; date: string; time: string; scheduledAt?: string; publishedSchedule?: boolean; status: string; team1: string; team2: string; team1Flat?: string; team2Flat?: string; score1: string; score2: string; rawStartDate?: string | null; rawEndDate?: string | null }[]>([]);
+  const [fixturesList, setFixturesList] = useState<{ id: number; matchId?: number; configId?: number; tournamentName?: string; eventName?: string; roundName?: string; groupName?: string; stageKey?: TournamentStageKey; teamAId?: number; teamBId?: number; winnerTeamId?: number; winnerName?: string; name: string; sport: string; venue: string; date: string; time: string; scheduledAt?: string; publishedSchedule?: boolean; status: string; team1: string; team2: string; team1Logo?: string; team2Logo?: string; team1Flat?: string; team2Flat?: string; score1: string; score2: string; rawStartDate?: string | null; rawEndDate?: string | null }[]>([]);
   const [showFixtureForm, setShowFixtureForm] = useState(false);
   const [editingFixtureId, setEditingFixtureId] = useState<number | null>(null);
   const [fixtureName, setFixtureName] = useState("");
@@ -1303,6 +1317,10 @@ export function SportsSchedule() {
   const [activeMatchSport, setActiveMatchSport] = useState<string>("");
   const [activeMatchFixture, setActiveMatchFixture] = useState<{ configId?: number; teamAId?: number; teamBId?: number; team1: string; team2: string; roundName?: string; tournamentName?: string; eventName?: string } | null>(null);
   const [rulesModalFixture, setRulesModalFixture] = useState<any | null>(null);
+  const [scoreSetupFixture, setScoreSetupFixture] = useState<FeedLiveMatch | null>(null);
+  const [scoreSetupConfig, setScoreSetupConfig] = useState<ScoringConfig | null>(null);
+  const [scoreSetupConfigSource, setScoreSetupConfigSource] = useState<"match" | "default" | null>(null);
+  const [startingSetupMatch, setStartingSetupMatch] = useState(false);
   const [emergencyModalFixture, setEmergencyModalFixture] = useState<any | null>(null);
 
   const openLiveView = (fixture: { matchId?: number; sport: string; teamAId?: number; teamBId?: number; team1: string; team2: string; roundName?: string; tournamentName?: string; eventName?: string }) => {
@@ -1319,11 +1337,100 @@ export function SportsSchedule() {
     setViewingMatchId(fixture.matchId);
   };
 
-  const openLiveScoring = (fixture: { matchId?: number; configId?: number; sport: string; teamAId?: number; teamBId?: number; team1: string; team2: string; roundName?: string; tournamentName?: string; eventName?: string }) => {
+  const openLiveScoring = async (fixture: { matchId?: number; configId?: number; sport: string; teamAId?: number; teamBId?: number; team1: string; team2: string; team1Flat?: string; team2Flat?: string; roundName?: string; tournamentName?: string; eventName?: string; venue?: string; scheduledAt?: string; status?: string; score1?: string; score2?: string }) => {
     if (!fixture.matchId) return;
     setActiveMatchSport(fixture.sport);
     setActiveMatchFixture({ configId: fixture.configId, teamAId: fixture.teamAId, teamBId: fixture.teamBId, team1: fixture.team1, team2: fixture.team2, roundName: fixture.roundName, tournamentName: fixture.tournamentName, eventName: fixture.eventName });
-    setLiveScoringMatchId(fixture.matchId);
+
+    const hasLiveProgress = Boolean(String(fixture.score1 || "").trim() || String(fixture.score2 || "").trim());
+    if (hasLiveProgress) {
+      setLiveScoringMatchId(fixture.matchId);
+      return;
+    }
+
+    const sportType = getSportType(fixture.sport || fixture.eventName || "Sports") || "DEFAULT";
+    const [matchConfig, defaultConfig] = await Promise.all([
+      tournamentService.getMatchScoringConfig(fixture.matchId).catch(() => null),
+      tournamentService.getDefaultScoringConfig(sportType).catch(() => null),
+    ]);
+    const isCricketMatch = isCricketSport(fixture.sport || fixture.eventName || "");
+    const effectiveConfig = isCricketMatch
+      ? (matchConfig?.oversPerInnings && matchConfig.oversPerInnings > 0 ? matchConfig : null)
+      : matchConfig || defaultConfig;
+
+    setScoreSetupConfig(effectiveConfig);
+    setScoreSetupConfigSource(effectiveConfig ? (matchConfig ? "match" : "default") : null);
+    setScoreSetupFixture({
+      matchId: fixture.matchId,
+      configId: fixture.configId ?? null,
+      teamAId: fixture.teamAId ?? null,
+      teamBId: fixture.teamBId ?? null,
+      teamAName: fixture.team1,
+      teamBName: fixture.team2,
+      teamAFlat: fixture.team1Flat ?? null,
+      teamBFlat: fixture.team2Flat ?? null,
+      sportName: fixture.sport,
+      eventName: fixture.eventName ?? null,
+      tournamentName: fixture.tournamentName ?? null,
+      roundName: fixture.roundName ?? null,
+      venueName: fixture.venue ?? null,
+      scheduledAt: fixture.scheduledAt ?? null,
+      status: fixture.status || "LIVE",
+    });
+  };
+
+  const handleConfirmScheduleScoreSetup = async (params: {
+    oversLimit?: number;
+    ballsPerOver?: number;
+    maxOversPerBowler?: number;
+    houseRules?: HouseRulesConfig;
+    tossWinnerTeamId?: number;
+    tossDecision?: TossDecision;
+  }) => {
+    if (!scoreSetupFixture) return;
+    const match = scoreSetupFixture;
+    setStartingSetupMatch(true);
+    try {
+      const sportName = match.sportName || match.eventName || "Sports";
+      if (isCricketSport(sportName)) {
+        const overs = params.oversLimit || 20;
+        const bowlerMax = params.maxOversPerBowler || Math.ceil(overs / 5);
+        const balls = params.ballsPerOver || 6;
+        await tournamentService.updateMatchConfigOverride(match.matchId, {
+          sportType: "CRICKET",
+          periodsCount: 2,
+          mustWinByTwo: false,
+          hasOvertime: false,
+          hasPenaltyShootout: false,
+          oversPerInnings: overs,
+          maxOversPerBowler: bowlerMax,
+          ballsPerOver: balls,
+          noExtraRuns: params.houseRules?.enabled !== false && !!params.houseRules?.noExtraRuns,
+          noFreeHits: params.houseRules?.enabled !== false && !!params.houseRules?.noFreeHits,
+        });
+        if (params.houseRules && typeof localStorage !== "undefined") {
+          try {
+            localStorage.setItem(`mc-match-${match.matchId}-house-rules`, JSON.stringify(params.houseRules));
+          } catch {}
+        }
+      }
+      if (params.tossWinnerTeamId && params.tossDecision) {
+        try {
+          await tournamentService.recordMatchToss(match.matchId, {
+            tossWinnerTeamId: params.tossWinnerTeamId,
+            tossDecision: params.tossDecision,
+          });
+        } catch {
+          // Non-blocking if toss API fails
+        }
+      }
+      setScoreSetupFixture(null);
+      setLiveScoringMatchId(match.matchId);
+    } catch (error: any) {
+      toast.error(error?.message || "Could not start scoring for this match.");
+    } finally {
+      setStartingSetupMatch(false);
+    }
   };
 
   const activeIsCricket = isCricketSport(activeMatchSport);
@@ -2438,6 +2545,8 @@ export function SportsSchedule() {
                 : "SCHEDULED",
             team1: m.teamAName || m.homeName || m.teamA?.name || m.placeholderTeamA || "TBD",
             team2: m.teamBName || m.awayName || m.teamB?.name || m.placeholderTeamB || "TBD",
+            team1Logo: m.teamALogo || m.teamA?.logoUrl || undefined,
+            team2Logo: m.teamBLogo || m.teamB?.logoUrl || undefined,
             team1Flat: m.teamAFlat || m.homeFlat,
             team2Flat: m.teamBFlat || m.awayFlat,
             score1: m.scoreTeamA || "",
@@ -2592,16 +2701,10 @@ export function SportsSchedule() {
             </button>
           )}
           <button
-            className={`nav-item ${activeTab === "Config" ? "active" : ""}`}
+            className={`nav-item ${activeTab === "Config" || activeTab === "Setup Schedule" ? "active" : ""}`}
             onClick={() => changeActiveTab("Config")}
           >
             <div className="nav-dot"></div>Config
-          </button>
-          <button
-            className={`nav-item ${activeTab === "Setup Schedule" ? "active" : ""}`}
-            onClick={() => changeActiveTab("Setup Schedule")}
-          >
-            <div className="nav-dot"></div>Setup Schedule
           </button>
           <button
             className={`nav-item ${activeTab === "Manual" ? "active" : ""}`}
@@ -2990,7 +3093,33 @@ export function SportsSchedule() {
                                   {formatRoundStageLabel(fixture.roundName, fixture.groupName, fixture.stageKey)}
                                 </span>
                               </div>
-                              <h4 className="text-sm font-bold text-slate-800 leading-snug">{fixture.team1} vs {fixture.team2}</h4>
+                              <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                                <span className="inline-flex items-center gap-1 text-sm font-bold text-slate-800 leading-snug">
+                                  <TeamLogoBadge
+                                    name={fixture.team1}
+                                    logoUrl={fixture.team1Logo}
+                                    teamId={fixture.teamAId}
+                                    colorHex="#4f46e5"
+                                    className="w-5 h-5"
+                                    textClassName="text-[8px] font-bold"
+                                    roundedClassName="rounded-md"
+                                  />
+                                  <span>{fixture.team1}</span>
+                                </span>
+                                <span className="text-[11px] font-bold text-slate-400">vs</span>
+                                <span className="inline-flex items-center gap-1 text-sm font-bold text-slate-800 leading-snug">
+                                  <TeamLogoBadge
+                                    name={fixture.team2}
+                                    logoUrl={fixture.team2Logo}
+                                    teamId={fixture.teamBId}
+                                    colorHex="#0d9488"
+                                    className="w-5 h-5"
+                                    textClassName="text-[8px] font-bold"
+                                    roundedClassName="rounded-md"
+                                  />
+                                  <span>{fixture.team2}</span>
+                                </span>
+                              </div>
                               <p className="text-xs text-slate-500 mt-0.5 truncate max-w-[160px] sm:max-w-[220px]">{fixture.venue}</p>
                             </div>
                           </div>
@@ -3138,14 +3267,36 @@ export function SportsSchedule() {
                             </span>
                             <span className="shrink-0">{fixture.date}</span>
                           </div>
-                          <div className="space-y-0.5 sm:space-y-1">
-                            <div className="flex items-center justify-between">
-                              <span className={`text-xs ${team1Leads ? "font-bold text-slate-800" : "text-slate-600"}`}>{fixture.team1}</span>
-                              <span className={`text-xs font-mono font-bold ${team1Leads ? "text-slate-800" : "text-slate-500"}`}>{score1Text}</span>
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1.5 min-w-0">
+                                <TeamLogoBadge
+                                  name={fixture.team1}
+                                  logoUrl={fixture.team1Logo}
+                                  teamId={fixture.teamAId}
+                                  colorHex="#4f46e5"
+                                  className="w-4 h-4"
+                                  textClassName="text-[7px] font-bold"
+                                  roundedClassName="rounded"
+                                />
+                                <span className={`text-xs truncate ${team1Leads ? "font-bold text-slate-800" : "text-slate-600"}`}>{fixture.team1}</span>
+                              </span>
+                              <span className={`text-xs font-mono font-bold shrink-0 ${team1Leads ? "text-slate-800" : "text-slate-500"}`}>{score1Text}</span>
                             </div>
-                            <div className="flex items-center justify-between">
-                              <span className={`text-xs ${team2Leads ? "font-bold text-slate-800" : "text-slate-600"}`}>{fixture.team2}</span>
-                              <span className={`text-xs font-mono font-bold ${team2Leads ? "text-slate-800" : "text-slate-500"}`}>{score2Text}</span>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1.5 min-w-0">
+                                <TeamLogoBadge
+                                  name={fixture.team2}
+                                  logoUrl={fixture.team2Logo}
+                                  teamId={fixture.teamBId}
+                                  colorHex="#0d9488"
+                                  className="w-4 h-4"
+                                  textClassName="text-[7px] font-bold"
+                                  roundedClassName="rounded"
+                                />
+                                <span className={`text-xs truncate ${team2Leads ? "font-bold text-slate-800" : "text-slate-600"}`}>{fixture.team2}</span>
+                              </span>
+                              <span className={`text-xs font-mono font-bold shrink-0 ${team2Leads ? "text-slate-800" : "text-slate-500"}`}>{score2Text}</span>
                             </div>
                           </div>
                         </div>
@@ -3671,15 +3822,26 @@ export function SportsSchedule() {
                     {/* Teams and Scores Display */}
                     <div className="mt-2 bg-slate-50 rounded-lg sm:rounded-xl p-2 border border-slate-100">
                       <div className="grid grid-cols-2 gap-2">
-                        <div className="flex min-w-0 items-center justify-between gap-1">
-                          <div className="min-w-0">
-                            <span className={`text-[11px] sm:text-xs font-semibold block truncate ${winnerIsTeam1 ? "text-emerald-700 font-extrabold" : "text-slate-600"}`}>
-                              {fixture.team1}
-                            </span>
-                            {winnerIsTeam1 && <span className="mt-0.5 inline-flex items-center gap-0.5 text-[9px] font-bold uppercase tracking-wide text-emerald-700"><Trophy className="h-2.5 w-2.5" />Winner</span>}
-                            {fixture.team1Flat && (
-                              <span className="text-[9px] sm:text-[10px] text-slate-400 font-normal block truncate">🏠 {fixture.team1Flat}</span>
-                            )}
+                        <div className="flex min-w-0 items-center justify-between gap-1.5">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <TeamLogoBadge
+                              name={fixture.team1}
+                              logoUrl={fixture.team1Logo}
+                              teamId={fixture.teamAId}
+                              colorHex="#4f46e5"
+                              className="w-6 h-6"
+                              textClassName="text-[9px] font-bold"
+                              roundedClassName="rounded-lg"
+                            />
+                            <div className="min-w-0">
+                              <span className={`text-[11px] sm:text-xs font-semibold block truncate ${winnerIsTeam1 ? "text-emerald-700 font-extrabold" : "text-slate-600"}`}>
+                                {fixture.team1}
+                              </span>
+                              {winnerIsTeam1 && <span className="mt-0.5 inline-flex items-center gap-0.5 text-[9px] font-bold uppercase tracking-wide text-emerald-700"><Trophy className="h-2.5 w-2.5" />Winner</span>}
+                              {fixture.team1Flat && (
+                                <span className="text-[9px] sm:text-[10px] text-slate-400 font-normal block truncate">🏠 {fixture.team1Flat}</span>
+                              )}
+                            </div>
                           </div>
                           {(isLive || isCompleted) && (
                             <span className="text-[10px] font-bold font-mono bg-white px-1.5 py-0.5 rounded border border-slate-200 shadow-sm text-slate-800 shrink-0">
@@ -3687,15 +3849,26 @@ export function SportsSchedule() {
                             </span>
                           )}
                         </div>
-                        <div className="flex min-w-0 items-center justify-between gap-1">
-                          <div className="min-w-0">
-                            <span className={`text-[11px] sm:text-xs font-semibold block truncate ${winnerIsTeam2 ? "text-emerald-700 font-extrabold" : "text-slate-600"}`}>
-                              {fixture.team2}
-                            </span>
-                            {winnerIsTeam2 && <span className="mt-0.5 inline-flex items-center gap-0.5 text-[9px] font-bold uppercase tracking-wide text-emerald-700"><Trophy className="h-2.5 w-2.5" />Winner</span>}
-                            {fixture.team2Flat && (
-                              <span className="text-[9px] sm:text-[10px] text-slate-400 font-normal block truncate">🏠 {fixture.team2Flat}</span>
-                            )}
+                        <div className="flex min-w-0 items-center justify-between gap-1.5">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <TeamLogoBadge
+                              name={fixture.team2}
+                              logoUrl={fixture.team2Logo}
+                              teamId={fixture.teamBId}
+                              colorHex="#0d9488"
+                              className="w-6 h-6"
+                              textClassName="text-[9px] font-bold"
+                              roundedClassName="rounded-lg"
+                            />
+                            <div className="min-w-0">
+                              <span className={`text-[11px] sm:text-xs font-semibold block truncate ${winnerIsTeam2 ? "text-emerald-700 font-extrabold" : "text-slate-600"}`}>
+                                {fixture.team2}
+                              </span>
+                              {winnerIsTeam2 && <span className="mt-0.5 inline-flex items-center gap-0.5 text-[9px] font-bold uppercase tracking-wide text-emerald-700"><Trophy className="h-2.5 w-2.5" />Winner</span>}
+                              {fixture.team2Flat && (
+                                <span className="text-[9px] sm:text-[10px] text-slate-400 font-normal block truncate">🏠 {fixture.team2Flat}</span>
+                              )}
+                            </div>
                           </div>
                           {(isLive || isCompleted) && (
                             <span className="text-[10px] font-bold font-mono bg-white px-1.5 py-0.5 rounded border border-slate-200 shadow-sm text-slate-800 shrink-0">
@@ -4652,7 +4825,7 @@ export function SportsSchedule() {
 
       {/* Config */}
       {activeTab === "Config" && (
-        isAdmin ? <TournamentScheduler onEditSchedule={handleEditScheduleFromConfig} /> : (
+        isAdmin ? <TournamentScheduler onEditSchedule={handleEditScheduleFromConfig} onOpenSetup={() => changeActiveTab("Setup Schedule")} /> : (
           <div className="bg-white rounded-xl p-8 text-center text-slate-500 border border-slate-200">
             <ShieldAlert className="w-10 h-10 text-red-500 mx-auto mb-2" />
             <div className="font-bold text-slate-800">Access Restricted</div>
@@ -4667,6 +4840,7 @@ export function SportsSchedule() {
           <SetupSchedule
             initialEventId={setupScheduleEventId || eventId}
             initialConfigId={setupScheduleConfigId}
+            onScheduleSaved={handleScheduleSaved}
             onClearConfigSelection={() => {
               setSetupScheduleConfigId(null);
               setSearchParams(prev => {
@@ -4891,6 +5065,30 @@ export function SportsSchedule() {
           />
         )
       )}
+      {/* Match Scoring Setup Modal (1. Teams -> 2. Rules -> 3. Toss -> 4. Score) */}
+      {scoreSetupFixture && createPortal(
+        <MatchScoringSetupModal
+          isOpen={Boolean(scoreSetupFixture)}
+          onClose={() => setScoreSetupFixture(null)}
+          match={scoreSetupFixture}
+          initialConfig={scoreSetupConfig}
+          configSource={scoreSetupConfigSource}
+          isStarting={startingSetupMatch}
+          onConfirmStart={handleConfirmScheduleScoreSetup}
+          onOpenRulesModal={() => {
+            setRulesModalFixture({
+              matchId: scoreSetupFixture.matchId,
+              configId: scoreSetupFixture.configId,
+              eventName: scoreSetupFixture.eventName,
+              tournamentName: scoreSetupFixture.tournamentName,
+              sport: scoreSetupFixture.sportName,
+              name: `${scoreSetupFixture.teamAName} vs ${scoreSetupFixture.teamBName}`,
+            });
+          }}
+        />,
+        document.body
+      )}
+
       {/* Match Scoring Rules Modal (Admin / Match or Event Scope) */}
       {rulesModalFixture && (
         <MatchScoringRulesModal

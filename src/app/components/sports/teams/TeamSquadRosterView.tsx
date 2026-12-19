@@ -23,6 +23,7 @@ import {
   CircleDot,
 } from 'lucide-react';
 import type { TeamProfile, SquadMember, PlayerRoleType, PlayerAcquisitionStatus } from './TeamHubTypes';
+import { TeamLogoBadge } from './TeamLogoBadge';
 
 interface TeamSquadRosterViewProps {
   team: TeamProfile;
@@ -150,11 +151,16 @@ export const TeamSquadRosterView: React.FC<TeamSquadRosterViewProps> = ({
         <div className="relative z-10 space-y-4">
           {/* Logo + Name */}
           <div className="flex items-center gap-3">
-            <div
-              className="w-14 h-14 rounded-2xl flex items-center justify-center text-2xl font-black bg-white/15 backdrop-blur-md border border-white/25 shadow-lg shrink-0"
-            >
-              {team.emoji || team.name.slice(0, 2).toUpperCase()}
-            </div>
+            <TeamLogoBadge
+              name={team.name}
+              logoUrl={team.logoUrl}
+              emoji={team.emoji}
+              colorHex={color}
+              teamId={team.id}
+              className="w-14 h-14 border border-white/25 shadow-lg"
+              textClassName="text-2xl font-black"
+              roundedClassName="rounded-2xl"
+            />
             <div>
               {team.shortName && (
                 <span className="text-[9px] font-extrabold uppercase tracking-widest text-white/60 block">{team.shortName}</span>

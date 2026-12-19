@@ -20,6 +20,9 @@ export interface AdminEventRow {
   minAge: number | null;
   maxAge: number | null;
   maxParticipants: number | null;
+  minPlayers?: number | null;
+  maxPlayers?: number | null;
+  requiredTeams?: number | null;
   registrationStatus: string | null;
   auctionStatus: string | null;
   sport: AdminSportRef | null;
@@ -58,7 +61,11 @@ export interface AdminRegistrationRow {
   eventName: string | null;
   sportName: string | null;
   registeredAt: string | null;
+  verifiedAt?: string | null;
   proposedTeamName: string | null;
+  /** Partner-pool flags returned by the analytics dashboard projection. */
+  lookingForPartner?: boolean | null;
+  partnerConfirmationStatus?: string | null;
 }
 
 export interface SportsAdminOverview {

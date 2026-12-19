@@ -3,6 +3,7 @@ import { Loader2, Edit2, Trash2, ArrowLeft, Plus, X, Search, HelpCircle, Upload,
 import { useNavigate } from "react-router";
 import { toast, Toaster } from "sonner";
 import { sportsService } from "../../../services/sports/sportsService";
+import { communityService } from "../../../services/community/communityService";
 import { confirmAction } from "../../../utils/AlertUtils";
 import { useAuth } from "../../../contexts/AuthContext";
 import type { SportMeta, MatchFormat } from "../../../types/api";
@@ -19,6 +20,7 @@ export function AdminSportsMeta({ isTab = false }: AdminSportsMetaProps) {
   const { user, isAdmin } = useAuth();
   
   const [sports, setSports] = useState<SportMeta[]>([]);
+  const [communityNames, setCommunityNames] = useState<Record<number, string>>({});
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   
@@ -41,6 +43,11 @@ export function AdminSportsMeta({ isTab = false }: AdminSportsMetaProps) {
       return;
     }
     fetchSports();
+    communityService.getCommunities()
+      .then((communities) => {
+        setCommunityNames(Object.fromEntries(communities.map((community) => [community.id, community.name])));
+      })
+      .catch(() => { /* Sport metadata still renders without community names. */ });
   }, [isAdmin, isTab]);
 
   const fetchSports = async () => {
@@ -473,8 +480,8 @@ export function AdminSportsMeta({ isTab = false }: AdminSportsMetaProps) {
                           {s.active ? "Active" : "Inactive"}
                         </span>
                         {s.communityId ? (
-                          <span className="text-[10px] sm:text-[11px] bg-amber-50 text-amber-700 px-1.5 py-0.5 rounded font-medium truncate max-w-[110px]" title={`ID: ${s.communityId}`}>
-                            {s.community?.name || `Community #${s.communityId}`}
+                          <span className="text-[10px] sm:text-[11px] bg-amber-50 text-amber-700 px-1.5 py-0.5 rounded font-medium truncate max-w-[160px]" title={s.community?.name || communityNames[s.communityId] || "Community"}>
+                            {s.community?.name || communityNames[s.communityId] || "Community"}
                           </span>
                         ) : (
                           <span className="text-[10px] sm:text-[11px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded font-medium">

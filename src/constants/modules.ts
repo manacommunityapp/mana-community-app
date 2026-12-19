@@ -48,7 +48,19 @@ export const CANONICAL_MODULES: ModuleCatalogDef[] = [
 
   { key: "SPORTS", label: "Sports", category: "LIFESTYLE_ENGAGEMENT", sortOrder: 22 },
   { key: "EVENTS", label: "Events", category: "LIFESTYLE_ENGAGEMENT", sortOrder: 23 },
-  { key: "SOCIAL_CIRCLES", label: "Social Circles & Kitty Party", category: "LIFESTYLE_ENGAGEMENT", sortOrder: 24, parentModuleKey: "EVENTS", aliases: ["KITTY_PARTY", "SOCIAL"] },
+  {
+    key: "SOCIAL_CIRCLES",
+    label: "Social Circles & Kitty Party",
+    category: "LIFESTYLE_ENGAGEMENT",
+    sortOrder: 24,
+    parentModuleKey: "EVENTS",
+    aliases: ["KITTY_PARTY", "SOCIAL"],
+    submodules: [
+      { key: "KITTY_CIRCLES", label: "Kitty Party Circles, Ledger & Payout Rotation" },
+      { key: "HOUSIE_GAMES", label: "Live Housie Rooms & Expense Split" },
+      { key: "INTEREST_CIRCLES", label: "Hobby & Social Circles" },
+    ],
+  },
   { key: "ENTERTAINMENT", label: "Entertainment & Movies", category: "LIFESTYLE_ENGAGEMENT", sortOrder: 25, aliases: ["MOVIES"] },
   { key: "DISCOVER", label: "Discover", category: "LIFESTYLE_ENGAGEMENT", sortOrder: 26, aliases: ["COMMUNITY_GRAPH"] },
   { key: "JOBS", label: "Jobs & Referrals", category: "LIFESTYLE_ENGAGEMENT", sortOrder: 27, aliases: ["CPN"] },

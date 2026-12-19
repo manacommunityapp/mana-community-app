@@ -47,8 +47,9 @@ export const ENDPOINT_ACCESS_RULES: EndpointAccessRule[] = [
   { pathPrefix: "/sports", module: "SPORTS", methods: ["GET"], anyPermissions: [VIEW_SPORTS_MENU, VIEW_SPORTS_MAIN] },
   { pathPrefix: "/sports-events", module: "SPORTS", methods: ["GET"], anyPermissions: [VIEW_SPORTS_MENU, VIEW_SPORTS_MAIN] },
 
-  // Marketplace
+  // Marketplace & Jewellery
   { pathPrefix: "/marketplace", module: "MARKETPLACE", methods: ["GET"], anyPermissions: [VIEW_MARKETPLACE] },
+  { pathPrefix: "/jewellery", module: "JEWELLERY" },
 
   // Visitors
   { pathPrefix: "/visitors", module: "VISITORS", methods: ["GET"], anyPermissions: [VIEW_VISITORS] },

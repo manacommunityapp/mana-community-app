@@ -9,10 +9,20 @@ import type {
   FormatScope,
 } from "../../types/sportsCricheroes";
 
+/** Strips trailing profile sub-tab segments (e.g. /matches, /stats) from canonical CricHeroes URLs. */
+export function normalizeCricHeroesUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  const match = trimmed.match(/^(https?:\/\/[^/]+\/player-profile\/\d+(?:\/[^/?#]+)?)/i);
+  return match ? match[1] : trimmed;
+}
+
 export const sportsCricHeroesService = {
   /** POST /api/cricheroes/link — link a CricHeroes profile to an auction player */
   async linkProfile(data: CricHeroesLinkRequest): Promise<CricHeroesLinkResponse> {
-    return apiClient.post<CricHeroesLinkResponse>("/cricheroes/link", data);
+    return apiClient.post<CricHeroesLinkResponse>("/cricheroes/link", {
+      ...data,
+      cricHeroesUrl: normalizeCricHeroesUrl(data.cricHeroesUrl),
+    });
   },
 
   /** DELETE /api/cricheroes/link/{playerId} — unlink CricHeroes from player */
@@ -42,7 +52,7 @@ export const sportsCricHeroesService = {
 
   /** GET /api/cricheroes/preview?url={url} — preview a CricHeroes profile before linking */
   async previewProfile(url: string): Promise<CricHeroesPlayerProfile> {
-    return apiClient.get<CricHeroesPlayerProfile>(`/cricheroes/preview?url=${encodeURIComponent(url)}`);
+    return apiClient.get<CricHeroesPlayerProfile>(`/cricheroes/preview?url=${encodeURIComponent(normalizeCricHeroesUrl(url))}`);
   },
 
   /** GET /api/cricheroes/rating/{playerId} — computed player rating & tier */

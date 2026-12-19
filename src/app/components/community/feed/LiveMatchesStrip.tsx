@@ -20,6 +20,7 @@ import { MatchScoringRulesModal } from "../../sports/MatchScoringRulesModal";
 import { MatchScoringSetupModal } from "../../sports/MatchScoringSetupModal";
 import type { HouseRulesConfig } from "../../sports/utils/cricketUtils";
 import { getSportType, isCricketSport, isTimeSport } from "../../sports/utils/sportScoringConstants";
+import { TeamLogoBadge } from "../../sports/teams/TeamLogoBadge";
 
 const POLL_MS = 60_000;
 const MAX_CARDS = 3;
@@ -263,8 +264,15 @@ function formatScheduledDateTime(iso?: string | null): string {
  */
 // ── Cricbuzz-Style Format Helpers ──────────────────────────────────────────
 
-function formatCricketScore(score?: string | null): string {
-  if (!score || score === "0" || score === "—") return "—";
+export function isPendingCricketScore(score?: string | null): boolean {
+  const s = String(score ?? "").trim().toLowerCase();
+  return !s || s === "0" || s === "—" || s === "-" || s === "pending" || s === "yet to bat" || s === "tbd";
+}
+
+export function formatCricketScore(score?: string | null, liveMatch = false): string {
+  if (isPendingCricketScore(score)) {
+    return liveMatch ? "Yet to bat" : "—";
+  }
   const s = String(score).trim();
   // If already formatted like "142/3 (18.2 ov)" or "142/3"
   if (s.includes("/") || s.includes("ov")) return s;
@@ -290,11 +298,11 @@ function extractCricketScores(state: LiveMatchStateData, match: FeedLiveMatch): 
     ? `${inn2.totalRuns}/${inn2.totalWickets ?? 0} (${inn2.totalOvers || "0.0"} ov)`
     : "";
 
-  const isTeamABattingFirst = Boolean(
-    (inn1?.battingTeamId && (inn1.battingTeamId === state.teamAId || (match.teamAId && inn1.battingTeamId === match.teamAId))) ||
-    (inn1?.battingTeamName && match.teamAName && inn1.battingTeamName.toLowerCase().includes(match.teamAName.toLowerCase())) ||
-    (inn1?.battingTeamName && state.teamAName && inn1.battingTeamName.toLowerCase().includes(state.teamAName.toLowerCase()))
-  );
+  const teamAId = state.teamAId ?? match.teamAId;
+  const battingName = inn1?.battingTeamName?.toLowerCase();
+  const isTeamABattingFirst = inn1?.battingTeamId != null && teamAId != null
+    ? inn1.battingTeamId === teamAId
+    : Boolean(battingName && [match.teamAName, state.teamAName].some((name) => name?.toLowerCase() === battingName));
 
   if (isTeamABattingFirst) {
     if (inn1ScoreStr) scoreA = inn1ScoreStr;
@@ -305,6 +313,23 @@ function extractCricketScores(state: LiveMatchStateData, match: FeedLiveMatch): 
   }
 
   return { scoreA, scoreB, isWicket };
+}
+
+/** The short update published for each scoring action in a cricket match. */
+export interface ScoreDelta {
+  eventType?: string;
+  matchStatus?: string;
+  score?: { teamAScore?: string | null; teamBScore?: string | null };
+  lastBall?: { isWicket?: boolean };
+}
+
+export function applyScoreDelta(match: FeedLiveMatch, delta: ScoreDelta): FeedLiveMatch {
+  return {
+    ...match,
+    scoreTeamA: delta.score?.teamAScore ?? match.scoreTeamA,
+    scoreTeamB: delta.score?.teamBScore ?? match.scoreTeamB,
+    status: delta.matchStatus || match.status,
+  };
 }
 
 function extractGenericScores(state: GenericMatchState, match: FeedLiveMatch): { scoreA: string; scoreB: string } {
@@ -320,7 +345,7 @@ function extractGenericScores(state: GenericMatchState, match: FeedLiveMatch): {
   return { scoreA, scoreB };
 }
 
-function getMatchContextNarrative(m: FeedLiveMatch, isLive: boolean): { text: string; highlight?: boolean } {
+export function getMatchContextNarrative(m: FeedLiveMatch, isLive: boolean): { text: string; highlight?: boolean } {
   if (!isLive) {
     if (m.winnerName) {
       return { text: `Winner: ${m.winnerName}`, highlight: true };
@@ -330,10 +355,12 @@ function getMatchContextNarrative(m: FeedLiveMatch, isLive: boolean): { text: st
 
   const isCricket = /cricket/i.test(m.sportName || "");
   if (isCricket) {
-    if (m.scoreTeamB && m.scoreTeamB !== "0" && m.scoreTeamB !== "—" && m.scoreTeamA && m.scoreTeamA !== "0") {
+    const aHasScore = !isPendingCricketScore(m.scoreTeamA);
+    const bHasScore = !isPendingCricketScore(m.scoreTeamB);
+    if (aHasScore && bHasScore) {
       return { text: "2nd Innings in progress · Chase on", highlight: true };
     }
-    if (m.scoreTeamA && m.scoreTeamA !== "0" && (!m.scoreTeamB || m.scoreTeamB === "0" || m.scoreTeamB === "—")) {
+    if (aHasScore || bHasScore) {
       return { text: "1st Innings in progress", highlight: false };
     }
     return { text: "Live Action · In Progress", highlight: false };
@@ -382,6 +409,7 @@ export function LiveMatchesStrip() {
   const [flashingMatchIds, setFlashingMatchIds] = useState<Record<number, "score" | "wicket">>({});
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
+  const [pausedIds, setPausedIds] = useState<Record<number, boolean>>({});
 
   const checkScroll = useCallback(() => {
     const el = scrollContainerRef.current;
@@ -482,7 +510,16 @@ export function LiveMatchesStrip() {
       setScoreSetupConfigSource(effectiveConfig ? (matchConfig ? "match" : "default") : null);
       setScoreSetupNeedsCricketConfig(isCricketMatch && !effectiveConfig);
       setShowScoreRules(false);
-      setScoreSetupMatch(match);
+
+      // If live scoring has already begun (score present), resume live console directly;
+      // otherwise walk the scorer through 1. Teams -> 2. Rules -> 3. Toss -> 4. Score first.
+      const hasLiveProgress = Boolean(match.scoreTeamA || match.scoreTeamB);
+      if (isLiveStatus(match.status) && hasLiveProgress) {
+        setScoreSetupMatch(null);
+        setScoringMatch(match);
+      } else {
+        setScoreSetupMatch(match);
+      }
     } catch (error: any) {
       toast.error(error?.message || "Could not load scoring rules. The match has not been started.");
     } finally {
@@ -543,8 +580,9 @@ export function LiveMatchesStrip() {
             tossWinnerTeamId: params.tossWinnerTeamId,
             tossDecision: params.tossDecision,
           });
-        } catch {
-          // Non-blocking if toss API fails
+        } catch (error) {
+          // The toss decides which side bats in cricket, so scoring must not start without it.
+          if (isCricketSport(sportName)) throw error;
         }
       }
 
@@ -646,11 +684,13 @@ export function LiveMatchesStrip() {
               teamAName,
               teamAId: resolved.teamAId ?? resolved.homeId ?? resolved.team1Id ?? resolved.teamA?.id ?? match.teamAId,
               teamAFlat: resolved.teamAFlat ?? resolved.homeFlat ?? resolved.team1Flat ?? match.teamAFlat,
+              teamALogo: resolved.teamALogo ?? resolved.teamA?.logoUrl ?? match.teamALogo,
             } : {}),
             ...(teamBName ? {
               teamBName,
               teamBId: resolved.teamBId ?? resolved.awayId ?? resolved.team2Id ?? resolved.teamB?.id ?? match.teamBId,
               teamBFlat: resolved.teamBFlat ?? resolved.awayFlat ?? resolved.team2Flat ?? match.teamBFlat,
+              teamBLogo: resolved.teamBLogo ?? resolved.teamB?.logoUrl ?? match.teamBLogo,
             } : {}),
           });
         });
@@ -700,6 +740,18 @@ export function LiveMatchesStrip() {
     };
   }, [load, sportsEnabled]);
 
+  // Keeps the module cache in step, so a remount does not bring back an older score.
+  const patchMatch = useCallback((matchId: number, update: (m: FeedLiveMatch) => FeedLiveMatch) => {
+    const apply = (list: FeedLiveMatch[]) => list.map((m) => (m.matchId === matchId ? update(m) : m));
+    if (stripCache) stripCache = { ...stripCache, matches: apply(stripCache.matches) };
+    setMatches(apply);
+  }, []);
+
+  // Not cleared with the subscriptions below: completing a match changes them straight away.
+  useEffect(() => () => {
+    if (refreshTimer.current) clearTimeout(refreshTimer.current);
+  }, []);
+
   // 3. Real-time score updates: per-match websocket subscriptions for active live matches
   const liveIdsKey = matches.filter((m) => isLiveStatus(m.status)).map((m) => m.matchId).join(",");
   useEffect(() => {
@@ -712,41 +764,49 @@ export function LiveMatchesStrip() {
       unsubs.push(
         stompClient.subscribe(`/topic/match/${id}/state`, (body: any) => {
           if (!body) return;
+          // Scoring a ball publishes a delta; a recorded result or toss publishes the full
+          // match state. The bare ball record also sent here is covered by the delta.
+          const delta = body.score ? (body as ScoreDelta) : null;
+          const fullState = body.innings1 ? (body as LiveMatchStateData) : null;
+          if (!delta && !fullState) return;
           const matchNum = Number(id);
-          const stateData = body as LiveMatchStateData;
 
           // 1. Immediately patch the card in local state (0ms latency!)
-          setMatches((prev) =>
-            prev.map((m) => {
-              if (m.matchId !== matchNum) return m;
-              const { scoreA, scoreB } = extractCricketScores(stateData, m);
-              return {
-                ...m,
-                scoreTeamA: scoreA || m.scoreTeamA,
-                scoreTeamB: scoreB || m.scoreTeamB,
-                status: stateData.status || "LIVE",
-              };
-            })
-          );
+          patchMatch(matchNum, (m) => {
+            if (delta) return applyScoreDelta(m, delta);
+            const { scoreA, scoreB } = extractCricketScores(fullState!, m);
+            return {
+              ...m,
+              scoreTeamA: scoreA || m.scoreTeamA,
+              scoreTeamB: scoreB || m.scoreTeamB,
+              status: fullState!.status || m.status,
+            };
+          });
 
-          // 2. Trigger instant visual flash indicator
-          const isWicket = Boolean(
-            stateData.recentBalls?.[0]?.isWicket ||
-            (typeof body === "string" && body.includes("WICKET"))
-          );
-          setFlashingMatchIds((prev) => ({ ...prev, [matchNum]: isWicket ? "wicket" : "score" }));
-          setTimeout(() => {
-            setFlashingMatchIds((prev) => {
-              const copy = { ...prev };
-              delete copy[matchNum];
-              return copy;
-            });
-          }, 1200);
+          const paused = delta
+            ? delta.eventType === "MATCH_PAUSED" ? true : delta.eventType === "MATCH_RESUMED" ? false : undefined
+            : fullState!.paused;
+          if (paused !== undefined) setPausedIds((prev) => ({ ...prev, [matchNum]: paused }));
+
+          // 2. Trigger instant visual flash indicator (not for a pause or an innings change)
+          if (!delta || delta.eventType === "BALL_SCORED" || delta.eventType === "UNDO_BALL") {
+            const isWicket = delta
+              ? delta.eventType === "BALL_SCORED" && Boolean(delta.lastBall?.isWicket)
+              : Boolean(fullState!.recentBalls?.[0]?.isWicket);
+            setFlashingMatchIds((prev) => ({ ...prev, [matchNum]: isWicket ? "wicket" : "score" }));
+            setTimeout(() => {
+              setFlashingMatchIds((prev) => {
+                const copy = { ...prev };
+                delete copy[matchNum];
+                return copy;
+              });
+            }, 1200);
+          }
 
           // 3. Only if match completed or moved away from LIVE, reconcile structure in background
-          if (stateData.status === "COMPLETED") {
+          if ((delta?.matchStatus ?? fullState?.status) === "COMPLETED") {
             if (refreshTimer.current) clearTimeout(refreshTimer.current);
-            refreshTimer.current = setTimeout(load, 2000);
+            refreshTimer.current = setTimeout(() => load(true), 2000);
           }
         })
       );
@@ -754,23 +814,21 @@ export function LiveMatchesStrip() {
       // Generic sports state updates (badminton, football, tennis, etc.)
       unsubs.push(
         stompClient.subscribe(`/topic/match/${id}/generic-state`, (body: any) => {
-          if (!body) return;
+          // Without Redis, cricket ball messages are delivered on this topic too.
+          if (!body || body.score !== undefined || body.inningsNumber !== undefined) return;
           const matchNum = Number(id);
           const stateData = body as GenericMatchState;
 
           // 1. Immediately patch the card in local state (0ms latency!)
-          setMatches((prev) =>
-            prev.map((m) => {
-              if (m.matchId !== matchNum) return m;
-              const { scoreA, scoreB } = extractGenericScores(stateData, m);
-              return {
-                ...m,
-                scoreTeamA: scoreA || m.scoreTeamA,
-                scoreTeamB: scoreB || m.scoreTeamB,
-                status: stateData.status || "LIVE",
-              };
-            })
-          );
+          patchMatch(matchNum, (m) => {
+            const { scoreA, scoreB } = extractGenericScores(stateData, m);
+            return {
+              ...m,
+              scoreTeamA: scoreA || m.scoreTeamA,
+              scoreTeamB: scoreB || m.scoreTeamB,
+              status: stateData.status || "LIVE",
+            };
+          });
 
           // 2. Trigger instant visual flash indicator
           setFlashingMatchIds((prev) => ({ ...prev, [matchNum]: "score" }));
@@ -785,7 +843,7 @@ export function LiveMatchesStrip() {
           // 3. Only if match completed, reconcile structure in background
           if (stateData.status === "COMPLETED") {
             if (refreshTimer.current) clearTimeout(refreshTimer.current);
-            refreshTimer.current = setTimeout(load, 2000);
+            refreshTimer.current = setTimeout(() => load(true), 2000);
           }
         })
       );
@@ -793,9 +851,8 @@ export function LiveMatchesStrip() {
 
     return () => {
       unsubs.forEach((u) => u());
-      if (refreshTimer.current) clearTimeout(refreshTimer.current);
     };
-  }, [liveIdsKey, load]);
+  }, [liveIdsKey, load, patchMatch]);
 
   const dismiss = (matchId: number) => {
     const next = [...dismissed, matchId];
@@ -1027,7 +1084,7 @@ export function LiveMatchesStrip() {
   const isCricket = (m: FeedLiveMatch) => /cricket/i.test(m.sportName || "");
 
   return (
-    <section aria-label="Live sports matches" className="space-y-2">
+    <section aria-label="Live sports matches" className="space-y-2 font-sans text-left">
       {/* Strip Header */}
       <div className="flex items-center justify-between gap-1 px-0.5 sm:gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
@@ -1115,7 +1172,9 @@ export function LiveMatchesStrip() {
             const isCompleted = m.status === "COMPLETED";
             const isUpcoming = !live && !isCompleted;
             const isCricketMatch = isCricket(m);
-            const narrative = getMatchContextNarrative(m, live);
+            const narrative = live && pausedIds[m.matchId]
+              ? { text: "Scoring paused", highlight: true }
+              : getMatchContextNarrative(m, live);
             const flashType = flashingMatchIds[m.matchId];
             const roundStageLabel = getRoundStageLabel(m.roundName);
 
@@ -1211,83 +1270,135 @@ export function LiveMatchesStrip() {
                   </div>
 
                   {/* Tournament / Event subtitle */}
-                  <p className="mb-0.5 truncate text-[10px] font-medium text-slate-400 sm:mb-1 sm:text-[11px]">
-                    {[m.tournamentName, m.eventName, roundStageLabel ? null : m.roundName].filter(Boolean).join(" · ")}
+                  <p className="mb-1 truncate text-[10px] font-medium text-slate-500 sm:mb-1.5 sm:text-[11px]">
+                    {[
+                      m.tournamentName,
+                      m.eventName,
+                      roundStageLabel ? null : m.roundName?.replace(/_/g, " "),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </p>
 
-                  {/* Teams & Scores (Cricbuzz Bold Layout with Winner Accent) */}
-                  <div className="space-y-0.5 rounded-lg border border-slate-100 bg-slate-50/90 p-1.5 group-hover:border-indigo-100 group-hover:bg-indigo-50/30 transition-colors sm:space-y-1 sm:rounded-xl sm:p-2">
+                  {/* Teams & Scores (Broadcast Card Layout with Winner & Live Accent) */}
+                  <div className="space-y-1 rounded-xl border border-slate-200/80 bg-slate-50/80 p-2 group-hover:border-indigo-200/80 group-hover:bg-indigo-50/25 transition-colors sm:p-2.5">
                     {/* Team A */}
-                    <div className={`flex items-center justify-between gap-1.5 p-0.5 rounded-md transition-colors ${
-                      isTeamAWinner ? "bg-amber-100/70 border border-amber-300/60" : ""
-                    }`}>
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        {isTeamAWinner && (
-                          <Trophy className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0" />
-                        )}
-                        <span className={`text-xs truncate ${
-                          isTeamAWinner ? "font-black text-slate-900" : "font-bold text-slate-900 group-hover:text-indigo-950"
+                    {(() => {
+                      const teamAPending = !isUpcoming && isCricketMatch && isPendingCricketScore(m.scoreTeamA);
+                      const teamAScoreLabel = isUpcoming
+                        ? "—"
+                        : isCricketMatch
+                        ? formatCricketScore(m.scoreTeamA, live)
+                        : (m.scoreTeamA || "0");
+                      return (
+                        <div className={`flex items-center justify-between gap-2 px-1 py-0.5 rounded-lg transition-colors ${
+                          isTeamAWinner ? "bg-amber-100/70 border border-amber-300/60" : ""
                         }`}>
-                          {m.teamAName}
-                        </span>
-                        {m.teamAFlat && (
-                          <span className="text-[9px] font-semibold text-slate-500 bg-white border border-slate-200 px-1 py-0.2 rounded shrink-0">
-                            {m.teamAFlat}
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <TeamLogoBadge
+                              name={m.teamAName}
+                              logoUrl={m.teamALogo}
+                              teamId={m.teamAId}
+                              colorHex="#6366f1"
+                              className="w-5 h-5"
+                              textClassName="text-[8px] font-bold"
+                              roundedClassName="rounded-md"
+                            />
+                            {isTeamAWinner && (
+                              <Trophy className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0" />
+                            )}
+                            <span className={`text-xs truncate ${
+                              isTeamAWinner ? "font-black text-slate-900" : "font-bold text-slate-900 group-hover:text-indigo-950"
+                            }`}>
+                              {m.teamAName}
+                            </span>
+                            {m.teamAFlat && (
+                              <span className="text-[9px] font-semibold text-slate-500 bg-white border border-slate-200 px-1.5 py-0.2 rounded shrink-0">
+                                {m.teamAFlat}
+                              </span>
+                            )}
+                          </div>
+                          <span className={`text-xs sm:text-[13px] tracking-tight shrink-0 transition-colors ${
+                            isTeamAWinner
+                              ? "font-mono text-emerald-700 font-black scale-105"
+                              : flashType
+                              ? "font-mono text-emerald-600 font-extrabold scale-105"
+                              : teamAPending
+                              ? "font-sans italic text-slate-400 font-medium text-[11px]"
+                              : isUpcoming
+                              ? "font-mono text-slate-400 font-semibold"
+                              : "font-mono tabular-nums text-slate-900 font-black"
+                          }`}>
+                            {teamAScoreLabel}
                           </span>
-                        )}
-                      </div>
-                      <span className={`text-xs sm:text-sm font-mono tracking-tight shrink-0 transition-colors ${
-                        isTeamAWinner
-                          ? "text-emerald-700 font-black scale-105"
-                          : flashType
-                          ? "text-emerald-600 font-extrabold scale-105"
-                          : (isUpcoming ? "text-slate-400 font-semibold" : "text-slate-900 font-black")
-                      }`}>
-                        {isUpcoming ? "—" : (isCricketMatch ? formatCricketScore(m.scoreTeamA) : (m.scoreTeamA || "0"))}
-                      </span>
-                    </div>
+                        </div>
+                      );
+                    })()}
 
                     {/* Team B */}
-                    <div className={`flex items-center justify-between gap-1.5 p-0.5 rounded-md transition-colors ${
-                      isTeamBWinner ? "bg-amber-100/70 border border-amber-300/60" : ""
-                    }`}>
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        {isTeamBWinner && (
-                          <Trophy className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0" />
-                        )}
-                        <span className={`text-xs truncate ${
-                          isTeamBWinner ? "font-black text-slate-900" : "font-bold text-slate-900 group-hover:text-indigo-950"
+                    {(() => {
+                      const teamBPending = !isUpcoming && isCricketMatch && isPendingCricketScore(m.scoreTeamB);
+                      const teamBScoreLabel = isUpcoming
+                        ? "—"
+                        : isCricketMatch
+                        ? formatCricketScore(m.scoreTeamB, live)
+                        : (m.scoreTeamB || "0");
+                      return (
+                        <div className={`flex items-center justify-between gap-2 px-1 py-0.5 rounded-lg transition-colors ${
+                          isTeamBWinner ? "bg-amber-100/70 border border-amber-300/60" : ""
                         }`}>
-                          {m.teamBName}
-                        </span>
-                        {m.teamBFlat && (
-                          <span className="text-[9px] font-semibold text-slate-500 bg-white border border-slate-200 px-1 py-0.2 rounded shrink-0">
-                            {m.teamBFlat}
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <TeamLogoBadge
+                              name={m.teamBName}
+                              logoUrl={m.teamBLogo}
+                              teamId={m.teamBId}
+                              colorHex="#f97316"
+                              className="w-5 h-5"
+                              textClassName="text-[8px] font-bold"
+                              roundedClassName="rounded-md"
+                            />
+                            {isTeamBWinner && (
+                              <Trophy className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0" />
+                            )}
+                            <span className={`text-xs truncate ${
+                              isTeamBWinner ? "font-black text-slate-900" : "font-bold text-slate-900 group-hover:text-indigo-950"
+                            }`}>
+                              {m.teamBName}
+                            </span>
+                            {m.teamBFlat && (
+                              <span className="text-[9px] font-semibold text-slate-500 bg-white border border-slate-200 px-1.5 py-0.2 rounded shrink-0">
+                                {m.teamBFlat}
+                              </span>
+                            )}
+                          </div>
+                          <span className={`text-xs sm:text-[13px] tracking-tight shrink-0 transition-colors ${
+                            isTeamBWinner
+                              ? "font-mono text-emerald-700 font-black scale-105"
+                              : flashType
+                              ? "font-mono text-emerald-600 font-extrabold scale-105"
+                              : teamBPending
+                              ? "font-sans italic text-slate-400 font-medium text-[11px]"
+                              : isUpcoming
+                              ? "font-mono text-slate-400 font-semibold"
+                              : "font-mono tabular-nums text-slate-900 font-black"
+                          }`}>
+                            {teamBScoreLabel}
                           </span>
-                        )}
-                      </div>
-                      <span className={`text-xs sm:text-sm font-mono tracking-tight shrink-0 transition-colors ${
-                        isTeamBWinner
-                          ? "text-emerald-700 font-black scale-105"
-                          : flashType
-                          ? "text-emerald-600 font-extrabold scale-105"
-                          : (isUpcoming ? "text-slate-400 font-semibold" : "text-slate-900 font-black")
-                      }`}>
-                        {isUpcoming ? "—" : (isCricketMatch ? formatCricketScore(m.scoreTeamB) : (m.scoreTeamB || "0"))}
-                      </span>
-                    </div>
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
 
                 {/* Cricbuzz-Style Contextual Dynamic Narrative & Action CTA */}
-                <div className="mt-1 border-t border-slate-100 pt-1 flex items-center justify-between gap-2">
+                <div className="mt-1.5 border-t border-slate-100 pt-1.5 flex items-center justify-between gap-2">
                   <div className="min-w-0 flex-1">
                     <p className={`truncate text-[10px] font-medium sm:text-[11px] ${
                       isUpcoming
                         ? "text-blue-700 font-semibold"
                         : isCompleted
                         ? "text-emerald-700 font-black"
-                        : (narrative.highlight ? "text-indigo-600 font-bold" : "text-slate-500")
+                        : (narrative.highlight ? "text-indigo-600 font-bold" : "text-slate-600")
                     }`}>
                       {isUpcoming ? `🗓️ ${formatScheduledDateTime(m.scheduledAt)}` : (isCompleted ? `🏆 ${narrative.text}` : narrative.text)}
                       {m.venueName && <span className="font-normal text-slate-400">{narrative.text ? " · " : ""}📍 {m.venueName}</span>}
@@ -1340,19 +1451,19 @@ export function LiveMatchesStrip() {
                       </button>
                     </div>
                   ) : (
-                    <span className={`inline-flex items-center gap-1 text-[11px] font-black px-2.5 py-1 rounded-lg transition-colors shrink-0 ${
+                    <span className={`inline-flex items-center gap-1 text-[11px] font-black px-2.5 py-1 rounded-lg border transition-colors shrink-0 ${
                       isUpcoming
-                        ? "text-blue-700 group-hover:text-blue-800 bg-blue-50 group-hover:bg-blue-100"
-                        : "text-indigo-600 group-hover:text-indigo-700 bg-indigo-50/90 group-hover:bg-indigo-100"
+                        ? "border-blue-200/80 text-blue-700 group-hover:text-white bg-blue-50 group-hover:bg-blue-600 group-hover:border-blue-600"
+                        : "border-indigo-200/80 text-indigo-700 group-hover:text-white bg-indigo-50/90 group-hover:bg-indigo-600 group-hover:border-indigo-600"
                     }`}>
                       {isUpcoming ? (
                         <>
-                          <Calendar className="w-2.5 h-2.5 text-blue-600" />
+                          <Calendar className="w-2.5 h-2.5 transition-colors" />
                           <span>Fixture</span>
                         </>
                       ) : (
                         <>
-                          <Play className="w-2.5 h-2.5 fill-indigo-600" />
+                          <Play className="w-2.5 h-2.5 fill-current transition-colors" />
                           <span>{live ? "Watch" : "Card"}</span>
                         </>
                       )}
@@ -1438,7 +1549,7 @@ export function LiveMatchesStrip() {
         document.body
       )}
 
-      {scoreSetupMatch && (
+      {scoreSetupMatch && createPortal(
         <MatchScoringSetupModal
           isOpen={Boolean(scoreSetupMatch)}
           onClose={() => {
@@ -1451,10 +1562,11 @@ export function LiveMatchesStrip() {
           isStarting={startingMatchId === scoreSetupMatch.matchId}
           onConfirmStart={handleConfirmScoreSetup}
           onOpenRulesModal={() => setShowScoreRules(true)}
-        />
+        />,
+        document.body
       )}
 
-      {scoreSetupMatch && (
+      {scoreSetupMatch && createPortal(
         <MatchScoringRulesModal
           isOpen={showScoreRules}
           onClose={() => setShowScoreRules(false)}
@@ -1465,14 +1577,19 @@ export function LiveMatchesStrip() {
             setScoreSetupConfig(updatedConfig);
             setScoreSetupConfigSource("match");
           }}
-        />
+        />,
+        document.body
       )}
 
-      {scoringMatch && (() => {
+      {scoringMatch && createPortal((() => {
         const sportName = scoringMatch.sportName || scoringMatch.eventName || "Sports";
         const sportType = getSportType(sportName) || "DEFAULT";
         const playerA = scoringMatch.teamAName || (isIndividualSport(sportType) ? "Player 1" : "Team A");
         const playerB = scoringMatch.teamBName || (isIndividualSport(sportType) ? "Player 2" : "Team B");
+        const handleCloseScorer = () => {
+          setScoringMatch(null);
+          void load(true);
+        };
 
         if (isCricketSport(sportName)) {
           return (
@@ -1481,23 +1598,27 @@ export function LiveMatchesStrip() {
               configId={scoringMatch.configId ?? undefined}
               teamAName={playerA}
               teamBName={playerB}
-              onClose={() => setScoringMatch(null)}
+              roundName={scoringMatch.roundName ?? undefined}
+              tournamentName={scoringMatch.tournamentName ?? undefined}
+              eventName={scoringMatch.eventName ?? undefined}
+              venueName={scoringMatch.venueName ?? undefined}
+              onClose={handleCloseScorer}
             />
           );
         }
         if (isTimeSport(sportName)) {
-          return <RaceScoringPanel matchId={scoringMatch.matchId} sportType={sportType} onClose={() => setScoringMatch(null)} />;
+          return <RaceScoringPanel matchId={scoringMatch.matchId} sportType={sportType} onClose={handleCloseScorer} />;
         }
         return (
           <GenericLiveScoringPanel
             matchId={scoringMatch.matchId}
             sportType={sportType}
-            onClose={() => setScoringMatch(null)}
+            onClose={handleCloseScorer}
             teamA={{ id: scoringMatch.teamAId || 1, name: playerA, color: "#6366f1" }}
             teamB={{ id: scoringMatch.teamBId || 2, name: playerB, color: "#f97316" }}
           />
         );
-      })()}
+      })(), document.body)}
 
       {/* All Live Matches Modal Popup */}
       {allMatchesModalOpen && (
@@ -1738,6 +1859,15 @@ export function LiveMatchesStrip() {
                               isModalTeamAWinner ? "bg-amber-100/70 border border-amber-300/60" : ""
                             }`}>
                               <div className="flex items-center gap-1.5 min-w-0">
+                                <TeamLogoBadge
+                                  name={m.teamAName}
+                                  logoUrl={m.teamALogo}
+                                  teamId={m.teamAId}
+                                  colorHex="#6366f1"
+                                  className="w-5 h-5"
+                                  textClassName="text-[8px] font-bold"
+                                  roundedClassName="rounded-md"
+                                />
                                 {isModalTeamAWinner && (
                                   <Trophy className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0" />
                                 )}
@@ -1763,6 +1893,15 @@ export function LiveMatchesStrip() {
                               isModalTeamBWinner ? "bg-amber-100/70 border border-amber-300/60" : ""
                             }`}>
                               <div className="flex items-center gap-1.5 min-w-0">
+                                <TeamLogoBadge
+                                  name={m.teamBName}
+                                  logoUrl={m.teamBLogo}
+                                  teamId={m.teamBId}
+                                  colorHex="#f97316"
+                                  className="w-5 h-5"
+                                  textClassName="text-[8px] font-bold"
+                                  roundedClassName="rounded-md"
+                                />
                                 {isModalTeamBWinner && (
                                   <Trophy className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0" />
                                 )}
@@ -2101,6 +2240,15 @@ export function LiveMatchesStrip() {
                               isTeamAWinner ? "bg-emerald-50/80" : ""
                             }`}>
                               <div className="flex items-center gap-1.5 min-w-0">
+                                <TeamLogoBadge
+                                  name={m.teamAName}
+                                  logoUrl={m.teamALogo}
+                                  teamId={m.teamAId}
+                                  colorHex="#6366f1"
+                                  className="w-5 h-5"
+                                  textClassName="text-[8px] font-bold"
+                                  roundedClassName="rounded-md"
+                                />
                                 {isTeamAWinner && (isChampionshipFinal ? (
                                   <span className="relative inline-flex h-5 w-5 shrink-0 items-center justify-center" aria-label="Final winner">
                                     <Trophy className="h-4 w-4 animate-[bounce_2.4s_ease-in-out_infinite] text-amber-500 motion-reduce:animate-none" />
@@ -2132,6 +2280,15 @@ export function LiveMatchesStrip() {
                               isTeamBWinner ? "bg-emerald-50/80" : ""
                             }`}>
                               <div className="flex items-center gap-1.5 min-w-0">
+                                <TeamLogoBadge
+                                  name={m.teamBName}
+                                  logoUrl={m.teamBLogo}
+                                  teamId={m.teamBId}
+                                  colorHex="#f97316"
+                                  className="w-5 h-5"
+                                  textClassName="text-[8px] font-bold"
+                                  roundedClassName="rounded-md"
+                                />
                                 {isTeamBWinner && (isChampionshipFinal ? (
                                   <span className="relative inline-flex h-5 w-5 shrink-0 items-center justify-center" aria-label="Final winner">
                                     <Trophy className="h-4 w-4 animate-[bounce_2.4s_ease-in-out_infinite] text-amber-500 motion-reduce:animate-none" />

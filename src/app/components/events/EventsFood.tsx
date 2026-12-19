@@ -1,3 +1,4 @@
+import { eventLog } from "../../../utils/eventLog";
 import { useState, useEffect, useMemo } from "react";
 import {
   TrendingDown, Plus, UtensilsCrossed, Loader2, CheckCircle2, Calendar, MapPin,
@@ -434,7 +435,7 @@ export function EventsFood() {
         const fresh = await foodPantryService.getItems().catch(() => []);
         if (Array.isArray(fresh)) setPantryItems(fresh);
       } catch (err: any) {
-        console.warn("Failed to persist pantry item to database:", err);
+        eventLog.warn("Failed to persist pantry item to database:", err);
       }
     }
 
@@ -564,14 +565,14 @@ export function EventsFood() {
             </div>
           )}
 
-          <button
+          <button type="button"
             onClick={exportCateringCSV}
             className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 text-slate-700 hover:bg-slate-200 text-xs font-semibold rounded-xl transition cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" /> Export Sheet
           </button>
 
-          <button
+          <button type="button"
             onClick={openCreateMealModal}
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-orange-500 hover:bg-orange-600 text-white transition-all shadow-sm cursor-pointer"
           >
@@ -627,7 +628,7 @@ export function EventsFood() {
         <div className="bg-white rounded-xl sm:rounded-2xl border border-slate-100 shadow-[0_2px_12px_rgba(0,0,0,0.05)] overflow-hidden">
           <div className="flex items-center justify-between px-3 sm:px-6 pt-3 sm:pt-5 pb-2 sm:pb-4 border-b border-slate-50">
             <h2 className="font-bold text-slate-800">Menu Preparation &amp; Batches</h2>
-            <button
+            <button type="button"
               onClick={openCreateMealModal}
               className="flex items-center gap-1 text-xs font-bold text-orange-600 hover:underline cursor-pointer"
             >
@@ -681,20 +682,20 @@ export function EventsFood() {
                           <span>👨‍🍳 {m.caterer || "Temple Kitchen"}</span>
                         </div>
                         <div className="flex items-center gap-1.5 ml-auto">
-                          <button
+                          <button type="button"
                             onClick={() => openRsvpModal(m)}
                             className="px-2 py-1 rounded-lg text-[10px] font-bold bg-orange-100 text-orange-800 hover:bg-orange-200 transition-colors cursor-pointer"
                           >
                             RSVP Pass
                           </button>
-                          <button
+                          <button type="button"
                             onClick={() => openEditMealModal(m)}
                             className="p-1 text-slate-400 hover:text-orange-600 hover:bg-orange-50 rounded-md transition cursor-pointer"
                             title="Edit Meal"
                           >
                             <Pencil className="w-3.5 h-3.5" />
                           </button>
-                          <button
+                          <button type="button"
                             onClick={() => handleDeleteMeal(m.id)}
                             className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition cursor-pointer"
                             title="Delete Meal"
@@ -710,7 +711,7 @@ export function EventsFood() {
                 <div className="py-8 text-center text-slate-400 space-y-2">
                   <UtensilsCrossed className="w-8 h-8 mx-auto text-slate-300" />
                   <p className="text-xs font-semibold">No meal batches scheduled for this event yet.</p>
-                  <button
+                  <button type="button"
                     onClick={openCreateMealModal}
                     className="text-xs text-orange-600 font-bold hover:underline cursor-pointer"
                   >
@@ -905,7 +906,7 @@ export function EventsFood() {
           <h2 className="font-bold text-slate-800 flex items-center gap-2">
             <UtensilsCrossed className="w-4 h-4 text-emerald-500" /> Meal Preferences & Registration
           </h2>
-          <button
+          <button type="button"
             onClick={() => { if (!showMealReg) initMealDays(); setShowMealReg(!showMealReg); }}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition-all shadow-sm cursor-pointer"
           >

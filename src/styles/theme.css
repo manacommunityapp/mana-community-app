@@ -23,6 +23,7 @@
   --mana-accent-pressed: #312e81;
   --mana-accent-glow: rgba(79, 70, 229, 0.15);
   --mana-accent-soft: rgba(79, 70, 229, 0.10);
+  --hero-gradient: linear-gradient(120deg, #1e1b4b 0%, #312e81 55%, #4c1d95 100%);
 
   /* Status */
   --mana-success: #10b981;
@@ -107,13 +108,13 @@
   --chart-4: #f59e0b;
   --chart-5: #10b981;
   --radius: 0.75rem;
-  --sidebar: #1e1b4b;
-  --sidebar-foreground: #c7d2fe;
-  --sidebar-primary: #6366f1;
+  --sidebar: #1e2772;
+  --sidebar-foreground: #dce4ff;
+  --sidebar-primary: #4f46e5;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #2e2a6e;
-  --sidebar-accent-foreground: #e0e7ff;
-  --sidebar-border: rgba(99, 102, 241, 0.25);
+  --sidebar-accent: #3746a8;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgba(255, 255, 255, 0.12);
   --sidebar-ring: #818cf8;
 }
 
@@ -388,7 +389,7 @@ canvas {
 .stagger-8 { animation-delay: 400ms; }
 
 .bg-sidebar {
-  background: #0f172a !important; /* Refined Slate-900 / Groww Dark */
+  background: var(--hero-gradient) !important;
 }
 
 /* Groww Clean Slate Design System Utilities */

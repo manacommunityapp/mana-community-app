@@ -750,6 +750,15 @@ export function Feed() {
   const [activeCoverPickerMediaIndex, setActiveCoverPickerMediaIndex] = useState<number | null>(null);
 
   const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    if (searchParams.get("compose") !== "1") return;
+    if (canPost) setIsCreateModalOpen(true);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete("compose");
+      return next;
+    }, { replace: true });
+  }, [searchParams, setSearchParams, canPost]);
   const activeFilter = searchParams.get("filter") || "ALL";
   const setActiveFilter = (filter: string) => {
     setSearchParams((prev) => {

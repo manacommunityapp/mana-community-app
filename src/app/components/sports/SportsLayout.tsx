@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useLocation } from "react-router";
-import { LayoutDashboard, Medal, CalendarDays, Gavel, ShieldCog, BarChart3, Trophy, ChevronRight, Award, Shield, Users, Dumbbell, Newspaper, MessageSquare, ShieldCheck } from "lucide-react";
+import { LayoutDashboard, Medal, CalendarDays, Gavel, ShieldCog, BarChart3, Trophy, ChevronRight, Award, Shield, Users, Dumbbell, Newspaper, ShieldCheck, Flame } from "lucide-react";
 import { SportsNotificationBell } from "./SportsNotificationBell";
 import { useAuth } from "../../../contexts/AuthContext";
 import {
@@ -22,13 +22,14 @@ export const sportsNav = [
   { to: "/sports/my-sports", label: "My Sports", icon: Medal },
   { to: "/sports/tournaments", label: "Tournaments", icon: Trophy },
   { to: "/sports/schedule", label: "Schedule", icon: CalendarDays },
+  { to: "/sports/fan-picks", label: "Fan Picks", icon: Trophy },
   { to: "/sports/trainers", label: "Trainers", icon: Dumbbell },
   { to: "/sports/my-teams", label: "My Teams", icon: Shield },
+  { to: "/sports/fan-zone", label: "Fan Zone", icon: Flame },
   { to: "/sports/auction", label: "Auction", icon: Gavel },
   { to: "/sports/badges", label: "Badges", icon: Award },
-  { to: "/sports/feed", label: "Feed", icon: Newspaper },
+  { to: "/sports/feed", label: "Dugout", icon: Newspaper },
   { to: "/sports/find-players", label: "Find Players", icon: Users },
-  { to: "/sports/messages", label: "Messages", icon: MessageSquare },
   { to: "/sports/insurance", label: "Insurance", icon: ShieldCheck },
   { to: "/sports/admin", label: "Admin", icon: ShieldCog },
   { to: "/sports/analytics", label: "Analytics", icon: BarChart3 },
@@ -48,17 +49,19 @@ export function isSportsNavItemVisible(label: string, ctx: SportsNavFilterContex
     case "Dashboard":
       return ctx.hasPermission(VIEW_SPORTS_MAIN);
     case "My Sports":
-      return canAccessAdminSportsTabs && ctx.hasPermission(VIEW_EVENT_REGISTRATIONS);
+      return canAccessAdminSportsTabs || ctx.hasAnyPermission(VIEW_EVENT_REGISTRATIONS, VIEW_SPORTS_MAIN);
     case "Tournaments":
       return canAccessAdminSportsTabs && ctx.hasPermission(VIEW_SPORTS_MAIN);
     case "Schedule":
       return canAccessAdminSportsTabs || ctx.hasPermission(VIEW_SPORTS_MAIN);
     case "My Teams":
-      return ctx.hasAnyPermission(VIEW_SPORTS_MAIN, VIEW_LIVE_AUCTION);
+      return false;
+    case "Fan Zone":
+      return ctx.hasPermission(VIEW_SPORTS_MAIN);
     case "Trainers":
-      return ctx.isSuperAdmin;
+      return canAccessAdminSportsTabs || ctx.hasAnyPermission(VIEW_SPORTS_MAIN, VIEW_EVENT_REGISTRATIONS);
     case "Badges":
-      return ctx.isSuperAdmin;
+      return false;
     case "Auction":
       return ctx.hasAnyPermission(
         VIEW_AUCTION_CONFIG,
@@ -75,14 +78,15 @@ export function isSportsNavItemVisible(label: string, ctx: SportsNavFilterContex
         CREATE_EDIT_PLAYER_POOL,
         CREATE_EDIT_EVENT_REGISTRATIONS
       );
+    case "Fan Picks":
+      return false;
     case "Feed":
-      return ctx.isSuperAdmin;
+    case "Dugout":
+      return false;
     case "Find Players":
-      return ctx.isSuperAdmin;
-    case "Messages":
-      return ctx.isSuperAdmin;
+      return false;
     case "Insurance":
-      return ctx.isSuperAdmin;
+      return false;
     case "Analytics":
       return canAccessAdminSportsTabs;
     default:
@@ -93,6 +97,16 @@ export function isSportsNavItemVisible(label: string, ctx: SportsNavFilterContex
 export function SportsLayout() {
   const { hasPermission, hasAnyPermission, isAdmin, isSuperAdmin, isSportsAdmin } = useAuth();
   const location = useLocation();
+
+  // Warm the analytics snapshot (and its data-service chunk) when the user hovers or
+  // focuses the Analytics tab, so opening the page does not start from an empty cache.
+  // The dynamic import keeps the analytics module out of the sports layout bundle.
+  const prefetchAnalytics = (to: string) => {
+    if (to !== "/sports/analytics") return;
+    void import("../../../services/admin/analyticsService")
+      .then((module) => module.prefetchAnalyticsSnapshot())
+      .catch(() => undefined);
+  };
 
   // Current sports sub-section, for the breadcrumb trail (Home › Sports › …).
   const activeItem = sportsNav.find((item) =>
@@ -159,6 +173,8 @@ export function SportsLayout() {
               key={to}
               to={to}
               end={end}
+              onMouseEnter={() => prefetchAnalytics(to)}
+              onFocus={() => prefetchAnalytics(to)}
               className="flex-1 min-w-[90px] sm:min-w-0 select-none group"
             >
               {({ isActive }) => (

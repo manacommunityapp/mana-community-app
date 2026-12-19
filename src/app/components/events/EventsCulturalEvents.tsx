@@ -364,7 +364,7 @@ export function EventsCulturalEvents() {
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">Manage performances, registrations, and stage requirements</p>
         </div>
-        <button onClick={openCreate}
+        <button type="button" onClick={openCreate}
           className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-violet-500 text-white hover:bg-violet-600 transition-all shadow-sm">
           <Plus className="w-3.5 h-3.5" /> Create Cultural Event
         </button>
@@ -435,14 +435,14 @@ export function EventsCulturalEvents() {
                       </div>
                       <div className="flex items-center gap-1.5 flex-shrink-0">
                         {ce.needsRegistration !== false && !isFull && (
-                          <button onClick={() => openRegister(ce)}
+                          <button type="button" onClick={() => openRegister(ce)}
                             className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-violet-500 text-white hover:bg-violet-600 transition-colors shadow-sm">
                             <Plus className="w-3 h-3" /> Register
                           </button>
                         )}
                         {isFull && <span className="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-rose-50 text-rose-600">Full</span>}
-                        <button onClick={() => openEdit(ce)} className="p-1.5 rounded-lg hover:bg-indigo-50 text-slate-400 hover:text-indigo-600 transition-colors" title="Edit"><Pencil className="w-3.5 h-3.5" /></button>
-                        <button onClick={() => handleDelete(ce)} className="p-1.5 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-colors" title="Delete"><Trash2 className="w-3.5 h-3.5" /></button>
+                        <button type="button" onClick={() => openEdit(ce)} className="p-1.5 rounded-lg hover:bg-indigo-50 text-slate-400 hover:text-indigo-600 transition-colors" title="Edit"><Pencil className="w-3.5 h-3.5" /></button>
+                        <button type="button" onClick={() => handleDelete(ce)} className="p-1.5 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-colors" title="Delete"><Trash2 className="w-3.5 h-3.5" /></button>
                       </div>
                     </div>
 
@@ -484,7 +484,7 @@ export function EventsCulturalEvents() {
                   </div>
                 </div>
 
-                <button onClick={() => setExpandedId(isExpanded ? null : ce.id)}
+                <button type="button" onClick={() => setExpandedId(isExpanded ? null : ce.id)}
                   className="mt-3 flex items-center gap-1.5 text-xs font-bold text-indigo-600 hover:text-indigo-700 transition-colors w-full justify-center py-1.5 rounded-lg hover:bg-indigo-50">
                   <Users className="w-3.5 h-3.5" />
                   {activeRegs.length} Registration{activeRegs.length !== 1 ? "s" : ""} ({headcount} performer{headcount !== 1 ? "s" : ""})
@@ -501,7 +501,7 @@ export function EventsCulturalEvents() {
                     <>
                       <div className="flex items-center justify-between px-4 sm:px-6 py-2 bg-slate-50/60 border-b border-slate-100">
                         <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{activeRegs.length} Registrations</span>
-                        <button
+                        <button type="button"
                           onClick={() => exportCsv(activeRegs, ce.name)}
                           className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold text-slate-500 hover:bg-white hover:text-violet-600 border border-transparent hover:border-slate-200 transition-all"
                         >
@@ -541,7 +541,7 @@ export function EventsCulturalEvents() {
                                       <CheckCircle2 className="w-3 h-3" /> In
                                     </span>
                                   ) : (
-                                    <button
+                                    <button type="button"
                                       onClick={() => handleCheckIn(r)}
                                       className="flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold text-sky-600 hover:bg-sky-50 transition-colors border border-sky-200"
                                       title="Mark checked in"
@@ -554,7 +554,7 @@ export function EventsCulturalEvents() {
                                   {new Date(r.createdAt).toLocaleDateString("en-IN", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
                                 </td>
                                 <td className="px-3 sm:px-4 py-2.5">
-                                  <button onClick={() => handleCancelReg(r)}
+                                  <button type="button" onClick={() => handleCancelReg(r)}
                                     className="px-2 py-1 rounded-lg text-[10px] font-bold text-rose-500 hover:bg-rose-50 transition-colors">
                                     Cancel
                                   </button>
@@ -607,7 +607,7 @@ export function EventsCulturalEvents() {
                   <p className="text-[10px] text-slate-400 flex items-center gap-1"><QrCode className="w-3 h-3" /> Screenshot this for event day</p>
                 </div>
               )}
-              <button
+              <button type="button"
                 onClick={() => setRegConfirmation(null)}
                 className="w-full py-2.5 rounded-xl text-sm font-bold bg-violet-500 text-white hover:bg-violet-600 transition-colors"
               >

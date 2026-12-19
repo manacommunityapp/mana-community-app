@@ -109,7 +109,12 @@ export const GatePassModal: React.FC<GatePassModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-md animate-fadeIn overflow-y-auto">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-md animate-fadeIn overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Gate Entry E-Pass"
+    >
       <div className="w-full max-w-xl bg-white dark:bg-slate-900 rounded-3xl border border-orange-200 dark:border-slate-800 p-5 sm:p-6 shadow-2xl space-y-4 my-auto">
         
         {/* Modal Top Header */}
@@ -129,7 +134,9 @@ export const GatePassModal: React.FC<GatePassModalProps> = ({
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Close gate pass"
             className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer transition-colors"
           >
             <X className="w-5 h-5" />

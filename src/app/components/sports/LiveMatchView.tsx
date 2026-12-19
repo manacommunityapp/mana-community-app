@@ -30,9 +30,10 @@ import {
   type BallEventData,
 } from "../../../services/sports/tournamentService";
 import { stompClient } from "../../../services/chat/stompClient";
-import { remainingBalls, requiredRunRate } from "./utils/cricketUtils";
+import { remainingBalls, requiredRunRate, describeMatchResult } from "./utils/cricketUtils";
 import { formatRoundStageLabel, getMatchStage, getStageMeta } from "../../../utils/sportsStageUtils";
 import { exportMatchScorecardToCSV, exportMatchScorecardToPDF } from "../../../utils/sportsExportUtils";
+import { TeamLogoBadge } from "./teams/TeamLogoBadge";
 
 interface LiveMatchViewProps {
   matchId: number;
@@ -166,6 +167,19 @@ export function LiveMatchView({ matchId, maxOvers, roundName, tournamentName, ev
     }
   }, [state?.currentInnings]);
 
+  // The live state carries no result text, so read it from the match once it is over.
+  const [fetchedResult, setFetchedResult] = useState("");
+  useEffect(() => {
+    setFetchedResult("");
+    if (state?.status !== "COMPLETED") return;
+    let active = true;
+    tournamentService.getMatchDetail(matchId)
+      .then((detail) => { if (active && detail) setFetchedResult(describeMatchResult(detail)); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [matchId, state?.status]);
+  const resultNote = state?.resultNote || fetchedResult;
+
   const effectiveMaxOvers = state?.oversLimit ?? maxOvers ?? 20;
   const inn1BattingTeam = state?.innings1?.battingTeamName || state?.teamAName;
   const isTeamABattingFirst = Boolean(
@@ -190,29 +204,29 @@ export function LiveMatchView({ matchId, maxOvers, roundName, tournamentName, ev
       category: "CRICKET MATCH",
       title: `${team1Name} vs ${team2Name}`,
       subtitle: [eventName || state.eventName, roundName || state.roundName, `${effectiveMaxOvers} Overs`].filter(Boolean).join(" • "),
-      statusBadge: isCompleted ? (state.resultNote || "MATCH CONCLUDED") : (state.status === "IN_PROGRESS" ? "LIVE SCORE" : "UPCOMING"),
+      statusBadge: isCompleted ? (resultNote || "MATCH CONCLUDED") : (state.status === "LIVE" || state.status === "IN_PROGRESS" ? "LIVE SCORE" : "UPCOMING"),
       badgeColor: isCompleted ? "#059669" : "#DC2626",
       stats: [
         { label: team1Name, value: team1Score },
         { label: team2Name, value: team2Score },
       ],
       highlights: [
-        state.resultNote ? `Result: ${state.resultNote}` : (state.target ? `Target: ${state.target} runs` : "First Innings in progress"),
+        resultNote ? `Result: ${resultNote}` : (state.target ? `Target: ${state.target} runs` : "First Innings in progress"),
         state.tossWinner ? `Toss: ${state.tossWinner} chose to ${state.tossDecision || "bat"}` : "",
         state.currentBatsman1 ? `Striker: ${state.currentBatsman1.name} ${state.currentBatsman1.runs}(${state.currentBatsman1.balls})` : "",
       ].filter(Boolean),
       footerNote: "Mana Sports • Live Scorecard & Match Highlights",
       accentColor: "#10B981",
     };
-  }, [state, tournamentName, eventName, roundName, effectiveMaxOvers, isTeamABattingFirst]);
+  }, [state, resultNote, tournamentName, eventName, roundName, effectiveMaxOvers, isTeamABattingFirst]);
 
   // Only show full loading overlay if we don't have any state yet
   if (loading && !state) {
     return (
-      <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <div className="fixed inset-0 bg-slate-950/65 backdrop-blur-sm z-50 flex items-center justify-center p-4 font-sans text-left">
         <div className="bg-slate-900 border border-slate-800 text-white p-6 rounded-2xl shadow-2xl flex flex-col items-center gap-3">
           <Loader2 className="w-8 h-8 text-indigo-400 animate-spin" />
-          <p className="text-sm font-medium text-slate-300">Loading live scorecard...</p>
+          <p className="text-sm font-semibold text-slate-300">Loading live scorecard...</p>
         </div>
       </div>
     );
@@ -220,7 +234,7 @@ export function LiveMatchView({ matchId, maxOvers, roundName, tournamentName, ev
 
   if (error || !state) {
     return (
-      <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={onClose}>
+      <div className="fixed inset-0 bg-slate-950/65 backdrop-blur-sm z-50 flex items-center justify-center p-4 font-sans text-left" onClick={onClose}>
         <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl p-6 max-w-sm text-center border border-slate-200 dark:border-slate-800" onClick={e => e.stopPropagation()}>
           <AlertTriangle className="w-10 h-10 text-amber-500 mx-auto mb-3" />
           <p className="text-sm text-slate-700 dark:text-slate-200 font-semibold">{error || "Match data unavailable"}</p>
@@ -354,12 +368,25 @@ export function LiveMatchView({ matchId, maxOvers, roundName, tournamentName, ev
     .map(Number)
     .sort((a, b) => b - a);
 
+  const isMatchCompleted = state.status === "COMPLETED";
+  const matchHeaderSubtitle = [
+    tournamentName || state.tournamentName,
+    eventName || state.eventName,
+    `Match #${state.matchId}`,
+    `${effectiveMaxOvers} Overs`,
+  ]
+    .filter(Boolean)
+    .join(" • ");
+
   return (
     <div
-      className="fixed inset-0 bg-black/60 backdrop-blur-md z-50 flex items-center justify-center p-1 sm:p-4"
+      className="fixed inset-0 bg-slate-950/65 backdrop-blur-md z-50 flex items-center justify-center p-1 sm:p-4 font-sans text-left"
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${state.teamAName} vs ${state.teamBName} Live Scorecard`}
         className={`bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col transition-all duration-200 ${
           isFullscreen
             ? "fixed inset-0 w-screen h-screen z-50 rounded-none"
@@ -367,158 +394,204 @@ export function LiveMatchView({ matchId, maxOvers, roundName, tournamentName, ev
         }`}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Top App Bar */}
-        <div className="bg-slate-950 px-3 sm:px-6 py-2.5 sm:py-3.5 flex items-center justify-between text-white border-b border-slate-800/80 shrink-0">
-          <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
-            <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-red-500/15 border border-red-500/30">
-              <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
-              <span className="text-[10px] font-extrabold text-red-400 tracking-wider">LIVE</span>
-            </div>
+        {/* Unified Top App Bar (Light Indigo & White matching Match Scoring Setup) */}
+        <div className="bg-gradient-to-r from-indigo-50/90 via-indigo-50/50 to-white dark:from-slate-950 dark:via-slate-950 dark:to-slate-950 px-3 sm:px-5 py-2.5 sm:py-3 flex items-center justify-between gap-2 text-slate-900 dark:text-white border-b border-slate-200 dark:border-white/10 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
+            {isMatchCompleted ? (
+              <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 dark:bg-emerald-500/15 dark:border-emerald-400/35 shrink-0">
+                <Award className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                <span className="text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300 tracking-wider uppercase">Completed</span>
+              </div>
+            ) : state.paused ? (
+              <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 dark:bg-amber-500/15 dark:border-amber-400/35 shrink-0">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                <span className="text-[10px] font-extrabold text-amber-800 dark:text-amber-300 tracking-wider uppercase">Paused</span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-red-600 border border-red-500 shadow-xs shrink-0">
+                <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                <span className="text-[10px] font-extrabold text-white tracking-wider uppercase">Live</span>
+              </div>
+            )}
 
             {(roundName || state.roundName) && (() => {
               const effectiveRound = roundName || state.roundName;
               const stageKey = getMatchStage({ roundName: effectiveRound });
               const meta = getStageMeta(stageKey);
               return (
-                <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${meta.badgeClass}`}>
+                <span className={`hidden sm:inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide shrink-0 ${meta.badgeClass}`}>
                   {formatRoundStageLabel(effectiveRound, undefined, stageKey)}
                 </span>
               );
             })()}
 
-            <span className="text-xs text-slate-400">
-              {[tournamentName || state.tournamentName, eventName || state.eventName, `Match #${state.matchId}`, `${effectiveMaxOvers} Overs`].filter(Boolean).join(" • ")}
-            </span>
+            <div className="min-w-0">
+              <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-white truncate leading-tight">
+                {state.teamAName} <span className="font-normal text-slate-400">vs</span> {state.teamBName}
+              </div>
+              <div className="text-[10px] sm:text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate leading-tight">
+                {matchHeaderSubtitle}
+              </div>
+            </div>
           </div>
 
-          <div className="flex items-center gap-1 sm:gap-2">
-            <button
-              onClick={() => state && exportMatchScorecardToCSV(state)}
-              className="flex items-center gap-1 px-2 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-lg transition"
-              title="Export Scorecard CSV"
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            <Link
+              to={`/sports/match/${matchId}/stream`}
+              onClick={(e) => e.stopPropagation()}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[11px] font-extrabold shadow-xs transition"
+              title="Watch live stream"
             >
-              <Download className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">CSV</span>
-            </button>
+              <Radio className="w-3 h-3" />
+              <span className="hidden xs:inline sm:hidden">Live</span>
+              <span className="hidden sm:inline">Watch Live</span>
+            </Link>
 
             <button
-              onClick={() => state && exportMatchScorecardToPDF(state, tournamentName || state.tournamentName || "Match Scorecard")}
-              className="flex items-center gap-1 px-2 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-lg transition"
-              title="Print / Export Scorecard PDF"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">PDF</span>
-            </button>
-
-            <button
+              type="button"
               onClick={() => setStoryModalOpen(true)}
-              className="flex items-center gap-1 px-2.5 py-1.5 bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-bold rounded-lg shadow-sm transition"
+              className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold rounded-lg shadow-xs transition cursor-pointer"
               title="Share as WhatsApp / Instagram Story Card"
             >
               <Share2 className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Story Card</span>
+              <span className="hidden md:inline">Story Card</span>
             </button>
 
             <button
+              type="button"
+              onClick={() => state && exportMatchScorecardToCSV(state)}
+              className="hidden sm:inline-flex items-center gap-1 px-2 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 dark:bg-slate-800/90 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700/80 text-[11px] font-semibold rounded-lg shadow-2xs transition cursor-pointer"
+              title="Export Scorecard CSV"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span className="hidden lg:inline">CSV</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => state && exportMatchScorecardToPDF(state, tournamentName || state.tournamentName || "Match Scorecard")}
+              className="hidden sm:inline-flex items-center gap-1 px-2 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 dark:bg-slate-800/90 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700/80 text-[11px] font-semibold rounded-lg shadow-2xs transition cursor-pointer"
+              title="Print / Export Scorecard PDF"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span className="hidden lg:inline">PDF</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => fetchState(true)}
               disabled={isRefreshing}
-              className="p-1.5 sm:p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition"
+              className="p-1.5 bg-white hover:bg-slate-100 text-slate-600 hover:text-slate-900 border border-slate-200 dark:bg-transparent dark:border-transparent dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800 rounded-lg shadow-2xs transition cursor-pointer"
               title={`Last updated ${lastUpdated.toLocaleTimeString()} — Click to refresh`}
+              aria-label="Refresh live scorecard"
             >
-              <RefreshCw className={`w-4 h-4 ${isRefreshing ? "animate-spin text-indigo-400" : ""}`} />
+              <RefreshCw className={`w-4 h-4 ${isRefreshing ? "animate-spin text-indigo-600 dark:text-indigo-400" : ""}`} />
             </button>
 
             <button
+              type="button"
               onClick={() => setIsFullscreen(!isFullscreen)}
-              className="p-1.5 sm:p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition"
+              className="hidden sm:inline-flex p-1.5 bg-white hover:bg-slate-100 text-slate-600 hover:text-slate-900 border border-slate-200 dark:bg-transparent dark:border-transparent dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800 rounded-lg shadow-2xs transition cursor-pointer"
               title={isFullscreen ? "Exit Fullscreen" : "Fullscreen View"}
+              aria-label={isFullscreen ? "Exit Fullscreen" : "Fullscreen View"}
             >
               {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
             </button>
 
-            <button
-              onClick={onClose}
-              className="p-1.5 sm:p-2 text-slate-400 hover:text-white hover:bg-red-500/20 hover:text-red-400 rounded-lg transition ml-1"
-              title="Close Scorecard"
-            >
-              <X className="w-4 h-4 sm:w-5 sm:h-5" />
-            </button>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <Link
-              to={`/sports/match/${matchId}/stream`}
-              onClick={(e) => e.stopPropagation()}
-              className="flex items-center gap-1 px-2 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white text-[10px] font-black transition"
-              title="Watch live stream"
-            >
-              <Radio className="w-3 h-3" /> Watch Live
-            </Link>
             <Link
               to={`/sports/match/${matchId}/stream/manage`}
               onClick={(e) => e.stopPropagation()}
-              className="p-1 hover:bg-white/10 rounded-lg transition text-white/60 hover:text-white"
+              className="hidden md:inline-flex p-1.5 bg-white hover:bg-slate-100 text-slate-600 hover:text-slate-900 border border-slate-200 dark:bg-transparent dark:border-transparent dark:text-slate-300 dark:hover:text-white dark:hover:bg-slate-800 rounded-lg shadow-2xs transition"
               title="Manage stream"
+              aria-label="Manage stream"
             >
-              <Settings className="w-3.5 h-3.5" />
+              <Settings className="w-4 h-4" />
             </Link>
-            <button onClick={onClose} className="p-1 sm:p-1.5 hover:bg-white/10 rounded-lg transition">
-              <X className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
+
+            <span className="h-4 w-px bg-slate-200 dark:bg-slate-700/80 mx-0.5" aria-hidden="true" />
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 bg-white hover:bg-red-50 text-slate-600 hover:text-red-600 border border-slate-200 hover:border-red-200 dark:bg-slate-800/80 dark:border-transparent dark:text-slate-300 dark:hover:bg-red-500/25 dark:hover:text-red-300 rounded-lg shadow-2xs transition cursor-pointer"
+              title="Close Scorecard"
+              aria-label="Close Scorecard"
+            >
+              <X className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
             </button>
           </div>
         </div>
 
-        {/* Hero Scoreboard (Cricbuzz Style) */}
-        <div className="bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-950 text-white px-3 sm:px-6 py-4 sm:py-5 border-b border-slate-700/60 shrink-0">
+        {/* Hero Scoreboard (Light Indigo & White) */}
+        <div className="bg-gradient-to-br from-indigo-50/75 via-white to-slate-50 dark:from-slate-950 dark:via-slate-900 dark:to-indigo-950 text-slate-900 dark:text-white px-3 sm:px-6 py-3.5 sm:py-5 border-b border-slate-200 dark:border-slate-800/80 shrink-0">
           <div className="flex items-center justify-between gap-2 mb-3">
-            <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase flex items-center gap-1.5">
-              <Zap className="w-3.5 h-3.5 text-amber-400" />
-              {state.status === "COMPLETED" ? "Match Completed" : `Innings ${state.currentInnings} in Progress`}
+            <span className="text-[11px] font-extrabold tracking-wider text-indigo-700 dark:text-slate-300 uppercase flex items-center gap-1.5">
+              <Zap className="w-3.5 h-3.5 text-indigo-600 dark:text-amber-400" />
+              {isMatchCompleted ? "Match Completed" : `Innings ${state.currentInnings} ${state.paused ? "Paused" : "in Progress"}`}
             </span>
-            <span className="text-[11px] text-slate-400">
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
               Updated {lastUpdated.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
             </span>
           </div>
 
           {/* Teams Banner */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 items-center">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-3.5 items-stretch">
             {/* Team A Card */}
             <div
-              className={`p-3 rounded-xl border transition-all ${
-                isTeamABattingNow
-                  ? "bg-slate-800/80 border-indigo-500/40 shadow-lg shadow-indigo-500/10"
-                  : "bg-slate-800/40 border-slate-700/50"
+              className={`p-3 sm:p-3.5 rounded-xl border transition-all ${
+                isTeamABattingNow && !isMatchCompleted
+                  ? "bg-white border-indigo-300 ring-1 ring-indigo-100 shadow-sm dark:bg-white/[0.08] dark:border-indigo-400/50 dark:ring-0 dark:shadow-lg dark:shadow-indigo-500/10"
+                  : "bg-white/85 border-slate-200/90 shadow-2xs dark:bg-white/[0.03] dark:border-white/10"
               }`}
             >
-              <div className="flex items-center justify-between mb-1">
-                <div className="flex items-center gap-2">
-                  <span
-                    className="w-3 h-3 rounded-full shrink-0 shadow-sm"
-                    style={{ backgroundColor: state.teamAColor || "#3b82f6" }}
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <TeamLogoBadge
+                    name={state.teamAName}
+                    logoUrl={state.teamALogo}
+                    colorHex={state.teamAColor || "#6366f1"}
+                    teamId={state.teamAId}
+                    className="w-8 h-8 ring-2 ring-slate-100 dark:ring-white/15"
+                    textClassName="text-[11px] font-extrabold"
+                    roundedClassName="rounded-lg"
                   />
-                  <span className="font-bold text-sm sm:text-base tracking-wide text-white">
+                  <span className="font-bold text-sm sm:text-base tracking-wide text-slate-900 dark:text-white truncate">
                     {state.teamAName}
                   </span>
                 </div>
-                {isTeamABattingNow && (
-                  <span className="text-[10px] bg-indigo-500/30 text-indigo-300 font-bold px-2 py-0.5 rounded-full border border-indigo-500/40 uppercase">
+                {isTeamABattingNow && !isMatchCompleted ? (
+                  <span className="text-[10px] bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/30 dark:text-indigo-200 dark:border-indigo-400/40 font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0">
                     Batting
+                  </span>
+                ) : !isTeamABatted ? (
+                  <span className="text-[10px] bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800/90 dark:text-slate-300 dark:border-slate-700 font-bold px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0">
+                    Bowling
+                  </span>
+                ) : (
+                  <span className="text-[10px] bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800/90 dark:text-slate-300 dark:border-slate-700 font-bold px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0">
+                    {isTeamABattingFirst ? "1st Innings" : "2nd Innings"}
                   </span>
                 )}
               </div>
               <div className="flex items-baseline justify-between mt-1">
                 {isTeamABatted ? (
                   <>
-                    <div className="text-2xl sm:text-3xl font-extrabold tracking-tight font-mono text-white">
+                    <div className="text-2xl sm:text-3xl font-black tracking-tight font-mono tabular-nums text-slate-900 dark:text-white">
                       {teamAInn.totalRuns}
                       <span className="text-slate-400 font-normal">/{teamAInn.totalWickets}</span>
                     </div>
-                    <div className="text-right text-xs text-slate-300">
-                      <span className="font-mono text-slate-400">({teamAInn.totalOvers} ov)</span>
-                      <div className="text-[11px] text-slate-400">CRR: <span className="text-white font-semibold">{teamAInn.runRate}</span></div>
+                    <div className="text-right text-xs text-slate-600 dark:text-slate-300 font-mono tabular-nums">
+                      <span className="text-slate-600 dark:text-slate-300 font-semibold">({teamAInn.totalOvers} ov)</span>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        CRR: <span className="text-slate-900 dark:text-white font-semibold">{teamAInn.runRate}</span>
+                        {chasingTarget && isTeamABattingNow && rrr !== "-" && (
+                          <span className="ml-2">RRR: <span className="text-indigo-700 dark:text-amber-300 font-semibold">{rrr}</span></span>
+                        )}
+                      </div>
                     </div>
                   </>
                 ) : (
-                  <div className="text-slate-400 text-sm italic font-medium py-1">
+                  <div className="text-slate-500 dark:text-slate-400 text-sm italic font-medium py-1">
                     Yet to bat
                   </div>
                 )}
@@ -527,47 +600,60 @@ export function LiveMatchView({ matchId, maxOvers, roundName, tournamentName, ev
 
             {/* Team B Card */}
             <div
-              className={`p-3 rounded-xl border transition-all ${
-                isTeamBBattingNow
-                  ? "bg-slate-800/80 border-indigo-500/40 shadow-lg shadow-indigo-500/10"
-                  : "bg-slate-800/40 border-slate-700/50"
+              className={`p-3 sm:p-3.5 rounded-xl border transition-all ${
+                isTeamBBattingNow && !isMatchCompleted
+                  ? "bg-white border-indigo-300 ring-1 ring-indigo-100 shadow-sm dark:bg-white/[0.08] dark:border-indigo-400/50 dark:ring-0 dark:shadow-lg dark:shadow-indigo-500/10"
+                  : "bg-white/85 border-slate-200/90 shadow-2xs dark:bg-white/[0.03] dark:border-white/10"
               }`}
             >
-              <div className="flex items-center justify-between mb-1">
-                <div className="flex items-center gap-2">
-                  <span
-                    className="w-3 h-3 rounded-full shrink-0 shadow-sm"
-                    style={{ backgroundColor: state.teamBColor || "#ec4899" }}
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <TeamLogoBadge
+                    name={state.teamBName}
+                    logoUrl={state.teamBLogo}
+                    colorHex={state.teamBColor || "#f97316"}
+                    teamId={state.teamBId}
+                    className="w-8 h-8 ring-2 ring-slate-100 dark:ring-white/15"
+                    textClassName="text-[11px] font-extrabold"
+                    roundedClassName="rounded-lg"
                   />
-                  <span className="font-bold text-sm sm:text-base tracking-wide text-white">
+                  <span className="font-bold text-sm sm:text-base tracking-wide text-slate-900 dark:text-white truncate">
                     {state.teamBName}
                   </span>
                 </div>
-                {isTeamBBattingNow && (
-                  <span className="text-[10px] bg-indigo-500/30 text-indigo-300 font-bold px-2 py-0.5 rounded-full border border-indigo-500/40 uppercase">
+                {isTeamBBattingNow && !isMatchCompleted ? (
+                  <span className="text-[10px] bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/30 dark:text-indigo-200 dark:border-indigo-400/40 font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0">
                     Batting
+                  </span>
+                ) : !isTeamBBatted ? (
+                  <span className="text-[10px] bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800/90 dark:text-slate-300 dark:border-slate-700 font-bold px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0">
+                    Bowling
+                  </span>
+                ) : (
+                  <span className="text-[10px] bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800/90 dark:text-slate-300 dark:border-slate-700 font-bold px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0">
+                    {isTeamABattingFirst ? "2nd Innings" : "1st Innings"}
                   </span>
                 )}
               </div>
               <div className="flex items-baseline justify-between mt-1">
                 {isTeamBBatted ? (
                   <>
-                    <div className="text-2xl sm:text-3xl font-extrabold tracking-tight font-mono text-white">
+                    <div className="text-2xl sm:text-3xl font-black tracking-tight font-mono tabular-nums text-slate-900 dark:text-white">
                       {teamBInn.totalRuns}
                       <span className="text-slate-400 font-normal">/{teamBInn.totalWickets}</span>
                     </div>
-                    <div className="text-right text-xs text-slate-300">
-                      <span className="font-mono text-slate-400">({teamBInn.totalOvers} ov)</span>
-                      <div className="text-[11px] text-slate-400">
-                        CRR: <span className="text-white font-semibold">{teamBInn.runRate}</span>
-                        {chasingTarget && isTeamBBattingNow && (
-                          <span className="ml-2">RRR: <span className="text-amber-300 font-semibold">{rrr}</span></span>
+                    <div className="text-right text-xs text-slate-600 dark:text-slate-300 font-mono tabular-nums">
+                      <span className="text-slate-600 dark:text-slate-300 font-semibold">({teamBInn.totalOvers} ov)</span>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        CRR: <span className="text-slate-900 dark:text-white font-semibold">{teamBInn.runRate}</span>
+                        {chasingTarget && isTeamBBattingNow && rrr !== "-" && (
+                          <span className="ml-2">RRR: <span className="text-indigo-700 dark:text-amber-300 font-semibold">{rrr}</span></span>
                         )}
                       </div>
                     </div>
                   </>
                 ) : (
-                  <div className="text-slate-400 text-sm italic font-medium py-1">
+                  <div className="text-slate-500 dark:text-slate-400 text-sm italic font-medium py-1">
                     Yet to bat
                   </div>
                 )}
@@ -575,42 +661,57 @@ export function LiveMatchView({ matchId, maxOvers, roundName, tournamentName, ev
             </div>
           </div>
 
-          {/* Toss Result Banner */}
-          {tossWinnerName && (
-            <div className="mt-3 px-3 py-2 rounded-xl bg-slate-800/80 border border-slate-700/70 flex items-center justify-between text-xs text-slate-300">
-              <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-amber-400/15 text-amber-300 border border-amber-400/30">
-                  🪙 Toss
-                </span>
-                <span>
-                  <strong className="text-white font-semibold">{tossWinnerName}</strong> won the toss and elected to{" "}
-                  <strong className="text-amber-300 font-bold uppercase">{state.tossDecision === "BOWL" ? "bowl" : "bat"}</strong> first
-                </span>
-              </div>
-            </div>
-          )}
+          {/* Unified Status Strip (Toss + Equation / Result) */}
+          {(tossWinnerName || chasingTarget || (isMatchCompleted && resultNote)) && (
+            <div
+              className={`mt-3 px-3 py-2 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-xs ${
+                chasingTarget
+                  ? "bg-amber-50 border-amber-200 text-amber-900 dark:bg-amber-500/15 dark:border-amber-400/35 dark:text-amber-100"
+                  : isMatchCompleted && resultNote
+                  ? "bg-emerald-50 border-emerald-200 text-emerald-900 dark:bg-emerald-500/15 dark:border-emerald-400/35 dark:text-emerald-100"
+                  : "bg-slate-100/80 border-slate-200 text-slate-700 dark:bg-white/[0.05] dark:border-white/10 dark:text-slate-300"
+              }`}
+            >
+              {tossWinnerName && (
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-amber-100 text-amber-800 border border-amber-300 dark:bg-amber-400/15 dark:text-amber-300 dark:border-amber-400/30 shrink-0">
+                    🪙 Toss
+                  </span>
+                  <span className="truncate">
+                    <strong className="text-slate-900 dark:text-white font-semibold">{tossWinnerName}</strong> won the toss and elected to{" "}
+                    <strong className="text-amber-800 dark:text-amber-300 font-bold uppercase">{state.tossDecision === "BOWL" ? "bowl" : "bat"}</strong> first
+                  </span>
+                </div>
+              )}
 
-          {/* Equation Banner */}
-          {chasingTarget && (
-            <div className="mt-3 p-2.5 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-between text-xs text-amber-200">
-              <span className="font-medium">
-                🎯 Target: <span className="font-bold text-white">{state.target}</span>
-              </span>
-              <span className="font-bold text-white">
-                {state.innings2.battingTeamName || battingTeamName} need {runsNeeded} runs in {ballsLeft} balls
-                {rrr !== "-" && <span className="text-amber-300 ml-1.5 font-normal">(RRR: {rrr})</span>}
-              </span>
+              {chasingTarget && (
+                <div className="font-bold text-amber-800 dark:text-amber-200 flex items-center gap-1.5 ml-auto">
+                  <span>🎯 Target: <strong className="text-slate-900 dark:text-white">{state.target}</strong></span>
+                  <span className="text-amber-400">•</span>
+                  <span className="text-slate-900 dark:text-white">
+                    {state.innings2.battingTeamName || battingTeamName} need {runsNeeded} runs in {ballsLeft} balls
+                  </span>
+                  {rrr !== "-" && <span className="text-amber-700 dark:text-amber-300 font-semibold">(RRR: {rrr})</span>}
+                </div>
+              )}
+
+              {isMatchCompleted && resultNote && (
+                <div className="font-bold text-emerald-800 dark:text-emerald-200 ml-auto">
+                  🏆 {resultNote}
+                </div>
+              )}
             </div>
           )}
         </div>
 
-        {/* Tab Navigation */}
-        <div className="bg-slate-100 dark:bg-slate-800/80 px-3 sm:px-6 flex items-center gap-2 border-b border-slate-200 dark:border-slate-700/60 overflow-x-auto shrink-0">
+        {/* Crisp Tab Navigation */}
+        <div className="bg-white dark:bg-slate-900 px-3 sm:px-6 flex items-center gap-1.5 sm:gap-2 border-b border-slate-200 dark:border-slate-800 overflow-x-auto scrollbar-none shrink-0">
           <button
+            type="button"
             onClick={() => setActiveTab("live")}
-            className={`py-2.5 sm:py-3 px-3 text-xs sm:text-sm font-bold border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${
+            className={`py-2.5 sm:py-3 px-3 text-xs sm:text-sm font-bold border-b-2 transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
               activeTab === "live"
-                ? "border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400"
+                ? "border-indigo-600 text-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/30 dark:border-indigo-400 dark:text-indigo-400"
                 : "border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
             }`}
           >
@@ -618,10 +719,11 @@ export function LiveMatchView({ matchId, maxOvers, roundName, tournamentName, ev
           </button>
 
           <button
+            type="button"
             onClick={() => setActiveTab("scorecard")}
-            className={`py-2.5 sm:py-3 px-3 text-xs sm:text-sm font-bold border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${
+            className={`py-2.5 sm:py-3 px-3 text-xs sm:text-sm font-bold border-b-2 transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
               activeTab === "scorecard"
-                ? "border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400"
+                ? "border-indigo-600 text-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/30 dark:border-indigo-400 dark:text-indigo-400"
                 : "border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
             }`}
           >
@@ -629,10 +731,11 @@ export function LiveMatchView({ matchId, maxOvers, roundName, tournamentName, ev
           </button>
 
           <button
+            type="button"
             onClick={() => setActiveTab("overs")}
-            className={`py-2.5 sm:py-3 px-3 text-xs sm:text-sm font-bold border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${
+            className={`py-2.5 sm:py-3 px-3 text-xs sm:text-sm font-bold border-b-2 transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
               activeTab === "overs"
-                ? "border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400"
+                ? "border-indigo-600 text-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/30 dark:border-indigo-400 dark:text-indigo-400"
                 : "border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
             }`}
           >
@@ -640,10 +743,11 @@ export function LiveMatchView({ matchId, maxOvers, roundName, tournamentName, ev
           </button>
 
           <button
+            type="button"
             onClick={() => setActiveTab("info")}
-            className={`py-2.5 sm:py-3 px-3 text-xs sm:text-sm font-bold border-b-2 transition flex items-center gap-1.5 whitespace-nowrap ${
+            className={`py-2.5 sm:py-3 px-3 text-xs sm:text-sm font-bold border-b-2 transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
               activeTab === "info"
-                ? "border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400"
+                ? "border-indigo-600 text-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/30 dark:border-indigo-400 dark:text-indigo-400"
                 : "border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
             }`}
           >
@@ -1221,10 +1325,21 @@ export function LiveMatchView({ matchId, maxOvers, roundName, tournamentName, ev
                   );
                 })
               ) : (
-                <div className="bg-white dark:bg-slate-800 rounded-xl p-8 text-center text-slate-500 dark:text-slate-400 text-xs sm:text-sm border border-slate-200 dark:border-slate-700">
-                  <Clock className="w-8 h-8 text-slate-400 mx-auto mb-2 opacity-50" />
-                  <p className="font-semibold text-slate-700 dark:text-slate-300">No ball events recorded yet</p>
-                  <p className="mt-1 text-xs">Full over-by-over ball timeline will populate as deliveries are scored.</p>
+                <div className="bg-white dark:bg-slate-800 rounded-2xl p-8 sm:p-10 text-center text-slate-500 dark:text-slate-400 text-xs sm:text-sm border border-slate-200 dark:border-slate-700 shadow-sm">
+                  <div className="w-12 h-12 rounded-full bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-100 dark:border-indigo-800/60 flex items-center justify-center mx-auto mb-3">
+                    <Clock className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+                  </div>
+                  <p className="font-bold text-sm sm:text-base text-slate-900 dark:text-white">No deliveries bowled yet</p>
+                  <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto leading-relaxed">
+                    Innings {state.currentInnings} is at {currentInn.totalOvers} overs. Over-by-over ball commentary will populate here automatically as deliveries are scored.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("live")}
+                    className="mt-4 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs font-bold hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition cursor-pointer"
+                  >
+                    <Activity className="w-3.5 h-3.5" /> View Live Center
+                  </button>
                 </div>
               )}
             </div>

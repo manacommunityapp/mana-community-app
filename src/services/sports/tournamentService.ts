@@ -26,6 +26,8 @@ export interface FeedLiveMatch {
   teamBName: string;
   teamAId?: number | null;
   teamBId?: number | null;
+  teamALogo?: string | null;
+  teamBLogo?: string | null;
   teamAFlat?: string | null;
   teamBFlat?: string | null;
   scoreTeamA?: string | null;
@@ -246,8 +248,8 @@ export interface MatchDetailData {
   matchNumber: number;
   scheduledAt: string;
   status: string;
-  teamA: { id: number | null; name: string; color: string };
-  teamB: { id: number | null; name: string; color: string };
+  teamA: { id: number | null; name: string; color: string; logoUrl?: string | null };
+  teamB: { id: number | null; name: string; color: string; logoUrl?: string | null };
   resultType?: string;
   scoreTeamA?: string;
   scoreTeamB?: string;
@@ -394,6 +396,8 @@ export interface BallEventData {
   totalOvers: string;
   commentary?: string;
   timestamp?: string;
+  matchVersion?: number;
+  scorerFencingToken?: number;
 }
 
 export interface LiveMatchStateData {
@@ -418,6 +422,8 @@ export interface LiveMatchStateData {
   teamBColor: string;
   teamAId?: number;
   teamBId?: number;
+  teamALogo?: string | null;
+  teamBLogo?: string | null;
   target?: number;
   oversLimit?: number;
   maxOversPerBowler?: number;
@@ -429,6 +435,7 @@ export interface LiveMatchStateData {
   currentBatsman1?: any;
   matchVersion?: number;
   scorerFencingToken?: number;
+  paused?: boolean;
 }
 
 export interface InningsStateData {
@@ -537,9 +544,11 @@ export interface GenericMatchState {
   teamAId: number;
   teamAName: string;
   teamAColor: string;
+  teamALogo?: string | null;
   teamBId: number;
   teamBName: string;
   teamBColor: string;
+  teamBLogo?: string | null;
   currentPeriod: number;
   scoreTeamA: number;
   scoreTeamB: number;
@@ -584,9 +593,18 @@ export interface GenericLeaderboardEntry {
 
 // ─── Race / Time-Based Sports Types ─────────────────────────────────────────
 
+/** Someone who can be given a time. `playerId` is null for an entrant known only as a team. */
+export interface RaceAthlete {
+  playerId: number | null;
+  teamId: number | null;
+  name: string;
+  teamName: string | null;
+}
+
 export interface RaceResultRequest {
   matchId: number;
-  playerId: number;
+  /** Left out for an entrant with no player record yet; the server makes one from `teamId`. */
+  playerId?: number;
   teamId?: number;
   heatNumber?: number;
   laneNumber?: number;
@@ -1031,6 +1049,30 @@ export const tournamentService = {
     return apiClient.post<BallEventData>(`/tournament/match/${matchId}/ball`, data);
   },
 
+  /** POST /api/tournament/match/{matchId}/correct-last-ball — replace the last ball in one step */
+  async correctLastBall(matchId: number, data: BallEventRequestData): Promise<BallEventData> {
+    return apiClient.post<BallEventData>(`/tournament/match/${matchId}/correct-last-ball`, data);
+  },
+
+  /** POST /api/tournament/match/{matchId}/start-innings */
+  async startInnings(
+    matchId: number,
+    inningsNumber: number,
+    concurrency?: { expectedVersion?: number; fencingToken?: number }
+  ): Promise<LiveMatchStateData> {
+    const params = new URLSearchParams({ inningsNumber: String(inningsNumber) });
+    if (concurrency?.expectedVersion != null) params.set("expectedVersion", String(concurrency.expectedVersion));
+    if (concurrency?.fencingToken != null) params.set("fencingToken", String(concurrency.fencingToken));
+    return apiClient.post<LiveMatchStateData>(`/tournament/match/${matchId}/start-innings?${params.toString()}`, {});
+  },
+
+  /** POST /api/tournament/match/{matchId}/pause — pause or resume scoring on every device */
+  async setScoringPaused(matchId: number, paused: boolean, fencingToken?: number): Promise<LiveMatchStateData> {
+    const params = new URLSearchParams({ paused: String(paused) });
+    if (fencingToken != null) params.set("fencingToken", String(fencingToken));
+    return apiClient.post<LiveMatchStateData>(`/tournament/match/${matchId}/pause?${params.toString()}`, {});
+  },
+
   /** POST /api/tournament/match/{matchId}/undo — undo last ball (REST fallback) */
   async undoLastBall(
     matchId: number,
@@ -1150,6 +1192,11 @@ export const tournamentService = {
 
   async recordRaceResult(req: RaceResultRequest): Promise<RaceResult> {
     return apiClient.post<RaceResult>("/tournament/match/race/result", req);
+  },
+
+  async getRaceAthletes(matchId: number): Promise<RaceAthlete[]> {
+    const athletes = await apiClient.get<RaceAthlete[]>(`/tournament/match/race/${matchId}/athletes`);
+    return Array.isArray(athletes) ? athletes : [];
   },
 
   async getRaceResults(matchId: number): Promise<RaceResult[]> {

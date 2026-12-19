@@ -55,9 +55,10 @@ import { ScheduleCascadingFilterBar } from "../sports/ScheduleCascadingFilterBar
 
 export interface TournamentSchedulerProps {
   onEditSchedule?: (config: ConfigInfo) => void;
+  onOpenSetup?: () => void;
 }
 
-export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps = {}) {
+export function TournamentScheduler({ onEditSchedule, onOpenSetup }: TournamentSchedulerProps = {}) {
   const { token, user } = useAuth() as any;
 
   const handleEditSchedule = (config: ConfigInfo) => {
@@ -839,9 +840,22 @@ export function TournamentScheduler({ onEditSchedule }: TournamentSchedulerProps
             {hasActiveConfigFilters ? `${filteredConfigs.length}/${configs.length}` : configs.length}
           </span>
         </div>
-        <button onClick={() => openModal()} aria-label="New configuration" title="New configuration" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
-          <Plus className="h-4 w-4" />
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          {onOpenSetup && (
+            <button
+              onClick={onOpenSetup}
+              aria-label="Open schedule setup"
+              title="Open schedule setup to generate or edit fixtures"
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-bold text-indigo-700 transition hover:border-indigo-300 hover:bg-indigo-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+            >
+              <Calendar className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Setup Schedule</span>
+            </button>
+          )}
+          <button onClick={() => openModal()} aria-label="New configuration" title="New configuration" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+            <Plus className="h-4 w-4" />
+          </button>
+        </div>
       </div>
 
       {/* Cascading Tournament → Sport → Gender → Format → Sports Event filters */}

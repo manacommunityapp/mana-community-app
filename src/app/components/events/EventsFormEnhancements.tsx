@@ -284,7 +284,7 @@ export function WaitlistSettings({ config: initial, onChange }: {
                 { id: "priority", label: "Priority Based", icon: Star },
                 { id: "random", label: "Random", icon: Sparkles },
               ] as const).map(opt => (
-                <button key={opt.id} onClick={() => update("promotionOrder", opt.id)}
+                <button type="button" key={opt.id} onClick={() => update("promotionOrder", opt.id)}
                   className={cn("p-2.5 rounded-lg border-2 text-center transition-all",
                     config.promotionOrder === opt.id
                       ? "border-emerald-500 bg-emerald-50"
@@ -521,7 +521,7 @@ export function PaymentSettings({ config: initial, onChange }: {
                 { id: "partial" as const, label: "Partial", desc: "50% refund with fee deduction" },
                 { id: "none" as const, label: "No Refund", desc: "Non-refundable registration" },
               ]).map(r => (
-                <button key={r.id} onClick={() => update({ refundPolicy: r.id })}
+                <button type="button" key={r.id} onClick={() => update({ refundPolicy: r.id })}
                   className={cn("p-2.5 rounded-lg border-2 text-center transition-all",
                     config.refundPolicy === r.id ? "border-violet-500 bg-violet-50" : "border-slate-200 hover:border-violet-200"
                   )}>
@@ -786,7 +786,7 @@ export function MultiLanguageSettings({ config: initial, onChange }: {
                 const active = config.availableLanguages.includes(lang.code);
                 const isDefault = config.defaultLanguage === lang.code;
                 return (
-                  <button key={lang.code} onClick={() => toggleLang(lang.code)}
+                  <button type="button" key={lang.code} onClick={() => toggleLang(lang.code)}
                     className={cn("flex items-center gap-2 p-2.5 rounded-lg border-2 text-left transition-all relative",
                       active ? "border-rose-300 bg-rose-50" : "border-slate-200 hover:border-rose-200"
                     )}>
@@ -814,7 +814,7 @@ export function MultiLanguageSettings({ config: initial, onChange }: {
                 {config.availableLanguages.map(code => {
                   const lang = LANGUAGES.find(l => l.code === code)!;
                   return (
-                    <button key={code} onClick={() => update({ defaultLanguage: code })}
+                    <button type="button" key={code} onClick={() => update({ defaultLanguage: code })}
                       className={cn("flex items-center gap-1.5 px-3 py-1.5 rounded-lg border-2 transition-all",
                         config.defaultLanguage === code ? "border-rose-500 bg-rose-50" : "border-slate-200 hover:border-rose-200"
                       )}>
@@ -928,7 +928,7 @@ export function CustomBrandingSettings({ config: initial, onChange }: {
             <h5 className="text-xs font-semibold text-slate-600">Theme Presets</h5>
             <div className="grid grid-cols-3 gap-2">
               {PRESET_THEMES.map(theme => (
-                <button key={theme.name}
+                <button type="button" key={theme.name}
                   onClick={() => update({ primaryColor: theme.primary, accentColor: theme.accent, backgroundColor: theme.bg })}
                   className={cn("p-2 rounded-lg border-2 transition-all",
                     config.primaryColor === theme.primary ? "border-indigo-500 ring-2 ring-indigo-200" : "border-slate-200 hover:border-indigo-200"
@@ -970,7 +970,7 @@ export function CustomBrandingSettings({ config: initial, onChange }: {
               <Label className="text-xs">Font Family</Label>
               <div className="flex flex-wrap gap-1.5">
                 {["Inter", "Poppins", "Roboto", "Noto Sans"].map(f => (
-                  <button key={f} onClick={() => update({ fontFamily: f })}
+                  <button type="button" key={f} onClick={() => update({ fontFamily: f })}
                     className={cn("px-2.5 py-1 rounded-md text-xs border transition-all",
                       config.fontFamily === f ? "border-indigo-500 bg-indigo-50 text-indigo-700 font-medium" : "border-slate-200 text-slate-600"
                     )} style={{ fontFamily: f }}>{f}</button>
@@ -986,7 +986,7 @@ export function CustomBrandingSettings({ config: initial, onChange }: {
                   { id: "medium" as const, label: "Md", r: "rounded-lg" },
                   { id: "large" as const, label: "Lg", r: "rounded-2xl" },
                 ]).map(b => (
-                  <button key={b.id} onClick={() => update({ borderRadius: b.id })}
+                  <button type="button" key={b.id} onClick={() => update({ borderRadius: b.id })}
                     className={cn("flex-1 py-2 border-2 transition-all", b.r,
                       config.borderRadius === b.id ? "border-indigo-500 bg-indigo-50" : "border-slate-200"
                     )}>
@@ -1280,13 +1280,13 @@ export function TemplateLibrary({ onApply }: { onApply: (template: FormTemplate)
 
       {/* Tabs */}
       <div className="flex gap-2">
-        <button onClick={() => setTab("official")}
+        <button type="button" onClick={() => setTab("official")}
           className={cn("flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all",
             tab === "official" ? "bg-orange-500 text-white" : "bg-slate-100 text-slate-500 hover:bg-orange-50"
           )}>
           <Sparkles className="w-3 h-3" /> Official Templates
         </button>
-        <button onClick={() => setTab("saved")}
+        <button type="button" onClick={() => setTab("saved")}
           className={cn("flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all",
             tab === "saved" ? "bg-orange-500 text-white" : "bg-slate-100 text-slate-500 hover:bg-orange-50"
           )}>
@@ -1303,7 +1303,7 @@ export function TemplateLibrary({ onApply }: { onApply: (template: FormTemplate)
         </div>
         <div className="flex gap-1 overflow-x-auto hide-scrollbar">
           {categories.filter(c => tab === "saved" ? c === "all" || c === "Custom" : c !== "Custom").map(c => (
-            <button key={c} onClick={() => setCategory(c)}
+            <button type="button" key={c} onClick={() => setCategory(c)}
               className={cn("px-2 py-1 rounded text-[10px] font-medium whitespace-nowrap transition-all",
                 category === c ? "bg-orange-100 text-orange-700" : "bg-slate-50 text-slate-400 hover:bg-orange-50"
               )}>
@@ -1728,7 +1728,7 @@ export function ConditionalLogicSettings() {
                 <p className="text-[10px] font-semibold text-slate-500 uppercase">Action</p>
                 <div className="grid grid-cols-4 gap-1">
                   {ACTIONS.map(a => (
-                    <button key={a.id} onClick={() => setEditingRule({ ...editingRule, action: a.id as any })}
+                    <button type="button" key={a.id} onClick={() => setEditingRule({ ...editingRule, action: a.id as any })}
                       className={cn("p-2 rounded-lg border-2 text-center transition-all",
                         editingRule.action === a.id ? "border-indigo-500 bg-indigo-50" : "border-slate-200"
                       )}>
@@ -1802,7 +1802,7 @@ export function FormSettingsPanel({ onClose }: { onClose: () => void }) {
         <div className="bg-white px-5 py-2 border-b border-slate-100 overflow-x-auto hide-scrollbar shrink-0">
           <div className="flex gap-1">
             {SETTINGS_TABS.map(t => (
-              <button key={t.id} onClick={() => setActiveTab(t.id)}
+              <button type="button" key={t.id} onClick={() => setActiveTab(t.id)}
                 className={cn("flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[10px] sm:text-xs font-medium transition-all whitespace-nowrap",
                   activeTab === t.id
                     ? "bg-gradient-to-r from-indigo-600 to-violet-500 text-white shadow-sm"

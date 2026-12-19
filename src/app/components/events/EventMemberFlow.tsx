@@ -265,7 +265,7 @@ function FeatureCard({
       </div>
       <h4 className="mt-4 text-sm font-black text-[#202124]">{feature.title}</h4>
       <p className="mt-2 flex-1 text-xs leading-5 text-[#667085]">{feature.description}</p>
-      <button
+      <button type="button"
         onClick={onOpen}
         className="mt-4 inline-flex items-center justify-between rounded-xl border border-[#DCE3EE] bg-[#F8FAFD] px-3 py-2 text-xs font-bold text-[#173B72] transition group-hover:border-[#173B72]/30 group-hover:bg-[#EAF2FF]"
       >
@@ -399,7 +399,7 @@ function FeatureDetailModal({
               <span className="text-[10px] font-bold" style={{ color: feature.color }}>{status?.status ?? "Available"}</span>
             </div>
           </div>
-          <button
+          <button type="button"
             onClick={onClose}
             className="flex h-8 w-8 items-center justify-center rounded-full border border-[#DCE3EE] text-[#667085] transition hover:bg-[#F8FAFD]"
             aria-label="Close"

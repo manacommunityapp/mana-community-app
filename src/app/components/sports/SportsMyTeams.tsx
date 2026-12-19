@@ -5,7 +5,8 @@ import type { AuctionConfigResponse, AuctionTeam } from "../../../types/api";
 import { useAuth } from "../../../contexts/AuthContext";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
-import { getCachedTeamLogo } from "./teams/teamImageUtils";
+import { TeamLogoBadge } from "./teams/TeamLogoBadge";
+import { TeamLogoEditModal } from "./teams/TeamLogoEditModal";
 
 interface TeamWithConfig {
   team: AuctionTeam;
@@ -18,25 +19,60 @@ export function SportsMyTeams() {
   const navigate = useNavigate();
   const [teams, setTeams] = useState<TeamWithConfig[]>([]);
   const [loading, setLoading] = useState(true);
+  const [editingLogoEntry, setEditingLogoEntry] = useState<TeamWithConfig | null>(null);
 
   useEffect(() => {
     const load = async () => {
       try {
-        const configs = await auctionService.getAllCommunityConfigs();
         const userId = Number(user?.userId);
-        const allTeams: TeamWithConfig[] = [];
+        const userName = (user?.fullName || "").trim().toLowerCase();
+        const [configs, captainTeams] = await Promise.all([
+          auctionService.getAllCommunityConfigs().catch(() => [] as AuctionConfigResponse[]),
+          auctionService.getCaptainRegistration().catch(() => [] as AuctionTeam[]),
+        ]);
 
-        for (const config of configs) {
-          try {
-            const teamsSummary = await auctionService.getTeamsSummary(config.id);
-            for (const team of teamsSummary) {
-              const isOwner = team.ownerUser?.id === userId;
-              const isPlayer = team.players?.some((p: any) => p.userId === userId || p.playerId === userId);
-              if (isOwner || isPlayer) {
+        const allTeams: TeamWithConfig[] = [];
+        const seenKeys = new Set<string>();
+
+        const summaryResults = await Promise.allSettled(
+          configs.map(async (config) => ({
+            config,
+            teamsSummary: await auctionService.getTeamsSummary(config.id),
+          }))
+        );
+
+        for (const res of summaryResults) {
+          if (res.status !== "fulfilled") continue;
+          const { config, teamsSummary } = res.value;
+          for (const team of teamsSummary) {
+            const t = team as any;
+            const isOwner =
+              (userId > 0 && (Number(t.ownerUserId) === userId || Number(t.captainUserId) === userId || Number(team.ownerUser?.id) === userId)) ||
+              (Boolean(userName) && (team.ownerName || "").trim().toLowerCase() === userName);
+            const isPlayer = team.players?.some((p: any) =>
+              (userId > 0 && (Number(p.userId) === userId || Number(p.playerId) === userId)) ||
+              (Boolean(userName) && (p.name || p.playerName || "").trim().toLowerCase() === userName)
+            );
+            if (isOwner || isPlayer) {
+              const key = `${config.id}-${team.id}`;
+              if (!seenKeys.has(key)) {
+                seenKeys.add(key);
                 allTeams.push({ team, config, isOwner });
               }
             }
-          } catch { /* skip configs with no teams */ }
+          }
+        }
+
+        for (const capTeam of captainTeams) {
+          const capConfigId = Number((capTeam as any).configId);
+          const matchedConfig = configs.find(c => c.id === capConfigId);
+          if (matchedConfig) {
+            const key = `${matchedConfig.id}-${capTeam.id}`;
+            if (!seenKeys.has(key)) {
+              seenKeys.add(key);
+              allTeams.push({ team: capTeam, config: matchedConfig, isOwner: true });
+            }
+          }
         }
 
         setTeams(allTeams);
@@ -91,24 +127,15 @@ export function SportsMyTeams() {
             >
               <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                 {/* Team color badge / logo */}
-                {(() => {
-                  const teamLogo = (team as any).logoUrl || getCachedTeamLogo(team.teamName || team.name);
-                  return (
-                    <div style={{
-                      width: 40, height: 40, borderRadius: 10, fontSize: 18,
-                      display: "flex", alignItems: "center", justifyContent: "center",
-                      background: team.colorHex ? `${team.colorHex}20` : "rgba(148,163,184,0.1)",
-                      border: `2px solid ${team.colorHex || "rgba(148,163,184,0.2)"}`,
-                      overflow: "hidden",
-                    }}>
-                      {teamLogo ? (
-                        <img src={teamLogo} alt={team.teamName || team.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                      ) : (
-                        team.emoji || "🏏"
-                      )}
-                    </div>
-                  );
-                })()}
+                <TeamLogoBadge
+                  name={team.teamName || team.name}
+                  logoUrl={(team as any).logoUrl}
+                  emoji={team.emoji || "🏏"}
+                  colorHex={team.colorHex}
+                  teamId={team.id}
+                  className="w-10 h-10"
+                  textClassName="text-lg font-bold"
+                />
 
                 <div style={{ flex: 1 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 2 }}>
@@ -149,8 +176,24 @@ export function SportsMyTeams() {
                 <ChevronRight size={16} style={{ color: "var(--muted)", opacity: 0.5 }} />
               </div>
 
-              {/* Leave / Dissolve Actions */}
+              {/* Leave / Dissolve / Upload Logo Actions */}
               <div style={{ display: "flex", gap: 6, marginTop: 8, justifyContent: "flex-end" }}>
+                {isOwner && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setEditingLogoEntry({ team, config, isOwner });
+                    }}
+                    style={{
+                      display: "flex", alignItems: "center", gap: 4, padding: "4px 10px",
+                      borderRadius: 6, border: "1px solid rgba(79,70,229,0.25)", background: "rgba(79,70,229,0.06)",
+                      color: "#4338ca", fontSize: 11, fontWeight: 600, cursor: "pointer",
+                    }}
+                  >
+                    📷 Upload Logo
+                  </button>
+                )}
                 {!isOwner && (
                   <button
                     onClick={(e) => {
@@ -193,6 +236,38 @@ export function SportsMyTeams() {
             </div>
           ))}
         </div>
+      )}
+
+      {editingLogoEntry && (
+        <TeamLogoEditModal
+          team={{
+            id: editingLogoEntry.team.id,
+            name: editingLogoEntry.team.teamName || editingLogoEntry.team.name || "Team",
+            logoUrl: editingLogoEntry.team.logoUrl,
+            emoji: editingLogoEntry.team.emoji,
+            colorHex: editingLogoEntry.team.colorHex,
+            eventId: editingLogoEntry.team.eventId ?? editingLogoEntry.config.eventId,
+          }}
+          communityId={user?.communityId ?? undefined}
+          onUpdated={(updated) => {
+            setTeams((prev) =>
+              prev.map((entry) =>
+                entry.team.id === updated.id
+                  ? {
+                      ...entry,
+                      team: {
+                        ...entry.team,
+                        logoUrl: updated.logoUrl,
+                        emoji: updated.emoji ?? entry.team.emoji,
+                        colorHex: updated.colorHex ?? entry.team.colorHex,
+                      },
+                    }
+                  : entry
+              )
+            );
+          }}
+          onClose={() => setEditingLogoEntry(null)}
+        />
       )}
     </div>
   );

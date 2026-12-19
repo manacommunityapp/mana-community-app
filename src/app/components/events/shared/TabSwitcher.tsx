@@ -71,7 +71,7 @@ function TabBar({ tabs, active, onSelect, variant }: {
         {tabs.map(t => {
           const Icon = t.icon;
           return (
-            <button
+            <button type="button"
               key={t.id}
               onClick={() => onSelect(t.id)}
               className={`flex items-center gap-1 px-2 sm:px-3 py-1 sm:py-1.5 rounded sm:rounded-md text-[10px] sm:text-xs font-semibold transition-all whitespace-nowrap flex-1 sm:flex-none justify-center
@@ -93,7 +93,7 @@ function TabBar({ tabs, active, onSelect, variant }: {
         {tabs.map(t => {
           const Icon = t.icon;
           return (
-            <button
+            <button type="button"
               key={t.id}
               onClick={() => onSelect(t.id)}
               className={`flex items-center gap-1 px-3 py-1.5 text-[11px] sm:text-xs font-semibold border-b-2 transition-all -mb-px whitespace-nowrap
@@ -115,7 +115,7 @@ function TabBar({ tabs, active, onSelect, variant }: {
       {tabs.map(t => {
         const Icon = t.icon;
         return (
-          <button
+          <button type="button"
             key={t.id}
             onClick={() => onSelect(t.id)}
             className={`flex items-center gap-1 px-3 py-1 rounded-md text-[11px] sm:text-xs font-semibold transition-all whitespace-nowrap

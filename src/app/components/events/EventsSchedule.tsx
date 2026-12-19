@@ -1,7 +1,8 @@
+import { eventLog } from "../../../utils/eventLog";
 import { useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "react-router";
 import { useEventMock } from "./EventMockToggle";
-import { eventService } from "../../../services/events/eventService";
+import { eventService, parseNumericId } from "../../../services/events/eventService";
 import {
   eventNotificationService,
   type ScheduleNotificationRequest,
@@ -188,7 +189,8 @@ function NotificationDialog({ event, onClose }: { event: EventItem; onClose: () 
     if (useMock) return;
     setLoadingHistory(true);
     try {
-      const eventId = typeof event.id === "string" ? parseInt(event.id.replace(/\D/g, ""), 10) : Number(event.id);
+      const eventId = parseNumericId(event.id);
+      if (eventId == null) throw new Error("Invalid event ID");
       const page = await eventNotificationService.list(eventId);
       setScheduledList(page.content.map(r => ({
         id: String(r.id),
@@ -285,7 +287,8 @@ function NotificationDialog({ event, onClose }: { event: EventItem; onClose: () 
 
     if (!useMock) {
       try {
-        const eventId = typeof event.id === "string" ? parseInt(event.id.replace(/\D/g, ""), 10) : Number(event.id);
+        const eventId = parseNumericId(event.id);
+        if (eventId == null) throw new Error("Invalid event ID");
         const request: ScheduleNotificationRequest = {
           eventId,
           type: notificationType,
@@ -348,8 +351,9 @@ function NotificationDialog({ event, onClose }: { event: EventItem; onClose: () 
 
     if (!useMock) {
       try {
-        const eventId = typeof event.id === "string" ? parseInt(event.id.replace(/\D/g, ""), 10) : Number(event.id);
-        const nId = parseInt(id, 10);
+        const eventId = parseNumericId(event.id);
+        const nId = parseNumericId(id);
+        if (eventId == null || nId == null) throw new Error("Invalid notification ID");
         if (item.status === "paused") {
           await eventNotificationService.resume(eventId, nId);
         } else {
@@ -367,8 +371,10 @@ function NotificationDialog({ event, onClose }: { event: EventItem; onClose: () 
   const handleDeleteScheduled = async (id: string) => {
     if (!useMock) {
       try {
-        const eventId = typeof event.id === "string" ? parseInt(event.id.replace(/\D/g, ""), 10) : Number(event.id);
-        await eventNotificationService.cancel(eventId, parseInt(id, 10));
+        const eventId = parseNumericId(event.id);
+        const nId = parseNumericId(id);
+        if (eventId == null || nId == null) throw new Error("Invalid notification ID");
+        await eventNotificationService.cancel(eventId, nId);
       } catch {
         // fall through to local update
       }
@@ -393,13 +399,13 @@ function NotificationDialog({ event, onClose }: { event: EventItem; onClose: () 
             <p className="text-indigo-100 text-sm">{event.title}</p>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={() => setShowHistory(!showHistory)}
+            <button type="button" onClick={() => setShowHistory(!showHistory)}
               className={cn("p-2 rounded-lg transition-all",
                 showHistory ? "bg-white/20 text-white" : "text-indigo-200 hover:text-white hover:bg-white/10"
               )}>
               <History className="w-4 h-4" />
             </button>
-            <button onClick={onClose} className="text-indigo-200 hover:text-white p-1">
+            <button type="button" onClick={onClose} className="text-indigo-200 hover:text-white p-1">
               <X className="w-5 h-5" />
             </button>
           </div>
@@ -416,7 +422,7 @@ function NotificationDialog({ event, onClose }: { event: EventItem; onClose: () 
           <div className="mx-6 mt-3 bg-rose-50 border border-rose-200 rounded-lg p-3 flex items-center gap-2 text-sm text-rose-700 shrink-0">
             <AlertCircle className="w-4 h-4" />
             {error}
-            <button onClick={() => setError(null)} className="ml-auto text-rose-400 hover:text-rose-600"><X className="w-3.5 h-3.5" /></button>
+            <button type="button" onClick={() => setError(null)} className="ml-auto text-rose-400 hover:text-rose-600"><X className="w-3.5 h-3.5" /></button>
           </div>
         )}
 
@@ -487,12 +493,12 @@ function NotificationDialog({ event, onClose }: { event: EventItem; onClose: () 
                           </div>
                           {sn.status === "scheduled" || sn.status === "paused" ? (
                             <div className="flex items-center gap-1 shrink-0">
-                              <button onClick={() => handlePauseResume(sn.id)}
+                              <button type="button" onClick={() => handlePauseResume(sn.id)}
                                 className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-amber-500 transition-colors"
                                 title={sn.status === "paused" ? "Resume" : "Pause"}>
                                 {sn.status === "paused" ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
                               </button>
-                              <button onClick={() => handleDeleteScheduled(sn.id)}
+                              <button type="button" onClick={() => handleDeleteScheduled(sn.id)}
                                 className="p-1.5 rounded-lg hover:bg-rose-50 text-slate-400 hover:text-rose-500 transition-colors"
                                 title="Cancel notification">
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -519,7 +525,7 @@ function NotificationDialog({ event, onClose }: { event: EventItem; onClose: () 
               <div className="space-y-2">
                 <h4 className="text-sm font-semibold text-slate-700">When to Send</h4>
                 <div className="grid grid-cols-2 gap-2">
-                  <button onClick={() => setSendMode("now")}
+                  <button type="button" onClick={() => setSendMode("now")}
                     className={cn("p-3 rounded-xl border-2 transition-all text-left",
                       sendMode === "now"
                         ? "border-emerald-400 bg-emerald-50 ring-1 ring-emerald-200"
@@ -533,7 +539,7 @@ function NotificationDialog({ event, onClose }: { event: EventItem; onClose: () 
                     </div>
                     <p className="text-[10px] text-slate-400 mt-0.5 ml-6">Deliver immediately</p>
                   </button>
-                  <button onClick={() => setSendMode("scheduled")}
+                  <button type="button" onClick={() => setSendMode("scheduled")}
                     className={cn("p-3 rounded-xl border-2 transition-all text-left",
                       sendMode === "scheduled"
                         ? "border-indigo-400 bg-indigo-50 ring-1 ring-indigo-200"
@@ -558,7 +564,7 @@ function NotificationDialog({ event, onClose }: { event: EventItem; onClose: () 
                     <p className="text-[10px] font-semibold text-indigo-600 uppercase">Quick Presets</p>
                     <div className="flex flex-wrap gap-1.5">
                       {QUICK_PRESETS.map(p => (
-                        <button key={p.id} onClick={() => handleApplyPreset(p.id)}
+                        <button type="button" key={p.id} onClick={() => handleApplyPreset(p.id)}
                           className="flex items-center gap-1 px-2.5 py-1.5 bg-white rounded-lg border border-indigo-100 text-[10px] font-medium text-indigo-700 hover:bg-indigo-100 hover:border-indigo-200 transition-all shadow-sm">
                           <p.icon className="w-3 h-3" /> {p.label}
                         </button>
@@ -592,7 +598,7 @@ function NotificationDialog({ event, onClose }: { event: EventItem; onClose: () 
                     <p className="text-[10px] font-semibold text-slate-600 uppercase">Repeat</p>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                       {REPEAT_OPTIONS.map(r => (
-                        <button key={r.id} onClick={() => setRepeatMode(r.id)}
+                        <button type="button" key={r.id} onClick={() => setRepeatMode(r.id)}
                           className={cn("p-2 rounded-lg border-2 transition-all text-center",
                             repeatMode === r.id
                               ? "border-indigo-400 bg-white ring-1 ring-indigo-200"
@@ -639,7 +645,7 @@ function NotificationDialog({ event, onClose }: { event: EventItem; onClose: () 
                 <h4 className="text-sm font-semibold text-slate-700">Notification Type</h4>
                 <div className="space-y-2">
                   {NOTIFICATION_TYPES.map(t => (
-                    <button key={t.id} onClick={() => setNotificationType(t.id)}
+                    <button type="button" key={t.id} onClick={() => setNotificationType(t.id)}
                       className={cn("w-full text-left p-3 rounded-xl border-2 transition-all",
                         notificationType === t.id
                           ? "border-indigo-500 bg-indigo-50 ring-1 ring-indigo-200"
@@ -944,8 +950,8 @@ function EventDetailsDialog({
 
   useEffect(() => {
     const rawId = event.id;
-    const numId = typeof rawId === "string" ? parseInt(rawId.replace(/\D/g, ""), 10) : Number(rawId);
-    if (!isNaN(numId) && numId > 0) {
+    const numId = parseNumericId(rawId);
+    if (numId != null) {
       setLoading(true);
       eventService
         .getById(numId)
@@ -953,7 +959,7 @@ function EventDetailsDialog({
           if (res) setFullEvent(res);
         })
         .catch((err) => {
-          console.warn("Could not fetch full event details:", err);
+          eventLog.warn("Could not fetch full event details:", err);
         })
         .finally(() => setLoading(false));
     }
@@ -987,7 +993,7 @@ function EventDetailsDialog({
         }
       })
       .catch((err) => {
-        console.warn("Could not check user registration for event:", err);
+        eventLog.warn("Could not check user registration for event:", err);
       });
 
     setSubEventsLoading(true);
@@ -1864,7 +1870,7 @@ function EventDetailsDialog({
             >
               <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                 <strong className="text-sm font-bold text-slate-800">Scan &amp; Pay via UPI</strong>
-                <button onClick={() => setShowQrModal(false)} className="text-slate-400 hover:text-slate-700 p-1">
+                <button type="button" onClick={() => setShowQrModal(false)} className="text-slate-400 hover:text-slate-700 p-1">
                   <X className="w-4 h-4" />
                 </button>
               </div>
@@ -1892,7 +1898,7 @@ function EventDetailsDialog({
                     PASS CONFIRMED
                   </span>
                 </div>
-                <button onClick={() => setShowPassModal(null)} className="text-slate-400 hover:text-slate-700 p-1 cursor-pointer">
+                <button type="button" onClick={() => setShowPassModal(null)} className="text-slate-400 hover:text-slate-700 p-1 cursor-pointer">
                   <X className="w-4 h-4" />
                 </button>
               </div>
@@ -2045,31 +2051,31 @@ function EventCard({ event, onEdit, onDelete, onNotify, onRegisterUser, onComple
                 <>
                   <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
                   <div className="absolute right-0 top-9 z-20 bg-white rounded-lg shadow-lg border border-slate-100 py-1 w-48 animate-fade-in-up">
-                    <button onClick={() => { onPreview(); setMenuOpen(false); }}
+                    <button type="button" onClick={() => { onPreview(); setMenuOpen(false); }}
                       className="w-full text-left px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer">
                       <Eye className="w-3.5 h-3.5" /> View Details
                     </button>
-                    <button onClick={() => { onEdit(); setMenuOpen(false); }}
+                    <button type="button" onClick={() => { onEdit(); setMenuOpen(false); }}
                       className="w-full text-left px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer">
                       <Pencil className="w-3.5 h-3.5" /> Edit Event
                     </button>
-                    <button onClick={() => { onNotify(); setMenuOpen(false); }}
+                    <button type="button" onClick={() => { onNotify(); setMenuOpen(false); }}
                       className="w-full text-left px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer">
                       <Bell className="w-3.5 h-3.5" /> Send Notification
                     </button>
                     {onRegisterUser && (
-                      <button onClick={() => { onRegisterUser(); setMenuOpen(false); }}
+                      <button type="button" onClick={() => { onRegisterUser(); setMenuOpen(false); }}
                         className="w-full text-left px-3 py-2 text-sm text-emerald-700 hover:bg-emerald-50 flex items-center gap-2 cursor-pointer font-medium">
                         <UserPlus className="w-3.5 h-3.5 text-emerald-600" /> Register User
                       </button>
                     )}
                     {onComplete && event.status !== "completed" && (
-                      <button onClick={() => { onComplete(); setMenuOpen(false); }}
+                      <button type="button" onClick={() => { onComplete(); setMenuOpen(false); }}
                         className="w-full text-left px-3 py-2 text-sm text-emerald-700 hover:bg-emerald-50 flex items-center gap-2 cursor-pointer font-medium">
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Complete Event
                       </button>
                     )}
-                    <button onClick={() => {
+                    <button type="button" onClick={() => {
                       const url = `${window.location.origin}/events?id=${event.id}`;
                       navigator.clipboard.writeText(url);
                       setMenuOpen(false);
@@ -2077,7 +2083,7 @@ function EventCard({ event, onEdit, onDelete, onNotify, onRegisterUser, onComple
                       <Copy className="w-3.5 h-3.5" /> Copy Event Link
                     </button>
                     <hr className="my-1 border-slate-100" />
-                    <button onClick={() => { onDelete(); setMenuOpen(false); }}
+                    <button type="button" onClick={() => { onDelete(); setMenuOpen(false); }}
                       className="w-full text-left px-3 py-2 text-sm text-rose-600 hover:bg-rose-50 flex items-center gap-2 cursor-pointer">
                       <Trash2 className="w-3.5 h-3.5" /> Delete Event
                     </button>
@@ -2284,7 +2290,7 @@ function EventsList() {
       window.dispatchEvent(new Event("mana_event_updated"));
       window.dispatchEvent(new Event("mana_activities_updated"));
     } catch (err: any) {
-      console.error("Failed to mark event as completed:", err);
+      eventLog.error("Failed to mark event as completed:", err);
       showError(err?.message || "Failed to mark event as completed.");
     } finally {
       setCompleteEvent(null);
@@ -2333,7 +2339,7 @@ function EventsList() {
       window.dispatchEvent(new Event("mana_event_updated"));
       window.dispatchEvent(new Event("mana_activities_updated"));
     } catch (err: any) {
-      console.error("Failed to delete/cancel event from database:", err);
+      eventLog.error("Failed to delete/cancel event from database:", err);
       showError(err?.message || "Failed to process event deletion/cancellation.");
     } finally {
       setDeleteEvent(null);
@@ -2369,7 +2375,7 @@ function EventsList() {
           {FILTER_TABS.map(t => {
             const count = t.id === "all" ? events.length : events.filter(e => e.status === t.id).length;
             return (
-              <button key={t.id} onClick={() => setFilterTab(t.id)}
+              <button type="button" key={t.id} onClick={() => setFilterTab(t.id)}
                 className={cn(
                   "flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-md text-[10px] sm:text-xs font-medium transition-all whitespace-nowrap",
                   filterTab === t.id
@@ -2585,7 +2591,7 @@ export function EventsSchedule() {
     <div className="space-y-5">
       <div className="flex items-center gap-0.5 p-0.5 bg-white rounded-md sm:rounded-lg border border-slate-100 shadow-[0_2px_6px_rgba(0,0,0,0.04)] overflow-x-auto hide-scrollbar">
         {visibleTabs.map(t => (
-          <button
+          <button type="button"
             key={t.id}
             disabled={t.disabled}
             onClick={() => !t.disabled && handleTabSelect(t.id)}

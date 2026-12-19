@@ -64,7 +64,12 @@ describe("server error text shown to users", () => {
       413,
       "<html><head><title>413 Request Entity Too Large</title></head><body><center><h1>413 Request Entity Too Large</h1></center><hr><center>nginx/1.24.0</center></body></html>"
     );
-    const err = await apiClient.postForm("/media/upload", new FormData()).catch((e) => e);
+    let err: { status?: number; message?: string } = {};
+    try {
+      await apiClient.postForm("/media/upload", new FormData());
+    } catch (e) {
+      err = (e ?? {}) as { status?: number; message?: string };
+    }
     expect(err.status).toBe(413);
     expect(err.message).toContain("Request Entity Too Large");
     expect(err.message).not.toContain("Unable to connect");
@@ -77,7 +82,12 @@ describe("server error text shown to users", () => {
       "<html><head><title>413 Request Entity Too Large</title></head><body><center><h1>413 Request Entity Too Large</h1></center><hr><center>nginx/1.24.0</center></body></html>"
     );
     const file = new File(["dummy"], "large-photo.jpg", { type: "image/jpeg" });
-    const err = await fileUploadService.upload(file, "USER", "1", 1, "family-member-avatar").catch((e) => e);
+    let err: { status?: number; message?: string } = {};
+    try {
+      await fileUploadService.upload(file, "USER", "1", 1, "family-member-avatar");
+    } catch (e) {
+      err = (e ?? {}) as { status?: number; message?: string };
+    }
     expect(err.status).toBe(413);
     expect(err.message).toContain("Request Entity Too Large");
     expect(err.message).not.toContain("Unable to connect");

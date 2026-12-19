@@ -1,3 +1,4 @@
+import { eventLog } from "../../../utils/eventLog";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import {
 
@@ -305,11 +306,11 @@ function InlineCreate({ placeholder, onSave, onCancel }: {
         onKeyDown={e => { if (e.key === "Enter") submit(); if (e.key === "Escape") onCancel(); }}
         placeholder={placeholder}
         className="h-6 text-xs px-2 border border-indigo-300 rounded-full outline-none focus:ring-1 focus:ring-indigo-400 w-24 dark:bg-slate-800 dark:text-white dark:border-indigo-600" />
-      <button onClick={submit} disabled={saving || !val.trim()}
+      <button type="button" onClick={submit} disabled={saving || !val.trim()}
         className="w-5 h-5 rounded-full bg-indigo-600 text-white flex items-center justify-center disabled:opacity-40">
         {saving ? <Loader2 className="w-2.5 h-2.5 animate-spin" /> : <CheckCircle2 className="w-2.5 h-2.5" />}
       </button>
-      <button onClick={onCancel} className="w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-500 flex items-center justify-center">
+      <button type="button" onClick={onCancel} className="w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-500 flex items-center justify-center">
         <X className="w-2.5 h-2.5" />
       </button>
     </span>
@@ -417,7 +418,7 @@ function UploadDrawer({
             <Upload className="w-5 h-5 text-indigo-600" />
             <h2 className="font-bold text-slate-800 dark:text-white">Upload Media</h2>
           </div>
-          <button onClick={onClose} className="w-8 h-8 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors">
+          <button type="button" onClick={onClose} className="w-8 h-8 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors">
             <X className="w-4 h-4 text-slate-500" />
           </button>
         </div>
@@ -459,7 +460,7 @@ function UploadDrawer({
                     {item.status === "error" && <AlertCircle className="w-5 h-5 text-white" />}
                   </div>
                   {item.status === "pending" && (
-                    <button onClick={() => setQueue(q => q.filter(i => i.key !== item.key))}
+                    <button type="button" onClick={() => setQueue(q => q.filter(i => i.key !== item.key))}
                       className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/40 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
                       <X className="w-2.5 h-2.5" />
                     </button>
@@ -522,11 +523,11 @@ function UploadDrawer({
 
         {/* Footer */}
         <div className="px-5 py-4 border-t border-slate-100 dark:border-slate-800 flex gap-2">
-          <button onClick={onClose}
+          <button type="button" onClick={onClose}
             className="flex-1 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
             Cancel
           </button>
-          <button onClick={uploadAll} disabled={!canUpload || uploading}
+          <button type="button" onClick={uploadAll} disabled={!canUpload || uploading}
             className="flex-1 flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-40 transition-colors shadow-sm">
             {uploading ? <><Loader2 className="w-4 h-4 animate-spin" /> Uploading…</> : <><Upload className="w-4 h-4" /> Upload {queue.filter(i => i.status === "pending").length || ""}</>}
           </button>
@@ -666,7 +667,7 @@ export function EventsGallery() {
             mediaThumbnailUrl = mediaResp.thumbnailUrl || mediaResp.mediumUrl || mediaResp.url;
             mediaRespId = mediaResp.id; // UUID — used to link gallery item to MediaObject for fresh URL generation
           } catch (uploadErr) {
-            console.warn("S3 media upload failed, using client preview fallback:", uploadErr);
+            eventLog.warn("S3 media upload failed, using client preview fallback:", uploadErr);
           }
 
           // Step 2: Save gallery metadata to DB — pass mediaId so backend regenerates fresh URLs at read time.
@@ -812,7 +813,7 @@ export function EventsGallery() {
       setModalError("");
       setSuccessMsg(`Media stored in AWS S3 and saved to PostgreSQL successfully! (${createdItems.length} items)`);
     } catch (err: any) {
-      console.error("Failed to upload media:", err);
+      eventLog.error("Failed to upload media:", err);
       const rawMsg = err?.message || "Failed to store media in AWS S3 cloud storage.";
       const lower = rawMsg.toLowerCase();
       let shortMsg = "Failed to upload file to AWS S3 storage.";
@@ -1064,7 +1065,7 @@ export function EventsGallery() {
             <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <span>{successMsg}</span>
           </div>
-          <button onClick={() => setSuccessMsg("")} className="text-emerald-500 hover:text-emerald-700 p-1">
+          <button type="button" onClick={() => setSuccessMsg("")} className="text-emerald-500 hover:text-emerald-700 p-1">
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -1089,21 +1090,21 @@ export function EventsGallery() {
             {/* Multi-select Actions Bar */}
             {canManageMedia && (isSelectMode ? (
               <>
-                <button
+                <button type="button"
                   onClick={() => selectAllFilteredItems(filteredItems)}
                   className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition-all"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5 text-indigo-600" />
                   {selectedIds.length === filteredItems.length && filteredItems.length > 0 ? "Deselect All" : "Select All"}
                 </button>
-                <button
+                <button type="button"
                   onClick={() => setDeleteConfirmTarget(selectedIds)}
                   disabled={selectedIds.length === 0}
                   className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-xl bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-40 transition-all shadow-sm"
                 >
                   <Trash2 className="w-3.5 h-3.5" /> Delete Selected ({selectedIds.length})
                 </button>
-                <button
+                <button type="button"
                   onClick={() => { setIsSelectMode(false); setSelectedIds([]); }}
                   className="px-3 py-1.5 text-xs font-bold text-slate-500 hover:text-slate-800 transition-all"
                 >
@@ -1111,7 +1112,7 @@ export function EventsGallery() {
                 </button>
               </>
             ) : (
-              <button
+              <button type="button"
                 onClick={() => setIsSelectMode(true)}
                 className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-xl border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 transition-all"
               >
@@ -1121,7 +1122,7 @@ export function EventsGallery() {
 
             {/* View Mode Toggle */}
             <div className="flex rounded-xl border border-slate-200 overflow-hidden bg-slate-50 p-0.5">
-              <button
+              <button type="button"
                 onClick={() => setView("grid")}
                 className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-all ${
                   view === "grid" ? "bg-white text-indigo-600 shadow-sm" : "text-slate-500 hover:text-slate-800"
@@ -1129,7 +1130,7 @@ export function EventsGallery() {
               >
                 <Grid3X3 className="w-3.5 h-3.5" /> Media Grid
               </button>
-              <button
+              <button type="button"
                 onClick={() => setView("albums")}
                 className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-all ${
                   view === "albums" ? "bg-white text-indigo-600 shadow-sm" : "text-slate-500 hover:text-slate-800"
@@ -1141,7 +1142,7 @@ export function EventsGallery() {
 
             {/* Upload Button */}
             {canManageMedia && (
-              <button
+              <button type="button"
                 onClick={() => setShowUploadModal(true)}
                 className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 transition-all shadow-sm"
               >
@@ -1206,7 +1207,7 @@ export function EventsGallery() {
 
           {/* Reset Filters button */}
           <div className="flex items-end">
-            <button
+            <button type="button"
               onClick={() => {
                 setSelectedYear("All");
                 setSelectedEventId("All");
@@ -1229,7 +1230,7 @@ export function EventsGallery() {
               {dynamicDayOptions.map(day => {
                 const active = selectedDay === day;
                 return (
-                  <button
+                  <button type="button"
                     key={day}
                     onClick={() => setSelectedDay(day)}
                     className={`px-3 py-1 rounded-full text-xs font-bold transition-all shrink-0 border ${
@@ -1250,7 +1251,7 @@ export function EventsGallery() {
               {dynamicCategoryOptions.map(cat => {
                 const active = selectedCategory === cat;
                 return (
-                  <button
+                  <button type="button"
                     key={cat}
                     onClick={() => setSelectedCategory(cat)}
                     className={`px-3 py-1 rounded-full text-xs font-semibold transition-all shrink-0 border ${
@@ -1371,7 +1372,7 @@ export function EventsGallery() {
               >
                 {/* Single Delete Button */}
                 {canManageMedia && (
-                <button
+                <button type="button"
                   onClick={e => {
                     e.stopPropagation();
                     setDeleteConfirmTarget([item.id]);
@@ -1511,7 +1512,7 @@ export function EventsGallery() {
                   <span className="px-2.5 py-1 rounded-md bg-indigo-500/20 text-indigo-300 text-xs font-bold border border-indigo-500/30">
                     {activeLightbox.dayTag || "Day 1"} • {activeLightbox.category || "General"}
                   </span>
-                  <button
+                  <button type="button"
                     onClick={() => setActiveLightbox(null)}
                     className="p-1 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white"
                   >
@@ -1570,7 +1571,7 @@ export function EventsGallery() {
                     <Download className="w-3.5 h-3.5" /> Download
                   </a>
                   {canManageMedia && (
-                    <button
+                    <button type="button"
                       onClick={() => setDeleteConfirmTarget([activeLightbox.id])}
                       className="px-4 py-2.5 rounded-xl bg-rose-500/20 text-rose-300 hover:bg-rose-500 hover:text-white font-bold text-xs flex items-center justify-center gap-2 transition-colors border border-rose-500/30"
                       title="Delete this media item"
@@ -1595,7 +1596,7 @@ export function EventsGallery() {
               <h3 className="font-bold text-slate-800 dark:text-white text-sm flex items-center gap-2">
                 <Upload className="w-4 h-4 text-indigo-600 dark:text-indigo-400" /> Upload Event Media & Memories
               </h3>
-              <button
+              <button type="button"
               onClick={() => { setShowUploadModal(false); setSuggestedTitle(null); }}
                 className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
               >
@@ -2005,14 +2006,14 @@ export function EventsGallery() {
               </p>
             </div>
             <div className="flex gap-2 pt-2">
-              <button
+              <button type="button"
                 onClick={() => setDeleteConfirmTarget(null)}
                 disabled={deleting}
                 className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
               >
                 Cancel
               </button>
-              <button
+              <button type="button"
                 onClick={() => handleExecuteDelete(deleteConfirmTarget)}
                 disabled={deleting}
                 className="flex-1 flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 disabled:opacity-50 transition-colors shadow-sm"
@@ -2061,7 +2062,7 @@ function MediaTile({ item, index, onDelete, useMock }: {
         {item.caption && <p className="text-[10px] text-white/90 mt-0.5 truncate">{item.caption}</p>}
       </div>
       {/* Delete */}
-      <button onClick={handleDelete}
+      <button type="button" onClick={handleDelete}
         className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/40 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity hover:bg-rose-500">
         <Trash2 className="w-3.5 h-3.5" />
       </button>
@@ -2100,7 +2101,7 @@ function AlbumCard({ name, items }: { name: string; items: EventGalleryItemRespo
 
 function UploadTile({ onUpload }: { onUpload: () => void }) {
   return (
-    <button onClick={onUpload}
+    <button type="button" onClick={onUpload}
       className="aspect-square border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-xl flex flex-col items-center justify-center gap-2 hover:border-indigo-300 hover:bg-indigo-50/30 dark:hover:bg-indigo-900/10 transition-all group">
       <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 group-hover:bg-indigo-100 dark:group-hover:bg-indigo-900/30 flex items-center justify-center transition-all">
         <Plus className="w-5 h-5 text-slate-400 group-hover:text-indigo-500" />

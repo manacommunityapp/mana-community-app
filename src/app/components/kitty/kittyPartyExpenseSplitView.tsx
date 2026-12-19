@@ -1,11 +1,18 @@
 import React, { useEffect, useState } from "react";
-import { useParams, Link } from "react-router";
+import { useParams } from "react-router";
+import { CheckCircle2, Receipt, X } from "lucide-react";
 import { kittyPartyService } from "../../../services/kittyPartyService";
 import type { KittyPartyExpenseShare } from "../../../types/kittyPartyTypes";
+import { SocialHubSubHeader } from "../social/SocialHubSubHeader";
 
-export const KittyPartyExpenseSplitView: React.FC = () => {
+interface EmbeddedViewProps {
+  circleId?: number;
+  embedded?: boolean;
+}
+
+export const KittyPartyExpenseSplitView: React.FC<EmbeddedViewProps> = ({ circleId: circleIdProp, embedded = false }) => {
   const { id } = useParams<{ id: string }>();
-  const circleId = Number(id);
+  const circleId = circleIdProp ?? Number(id);
 
   const [shares, setShares] = useState<KittyPartyExpenseShare[]>([]);
   const [loading, setLoading] = useState(true);
@@ -49,55 +56,68 @@ export const KittyPartyExpenseSplitView: React.FC = () => {
   };
 
   return (
-    <div className="p-6 max-w-5xl mx-auto space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <Link to={`/kitty-party/${circleId}`} className="text-xs font-semibold text-pink-600 hover:text-pink-700">
-            ← Back to Circle
-          </Link>
-          <h1 className="text-2xl font-extrabold text-gray-900 mt-1">Party Expenses & Bill Split</h1>
-          <p className="text-xs text-gray-500">
-            Split catering, decoration, venue and cake bills equally or with custom amounts among gathering attendees.
-          </p>
+    <div className={embedded ? "space-y-3.5 text-left font-sans" : "mx-auto max-w-5xl space-y-3.5 text-left font-sans"}>
+      {!embedded && (
+        <SocialHubSubHeader
+          section="Expenses & Split"
+          subtitle="Track shared gathering expenses and record UPI settlements."
+          backToCircleId={circleId}
+        />
+      )}
+
+      <div className="bg-card rounded-2xl px-5 py-3.5 border border-border shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl bg-indigo-50 text-primary flex items-center justify-center shrink-0">
+            <Receipt className="w-4 h-4" />
+          </div>
+          <div>
+            <h1 className="m-0 text-lg sm:text-xl font-extrabold text-foreground">Party Expenses &amp; Bill Split</h1>
+            <p className="m-0 text-xs text-muted-foreground">
+              Split catering, decoration, venue and cake bills equally or with custom amounts among gathering attendees.
+            </p>
+          </div>
         </div>
       </div>
 
       {feedback && (
-        <div className="p-3 bg-pink-50 border border-pink-200 text-pink-800 text-xs rounded-xl font-medium">
+        <div className="p-3 bg-indigo-50 border border-indigo-200 text-indigo-900 text-xs rounded-xl font-medium">
           {feedback}
         </div>
       )}
 
-      <div className="bg-white rounded-2xl p-6 border border-gray-100 shadow-sm space-y-4">
-        <h3 className="font-bold text-gray-900 text-base">My Pending Expense Shares</h3>
+      <div className="bg-card rounded-2xl p-6 border border-border shadow-sm space-y-4">
+        <h3 className="m-0 font-bold text-foreground text-base">My Pending Expense Shares</h3>
 
         {loading ? (
-          <div className="py-8 text-center text-gray-400 text-xs">Loading shares...</div>
+          <div className="py-8 text-center text-muted-foreground text-xs">Loading shares...</div>
         ) : shares.length === 0 ? (
-          <div className="py-12 text-center text-gray-400">
-            <div className="text-4xl mb-2">🎉</div>
-            <p className="font-medium text-gray-700">All caught up!</p>
-            <p className="text-xs text-gray-400 mt-0.5">You have no pending party expense settlements.</p>
+          <div className="py-12 text-center text-muted-foreground">
+            <div className="mx-auto mb-2 w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <CheckCircle2 className="w-5 h-5" />
+            </div>
+            <p className="m-0 font-semibold text-foreground">All caught up!</p>
+            <p className="m-0 text-xs text-muted-foreground mt-0.5">You have no pending party expense settlements.</p>
           </div>
         ) : (
-          <div className="divide-y divide-gray-100">
+          <div className="divide-y divide-border">
             {shares.map((s) => (
               <div key={s.id} className="py-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <div>
-                  <h4 className="text-sm font-bold text-gray-900">{s.expenseDescription || "Party Expense"}</h4>
-                  <div className="text-xs text-gray-500 mt-0.5">
-                    Total Expense: ₹{s.totalExpenseAmount} • Your Share:{" "}
-                    <span className="font-bold text-gray-900">₹{s.shareAmount}</span>
+                  <h4 className="m-0 text-sm font-bold text-foreground">{s.expenseDescription || "Party Expense"}</h4>
+                  <div className="text-xs text-muted-foreground mt-0.5">
+                    Total Expense: <span className="font-mono">₹{s.totalExpenseAmount}</span> • Your Share:{" "}
+                    <span className="font-mono font-bold text-foreground">₹{s.shareAmount}</span>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-yellow-100 text-yellow-800">
+                  <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">
                     {s.settlementStatus}
                   </span>
                   <button
+                    type="button"
                     onClick={() => setSettleModalShare(s)}
-                    className="px-4 py-1.5 bg-pink-600 text-white font-bold rounded-xl text-xs shadow hover:bg-pink-700"
+                    className="px-4 py-1.5 bg-primary text-primary-foreground font-bold rounded-xl text-xs shadow-sm hover:opacity-90"
                   >
                     Mark Paid
                   </button>
@@ -111,22 +131,26 @@ export const KittyPartyExpenseSplitView: React.FC = () => {
       {/* Settle Modal */}
       {settleModalShare && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-2xl p-6 max-w-md w-full space-y-4 shadow-xl">
+          <div className="bg-card border border-border rounded-2xl p-6 max-w-md w-full space-y-4 shadow-xl text-left font-sans">
             <div className="flex justify-between items-center">
-              <h3 className="text-lg font-bold text-gray-900">Settle Expense Share</h3>
-              <button onClick={() => setSettleModalShare(null)} className="text-gray-400 hover:text-gray-600">
-                ✕
+              <h3 className="m-0 text-lg font-bold text-foreground">Settle Expense Share</h3>
+              <button
+                type="button"
+                onClick={() => setSettleModalShare(null)}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
 
             <form onSubmit={handleSettle} className="space-y-3">
               <div>
-                <span className="text-xs text-gray-500">Amount Due:</span>
-                <div className="text-2xl font-bold text-gray-900">₹{settleModalShare.shareAmount}</div>
+                <span className="text-xs text-muted-foreground">Amount Due:</span>
+                <div className="font-mono text-2xl font-bold text-foreground">₹{settleModalShare.shareAmount}</div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase mb-1">
+                <label className="block text-xs font-bold text-foreground uppercase mb-1">
                   UPI UTR / Payment Reference *
                 </label>
                 <input
@@ -135,7 +159,7 @@ export const KittyPartyExpenseSplitView: React.FC = () => {
                   placeholder="e.g. 431099238102"
                   value={settleUtr}
                   onChange={(e) => setSettleUtr(e.target.value)}
-                  className="w-full px-3.5 py-2 border border-gray-200 rounded-xl text-sm"
+                  className="w-full px-3.5 py-2 bg-input-background border border-border rounded-xl text-sm text-foreground"
                 />
               </div>
 
@@ -143,14 +167,14 @@ export const KittyPartyExpenseSplitView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setSettleModalShare(null)}
-                  className="px-4 py-2 text-xs font-semibold text-gray-600"
+                  className="px-4 py-2 text-xs font-semibold text-muted-foreground hover:text-foreground"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="px-5 py-2 bg-pink-600 text-white font-bold rounded-xl text-xs shadow hover:bg-pink-700 disabled:opacity-50"
+                  className="px-5 py-2 bg-primary text-primary-foreground font-bold rounded-xl text-xs shadow-sm hover:opacity-90 disabled:opacity-50"
                 >
                   {isSubmitting ? "Settling..." : "Confirm Settlement"}
                 </button>

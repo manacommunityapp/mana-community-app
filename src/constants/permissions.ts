@@ -44,6 +44,9 @@ export const DELETE_EVENT_REGISTRATIONS = "Delete Event Registrations";
 export const VIEW_AUCTION_RESULTS      = "View Auction Results";
 export const CREATE_EDIT_AUCTION_RESULTS = "Create/Edit Auction Results";
 export const DELETE_AUCTION_RESULTS    = "Delete Auction Results";
+// Fan Picks
+export const VIEW_FAN_PICKS            = "View Fan Picks";
+export const MANAGE_FAN_PICKS          = "Manage Fan Picks";
 
 /** @deprecated Use VIEW_SPORTS_MENU instead — kept for backward compatibility */
 export const VIEW_SPORTS = VIEW_SPORTS_MENU;
@@ -75,6 +78,7 @@ export const SPORTS_PERMISSION_MATRIX: SportsPermissionRow[] = [
   { label: "Player Pool",           view: VIEW_PLAYER_POOL,          createEdit: CREATE_EDIT_PLAYER_POOL,           delete: DELETE_PLAYER_POOL, isChild: true },
   { label: "Event Registrations",   view: VIEW_EVENT_REGISTRATIONS,  createEdit: CREATE_EDIT_EVENT_REGISTRATIONS,   delete: DELETE_EVENT_REGISTRATIONS, isChild: true },
   { label: "Auction Results",       view: VIEW_AUCTION_RESULTS,      createEdit: CREATE_EDIT_AUCTION_RESULTS,       delete: DELETE_AUCTION_RESULTS, isChild: true },
+  { label: "Fan Picks",             view: VIEW_FAN_PICKS,            createEdit: MANAGE_FAN_PICKS },
 ];
 
 // ──── MARKETPLACE ────

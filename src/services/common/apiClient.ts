@@ -471,11 +471,6 @@ function readableErrorMessage(status: number, rawText?: string): string {
     return "Request Entity Too Large (413): the uploaded file exceeds the server's upload limit. Please upload a smaller file.";
   }
 
-  // Check for 502 / 503 / 504 / 520 / 521 / 522 / 524
-  if (status === 502 || status === 503 || status === 504 || status === 520 || status === 521 || status === 522 || status === 524) {
-    return "Our servers are temporarily unreachable or undergoing maintenance. Please try again in a few moments.";
-  }
-
   // Check for HTML or nginx error pages
   if (
     lower.includes("<html") ||
@@ -488,6 +483,9 @@ function readableErrorMessage(status: number, rawText?: string): string {
     lower.includes("bad gateway") ||
     lower.includes("gateway time-out")
   ) {
+    if (status === 502 || status === 503 || status === 504 || status === 520 || status === 521 || status === 522 || status === 524) {
+      return "Our servers are temporarily unreachable or undergoing maintenance. Please try again in a few moments.";
+    }
     return "Unable to connect to the server right now. Please check your network or try again shortly.";
   }
 
@@ -543,6 +541,11 @@ function readableErrorMessage(status: number, rawText?: string): string {
     } catch {
       // ignore
     }
+  }
+
+  // Fallback for 502 / 503 / 504 / 520 / 521 / 522 / 524 when response had no structured JSON error message
+  if (status === 502 || status === 503 || status === 504 || status === 520 || status === 521 || status === 522 || status === 524) {
+    return "Our servers are temporarily unreachable or undergoing maintenance. Please try again in a few moments.";
   }
 
   // If text is a raw string from backend (e.g. "com.manacommunity...DuplicateResourceException: A User with that email already exists.")
@@ -687,6 +690,8 @@ interface RequestInitLike {
   signal?: AbortSignal;
   timeoutMs?: number;
   retries?: number;
+  /** When set to "blob" or "blobWithHeaders", the raw binary response is returned instead of JSON. */
+  responseType?: "blob" | "blobWithHeaders";
 }
 
 /**
@@ -828,6 +833,17 @@ async function request<T>(path: string, init: RequestInitLike, isRetry = false):
       correlationId,
       path,
     });
+  }
+
+  if (init.responseType === "blob" || init.responseType === "blobWithHeaders") {
+    if (!res.ok) {
+      return handleResponse<never>(res, correlationId, path);
+    }
+    const blob = await res.blob();
+    if (init.responseType === "blobWithHeaders") {
+      return { blob, headers: Object.fromEntries(res.headers.entries()) } as unknown as T;
+    }
+    return blob as unknown as T;
   }
 
   return handleResponse<T>(res, correlationId, path);
@@ -997,6 +1013,36 @@ export const apiClient = {
       signal: options?.signal,
       timeoutMs: options?.timeoutMs,
       idempotencyKey: options?.idempotencyKey,
+    });
+  },
+
+  /** Download a binary/CSV response through the shared API client (auth, refresh, errors). */
+  async getBlob(path: string, options?: RequestOptions): Promise<Blob> {
+    return request<Blob>(appendQueryParams(path, options?.params), {
+      method: "GET",
+      headers: options?.headers,
+      signal: options?.signal,
+      timeoutMs: options?.timeoutMs ?? 60000,
+      responseType: "blob",
+    });
+  },
+
+  /** POST a binary/CSV response through the shared API client, returning headers for metadata. */
+  async postBlobWithHeaders(
+    path: string,
+    formData: FormData,
+    options?: RequestOptions
+  ): Promise<{ blob: Blob; headers: Record<string, string> }> {
+    getCache.clear();
+    return request<{ blob: Blob; headers: Record<string, string> }>(path, {
+      method: "POST",
+      body: formData,
+      form: true,
+      headers: options?.headers,
+      signal: options?.signal,
+      timeoutMs: options?.timeoutMs ?? 60000,
+      idempotencyKey: options?.idempotencyKey,
+      responseType: "blobWithHeaders",
     });
   },
 

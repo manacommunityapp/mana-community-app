@@ -1,46 +1,54 @@
 import { CalendarType } from "../../../services/calendar/calendarService";
-import { CALENDAR_CONFIG, ALL_CALENDAR_TYPES } from "./calendarConfig";
+import { ALL_CALENDAR_TYPES, CALENDAR_CONFIG } from "./calendarConfig";
 
 interface Props {
   active: CalendarType[];
-  onToggle: (c: CalendarType) => void;
-  onAll: () => void;
+  onToggle: (t: CalendarType) => void;
+  onSelectAll?: () => void;
 }
 
-export function CalendarTypeFilter({ active, onToggle, onAll }: Props) {
-  const allSelected = active.length === 0;
+export function CalendarTypeFilter({ active, onToggle, onSelectAll }: Props) {
+  const showAll = active.length === 0;
 
   return (
-    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", paddingBottom: 4 }}>
-      <button
-        onClick={onAll}
-        style={{
-          fontSize: 11, fontWeight: 700, padding: "5px 14px", borderRadius: 20, border: "none", cursor: "pointer",
-          background: allSelected ? "#2563EB" : "rgba(148,163,184,0.12)",
-          color: allSelected ? "#fff" : "var(--muted)",
-          transition: "all 0.15s",
-        }}
-      >
-        All
-      </button>
-      {ALL_CALENDAR_TYPES.map((ct) => {
-        const { label, color, icon } = CALENDAR_CONFIG[ct];
-        const isOn = active.includes(ct);
+    <div className="flex flex-wrap items-center gap-1.5">
+      {onSelectAll && (
+        <button
+          type="button"
+          onClick={onSelectAll}
+          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold transition-all cursor-pointer border ${
+            showAll
+              ? "bg-[#4F46E5] border-[#4F46E5] text-white shadow-2xs"
+              : "bg-white border-slate-200 text-slate-600 hover:border-indigo-200 hover:text-[#4F46E5]"
+          }`}
+        >
+          All Categories
+        </button>
+      )}
+      {ALL_CALENDAR_TYPES.map((t) => {
+        const cfg = CALENDAR_CONFIG[t];
+        const isSelected = active.includes(t);
+        const tinted = showAll || isSelected;
         return (
           <button
-            key={ct}
-            onClick={() => onToggle(ct)}
+            key={t}
+            type="button"
+            onClick={() => onToggle(t)}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold transition-all cursor-pointer border ${
+              isSelected ? "ring-1 ring-[#4F46E5]/30 shadow-2xs" : "hover:brightness-97"
+            }`}
             style={{
-              fontSize: 11, fontWeight: 600, padding: "5px 12px", borderRadius: 20, cursor: "pointer",
-              border: `1px solid ${isOn ? color : "rgba(148,163,184,0.2)"}`,
-              background: isOn ? `${color}18` : "transparent",
-              color: isOn ? color : "var(--muted)",
-              display: "flex", alignItems: "center", gap: 5,
-              transition: "all 0.15s",
+              backgroundColor: tinted ? cfg.pastelBg : "#FFFFFF",
+              borderColor: tinted ? cfg.pastelBorder : "#E2E8F0",
+              color: tinted ? cfg.pastelText : "#64748B",
             }}
           >
-            <span style={{ fontSize: 13 }}>{icon}</span>
-            {label}
+            <span
+              className="h-2 w-2 rounded-full shrink-0"
+              style={{ backgroundColor: tinted ? cfg.color : "#CBD5E1" }}
+            />
+            <span>{cfg.icon}</span>
+            <span>{cfg.label}</span>
           </button>
         );
       })}

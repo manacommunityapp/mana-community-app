@@ -1,3 +1,4 @@
+import { eventLog } from "../../../utils/eventLog";
 import { useState, useRef, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -196,7 +197,7 @@ export async function syncActivitiesToScheduleSubmodules(
             existingTypes.push(createdType);
           }
         } catch (e) {
-          console.warn("Pooja type create notice:", e);
+          eventLog.warn("Pooja type create notice:", e);
         }
       }
 
@@ -2427,7 +2428,7 @@ function Step3Registration({ data, update }: { data: FormData; update: (k: keyof
           setDbCategories(res);
         }
       })
-      .catch(err => console.warn("Failed to load ticket category master names:", err))
+      .catch(err => eventLog.warn("Failed to load ticket category master names:", err))
       .finally(() => {
         if (!cancelled) setLoadingCats(false);
       });
@@ -2761,7 +2762,7 @@ function Step4PaymentAndContacts({ data, update }: { data: FormData; update: (k:
         throw new Error("Upload completed without a QR image URL.");
       }
     } catch (err: any) {
-      console.warn("QR upload failed:", err);
+      eventLog.warn("QR upload failed:", err);
       setUploadError(err?.message || "QR upload failed. Please try again or paste a stored image URL.");
       if (fileInputRef.current) fileInputRef.current.value = "";
     } finally {
@@ -3952,7 +3953,7 @@ function Step7Media({ data, update }: { data: FormData; update: (k: keyof FormDa
         throw new Error("Upload completed without an image URL.");
       }
     } catch (err) {
-      console.warn("Cover image upload failed:", err);
+      eventLog.warn("Cover image upload failed:", err);
       setImageUploadError("Cover image upload failed. Please try again or upload another file.");
       setFileName("");
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -4122,7 +4123,7 @@ function Step7Media({ data, update }: { data: FormData; update: (k: keyof FormDa
               <Badge key={t} variant="outline"
                 className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 border-indigo-200 text-indigo-700 text-xs font-bold rounded-full hover:bg-indigo-100 transition-colors">
                 <Tag className="w-3 h-3" /> {t}
-                <button onClick={() => removeTag(t)} className="hover:text-rose-500 transition-colors ml-0.5">
+                <button type="button" onClick={() => removeTag(t)} className="hover:text-rose-500 transition-colors ml-0.5">
                   <X className="w-3 h-3" />
                 </button>
               </Badge>
@@ -4916,7 +4917,7 @@ export function EventCreateWizard({
             }
           })
           .catch((err) => {
-            console.warn("Could not fetch full event and sub-events by ID, falling back to initial data:", err);
+            eventLog.warn("Could not fetch full event and sub-events by ID, falling back to initial data:", err);
           })
           .finally(() => setLoadingEvent(false));
       }
@@ -5348,7 +5349,7 @@ export function EventCreateWizard({
           </div>
         </div>
         {onClose && (
-          <button onClick={onClose}
+          <button type="button" onClick={onClose}
             className="w-8 h-8 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 hover:text-slate-800 flex items-center justify-center transition-colors">
             <X className="w-4 h-4" />
           </button>
@@ -5448,7 +5449,7 @@ export function EventCreateWizard({
 
       {/* ── Footer Navigation Bar ── */}
       <div className="flex-shrink-0 px-6 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
-        <button onClick={() => setStep((s: number) => Math.max(1, s - 1))} disabled={step === 1}
+        <button type="button" onClick={() => setStep((s: number) => Math.max(1, s - 1))} disabled={step === 1}
           className={cn(
             "flex items-center gap-1 px-3.5 py-1.5 rounded-xl text-[11px] font-bold transition-all",
             step === 1 ? "opacity-0 pointer-events-none" : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 shadow-xs"
@@ -5479,12 +5480,12 @@ export function EventCreateWizard({
 
         {step < STEPS.length ? (
           <div className="flex items-center gap-2">
-            <button onClick={handleSaveDraft} disabled={savingDraft || publishing}
+            <button type="button" onClick={handleSaveDraft} disabled={savingDraft || publishing}
               className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-[11px] font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 transition-all shadow-xs disabled:opacity-50">
               <Bookmark className="w-3.5 h-3.5 text-amber-500" />
               <span>{savingDraft ? "Saving…" : isEditing ? "Save Draft" : "Save Draft"}</span>
             </button>
-            <button onClick={handleNext}
+            <button type="button" onClick={handleNext}
               className="flex items-center gap-1.5 px-4.5 py-1.5 rounded-xl text-[11px] font-bold text-white bg-purple-600 hover:bg-purple-700 shadow-md transition-all">
               Next Step <ChevronRight className="w-3.5 h-3.5" />
             </button>
@@ -5492,12 +5493,12 @@ export function EventCreateWizard({
         ) : (
           <div className="flex items-center gap-2">
             {publishError && <span className="text-[11px] text-rose-600 font-medium max-w-[160px] truncate">{publishError}</span>}
-            <button onClick={handleSaveDraft} disabled={savingDraft || publishing}
+            <button type="button" onClick={handleSaveDraft} disabled={savingDraft || publishing}
               className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-[11px] font-bold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 transition-all shadow-xs disabled:opacity-50">
               <Bookmark className="w-3.5 h-3.5 text-amber-500" />
               <span>{savingDraft ? "Saving…" : "Save Draft"}</span>
             </button>
-            <button onClick={handlePublish} disabled={publishing || savingDraft}
+            <button type="button" onClick={handlePublish} disabled={publishing || savingDraft}
               className="flex items-center gap-1.5 px-4.5 py-1.5 rounded-xl text-[11px] font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-md transition-all disabled:opacity-60">
               <Check className="w-3.5 h-3.5" /> {publishing ? "Saving…" : isEditing ? "Update Event" : "Publish Event"}
             </button>
@@ -5707,7 +5708,7 @@ export function CreateEventButton({ className }: { className?: string }) {
 
   return (
     <>
-      <button onClick={() => setOpen(true)}
+      <button type="button" onClick={() => setOpen(true)}
         className={cn(
           "flex items-center justify-center gap-1.5 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold bg-gradient-to-r from-indigo-600 via-indigo-500 to-violet-500 text-white shadow-xs hover:shadow-sm hover:from-indigo-700 hover:to-violet-600 active:scale-[0.98] transition-all cursor-pointer whitespace-nowrap shrink-0",
           className

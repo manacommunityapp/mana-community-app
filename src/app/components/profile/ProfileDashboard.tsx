@@ -97,11 +97,10 @@ function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-type Tab = "overview" | "family" | "activity" | "achievements" | "settings" | "security" | "privacy";
+type Tab = "overview" | "settings" | "professional" | "family" | "activity" | "achievements" | "security" | "privacy";
 
 const defaultAvatar =
   "https://images.unsplash.com/photo-1707396172424-f3293f788364?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxwcm9mZXNzaW9uYWwlMjBwcm9maWxlJTIwYXZhdGFyJTIwcGVyc29ufGVufDF8fHx8MTc3NzA1ODgxOXww&ixlib=rb-4.1.0&q=80&w=1080";
-const defaultCover = "https://images.unsplash.com/photo-1560185007-c5ca9d2c014d?w=1200&q=80";
 
 interface NotificationChannelItem {
   key: string;
@@ -138,49 +137,6 @@ const POPULAR_COMMUNITY_SKILLS = [
   "Volunteering",
 ];
 
-const defaultActivityFeed: UserActivityItem[] = [
-  {
-    id: 1,
-    type: "post",
-    text: "Posted in Community Feed: 'Reminder: Society AGM this Sunday at 5PM'",
-    time: "2 hours ago",
-    iconType: "post",
-    color: "indigo",
-  },
-  {
-    id: 2,
-    type: "marketplace",
-    text: "Listed '4-seater dining table' on Marketplace for ₹8,500",
-    time: "1 day ago",
-    iconType: "marketplace",
-    color: "emerald",
-  },
-  {
-    id: 3,
-    type: "event",
-    text: "Registered for 'Annual Sports Day 2026'",
-    time: "2 days ago",
-    iconType: "event",
-    color: "yellow",
-  },
-  {
-    id: 4,
-    type: "job",
-    text: "Referred a candidate for 'Senior React Developer' at TechCorp",
-    time: "3 days ago",
-    iconType: "job",
-    color: "purple",
-  },
-  {
-    id: 5,
-    type: "community",
-    text: "Joined Mana Community",
-    time: "Recently",
-    iconType: "community",
-    color: "indigo",
-  },
-];
-
 const getActivityIconConfig = (iconType?: string, type?: string) => {
   const key = (iconType || type || "").toLowerCase();
   if (key.includes("market") || key.includes("package") || key.includes("shop")) {
@@ -197,12 +153,6 @@ const getActivityIconConfig = (iconType?: string, type?: string) => {
   }
   return { icon: Users, bg: "bg-primary/10 text-primary border border-primary/20" };
 };
-
-const sessions = [
-  { id: 1, device: "Chrome on MacOS", location: "Bangalore, IN", lastActive: "Active now", isCurrent: true },
-  { id: 2, device: "Mobile App - iOS", location: "Bangalore, IN", lastActive: "2 hours ago", isCurrent: false },
-  { id: 3, device: "Firefox on Windows", location: "Hyderabad, IN", lastActive: "3 days ago", isCurrent: false },
-];
 
 export const isAvatarUrl = (val?: string): boolean => isPhotoUrlValue(val);
 
@@ -327,28 +277,13 @@ export function ProfileDashboard() {
     return "desktop";
   };
 
-  const getFallbackClientSession = (): ActiveSessionItem => {
-    const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
-    const isMobile = /Android|iPhone|iPad|iPod/i.test(ua);
-    const isMac = /Macintosh|Mac OS/i.test(ua);
-    const browser = /Edg/i.test(ua) ? "Edge" : /Chrome/i.test(ua) ? "Chrome" : /Firefox/i.test(ua) ? "Firefox" : /Safari/i.test(ua) ? "Safari" : "Browser";
-    const os = isMobile ? (/iPhone|iPad|iPod/i.test(ua) ? "iOS" : "Android") : isMac ? "macOS" : /Windows/i.test(ua) ? "Windows 11" : "Linux";
-    return {
-      id: 1,
-      device: `${browser} on ${os}`,
-      deviceType: isMobile ? "mobile" : isMac ? "laptop" : "desktop",
-      ip: "103.246.41.22",
-      location: "Hyderabad, IN",
-      lastActive: "Active now",
-      isCurrent: true,
-    };
-  };
-
-  const [activeSessions, setActiveSessions] = useState<ActiveSessionItem[]>(() => [getFallbackClientSession()]);
+  const [activeSessions, setActiveSessions] = useState<ActiveSessionItem[]>([]);
   const [isLoadingSessions, setIsLoadingSessions] = useState(false);
+  const [sessionLoadError, setSessionLoadError] = useState<string | null>(null);
 
   const loadSessions = useCallback(async () => {
     setIsLoadingSessions(true);
+    setSessionLoadError(null);
     try {
       const rawSessions = await sessionMonitorService.getMySessions();
       if (rawSessions && rawSessions.length > 0) {
@@ -360,19 +295,20 @@ export function ProfileDashboard() {
             id: s.id,
             device: devName,
             deviceType: detectDeviceType(s.device, s.browser),
-            ip: s.ipAddress || "Current IP",
-            location: "Hyderabad, IN",
+            ip: s.ipAddress || "",
+            location: "Location unavailable",
             lastActive: s.isCurrent ? "Active now" : formatSessionTime(s.lastActivityAt || s.loginAt),
             isCurrent: !!s.isCurrent,
           };
         });
         setActiveSessions(mapped);
       } else {
-        setActiveSessions([getFallbackClientSession()]);
+        setActiveSessions([]);
       }
     } catch (err) {
-      console.warn("Could not fetch sessions from backend, using client device fallback", err);
-      setActiveSessions([getFallbackClientSession()]);
+      console.warn("Could not fetch sessions from backend", err);
+      setActiveSessions([]);
+      setSessionLoadError("We couldn’t load your active sessions. Try refreshing.");
     } finally {
       setIsLoadingSessions(false);
     }
@@ -388,41 +324,18 @@ export function ProfileDashboard() {
     color: string;
   }
 
-  const [securityAuditLogs, setSecurityAuditLogs] = useState<SecurityAuditItem[]>([
-    {
-      id: 1,
-      event: "Successful login via Web App",
-      location: "Hyderabad, IN • Chrome / Windows 11",
-      time: "Active now",
-      iconType: "LOGIN",
-      color: "text-emerald-500",
-    },
-    {
-      id: 2,
-      event: "Privacy preferences initialized",
-      location: "Privacy & PII Protection Center",
-      time: "Recently",
-      iconType: "SHIELD",
-      color: "text-primary",
-    },
-    {
-      id: 3,
-      event: "KYC verification confirmed",
-      location: "Resident Verified by Society Admin",
-      time: "Verified",
-      iconType: "AWARD",
-      color: "text-amber-500",
-    },
-  ]);
+  const [securityAuditLogs, setSecurityAuditLogs] = useState<SecurityAuditItem[]>([]);
   const [auditPage, setAuditPage] = useState(0);
   const [auditPageSize, setAuditPageSize] = useState(5);
   const [auditTotalPages, setAuditTotalPages] = useState(1);
-  const [auditTotalElements, setAuditTotalElements] = useState(3);
+  const [auditTotalElements, setAuditTotalElements] = useState(0);
   const [isLoadingAuditLogs, setIsLoadingAuditLogs] = useState(false);
+  const [auditLoadError, setAuditLoadError] = useState<string | null>(null);
 
   const loadSecurityAuditLogs = useCallback(
     async (page = auditPage, size = auditPageSize, isSilent = false) => {
       if (!isSilent) setIsLoadingAuditLogs(true);
+      setAuditLoadError(null);
       if (isSilent) apiClient.clearCache();
       try {
         const res = await sessionMonitorService.getSecurityAuditLogs(page, size);
@@ -435,6 +348,9 @@ export function ProfileDashboard() {
         if (isSilent) toast.success("Security audit logs refreshed!");
       } catch (err) {
         console.warn("Could not load security audit logs from backend", err);
+        setSecurityAuditLogs([]);
+        setAuditTotalElements(0);
+        setAuditLoadError("We couldn’t load security events. Try refreshing.");
       } finally {
         setIsLoadingAuditLogs(false);
       }
@@ -442,21 +358,23 @@ export function ProfileDashboard() {
     [auditPage, auditPageSize]
   );
 
-  const [userActivities, setUserActivities] = useState<UserActivityItem[]>(defaultActivityFeed);
+  const [userActivities, setUserActivities] = useState<UserActivityItem[]>([]);
   const [activityFilter, setActivityFilter] = useState<string>("ALL");
   const [isLoadingActivities, setIsLoadingActivities] = useState(false);
+  const [activityLoadError, setActivityLoadError] = useState<string | null>(null);
 
   const loadUserActivities = useCallback(async (isSilent = false) => {
     if (!isSilent) setIsLoadingActivities(true);
+    setActivityLoadError(null);
     if (isSilent) apiClient.clearCache();
     try {
       const list = await profileService.getActivities();
-      if (list && list.length > 0) {
-        setUserActivities(list);
-      }
+      setUserActivities(Array.isArray(list) ? list : []);
       if (isSilent) toast.success("Activity feed refreshed!");
     } catch (err) {
       console.warn("Could not load user activities from backend:", err);
+      setUserActivities([]);
+      setActivityLoadError("We couldn’t load your activity. Try refreshing.");
     } finally {
       setIsLoadingActivities(false);
     }
@@ -469,10 +387,10 @@ export function ProfileDashboard() {
   }, []);
 
   useEffect(() => {
-    if (activeTab === "security") {
+    if (activeTab === "security" || activeTab === "privacy") {
       loadSessions();
       loadSecurityAuditLogs(auditPage, auditPageSize);
-    } else if (activeTab === "activity") {
+    } else if (activeTab === "activity" || activeTab === "overview") {
       loadUserActivities();
     } else if (activeTab === "family") {
       loadVehicles();
@@ -510,24 +428,24 @@ export function ProfileDashboard() {
 
   const handleRevokeSession = async (sessionId: number, deviceName: string) => {
     try {
-      await sessionMonitorService.revokeMySession(sessionId);
+      const result = await sessionMonitorService.revokeMySession(sessionId);
+      if (!result?.success) throw new Error(result?.message || "The session was not revoked.");
       setActiveSessions((prev) => prev.filter((s) => s.id !== sessionId));
       toast.success(`Revoked session on ${deviceName}`);
     } catch (err: any) {
-      setActiveSessions((prev) => prev.filter((s) => s.id !== sessionId));
-      toast.success(`Revoked session on ${deviceName}`);
+      toast.error(err?.message || `Could not revoke session on ${deviceName}`);
     }
   };
 
   const handleSignOutAllOtherSessions = async () => {
     try {
       const current = activeSessions.find((s) => s.isCurrent);
-      await sessionMonitorService.revokeOtherSessions(current?.id);
+      const result = await sessionMonitorService.revokeOtherSessions(current?.id);
+      if (!result?.success) throw new Error(result?.message || "Other sessions were not revoked.");
       setActiveSessions((prev) => prev.filter((s) => s.isCurrent));
       toast.success("Successfully signed out from all other devices");
     } catch (err: any) {
-      setActiveSessions((prev) => prev.filter((s) => s.isCurrent));
-      toast.success("Successfully signed out from all other devices");
+      toast.error(err?.message || "Could not sign out other devices");
     }
   };
 
@@ -1427,15 +1345,28 @@ export function ProfileDashboard() {
   const unitDisplay = profile.block || profile.flatNo
     ? `${profile.block ? `Block ${profile.block}` : ""}${profile.block && profile.flatNo ? " - " : ""}${profile.flatNo ? `Flat ${profile.flatNo}` : ""}`
     : "No Unit Assigned";
+  const profileCompletionFields = [
+    profile.fullName,
+    profile.profilePicUrl,
+    profile.email,
+    profile.phone,
+    profile.dob,
+    profile.block && profile.flatNo,
+    profile.bio,
+    profile.skills?.length ? "skills" : "",
+  ];
+  const profileCompletion = Math.round(
+    (profileCompletionFields.filter(Boolean).length / profileCompletionFields.length) * 100,
+  );
 
   const tabs: { id: Tab; label: string; shortLabel: string; icon: ComponentType<{ className?: string }> }[] = [
     { id: "overview", label: "Overview", shortLabel: "Overview", icon: UserCircle },
-    { id: "family", label: "My Family", shortLabel: "Family", icon: Heart },
+    { id: "settings", label: "Personal details", shortLabel: "Personal", icon: UserCircle },
+    { id: "professional", label: "Professional", shortLabel: "Professional", icon: Briefcase },
+    { id: "family", label: "Family & Household", shortLabel: "Family", icon: Heart },
     { id: "activity", label: "Activity", shortLabel: "Activity", icon: Bell },
     { id: "achievements", label: "Achievements", shortLabel: "Awards", icon: Trophy },
-    { id: "settings", label: "Settings", shortLabel: "Settings", icon: Monitor },
-    { id: "security", label: "Security", shortLabel: "Security", icon: Lock },
-    { id: "privacy", label: "Privacy & PII", shortLabel: "Privacy", icon: Shield },
+    { id: "privacy", label: "Privacy & Security", shortLabel: "Privacy", icon: Shield },
   ];
 
   const achievements = profile.achievements ?? [];
@@ -1445,6 +1376,15 @@ export function ProfileDashboard() {
       {/* Profile Header */}
       <div className="bg-card rounded-xl sm:rounded-2xl border border-border px-3.5 sm:px-5 lg:px-6 pb-0 pt-3 sm:pt-4 shadow-xs">
         <div className="max-w-5xl mx-auto">
+          <div className="mb-3 flex items-center justify-between gap-3 border-b border-border/70 pb-2.5">
+            <div>
+              <h1 className="m-0 text-sm font-extrabold tracking-tight text-foreground sm:text-base">My Mana Profile</h1>
+              <p className="m-0 mt-0.5 text-[10px] text-muted-foreground sm:text-xs">Your identity and community workspace</p>
+            </div>
+            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/20 bg-emerald-500/5 px-2 py-1 text-[9px] font-bold text-emerald-700 dark:text-emerald-300 sm:text-[10px]">
+              <ShieldCheck className="h-3 w-3" />{profile.kycStatus === "VERIFIED" ? "Verified member" : profile.kycStatus === "PENDING" ? "Verification pending" : "Member profile"}
+            </span>
+          </div>
 
           {/* ── Header Row: Avatar + Name + Meta + Actions ── */}
           <div className="flex items-center gap-3 sm:gap-4 pb-2.5 sm:pb-3.5">
@@ -1565,7 +1505,7 @@ export function ProfileDashboard() {
                     className="flex items-center gap-1 px-2 py-0.5 sm:px-3 sm:py-1.5 bg-primary hover:bg-primary/90 text-white font-bold rounded-lg sm:rounded-xl transition-all shadow-2xs text-[11px] sm:text-xs cursor-pointer whitespace-nowrap"
                   >
                     <PenLine className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5" />
-                    <span>{isEditing ? "Cancel" : "Edit"}</span>
+                    <span>{isEditing ? "Cancel" : "Edit profile"}</span>
                   </button>
                 </div>
               </div>
@@ -1587,6 +1527,14 @@ export function ProfileDashboard() {
                   Since {profile.joinedAt ? new Date(profile.joinedAt).toLocaleDateString("en-US", { month: "short", year: "numeric" }) : "Active"}
                 </span>
               </div>
+
+          <div className="mt-2 flex items-center gap-2.5">
+            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="Profile completeness" aria-valuenow={profileCompletion} aria-valuemin={0} aria-valuemax={100}>
+              <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${profileCompletion}%` }} />
+            </div>
+            <span className="shrink-0 text-[10px] font-semibold text-muted-foreground">Profile {profileCompletion}% complete</span>
+            {profileCompletion < 100 && <button type="button" onClick={() => { setActiveTab("settings"); setIsEditing(true); }} className="hidden shrink-0 text-[10px] font-bold text-primary hover:underline sm:inline">Complete profile</button>}
+          </div>
             </div>
           </div>
 
@@ -1630,69 +1578,82 @@ export function ProfileDashboard() {
             </div>
           )}
 
-          {/* Stats Bar — 6 cols on both mobile and desktop with touch-safe padding */}
-          <div className="grid grid-cols-6 gap-1 sm:gap-2 mt-1.5 sm:mt-2.5 mb-1.5 sm:mb-3">
-            {[
-              { label: "Posts",   value: profile.stats.posts,          color: "text-indigo-600 dark:text-indigo-400", bg: "bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-100 dark:border-indigo-900/40" },
-              { label: "Network", value: profile.stats.connections,     color: "text-violet-600 dark:text-violet-400", bg: "bg-violet-50/70 dark:bg-violet-950/30 border-violet-100 dark:border-violet-900/40" },
-              { label: "Events",  value: profile.stats.eventsAttended,  color: "text-rose-600 dark:text-rose-400",    bg: "bg-rose-50/70 dark:bg-rose-950/30 border-rose-100 dark:border-rose-900/40" },
-              { label: "Items",   value: profile.stats.itemsSold,       color: "text-emerald-600 dark:text-emerald-400", bg: "bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-100 dark:border-emerald-900/40" },
-              { label: "Jobs",    value: profile.stats.jobsPosted,      color: "text-blue-600 dark:text-blue-400",    bg: "bg-blue-50/70 dark:bg-blue-950/30 border-blue-100 dark:border-blue-900/40" },
-              { label: "Sports",  value: profile.stats.sportsPlayed,    color: "text-amber-600 dark:text-amber-400",  bg: "bg-amber-50/70 dark:bg-amber-950/30 border-amber-100 dark:border-amber-900/40" },
-            ].map((s) => (
-              <div key={s.label} className={cn("rounded-lg sm:rounded-xl py-1 px-0.5 sm:py-2 sm:px-2 text-center border", s.bg)}>
-                <div className={cn("text-[11px] sm:text-base font-black leading-none", s.color)}>{s.value}</div>
-                <div className="text-[6.5px] sm:text-[9px] font-bold text-muted-foreground uppercase tracking-wide mt-0.5 truncate">{s.label}</div>
-              </div>
-            ))}
-          </div>
-
-          {/* Tab Navigation — equally distributed, icon+label */}
-          <div className="flex -mb-px -mx-3 sm:mx-0 overflow-x-auto no-scrollbar">
-            {tabs.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={cn(
-                    "flex-1 min-w-[54px] flex flex-col items-center justify-center gap-0.5 py-1.5 sm:py-2 sm:flex-row sm:gap-1.5 sm:px-3 border-b-2 transition-all cursor-pointer shrink-0 sm:shrink",
-                    isActive
-                      ? "border-primary text-primary bg-primary/5 font-bold"
-                      : "border-transparent text-muted-foreground hover:text-foreground hover:bg-muted/40 font-medium"
-                  )}
-                >
-                  <Icon className={cn("w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0", isActive && "text-primary")} />
-                  <span className={cn("text-[8.5px] sm:text-[11.5px] leading-none", isActive && "text-primary")}>
-                    <span className="sm:hidden">{tab.shortLabel}</span>
-                    <span className="hidden sm:inline">{tab.label}</span>
-                  </span>
-                </button>
-              );
-            })}
-            <Link
-              to="/my-dashboard"
-              className="flex-1 min-w-[54px] flex flex-col items-center justify-center gap-0.5 py-1.5 sm:py-2 sm:flex-row sm:gap-1.5 sm:px-3 border-b-2 border-transparent text-muted-foreground hover:text-foreground hover:bg-muted/40 font-medium transition-all shrink-0 sm:shrink"
-            >
-              <Home className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-              <span className="text-[8.5px] sm:text-[11.5px] leading-none">
-                <span className="sm:hidden">Home</span>
-                <span className="hidden sm:inline">My Dashboard</span>
-              </span>
-            </Link>
-          </div>
         </div>
       </div>
 
+      <nav aria-label="Profile sections" className="flex flex-col gap-1 rounded-xl border border-border bg-card p-2 shadow-2xs sm:flex-row sm:flex-wrap lg:flex-nowrap">
+        {tabs.map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              aria-current={isActive ? "page" : undefined}
+              className={cn(
+                "flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold transition-colors sm:w-auto sm:flex-1 sm:justify-center sm:px-2 lg:min-w-0",
+                isActive ? "bg-primary text-primary-foreground shadow-2xs" : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+              )}
+            >
+              <Icon className="h-4 w-4 shrink-0" />
+              <span className="truncate">{tab.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
       {/* Tab Content */}
-      <div className={cn("px-3.5 sm:px-5 lg:px-6", activeTab === "family" ? "py-4 sm:py-6" : "py-3 sm:py-4")}>
+      <div className="px-3.5 py-4 sm:px-5 sm:py-5 lg:px-6">
         <div className={cn("mx-auto", activeTab === "family" ? "max-w-6xl" : "max-w-5xl")}>
           {/* OVERVIEW TAB */}
           {activeTab === "overview" && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5 sm:gap-4">
               {/* Left Column — About & Skills (shown 2nd on mobile, 1st on desktop) */}
               <div className="lg:col-span-2 space-y-3.5 sm:space-y-4 order-2 lg:order-1">
+                <section className="bg-card rounded-xl sm:rounded-2xl border border-border p-3 sm:p-4 shadow-2xs" aria-labelledby="profile-stats-heading">
+                  <div className="flex items-center justify-between mb-2.5">
+                    <h2 id="profile-stats-heading" className="font-bold text-foreground text-xs sm:text-sm">Your Mana at a glance</h2>
+                    <span className="text-[9px] text-muted-foreground">From your account activity</span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {[
+                      { label: "Posts", value: profile.stats?.posts },
+                      { label: "Connections", value: profile.stats?.connections },
+                      { label: "Events", value: profile.stats?.eventsAttended },
+                      { label: "Listings", value: profile.stats?.itemsSold },
+                      { label: "Jobs", value: profile.stats?.jobsPosted },
+                      { label: "Sports", value: profile.stats?.sportsPlayed },
+                    ].map((stat) => (
+                      <div key={stat.label} className="rounded-lg border border-border/70 bg-muted/20 px-3 py-2">
+                        <p className="text-lg font-bold leading-tight text-foreground">{typeof stat.value === "number" ? stat.value.toLocaleString() : "—"}</p>
+                        <p className="text-[10px] text-muted-foreground">{stat.label}</p>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+
+                <section className="bg-card rounded-xl sm:rounded-2xl border border-border p-3 sm:p-4 shadow-2xs" aria-labelledby="profile-recent-activity-heading">
+                  <div className="flex items-center justify-between mb-2">
+                    <h2 id="profile-recent-activity-heading" className="font-bold text-foreground text-xs sm:text-sm">Recent activity</h2>
+                    <button type="button" onClick={() => setActiveTab("activity")} className="text-[10px] font-semibold text-primary hover:underline">View all</button>
+                  </div>
+                  {isLoadingActivities && userActivities.length === 0 ? (
+                    <p className="py-3 text-xs text-muted-foreground">Loading activity…</p>
+                  ) : userActivities.length > 0 ? (
+                    <div className="divide-y divide-border/70">
+                      {userActivities.slice(0, 3).map((item) => (
+                        <div key={item.id} className="flex items-center justify-between gap-3 py-2">
+                          <p className="min-w-0 truncate text-xs font-medium text-foreground">{item.text}</p>
+                          <span className="shrink-0 text-[10px] text-muted-foreground">{item.time}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="py-2 text-xs text-muted-foreground">{activityLoadError || "Your recent community activity will appear here."}</p>
+                  )}
+                </section>
+
                 {/* About & Contact Cards (Compact View) */}
                 <div className="bg-card rounded-xl sm:rounded-2xl border border-border p-3 sm:p-4 shadow-2xs">
                   <div className="flex items-center justify-between mb-2">
@@ -1874,6 +1835,18 @@ export function ProfileDashboard() {
 
               {/* Right Column — Family & Quick Summary (shown 1st on mobile, 2nd on desktop) */}
               <div className="space-y-3.5 sm:space-y-4 order-1 lg:order-2">
+                <section className="bg-card rounded-xl border border-border/80 p-3 shadow-2xs" aria-labelledby="profile-completion-heading">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <h2 id="profile-completion-heading" className="text-xs font-bold text-foreground">Complete your profile</h2>
+                    <span className="text-[10px] font-bold text-primary">{profileCompletion}%</span>
+                  </div>
+                  <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-muted">
+                    <div className="h-full rounded-full bg-primary" style={{ width: `${profileCompletion}%` }} />
+                  </div>
+                  <p className="mb-2 text-[10px] leading-relaxed text-muted-foreground">Add the details you want neighbors to see.</p>
+                  <button type="button" onClick={() => { setActiveTab("settings"); setIsEditing(true); }} className="text-[10px] font-semibold text-primary hover:underline">Edit personal details</button>
+                  {(!profile.bio || !profile.skills?.length) && <button type="button" onClick={() => setActiveTab("professional")} className="ml-3 text-[10px] font-semibold text-primary hover:underline">Add professional details</button>}
+                </section>
                 {/* My Family Summary Card in Overview */}
                 {/* My Family Summary Card in Overview */}
                 <div className="hidden sm:block bg-card rounded-xl border border-border/80 p-3 shadow-2xs">
@@ -1933,6 +1906,32 @@ export function ProfileDashboard() {
 
               </div>
             </div>
+          )}
+
+          {/* PROFESSIONAL TAB */}
+          {activeTab === "professional" && (
+            <section className="mx-auto max-w-4xl space-y-4">
+              <div className="rounded-xl border border-border bg-card p-4 sm:p-6 shadow-2xs">
+                <div className="mb-4 flex items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-base font-bold text-foreground">Professional details</h2>
+                    <p className="mt-1 text-xs text-muted-foreground">Share your background and skills with your community.</p>
+                  </div>
+                  <button type="button" onClick={() => { setActiveTab("settings"); setIsEditing(true); }} className="rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90">Edit details</button>
+                </div>
+                {profile.bio ? (
+                  <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">{profile.bio}</p>
+                ) : (
+                  <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">Add a short introduction to help neighbors learn about you.</p>
+                )}
+                <div className="mt-5 border-t border-border pt-4">
+                  <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">Skills & interests</h3>
+                  {profile.skills?.length ? (
+                    <div className="flex flex-wrap gap-2">{profile.skills.map((skill) => <span key={skill} className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">{skill}</span>)}</div>
+                  ) : <p className="text-sm text-muted-foreground">No skills or interests added yet.</p>}
+                </div>
+              </div>
+            </section>
           )}
 
           {/* ── MY FAMILY TAB ── */}
@@ -3418,13 +3417,13 @@ export function ProfileDashboard() {
                   return (
                     <div className="py-8 flex flex-col items-center justify-center text-center space-y-1.5 bg-muted/15 rounded-lg border border-dashed border-border/70 p-4">
                       <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-muted-foreground">
-                        <Users className="w-4 h-4" />
+                        {activityLoadError ? <AlertTriangle className="w-4 h-4 text-amber-500" /> : <Users className="w-4 h-4" />}
                       </div>
-                      <p className="text-xs font-semibold text-foreground">No activities found</p>
+                      <p className="text-xs font-semibold text-foreground">{activityLoadError ? "Activity unavailable" : "No activities yet"}</p>
                       <p className="text-[10.5px] text-muted-foreground max-w-xs leading-relaxed">
-                        {activityFilter !== "ALL"
+                        {activityLoadError || (activityFilter !== "ALL"
                           ? `No ${activityFilter.toLowerCase()} activities recorded yet.`
-                          : "Create posts in the feed, list items on marketplace, or join sports events to build your timeline."}
+                          : "Create posts in the feed, list items on marketplace, or join sports events to build your timeline.")}
                       </p>
                     </div>
                   );
@@ -3504,61 +3503,36 @@ export function ProfileDashboard() {
           )}
 
           {/* SECURITY TAB */}
-          {activeTab === "security" && (
+          {(activeTab === "privacy" || activeTab === "security") && (
             <div className="space-y-3 sm:space-y-4">
               {/* Security Health & Account Hardening Banner */}
-              <div className="bg-gradient-to-r from-emerald-500/10 via-primary/5 to-transparent border border-emerald-500/20 dark:border-emerald-500/30 rounded-xl p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+              <div className="bg-card border border-border rounded-xl p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
                 <div className="flex items-start gap-2.5">
-                  <div className="p-2 bg-emerald-600 text-white rounded-lg shadow-xs shrink-0 mt-0.5">
+                  <div className="p-2 bg-primary/10 text-primary rounded-lg shrink-0 mt-0.5">
                     <ShieldCheck className="w-4 h-4" />
                   </div>
                   <div>
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <h2 className="text-xs sm:text-sm font-bold text-foreground">
-                        Account Security & Threat Protection
+                        Security &amp; account access
                       </h2>
-                      <button
-                        type="button"
-                        onClick={() => setIsScoreModalOpen(true)}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-semibold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25 border border-emerald-500/30 cursor-pointer transition-all shadow-2xs hover:scale-[1.02] active:scale-[0.98]"
-                        title="Click to view detailed score breakdown"
-                      >
-                        <ShieldCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                        <span>88/100 • Strong Protection</span>
-                        <HelpCircle className="w-2.5 h-2.5 ml-0.5 opacity-80" />
-                      </button>
                     </div>
                     <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                       <p className="text-[10px] sm:text-[10.5px] text-muted-foreground leading-relaxed">
-                        Your identity and sessions are guarded with cryptographic hashing and multi-layer device protection.
+                        Review active sessions and recent security events for your account.
                       </p>
-                      <button
-                        type="button"
-                        onClick={() => setIsScoreModalOpen(true)}
-                        className="text-[9.5px] sm:text-[10px] text-primary hover:underline font-semibold inline-flex items-center gap-0.5 cursor-pointer shrink-0"
-                      >
-                        How is this calculated? →
-                      </button>
                     </div>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 sm:flex items-center gap-2 text-[10px] text-muted-foreground self-stretch sm:self-auto shrink-0">
                   <div className="flex items-center gap-1 px-2 py-1 rounded-md bg-card border border-border">
-                    <CheckCircle2 className="w-3 h-3 text-emerald-500 shrink-0" />
-                    <span>Password OK</span>
-                  </div>
-                  <div className="flex items-center gap-1 px-2 py-1 rounded-md bg-card border border-border">
-                    <CheckCircle2 className="w-3 h-3 text-emerald-500 shrink-0" />
-                    <span>2FA Ready</span>
-                  </div>
-                  <div className="flex items-center gap-1 px-2 py-1 rounded-md bg-card border border-border">
-                    <CheckCircle2 className="w-3 h-3 text-emerald-500 shrink-0" />
+                    <Monitor className="w-3 h-3 text-primary shrink-0" />
                     <span>{activeSessions.length} Device{activeSessions.length > 1 ? "s" : ""}</span>
                   </div>
                   <div className="flex items-center gap-1 px-2 py-1 rounded-md bg-card border border-border">
-                    <CheckCircle2 className="w-3 h-3 text-emerald-500 shrink-0" />
-                    <span>KYC Verified</span>
+                    <ShieldCheck className="w-3 h-3 text-primary shrink-0" />
+                    <span>{profile.kycStatus === "VERIFIED" ? "Identity verified" : `Identity ${profile.kycStatus?.toLowerCase() || "unverified"}`}</span>
                   </div>
                 </div>
               </div>
@@ -3878,6 +3852,18 @@ export function ProfileDashboard() {
                     </div>
 
                     <div className="space-y-1.5">
+                      {isLoadingSessions && activeSessions.length === 0 && (
+                        <p className="rounded-lg bg-muted/20 px-3 py-4 text-center text-[11px] text-muted-foreground">Loading active sessions…</p>
+                      )}
+                      {sessionLoadError && (
+                        <div role="alert" className="flex items-center justify-between gap-2 rounded-lg border border-rose-500/20 bg-rose-500/5 px-3 py-2 text-[10.5px] text-rose-700 dark:text-rose-300">
+                          <span>{sessionLoadError}</span>
+                          <button type="button" onClick={() => loadSessions()} className="shrink-0 font-bold underline">Retry</button>
+                        </div>
+                      )}
+                      {!isLoadingSessions && !sessionLoadError && activeSessions.length === 0 && (
+                        <p className="rounded-lg border border-dashed border-border bg-muted/15 px-3 py-4 text-center text-[11px] text-muted-foreground">No active session details are available.</p>
+                      )}
                       {activeSessions.map((session) => {
                         const DeviceIcon =
                           session.deviceType === "mobile"
@@ -3916,13 +3902,13 @@ export function ProfileDashboard() {
                                       This Device
                                     </span>
                                   ) : (
-                                    <span className="text-[8.5px] text-muted-foreground font-mono">
+                                    session.ip && <span className="text-[8.5px] text-muted-foreground font-mono">
                                       IP: {session.ip}
                                     </span>
                                   )}
                                 </div>
                                 <p className="text-[9.5px] text-muted-foreground">
-                                  {session.location} • <span className="font-medium">{session.lastActive}</span>
+                                  {session.location} · <span className="font-medium">{session.lastActive}</span>
                                 </p>
                               </div>
                             </div>
@@ -3977,7 +3963,12 @@ export function ProfileDashboard() {
                       </div>
                     ) : securityAuditLogs.length === 0 ? (
                       <div className="py-5 text-center text-[10.5px] text-muted-foreground">
-                        No security audit logs recorded for this page.
+                        {auditLoadError ? (
+                          <div role="alert" className="space-y-2">
+                            <p>{auditLoadError}</p>
+                            <button type="button" onClick={() => loadSecurityAuditLogs(auditPage, auditPageSize)} className="font-bold text-primary underline">Retry</button>
+                          </div>
+                        ) : "No security events have been recorded yet."}
                       </div>
                     ) : (
                       <div className="space-y-1.5 text-[10px]">
@@ -4122,7 +4113,7 @@ export function ProfileDashboard() {
           )}
 
           {/* PRIVACY TAB */}
-          {activeTab === "privacy" && (
+          {(activeTab === "privacy" || activeTab === "security") && (
             <div className="bg-card rounded-xl sm:rounded-2xl border border-border p-4 sm:p-5 shadow-2xs">
               <PrivacySettingsTab />
             </div>

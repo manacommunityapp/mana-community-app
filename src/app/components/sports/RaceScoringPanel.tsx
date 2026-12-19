@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { X, Loader2, Timer, Plus, RefreshCw, Play, Pause, RotateCcw } from "lucide-react";
 import {
   tournamentService,
+  type RaceAthlete,
   type RaceResult,
   type RaceResultRequest,
 } from "../../../services/sports/tournamentService";
@@ -11,8 +12,9 @@ interface RaceScoringPanelProps {
   matchId: number;
   sportType: string;
   onClose: () => void;
-  players?: { id: number; name: string; teamId: number }[];
 }
+
+const athleteKey = (a: RaceAthlete) => (a.playerId != null ? `p${a.playerId}` : `t${a.teamId}`);
 
 const STATUS_OPTIONS = [
   { value: "FINISHED", label: "Finished", color: "bg-emerald-500" },
@@ -25,13 +27,13 @@ export function RaceScoringPanel({
   matchId,
   sportType,
   onClose,
-  players,
 }: RaceScoringPanelProps) {
   const [results, setResults] = useState<RaceResult[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
-  const [playerId, setPlayerId] = useState<number | "">("");
+  const [athletes, setAthletes] = useState<RaceAthlete[] | null>(null);
+  const [selected, setSelected] = useState("");
   const [heatNumber, setHeatNumber] = useState<number | "">("");
   const [laneNumber, setLaneNumber] = useState<number | "">("");
   const [minutes, setMinutes] = useState("");
@@ -51,6 +53,20 @@ export function RaceScoringPanel({
       .catch(() => toast.error("Failed to load race results"))
       .finally(() => setLoading(false));
   }, [matchId]);
+
+  const fetchAthletes = useCallback(() => {
+    tournamentService
+      .getRaceAthletes(matchId)
+      .then(setAthletes)
+      .catch(() => {
+        setAthletes([]);
+        toast.error("Failed to load the athletes for this race");
+      });
+  }, [matchId]);
+
+  useEffect(() => {
+    fetchAthletes();
+  }, [fetchAthletes]);
 
   useEffect(() => {
     fetchResults();
@@ -116,7 +132,8 @@ export function RaceScoringPanel({
   };
 
   const handleSubmit = async () => {
-    if (!playerId) {
+    const athlete = athletes?.find((a) => athleteKey(a) === selected);
+    if (!athlete) {
       toast.error("Please select a player");
       return;
     }
@@ -124,7 +141,8 @@ export function RaceScoringPanel({
     try {
       const req: RaceResultRequest = {
         matchId,
-        playerId: playerId as number,
+        playerId: athlete.playerId ?? undefined,
+        teamId: athlete.teamId ?? undefined,
         heatNumber: heatNumber ? (heatNumber as number) : undefined,
         laneNumber: laneNumber ? (laneNumber as number) : undefined,
         finishTimeMillis: parseTimeToMillis(),
@@ -134,7 +152,9 @@ export function RaceScoringPanel({
       };
       await tournamentService.recordRaceResult(req);
       toast.success("Result recorded");
-      setPlayerId("");
+      setSelected("");
+      // An entrant known only as a team now has a player record.
+      if (athlete.playerId == null) fetchAthletes();
       setMinutes("");
       setSeconds("");
       setMilliseconds("");
@@ -190,15 +210,22 @@ export function RaceScoringPanel({
 
             {/* Player */}
             <select
-              value={playerId}
-              onChange={(e) => setPlayerId(e.target.value ? Number(e.target.value) : "")}
+              aria-label="Select athlete"
+              value={selected}
+              onChange={(e) => setSelected(e.target.value)}
               className="w-full min-h-11 text-sm rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 py-2 outline-none focus:ring-2 focus:ring-cyan-300"
             >
               <option value="">Select Player</option>
-              {players?.map((p) => (
-                <option key={p.id} value={p.id}>{p.name}</option>
+              {athletes?.map((a) => (
+                <option key={athleteKey(a)} value={athleteKey(a)}>
+                  {a.teamName && a.teamName !== a.name ? `${a.name} · ${a.teamName}` : a.name}
+                </option>
               ))}
             </select>
+
+            {athletes?.length === 0 && (
+              <p className="text-xs text-slate-500 dark:text-slate-400">No one is entered in this race yet.</p>
+            )}
 
             {/* Heat & Lane */}
             <div className="grid grid-cols-2 gap-2">
@@ -315,7 +342,7 @@ export function RaceScoringPanel({
 
             <button
               onClick={handleSubmit}
-              disabled={submitting || !playerId}
+              disabled={submitting || !selected}
               className="w-full min-h-12 bg-cyan-600 hover:bg-cyan-700 disabled:opacity-50 text-white text-sm font-extrabold py-2.5 rounded-xl transition flex items-center justify-center gap-2"
             >
               {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}

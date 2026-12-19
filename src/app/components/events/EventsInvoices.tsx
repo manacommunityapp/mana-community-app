@@ -344,14 +344,14 @@ export function EventsInvoices() {
             </div>
           )}
 
-          <button
+          <button type="button"
             onClick={exportCSV}
             className="flex items-center gap-1.5 px-3 py-2 bg-slate-100 text-slate-700 hover:bg-slate-200 text-xs font-semibold rounded-xl transition cursor-pointer"
           >
             Export CSV
           </button>
 
-          <button
+          <button type="button"
             onClick={openCreate}
             className="flex items-center gap-1.5 px-3 py-2 bg-violet-600 hover:bg-violet-700 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-sm transition cursor-pointer"
           >
@@ -439,11 +439,11 @@ export function EventsInvoices() {
                       </td>
                       <td className="px-3 py-3">
                         <div className="flex items-center gap-1">
-                          <button onClick={() => openEdit(inv)}
+                          <button type="button" onClick={() => openEdit(inv)}
                             className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition">
                             <FileText className="w-3.5 h-3.5" />
                           </button>
-                          <button onClick={() => handleDelete(inv.id)}
+                          <button type="button" onClick={() => handleDelete(inv.id)}
                             className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition">
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>

@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { safeStorage } from "../../../utils/storage";
 import { useParams, useSearchParams, useNavigate as useRouterNavigate } from "react-router";
 import { toast } from "sonner";
-import { Gavel, TrendingUp, CheckCircle, Trophy, LayoutDashboard, Activity, Settings, Users, Search, FileText, CalendarDays, ExternalLink, Timer, Download, Volume2, VolumeX, Sparkles, Lock, Plus, Edit3, Sliders, Tag, IndianRupee, Filter, ArrowRight, Clock, Shield, RotateCcw, Maximize2, Minimize2, X, UserPlus } from "lucide-react";
+import { Gavel, TrendingUp, CheckCircle, Trophy, LayoutDashboard, Activity, Settings, Users, Search, FileText, CalendarDays, ExternalLink, Timer, Download, Volume2, VolumeX, Sparkles, Lock, Plus, Edit3, Sliders, Tag, IndianRupee, Filter, ArrowRight, Clock, Shield, RotateCcw, Maximize2, Minimize2, X, UserPlus, History } from "lucide-react";
 import {
   auctionAudio,
   PlayerSkillRadarChart,
@@ -13,17 +13,26 @@ import {
   applyBidToPlayer,
   applyBidToTeams,
   createSpreadRefresh,
+  listsToLoad,
   AuctionTeamExport,
+  AuctionBidLedger,
+  AuctionHighlightsBoard,
   buildAuctionResults,
   exportResultsImage,
   exportResultsPdf,
   type RtmPromptData,
 } from "./auction";
 import { AuctionConfigModal, parseDisputeCommitteeIds } from "./AuctionConfigModal";
+import { AuctionSportSetupPage, type AuctionSportKey } from "./AuctionSportSetupPage";
+import { SportsSquadAppearanceGrid } from "./SportsSquadAppearanceGrid";
 import { TeamImageUploader } from "./teams/TeamImageUploader";
+import { TeamLogoBadge } from "./teams/TeamLogoBadge";
+import { TeamLogoEditModal } from "./teams/TeamLogoEditModal";
 import { setCachedTeamLogo, getCachedTeamLogo } from "./teams/teamImageUtils";
 import { auctionService } from "../../../services/sports/auctionService";
 import { sportsService } from "../../../services/sports/sportsService";
+import { sportsSocialService } from "../../../services/sports/sportsSocialService";
+import { chatService } from "../../../services/chat/chatService";
 import { userService } from "../../../services/common/userService";
 import { stompClient } from "../../../services/chat/stompClient";
 import { useAuth } from "../../../contexts/AuthContext";
@@ -38,7 +47,7 @@ import {
   CREATE_EDIT_SPORTS_MAIN,
 } from "../../../constants/permissions";
 import type { AuctionPlayer, AuctionTeam, PlayerWithBidResponse, AuctionStatsResponse, EventRegistration, AuctionEvent, AuctionConfigResponse, AuctionUndoResponse } from "../../../types/api";
-import type { CricHeroesPlayerProfile } from "../../../types/sportsCricheroes";
+import type { CricHeroesPlayerProfile, FormatScope } from "../../../types/sportsCricheroes";
 import { sportsCricHeroesService } from "../../../services/sports/sportsCricHeroesService";
 import { SportsCricHeroesProfileCard } from "./SportsCricHeroesProfileCard";
 import { SportsPlayerComparisonModal } from "./SportsPlayerComparisonModal";
@@ -142,6 +151,9 @@ export function SportsAuction() {
   const canExportContacts    = Boolean(canEditTeams || hasPermission(CREATE_EDIT_AUCTION_RESULTS));
   const isAdmin              = Boolean(isRoleAdminOrSportsAdmin || hasPermission(CREATE_EDIT_SPORTS_MAIN));
 
+  // People who run or set up the auction, as opposed to people watching it.
+  const managesAuction       = Boolean(canViewAuctionConfig || canEditLiveAuction || canEditTeams || canEditPlayerPool || isAdmin);
+
   // Kept for backward compat with any code that still references isAuctionAdmin
   const isAuctionAdmin = canEditAuctionConfig || canEditLiveAuction || isRoleAdminOrSportsAdmin;
   const { eventId } = useParams();
@@ -158,6 +170,8 @@ export function SportsAuction() {
       return next;
     }, { replace: true });
   };
+
+  const { eventDetails: needsEventDetails, registrations: needsRegistrations, members: needsMembers } = listsToLoad(managesAuction, activeTab);
 
   // Config State
   const [sport, setSport] = useState("cricket");
@@ -219,7 +233,9 @@ export function SportsAuction() {
   const [showAddTeam, setShowAddTeam] = useState(false);
   const [newTeamName, setNewTeamName] = useState("");
   const [newTeamLogoUrl, setNewTeamLogoUrl] = useState<string | undefined>();
+  const [newTeamEmoji, setNewTeamEmoji] = useState<string>("🏏");
   const [newTeamColorHex, setNewTeamColorHex] = useState("#D4A017");
+  const [editingLogoTeam, setEditingLogoTeam] = useState<AuctionTeam | null>(null);
   const [selectedOwnerId, setSelectedOwnerId] = useState<number | null>(null);
   const [newTeamBudget, setNewTeamBudget] = useState(100000);
   const [isCreatingTeam, setIsCreatingTeam] = useState(false);
@@ -230,6 +246,8 @@ export function SportsAuction() {
   // Search / Filter State
   const [playerSearchQuery, setPlayerSearchQuery] = useState("");
   const [playerStatusFilter, setPlayerStatusFilter] = useState<string>("ALL");
+  const [teamsTournamentFilter, setTeamsTournamentFilter] = useState<string>("");
+  const [teamsCategoryFilter, setTeamsCategoryFilter] = useState<string>("ALL");
   const [isResettingAuction, setIsResettingAuction] = useState(false);
   const [isUndoingAuctionAction, setIsUndoingAuctionAction] = useState(false);
   const [isSettlingPlayer, setIsSettlingPlayer] = useState(false);
@@ -272,6 +290,9 @@ export function SportsAuction() {
   // CricHeroes Integration State
   const [cricHeroesProfiles, setCricHeroesProfiles] = useState<Record<number, CricHeroesPlayerProfile>>({});
   const [showComparison, setShowComparison] = useState(false);
+  const [expandedPoolCricHeroesId, setExpandedPoolCricHeroesId] = useState<number | null>(null);
+  const [bulkLinkingCricHeroes, setBulkLinkingCricHeroes] = useState(false);
+  const [bulkCricHeroesScope, setBulkCricHeroesScope] = useState<FormatScope>("OVERALL");
   const [familyRelationMap, setFamilyRelationMap] = useState<Record<string, string>>({});
   const [zoomedPhoto, setZoomedPhoto] = useState<{ imageUrl: string; name: string; subtitle?: string } | null>(null);
 
@@ -452,6 +473,8 @@ export function SportsAuction() {
             const matchedUser = communityUsers.find(u => u.name?.toLowerCase().trim() === String(name).toLowerCase().trim());
             return { id: matchedUser?.id ?? 0, name };
           }));
+        } else if (!managesAuction) {
+          setCommittee([]);
         }
 
         const hasSellingPlayer = (p || []).some((pl: any) => pl.status === "SELLING");
@@ -525,55 +548,73 @@ export function SportsAuction() {
   // When switching to a sport-specific setup tab (cricket/badminton/football/volleyball),
   // make sure the selected config actually belongs to that sport instead of leaving
   // whichever config happened to be selected before.
+  const [selectedSportMenuKey, setSelectedSportMenuKey] = useState<string>('cricket');
   const SPORT_TABS = ['cricket', 'badminton', 'football', 'volleyball'];
+  const effectiveSportKey = SPORT_TABS.includes(activeTab) ? activeTab : selectedSportMenuKey;
   useEffect(() => {
-    if (!SPORT_TABS.includes(activeTab) || availableConfigs.length === 0) return;
-    const current = availableConfigs.find(c => c.id === selectedConfigId);
-    if (current?.sportName?.toLowerCase().includes(activeTab)) return;
-    const match = availableConfigs.find(c => c.sportName?.toLowerCase().includes(activeTab));
-    if (match) setSelectedConfigId(match.id);
-  }, [activeTab, availableConfigs, selectedConfigId]);
+    if (SPORT_TABS.includes(activeTab)) {
+      setSelectedSportMenuKey(activeTab);
+    }
+  }, [activeTab]);
 
-  // Fetch community events and event map only when a tab that needs them is active
+  useEffect(() => {
+    if ((activeTab !== 'sports-setup' && !SPORT_TABS.includes(activeTab)) || availableConfigs.length === 0) return;
+    const current = availableConfigs.find(c => c.id === selectedConfigId);
+    if (current?.sportName?.toLowerCase().includes(effectiveSportKey)) return;
+    const match = availableConfigs.find(c => c.sportName?.toLowerCase().includes(effectiveSportKey));
+    if (match) setSelectedConfigId(match.id);
+  }, [activeTab, effectiveSportKey, availableConfigs, selectedConfigId]);
+
+  // Fetch event names, and the events themselves where they are shown, only when a tab needs them
   const eventsLoadedRef = useRef(false);
-  const needsEvents = activeTab === 'overview' || activeTab === 'config' || activeTab === 'live' || activeTab === 'registrations' || activeTab === 'results';
+  const eventDetailsLoadedRef = useRef(false);
+  const needsEvents = activeTab === 'overview' || activeTab === 'config' || activeTab === 'teams' || activeTab === 'live' || activeTab === 'registrations' || activeTab === 'results';
   useEffect(() => {
     if (eventsLoadedRef.current || !needsEvents) return;
     eventsLoadedRef.current = true;
-    const isSuperAdmin = user?.role === 'SUPER_ADMIN';
     const communityId = user?.communityId || undefined;
-
-    if (isSuperAdmin) {
-      const fetchEvents = communityId ? sportsService.getCommunityEvents(communityId) : sportsService.getAllTournaments();
-      fetchEvents.then(events => setCommunityEvents(events)).catch(err => console.error("Failed to fetch all events", err));
-      sportsService.getEventMap(communityId).then(map => setEventMap(map)).catch(err => console.error("Failed to fetch event map", err));
-    } else if (communityId) {
-      sportsService.getCommunityEvents(communityId).then(events => setCommunityEvents(events)).catch(err => console.error("Failed to fetch community events", err));
+    if (communityId || user?.role === 'SUPER_ADMIN') {
       sportsService.getEventMap(communityId).then(map => setEventMap(map)).catch(err => console.error("Failed to fetch event map", err));
     }
   }, [user?.communityId, user?.role, needsEvents]);
 
-  // Fetch confirmed player count and committee when selected event changes
   useEffect(() => {
-    let isCurrent = true;
+    if (eventDetailsLoadedRef.current || !needsEvents || !needsEventDetails) return;
+    eventDetailsLoadedRef.current = true;
+    const communityId = user?.communityId || undefined;
+    if (!communityId && user?.role !== 'SUPER_ADMIN') return;
+    const fetchEvents = communityId ? sportsService.getCommunityEvents(communityId) : sportsService.getAllTournaments();
+    fetchEvents.then(events => setCommunityEvents(events)).catch(err => console.error("Failed to fetch community events", err));
+  }, [user?.communityId, user?.role, needsEvents, needsEventDetails]);
+
+  // Fetch confirmed player count when the selected event changes
+  useEffect(() => {
     setRegistrationRows([]);
+    setEventRegistrations([]);
+    setFamilyRelationMap({});
     if (selectedEventId) {
       sportsService.getConfirmedCount(selectedEventId)
         .then(count => setRegistrationCount(count))
         .catch(err => console.error("Failed to fetch registration count", err));
+    } else {
+      setRegistrationCount(0);
+    }
+  }, [selectedEventId]);
 
-      const registrations = sportsService.getEventRegistrations(selectedEventId);
-      setLoadingRegistrations(true);
-      registrations
-        .then(regs => { if (isCurrent) setRegistrationRows(regs); })
-        .catch(() => {})
-        .finally(() => { if (isCurrent) setLoadingRegistrations(false); });
-
-      Promise.all([
-        registrations,
-        sportsService.getEventById(selectedEventId)
-      ]).then(([regs, event]) => {
-        const confirmed = regs.filter(r => r.status === 'CONFIRMED').map(r => {
+  // The registrations and, for organisers, the committee
+  useEffect(() => {
+    if (!selectedEventId || !needsRegistrations) {
+      setLoadingRegistrations(false);
+      return;
+    }
+    let isCurrent = true;
+    const registrations = sportsService.getEventRegistrations(selectedEventId);
+    setLoadingRegistrations(true);
+    registrations
+      .then(regs => {
+        if (!isCurrent) return;
+        setRegistrationRows(regs);
+        setEventRegistrations(regs.filter(r => r.status === 'CONFIRMED').map(r => {
           const isFamilyReg = Boolean((r as any).familyMemberId || (r as any).familyMember) ||
             Boolean(r.relation && !r.relation.toLowerCase().includes('self'));
           const famAvatar = (r as any).familyMember?.photoUrl || (r as any).familyMember?.avatar;
@@ -592,9 +633,7 @@ export function SportsAuction() {
             role: r.role || r.category?.name || 'Player',
             profilePicUrl: resolvedPhoto,
           };
-        });
-        setEventRegistrations(confirmed);
-
+        }));
         const relMap: Record<string, string> = {};
         for (const r of regs) {
           if (r.relation && r.relation !== 'Self') {
@@ -603,12 +642,25 @@ export function SportsAuction() {
           }
         }
         setFamilyRelationMap(relMap);
+      })
+      .catch(() => {})
+      .finally(() => { if (isCurrent) setLoadingRegistrations(false); });
+
+    if (needsMembers) {
+      Promise.all([
+        registrations,
+        sportsService.getEventById(selectedEventId)
+      ]).then(([regs, event]) => {
+        const confirmed = regs.filter(r => r.status === 'CONFIRMED').map(r => ({
+          id: r.user?.id || r.id,
+          name: r.playerName || r.user?.fullName || 'Unknown',
+          role: r.role || r.category?.name || 'Player'
+        }));
 
         // Hydrate committee safely regardless of whether backend returns array, string, or number
         const ids = parseDisputeCommitteeIds(event.disputeCommitteeIds);
         if (ids.length > 0) {
-          const members = confirmed.filter(r => ids.includes(Number(r.id)));
-          setCommittee(members);
+          setCommittee(confirmed.filter(r => ids.includes(Number(r.id))));
         } else {
           setCommittee([]);
         }
@@ -630,24 +682,27 @@ export function SportsAuction() {
             .catch(() => setCommunityUsers([]));
         }
       }).catch(err => console.error("Failed to fetch event data", err));
-    } else {
-      setRegistrationCount(0);
-      setEventRegistrations([]);
-      setLoadingRegistrations(false);
-      if (user?.communityId) {
-        userService.getCommunityUsers(user.communityId)
-          .then(users => {
-            if (isCurrent) {
-              setCommunityUsers(users.map(u => ({ id: u.id, name: u.fullName || 'Unnamed User' })));
-            }
-          })
-          .catch(() => { if (isCurrent) setCommunityUsers([]); });
-      } else {
-        setCommunityUsers([]);
-      }
     }
     return () => { isCurrent = false; };
-  }, [selectedEventId, user?.communityId]);
+  }, [selectedEventId, needsRegistrations, needsMembers]);
+
+  // With no event selected, organisers still pick captains and committee from the community
+  useEffect(() => {
+    if (selectedEventId || !needsMembers) return;
+    let isCurrent = true;
+    if (user?.communityId) {
+      userService.getCommunityUsers(user.communityId)
+        .then(users => {
+          if (isCurrent) {
+            setCommunityUsers(users.map(u => ({ id: u.id, name: u.fullName || 'Unnamed User' })));
+          }
+        })
+        .catch(() => { if (isCurrent) setCommunityUsers([]); });
+    } else {
+      setCommunityUsers([]);
+    }
+    return () => { isCurrent = false; };
+  }, [selectedEventId, needsMembers, user?.communityId]);
 
   // Keep latest teams & timer callbacks in refs for STOMP handler without re-subscribing
   const teamsRef = useRef<AuctionTeam[]>([]);
@@ -764,17 +819,21 @@ export function SportsAuction() {
       switch (event.type) {
         case 'BID_PLACED': {
           const bid = event.payload;
+          const bidAmt = Number(bid.bidAmount ?? 0);
           setBiddingTeamId(bid.teamId);
           setLiveBidHistory(prev => {
             const filtered = prev.filter(e => e.team !== 'Base Price');
+            if (filtered[0]?.team === bid.teamName && filtered[0]?.amount === bidAmt) {
+              return prev;
+            }
             return [
-              { team: bid.teamName, amount: bid.bidAmount, time: new Date(bid.bidAt || event.timestamp).toLocaleTimeString() },
+              { team: bid.teamName, amount: bidAmt, time: new Date(bid.bidAt || event.timestamp).toLocaleTimeString() },
               ...filtered
             ];
           });
           const onBlock = livePlayerRef.current;
-          if (canEditLiveAuction || !onBlock || onBlock.playerId !== bid.playerId) {
-            // A viewer lands here only after missing the event that put this player up.
+          if (!onBlock || onBlock.playerId !== bid.playerId) {
+            // A viewer or organiser lands here only after missing the event that put this player up.
             reload('player', () => {
               auctionService.getCurrentPlayer(selectedConfigId).then(p => setLivePlayer(p)).catch(() => {});
             });
@@ -952,7 +1011,11 @@ export function SportsAuction() {
   const configId = selectedConfigId ?? 0;
 
   useEffect(() => {
-    if (!selectedConfigId || activeTab !== 'live') return;
+    if (!selectedConfigId) {
+      setAuctionHistory([]);
+      return;
+    }
+    if (activeTab !== 'live' && activeTab !== 'results' && activeTab !== 'ledger') return;
     auctionService.getActionHistory(selectedConfigId).then(setAuctionHistory).catch(() => setAuctionHistory([]));
   }, [selectedConfigId, activeTab]);
 
@@ -1031,14 +1094,25 @@ export function SportsAuction() {
       if (newTeamLogoUrl) {
         setCachedTeamLogo(newTeamName.trim(), newTeamLogoUrl);
       }
-      await auctionService.createTeam({
+      const createdTeam = await auctionService.createTeam({
         configId: selectedConfigId,
         teamName: newTeamName,
         ownerName: owner?.name || "Unknown",
         ownerUserId: selectedOwnerId,
         totalBudget: newTeamBudget,
-        colorHex: newTeamColorHex || '#D4A017'
+        colorHex: newTeamColorHex || '#D4A017',
+        logoUrl: newTeamLogoUrl,
+        logoEmoji: newTeamEmoji,
       });
+      sportsSocialService.ensureTeamGroup({
+        teamId: createdTeam?.id,
+        teamName: newTeamName.trim(),
+        sportName: sport,
+        members: owner ? [{ playerId: String(owner.id), playerName: owner.name }] : [],
+      });
+      if (owner?.id) {
+        void chatService.startGroup(newTeamName.trim(), [owner.id]).catch(() => {});
+      }
       toast.success("Team created successfully!");
       // The new captain leaves the player pool.
       auctionService.getPlayers(selectedConfigId).then(setPlayers).catch(() => {});
@@ -1256,22 +1330,46 @@ export function SportsAuction() {
       return;
     }
     try {
-      await auctionService.placeBid({
+      const bidRes = await auctionService.placeBid({
         configId,
         playerId: livePlayer.playerId,
         teamId: team.id,
         bidAmount
       });
-      auctionService.getActionHistory(configId).then(setAuctionHistory).catch(() => {});
+      const teamDisplayName = team.teamName || team.name || '';
+      const nextInc = bidAmount >= bidIncrementThreshold ? bidIncrementAbove : bidIncrementDefault;
       setBiddingTeamId(team.id);
-      setLiveBidHistory(prev => [
-        { team: team.teamName, amount: bidAmount, time: new Date().toLocaleTimeString() },
-        ...prev
+      setLiveBidHistory(prev => {
+        const filtered = prev.filter(e => e.team !== 'Base Price');
+        if (filtered[0]?.team === teamDisplayName && filtered[0]?.amount === bidAmount) {
+          return prev;
+        }
+        return [
+          { team: teamDisplayName, amount: bidAmount, time: new Date().toLocaleTimeString() },
+          ...filtered
+        ];
+      });
+      setAuctionHistory(prev => [
+        {
+          id: bidRes?.id || Date.now(),
+          action: 'BID_PLACED',
+          playerId: livePlayer.playerId,
+          playerName: livePlayer.playerName,
+          teamId: team.id,
+          teamName: teamDisplayName,
+          amount: bidAmount,
+          loggedAt: bidRes?.createdAt || new Date().toISOString(),
+        },
+        ...prev,
       ]);
+      setLivePlayer(prev => prev ? {
+        ...prev,
+        currentBid: bidAmount,
+        nextIncrement: nextInc,
+        nextBid: bidAmount + nextInc,
+        currentBidTeamName: teamDisplayName,
+      } : prev);
       auctionAudio.playBidDing();
-      // Refresh live player data from backend to get the updated nextBid
-      const updated = await auctionService.getCurrentPlayer(configId);
-      setLivePlayer(updated);
       resetBidTimer();
       toast.success(`${team.name} bids ₹${bidAmount.toLocaleString('en-IN')}!`);
     } catch (err: any) {
@@ -1803,10 +1901,7 @@ export function SportsAuction() {
         {canViewSportsMenu && (
           <div className="nav-section">
             <div className="nav-label">Sports Menu</div>
-            <NavItem id="cricket" label="Cricket" icon={Activity} />
-            <NavItem id="badminton" label="Badminton" icon={Activity} />
-            <NavItem id="football" label="Football" icon={Activity} />
-            <NavItem id="volleyball" label="Volleyball" icon={Activity} />
+            <NavItem id="sports-setup" label="Sports Setup" icon={Activity} />
           </div>
         )}
         <div className="nav-section">
@@ -1817,6 +1912,7 @@ export function SportsAuction() {
           {canViewPlayerPool      && <NavItem id="players"       label="Player Pool" icon={Search} />}
           {canViewRegistrations   && <NavItem id="registrations" label="Registrations" icon={FileText} />}
           {canViewResults         && <NavItem id="results"       label="Auction Results" icon={Trophy} />}
+          {(canViewLiveAuction || canViewResults) && <NavItem id="ledger" label="Bid Ledger" icon={History} />}
         </div>
         <div className="nav-section" style={{ borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 12, marginTop: 8 }}>
           <div className="nav-label">Quick Links</div>
@@ -2921,6 +3017,13 @@ export function SportsAuction() {
                           onProfileLinked={(profile) => {
                             setCricHeroesProfiles(prev => ({ ...prev, [livePlayer.playerId]: profile }));
                           }}
+                          onProfileUnlinked={() => {
+                            setCricHeroesProfiles(prev => {
+                              const next = { ...prev };
+                              delete next[livePlayer.playerId];
+                              return next;
+                            });
+                          }}
                         />
                       )}
                     </div>
@@ -3077,7 +3180,14 @@ export function SportsAuction() {
                   <div className="sec-title">Auction Action History</div>
                   <div className="text-xs text-[var(--muted)]">Latest 50 recorded bids, results, and organizer actions</div>
                 </div>
-                <button className="btn btn-outline py-2 px-3 text-xs min-h-[40px]" onClick={() => auctionService.getActionHistory(configId).then(setAuctionHistory).catch(() => toast.error('Could not refresh auction history'))}>Refresh</button>
+                <button
+                  className="btn btn-outline py-2 px-3 text-xs min-h-[40px]"
+                  disabled={!selectedConfigId}
+                  onClick={() => {
+                    if (!selectedConfigId) return;
+                    auctionService.getActionHistory(selectedConfigId).then(setAuctionHistory).catch(() => toast.error('Could not refresh auction history'));
+                  }}
+                >Refresh</button>
               </div>
               {auctionHistory.length === 0 ? (
                 <div className="text-sm text-[var(--muted)] py-3">No auction actions recorded yet.</div>
@@ -3098,7 +3208,35 @@ export function SportsAuction() {
         )}
 
         {/* TEAMS */}
-        {activeTab === 'teams' && (
+        {activeTab === 'teams' && (() => {
+          const eventTournaments = Array.from(new Set(
+            auctionEvents
+              .map(ev => (ev.tournament?.name || (ev as any).tournamentName || '').trim())
+              .filter(Boolean)
+          ));
+          const tournamentOptions = eventTournaments.length > 0
+            ? eventTournaments
+            : Array.from(new Set(availableConfigs.map(c => (c.seasonName || '').trim()).filter(Boolean)));
+
+          const filteredTeamEvents = teamsTournamentFilter
+            ? auctionEventMap.filter(ev => {
+                const fullEv = auctionEvents.find(ae => ae.id === ev.id);
+                const tName = (fullEv?.tournament?.name || (fullEv as any)?.tournamentName || '').trim();
+                if (tName) return tName === teamsTournamentFilter;
+                return availableConfigs.some(c => c.eventId === ev.id && (c.seasonName || '').trim() === teamsTournamentFilter);
+              })
+            : auctionEventMap;
+
+          const eventCategoryNames = Array.from(new Set(
+            auctionEvents.map(ev => (ev.categoryName || '').trim()).filter(Boolean)
+          ));
+          const playerCategories = Array.from(new Set([
+            ...categories,
+            ...teams.flatMap(t => (t.players || []).map(pl => (pl.category || '').trim()).filter(Boolean)),
+          ]));
+          const categoryOptions = Array.from(new Set([...playerCategories, ...eventCategoryNames]));
+
+          return (
           <div className="page active">
             <div className="page-hdr">
               <div><div className="page-title">Teams Dashboard</div><div className="page-sub">{teams.length} / {totalTeamsConfig} teams configured · Configured purse: ₹{budgetPerTeamConfig.toLocaleString('en-IN')} / team</div></div>
@@ -3114,17 +3252,104 @@ export function SportsAuction() {
               </div>
             </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3 mb-4 sm:mb-5">
+              <div className="flex flex-col gap-1">
+                <span className="text-[10px] sm:text-xs font-semibold text-[var(--muted)] uppercase tracking-wider">Tournament</span>
+                <select
+                  aria-label="Tournament"
+                  className="fselect w-full py-1.5 px-3 text-xs"
+                  value={teamsTournamentFilter}
+                  onChange={e => {
+                    const val = e.target.value;
+                    setTeamsTournamentFilter(val);
+                    setTeamsCategoryFilter("ALL");
+                    if (val) {
+                      const matchingEv = auctionEvents.find(ev => (ev.tournament?.name || (ev as any).tournamentName || '').trim() === val);
+                      if (matchingEv) {
+                        setSelectedEventId(matchingEv.id);
+                        const cfg = availableConfigs.find(c => c.eventId === matchingEv.id);
+                        if (cfg) setSelectedConfigId(cfg.id);
+                      } else {
+                        const cfg = availableConfigs.find(c => (c.seasonName || '').trim() === val);
+                        if (cfg) {
+                          setSelectedConfigId(cfg.id);
+                          if (cfg.eventId) setSelectedEventId(cfg.eventId);
+                        }
+                      }
+                    }
+                  }}
+                >
+                  <option value="">All Tournaments</option>
+                  {tournamentOptions.map(t => (
+                    <option key={t} value={t}>{t}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <span className="text-[10px] sm:text-xs font-semibold text-[var(--muted)] uppercase tracking-wider">Category</span>
+                <select
+                  aria-label="Category"
+                  className="fselect w-full py-1.5 px-3 text-xs"
+                  value={teamsCategoryFilter}
+                  onChange={e => {
+                    const val = e.target.value;
+                    setTeamsCategoryFilter(val);
+                    if (val !== 'ALL' && !playerCategories.some(c => c.toLowerCase() === val.toLowerCase())) {
+                      const matchingEv = auctionEvents.find(ev => (ev.categoryName || '').trim().toLowerCase() === val.toLowerCase());
+                      if (matchingEv) {
+                        setSelectedEventId(matchingEv.id);
+                        const cfg = availableConfigs.find(c => c.eventId === matchingEv.id);
+                        if (cfg) setSelectedConfigId(cfg.id);
+                      }
+                    }
+                  }}
+                >
+                  <option value="ALL">All Categories</option>
+                  {categoryOptions.map(cat => (
+                    <option key={cat} value={cat}>{cat}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <span className="text-[10px] sm:text-xs font-semibold text-[var(--muted)] uppercase tracking-wider">Sports Event</span>
+                <select
+                  aria-label="Sports Event"
+                  className="fselect w-full py-1.5 px-3 text-xs"
+                  value={selectedEventId || ''}
+                  onChange={e => {
+                    const eid = e.target.value ? Number(e.target.value) : null;
+                    setSelectedEventId(eid);
+                    setTeamsCategoryFilter("ALL");
+                    if (eid) {
+                      const firstConfig = availableConfigs.find(c => c.eventId === eid);
+                      if (firstConfig) setSelectedConfigId(firstConfig.id);
+                    }
+                  }}
+                >
+                  <option value="">All Events</option>
+                  {filteredTeamEvents.map(ev => (
+                    <option key={ev.id} value={ev.id}>{ev.name}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
             {showAddTeam && (
               <div className="card card-gold mb-4 sm:mb-6 p-4 sm:p-6 space-y-4">
                 <div className="sec-title">Create New Team</div>
                 <div className="max-w-md">
                   <TeamImageUploader
                     imageUrl={newTeamLogoUrl}
+                    emoji={newTeamEmoji}
                     colorHex={newTeamColorHex}
                     teamName={newTeamName}
-                    communityId={communityUsers[0]?.communityId}
+                    communityId={user?.communityId ?? communityUsers[0]?.communityId}
+                    eventId={selectedEventId ?? undefined}
                     onChange={(meta) => {
                       setNewTeamLogoUrl(meta.imageUrl);
+                      if (meta.emoji) setNewTeamEmoji(meta.emoji);
                       if (meta.colorHex) setNewTeamColorHex(meta.colorHex);
                     }}
                   />
@@ -3172,22 +3397,32 @@ export function SportsAuction() {
                     <div key={team.id} className="card !mb-0 bg-white rounded-[14px]" style={{ borderLeft: `4px solid ${team.color || 'var(--gold)'}` }}>
                       <div className="flex justify-between items-center mb-2.5 sm:mb-3">
                         <div className="flex items-center gap-3 min-w-0">
-                          <div
-                            className="w-10 h-10 rounded-xl overflow-hidden flex items-center justify-center font-bold text-white shadow-xs shrink-0"
-                            style={{ background: team.color || 'var(--gold)' }}
-                          >
-                            {(team as any).logoUrl ? (
-                              <img src={(team as any).logoUrl} alt={team.name} className="w-full h-full object-cover" />
-                            ) : (
-                              (team as any).emoji || (team.name || 'T')[0].toUpperCase()
-                            )}
-                          </div>
+                          <TeamLogoBadge
+                            name={team.name}
+                            logoUrl={(team as any).logoUrl}
+                            emoji={(team as any).emoji}
+                            colorHex={team.colorHex || team.color}
+                            teamId={team.id}
+                            className="w-10 h-10"
+                          />
                           <div className="min-w-0">
                             <div className="font-extrabold text-[15px] sm:text-base text-slate-900 truncate">{team.name}</div>
                             <div className="text-xs text-[var(--muted)] mt-0.5 font-medium truncate">Captain: {team.ownerName || 'Not Assigned'}</div>
                           </div>
                         </div>
-                        <div className="tag tag-gold h-fit shrink-0">Team #{idx + 1}</div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {(canEditTeams || (user?.userId && (Number((team as any).ownerUserId ?? team.ownerUser?.id) === Number(user.userId) || Number((team as any).captainUserId ?? team.captainUser?.id) === Number(user.userId)))) && (
+                            <button
+                              type="button"
+                              onClick={() => setEditingLogoTeam(team)}
+                              className="px-2 py-1 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-[10px] font-bold cursor-pointer"
+                              title="Upload or change team logo"
+                            >
+                              📷 Logo
+                            </button>
+                          )}
+                          <div className="tag tag-gold h-fit shrink-0">Team #{idx + 1}</div>
+                        </div>
                       </div>
                       <div className="flex flex-wrap gap-3 sm:gap-5 mb-2.5">
                         <div><div className="font-extrabold text-base sm:text-lg text-slate-900">₹{(rem || 0).toLocaleString('en-IN')}</div><div className="text-xs text-[var(--muted)] uppercase font-bold">Remaining</div></div>
@@ -3199,25 +3434,33 @@ export function SportsAuction() {
                         <AuctionTeamExport teamId={team.id} teamName={team.teamName || team.name || 'Team'} color={team.colorHex || team.color} seasonName={seasonName} />
                       )}
 
-                      {team.players && team.players.length > 0 ? (
-                        <div className="mt-3 pt-3 border-t border-slate-100">
-                          <div className="text-xs font-bold text-[var(--muted)] uppercase mb-2 tracking-wide">Purchased Squad ({team.players.length})</div>
-                          <div className="flex flex-wrap gap-1.5">
-                            {team.players.map((pl, pIdx) => (
-                              <div key={pIdx} className="flex items-center gap-1.5 bg-slate-50 py-1 px-2 rounded-lg border border-slate-200 text-xs">
-                                <span className="text-slate-900 font-semibold">{pl.name}</span>
-                                {(pl as any).id && cricHeroesProfiles[(pl as any).id] && <CheckCircle size={10} style={{ color: '#22c55e', flexShrink: 0 }} />}
-                                {pl.category && <span className="text-[10px] text-[var(--muted)] bg-slate-200 py-px px-1.5 rounded font-semibold">{pl.category}</span>}
-                                <span className="text-emerald-600 font-bold text-[10px]">₹{(pl.soldPrice || 0).toLocaleString('en-IN')}</span>
-                              </div>
-                            ))}
+                      {(() => {
+                        const isPlayerCatFilter = teamsCategoryFilter !== 'ALL' && playerCategories.some(c => c.toLowerCase() === teamsCategoryFilter.toLowerCase());
+                        const visiblePlayers = isPlayerCatFilter
+                          ? (team.players || []).filter(pl => (pl.category || '').trim().toLowerCase() === teamsCategoryFilter.toLowerCase())
+                          : (team.players || []);
+                        return visiblePlayers.length > 0 ? (
+                          <div className="mt-3 pt-3 border-t border-slate-100">
+                            <div className="text-xs font-bold text-[var(--muted)] uppercase mb-2 tracking-wide">Purchased Squad ({visiblePlayers.length})</div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {visiblePlayers.map((pl, pIdx) => (
+                                <div key={pIdx} className="flex items-center gap-1.5 bg-slate-50 py-1 px-2 rounded-lg border border-slate-200 text-xs">
+                                  <span className="text-slate-900 font-semibold">{pl.name}</span>
+                                  {(pl as any).id && cricHeroesProfiles[(pl as any).id] && <CheckCircle size={10} style={{ color: '#22c55e', flexShrink: 0 }} />}
+                                  {pl.category && <span className="text-[10px] text-[var(--muted)] bg-slate-200 py-px px-1.5 rounded font-semibold">{pl.category}</span>}
+                                  <span className="text-emerald-600 font-bold text-[10px]">₹{(pl.soldPrice || 0).toLocaleString('en-IN')}</span>
+                                </div>
+                              ))}
+                            </div>
                           </div>
-                        </div>
-                      ) : (
-                        <div className="mt-3 pt-3 border-t border-slate-100 text-xs text-[var(--muted)] italic text-center">
-                          No players purchased yet
-                        </div>
-                      )}
+                        ) : (
+                          <div className="mt-3 pt-3 border-t border-slate-100 text-xs text-[var(--muted)] italic text-center">
+                            {isPlayerCatFilter && (team.players?.length || 0) > 0
+                              ? `No players in ${teamsCategoryFilter} category`
+                              : 'No players purchased yet'}
+                          </div>
+                        );
+                      })()}
                     </div>
                   );
                 }) : (
@@ -3264,14 +3507,50 @@ export function SportsAuction() {
               )}
             </div>
           </div>
-        )}
+          );
+        })()}
 
         {activeTab === 'players' && (
           <div className="page active">
             <div className="page-hdr">
               <div><div className="page-title">Player Pool</div><div className="page-sub">{eventRegistrations.length} Confirmed Participants from Registration</div></div>
-              <div className="flex gap-3 items-center">
+              <div className="flex flex-wrap gap-2 items-center">
                  <span className="text-[10px] sm:text-[13px] text-[var(--muted)]">Pool for Event ID: {selectedEventId || 'None'}</span>
+                 {canEditPlayerPool && selectedConfigId && sport.includes('cricket') && (
+                   <div className="flex items-center gap-1.5">
+                     <select
+                       aria-label="Bulk Link Format Scope"
+                       className="fselect py-1 px-2 text-xs"
+                       value={bulkCricHeroesScope}
+                       onChange={e => setBulkCricHeroesScope(e.target.value as FormatScope)}
+                     >
+                       <option value="OVERALL">Overall</option>
+                       <option value="TENNIS">Tennis Ball</option>
+                       <option value="LEATHER">Leather Ball</option>
+                     </select>
+                     <button
+                       type="button"
+                       className="btn btn-outline btn-sm flex items-center gap-1.5"
+                       disabled={bulkLinkingCricHeroes || players.length === 0}
+                       onClick={async () => {
+                         if (!selectedConfigId) return;
+                         setBulkLinkingCricHeroes(true);
+                         try {
+                           const res = await sportsCricHeroesService.bulkLink(selectedConfigId, bulkCricHeroesScope);
+                           toast.success(`Linked ${res.linked} player(s)${res.failed ? ` (${res.failed} unmatched)` : ''}`);
+                           const refreshed = await sportsCricHeroesService.getLinkedProfiles(selectedConfigId);
+                           setCricHeroesProfiles(refreshed);
+                         } catch (err: any) {
+                           toast.error(err?.message || 'Bulk link failed');
+                         } finally {
+                           setBulkLinkingCricHeroes(false);
+                         }
+                       }}
+                     >
+                       {bulkLinkingCricHeroes ? 'Linking...' : '🏏 Bulk Link CricHeroes'}
+                     </button>
+                   </div>
+                 )}
                  {canEditPlayerPool && selectedConfigId && (
                    <label className="btn btn-outline btn-sm cursor-pointer flex items-center gap-1.5">
                      <Download size={14} style={{ transform: 'rotate(180deg)' }} /> Upload CSV
@@ -3390,10 +3669,42 @@ export function SportsAuction() {
                           kycVerified={!!p.verifiedAt}
                           onPhotoClick={(info) => setZoomedPhoto(info)}
                         />
-                        {canEditLiveAuction && p.status !== 'WITHDRAWN' && (
-                          <button className="btn btn-outline btn-sm text-[var(--red)] border-[var(--red)] mt-1 min-h-[36px]" onClick={() => handleWithdrawPlayer(p)} disabled={withdrawingPlayerId === p.id || isResettingAuction}>
-                            {withdrawingPlayerId === p.id ? 'Withdrawing…' : p.status === 'SOLD' ? `Withdraw & refund ₹${Number(p.soldPrice || 0).toLocaleString('en-IN')}` : 'Withdraw from auction'}
-                          </button>
+                        <div className="flex flex-wrap gap-2 items-center mt-1">
+                          {canEditPlayerPool && sport.includes('cricket') && (
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm min-h-[36px]"
+                              onClick={() => setExpandedPoolCricHeroesId(expandedPoolCricHeroesId === p.id ? null : p.id)}
+                            >
+                              {expandedPoolCricHeroesId === p.id
+                                ? 'Hide CricHeroes'
+                                : cricHeroesProfiles[p.id]
+                                  ? '🏏 Manage CricHeroes'
+                                  : '🔗 Link CricHeroes'}
+                            </button>
+                          )}
+                          {canEditLiveAuction && p.status !== 'WITHDRAWN' && (
+                            <button className="btn btn-outline btn-sm text-[var(--red)] border-[var(--red)] min-h-[36px]" onClick={() => handleWithdrawPlayer(p)} disabled={withdrawingPlayerId === p.id || isResettingAuction}>
+                              {withdrawingPlayerId === p.id ? 'Withdrawing…' : p.status === 'SOLD' ? `Withdraw & refund ₹${Number(p.soldPrice || 0).toLocaleString('en-IN')}` : 'Withdraw from auction'}
+                            </button>
+                          )}
+                        </div>
+                        {canEditPlayerPool && sport.includes('cricket') && expandedPoolCricHeroesId === p.id && (
+                          <SportsCricHeroesProfileCard
+                            playerId={p.id}
+                            playerName={p.name}
+                            canEdit
+                            onProfileLinked={(profile) => {
+                              setCricHeroesProfiles(prev => ({ ...prev, [p.id]: profile }));
+                            }}
+                            onProfileUnlinked={() => {
+                              setCricHeroesProfiles(prev => {
+                                const next = { ...prev };
+                                delete next[p.id];
+                                return next;
+                              });
+                            }}
+                          />
                         )}
                       </div>
                       );
@@ -3565,6 +3876,9 @@ export function SportsAuction() {
               </div>
             ) : (
               <>
+                <div style={{ marginBottom: 16 }}>
+                  <AuctionHighlightsBoard players={players} teams={teams} />
+                </div>
                 {/* Summary Stats */}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12, marginBottom: 16 }}>
                   <div className="card" style={{ textAlign: 'center', padding: '16px 12px' }}>
@@ -3799,245 +4113,85 @@ export function SportsAuction() {
                     );
                   })}
                 </div>
+                <div className="mt-4">
+                  <AuctionBidLedger
+                    entries={auctionHistory}
+                    seasonName={seasonName}
+                    onRefresh={selectedConfigId ? () => auctionService.getActionHistory(selectedConfigId).then(setAuctionHistory).catch(() => toast.error('Could not refresh bid ledger')) : undefined}
+                  />
+                </div>
+                {selectedConfigId && sport.includes('cricket') && (
+                  <div className="mt-4">
+                    <SportsSquadAppearanceGrid configId={selectedConfigId} />
+                  </div>
+                )}
               </>
             )}
           </div>
         )}
 
-        {/* CRICKET (Setup Menu) */}
-        {activeTab === 'cricket' && (
-          !canAccessSportsMenu ? (
-            <div className="page active">
-              <div className="card text-center p-8 sm:p-12 max-w-lg mx-auto space-y-4 my-8">
-                <div className="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-500 flex items-center justify-center mx-auto">
-                  <Lock size={32} />
-                </div>
-                <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 m-0">Access Restricted</h2>
-                <p className="text-xs sm:text-sm text-slate-500 leading-relaxed m-0">
-                  Sports Menu and setup configurations are restricted to Community Administrators and Sports Administrators only.
-                </p>
-                <div className="pt-2">
-                  <button
-                    className="btn btn-gold text-xs px-6 py-2.5 font-bold"
-                    onClick={() => nav('overview')}
-                  >
-                    Return to Auction Overview
-                  </button>
-                </div>
-              </div>
-            </div>
-          ) : (
+        {/* BID LEDGER (Read-only) */}
+        {activeTab === 'ledger' && (
           <div className="page active">
             <div className="page-hdr">
-              <div><div className="page-title">Cricket Setup</div><div className="page-sub">Manage Players & Teams</div></div>
-              {canEditAuctionConfig && <button className="btn btn-outline" onClick={() => nav('config')}>Auction Rules ↗</button>}
+              <div>
+                <div className="page-title">Bid &amp; Action Ledger</div>
+                <div className="page-sub">Read-only record of all bids, sales, and auction actions for {seasonName}</div>
+              </div>
             </div>
-
-            <div className="grid2">
-              {canEditTeams && (
-                <div className="card card-gold">
-                  <div className="sec-title">Add / Edit Team</div>
-                  <div className="fgrp mb-2.5">
-                    <div className="flabel">Team Name</div>
-                    <input className="finput" placeholder="e.g. Team Warriors"
-                      value={newTeamName} onChange={e => setNewTeamName(e.target.value)} />
-                  </div>
-                  <div className="fgrp mb-2.5">
-                    <div className="flabel">Captain / Owner</div>
-                    <select className="fselect" value={selectedOwnerId || ''} onChange={e => setSelectedOwnerId(Number(e.target.value))}>
-                      <option value="">Select Captain...</option>
-                      {communityUsers.map(u => (
-                        <option key={u.id} value={u.id}>{u.name}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="fgrp mb-2.5">
-                    <div className="flabel">Starting Budget (₹) <span className="text-[10px] font-normal text-[var(--muted)]">(Config: ₹{budgetPerTeamConfig.toLocaleString('en-IN')})</span></div>
-                    <input className="finput" type="number"
-                      value={newTeamBudget} onChange={e => setNewTeamBudget(Number(e.target.value))} />
-                  </div>
-                  <button className="btn btn-gold w-full min-h-[44px] sm:min-h-0" onClick={handleCreateTeam} disabled={isCreatingTeam}>
-                    {isCreatingTeam ? 'Saving...' : 'Save Team ↗'}
-                  </button>
-                </div>
-              )}
-
-              {canEditPlayerPool && (
-                <div className="card card-gold">
-                  <div className="sec-title">Add New Player</div>
-                  <div className="form-row">
-                    <div className="fgrp mb-2.5 flex-[2]">
-                      <div className="flabel">Player Name</div>
-                      <input className="finput" placeholder="e.g. Virat K."
-                        value={newPlayer.name} onChange={e => setNewPlayer({ ...newPlayer, name: e.target.value })} />
-                    </div>
-                    <div className="fgrp mb-2.5 flex-1">
-                      <div className="flabel">Age</div>
-                      <input className="finput" type="number"
-                        value={newPlayer.age} onChange={e => setNewPlayer({ ...newPlayer, age: Number(e.target.value) })} />
-                    </div>
-                  </div>
-
-                  <div className="form-row">
-                    <div className="fgrp mb-2.5">
-                      <div className="flabel">Category</div>
-                      <select className="fselect" value={newPlayer.category} onChange={e => setNewPlayer({ ...newPlayer, category: e.target.value })}>
-                        {(categories.length > 0 ? categories : ["BATSMEN", "BOWLERS", "ALL_ROUNDERS", "WICKET_KEEPERS"]).map(cat => (
-                          <option key={cat} value={cat}>{cat}</option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="fgrp mb-2.5">
-                      <div className="flabel">Role</div>
-                      <input className="finput" placeholder="e.g. Right-Hand Bat"
-                        value={newPlayer.role} onChange={e => setNewPlayer({ ...newPlayer, role: e.target.value })} />
-                    </div>
-                  </div>
-
-                  <div className="fgrp mb-3.5">
-                    <div className="flabel">Base Price (₹) <span className="text-[10px] font-normal text-[var(--muted)]">(Config: ₹{basePrice.toLocaleString('en-IN')})</span></div>
-                    <input className="finput" type="number"
-                      value={newPlayer.basePrice} onChange={e => setNewPlayer({ ...newPlayer, basePrice: Number(e.target.value) })} />
-                  </div>
-
-                  <div className="fgrp mb-3.5">
-                    <div className="flabel">CricHeroes Profile URL <span style={{ fontSize: 10, color: 'var(--muted)', fontWeight: 400 }}>(optional)</span></div>
-                    <input className="finput" placeholder="https://cricheroes.com/player-profile/..."
-                      value={newPlayer.cricHeroesUrl} onChange={e => setNewPlayer({ ...newPlayer, cricHeroesUrl: e.target.value })} />
-                  </div>
-
-                  <div className="sec-title text-sm">Player Statistics</div>
-                  <div className="form-row">
-                    <div className="fgrp mb-2.5"><div className="flabel">Matches</div><input className="finput" type="number" value={newPlayer.matches} onChange={e => setNewPlayer({ ...newPlayer, matches: Number(e.target.value) })} /></div>
-                    <div className="fgrp mb-2.5"><div className="flabel">Runs</div><input className="finput" type="number" value={newPlayer.runs} onChange={e => setNewPlayer({ ...newPlayer, runs: Number(e.target.value) })} /></div>
-                    <div className="fgrp mb-2.5"><div className="flabel">Wickets</div><input className="finput" type="number" value={newPlayer.wickets} onChange={e => setNewPlayer({ ...newPlayer, wickets: Number(e.target.value) })} /></div>
-                  </div>
-
-                  <button className="btn btn-gold w-full mt-2.5 min-h-[44px] sm:min-h-0" onClick={handleCreatePlayer}>Add Player ↗</button>
-                </div>
-              )}
-            </div>
+            <AuctionBidLedger
+              entries={auctionHistory}
+              seasonName={seasonName}
+              onRefresh={selectedConfigId ? () => auctionService.getActionHistory(selectedConfigId).then(setAuctionHistory).catch(() => toast.error('Could not refresh bid ledger')) : undefined}
+            />
           </div>
-          )
         )}
 
-        {/* Other Sports — redirect to config */}
-        {['badminton', 'football', 'volleyball'].includes(activeTab) && (
-          !canAccessSportsMenu ? (
-            <div className="page active">
-              <div className="card text-center p-8 sm:p-12 max-w-lg mx-auto space-y-4 my-8">
-                <div className="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-500 flex items-center justify-center mx-auto">
-                  <Lock size={32} />
-                </div>
-                <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 m-0">Access Restricted</h2>
-                <p className="text-xs sm:text-sm text-slate-500 leading-relaxed m-0">
-                  Sports Menu and setup configurations are restricted to Community Administrators and Sports Administrators only.
-                </p>
-                <div className="pt-2">
-                  <button
-                    className="btn btn-gold text-xs px-6 py-2.5 font-bold"
-                    onClick={() => nav('overview')}
-                  >
-                    Return to Auction Overview
-                  </button>
-                </div>
-              </div>
-            </div>
-          ) : (
-          <div className="page active">
-            <div className="page-hdr">
-              <div><div className="page-title capitalize">{activeTab}</div><div className="page-sub">Auction for {activeTab}</div></div>
-              {canEditAuctionConfig && <button className="btn btn-outline min-h-[44px] sm:min-h-0" onClick={() => nav('config')}>Setup Auction ↗</button>}
-            </div>
-            {!availableConfigs.some(c => c.sportName?.toLowerCase().includes(activeTab)) ? (
-              <div className="card">
-                <div className="text-center py-6 sm:py-[30px] text-[var(--muted)]">
-                  <div style={{ fontSize: 32, marginBottom: 8 }}>{activeTab === 'badminton' ? '🏸' : activeTab === 'football' ? '⚽' : '🏐'}</div>
-                  <div style={{ fontWeight: 600, marginBottom: 4 }}>No auction configured for {activeTab} yet</div>
-                  {canEditAuctionConfig && <div style={{ fontSize: 12 }}>Use "Setup Auction" above to create one</div>}
-                </div>
-              </div>
-            ) : (
-            <div className="grid2">
-              {canEditTeams && (
-                <div className="card card-gold">
-                  <div className="sec-title">Add / Edit Team</div>
-                  <div className="fgrp mb-2.5">
-                    <div className="flabel">Team Name</div>
-                    <input className="finput" placeholder="e.g. Team Warriors"
-                      value={newTeamName} onChange={e => setNewTeamName(e.target.value)} />
-                  </div>
-                  <div className="fgrp mb-2.5">
-                    <div className="flabel">Captain / Owner</div>
-                    <select className="fselect" value={selectedOwnerId || ''} onChange={e => setSelectedOwnerId(Number(e.target.value))}>
-                      <option value="">Select Captain...</option>
-                      {communityUsers.map(u => (
-                        <option key={u.id} value={u.id}>{u.name}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="fgrp mb-2.5">
-                    <div className="flabel">Starting Budget (₹) <span className="text-[10px] font-normal text-[var(--muted)]">(Config: ₹{budgetPerTeamConfig.toLocaleString('en-IN')})</span></div>
-                    <input className="finput" type="number"
-                      value={newTeamBudget} onChange={e => setNewTeamBudget(Number(e.target.value))} />
-                  </div>
-                  <button className="btn btn-gold w-full min-h-[44px] sm:min-h-0" onClick={handleCreateTeam} disabled={isCreatingTeam}>
-                    {isCreatingTeam ? 'Saving...' : 'Save Team ↗'}
-                  </button>
-                </div>
-              )}
-
-              {canEditPlayerPool && (
-                <div className="card card-gold">
-                  <div className="sec-title">Add New Player</div>
-                  <div className="form-row">
-                    <div className="fgrp mb-2.5 flex-[2]">
-                      <div className="flabel">Player Name</div>
-                      <input className="finput" placeholder="e.g. Jane D."
-                        value={newGenericPlayer.name} onChange={e => setNewGenericPlayer({ ...newGenericPlayer, name: e.target.value })} />
-                    </div>
-                    <div className="fgrp mb-2.5 flex-1">
-                      <div className="flabel">Age</div>
-                      <input className="finput" type="number"
-                        value={newGenericPlayer.age} onChange={e => setNewGenericPlayer({ ...newGenericPlayer, age: Number(e.target.value) })} />
-                    </div>
-                  </div>
-
-                  <div className="form-row">
-                    <div className="fgrp mb-2.5">
-                      <div className="flabel">Category</div>
-                      <select className="fselect" value={newGenericPlayer.category || categories[0] || ''} onChange={e => setNewGenericPlayer({ ...newGenericPlayer, category: e.target.value })}>
-                        {(categories.length > 0 ? categories : ["General"]).map(cat => (
-                          <option key={cat} value={cat}>{cat}</option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="fgrp mb-2.5">
-                      <div className="flabel">Role</div>
-                      <input className="finput" placeholder="e.g. Setter"
-                        value={newGenericPlayer.role} onChange={e => setNewGenericPlayer({ ...newGenericPlayer, role: e.target.value })} />
-                    </div>
-                  </div>
-
-                  <div className="fgrp mb-3.5">
-                    <div className="flabel">Base Price (₹) <span className="text-[10px] font-normal text-[var(--muted)]">(Config: ₹{basePrice.toLocaleString('en-IN')})</span></div>
-                    <input className="finput" type="number"
-                      value={newGenericPlayer.basePrice} onChange={e => setNewGenericPlayer({ ...newGenericPlayer, basePrice: Number(e.target.value) })} />
-                  </div>
-
-                  <div className="fgrp mb-3.5">
-                    <div className="flabel">Stats / Notes <span style={{ fontSize: 10, color: 'var(--muted)', fontWeight: 400 }}>(optional, free text)</span></div>
-                    <input className="finput" placeholder="e.g. Spikes: 45, Blocks: 12"
-                      value={newGenericPlayer.notes} onChange={e => setNewGenericPlayer({ ...newGenericPlayer, notes: e.target.value })} />
-                  </div>
-
-                  <button className="btn btn-gold w-full mt-2.5 min-h-[44px] sm:min-h-0" onClick={handleCreateGenericPlayer}>Add Player ↗</button>
-                </div>
-              )}
-            </div>
-            )}
-          </div>
-          )
+        {/* SPORTS MENU (Unified Sports Setup for Cricket, Badminton, Football, Volleyball, etc.) */}
+        {(activeTab === 'sports-setup' || ['cricket', 'badminton', 'football', 'volleyball'].includes(activeTab)) && (
+          <AuctionSportSetupPage
+            sportKey={effectiveSportKey as AuctionSportKey}
+            onChangeSport={(spKey) => {
+              setSelectedSportMenuKey(spKey);
+              if (SPORT_TABS.includes(activeTab)) {
+                nav('sports-setup');
+              }
+            }}
+            availableConfigs={availableConfigs}
+            selectedConfigId={selectedConfigId}
+            onSelectConfig={(id) => {
+              setSelectedConfigId(id);
+            }}
+            teamsCount={teams.length}
+            playersCount={players.length}
+            budgetPerTeamConfig={budgetPerTeamConfig}
+            basePrice={basePrice}
+            categories={categories}
+            communityUsers={communityUsers}
+            canAccessSportsMenu={canAccessSportsMenu}
+            canEditAuctionConfig={canEditAuctionConfig}
+            canEditTeams={canEditTeams}
+            canEditPlayerPool={canEditPlayerPool}
+            newTeamName={newTeamName}
+            setNewTeamName={setNewTeamName}
+            selectedOwnerId={selectedOwnerId}
+            setSelectedOwnerId={setSelectedOwnerId}
+            newTeamBudget={newTeamBudget}
+            setNewTeamBudget={setNewTeamBudget}
+            handleCreateTeam={handleCreateTeam}
+            isCreatingTeam={isCreatingTeam}
+            newPlayer={newPlayer}
+            setNewPlayer={setNewPlayer}
+            handleCreatePlayer={handleCreatePlayer}
+            newGenericPlayer={newGenericPlayer}
+            setNewGenericPlayer={setNewGenericPlayer}
+            handleCreateGenericPlayer={handleCreateGenericPlayer}
+            onNavigateTab={nav}
+            onOpenCreateConfig={() => {
+              setEditingAuctionConfig(null);
+              setIsConfigModalOpen(true);
+            }}
+          />
         )}
 
       </main>
@@ -4175,6 +4329,36 @@ export function SportsAuction() {
         communityEvents={auctionEvents}
         communityUsers={communityUsers}
       />
+
+      {editingLogoTeam && (
+        <TeamLogoEditModal
+          team={{
+            id: editingLogoTeam.id,
+            name: editingLogoTeam.teamName || editingLogoTeam.name || "Team",
+            logoUrl: (editingLogoTeam as any).logoUrl,
+            emoji: (editingLogoTeam as any).emoji,
+            colorHex: editingLogoTeam.colorHex || editingLogoTeam.color,
+            eventId: editingLogoTeam.eventId ?? selectedEventId ?? undefined,
+          }}
+          communityId={user?.communityId ?? communityUsers[0]?.communityId}
+          onUpdated={(updated) => {
+            setTeams((prev) =>
+              prev.map((t) =>
+                t.id === updated.id
+                  ? {
+                      ...t,
+                      logoUrl: updated.logoUrl,
+                      emoji: updated.emoji ?? t.emoji,
+                      colorHex: updated.colorHex ?? t.colorHex,
+                      color: updated.colorHex ?? t.color,
+                    }
+                  : t
+              )
+            );
+          }}
+          onClose={() => setEditingLogoTeam(null)}
+        />
+      )}
     </div>
   );
 }

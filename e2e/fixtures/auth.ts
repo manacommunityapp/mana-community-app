@@ -13,6 +13,8 @@ export const MOCK_USER = {
   communityId: 1,
   communityName: "Le Community",
   roles: ["ADMIN"],
+  // The app hides a section unless the signed-in user lists it as enabled.
+  enabledModules: ["SPORTS", "EVENTS", "COMMUNITY_FEED", "ADMIN_HUB", "EDUCATION"],
   permissions: [
     "View Sports Main",
     "Create/Edit Sports Main",
@@ -77,7 +79,7 @@ export async function injectAuth(page: Page): Promise<void> {
         JSON.stringify({
           analytics: true,
           marketing: true,
-          version: "2026-10-13-v1",
+          version: "2026-10-27-v1",
           timestamp: new Date().toISOString(),
         })
       );
@@ -293,12 +295,41 @@ const MOCK_ADMIN_OVERVIEW = {
       matchType: "SINGLES",
       captainNomination: true,
       captainConfirmation: false,
+      flatNumber: "B-204",
+      age: 32,
+      gender: "FEMALE",
+      eventId: 100,
+      eventName: "Cricket Open · Men's Singles",
+      sportName: "Cricket",
       event: {
         id: 100,
         name: "Cricket Open · Men's Singles",
         sport: { name: "Cricket", icon: "🏏", iconUrl: null },
       },
       user: { fullName: "Suresh Patel", email: "suresh@test.com" },
+    },
+    {
+      id: 3,
+      proposedTeamName: null,
+      playerName: "Anita Rao",
+      email: "anita@test.com",
+      status: "PENDING",
+      registeredAt: "2026-09-30T10:00:00",
+      matchType: "SINGLES",
+      captainNomination: false,
+      captainConfirmation: false,
+      flatNumber: "A-101",
+      age: 12,
+      gender: "FEMALE",
+      eventId: 200,
+      eventName: "Badminton Men (19+)",
+      sportName: "Badminton",
+      event: {
+        id: 200,
+        name: "Badminton Men (19+)",
+        sport: { name: "Badminton", icon: "🏸", iconUrl: null },
+      },
+      user: { fullName: "Anita Rao", email: "anita@test.com" },
     },
   ],
   confirmedRegistrations: [
@@ -307,17 +338,46 @@ const MOCK_ADMIN_OVERVIEW = {
       proposedTeamName: "Team Alpha",
       playerName: "Ravi Kumar",
       email: "ravi@test.com",
-      status: "APPROVED",
+      status: "CONFIRMED",
       registeredAt: "2026-09-25T10:00:00",
       matchType: "SINGLES",
       captainNomination: false,
       captainConfirmation: true,
+      flatNumber: "A-101",
+      age: 28,
+      gender: "MALE",
+      eventId: 100,
+      eventName: "Cricket Open · Men's Singles",
+      sportName: "Cricket",
       event: {
         id: 100,
         name: "Cricket Open · Men's Singles",
         sport: { name: "Cricket", icon: "🏏", iconUrl: null },
       },
       user: { fullName: "Ravi Kumar", email: "ravi@test.com" },
+    },
+    {
+      id: 4,
+      proposedTeamName: "Team Gamma",
+      playerName: "Vikram Shah",
+      email: "vikram@test.com",
+      status: "CONFIRMED",
+      registeredAt: "2026-09-29T10:00:00",
+      matchType: "SINGLES",
+      captainNomination: false,
+      captainConfirmation: true,
+      flatNumber: "C-301",
+      age: 45,
+      gender: "MALE",
+      eventId: 200,
+      eventName: "Badminton Men (19+)",
+      sportName: "Badminton",
+      event: {
+        id: 200,
+        name: "Badminton Men (19+)",
+        sport: { name: "Badminton", icon: "🏸", iconUrl: null },
+      },
+      user: { fullName: "Vikram Shah", email: "vikram@test.com" },
     },
   ],
 };
@@ -1010,7 +1070,7 @@ export async function injectAuthWithProfile(page: Page): Promise<void> {
         JSON.stringify({
           analytics: true,
           marketing: true,
-          version: "2026-10-13-v1",
+          version: "2026-10-27-v1",
           timestamp: new Date().toISOString(),
         })
       );
@@ -1059,6 +1119,18 @@ export async function mockAnalyticsRoutes(page: Page): Promise<void> {
   });
 
   await page.route("**/api/sports/dashboard/upcoming**", async (route: Route) => {
+    await route.fulfill({ status: 200, json: [] });
+  });
+
+  // Partner-pool request counts folded into the team formation widget
+  await page.route("**/api/sports/partner-pool/requests/summary**", async (route: Route) => {
+    await route.fulfill({ status: 200, json: [] });
+  });
+
+  // Batched event registration lookup used by the analytics snapshot for partner
+  // matching and for events that share a name/sport. Individual specs override
+  // this route when they need real rows.
+  await page.route("**/api/sports/events/registrations/batch**", async (route: Route) => {
     await route.fulfill({ status: 200, json: [] });
   });
 }
@@ -1237,108 +1309,6 @@ export async function mockSportsLeaderboardRoutes(page: Page): Promise<void> {
 }
 
 // ── Mock match page routes ────────────────────────────────────────────────────
-
-export async function mockSportsMatchRoutes(page: Page): Promise<void> {
-  await page.route("**/api/sports/matches/*/state**", async (route: Route) => {
-    await route.fulfill({
-      status: 200,
-      json: {
-        matchId: 1,
-        sportType: "CRICKET",
-        teamAName: "Team Alpha",
-        teamBName: "Team Beta",
-        teamAId: 1,
-        teamBId: 2,
-        teamAColor: "#3B82F6",
-        teamBColor: "#EF4444",
-        status: "COMPLETED",
-        innings: [],
-        result: "Team Alpha won by 24 runs",
-      },
-    });
-  });
-
-  await page.route("**/api/sports/matches/**", async (route: Route) => {
-    if (route.request().method() === "GET") {
-      await route.fulfill({
-        status: 200,
-        json: {
-          id: 1,
-          sport: "Cricket",
-          team1: "Team Alpha",
-          team2: "Team Beta",
-          status: "COMPLETED",
-          date: "2026-09-22",
-          venue: "Ground A",
-          result: "Team Alpha won by 24 runs",
-        },
-      });
-    } else {
-      await route.fulfill({ status: 200, json: { success: true } });
-    }
-  });
-
-  await page.route("**/api/tournament/matches/**", async (route: Route) => {
-    if (route.request().method() === "GET") {
-      await route.fulfill({
-        status: 200,
-        json: {
-          id: 1,
-          sportType: "CRICKET",
-          teamAId: 1,
-          teamAName: "Team Alpha",
-          teamBId: 2,
-          teamBName: "Team Beta",
-          teamAColor: "#3B82F6",
-          teamBColor: "#EF4444",
-          status: "COMPLETED",
-          result: { winnerId: 1, description: "Team Alpha won by 24 runs" },
-        },
-      });
-    } else {
-      await route.fulfill({ status: 200, json: { success: true } });
-    }
-  });
-
-  await page.route("**/api/cricket/matches/**", async (route: Route) => {
-    if (route.request().method() === "GET") {
-      await route.fulfill({
-        status: 200,
-        json: {
-          id: 1,
-          team1: { id: 1, name: "Team Alpha" },
-          team2: { id: 2, name: "Team Beta" },
-          status: "COMPLETED",
-          tossWinner: "Team Alpha",
-          result: "Team Alpha won by 24 runs",
-          innings: [],
-        },
-      });
-    } else {
-      await route.fulfill({ status: 200, json: { success: true } });
-    }
-  });
-
-  await page.route("**/api/sports/race/**", async (route: Route) => {
-    if (route.request().method() === "GET") {
-      await route.fulfill({
-        status: 200,
-        json: {
-          id: 1,
-          sport: "Athletics",
-          eventName: "100m Sprint",
-          status: "COMPLETED",
-          results: [
-            { rank: 1, athleteName: "Raj Kumar", bibNumber: 5, finishTime: "10.82s" },
-            { rank: 2, athleteName: "Priya Sharma", bibNumber: 12, finishTime: "11.05s" },
-          ],
-        },
-      });
-    } else {
-      await route.fulfill({ status: 200, json: { success: true } });
-    }
-  });
-}
 
 // ── Mock team registration routes ─────────────────────────────────────────────
 
@@ -2073,43 +2043,6 @@ export async function mockMatchDetailRoutes(page: Page): Promise<void> {
   );
 }
 
-export async function mockScoringPanelRoutes(page: Page): Promise<void> {
-  // Live state for cricket scoring panel (match 1)
-  await page.route("**/api/tournament/match/1/live-state**", async (route) =>
-    route.fulfill({ status: 200, json: MOCK_LIVE_MATCH_STATE })
-  );
-  // Live state for generic scoring panel (match 2)
-  await page.route("**/api/tournament/match/2/live-state**", async (route) =>
-    route.fulfill({ status: 200, json: MOCK_GENERIC_MATCH_STATE })
-  );
-  // Generic match state for panel setup
-  await page.route("**/api/tournament/match/2/generic-state**", async (route) =>
-    route.fulfill({ status: 200, json: MOCK_GENERIC_MATCH_STATE })
-  );
-  // Race state
-  await page.route("**/api/tournament/match/3/live-state**", async (route) =>
-    route.fulfill({ status: 200, json: MOCK_RACE_MATCH_STATE })
-  );
-  // Ball post / undo
-  await page.route("**/api/tournament/match/*/ball**", async (route) =>
-    route.fulfill({ status: 200, json: { success: true, state: MOCK_LIVE_MATCH_STATE } })
-  );
-  await page.route("**/api/tournament/match/*/undo-ball**", async (route) =>
-    route.fulfill({ status: 200, json: { success: true, state: MOCK_LIVE_MATCH_STATE } })
-  );
-  // Generic score point
-  await page.route("**/api/tournament/match/*/score**", async (route) =>
-    route.fulfill({ status: 200, json: { success: true, state: MOCK_GENERIC_MATCH_STATE } })
-  );
-  // Race result
-  await page.route("**/api/tournament/match/*/race-result**", async (route) =>
-    route.fulfill({ status: 200, json: { success: true } })
-  );
-  await page.route("**/api/tournament/match/**", async (route) =>
-    route.fulfill({ status: 200, json: {} })
-  );
-}
-
 export async function mockTeamsHubRoutes(page: Page): Promise<void> {
   await page.route("**/api/auction/teams**", async (route) =>
     route.fulfill({ status: 200, json: MOCK_TEAMS_HUB })
@@ -2274,94 +2207,6 @@ export async function mockTournamentResultsRoutes(page: Page): Promise<void> {
   await page.route("**/api/tournament/**", async (route: Route) => {
     if (route.request().method() === "GET") {
       await route.fulfill({ status: 200, json: [] });
-    } else {
-      await route.fulfill({ status: 200, json: { success: true } });
-    }
-  });
-}
-
-export async function mockLiveScoringRoutes(page: Page): Promise<void> {
-  await page.route("**/api/tournament/match/*/live**", async (route: Route) => {
-    await route.fulfill({ status: 200, json: MOCK_LIVE_MATCH_STATE });
-  });
-
-  await page.route("**/api/sports/matches/*/state**", async (route: Route) => {
-    await route.fulfill({ status: 200, json: MOCK_LIVE_MATCH_STATE });
-  });
-
-  await page.route("**/api/tournament/match/*/ball**", async (route: Route) => {
-    await route.fulfill({
-      status: 200,
-      json: {
-        id: 100,
-        matchId: 1,
-        inningsNumber: 1,
-        overNumber: 9,
-        ballNumber: 4,
-        deliveryNumber: 58,
-        runsScored: 1,
-        isBoundary: false,
-        isSix: false,
-        extrasRuns: 0,
-        isWicket: false,
-        batsmanId: 10,
-        batsmanName: "Vikram Mehta",
-        bowlerId: 20,
-        bowlerName: "Suresh Patel",
-        totalRuns: 88,
-        totalWickets: 2,
-        totalOvers: "9.4",
-      },
-    });
-  });
-
-  await page.route("**/api/tournament/match/*/undo**", async (route: Route) => {
-    await route.fulfill({ status: 200, json: { success: true } });
-  });
-
-  await page.route("**/api/tournament/match/generic/*/state**", async (route: Route) => {
-    await route.fulfill({ status: 200, json: MOCK_GENERIC_MATCH_STATE });
-  });
-
-  await page.route("**/api/tournament/match/generic/score**", async (route: Route) => {
-    await route.fulfill({
-      status: 200,
-      json: { id: 50, matchId: 2, teamId: 1, teamName: "Team Alpha", eventType: "POINT", periodNumber: 1, pointsAwarded: 1 },
-    });
-  });
-
-  await page.route("**/api/tournament/match/generic/*/undo**", async (route: Route) => {
-    await route.fulfill({ status: 200, json: { success: true } });
-  });
-
-  await page.route("**/api/tournament/match/generic/*/period/*/complete**", async (route: Route) => {
-    await route.fulfill({ status: 200, json: { success: true } });
-  });
-
-  await page.route("**/api/tournament/match/race/*/results**", async (route: Route) => {
-    await route.fulfill({
-      status: 200,
-      json: [
-        { id: 1, matchId: 3, playerId: 10, playerName: "Vikram Mehta", teamName: "Team Alpha", heatNumber: 1, laneNumber: 1, finishTimeMillis: 12500, formattedTime: "12.5s", raceStatus: "FINISHED", overallRank: 1, heatRank: 1 },
-        { id: 2, matchId: 3, playerId: 11, playerName: "Ravi Kumar", teamName: "Team Beta", heatNumber: 1, laneNumber: 2, finishTimeMillis: 13100, formattedTime: "13.1s", raceStatus: "FINISHED", overallRank: 2, heatRank: 2 },
-      ],
-    });
-  });
-
-  await page.route("**/api/tournament/match/race/result**", async (route: Route) => {
-    await route.fulfill({
-      status: 200,
-      json: { id: 10, matchId: 3, playerId: 10, raceStatus: "FINISHED", finishTimeMillis: 12500, overallRank: 1 },
-    });
-  });
-
-  await page.route("**/api/tournament/match/generic/scoring-config/**", async (route: Route) => {
-    await route.fulfill({ status: 200, json: MOCK_GENERIC_MATCH_STATE.scoringConfig });
-  });
-
-  await page.route("**/api/tournament/**", async (route: Route) => {
-    if (route.request().method() === "GET") {
-      await route.fulfill({ status: 200, json: { data: [] } });
     } else {
       await route.fulfill({ status: 200, json: { success: true } });
     }

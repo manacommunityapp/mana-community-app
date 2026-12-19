@@ -1,3 +1,4 @@
+import { eventLog } from "../../../../utils/eventLog";
 import React, { useState, useEffect } from "react";
 import {
   User,
@@ -136,7 +137,7 @@ export const EventRegistrationWizard: React.FC<EventRegistrationWizardProps> = (
           if (Array.isArray(users)) setCommunityUsers(users);
         })
         .catch((err) => {
-          console.warn("Could not load community users for admin registration:", err);
+          eventLog.warn("Could not load community users for admin registration:", err);
         });
     }
   }, [isAnyAdmin]);
@@ -244,7 +245,7 @@ export const EventRegistrationWizard: React.FC<EventRegistrationWizardProps> = (
         }
       }
     } catch (err) {
-      console.warn("Could not load family members:", err);
+      eventLog.warn("Could not load family members:", err);
     }
   };
 
@@ -671,7 +672,7 @@ export const EventRegistrationWizard: React.FC<EventRegistrationWizardProps> = (
       }));
       showSuccess("Screenshot uploaded to S3 successfully!");
     } catch (err: any) {
-      console.error("Screenshot upload failed:", err);
+      eventLog.error("Screenshot upload failed:", err);
       showWarning("Failed to upload screenshot to S3, attached locally.");
       setFormData((prev) => ({
         ...prev,
@@ -883,7 +884,7 @@ export const EventRegistrationWizard: React.FC<EventRegistrationWizardProps> = (
         } catch (apiErr: any) {
           const errMsg = apiErr?.response?.data?.message || apiErr?.message || "";
           const status = apiErr?.response?.status;
-          console.warn("Backend createRegistration API error:", apiErr);
+          eventLog.warn("Backend createRegistration API error:", apiErr);
           if (status === 409 || (errMsg && (
             errMsg.toLowerCase().includes("already registered") ||
             errMsg.toLowerCase().includes("already have an active registration") ||
@@ -929,7 +930,7 @@ export const EventRegistrationWizard: React.FC<EventRegistrationWizardProps> = (
           }
           window.dispatchEvent(new Event("mana_family_updated"));
         } catch (famErr) {
-          console.warn("Family member auto-sync note:", famErr);
+          eventLog.warn("Family member auto-sync note:", famErr);
         }
       }
 
@@ -939,7 +940,7 @@ export const EventRegistrationWizard: React.FC<EventRegistrationWizardProps> = (
       setIsSuccess(true);
     } catch (err: any) {
       const errMsg = err?.response?.data?.message || err?.message || "Registration failed. Please check your details and try again.";
-      console.warn("Registration API error:", err);
+      eventLog.warn("Registration API error:", err);
       showWarning(errMsg);
     } finally {
       setIsSubmitting(false);
@@ -987,7 +988,7 @@ export const EventRegistrationWizard: React.FC<EventRegistrationWizardProps> = (
             {event?.title || "Ganesh Utsav 2026 Pass"}
           </h2>
         </div>
-        <button
+        <button type="button"
           onClick={onClose}
           className="p-2 rounded-xl text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer shrink-0"
           title="Close (Esc)"

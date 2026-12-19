@@ -1,3 +1,4 @@
+import { eventLog } from "../../../utils/eventLog";
 import { useState, useEffect } from "react";
 import {
   Flame, Music, Trophy, Plus, Trash2, Check, ChevronDown,
@@ -59,7 +60,7 @@ export function useMainEvents() {
           setMainEvents(FALLBACK_MAIN_EVENTS);
         }
       } catch (err) {
-        console.warn("Could not fetch events from database, using defaults:", err);
+        eventLog.warn("Could not fetch events from database, using defaults:", err);
         setMainEvents(FALLBACK_MAIN_EVENTS);
       } finally {
         setLoading(false);
@@ -189,7 +190,7 @@ function TagInput({
       {tags.map((t, i) => (
         <span key={i} className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-primary/10 text-primary text-[11.5px] font-medium border border-primary/20">
           {t}
-          <button onClick={() => onRemove(i)} className="hover:text-rose-500 transition cursor-pointer">
+          <button type="button" onClick={() => onRemove(i)} className="hover:text-rose-500 transition cursor-pointer">
             <Trash2 className="w-2.5 h-2.5" />
           </button>
         </span>
@@ -211,7 +212,7 @@ function Toast({ msg, onClose }: { msg: string; onClose: () => void }) {
     <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-2.5 rounded-xl shadow-xl bg-emerald-600 text-white text-xs font-bold animate-in fade-in slide-in-from-bottom-3">
       <CheckCircle2 className="w-4 h-4" />
       {msg}
-      <button onClick={onClose} className="ml-2 opacity-70 hover:opacity-100 cursor-pointer">✕</button>
+      <button type="button" onClick={onClose} className="ml-2 opacity-70 hover:opacity-100 cursor-pointer">✕</button>
     </div>
   );
 }
@@ -358,7 +359,7 @@ export function PoojaSevaSection() {
           setPoojaTypes(typesList.map((t) => t.name));
         }
       } catch (err) {
-        console.warn("Failed to load pooja types from DB:", err);
+        eventLog.warn("Failed to load pooja types from DB:", err);
       } finally {
         setLoadingTypes(false);
       }
@@ -472,7 +473,7 @@ export function PoojaSevaSection() {
         });
       }
     } catch (e) {
-      console.warn("Backend save notice:", e);
+      eventLog.warn("Backend save notice:", e);
     }
 
     window.dispatchEvent(new Event("mana_activities_updated"));
@@ -901,7 +902,7 @@ export function PoojaSevaSection() {
       </SectionCard>
 
       <div className="flex items-center justify-end gap-3 pt-2">
-        <button onClick={handleSubmit} className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 text-white font-bold text-xs shadow-md hover:opacity-90 cursor-pointer flex items-center gap-2">
+        <button type="button" onClick={handleSubmit} className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 text-white font-bold text-xs shadow-md hover:opacity-90 cursor-pointer flex items-center gap-2">
           <Plus className="w-4 h-4" /> Save Pooja / Seva
         </button>
       </div>
@@ -915,7 +916,7 @@ export function PoojaSevaSection() {
                 <Flame className="w-4 h-4 text-amber-500" />
                 Create New Pooja Type
               </h3>
-              <button onClick={() => setShowAddTypeModal(false)} className="text-muted-foreground hover:text-foreground">
+              <button type="button" onClick={() => setShowAddTypeModal(false)} className="text-muted-foreground hover:text-foreground">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -932,13 +933,13 @@ export function PoojaSevaSection() {
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-2">
-              <button
+              <button type="button"
                 onClick={() => setShowAddTypeModal(false)}
                 className="px-3.5 py-1.5 rounded-xl border border-border text-xs font-semibold text-muted-foreground hover:bg-muted cursor-pointer"
               >
                 Cancel
               </button>
-              <button
+              <button type="button"
                 onClick={handleCreateType}
                 disabled={!newTypeName.trim() || addingType}
                 className="px-4 py-1.5 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-bold shadow-xs disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
@@ -1001,7 +1002,7 @@ export function CulturalEventsSection() {
         const catData = await eventService.getCulturalCategories();
         if (catData && catData.length > 0) setCategories(catData.map((c) => c.name));
       } catch (e) {
-        console.warn("Failed to load cultural categories:", e);
+        eventLog.warn("Failed to load cultural categories:", e);
       } finally {
         setLoadingCats(false);
       }
@@ -1011,7 +1012,7 @@ export function CulturalEventsSection() {
         const typeData = await eventService.getCulturalPerformanceTypes();
         if (typeData && typeData.length > 0) setPerfTypes(typeData.map((t) => t.name));
       } catch (e) {
-        console.warn("Failed to load performance types:", e);
+        eventLog.warn("Failed to load performance types:", e);
       } finally {
         setLoadingTypes(false);
       }
@@ -1104,7 +1105,7 @@ export function CulturalEventsSection() {
         });
       }
     } catch (e) {
-      console.warn("Backend save notice:", e);
+      eventLog.warn("Backend save notice:", e);
     }
 
     window.dispatchEvent(new Event("mana_activities_updated"));
@@ -1208,7 +1209,7 @@ export function CulturalEventsSection() {
             <Label>Age Group</Label>
             <div className="flex flex-wrap gap-2">
               {AGE_CATS.map((a) => (
-                <button
+                <button type="button"
                   key={a}
                   onClick={() => set("ageGroup", a)}
                   className={`px-3 py-1 rounded-xl text-xs font-bold border transition cursor-pointer ${
@@ -1250,7 +1251,7 @@ export function CulturalEventsSection() {
       </SectionCard>
 
       <div className="flex items-center justify-end gap-3 pt-2">
-        <button onClick={handleSubmit} className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-bold text-xs shadow-md hover:opacity-90 cursor-pointer flex items-center gap-2">
+        <button type="button" onClick={handleSubmit} className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-bold text-xs shadow-md hover:opacity-90 cursor-pointer flex items-center gap-2">
           <Plus className="w-4 h-4" /> Save Cultural Event
         </button>
       </div>
@@ -1264,7 +1265,7 @@ export function CulturalEventsSection() {
                 <Music className="w-4 h-4 text-purple-600" />
                 Create Cultural Category
               </h3>
-              <button onClick={() => setShowAddCatModal(false)} className="text-muted-foreground hover:text-foreground">
+              <button type="button" onClick={() => setShowAddCatModal(false)} className="text-muted-foreground hover:text-foreground">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -1281,13 +1282,13 @@ export function CulturalEventsSection() {
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-2">
-              <button
+              <button type="button"
                 onClick={() => setShowAddCatModal(false)}
                 className="px-3.5 py-1.5 rounded-xl border border-border text-xs font-semibold text-muted-foreground hover:bg-muted cursor-pointer"
               >
                 Cancel
               </button>
-              <button
+              <button type="button"
                 onClick={handleCreateCategory}
                 disabled={!newCatName.trim() || addingCat}
                 className="px-4 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-xs disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
@@ -1309,7 +1310,7 @@ export function CulturalEventsSection() {
                 <Users className="w-4 h-4 text-purple-600" />
                 Create Performance Type
               </h3>
-              <button onClick={() => setShowAddTypeModal(false)} className="text-muted-foreground hover:text-foreground">
+              <button type="button" onClick={() => setShowAddTypeModal(false)} className="text-muted-foreground hover:text-foreground">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -1326,13 +1327,13 @@ export function CulturalEventsSection() {
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-2">
-              <button
+              <button type="button"
                 onClick={() => setShowAddTypeModal(false)}
                 className="px-3.5 py-1.5 rounded-xl border border-border text-xs font-semibold text-muted-foreground hover:bg-muted cursor-pointer"
               >
                 Cancel
               </button>
-              <button
+              <button type="button"
                 onClick={handleCreatePerfType}
                 disabled={!newTypeName.trim() || addingType}
                 className="px-4 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-xs disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
@@ -1403,7 +1404,7 @@ export function CompetitionsSection() {
         const catData = await eventService.getCompetitionCategories();
         if (catData && catData.length > 0) setCategories(catData.map((c) => c.name));
       } catch (e) {
-        console.warn("Failed to load competition categories:", e);
+        eventLog.warn("Failed to load competition categories:", e);
       } finally {
         setLoadingCats(false);
       }
@@ -1413,7 +1414,7 @@ export function CompetitionsSection() {
         const ageData = await eventService.getCompetitionAgeGroups();
         if (ageData && ageData.length > 0) setAgeGroups(ageData.map((a) => a.name));
       } catch (e) {
-        console.warn("Failed to load competition age groups:", e);
+        eventLog.warn("Failed to load competition age groups:", e);
       } finally {
         setLoadingAgeGroups(false);
       }
@@ -1562,7 +1563,7 @@ export function CompetitionsSection() {
         await reloadCompetitions();
       }
     } catch (e) {
-      console.warn("Backend save notice:", e);
+      eventLog.warn("Backend save notice:", e);
     }
 
     window.dispatchEvent(new Event("mana_activities_updated"));
@@ -1588,7 +1589,7 @@ export function CompetitionsSection() {
             <p className="text-xs opacity-90">Manage Rangoli, Drawing, Quiz, Cooking &amp; Talent contests under main event</p>
           </div>
         </div>
-        <button
+        <button type="button"
           onClick={() => { setEditingId(null); setForm(emptyForm()); setShowForm(true); }}
           className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 transition-all shadow-sm"
         >
@@ -1617,14 +1618,14 @@ export function CompetitionsSection() {
                     </p>
                   </div>
                   <div className="flex items-center gap-1 flex-shrink-0">
-                    <button
+                    <button type="button"
                       onClick={() => openEdit(comp)}
                       className="p-1.5 rounded-lg text-indigo-500 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 transition-colors"
                       title="Edit"
                     >
                       <Palette className="w-3.5 h-3.5" />
                     </button>
-                    <button
+                    <button type="button"
                       onClick={() => setDeleteConfirmId(String(comp.id))}
                       className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/20 transition-colors"
                       title="Delete"
@@ -1646,13 +1647,13 @@ export function CompetitionsSection() {
             <h3 className="font-bold text-foreground">Delete Competition?</h3>
             <p className="text-sm text-muted-foreground">This cannot be undone.</p>
             <div className="flex justify-end gap-2">
-              <button
+              <button type="button"
                 onClick={() => setDeleteConfirmId(null)}
                 className="px-3.5 py-1.5 rounded-xl border border-border text-xs font-semibold text-muted-foreground hover:bg-muted cursor-pointer"
               >
                 Cancel
               </button>
-              <button
+              <button type="button"
                 onClick={() => handleDelete(deleteConfirmId)}
                 disabled={deletingId === deleteConfirmId}
                 className="px-4 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
@@ -1777,13 +1778,13 @@ export function CompetitionsSection() {
           </SectionCard>
 
           <div className="flex items-center justify-end gap-3 pt-2">
-            <button
+            <button type="button"
               onClick={() => { setShowForm(false); setEditingId(null); setForm(emptyForm()); }}
               className="px-4 py-2 rounded-xl text-xs font-semibold text-muted-foreground border border-border hover:bg-muted cursor-pointer"
             >
               Cancel
             </button>
-            <button onClick={handleSubmit} className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold text-xs shadow-md hover:opacity-90 cursor-pointer flex items-center gap-2">
+            <button type="button" onClick={handleSubmit} className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold text-xs shadow-md hover:opacity-90 cursor-pointer flex items-center gap-2">
               <Plus className="w-4 h-4" /> {editingId ? "Update Competition" : "Save Competition"}
             </button>
           </div>
@@ -1799,7 +1800,7 @@ export function CompetitionsSection() {
                 <Trophy className="w-4 h-4 text-blue-600" />
                 Create Competition Category
               </h3>
-              <button onClick={() => setShowAddCatModal(false)} className="text-muted-foreground hover:text-foreground">
+              <button type="button" onClick={() => setShowAddCatModal(false)} className="text-muted-foreground hover:text-foreground">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -1816,13 +1817,13 @@ export function CompetitionsSection() {
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-2">
-              <button
+              <button type="button"
                 onClick={() => setShowAddCatModal(false)}
                 className="px-3.5 py-1.5 rounded-xl border border-border text-xs font-semibold text-muted-foreground hover:bg-muted cursor-pointer"
               >
                 Cancel
               </button>
-              <button
+              <button type="button"
                 onClick={handleCreateCategory}
                 disabled={!newCatName.trim() || addingCat}
                 className="px-4 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
@@ -1844,7 +1845,7 @@ export function CompetitionsSection() {
                 <Users className="w-4 h-4 text-blue-600" />
                 Create Competition Age Group
               </h3>
-              <button onClick={() => setShowAddAgeModal(false)} className="text-muted-foreground hover:text-foreground">
+              <button type="button" onClick={() => setShowAddAgeModal(false)} className="text-muted-foreground hover:text-foreground">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -1861,13 +1862,13 @@ export function CompetitionsSection() {
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-2">
-              <button
+              <button type="button"
                 onClick={() => setShowAddAgeModal(false)}
                 className="px-3.5 py-1.5 rounded-xl border border-border text-xs font-semibold text-muted-foreground hover:bg-muted cursor-pointer"
               >
                 Cancel
               </button>
-              <button
+              <button type="button"
                 onClick={handleCreateAgeGroup}
                 disabled={!newAgeName.trim() || addingAge}
                 className="px-4 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
@@ -2005,7 +2006,7 @@ export function LunchDinnerSection() {
         });
       }
     } catch (e) {
-      console.warn("Backend save notice:", e);
+      eventLog.warn("Backend save notice:", e);
     }
 
     window.dispatchEvent(new Event("mana_activities_updated"));
@@ -2156,7 +2157,7 @@ export function LunchDinnerSection() {
                 className="inline-flex items-center gap-1.5 px-3 py-1 bg-orange-500/10 text-orange-700 dark:text-orange-300 border border-orange-500/20 rounded-xl text-xs font-medium"
               >
                 <span>🍛 {item}</span>
-                <button onClick={() => removeItem(idx)} className="text-orange-400 hover:text-rose-600 transition-colors">
+                <button type="button" onClick={() => removeItem(idx)} className="text-orange-400 hover:text-rose-600 transition-colors">
                   <X className="w-3 h-3" />
                 </button>
               </span>
@@ -2228,7 +2229,7 @@ export function LunchDinnerSection() {
                 <Utensils className="w-4 h-4 text-orange-600" />
                 Create New Meal Type
               </h3>
-              <button onClick={() => setShowAddTypeModal(false)} className="text-muted-foreground hover:text-foreground">
+              <button type="button" onClick={() => setShowAddTypeModal(false)} className="text-muted-foreground hover:text-foreground">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -2245,13 +2246,13 @@ export function LunchDinnerSection() {
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-2">
-              <button
+              <button type="button"
                 onClick={() => setShowAddTypeModal(false)}
                 className="px-3.5 py-1.5 rounded-xl border border-border text-xs font-semibold text-muted-foreground hover:bg-muted cursor-pointer"
               >
                 Cancel
               </button>
-              <button
+              <button type="button"
                 onClick={handleCreateMealType}
                 disabled={!newTypeName.trim() || addingType}
                 className="px-4 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold shadow-xs disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"

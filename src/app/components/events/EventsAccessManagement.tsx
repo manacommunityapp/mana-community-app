@@ -1,3 +1,4 @@
+import { eventLog } from "../../../utils/eventLog";
 import { useState, useEffect } from "react";
 import {
   Shield, Users, Eye, Pencil, Trash2, ChevronDown, ChevronRight,
@@ -245,7 +246,7 @@ function AccessMatrixTable({
                   const has = action.perm ? r.permissions.has(action.perm) : false;
                   return (
                     <td key={r.name} className="text-center px-2 py-2">
-                      <button
+                      <button type="button"
                         onClick={() => action.perm && onToggle(r.name, action.perm)}
                         className={cn(
                           "w-7 h-7 rounded-lg flex items-center justify-center mx-auto transition-all",
@@ -277,7 +278,7 @@ function RoleCard({ role, onSelect, selected }: {
   const percentage = Math.round((permCount / totalPossible) * 100);
 
   return (
-    <button onClick={onSelect}
+    <button type="button" onClick={onSelect}
       className={cn(
         "text-left p-3 sm:p-4 rounded-xl border-2 transition-all w-full",
         selected
@@ -560,7 +561,7 @@ function AccessSuggestions() {
                   <Badge key={m} className="text-[8px] py-0 bg-amber-100 text-amber-800 border-amber-200">{m}</Badge>
                 ))}
               </div>
-              <button className="mt-3 flex items-center gap-1 text-[10px] font-semibold text-amber-700 hover:text-amber-900 transition-colors">
+              <button type="button" className="mt-3 flex items-center gap-1 text-[10px] font-semibold text-amber-700 hover:text-amber-900 transition-colors">
                 <Plus className="w-3 h-3" /> Create this role in Admin Hub
               </button>
             </div>
@@ -598,7 +599,7 @@ export function EventsAccessManagement() {
           return r;
         }));
       })
-      .catch((err) => console.warn("Failed to load event role permissions:", err));
+      .catch((err) => eventLog.warn("Failed to load event role permissions:", err));
   }, []);
 
   const activeRole = roles.find(r => r.name === selectedRole) || roles[0];
@@ -656,7 +657,7 @@ export function EventsAccessManagement() {
       toast.success("Event role permissions saved to community database.");
       setTimeout(() => setSaved(false), 3000);
     } catch (err) {
-      console.error("Failed to save event role permissions:", err);
+      eventLog.error("Failed to save event role permissions:", err);
       toast.error("Failed to save event role permissions.");
     } finally {
       setSaving(false);
@@ -718,7 +719,7 @@ export function EventsAccessManagement() {
           { id: "matrix" as const, label: "Access Matrix", icon: Shield },
           { id: "suggestions" as const, label: "Suggestions", icon: Sparkles },
         ]).map(tab => (
-          <button key={tab.id} onClick={() => setViewMode(tab.id)}
+          <button type="button" key={tab.id} onClick={() => setViewMode(tab.id)}
             className={cn(
               "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all",
               viewMode === tab.id

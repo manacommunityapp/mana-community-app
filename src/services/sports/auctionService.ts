@@ -11,6 +11,7 @@ import type {
 
 export const auctionService = {
   async getActionHistory(configId: number): Promise<import("../../types/api").AuctionActionHistoryEntry[]> {
+    if (!configId || configId <= 0) return [];
     return apiClient.get(`/auction/live/${configId}/history`);
   },
   /** GET /api/auction/live/{configId}/current-player */
@@ -79,6 +80,14 @@ export const auctionService = {
   /** POST /api/auction/teams — create a new team */
   async createTeam(data: import("../../types/api").AuctionTeamRequest): Promise<AuctionTeam> {
     return apiClient.post<AuctionTeam>("/auction/teams", data);
+  },
+
+  /** PUT /api/auction/teams/{teamId}/branding — update team logo, emoji, or jersey color */
+  async updateTeamBranding(
+    teamId: number,
+    data: { logoUrl?: string; logoEmoji?: string; colorHex?: string }
+  ): Promise<AuctionTeam> {
+    return apiClient.put<AuctionTeam>(`/auction/teams/${teamId}/branding`, data);
   },
 
   /** GET /api/auction/live/{configId}/random-player — pick random QUEUED player */

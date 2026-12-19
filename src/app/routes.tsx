@@ -76,6 +76,8 @@ const KYCVerification = lazyRoute(() => import("./components/commons/verificatio
 const KycWizardPage = lazyRoute(() => import("./components/kyc/KycWizardPage"), "KycWizardPage");
 const ComplianceReportsPage = lazyRoute(() => import("./components/kyc/ComplianceReportsPage"), "ComplianceReportsPage");
 const SocialCirclesPage = lazyRoute(() => import("./components/social/SocialCirclesPage"), "SocialCirclesPage");
+const SocialHubPage = lazyRoute(() => import("./components/social/SocialHubPage"), "SocialHubPage");
+const SocialHubCircleWorkspace = lazyRoute(() => import("./components/social/SocialHubCircleWorkspace"), "SocialHubCircleWorkspace");
 const MKitDashboard = lazyRoute(() => import("./components/mkit/MKitDashboard"), "MKitDashboard");
 const GroupOrdersPage = lazyRoute(() => import("./components/marketplace/GroupOrdersPage"), "GroupOrdersPage");
 const SmartDevicesPage = lazyRoute(() => import("./components/ops/SmartDevicesPage"), "SmartDevicesPage");
@@ -91,6 +93,7 @@ const PrivacyPage = lazyRoute(() => import("./components/commons/privacy/Privacy
 const TermsPage = lazyRoute(() => import("./components/commons/privacy/TermsPage"), "TermsPage");
 const AdminDashboard = lazyRoute(() => import("./components/admin/AdminDashboard"), "AdminDashboard");
 const AppFlowChatbot = lazyRoute(() => import("./components/chat/AppFlowChatbot"));
+const CommAdminDashboard = lazyRoute(() => import("./components/comm/CommAdminDashboard"), "CommAdminDashboard");
 const AssetCheckout = lazyRoute(() => import("./components/assets/AssetCheckout"), "AssetCheckout");
 const ExpenseUpload = lazyRoute(() => import("./components/assets/ExpenseUpload"), "ExpenseUpload");
 const TreasurerQueue = lazyRoute(() => import("./components/assets/TreasurerQueue"), "TreasurerQueue");
@@ -336,6 +339,7 @@ const MobileRechargeHub = lazyRoute(() => import("./components/recharge/MobileRe
 const EducationHub = lazyRoute(() => import("./components/education/EducationHub"), "EducationHub");
 const PublicAdmissionForm = lazyRoute(() => import("./components/education/PublicAdmissionForm"), "PublicAdmissionForm");
 const PublicInstitutionMicrosite = lazyRoute(() => import("./components/education/PublicInstitutionMicrosite"), "PublicInstitutionMicrosite");
+const PublicDocumentVerify = lazyRoute(() => import("./components/education/PublicDocumentVerify"), "PublicDocumentVerify");
 const AcademyLayout = lazyRoute(() => import("./components/academy/AcademyLayout"), "AcademyLayout");
 const AcademyDashboard = lazyRoute(() => import("./components/academy/AcademyDashboard"), "AcademyDashboard");
 const MyLearningView = lazyRoute(() => import("./components/academy/MyLearningView"), "MyLearningView");
@@ -365,7 +369,7 @@ const BylawsRulesPanel = lazyRoute(() => import("./components/governance/BylawsR
 const PartnerEcosystemDashboard = lazyRoute(() => import("./components/admin/PartnerEcosystemDashboard"), "PartnerEcosystemDashboard");
 
 // Permission constants
-import { VIEW_FEED, VIEW_ADMIN, VIEW_MARKETPLACE, CREATE_LISTING, VIEW_JOBS, VIEW_EVENTS, REGISTER_EVENT, VIEW_EVENT_DASHBOARD, VIEW_EVENT_SCHEDULE, VIEW_EVENT_REGISTRATION, VIEW_EVENT_PEOPLE, VIEW_EVENT_FUNDRAISING, VIEW_EVENT_OPERATIONS, VIEW_EVENT_MEDIA, VIEW_EVENT_GALLERY, VIEW_EVENT_REPORTS, CREATE_EVENT, MANAGE_EVENT_DASHBOARD, MANAGE_EVENT_FORMS, VIEW_VISITORS, VIEW_SAFETY, VIEW_PARKING, MANAGE_PARKING, VIEW_GUARDS, MANAGE_GUARDS, VIEW_NOTICES, VIEW_TICKETS, VIEW_POLLS, VIEW_RESOURCE_BOOKING, VIEW_FOOD_DINING, VIEW_HOME_SERVICE, MANAGE_WORKER, VIEW_EMERGENCY, VIEW_GROUP_BUYING, VIEW_TRIPS, VIEW_DISCOVER, VIEW_MAINTENANCE_DUES, PAY_MAINTENANCE_DUES } from "../constants/permissions";
+import { VIEW_FEED, VIEW_ADMIN, VIEW_MARKETPLACE, CREATE_LISTING, VIEW_JOBS, VIEW_EVENTS, REGISTER_EVENT, VIEW_EVENT_DASHBOARD, VIEW_EVENT_ADMIN_DASHBOARD, VIEW_EVENT_USER_DASHBOARD, VIEW_EVENT_SCHEDULE, VIEW_EVENT_REGISTRATION, VIEW_EVENT_PEOPLE, VIEW_EVENT_FUNDRAISING, VIEW_EVENT_OPERATIONS, VIEW_EVENT_MEDIA, VIEW_EVENT_GALLERY, VIEW_EVENT_REPORTS, VIEW_EVENT_FORMS, CREATE_EVENT, MANAGE_EVENT_DASHBOARD, MANAGE_EVENT_FORMS, VIEW_VISITORS, VIEW_SAFETY, VIEW_PARKING, MANAGE_PARKING, VIEW_GUARDS, MANAGE_GUARDS, VIEW_NOTICES, VIEW_TICKETS, VIEW_POLLS, VIEW_RESOURCE_BOOKING, VIEW_FOOD_DINING, VIEW_HOME_SERVICE, MANAGE_WORKER, VIEW_EMERGENCY, VIEW_GROUP_BUYING, VIEW_TRIPS, VIEW_DISCOVER, VIEW_MAINTENANCE_DUES, PAY_MAINTENANCE_DUES } from "../constants/permissions";
 
 // Kitty Party & Social Circles pages
 const KittyPartyDashboard = lazyRoute(() => import("./components/kitty/kittyPartyDashboard"), "KittyPartyDashboard");
@@ -429,6 +433,10 @@ export const router = createBrowserRouter([
   {
     path: "/education/school/:code",
     Component: PublicInstitutionMicrosite,
+  },
+  {
+    path: "/education/verify/:token",
+    Component: PublicDocumentVerify,
   },
   {
     path: "/privacy",
@@ -596,12 +604,12 @@ export const router = createBrowserRouter([
         path: "events",
         element: <PermissionGuard requiredModule="EVENTS"><EventsLayout /></PermissionGuard>,
         children: [
-          { index: true, element: <PermissionGuard anyPermissions={[VIEW_EVENTS, VIEW_EVENT_DASHBOARD]}><EventDashboardWrapper /></PermissionGuard> },
+          { index: true, element: <PermissionGuard anyPermissions={[VIEW_EVENTS, VIEW_EVENT_DASHBOARD, VIEW_EVENT_ADMIN_DASHBOARD, VIEW_EVENT_USER_DASHBOARD]}><EventDashboardWrapper /></PermissionGuard> },
           { path: "dashboard-preview", element: <PermissionGuard adminOnly anyPermissions={[VIEW_EVENTS, REGISTER_EVENT]}><EventUserDashboardPreview /></PermissionGuard> },
           { path: "member-flow", element: <PermissionGuard superAdminOnly><EventMemberFlow /></PermissionGuard> },
           { path: "schedule", element: <PermissionGuard anyPermissions={[VIEW_EVENTS, VIEW_EVENT_SCHEDULE]}><EventsSchedule /></PermissionGuard> },
           { path: "registration", element: <PermissionGuard anyPermissions={[VIEW_EVENTS, VIEW_EVENT_REGISTRATION, REGISTER_EVENT]}><EventsRegistrationHub /></PermissionGuard> },
-          { path: "forms", element: <PermissionGuard anyPermissions={[MANAGE_EVENT_FORMS]}><EventsFormsHub /></PermissionGuard> },
+          { path: "forms", element: <PermissionGuard anyPermissions={[MANAGE_EVENT_FORMS, VIEW_EVENT_FORMS]}><EventsFormsHub /></PermissionGuard> },
           { path: "people", element: <PermissionGuard anyPermissions={[VIEW_EVENTS, VIEW_EVENT_PEOPLE]}><EventsPeople /></PermissionGuard> },
           { path: "fundraising", element: <PermissionGuard anyPermissions={[VIEW_EVENTS, VIEW_EVENT_FUNDRAISING]}><EventsFundraising /></PermissionGuard> },
           { path: "operations", element: <PermissionGuard anyPermissions={[VIEW_EVENTS, VIEW_EVENT_OPERATIONS]}><EventsOperations /></PermissionGuard> },
@@ -613,6 +621,7 @@ export const router = createBrowserRouter([
           { path: ":id/pooja", element: <PermissionGuard anyPermissions={[VIEW_EVENTS, REGISTER_EVENT]}><EventsPoojaSeva /></PermissionGuard> },
           { path: "meals", element: <PermissionGuard anyPermissions={[VIEW_EVENTS, REGISTER_EVENT]}><EventsMealTokens /></PermissionGuard> },
           { path: ":id/meals", element: <PermissionGuard anyPermissions={[VIEW_EVENTS, REGISTER_EVENT]}><EventsMealTokens /></PermissionGuard> },
+          { path: "access", element: <PermissionGuard adminOnly anyPermissions={[MANAGE_EVENT_DASHBOARD, VIEW_EVENT_ADMIN_DASHBOARD, VIEW_EVENT_DASHBOARD]}><EventsAccessManagement /></PermissionGuard> },
         ],
       },
       communityRoutes,
@@ -628,6 +637,14 @@ export const router = createBrowserRouter([
       {
         path: "chat",
         element: <Chat />,
+      },
+      {
+        path: "chat/:id",
+        element: <Chat />,
+      },
+      {
+        path: "admin/communication",
+        element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="ADMIN"><CommAdminDashboard /></PermissionGuard>,
       },
       {
         path: "flow-chatbot",
@@ -815,10 +832,13 @@ export const router = createBrowserRouter([
       { path: "insurance", element: <PermissionGuard requiredModule="INSURANCE"><InsurancePortal /></PermissionGuard> },
       { path: "gold", element: <PermissionGuard anyModules={["FINANCE_MGMT", "PERSONAL_FINANCE"]}><GoldPortal /></PermissionGuard> },
       { path: "jewellery", element: <PermissionGuard requiredModule="JEWELLERY"><JewelleryPortal /></PermissionGuard> },
-      { path: "jewellery/:id", element: <PermissionGuard requiredModule="JEWELLERY"><JewelleryPortal /></PermissionGuard> },
       { path: "jewellery/try-on", element: <PermissionGuard requiredModule="JEWELLERY"><JewelleryPortal /></PermissionGuard> },
-      { path: "jewellery/vendor/:vendorId", element: <PermissionGuard requiredModule="JEWELLERY"><JewelleryPortal /></PermissionGuard> },
+      { path: "jewellery/wishlist", element: <PermissionGuard requiredModule="JEWELLERY"><JewelleryPortal /></PermissionGuard> },
       { path: "jewellery/appointments", element: <PermissionGuard requiredModule="JEWELLERY"><JewelleryPortal /></PermissionGuard> },
+      { path: "jewellery/merchant", element: <PermissionGuard requiredModule="JEWELLERY"><JewelleryPortal /></PermissionGuard> },
+      { path: "jewellery/vendor/appointments", element: <PermissionGuard requiredModule="JEWELLERY"><JewelleryPortal /></PermissionGuard> },
+      { path: "jewellery/vendor/:vendorId", element: <PermissionGuard requiredModule="JEWELLERY"><JewelleryPortal /></PermissionGuard> },
+      { path: "jewellery/:id", element: <PermissionGuard requiredModule="JEWELLERY"><JewelleryPortal /></PermissionGuard> },
       { path: "mutual-funds", element: <PermissionGuard anyModules={["FINANCE_MGMT", "PERSONAL_FINANCE"]}><MutualFundsPortal /></PermissionGuard> },
       { path: "split-bill", element: <PermissionGuard anyModules={["FINANCE_MGMT", "PERSONAL_FINANCE"]}><SplitBillPortal /></PermissionGuard> },
       { path: "movies", element: <PermissionGuard anyModules={["ENTERTAINMENT", "MOVIES"]} requiredModule="ENTERTAINMENT"><MoviePortal /></PermissionGuard> },
@@ -1012,7 +1032,11 @@ export const router = createBrowserRouter([
       // ── Platform & Ops Dashboards ────────
       { path: "platform/revenue", element: <PermissionGuard superAdminOnly><PlatformRevenueDashboard /></PermissionGuard> },
       // ── Next-tier features ────────
-      { path: "social", element: <PermissionGuard requiredModule="SOCIAL_CIRCLES"><SocialCirclesPage /></PermissionGuard> },
+      // Mana Social Hub: canonical entry; falls back to legacy /social UI while rollout flags are off.
+      { path: "social-hub", element: <PermissionGuard requiredModule="SOCIAL_CIRCLES"><SocialHubPage /></PermissionGuard> },
+      { path: "social-hub/circles/:circleId", element: <PermissionGuard requiredModule="SOCIAL_CIRCLES"><SocialHubCircleWorkspace /></PermissionGuard> },
+      { path: "social-hub/circles/:circleId/:tab", element: <PermissionGuard requiredModule="SOCIAL_CIRCLES"><SocialHubCircleWorkspace /></PermissionGuard> },
+      { path: "social", element: <PermissionGuard requiredModule="SOCIAL_CIRCLES"><SocialHubPage /></PermissionGuard> },
       { path: "finance/compliance", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="FINANCE_MGMT"><ComplianceReportsPage /></PermissionGuard> },
       { path: "marketplace/group-orders", element: <PermissionGuard anyModules={["GROUP_BUYING", "MARKETPLACE"]}><GroupOrdersPage /></PermissionGuard> },
       { path: "ops/devices", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="COMMUNITY_MGMT"><SmartDevicesPage /></PermissionGuard> },

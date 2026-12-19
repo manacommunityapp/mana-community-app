@@ -49,5 +49,5 @@ export function useCalendar(initialDate = new Date()) {
 
   const manualReload = useCallback(() => reload(viewDate, activeCalendars), [reload, viewDate, activeCalendars]);
 
-  return { viewDate, setViewDate, activeCalendars, toggleCalendar, events, loading, error, reload: manualReload };
+  return { viewDate, setViewDate, activeCalendars, setActiveCalendars, toggleCalendar, events, loading, error, reload: manualReload };
 }

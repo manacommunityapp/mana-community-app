@@ -65,3 +65,15 @@ export function createSpreadRefresh(maxDelayMs: number, random: () => number = M
     },
   };
 }
+
+/**
+ * Which of the large lists the auction page loads. Organisers work with all of them. A viewer
+ * gets only what the open tab shows, so a big audience does not ask for them all at once.
+ */
+export function listsToLoad(managesAuction: boolean, tab: string) {
+  return {
+    eventDetails: managesAuction || tab === 'overview' || tab === 'teams',
+    registrations: managesAuction || tab === 'players' || tab === 'registrations',
+    members: managesAuction,
+  };
+}

@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router";
 import { kittyPartyService } from "../../../services/kittyPartyService";
+import { SocialHubSubHeader } from "../social/SocialHubSubHeader";
 
 export const KittyPartyCreateCircle: React.FC = () => {
   const navigate = useNavigate();
@@ -46,27 +47,32 @@ export const KittyPartyCreateCircle: React.FC = () => {
   };
 
   return (
-    <div className="p-6 max-w-2xl mx-auto">
-      <div className="bg-white rounded-2xl p-8 border border-gray-100 shadow-sm space-y-6">
+    <div className="mx-auto max-w-3xl space-y-5 text-left font-sans">
+      <SocialHubSubHeader
+        section="Create Circle"
+        subtitle="Launch a kitty group, hobby club, or neighborhood gathering circle."
+      />
+
+      <div className="bg-card rounded-2xl p-6 sm:p-8 border border-border shadow-sm space-y-6">
         <div>
-          <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-pink-100 text-pink-800 uppercase tracking-wide">
+          <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/70 uppercase tracking-wide">
             New Circle
           </span>
-          <h1 className="text-2xl font-bold text-gray-900 mt-2">Create Social Circle</h1>
-          <p className="text-sm text-gray-500 mt-1">
+          <h1 className="m-0 text-2xl font-bold text-foreground mt-2">Create Social Circle</h1>
+          <p className="m-0 text-sm text-muted-foreground mt-1">
             Setup your kitty group, ladies circle, or neighborhood gathering.
           </p>
         </div>
 
         {error && (
-          <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl">
+          <div className="p-3 bg-destructive/10 border border-destructive/20 text-destructive text-sm rounded-xl">
             {error}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
+            <label className="block text-xs font-bold text-foreground uppercase tracking-wider mb-1">
               Circle Name *
             </label>
             <input
@@ -75,18 +81,18 @@ export const KittyPartyCreateCircle: React.FC = () => {
               placeholder="e.g. Mana Queens Monthly Kitty"
               value={circleName}
               onChange={(e) => setCircleName(e.target.value)}
-              className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-pink-500"
+              className="w-full px-4 py-2.5 bg-input-background border border-border rounded-xl text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
+            <label className="block text-xs font-bold text-foreground uppercase tracking-wider mb-1">
               Category
             </label>
             <select
               value={categoryCode}
               onChange={(e) => setCategoryCode(e.target.value)}
-              className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-pink-500 bg-white"
+              className="w-full px-4 py-2.5 bg-input-background border border-border rounded-xl text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
             >
               <option value="KITTY_PARTY">Monthly Kitty Party</option>
               <option value="LADIES_CLUB">Ladies Social Club</option>
@@ -139,15 +145,15 @@ export const KittyPartyCreateCircle: React.FC = () => {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
-              Description & Rules
+            <label className="block text-xs font-bold text-foreground uppercase tracking-wider mb-1">
+              Description &amp; Rules
             </label>
             <textarea
               rows={3}
               placeholder="e.g. Monthly meetup on the first Saturday. Monthly contribution ₹2,000 for rotating kitty."
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-pink-500"
+              className="w-full px-4 py-2.5 bg-input-background border border-border rounded-xl text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
             />
           </div>
 
@@ -157,25 +163,25 @@ export const KittyPartyCreateCircle: React.FC = () => {
               id="approvalReq"
               checked={approvalRequired}
               onChange={(e) => setApprovalRequired(e.target.checked)}
-              className="w-4 h-4 text-pink-600 rounded border-gray-300 focus:ring-pink-500"
+              className="w-4 h-4 text-primary rounded border-border focus:ring-primary"
             />
-            <label htmlFor="approvalReq" className="text-xs text-gray-700 font-medium">
+            <label htmlFor="approvalReq" className="text-xs text-foreground font-medium">
               Require admin approval before new members can join
             </label>
           </div>
 
-          <div className="pt-4 flex items-center justify-end gap-3 border-t border-gray-100">
+          <div className="pt-4 flex items-center justify-end gap-3 border-t border-border">
             <button
               type="button"
               onClick={() => navigate(-1)}
-              className="px-5 py-2.5 text-sm font-semibold text-gray-600 hover:text-gray-800"
+              className="px-5 py-2.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-6 py-2.5 bg-pink-600 text-white text-sm font-bold rounded-xl shadow hover:bg-pink-700 disabled:opacity-50 transition"
+              className="px-6 py-2.5 bg-primary text-primary-foreground text-sm font-bold rounded-xl shadow-sm hover:opacity-90 disabled:opacity-50 transition"
             >
               {isSubmitting ? "Creating..." : "Create Circle"}
             </button>

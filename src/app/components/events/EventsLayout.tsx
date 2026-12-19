@@ -2,55 +2,56 @@ import { NavLink, Outlet, useLocation } from "react-router";
 import {
   LayoutDashboard, CalendarDays, Users,
   HandHeart, UtensilsCrossed, ImageIcon, ChevronRight,
-  Database, Wifi, UserRound, ClipboardList, BarChart3, Sparkles,
+  Database, Wifi, UserRound, ClipboardList, BarChart3, Sparkles, Flame, Ticket, ShieldCheck,
 } from "lucide-react";
 import { useAuth } from "../../../contexts/AuthContext";
-import {
-  VIEW_EVENTS, REGISTER_EVENT, MANAGE_EVENT_FORMS, MANAGE_EVENT_DASHBOARD,
-  VIEW_EVENT_DASHBOARD, VIEW_EVENT_SCHEDULE, VIEW_EVENT_REGISTRATION,
-  VIEW_EVENT_PEOPLE, VIEW_EVENT_FUNDRAISING, VIEW_EVENT_OPERATIONS, VIEW_EVENT_MEDIA,
-  VIEW_EVENT_GALLERY,
-} from "../../../constants/permissions";
 import { EventMockProvider, useEventMock } from "./EventMockToggle";
 import { CreateEventButton } from "./EventsCreate";
+import { EventsErrorBoundary } from "./EventsErrorBoundary";
+import { EVENT_NAV_ITEMS, getVisibleEventNavItems, type EventNavItem } from "./eventNav";
 
-const navItems = [
-  { to: "/events",              label: "Dashboard",        icon: LayoutDashboard, end: true, permission: VIEW_EVENT_DASHBOARD, altPermission: VIEW_EVENTS },
-  { to: "/events/member-flow",  label: "Member Flow",      icon: UserRound,       superAdminOnly: true, permission: MANAGE_EVENT_DASHBOARD },
-  { to: "/events/schedule",     label: "Events & Schedule",icon: CalendarDays,              permission: VIEW_EVENT_SCHEDULE },
-  { to: "/events/forms",        label: "Forms",            icon: ClipboardList,   adminOnly: true, permission: MANAGE_EVENT_FORMS },
-  { to: "/events/people",       label: "People",           icon: Users,                     permission: VIEW_EVENT_PEOPLE },
-  { to: "/events/fundraising",  label: "Fundraising",      icon: HandHeart,                 permission: VIEW_EVENT_FUNDRAISING },
-  { to: "/events/operations",   label: "Operations",       icon: UtensilsCrossed,           permission: VIEW_EVENT_OPERATIONS },
-  { to: "/events/media",        label: "Media",            icon: ImageIcon,                 permission: VIEW_EVENT_MEDIA, altPermission: VIEW_EVENT_GALLERY },
-  { to: "/events/reports",            label: "Reports",          icon: BarChart3,   permission: VIEW_EVENT_MEDIA,      altPermission: VIEW_EVENT_DASHBOARD },
-  { to: "/events/dashboard-preview", label: "User View",        icon: Sparkles,    adminOnly: true, permission: VIEW_EVENTS, altPermission: REGISTER_EVENT },
-];
+const NAV_ICONS: Record<string, EventNavItem["icon"]> = {
+  "/events": LayoutDashboard,
+  "/events/member-flow": UserRound,
+  "/events/schedule": CalendarDays,
+  "/events/registration": Ticket,
+  "/events/forms": ClipboardList,
+  "/events/pooja": Flame,
+  "/events/meals": UtensilsCrossed,
+  "/events/people": Users,
+  "/events/fundraising": HandHeart,
+  "/events/operations": UtensilsCrossed,
+  "/events/media": ImageIcon,
+  "/events/reports": BarChart3,
+  "/events/dashboard-preview": Sparkles,
+  "/events/access": ShieldCheck,
+};
 
 function DataModeToggle() {
-  return null;
+  const { useMock, toggle, isMockAvailable } = useEventMock();
+  if (!isMockAvailable) return null;
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      title="Development only: toggle sample data"
+      className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md border border-amber-200 bg-amber-50 text-[10px] font-semibold text-amber-800 hover:bg-amber-100"
+    >
+      {useMock ? <Database className="w-3 h-3" /> : <Wifi className="w-3 h-3" />}
+      {useMock ? "Sample data" : "Live API"}
+    </button>
+  );
 }
 
 function EventsLayoutInner() {
   const { hasPermission, isAdmin, isSuperAdmin } = useAuth();
   const location = useLocation();
 
-  const activeItem = navItems.find((item) =>
+  const visibleNav = getVisibleEventNavItems({ hasPermission, isAdmin, isSuperAdmin });
+
+  const activeItem = visibleNav.find((item) =>
     item.end ? location.pathname === item.to : location.pathname.startsWith(item.to)
   );
-
-  const visibleNav = navItems.filter((nav) => {
-    if ("superAdminOnly" in nav && nav.superAdminOnly && !isSuperAdmin) return false;
-    if ("adminOnly" in nav && nav.adminOnly && !isAdmin) return false;
-    // Hide items marked as localOnly when running in a production build
-    if ("localOnly" in nav && nav.localOnly && !import.meta.env.DEV) return false;
-    // ADMIN/COMMUNITY_ADMIN roles see all event tabs regardless of explicit permission strings,
-    // because the backend may not return per-permission strings for admin roles.
-    if (isAdmin) return true;
-    if (nav.permission && hasPermission(nav.permission)) return true;
-    if ("altPermission" in nav && nav.altPermission && hasPermission(nav.altPermission)) return true;
-    return false;
-  });
 
   return (
     <div className="flex flex-col gap-1 sm:gap-2 h-full min-h-0">
@@ -88,7 +89,8 @@ function EventsLayoutInner() {
         </div>
       </div>
 
-      <div
+      <nav
+        aria-label="Events sections"
         className="rounded-md sm:rounded-lg p-0.5 flex items-center gap-0.5 overflow-x-auto shrink-0 hide-scrollbar"
         style={{
           background: "white",
@@ -96,43 +98,48 @@ function EventsLayoutInner() {
           boxShadow: "rgba(99, 102, 241, 0.06) 0px 2px 8px",
         }}
       >
-        {visibleNav.map(({ to, label, icon: Icon, end }) => (
-          <NavLink key={to} to={to} end={end} className="flex-shrink-0">
-            {({ isActive }) => (
-              <div
-                className="flex items-center gap-1 px-2 sm:px-3 py-1 sm:py-1.5 rounded sm:rounded-md text-[10px] sm:text-xs font-medium whitespace-nowrap transition-all duration-200 cursor-pointer"
-                style={
-                  isActive
-                    ? {
-                        background: "linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)",
-                        color: "white",
-                        boxShadow: "0 2px 8px rgba(99, 102, 241, 0.3)",
-                      }
-                    : { color: "rgb(107, 112, 148)", background: "transparent" }
-                }
-                onMouseEnter={(e) => {
-                  if (!isActive) {
-                    e.currentTarget.style.background = "rgba(99, 102, 241, 0.08)";
-                    e.currentTarget.style.color = "#4f46e5";
+        {visibleNav.map(({ to, label, end }) => {
+          const Icon = NAV_ICONS[to] ?? EVENT_NAV_ITEMS.find(i => i.to === to)?.icon ?? CalendarDays;
+          return (
+            <NavLink key={to} to={to} end={end} className="flex-shrink-0">
+              {({ isActive }) => (
+                <div
+                  className="flex items-center gap-1 px-2 sm:px-3 py-1 sm:py-1.5 rounded sm:rounded-md text-[10px] sm:text-xs font-medium whitespace-nowrap transition-all duration-200 cursor-pointer"
+                  style={
+                    isActive
+                      ? {
+                          background: "linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)",
+                          color: "white",
+                          boxShadow: "0 2px 8px rgba(99, 102, 241, 0.3)",
+                        }
+                      : { color: "rgb(107, 112, 148)", background: "transparent" }
                   }
-                }}
-                onMouseLeave={(e) => {
-                  if (!isActive) {
-                    e.currentTarget.style.background = "transparent";
-                    e.currentTarget.style.color = "rgb(107, 112, 148)";
-                  }
-                }}
-              >
-                <Icon className="w-3 h-3 sm:w-3.5 sm:h-3.5 flex-shrink-0" />
-                {label}
-              </div>
-            )}
-          </NavLink>
-        ))}
-      </div>
+                  onMouseEnter={(e) => {
+                    if (!isActive) {
+                      e.currentTarget.style.background = "rgba(99, 102, 241, 0.08)";
+                      e.currentTarget.style.color = "#4f46e5";
+                    }
+                  }}
+                  onMouseLeave={(e) => {
+                    if (!isActive) {
+                      e.currentTarget.style.background = "transparent";
+                      e.currentTarget.style.color = "rgb(107, 112, 148)";
+                    }
+                  }}
+                >
+                  <Icon className="w-3 h-3 sm:w-3.5 sm:h-3.5 flex-shrink-0" />
+                  {label}
+                </div>
+              )}
+            </NavLink>
+          );
+        })}
+      </nav>
 
       <div className="flex-1 min-h-0 overflow-y-auto hide-scrollbar">
-        <Outlet />
+        <EventsErrorBoundary>
+          <Outlet />
+        </EventsErrorBoundary>
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import { apiClient, authenticatedFetch, getStoredUser } from "../common/apiClient";
+import { apiClient } from "../common/apiClient";
 
 export interface EventReportResponse {
   eventId: number;
@@ -62,19 +62,9 @@ export const eventReportService = {
   },
 
   async exportRegistrationReportCsv(eventId: number, category: string = "all"): Promise<Blob> {
-    const communityId = getStoredUser()?.communityId;
-    const headers: Record<string, string> = {};
-    if (communityId) headers["X-Community-Id"] = String(communityId);
-
-    const response = await authenticatedFetch(
-      `/api/events/${eventId}/report/registrations/export?category=${encodeURIComponent(category)}`,
-      { headers },
+    return apiClient.getBlob(
+      `/events/${eventId}/report/registrations/export?category=${encodeURIComponent(category)}`,
     );
-    if (!response.ok) {
-      if (response.status === 401) throw new Error("Session expired. Please refresh the page and try again.");
-      throw new Error(`Failed to export CSV: ${response.statusText}`);
-    }
-    return response.blob();
   },
 
   /** POST /api/events/{eventId}/report/registrations/export-async — queue heavy CSV export via SQS */
@@ -89,19 +79,7 @@ export const eventReportService = {
 
   /** GET /api/events/reports/jobs/{jobId} — download cached async CSV export when ready */
   async downloadAsyncReport(jobId: string): Promise<Blob> {
-    const communityId = getStoredUser()?.communityId;
-    const headers: Record<string, string> = {};
-    if (communityId) headers["X-Community-Id"] = String(communityId);
-
-    const response = await authenticatedFetch(
-      `/api/events/reports/jobs/${encodeURIComponent(jobId)}`,
-      { headers },
-    );
-    if (!response.ok) {
-      if (response.status === 401) throw new Error("Session expired. Please refresh the page and try again.");
-      throw new Error(`Report not ready or failed: ${response.statusText}`);
-    }
-    return response.blob();
+    return apiClient.getBlob(`/events/reports/jobs/${encodeURIComponent(jobId)}`);
   },
 };
 
