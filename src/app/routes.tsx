@@ -987,11 +987,11 @@ export const router = createBrowserRouter([
       // ── Food & Grocery Operations ────────────────────────────────────────
       { path: "food-ops", element: <FoodOpsHub /> },
       // ── Healthcare Operations ─────────────────────────────────────────────
-      { path: "healthcare", element: <ConsentGate purpose="HEALTH_RECORDS"><HealthcareHub /></ConsentGate> },
+      { path: "healthcare", element: <PermissionGuard adminOnly><ConsentGate purpose="HEALTH_RECORDS"><HealthcareHub /></ConsentGate></PermissionGuard> },
       { path: "healthcare/video-room", element: <ConsentGate purpose="HEALTH_RECORDS"><TelehealthVideoRoom /></ConsentGate> },
       { path: "healthcare/video-room/:appointmentId", element: <ConsentGate purpose="HEALTH_RECORDS"><TelehealthVideoRoom /></ConsentGate> },
       { path: "health/video-room", element: <ConsentGate purpose="HEALTH_RECORDS"><TelehealthVideoRoom /></ConsentGate> },
-      { path: "healthcare-ops", element: <HealthcareOpsHub /> },
+      { path: "healthcare-ops", element: <PermissionGuard adminOnly><HealthcareOpsHub /></PermissionGuard> },
       { path: "sports-ops", element: <SportsOpsHub /> },
       { path: "payments-ops", element: <PaymentsHub /> },
       { path: "home-services-hub", element: <HomeServicesHub /> },

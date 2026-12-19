@@ -27,6 +27,7 @@ import { HealthcareDirectory } from "../../app/components/health/HealthcareDirec
 import { HealthcareBenefitsWalletView } from "../../app/components/health/HealthcareBenefitsWalletView";
 import { PreventiveWellnessHub } from "../../app/components/health/PreventiveWellnessHub";
 import { ProviderOperationsDashboard } from "../../app/components/health/provider/ProviderOperationsDashboard";
+import { useAuth } from "../../contexts/AuthContext";
 import { PatientSecurityPrivacyModal } from "../../app/components/health/PatientSecurityPrivacyModal";
 
 export type HealthTab =
@@ -43,6 +44,9 @@ export const VALID_HEALTH_TABS: HealthTab[] = [
 ];
 
 export const HealthPortal: React.FC = () => {
+  // The provider console is a sample-data preview, not something for residents.
+  const { isAdmin, isSuperAdmin } = useAuth();
+  const canSeeProviderConsole = isAdmin || isSuperAdmin;
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const urlTab = searchParams.get("tab") as HealthTab | null;
@@ -331,12 +335,14 @@ export const HealthPortal: React.FC = () => {
           >
             🛡️ Privacy & Audit
           </button>
-          <button
-            onClick={() => setActiveTab("provider")}
-            className="bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2.5 px-4 rounded-xl shadow-md transition flex items-center gap-2 text-sm"
-          >
-            🏥 Provider Portal
-          </button>
+          {canSeeProviderConsole && (
+            <button
+              onClick={() => setActiveTab("provider")}
+              className="bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2.5 px-4 rounded-xl shadow-md transition flex items-center gap-2 text-sm"
+            >
+              🏥 Provider Portal
+            </button>
+          )}
           <button
             onClick={() => setActiveTab("ambulance")}
             className="bg-red-600 hover:bg-red-700 text-white font-bold py-2.5 px-4 rounded-xl shadow-lg transition animate-pulse flex items-center gap-2 text-sm"
@@ -416,7 +422,7 @@ export const HealthPortal: React.FC = () => {
           { id: "gold", label: "⭐ Mana Gold" },
           { id: "homecare", label: "🏡 Home Healthcare" },
           { id: "radiology", label: "🩻 Radiology & Imaging" }
-        ].map(tab => (
+        ].filter(tab => tab.id !== "provider" || canSeeProviderConsole).map(tab => (
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id as any)}
@@ -1002,7 +1008,7 @@ export const HealthPortal: React.FC = () => {
       )}
 
       {/* Tab 9: Provider Operations Console */}
-      {activeTab === "provider" && (
+      {activeTab === "provider" && canSeeProviderConsole && (
         <ProviderOperationsDashboard />
       )}
 
