@@ -1,9 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { calendarService, CalendarEventDto, CalendarType } from "../../services/calendar/calendarService";
-
-function fmtDate(d: Date): string {
-  return d.toISOString().split("T")[0];
-}
+import { fmtLocalDate } from "../../app/components/calendar/calendarDateUtils";
 
 export function useCalendar(initialDate = new Date()) {
   const [viewDate, setViewDate] = useState(initialDate);
@@ -12,11 +9,10 @@ export function useCalendar(initialDate = new Date()) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const calKey = activeCalendars.slice().sort().join(",");
-  const abortRef = useRef<AbortController | null>(null);
+  const requestSeqRef = useRef(0);
 
   const reload = useCallback(async (date: Date, cals: CalendarType[]) => {
-    if (abortRef.current) abortRef.current.abort();
-    abortRef.current = new AbortController();
+    const reqSeq = ++requestSeqRef.current;
     setLoading(true);
     const from = new Date(date.getFullYear(), date.getMonth(), 1);
     from.setDate(from.getDate() - 7);
@@ -24,16 +20,20 @@ export function useCalendar(initialDate = new Date()) {
     to.setDate(to.getDate() + 7);
     try {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      const data = await calendarService.getEvents(fmtDate(from), fmtDate(to), cals.length ? cals : undefined, tz);
+      const data = await calendarService.getEvents(fmtLocalDate(from), fmtLocalDate(to), cals.length ? cals : undefined, tz);
+      if (reqSeq !== requestSeqRef.current) return;
       setEvents(data);
       setError(null);
     } catch (e: unknown) {
+      if (reqSeq !== requestSeqRef.current) return;
       if ((e as { name?: string }).name !== "AbortError") {
         const msg = (e as { response?: { data?: { message?: string } } })?.response?.data?.message ?? "Failed to load calendar";
         setError(msg);
       }
     } finally {
-      setLoading(false);
+      if (reqSeq === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 

@@ -1,6 +1,7 @@
-import { MapPin, Clock, Bell } from "lucide-react";
+import { MapPin, Clock, Bell, CalendarRange } from "lucide-react";
 import { CalendarEventDto } from "../../../services/calendar/calendarService";
 import { CALENDAR_CONFIG } from "./calendarConfig";
+import { formatEventDateRangeLabel } from "./calendarDateUtils";
 
 interface Props {
   event: CalendarEventDto;
@@ -26,6 +27,7 @@ export function CalendarEventCard({ event, compact = false, isSelected = false, 
   const cfg = CALENDAR_CONFIG[event.calendarType] ?? CALENDAR_CONFIG.COMMUNITY_CALENDAR;
   const accentColor = event.color || cfg.color;
   const startLabel = event.allDay ? "All day" : fmtTime(event.startTime, event.timezone);
+  const rangeLabel = formatEventDateRangeLabel(event);
 
   if (compact) {
     return (
@@ -35,7 +37,7 @@ export function CalendarEventCard({ event, compact = false, isSelected = false, 
           e.stopPropagation();
           onClick(event);
         }}
-        title={`${event.title}${startLabel ? ` · ${startLabel}` : ""}`}
+        title={`${event.title}${startLabel ? ` · ${startLabel}` : ""}${rangeLabel ? ` (${rangeLabel})` : ""}`}
         className={`w-full text-left rounded-[7px] px-1.5 py-1 border transition-all cursor-pointer group ${
           isSelected ? "ring-2 ring-[#4F46E5] ring-offset-1" : "hover:brightness-97"
         }`}
@@ -56,9 +58,9 @@ export function CalendarEventCard({ event, compact = false, isSelected = false, 
           <span className="truncate flex-1">{event.title}</span>
           {event.hasReminder && <Bell className="h-2.5 w-2.5 shrink-0 opacity-80" />}
         </div>
-        {startLabel && (
+        {(startLabel || rangeLabel) && (
           <div className="text-[9.5px] font-medium opacity-80 truncate leading-tight mt-0.5" style={{ color: cfg.pastelText }}>
-            {startLabel}
+            {rangeLabel ? `${startLabel} · ${rangeLabel}` : startLabel}
           </div>
         )}
       </button>
@@ -122,6 +124,12 @@ export function CalendarEventCard({ event, compact = false, isSelected = false, 
               ? "All day"
               : `${fmtTime(event.startTime, event.timezone)} – ${fmtTime(event.endTime, event.timezone)}`}
           </span>
+          {rangeLabel && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+              <CalendarRange className="h-2.5 w-2.5 text-slate-400" />
+              {rangeLabel}
+            </span>
+          )}
           {event.location && (
             <span className="inline-flex items-center gap-1 truncate max-w-[220px]">
               <MapPin className="h-3 w-3 text-slate-400 shrink-0" />

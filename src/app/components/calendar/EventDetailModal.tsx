@@ -1,7 +1,14 @@
-import { useState } from "react";
-import { X, Bell, MapPin, ExternalLink, Clock, Calendar, Trash2, Edit2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { X, Bell, MapPin, ExternalLink, Clock, Calendar, Trash2, Edit2, ArrowUpRight } from "lucide-react";
 import { CalendarEventDto, calendarService } from "../../../services/calendar/calendarService";
 import { CALENDAR_CONFIG } from "./calendarConfig";
+import {
+  buildSingleIcs,
+  formatEventDateRangeLabel,
+  getEventDateBounds,
+  isAddress,
+  resolveEventDeepLink,
+} from "./calendarDateUtils";
 import { useNavigate } from "react-router";
 
 interface Props {
@@ -28,24 +35,6 @@ function fmtDatetime(iso: string, tz?: string) {
   });
 }
 
-function buildSingleIcs(event: CalendarEventDto): string {
-  const esc = (s: string) => s.replace(/[,;\\]/g, "\\$&").replace(/\n/g, "\\n");
-  const dtFmt = (iso: string) => iso.replace(/[-:]/g, "").replace(/\.\d+/, "");
-  const lines = [
-    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Mana//Calendar//EN",
-    "BEGIN:VEVENT",
-    `UID:${event.id}@mana`,
-    `DTSTAMP:${dtFmt(new Date().toISOString())}`,
-    event.allDay ? `DTSTART;VALUE=DATE:${event.startTime.substring(0, 10).replace(/-/g, "")}` : `DTSTART:${dtFmt(event.startTime)}`,
-    event.allDay ? `DTEND;VALUE=DATE:${event.endTime.substring(0, 10).replace(/-/g, "")}` : `DTEND:${dtFmt(event.endTime)}`,
-    `SUMMARY:${esc(event.title)}`,
-    event.description ? `DESCRIPTION:${esc(event.description)}` : "",
-    event.location ? `LOCATION:${esc(event.location)}` : "",
-    "END:VEVENT", "END:VCALENDAR",
-  ].filter(Boolean);
-  return lines.join("\r\n");
-}
-
 export function EventDetailModal({ event, onClose, onEdit, onDelete, onReminderChanged }: Props) {
   const cfg = CALENDAR_CONFIG[event.calendarType] ?? CALENDAR_CONFIG.COMMUNITY_CALENDAR;
   const navigate = useNavigate();
@@ -57,18 +46,32 @@ export function EventDetailModal({ event, onClose, onEdit, onDelete, onReminderC
   const bannerUrl = typeof metadata.imageUrl === "string" ? metadata.imageUrl : undefined;
   const [reminderVal, setReminderVal] = useState(event.hasReminder ? 15 : -1);
   const [savingReminder, setSavingReminder] = useState(false);
+  const [reminderStatus, setReminderStatus] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const rangeLabel = formatEventDateRangeLabel(event);
+  const { particularDate } = getEventDateBounds(event);
+  const deepLink = resolveEventDeepLink(event);
+
+  useEffect(() => {
+    setReminderVal(event.hasReminder ? 15 : -1);
+    setReminderStatus(null);
+    setConfirmDelete(false);
+  }, [event.id, event.hasReminder]);
 
   const handleReminderSave = async () => {
     setSavingReminder(true);
+    setReminderStatus(null);
     try {
       if (reminderVal === -1) {
         await calendarService.removeReminder(event.eventSource, event.sourceId);
+        setReminderStatus("Reminder removed");
       } else {
         await calendarService.setReminder(event.eventSource, event.sourceId, reminderVal, event.startTime);
+        setReminderStatus("Reminder saved");
       }
       onReminderChanged?.();
     } catch {
-      // silent
+      setReminderStatus("Could not update reminder. Please try again.");
     } finally {
       setSavingReminder(false);
     }
@@ -76,7 +79,7 @@ export function EventDetailModal({ event, onClose, onEdit, onDelete, onReminderC
 
   const handleAddToCalendar = () => {
     const ics = buildSingleIcs(event);
-    const blob = new Blob([ics], { type: "text/calendar" });
+    const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -84,8 +87,6 @@ export function EventDetailModal({ event, onClose, onEdit, onDelete, onReminderC
     a.click();
     URL.revokeObjectURL(url);
   };
-
-  const isAddress = (loc: string) => /^\d|^[A-Z][a-z]+,/.test(loc);
 
   return (
     <div className="fixed inset-0 z-[9000] flex justify-end bg-slate-950/50" onClick={(e) => e.target === e.currentTarget && onClose()}>
@@ -126,11 +127,18 @@ export function EventDetailModal({ event, onClose, onEdit, onDelete, onReminderC
             <Clock size={15} style={{ color: "var(--muted)", marginTop: 1, flexShrink: 0 }} />
             <div>
               <div style={{ fontSize: 13, color: "var(--text)", fontWeight: 600 }}>
-                {event.allDay ? "All day" : fmtDatetime(event.startTime, event.timezone)}
+                {event.allDay
+                  ? `${particularDate.toLocaleDateString("en-IN", { weekday: "short", month: "short", day: "numeric", year: "numeric" })} · All day`
+                  : fmtDatetime(event.startTime, event.timezone)}
               </div>
               {!event.allDay && (
                 <div style={{ fontSize: 11, color: "var(--muted)" }}>
                   to {fmtDatetime(event.endTime, event.timezone)}
+                </div>
+              )}
+              {rangeLabel && (
+                <div style={{ fontSize: 11, color: "#4F46E5", fontWeight: 600, marginTop: 2 }}>
+                  Schedule window: {rangeLabel}
                 </div>
               )}
             </div>
@@ -170,30 +178,38 @@ export function EventDetailModal({ event, onClose, onEdit, onDelete, onReminderC
           </div>}
 
           {/* Reminder */}
-          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-            <Bell size={15} style={{ color: "var(--muted)", flexShrink: 0 }} />
-            <select
-              value={reminderVal}
-              onChange={(e) => setReminderVal(Number(e.target.value))}
-              style={{
-                flex: 1, fontSize: 12, padding: "6px 10px", borderRadius: 8,
-                border: "1px solid rgba(148,163,184,0.2)", background: "var(--card)", color: "var(--text)",
-              }}
-            >
-              {REMINDER_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>{o.label}</option>
-              ))}
-            </select>
-            <button
-              onClick={handleReminderSave}
-              disabled={savingReminder}
-              style={{
-                fontSize: 12, fontWeight: 600, padding: "6px 14px", borderRadius: 8, border: "none",
-                background: "#4F46E5", color: "#fff", cursor: "pointer", opacity: savingReminder ? 0.6 : 1,
-              }}
-            >
-              Save
-            </button>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <Bell size={15} style={{ color: "var(--muted)", flexShrink: 0 }} />
+              <select
+                aria-label="Reminder lead time"
+                value={reminderVal}
+                onChange={(e) => setReminderVal(Number(e.target.value))}
+                style={{
+                  flex: 1, fontSize: 12, padding: "6px 10px", borderRadius: 8,
+                  border: "1px solid rgba(148,163,184,0.2)", background: "var(--card)", color: "var(--text)",
+                }}
+              >
+                {REMINDER_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+              <button
+                onClick={handleReminderSave}
+                disabled={savingReminder}
+                style={{
+                  fontSize: 12, fontWeight: 600, padding: "6px 14px", borderRadius: 8, border: "none",
+                  background: "#4F46E5", color: "#fff", cursor: "pointer", opacity: savingReminder ? 0.6 : 1,
+                }}
+              >
+                {savingReminder ? "Saving..." : "Save"}
+              </button>
+            </div>
+            {reminderStatus && (
+              <div style={{ fontSize: 11, paddingLeft: 23, color: reminderStatus.startsWith("Could not") ? "#DC2626" : "#059669", fontWeight: 600 }}>
+                {reminderStatus}
+              </div>
+            )}
           </div>
         </div>
 
@@ -212,17 +228,57 @@ export function EventDetailModal({ event, onClose, onEdit, onDelete, onReminderC
             <Calendar size={12} /> Add to phone calendar
           </button>
           <div style={{ flex: 1 }} />
-          {event.calendarType === "COMMUNITY_CALENDAR" && <button type="button" onClick={() => navigate("/events")} style={{ fontSize: 11, fontWeight: 700, padding: "7px 12px", borderRadius: 8, border: "none", background: "#4F46E5", color: "#fff", cursor: "pointer" }}>Open Events</button>}
-          {isPersonal && onDelete && (
+          {deepLink && (
             <button
-              onClick={() => onDelete(event.id)}
+              type="button"
+              onClick={() => {
+                onClose();
+                navigate(deepLink.to);
+              }}
               style={{
-                fontSize: 11, fontWeight: 600, padding: "7px 12px", borderRadius: 8, border: "none",
-                background: "#FEE2E2", color: "#DC2626", cursor: "pointer", display: "flex", alignItems: "center", gap: 5,
+                fontSize: 11, fontWeight: 700, padding: "7px 12px", borderRadius: 8, border: "none",
+                background: "#4F46E5", color: "#fff", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4,
               }}
             >
-              <Trash2 size={12} /> Delete
+              {deepLink.label} <ArrowUpRight size={12} />
             </button>
+          )}
+          {isPersonal && onDelete && (
+            confirmDelete ? (
+              <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <button
+                  type="button"
+                  onClick={() => onDelete(event.id)}
+                  style={{
+                    fontSize: 11, fontWeight: 700, padding: "7px 12px", borderRadius: 8, border: "none",
+                    background: "#DC2626", color: "#fff", cursor: "pointer",
+                  }}
+                >
+                  Confirm delete
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(false)}
+                  style={{
+                    fontSize: 11, fontWeight: 600, padding: "7px 10px", borderRadius: 8, border: "1px solid #CBD5E1",
+                    background: "#fff", color: "#475569", cursor: "pointer",
+                  }}
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                style={{
+                  fontSize: 11, fontWeight: 600, padding: "7px 12px", borderRadius: 8, border: "none",
+                  background: "#FEE2E2", color: "#DC2626", cursor: "pointer", display: "flex", alignItems: "center", gap: 5,
+                }}
+              >
+                <Trash2 size={12} /> Delete
+              </button>
+            )
           )}
           {isPersonal && onEdit && (
             <button

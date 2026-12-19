@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { X } from "lucide-react";
 import { CalendarEventDto, PersonalEventRequest, CalendarType, calendarService } from "../../../services/calendar/calendarService";
 import { CALENDAR_CONFIG, ALL_CALENDAR_TYPES } from "./calendarConfig";
+import { getPersonalEventNumericId } from "./calendarDateUtils";
 
 interface Props {
   event?: CalendarEventDto;
@@ -28,7 +29,8 @@ function toLocalDateTime(value: string): string {
 
 function fromLocalDateTime(value: string): string {
   if (!value) return "";
-  return new Date(value).toISOString();
+  const normalized = /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00` : value;
+  return new Date(normalized).toISOString();
 }
 
 function defaultStart(day?: Date): string {
@@ -65,8 +67,20 @@ export function PersonalEventModal({ event, defaultDate, onClose, onSaved }: Pro
   }, []);
 
   const handleStartChange = (value: string) => {
-    setStart(value);
-    if (end && end < value) setEnd(defaultEnd(value));
+    const nextStart = allDay && /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T09:00` : value;
+    setStart(nextStart);
+    if (end && end < nextStart) setEnd(defaultEnd(nextStart));
+  };
+
+  const handleAllDayChange = (checked: boolean) => {
+    setAllDay(checked);
+    if (!checked && start) {
+      const normalizedStart = /^\d{4}-\d{2}-\d{2}$/.test(start) ? `${start}T09:00` : start;
+      setStart(normalizedStart);
+      if (!end || end <= normalizedStart) {
+        setEnd(defaultEnd(normalizedStart));
+      }
+    }
   };
 
   const next = () => {
@@ -100,7 +114,7 @@ export function PersonalEventModal({ event, defaultDate, onClose, onSaved }: Pro
       color,
     };
     try {
-      if (editing && event) await calendarService.updatePersonal(event.id, request);
+      if (editing && event) await calendarService.updatePersonal(getPersonalEventNumericId(event), request);
       else await calendarService.createPersonal(request);
       onSaved();
       onClose();
@@ -131,7 +145,7 @@ export function PersonalEventModal({ event, defaultDate, onClose, onSaved }: Pro
           <label><span style={fieldLabel}>DESCRIPTION</span><textarea style={{ ...inputStyle, minHeight: 100, resize: "vertical" }} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Share a few details" /></label>
         </>}
         {step === 1 && <>
-          <label className="flex items-center gap-2 text-xs font-semibold text-slate-700"><input type="checkbox" checked={allDay} onChange={(event) => setAllDay(event.target.checked)} /> All day</label>
+          <label className="flex items-center gap-2 text-xs font-semibold text-slate-700"><input type="checkbox" checked={allDay} onChange={(event) => handleAllDayChange(event.target.checked)} /> All day</label>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><label><span style={fieldLabel}>START *</span><input style={inputStyle} type={allDay ? "date" : "datetime-local"} value={allDay ? start.slice(0, 10) : start} onChange={(event) => handleStartChange(event.target.value)} /></label>{!allDay && <label><span style={fieldLabel}>END *</span><input style={inputStyle} type="datetime-local" value={end} onChange={(event) => setEnd(event.target.value)} /></label>}</div>
           <label><span style={fieldLabel}>REPEAT</span><select style={inputStyle} value={recurrence} onChange={(event) => setRecurrence(event.target.value as Recurrence)}><option value="NONE">Does not repeat</option><option value="DAILY">Daily</option><option value="WEEKLY">Weekly</option><option value="MONTHLY">Monthly</option><option value="YEARLY">Yearly</option></select></label>
         </>}
