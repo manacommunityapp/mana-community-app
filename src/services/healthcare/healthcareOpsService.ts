@@ -111,13 +111,13 @@ export interface CaregiverConsent {
   id: number;
   patientUserId: number;
   caregiverUserId: number;
+  caregiverName: string;
   relationship: string;
-  canViewRecords: boolean;
-  canBookAppointments: boolean;
-  canReceiveReports: boolean;
-  grantedAt: string;
-  expiresAt?: string;
-  isActive: boolean;
+  /** What the patient agreed to, as stored: free text or a comma-separated list. */
+  consentScope: string;
+  validFrom: string;
+  validUntil?: string | null;
+  revoked: boolean;
 }
 
 export const healthcareOpsService = {
@@ -184,11 +184,9 @@ export const healthcareOpsService = {
   completeReferral: (id: number) =>
     apiClient.put<DoctorReferral>(`/healthcare/referrals/${id}/complete`, {}),
 
-  // Caregiver consent
+  // Caregiver consent (granted by the patient; the office can only view and revoke)
   getCaregiverConsents: (patientId: number) =>
     apiClient.get<CaregiverConsent[]>(`/healthcare/caregiver-consent?patientId=${patientId}`),
-  grantConsent: (data: Partial<CaregiverConsent>) =>
-    apiClient.post<CaregiverConsent>('/healthcare/caregiver-consent', data),
   revokeConsent: (id: number) =>
     apiClient.delete<void>(`/healthcare/caregiver-consent/${id}`),
 };
