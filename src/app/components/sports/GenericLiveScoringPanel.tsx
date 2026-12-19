@@ -413,7 +413,7 @@ export function GenericLiveScoringPanel({
 
       // 1. Optimistic snapshot for rollback
       const prevState = state;
-      const isTeamA = targetTeamId === state.teamAId || (teamA.name === state.teamAName);
+      const isTeamA = state.teamAId != null ? targetTeamId === state.teamAId : targetTeamId === teamA.id;
 
       // 2. Immediate optimistic state update on umpire screen (0ms)
       setState((prev) => {
