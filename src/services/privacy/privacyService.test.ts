@@ -53,6 +53,21 @@ describe("privacyService DPDP contract normalization", () => {
     expect(res).toMatchObject({ purpose: "ANALYTICS", status: "GRANTED" });
   });
 
+  it("shows who opened the user's health records, a page at a time", async () => {
+    const row = { recordType: "PRESCRIPTION_FOLLOWUP", accessedAt: "2026-12-19T10:00:00Z" };
+    getMock.mockResolvedValue([
+      { ...row, id: 3, accessorName: "Asha", byPatient: false },
+      { ...row, id: 2, accessorName: "Me", byPatient: true },
+      { ...row, id: 1, accessorName: "Ravi", byPatient: false },
+    ]);
+    const first = await privacyService.getHealthAccessLog(0, 2);
+    expect(getMock).toHaveBeenCalledWith("/privacy/health-access-log");
+    expect(first.totalElements).toBe(3);
+    expect(first.items.map((e) => e.accessedBy)).toEqual(["Asha", "You"]);
+    expect(first.items[0].dataCategory).toBe("prescription followup");
+    expect((await privacyService.getHealthAccessLog(1, 2)).items.map((e) => e.accessedBy)).toEqual(["Ravi"]);
+  });
+
   it("submits and lists DPDP data-rights requests and processes admin queue", async () => {
     postMock.mockResolvedValueOnce({
       id: 42,

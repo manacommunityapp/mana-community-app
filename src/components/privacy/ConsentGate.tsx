@@ -12,8 +12,6 @@ const PURPOSE_LABELS: Record<ConsentPurpose, string> = {
   CAREGIVER_ACCESS: 'Caregiver Access',
   ANALYTICS: 'Analytics',
   MARKETING: 'Marketing Communications',
-  COMMUNITY_GRAPH: 'Community Graph',
-  VENDOR_SHARING: 'Vendor Sharing',
 };
 
 const PURPOSE_DESCRIPTIONS: Partial<Record<ConsentPurpose, string>> = {
