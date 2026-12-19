@@ -237,7 +237,15 @@ access-denied state based on dashboard permissions (it never silently swaps to a
 - `src/app/components/events/eventNav.ts` is the single source of truth for the visible tabs.
   Pure helpers `isEventNavItemVisible` / `getVisibleEventNavItems` are unit-tested.
 - `src/app/components/events/useEventPermissions.ts` maps granular event permissions
-  (`CREATE_EVENT`, `MANAGE_EVENT_SCHEDULE`, `EXPORT_EVENT_REGISTRATION`, ...) to action flags.
+  (`CREATE_EVENT`, `CREATE_EDIT_EVENT_SCHEDULE`, `DELETE_EVENT_SCHEDULE`,
+  `EXPORT_EVENT_REGISTRATION`, ...) to action flags.
+- `CreateEventButton` and the schedule card/detail actions use `useEventPermissions`
+  (edit/complete -> manage schedule, delete -> delete schedule, notify -> send notifications,
+  register user -> manage registrations) instead of role-name heuristics.
+- `EventsSchedule` lazy-loads its heavy tab views and modals (`EventsPlanning`, `EventsPrograms`,
+  `EventsFood`, `CompetitionsSection`, `EventsPoojaSeva`, `EventsLunchDinner`,
+  `EventsCulturalEvents`, `EditEventDialog`, `EventRegistrationWizard`) via `React.lazy` +
+  `Suspense`.
 - Granular permission strings live in `src/constants/permissions.ts` (`EVENTS - GRANULAR
   PERMISSIONS` and `EVENT_PERMISSION_MATRIX`). `EventsAccessManagement` edits role grants via
   `userService`.
@@ -255,9 +263,13 @@ access-denied state based on dashboard permissions (it never silently swaps to a
 - `eventVenueService` and `eventProspectusService` propagate backend failures so pages show
   real error states; a prospectus 404 resolves to `EMPTY_PROSPECTUS`.
 - Registration forms have no backend persistence endpoint yet. `EventsRegistrationForms`
-  stores draft templates in browser `localStorage` (key `mana_event_registration_forms_v1`)
-  and labels them as browser-only drafts. `EventsFormsHub` reuses this real UI instead of
-  duplicate hardcoded sample forms.
+  stores draft templates in browser `localStorage` (key `mana_event_registration_forms_v1`),
+  labels them as browser-only drafts, and populates the event-name selector from
+  `eventService.getAllEvents()`. `EventsFormsHub` reuses this real UI instead of duplicate
+  hardcoded sample forms. `EventsFormEnhancements` starts with empty analytics, templates and
+  conditional rules (no fabricated sample metrics). `EventCompleteDetailsModal` no longer
+  fabricates a fallback description, time, capacity or helpline number when event fields are
+  missing.
 - Public/member registration (`EventPublicRegistration`, `EventsUserRegistration`) loads the
   selected event and programs from the API, validates email/phone/capacity/deadline, sends the
   registration payload plus activity/meal registrations, and surfaces API errors. Sample data

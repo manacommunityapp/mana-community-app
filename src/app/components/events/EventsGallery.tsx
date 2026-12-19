@@ -8,8 +8,7 @@ import {
 
 } from "lucide-react";
 import { useEventMock } from "./EventMockToggle";
-import { useAuth } from "../../../contexts/AuthContext";
-import { MANAGE_EVENT_MEDIA } from "../../../constants/permissions";
+import { useEventPermissions } from "./useEventPermissions";
 import { FilterChip, FilterChipRow, ErrorBanner, LoadingSpinner, EmptyState } from "./shared";
 import { eventGalleryService, type EventGalleryItemResponse } from "../../../services/events/eventGalleryService";
 import { showError } from "../../../utils/ToastUtils";
@@ -540,8 +539,7 @@ function UploadDrawer({
 // ─── Main component ───────────────────────────────────────────────────────────
 export function EventsGallery() {
   const { useMock } = useEventMock();
-  const { hasPermission, isAdmin, isSuperAdmin } = useAuth();
-  const canManageMedia = isSuperAdmin || isAdmin || hasPermission(MANAGE_EVENT_MEDIA);
+  const { canManageMedia } = useEventPermissions();
 
   // Data
   const [events, setEvents] = useState<EventResponse[]>([]);

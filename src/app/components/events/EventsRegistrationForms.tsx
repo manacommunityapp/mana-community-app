@@ -14,6 +14,8 @@ import { Badge } from "../ui/badge";
 import { cn } from "../ui/utils";
 import { EventRegistrationFormBuilder, DEFAULT_REGISTRATION_FORM_CONFIG, GANESH_CHATURTHI_FORM_CONFIG, type RegistrationFormConfig } from "./EventRegistrationFormBuilder";
 import { FormSettingsPanel } from "./EventsFormEnhancements";
+import { eventService } from "../../../services/events/eventService";
+import { eventLog } from "../../../utils/eventLog";
 
 /* ─── Types ─── */
 type FormStatus = "draft" | "active" | "closed" | "archived";
@@ -66,9 +68,8 @@ function loadStoredForms(): RegistrationForm[] {
   }
 }
 
-const MOCK_REGISTRANTS: Registrant[] = [];
-
-const MOCK_EVENTS: string[] = [];
+/** No backend form-submission endpoint is connected yet; the submissions drawer is intentionally empty. */
+const EMPTY_REGISTRANTS: Registrant[] = [];
 
 const STATUS_CONFIG: Record<string, { label: string; icon: any; bg: string; text: string; dot: string }> = {
   active:    { label: "Active",    icon: CheckCircle2, bg: "bg-emerald-50", text: "text-emerald-700", dot: "bg-emerald-500" },
@@ -197,7 +198,7 @@ function SubmissionsDrawer({ form, onClose }: { form: RegistrationForm; onClose:
   const [statusFilter, setStatusFilter] = useState<RegistrantStatus | "all">("all");
 
   const filtered = useMemo(() => {
-    let list = MOCK_REGISTRANTS;
+    let list = EMPTY_REGISTRANTS;
     if (statusFilter !== "all") list = list.filter(r => r.status === statusFilter);
     if (search.trim()) {
       const q = search.toLowerCase();
@@ -211,11 +212,11 @@ function SubmissionsDrawer({ form, onClose }: { form: RegistrationForm; onClose:
   }, [search, statusFilter]);
 
   const counts = useMemo(() => ({
-    all: MOCK_REGISTRANTS.length,
-    approved: MOCK_REGISTRANTS.filter(r => r.status === "approved").length,
-    waitlisted: MOCK_REGISTRANTS.filter(r => r.status === "waitlisted").length,
-    cancelled: MOCK_REGISTRANTS.filter(r => r.status === "cancelled").length,
-    pending: MOCK_REGISTRANTS.filter(r => r.status === "pending").length,
+    all: EMPTY_REGISTRANTS.length,
+    approved: EMPTY_REGISTRANTS.filter(r => r.status === "approved").length,
+    waitlisted: EMPTY_REGISTRANTS.filter(r => r.status === "waitlisted").length,
+    cancelled: EMPTY_REGISTRANTS.filter(r => r.status === "cancelled").length,
+    pending: EMPTY_REGISTRANTS.filter(r => r.status === "pending").length,
   }), []);
 
   return (
@@ -324,7 +325,7 @@ function SubmissionsDrawer({ form, onClose }: { form: RegistrationForm; onClose:
         <div className="border-t border-slate-100 px-5 py-3 flex items-center justify-between bg-slate-50">
           <p className="text-xs text-slate-500">
             Showing <span className="font-semibold text-slate-700">{filtered.length}</span> of{" "}
-            <span className="font-semibold text-slate-700">{MOCK_REGISTRANTS.length}</span> submissions
+            <span className="font-semibold text-slate-700">{EMPTY_REGISTRANTS.length}</span> submissions
           </p>
           {form.maxCapacity && (
             <p className="text-xs text-slate-500">
@@ -506,6 +507,7 @@ function FormDetailDrawer({ form, onClose, onEdit, onPreview, onSettings, onView
 function EventSelector({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState(value);
+  const [eventNames, setEventNames] = useState<string[]>([]);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -516,9 +518,23 @@ function EventSelector({ value, onChange }: { value: string; onChange: (v: strin
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    eventService.getAllEvents()
+      .then(evts => {
+        if (cancelled) return;
+        const names = (Array.isArray(evts) ? evts : [])
+          .map(e => String(e.title || "").trim())
+          .filter(Boolean);
+        setEventNames(Array.from(new Set(names)));
+      })
+      .catch((err: any) => eventLog.warn("Failed to load event suggestions:", err));
+    return () => { cancelled = true; };
+  }, []);
+
   const suggestions = useMemo(() =>
-    MOCK_EVENTS.filter(e => e.toLowerCase().includes(query.toLowerCase())),
-    [query]
+    eventNames.filter(e => e.toLowerCase().includes(query.toLowerCase())),
+    [eventNames, query]
   );
 
   return (
@@ -552,17 +568,14 @@ function EventSelector({ value, onChange }: { value: string; onChange: (v: strin
 
 /* ─── Create Form Dialog ─── */
 function CreateFormDialog({ onClose, onCreate }: { onClose: () => void; onCreate: (form: Partial<RegistrationForm>) => void }) {
-  const [name, setName] = useState("Ganesh Chaturthi 2026 Registration");
-  const [eventName, setEventName] = useState("Ganesh Chaturthi Grand Festival 2026");
-  const [deadline, setDeadline] = useState("2026-08-20");
-  const [template, setTemplate] = useState<"ganesh" | "blank" | "standard" | "minimal" | "detailed">("ganesh");
+  const [name, setName] = useState("");
+  const [eventName, setEventName] = useState("");
+  const [deadline, setDeadline] = useState("");
+  const [template, setTemplate] = useState<"blank" | "ganesh">("blank");
 
   const TEMPLATES = [
-    { id: "ganesh" as const, label: "Ganesh Festival (Default)", description: "Aarti slots, Mahaprasadam passes, cultural & volunteer preferences", icon: Star, fields: 18, isDefault: true },
-    { id: "standard" as const, label: "Standard", description: "Personal info, contact, emergency contact, dietary", icon: ClipboardList, fields: 14, isDefault: false },
-    { id: "minimal" as const, label: "Minimal", description: "Just name, email, and phone — quick registration", icon: Zap, fields: 5, isDefault: false },
-    { id: "detailed" as const, label: "Detailed", description: "All fields including ID verification, accessibility, apparel", icon: ListChecks, fields: 22, isDefault: false },
-    { id: "blank" as const, label: "Blank Form", description: "Start from scratch with no fields", icon: FileText, fields: 0, isDefault: false },
+    { id: "blank" as const, label: "Blank Form", description: "Start from scratch with no fields", icon: FileText, fields: 0, isDefault: true },
+    { id: "ganesh" as const, label: "Ganesh Chaturthi Preset", description: "Aarti slots, Mahaprasadam passes, cultural & volunteer preferences", icon: Star, fields: GANESH_CHATURTHI_FORM_CONFIG.fields.filter(f => f.type !== "section").length, isDefault: false },
   ];
 
   return (
@@ -572,9 +585,9 @@ function CreateFormDialog({ onClose, onCreate }: { onClose: () => void; onCreate
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-lg font-bold text-white">Create Registration Form</h3>
-              <Badge className="bg-amber-400/30 text-amber-100 border-amber-300/40 text-[10px]">🪔 Default Template</Badge>
+              <Badge className="bg-amber-400/30 text-amber-100 border-amber-300/40 text-[10px]">Browser Draft</Badge>
             </div>
-            <p className="text-amber-100/90 text-xs mt-0.5">Pre-configured with Ganesh Chaturthi Grand Festival 2026 defaults</p>
+            <p className="text-amber-100/90 text-xs mt-0.5">Drafts are saved only in this browser until backend form publishing is connected</p>
           </div>
           <button type="button" onClick={onClose} className="text-white/80 hover:text-white">
             <X className="w-5 h-5" />
@@ -652,10 +665,10 @@ function CreateFormDialog({ onClose, onCreate }: { onClose: () => void; onCreate
                   eventName: eventName.trim(),
                   status: "active",
                   registrationDeadline: deadline || null,
-                  isDefault: template === "ganesh",
-                  config: template === "ganesh" ? GANESH_CHATURTHI_FORM_CONFIG : undefined,
-                  fieldsCount: template === "ganesh" ? 18 : template === "detailed" ? 22 : template === "standard" ? 14 : template === "minimal" ? 5 : 0,
-                  requiredFieldsCount: template === "ganesh" ? 8 : template === "detailed" ? 10 : template === "standard" ? 6 : template === "minimal" ? 3 : 0,
+                  isDefault: template === "blank",
+                  config: template === "ganesh" ? GANESH_CHATURTHI_FORM_CONFIG : { ...DEFAULT_REGISTRATION_FORM_CONFIG },
+                  fieldsCount: template === "ganesh" ? GANESH_CHATURTHI_FORM_CONFIG.fields.filter(f => f.type !== "section").length : 0,
+                  requiredFieldsCount: template === "ganesh" ? GANESH_CHATURTHI_FORM_CONFIG.fields.filter(f => f.type !== "section" && f.required).length : 0,
                 });
                 onClose();
               }}
@@ -1132,15 +1145,15 @@ export function EventsRegistrationForms() {
       status: "draft",
       createdAt: now,
       updatedAt: now,
-      fieldsCount: 0,
-      requiredFieldsCount: 0,
+      fieldsCount: partial.fieldsCount ?? 0,
+      requiredFieldsCount: partial.requiredFieldsCount ?? 0,
       responsesCount: 0,
       maxCapacity: null,
-      allowFamily: false,
+      allowFamily: partial.config?.allowFamilyRegistration ?? false,
       shareableLink: "/events/registration?tab=public",
       conversionRate: 0,
       registrationDeadline: partial.registrationDeadline ?? null,
-      config: { ...DEFAULT_REGISTRATION_FORM_CONFIG },
+      config: partial.config ? { ...partial.config } : { ...DEFAULT_REGISTRATION_FORM_CONFIG },
     };
     setForms(prev => [newForm, ...prev]);
     setBuilderForm(newForm);

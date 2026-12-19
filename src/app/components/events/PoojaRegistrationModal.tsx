@@ -386,8 +386,7 @@ export const PoojaRegistrationModal: React.FC<PoojaRegistrationModalProps> = ({
     if ((event as any)?.poojaSevaId) return Number((event as any).poojaSevaId);
     if ((event as any)?.sevaId) return Number((event as any).sevaId);
     if (event?.id) {
-      const num = Number(String(event.id).replace(/\D/g, ""));
-      return isNaN(num) ? 0 : num;
+      return parseNumericId(event.id) ?? 0;
     }
     return 0;
   }, [event?.poojaId, (event as any)?.poojaSevaId, (event as any)?.sevaId, event?.id]);
@@ -533,7 +532,7 @@ export const PoojaRegistrationModal: React.FC<PoojaRegistrationModalProps> = ({
           const activeRegs = regs.filter((r: any) => r.status !== "CANCELLED");
 
           // Normalise the activity id — strip non-digits so "pooja-5", "5", 5 all compare as "5"
-          const currentSevaIdNumeric = String(event?.id || "").replace(/\D/g, "");
+          const currentSevaIdNumeric = String(parseNumericId(event?.id) ?? "");
           const currentCleanTitle = (poojaTitle || "").trim().toLowerCase();
           const currentMainEventId = event?.mainEventId ? String(event.mainEventId) : null;
 
@@ -542,7 +541,7 @@ export const PoojaRegistrationModal: React.FC<PoojaRegistrationModalProps> = ({
           // Priority 2: exact title match scoped to same mainEventId
           const currentEventReg = activeRegs.find((r: any) => {
             // Strategy 1 — normalised numeric activityId match
-            const regActIdNumeric = String(r.activityId || "").replace(/\D/g, "");
+            const regActIdNumeric = String(parseNumericId(r.activityId) ?? "");
             if (currentSevaIdNumeric && regActIdNumeric && currentSevaIdNumeric === regActIdNumeric) {
               return true;
             }
@@ -586,7 +585,7 @@ export const PoojaRegistrationModal: React.FC<PoojaRegistrationModalProps> = ({
               // Must be strictly scoped to the same parent mainEventId
               const regMainEventId = r.mainEventId ? String(r.mainEventId) : null;
               if (currentMainEventId && regMainEventId && currentMainEventId === regMainEventId) {
-                const regActIdNumeric = regActId.replace(/\D/g, "");
+                const regActIdNumeric = String(parseNumericId(regActId) ?? "");
                 return regActIdNumeric !== currentSevaIdNumeric;
               }
               return false;

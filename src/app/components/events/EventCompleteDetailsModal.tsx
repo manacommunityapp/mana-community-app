@@ -87,18 +87,18 @@ export const EventCompleteDetailsModal: React.FC<EventCompleteDetailsModalProps>
     return [];
   })();
   const filledContacts = eventContacts.filter(c => c.name?.trim() || c.phone?.trim());
-  const eventDescription = event?.description || "Experience the grand spiritual and cultural celebrations with traditional rituals, sacred pooja sevas, community feasts, cultural stage performances, and festive competitions for all residents.";
+  const eventDescription = event?.description?.trim() || "";
   const eventImage = resolveEventImage(event);
-  const eventStartDate = event?.startDate || event?.date || "Upcoming";
+  const eventStartDate = event?.startDate || event?.date || "Date not set";
   const eventEndDate = event?.endDate || (event?.startDate !== event?.date ? event?.date : null);
   const eventTime = event?.startTime && event?.endTime
     ? `${formatIndianTime(event.startTime)} – ${formatIndianTime(event.endTime)}`
-    : (formatIndianTime(event?.time || event?.startTime) || "06:00 AM – 10:00 PM");
-  const eventCapacity = event?.capacity || event?.maxAttendees || 500;
+    : (formatIndianTime(event?.time || event?.startTime) || "Time not set");
+  const eventCapacity = event?.capacity ?? event?.maxAttendees ?? null;
   const eventRegistered = event?.attendees ?? event?.registrationCount ?? 0;
   const eventFee = event?.price != null && Number(event.price) > 0 ? Number(event.price) : 0;
-  const organizerName = event?.organizerName || event?.organizer || "Temple Festival Committee";
-  const organizerContact = event?.organizerContact || event?.contactPhone || "+91 98765 43210";
+  const organizerName = event?.organizerName || event?.organizer || "";
+  const organizerContact = event?.organizerContact || event?.contactPhone || "";
   const statusStr = String(event?.status || "ACTIVE").toUpperCase();
   const isCancelled = statusStr === "CANCELLED";
 
@@ -354,7 +354,7 @@ export const EventCompleteDetailsModal: React.FC<EventCompleteDetailsModalProps>
               <span className="text-white/30 hidden sm:inline">·</span>
               <span className="flex items-center gap-1 font-medium truncate">
                 <MapPin className="w-3.5 h-3.5 text-rose-300 shrink-0" />
-                <span className="truncate">{eventLocation}</span>
+                <span className="truncate">{eventLocation || "Location not set"}</span>
               </span>
             </div>
           </div>
@@ -368,7 +368,7 @@ export const EventCompleteDetailsModal: React.FC<EventCompleteDetailsModalProps>
             </div>
             <div className="min-w-0">
               <p className="text-[10px] text-muted-foreground font-semibold uppercase">Capacity</p>
-              <p className="font-extrabold text-foreground truncate">{eventRegistered} / {eventCapacity} Registered</p>
+              <p className="font-extrabold text-foreground truncate">{eventRegistered}{eventCapacity != null ? ` / ${eventCapacity}` : ""} Registered</p>
             </div>
           </div>
 
@@ -511,7 +511,7 @@ export const EventCompleteDetailsModal: React.FC<EventCompleteDetailsModalProps>
                   <Sparkles className="w-4 h-4 text-amber-500" /> About this Festival &amp; Significance
                 </h3>
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  {eventDescription}
+                  {eventDescription || "No description provided for this event yet."}
                 </p>
               </div>
 

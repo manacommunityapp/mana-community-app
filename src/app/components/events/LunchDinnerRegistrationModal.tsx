@@ -18,7 +18,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { useAuth } from "../../../contexts/AuthContext";
-import { eventService } from "../../../services/events/eventService";
+import { eventService, parseNumericId } from "../../../services/events/eventService";
 import { userService } from "../../../services/common/userService";
 import { getStoredUser } from "../../../services/common/apiClient";
 import { showSuccess, showError } from "../../../utils/ToastUtils";
@@ -103,7 +103,7 @@ export function LunchDinnerRegistrationModal({
     if (!meal?.id) return;
     setCheckingExisting(true);
     try {
-      const mealIdNum = typeof meal.id === "number" ? meal.id : parseInt(String(meal.id).replace(/\D/g, ""), 10);
+      const mealIdNum = parseNumericId(meal.id);
       if (!mealIdNum) return;
       const regs = await eventService.getLunchDinnerRegistrations(mealIdNum).catch(() => []);
       if (Array.isArray(regs) && regs.length > 0) {
@@ -232,7 +232,7 @@ export function LunchDinnerRegistrationModal({
     setError("");
 
     try {
-      const numericMealId = typeof meal.id === "number" ? meal.id : parseInt(String(meal.id).replace(/\D/g, ""), 10) || undefined;
+      const numericMealId = parseNumericId(meal.id) ?? undefined;
       const numericMainEventId = meal.mainEventId ? Number(meal.mainEventId) : undefined;
       const targetUid = selectedTargetUserId || existingRegistration?.userId || (authUser as any)?.id;
 
