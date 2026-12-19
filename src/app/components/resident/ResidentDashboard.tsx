@@ -99,7 +99,7 @@ function fmtTime(t?: string): string {
   return `${((h + 11) % 12) + 1}:${m[2]} ${h >= 12 ? "PM" : "AM"}`;
 }
 
-function priorityRank(priority?: string): number {
+function priorityRank(priority?: string | null): number {
   const p = (priority || "").toUpperCase();
   if (["CRITICAL", "URGENT", "EMERGENCY"].includes(p)) return 0;
   if (["HIGH", "IMPORTANT"].includes(p)) return 1;
