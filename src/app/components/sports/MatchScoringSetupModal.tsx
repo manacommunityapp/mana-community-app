@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
   X,
   Sliders,
@@ -35,8 +35,15 @@ import {
 } from "./utils/sportScoringConstants";
 import { getCachedTeamLogo } from "./teams/teamImageUtils";
 import { TossCoin3D } from "./utils/TossCoin3D";
+import {
+  clearSetupDraft,
+  loadSetupDraft,
+  resolveSetupResumeStep,
+  saveSetupDraft,
+  type SetupStep,
+} from "./utils/cricketResume";
 
-export type SetupStep = "teams" | "rules" | "toss" | "score";
+export type { SetupStep };
 
 export interface MatchScoringSetupModalProps {
   isOpen: boolean;
@@ -44,6 +51,8 @@ export interface MatchScoringSetupModalProps {
   match: FeedLiveMatch;
   initialConfig?: ScoringConfig | null;
   configSource?: "match" | "default" | null;
+  initialTossWinnerTeamId?: number | null;
+  initialTossDecision?: TossDecision | string | null;
   isStarting?: boolean;
   onConfirmStart: (params: {
     oversLimit?: number;
@@ -64,6 +73,8 @@ export function MatchScoringSetupModal({
   match,
   initialConfig,
   configSource,
+  initialTossWinnerTeamId,
+  initialTossDecision,
   isStarting = false,
   onConfirmStart,
   onOpenRulesModal,
@@ -72,14 +83,9 @@ export function MatchScoringSetupModal({
   const sportType = getSportType(sportName) || "DEFAULT";
   const isCricket = isCricketSport(sportName);
 
-  // Stepper state: always start at Step 1 ("teams") -> 2. Rules -> 3. Toss -> 4. Score
+  // Stepper state: 1. Teams -> 2. Rules -> 3. Toss -> 4. Score (resumes where left off if closed)
   const [currentStep, setCurrentStep] = useState<SetupStep>("teams");
-
-  useEffect(() => {
-    if (isOpen) {
-      setCurrentStep("teams");
-    }
-  }, [isOpen, match.matchId]);
+  const draftHydratedRef = useRef(false);
 
   // Cricket format state
   const initialOvers = initialConfig?.oversPerInnings && initialConfig.oversPerInnings > 0
@@ -130,6 +136,64 @@ export function MatchScoringSetupModal({
 
   // Saving state
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) {
+      draftHydratedRef.current = false;
+      return;
+    }
+    const draft = loadSetupDraft(match.matchId);
+    const resolved = resolveSetupResumeStep({
+      draft,
+      initialTossWinnerTeamId,
+      initialTossDecision,
+      teamAId: match.teamAId,
+      teamBId: match.teamBId,
+    });
+    setCurrentStep(resolved.step);
+    setTossWinnerSide(resolved.tossWinnerSide);
+    setTossDecision(resolved.tossDecision);
+    if (draft?.oversLimit && draft.oversLimit > 0) {
+      setOversLimit(draft.oversLimit);
+      setIsCustomOvers(!CRICKET_OVERS_PRESETS.includes(draft.oversLimit));
+      setCustomOversInput(
+        CRICKET_OVERS_PRESETS.includes(draft.oversLimit) ? "" : String(draft.oversLimit)
+      );
+    }
+    if (draft?.ballsPerOver && draft.ballsPerOver > 0) {
+      setBallsPerOver(draft.ballsPerOver);
+    }
+    if (draft?.maxOversPerBowler && draft.maxOversPerBowler > 0) {
+      setMaxOversPerBowler(draft.maxOversPerBowler);
+    }
+    if (draft?.houseRules) {
+      setHouseRules(draft.houseRules);
+    }
+    draftHydratedRef.current = true;
+  }, [isOpen, match.matchId, initialTossWinnerTeamId, initialTossDecision, match.teamAId, match.teamBId]);
+
+  useEffect(() => {
+    if (!isOpen || !draftHydratedRef.current) return;
+    saveSetupDraft(match.matchId, {
+      step: currentStep,
+      oversLimit,
+      ballsPerOver,
+      maxOversPerBowler,
+      houseRules,
+      tossWinnerSide,
+      tossDecision,
+    });
+  }, [
+    isOpen,
+    match.matchId,
+    currentStep,
+    oversLimit,
+    ballsPerOver,
+    maxOversPerBowler,
+    houseRules,
+    tossWinnerSide,
+    tossDecision,
+  ]);
 
   // Sync when initialConfig changes
   useEffect(() => {
@@ -311,6 +375,7 @@ export function MatchScoringSetupModal({
         tossWinnerTeamId,
         tossDecision: tossDec,
       });
+      clearSetupDraft(match.matchId);
     } catch (e: any) {
       toast.error(e?.message || "Failed to start scoring setup.");
     } finally {

@@ -65,6 +65,7 @@ import { TournamentOperationsHub } from "./admin/TournamentOperationsHub";
 import { MatchScoringRulesModal } from "./MatchScoringRulesModal";
 import { MatchScoringSetupModal } from "./MatchScoringSetupModal";
 import type { HouseRulesConfig } from "./utils/cricketUtils";
+import { clearSetupDraft, hasCricketLiveOrTossProgress } from "./utils/cricketResume";
 import { EmergencyScoreModal } from "./EmergencyScoreModal";
 import { StageProgressionBar } from "./StageProgressionBar";
 import {
@@ -1342,18 +1343,22 @@ export function SportsSchedule() {
     setActiveMatchSport(fixture.sport);
     setActiveMatchFixture({ configId: fixture.configId, teamAId: fixture.teamAId, teamBId: fixture.teamBId, team1: fixture.team1, team2: fixture.team2, roundName: fixture.roundName, tournamentName: fixture.tournamentName, eventName: fixture.eventName });
 
-    const hasLiveProgress = Boolean(String(fixture.score1 || "").trim() || String(fixture.score2 || "").trim());
+    const sportType = getSportType(fixture.sport || fixture.eventName || "Sports") || "DEFAULT";
+    const isCricketMatch = isCricketSport(fixture.sport || fixture.eventName || "");
+    const [matchConfig, defaultConfig, liveState] = await Promise.all([
+      tournamentService.getMatchScoringConfig(fixture.matchId).catch(() => null),
+      tournamentService.getDefaultScoringConfig(sportType).catch(() => null),
+      isCricketMatch ? tournamentService.getLiveMatchState(fixture.matchId).catch(() => null) : Promise.resolve(null),
+    ]);
+
+    const hasLiveProgress = isCricketMatch
+      ? hasCricketLiveOrTossProgress(liveState, fixture.score1, fixture.score2)
+      : Boolean(String(fixture.score1 || "").trim() || String(fixture.score2 || "").trim());
     if (hasLiveProgress) {
       setLiveScoringMatchId(fixture.matchId);
       return;
     }
 
-    const sportType = getSportType(fixture.sport || fixture.eventName || "Sports") || "DEFAULT";
-    const [matchConfig, defaultConfig] = await Promise.all([
-      tournamentService.getMatchScoringConfig(fixture.matchId).catch(() => null),
-      tournamentService.getDefaultScoringConfig(sportType).catch(() => null),
-    ]);
-    const isCricketMatch = isCricketSport(fixture.sport || fixture.eventName || "");
     const effectiveConfig = isCricketMatch
       ? (matchConfig?.oversPerInnings && matchConfig.oversPerInnings > 0 ? matchConfig : null)
       : matchConfig || defaultConfig;
@@ -1420,10 +1425,11 @@ export function SportsSchedule() {
             tossWinnerTeamId: params.tossWinnerTeamId,
             tossDecision: params.tossDecision,
           });
-        } catch {
-          // Non-blocking if toss API fails
+        } catch (error) {
+          if (isCricketSport(sportName)) throw error;
         }
       }
+      clearSetupDraft(match.matchId);
       setScoreSetupFixture(null);
       setLiveScoringMatchId(match.matchId);
     } catch (error: any) {

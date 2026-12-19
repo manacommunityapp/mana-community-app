@@ -957,11 +957,11 @@ export function ReplaceBatterModal({
 
   useEffect(() => {
     if (isOpen) {
-      setSlot("striker");
+      setSlot(!strikerId ? "striker" : !nonStrikerId ? "nonStriker" : "striker");
       setNewPlayerId(availableIncomingBatters[0]?.id || 0);
-      setMarkRetiredHurt(true);
+      setMarkRetiredHurt(!(!strikerId || !nonStrikerId));
     }
-  }, [isOpen, availableIncomingBatters]);
+  }, [isOpen, availableIncomingBatters, strikerId, nonStrikerId]);
 
   if (!isOpen) return null;
 

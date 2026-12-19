@@ -39,8 +39,16 @@ const SPORT_TOSS_CONFIG: Record<string, SportTossConfig> = {
 
 function getSportConfig(sportType?: string): SportTossConfig {
   if (!sportType) return SPORT_TOSS_CONFIG.DEFAULT;
-  const key = sportType.toUpperCase().replace(/[\s-]/g, "_");
-  return SPORT_TOSS_CONFIG[key] ?? SPORT_TOSS_CONFIG.DEFAULT;
+  const key = sportType
+    .trim()
+    .toUpperCase()
+    .replace(/[()]+/g, "")
+    .replace(/[\s-]+/g, "_")
+    .replace(/_+/g, "_")
+    .replace(/^_|_$/g, "");
+  if (SPORT_TOSS_CONFIG[key]) return SPORT_TOSS_CONFIG[key];
+  if (key.includes("CRICKET")) return SPORT_TOSS_CONFIG.CRICKET;
+  return SPORT_TOSS_CONFIG.DEFAULT;
 }
 
 interface TossSetupModalProps {
