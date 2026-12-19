@@ -129,6 +129,7 @@ export function GenericLiveScoringPanel({
   const [leaseMessage, setLeaseMessage] = useState<string | null>(null);
   const pendingAckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingSnapshotRef = useRef<GenericMatchState | null>(null);
+  const scoreActionInFlightRef = useRef(false);
 
   const clearPendingAck = useCallback(() => {
     if (pendingAckTimerRef.current) {
@@ -179,7 +180,12 @@ export function GenericLiveScoringPanel({
       }
       setState(s);
     } catch {
-      setError("Failed to load match state");
+      setState((prev) => {
+        if (!prev) {
+          setError("Failed to load match state");
+        }
+        return prev;
+      });
     }
   }, [matchId]);
 
@@ -394,7 +400,7 @@ export function GenericLiveScoringPanel({
       points: number,
       playerId?: number
     ) => {
-      if (!state || saving || state.status === "COMPLETED") return;
+      if (!state || saving || scoreActionInFlightRef.current || state.status === "COMPLETED") return;
       if (leaseStatus !== "active" || fencingTokenRef.current == null) {
         toast.error(leaseMessage || "Active scorer lease required before recording scores.");
         return;
@@ -452,42 +458,12 @@ export function GenericLiveScoringPanel({
         fencingToken: fencingTokenRef.current,
       };
 
+      scoreActionInFlightRef.current = true;
+      setSaving(true);
       try {
-        if (stompClient.connected) {
-          // Publish via WebSocket and await broadcast confirmation; reconcile or rollback on timeout.
-          clearPendingAck();
-          pendingSnapshotRef.current = prevState;
-          stompClient.publish(`/app/generic-match/${matchId}/score`, req);
-          const expectedPrevVersion = prevState.matchVersion;
-          pendingAckTimerRef.current = setTimeout(() => {
-            pendingAckTimerRef.current = null;
-            void (async () => {
-              try {
-                const latest = await tournamentService.getGenericMatchState(matchId);
-                if (latest?.matchVersion != null) {
-                  matchVersionRef.current = latest.matchVersion;
-                }
-                if (expectedPrevVersion != null && latest.matchVersion === expectedPrevVersion) {
-                  setState(latest);
-                  toast.error("Live score update was not confirmed by server; reverted to server state.");
-                } else {
-                  setState(latest);
-                }
-              } catch {
-                if (pendingSnapshotRef.current) {
-                  setState(pendingSnapshotRef.current);
-                }
-                toast.error("Lost connection while confirming score update; reverted.");
-              } finally {
-                pendingSnapshotRef.current = null;
-              }
-            })();
-          }, 3000);
-        } else {
-          setSaving(true);
-          await tournamentService.recordGenericScore(req);
-          await fetchState();
-        }
+        clearPendingAck();
+        await tournamentService.recordGenericScore(req);
+        await fetchState();
       } catch (err: any) {
         // Rollback optimistic state if send failed
         clearPendingAck();
@@ -497,6 +473,7 @@ export function GenericLiveScoringPanel({
         }
         toast.error(err?.message || "Failed to record score");
       } finally {
+        scoreActionInFlightRef.current = false;
         setSaving(false);
       }
     },
@@ -504,47 +481,22 @@ export function GenericLiveScoringPanel({
   );
 
   const handleUndo = useCallback(async () => {
-    if (!state || saving) return;
+    if (!state || saving || scoreActionInFlightRef.current) return;
     if (leaseStatus !== "active" || fencingTokenRef.current == null) {
       toast.error(leaseMessage || "Active scorer lease required before undoing events.");
       return;
     }
+    scoreActionInFlightRef.current = true;
     setSaving(true);
-    const prevState = state;
     const concurrency = {
       expectedVersion: matchVersionRef.current ?? state.matchVersion,
       fencingToken: fencingTokenRef.current,
     };
     try {
-      if (stompClient.connected) {
-        clearPendingAck();
-        pendingSnapshotRef.current = prevState;
-        stompClient.publish(`/app/generic-match/${matchId}/undo`, concurrency);
-        const expectedPrevVersion = prevState.matchVersion;
-        pendingAckTimerRef.current = setTimeout(() => {
-          pendingAckTimerRef.current = null;
-          void (async () => {
-            try {
-              const latest = await tournamentService.getGenericMatchState(matchId);
-              if (latest?.matchVersion != null) {
-                matchVersionRef.current = latest.matchVersion;
-              }
-              setState(latest);
-              if (expectedPrevVersion != null && latest.matchVersion === expectedPrevVersion) {
-                toast.warning("Undo was not confirmed by server; synced latest match state.");
-              }
-            } catch {
-              // ignore timeout sync failure
-            } finally {
-              pendingSnapshotRef.current = null;
-            }
-          })();
-        }, 3000);
-      } else {
-        await tournamentService.undoGenericEvent(matchId, concurrency);
-        await fetchState();
-      }
-      toast.success("Last event undo requested");
+      clearPendingAck();
+      await tournamentService.undoGenericEvent(matchId, concurrency);
+      await fetchState();
+      toast.success("Last event undone");
     } catch (err: any) {
       clearPendingAck();
       if ((err?.status ?? err?.response?.status) === 409) {
@@ -552,6 +504,7 @@ export function GenericLiveScoringPanel({
       }
       toast.error(err?.message || "Failed to undo");
     } finally {
+      scoreActionInFlightRef.current = false;
       setSaving(false);
     }
   }, [state, saving, matchId, fetchState, clearPendingAck, leaseStatus, leaseMessage]);
@@ -1835,8 +1788,8 @@ export function GenericLiveScoringPanel({
             teamBId={teamB.id}
             teamAName={teamA.name}
             teamBName={teamB.name}
-            onSaved={() => {
-              fetchState();
+            onSaved={async () => {
+              await fetchState();
               setShowTossModal(false);
             }}
             sportType={sportType}

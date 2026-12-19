@@ -556,8 +556,8 @@ export interface GenericMatchState {
   periodsWonB: number;
   periods: PeriodScore[];
   recentEvents: GenericScoreEvent[];
-  tossWinnerTeamId?: number;
-  tossDecision?: TossDecision;
+  tossWinnerTeamId?: number | null;
+  tossDecision?: TossDecision | null;
   scoringConfig?: ScoringConfig;
   scoreA?: number;
   scoreB?: number;

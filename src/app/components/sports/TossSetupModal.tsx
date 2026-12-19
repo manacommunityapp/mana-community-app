@@ -59,7 +59,7 @@ interface TossSetupModalProps {
   teamBId: number;
   teamAName: string;
   teamBName: string;
-  onSaved: () => void;
+  onSaved: () => void | Promise<void>;
   sportType?: string;
 }
 
@@ -115,7 +115,7 @@ export function TossSetupModal({
       const winnerName = winnerId === teamAId ? teamAName : teamBName;
       const decisionLabel = dec === cfg.goFirstValue ? cfg.goFirstLabel : cfg.goSecondLabel;
       toast.success(`Toss saved — ${winnerName}: ${decisionLabel}`);
-      onSaved();
+      await onSaved();
       onClose();
     } catch (e: any) {
       toast.error(e?.message || "Failed to save toss");
