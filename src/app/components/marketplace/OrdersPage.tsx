@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useLocation } from "react-router";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import {
@@ -6,7 +7,8 @@ import {
   Loader2, ChevronLeft, ChevronRight, ArrowRightLeft, ShieldCheck,
   QrCode, KeyRound, Check, X, Shield, MapPin, CreditCard, Banknote
 } from "lucide-react";
-import { orderService, type OrderResponse } from "../../../services/marketplace/listingService";
+import { orderService, isAwaitingOnlinePayment, type OrderResponse } from "../../../services/marketplace/listingService";
+import { MarketOrderPayModal } from "./MarketOrderPayModal";
 import { useAuth } from "../../../contexts/AuthContext";
 import { CREATE_LISTING } from "../../../constants/permissions";
 import { USE_MOCK_DATA, MOCK_ORDERS, paginate } from "./mockData";
@@ -31,10 +33,19 @@ function timeAgo(dateStr: string): string {
 const statusConfig: Record<string, { icon: typeof Clock; color: string; bg: string }> = {
   PENDING: { icon: Clock, color: "text-amber-600", bg: "bg-amber-50 border-amber-200 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-800" },
   CONFIRMED: { icon: Package, color: "text-blue-600", bg: "bg-blue-50 border-blue-200 dark:bg-blue-950/40 dark:text-blue-400 dark:border-blue-800" },
+  PROCESSING: { icon: Package, color: "text-blue-600", bg: "bg-blue-50 border-blue-200 dark:bg-blue-950/40 dark:text-blue-400 dark:border-blue-800" },
+  SHIPPED: { icon: Truck, color: "text-violet-600", bg: "bg-violet-50 border-violet-200 dark:bg-violet-950/40 dark:text-violet-400 dark:border-violet-800" },
   DELIVERED: { icon: Truck, color: "text-violet-600", bg: "bg-violet-50 border-violet-200 dark:bg-violet-950/40 dark:text-violet-400 dark:border-violet-800" },
   COMPLETED: { icon: CheckCircle, color: "text-emerald-600", bg: "bg-emerald-50 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800" },
   CANCELLED: { icon: XCircle, color: "text-rose-600", bg: "bg-rose-50 border-rose-200 dark:bg-rose-950/40 dark:text-rose-400 dark:border-rose-800" },
+  REFUNDED: { icon: XCircle, color: "text-rose-600", bg: "bg-rose-50 border-rose-200 dark:bg-rose-950/40 dark:text-rose-400 dark:border-rose-800" },
 };
+
+/** How far along the four-step tracker an order is (0 = placed … 3 = delivered). */
+const STEP_OF: Record<string, number> = {
+  PENDING: 0, CONFIRMED: 1, PROCESSING: 1, SHIPPED: 2, DELIVERED: 3, COMPLETED: 3,
+};
+const CLOSED = ["DELIVERED", "COMPLETED", "CANCELLED", "REFUNDED"];
 
 export function OrdersPage() {
   const { hasPermission } = useAuth();
@@ -49,6 +60,12 @@ export function OrdersPage() {
   const [verifyingOrder, setVerifyingOrder] = useState<OrderResponse | null>(null);
   const [inputOtp, setInputOtp] = useState("");
   const [verifying, setVerifying] = useState(false);
+
+  // Online payment, and the handover PINs buyers have asked for this session
+  const [payingOrder, setPayingOrder] = useState<OrderResponse | null>(null);
+  const [pins, setPins] = useState<Record<number, string>>({});
+  const location = useLocation();
+  const payOrderId = (location.state as { payOrderId?: number } | null)?.payOrderId;
 
   useEffect(() => {
     setLoading(true);
@@ -72,6 +89,28 @@ export function OrdersPage() {
     }
   }, [tab, page]);
 
+  // Arriving from checkout with a wallet order: open its payment once the orders are on screen.
+  useEffect(() => {
+    if (!payOrderId || payingOrder) return;
+    const target = orders.find((o) => o.id === payOrderId);
+    if (target && isAwaitingOnlinePayment(target)) {
+      setPayingOrder(target);
+      window.history.replaceState({}, "");
+    }
+  }, [payOrderId, orders, payingOrder]);
+
+  const replaceOrder = (updated: OrderResponse) =>
+    setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+
+  const showMyPin = async (orderId: number) => {
+    try {
+      const { otpPin } = await orderService.issueHandoverPin(orderId);
+      setPins((prev) => ({ ...prev, [orderId]: otpPin }));
+    } catch {
+      showError("Couldn't get your handover PIN.");
+    }
+  };
+
   const handleStatusUpdate = async (orderId: number, status: string) => {
     try {
       if (USE_MOCK_DATA) {
@@ -81,8 +120,8 @@ export function OrdersPage() {
         setOrders((prev) => prev.map((o) => o.id === orderId ? updated : o));
       }
       showSuccess(`Order status updated to ${status}`);
-    } catch {
-      showError("Failed to update status.");
+    } catch (e) {
+      showError(e instanceof Error && e.message ? e.message : "Failed to update status.");
     }
   };
 
@@ -101,16 +140,14 @@ export function OrdersPage() {
           prev.map((o) => (o.id === verifyingOrder.id ? { ...o, status: "COMPLETED", paymentStatus: "PAID" } : o))
         );
       } else {
-        await orderService.verifyOtp(verifyingOrder.id, inputOtp);
-        setOrders((prev) =>
-          prev.map((o) => (o.id === verifyingOrder.id ? { ...o, status: "COMPLETED", paymentStatus: "PAID" } : o))
-        );
+        // The server marks the order DELIVERED; completing it (which pays out) is the seller's next step.
+        replaceOrder(await orderService.verifyOtp(verifyingOrder.id, inputOtp));
       }
-      showSuccess("OTP Verified! Package successfully handed over.");
+      showSuccess("PIN verified. Handover recorded; complete the order to finish.");
       setVerifyingOrder(null);
       setInputOtp("");
-    } catch {
-      showError("Failed to verify OTP.");
+    } catch (e) {
+      showError(e instanceof Error && e.message ? e.message : "Failed to verify PIN.");
     } finally {
       setVerifying(false);
     }
@@ -126,8 +163,8 @@ export function OrdersPage() {
         setOrders((prev) => prev.map((o) => o.id === orderId ? { ...o, status: "CANCELLED" } : o));
       }
       showSuccess("Order cancelled");
-    } catch {
-      showError("Failed to cancel order.");
+    } catch (e) {
+      showError(e instanceof Error && e.message ? e.message : "Failed to cancel order.");
     }
   };
 
@@ -171,7 +208,13 @@ export function OrdersPage() {
             const statusInfo = statusConfig[order.status] || statusConfig.PENDING;
             const StatusIcon = statusInfo.icon;
             const firstItem = order.items?.[0];
-            const hasGateOtp = order.pickupOtp && ["GATE_SECURITY", "CLUBHOUSE"].includes(order.deliveryMethod || "");
+            const online = order.paymentMode !== "CASH_ON_HANDOVER";
+            const awaitingPayment = !USE_MOCK_DATA && isAwaitingOnlinePayment(order);
+            // The handover PIN exists from the start, but an unpaid online order is not handed over yet.
+            const handoverOpen = !CLOSED.includes(order.status) && !(online && order.paymentStatus !== "PAID");
+            const myPin = pins[order.id] ?? order.pickupOtp;
+            const step = STEP_OF[order.status] ?? 0;
+            const canCancel = ["PENDING", "CONFIRMED"].includes(order.status) && !(online && order.paymentStatus === "PAID");
 
             return (
               <div key={order.id} className="bg-white dark:bg-[#1E1E36] rounded-3xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs space-y-4">
@@ -201,19 +244,19 @@ export function OrdersPage() {
                 {/* Timeline Step-by-Step Step Tracker */}
                 <div className="py-2">
                   <div className="grid grid-cols-4 gap-2 text-center relative">
-                    <div className={cn("flex flex-col items-center space-y-1 z-10", ["PENDING", "CONFIRMED", "DELIVERED", "COMPLETED"].includes(order.status) ? "text-indigo-600 dark:text-indigo-400" : "text-slate-300")}>
+                    <div className={cn("flex flex-col items-center space-y-1 z-10", order.status !== "CANCELLED" && order.status !== "REFUNDED" ? "text-indigo-600 dark:text-indigo-400" : "text-slate-300")}>
                       <div className="w-6 h-6 rounded-full bg-indigo-100 dark:bg-indigo-950/60 border-2 border-indigo-600 flex items-center justify-center font-bold text-[10px]">1</div>
                       <span className="text-[10px] font-bold">Placed</span>
                     </div>
-                    <div className={cn("flex flex-col items-center space-y-1 z-10", ["CONFIRMED", "DELIVERED", "COMPLETED"].includes(order.status) ? "text-indigo-600 dark:text-indigo-400" : "text-slate-300")}>
+                    <div className={cn("flex flex-col items-center space-y-1 z-10", step >= 1 && !["CANCELLED", "REFUNDED"].includes(order.status) ? "text-indigo-600 dark:text-indigo-400" : "text-slate-300")}>
                       <div className="w-6 h-6 rounded-full bg-indigo-100 dark:bg-indigo-950/60 border-2 border-indigo-600 flex items-center justify-center font-bold text-[10px]">2</div>
                       <span className="text-[10px] font-bold">Confirmed</span>
                     </div>
-                    <div className={cn("flex flex-col items-center space-y-1 z-10", ["DELIVERED", "COMPLETED"].includes(order.status) ? "text-indigo-600 dark:text-indigo-400" : "text-slate-300")}>
+                    <div className={cn("flex flex-col items-center space-y-1 z-10", step >= 2 && !["CANCELLED", "REFUNDED"].includes(order.status) ? "text-indigo-600 dark:text-indigo-400" : "text-slate-300")}>
                       <div className="w-6 h-6 rounded-full bg-indigo-100 dark:bg-indigo-950/60 border-2 border-indigo-600 flex items-center justify-center font-bold text-[10px]">3</div>
-                      <span className="text-[10px] font-bold">In Transit</span>
+                      <span className="text-[10px] font-bold">On the way</span>
                     </div>
-                    <div className={cn("flex flex-col items-center space-y-1 z-10", order.status === "COMPLETED" ? "text-emerald-600" : "text-slate-300")}>
+                    <div className={cn("flex flex-col items-center space-y-1 z-10", step >= 3 && order.status !== "CANCELLED" ? "text-emerald-600" : "text-slate-300")}>
                       <div className="w-6 h-6 rounded-full bg-emerald-100 dark:bg-emerald-950/60 border-2 border-emerald-600 flex items-center justify-center font-bold text-[10px]">4</div>
                       <span className="text-[10px] font-bold">Delivered</span>
                     </div>
@@ -228,66 +271,92 @@ export function OrdersPage() {
                   </div>
                   <div className="text-left sm:text-right">
                     <p className="text-sm font-black text-indigo-600 dark:text-indigo-400">{formatPrice(order.totalAmount)}</p>
+                    {(order.discountAmount ?? 0) > 0 && (
+                      <p className="text-[10px] text-emerald-600">
+                        Saved {formatPrice(order.discountAmount ?? 0)}{order.couponCode ? ` with ${order.couponCode}` : ""}
+                      </p>
+                    )}
                     <p className="text-[10px] text-slate-400">{tab === "buying" ? `Seller: ${order.seller?.fullName || "Neighbor"}` : `Buyer: ${order.buyer?.fullName || "Neighbor"}`}</p>
                   </div>
                 </div>
 
-                {/* Gate Security / Clubhouse Handover Pass (OTP & QR) */}
-                {hasGateOtp && order.status !== "COMPLETED" && order.status !== "CANCELLED" && (
+                {/* Online payment still due */}
+                {awaitingPayment && (
+                  <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 p-3.5 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <p className="text-xs text-amber-800 dark:text-amber-300">
+                      {tab === "buying"
+                        ? `Pay ${formatPrice(order.totalAmount)} from your Mana Wallet so the seller can start on this order.`
+                        : "Waiting for the buyer to pay before you can start."}
+                      {order.paymentStatus === "FAILED" && " The last payment attempt failed."}
+                    </p>
+                    {tab === "buying" && (
+                      <button onClick={() => setPayingOrder(order)} className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl cursor-pointer shrink-0">
+                        Pay now
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {/* Handover PIN: the buyer reads it out, the seller types it in */}
+                {handoverOpen && (
                   <div className="bg-indigo-50/50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 p-3.5 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
                         <KeyRound className="w-5 h-5" />
                       </div>
                       <div>
-                        <div className="text-xs font-black text-indigo-900 dark:text-indigo-200 flex items-center gap-1">
-                          Gate Security Handover Pass
-                        </div>
+                        <div className="text-xs font-black text-indigo-900 dark:text-indigo-200">Handover PIN</div>
                         <p className="text-[10px] text-slate-500 dark:text-slate-400">
                           {tab === "buying"
-                            ? "Show this 4-digit PIN to the security guard/clubhouse desk when collecting your parcel."
-                            : "Enter this OTP when handing over package at security gate."}
+                            ? "Give this 4-digit PIN to the seller when you collect your order. Asking again gives a new PIN and the old one stops working."
+                            : "Ask the buyer for their 4-digit PIN and enter it when you hand the order over."}
                         </p>
                       </div>
                     </div>
 
                     <div className="flex items-center gap-2">
-                      <div className="px-3.5 py-1.5 bg-white dark:bg-[#1E1E36] rounded-xl border border-indigo-200 dark:border-indigo-800 font-mono text-sm font-black tracking-widest text-indigo-600 dark:text-indigo-400">
-                        {order.pickupOtp}
-                      </div>
-                      {tab === "selling" && (
-                        <button
-                          onClick={() => setVerifyingOrder(order)}
-                          className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl cursor-pointer"
-                        >
-                          Verify OTP
+                      {tab === "buying" ? (
+                        myPin ? (
+                          <div className="px-3.5 py-1.5 bg-white dark:bg-[#1E1E36] rounded-xl border border-indigo-200 dark:border-indigo-800 font-mono text-sm font-black tracking-widest text-indigo-600 dark:text-indigo-400">
+                            {myPin}
+                          </div>
+                        ) : (
+                          <button onClick={() => showMyPin(order.id)} className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl cursor-pointer">
+                            Show my PIN
+                          </button>
+                        )
+                      ) : (
+                        <button onClick={() => setVerifyingOrder(order)} className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl cursor-pointer">
+                          Enter buyer's PIN
                         </button>
                       )}
                     </div>
                   </div>
                 )}
 
-                {/* Seller Status Controllers */}
-                {tab === "selling" && order.status !== "COMPLETED" && order.status !== "CANCELLED" && (
+                {/* Order controls */}
+                {!["COMPLETED", "CANCELLED", "REFUNDED"].includes(order.status) && (tab === "selling" || canCancel) && (
                   <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                    {order.status === "PENDING" && (
+                    {tab === "selling" && !awaitingPayment && order.status === "PENDING" && (
                       <button onClick={() => handleStatusUpdate(order.id, "CONFIRMED")} className="px-3 py-1.5 bg-blue-600 text-white text-xs font-bold rounded-xl cursor-pointer">
                         Confirm Order
                       </button>
                     )}
-                    {order.status === "CONFIRMED" && (
-                      <button onClick={() => handleStatusUpdate(order.id, "DELIVERED")} className="px-3 py-1.5 bg-violet-600 text-white text-xs font-bold rounded-xl cursor-pointer">
-                        Mark Dispatched / Drop at Gate
+                    {tab === "selling" && !awaitingPayment && ["CONFIRMED", "PROCESSING"].includes(order.status) && (
+                      <button onClick={() => handleStatusUpdate(order.id, "SHIPPED")} className="px-3 py-1.5 bg-violet-600 text-white text-xs font-bold rounded-xl cursor-pointer">
+                        Mark Ready / Dispatched
                       </button>
                     )}
-                    {order.status === "DELIVERED" && (
+                    {tab === "selling" && order.status === "DELIVERED" && (
                       <button onClick={() => handleStatusUpdate(order.id, "COMPLETED")} className="px-3 py-1.5 bg-emerald-600 text-white text-xs font-bold rounded-xl cursor-pointer">
                         Complete Order
                       </button>
                     )}
-                    <button onClick={() => handleCancel(order.id)} className="px-3 py-1.5 bg-rose-50 text-rose-600 text-xs font-bold rounded-xl cursor-pointer">
-                      Cancel
-                    </button>
+                    {canCancel && (
+                      <button onClick={() => handleCancel(order.id)} className="px-3 py-1.5 bg-rose-50 text-rose-600 text-xs font-bold rounded-xl cursor-pointer">
+                        Cancel
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -296,13 +365,21 @@ export function OrdersPage() {
         </div>
       )}
 
-      {/* ── Verify Pickup OTP Modal ── */}
+      {payingOrder && (
+        <MarketOrderPayModal
+          order={payingOrder}
+          onClose={() => setPayingOrder(null)}
+          onPaid={(updated) => { replaceOrder(updated); setPayingOrder(null); showSuccess("Payment received. The seller can start on your order."); }}
+        />
+      )}
+
+      {/* ── Verify Handover PIN Modal ── */}
       {verifyingOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
           <div className="bg-white dark:bg-[#1E1E36] rounded-3xl p-6 w-full max-w-sm border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 text-center">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-emerald-500" /> Verify Gate Pickup OTP
+                <ShieldCheck className="w-4 h-4 text-emerald-500" /> Verify Handover PIN
               </h3>
               <button onClick={() => setVerifyingOrder(null)} className="p-1 text-slate-400 hover:text-slate-600">
                 <X className="w-5 h-5" />
@@ -310,14 +387,14 @@ export function OrdersPage() {
             </div>
 
             <form onSubmit={handleVerifyOtp} className="space-y-3">
-              <p className="text-xs text-slate-400">Ask the collecting resident or guard for their 4-digit pickup code.</p>
+              <p className="text-xs text-slate-400">Ask the buyer for the 4-digit PIN shown on their order.</p>
               <input
                 type="text"
                 maxLength={4}
                 required
                 value={inputOtp}
                 onChange={(e) => setInputOtp(e.target.value)}
-                placeholder="4-digit OTP"
+                placeholder="4-digit PIN"
                 className="w-full text-center tracking-widest font-mono text-lg font-black px-4 py-2.5 bg-slate-50 dark:bg-[#262644] border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:border-indigo-600 text-slate-900 dark:text-white"
               />
 

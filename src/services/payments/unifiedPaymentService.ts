@@ -20,6 +20,8 @@ export type PaymentReferenceType =
   | "SPORTS_REGISTRATION"
   | "FOOD_ORDER"
   | "MARKETPLACE_ORDER"
+  /** A neighbour-to-neighbour marketplace listing order (`MarketOrder` id). `MARKETPLACE_ORDER` is a commerce order. */
+  | "MARKET_LISTING_ORDER"
   | "HEALTH_BOOKING"
   | "AMENITY_BOOKING"
   | "TRIP_SETTLEMENT"
