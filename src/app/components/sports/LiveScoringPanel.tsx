@@ -31,6 +31,11 @@ import {
   isFreeHitActive,
   type HouseRulesConfig,
 } from "./utils/cricketUtils";
+import {
+  computeInnings1BreakPending,
+  loadLiveUiCheckpoint,
+  saveLiveUiCheckpoint,
+} from "./utils/cricketResume";
 import { toast } from "sonner";
 import { SportsDisputeModal } from "./SportsDisputeModal";
 import { EmergencyScoreModal } from "./EmergencyScoreModal";
@@ -521,6 +526,10 @@ export function LiveScoringPanel({
       }
       setWsConnected(true);
     });
+    const unsubErrors = stompClient.subscribe("/user/queue/errors", (body: any) => {
+      toast.error(body?.error || "Live score update was rejected by the server.");
+      void fetchState();
+    });
     setWsConnected(stompClient.connected);
 
     void loadPlayers();
@@ -535,6 +544,7 @@ export function LiveScoringPanel({
         void tournamentService.releaseScorerLease(matchId, token).catch(() => {});
       }
       unsub();
+      unsubErrors();
       unsubConnect();
       unsubDisconnect();
     };
@@ -557,8 +567,9 @@ export function LiveScoringPanel({
           : ""
     );
 
-    // Follow the server only when the deliveries changed. Otherwise a refresh would undo
-    // the scorer's own choices (next bowler, swapped strike, incoming batter).
+    // Follow the server only when the deliveries changed, restoring any matching unbowled
+    // UI checkpoint so closing/reopening resumes at the exact step where scoring stopped.
+    const isInitialSync = !syncedDeliveryRef.current;
     const lastBall = state.recentBalls?.[state.recentBalls.length - 1];
     const delivery = `${matchId}:${state.currentInnings}:${lastBall?.id ?? 0}:${state.tossWinnerTeamId ?? 0}`;
     if (delivery === syncedDeliveryRef.current) return;
@@ -566,19 +577,81 @@ export function LiveScoringPanel({
 
     const current = state.currentInnings === 2 ? state.innings2 : state.innings1;
     const dismissed = new Set((current?.batters ?? []).filter((b) => b.isOut).map((b) => b.playerId));
+    const checkpoint = loadLiveUiCheckpoint(matchId);
+    const matchingCheckpoint = checkpoint && checkpoint.deliveryKey === delivery ? checkpoint : null;
     // An empty slot on the server means a wicket fell: keep the replacement already picked.
-    const keep = (picked: number, otherEnd?: number) =>
-      picked && !dismissed.has(picked) && picked !== otherEnd ? picked : 0;
+    const keep = (picked: number, savedId?: number, otherEnd?: number) => {
+      const candidate = picked || savedId || 0;
+      return candidate && !dismissed.has(candidate) && candidate !== otherEnd ? candidate : 0;
+    };
+    const bpo = state.ballsPerOver || 6;
     const overFinished =
       Boolean(lastBall) &&
       !["WIDE", "NO_BALL", "PENALTY"].includes(lastBall?.extrasType ?? "") &&
-      getLegalBallsInCurrentOver(current?.totalOvers ?? "") === (state.ballsPerOver || 6);
+      getLegalBallsInCurrentOver(current?.totalOvers ?? "") === bpo;
+
+    const breakPending =
+      computeInnings1BreakPending(state) ||
+      Boolean(state.currentInnings === 1 && matchingCheckpoint?.showInningsBreak);
 
     setInningsNumber(state.currentInnings);
-    setBatsmanId((prev) => state.batsmanOnStrikeId ?? keep(prev, state.batsmanNonStrikeId));
-    setNonStrikerId((prev) => state.batsmanNonStrikeId ?? keep(prev, state.batsmanOnStrikeId));
-    setBowlerId(overFinished ? 0 : (state.currentBowlerId ?? 0));
-  }, [state, matchId]);
+
+    const serverStriker = state.batsmanOnStrikeId ?? 0;
+    const serverNonStriker = state.batsmanNonStrikeId ?? 0;
+    const resolvedStriker =
+      matchingCheckpoint && matchingCheckpoint.batsmanId && !dismissed.has(matchingCheckpoint.batsmanId)
+        ? matchingCheckpoint.batsmanId
+        : serverStriker;
+    const resolvedNonStriker =
+      matchingCheckpoint &&
+      matchingCheckpoint.nonStrikerId &&
+      !dismissed.has(matchingCheckpoint.nonStrikerId) &&
+      matchingCheckpoint.nonStrikerId !== resolvedStriker
+        ? matchingCheckpoint.nonStrikerId
+        : serverNonStriker;
+
+    const nextBatsman = resolvedStriker || keep(0, matchingCheckpoint?.batsmanId, resolvedNonStriker);
+    const nextNonStriker =
+      resolvedNonStriker || keep(0, matchingCheckpoint?.nonStrikerId, nextBatsman);
+    const nextBowler = overFinished
+      ? (matchingCheckpoint?.bowlerId || 0)
+      : (state.currentBowlerId ?? (matchingCheckpoint?.bowlerId || 0));
+
+    setBatsmanId((prev) =>
+      nextBatsman || keep(prev, matchingCheckpoint?.batsmanId, nextNonStriker)
+    );
+    setNonStrikerId((prev) =>
+      nextNonStriker || keep(prev, matchingCheckpoint?.nonStrikerId, nextBatsman)
+    );
+    setBowlerId(nextBowler);
+
+    if (state.status === "COMPLETED") {
+      setShowResultDashboard(true);
+      setShowInningsBreak(false);
+    } else if (breakPending) {
+      setShowInningsBreak(true);
+    } else if (isInitialSync && !fastMode) {
+      if (overFinished && !nextBowler && current) {
+        const oversBowled = parseInt((current.totalOvers || "0").split(".")[0] || "0", 10);
+        const overRuns = calculateOverRuns(current.thisOver || []);
+        setCompletedOverInfo({ overNum: oversBowled, runs: overRuns });
+        setShowNextBowlerModal(true);
+      } else if (lastBall?.isWicket && (!nextBatsman || !nextNonStriker)) {
+        setShowReplaceBatterModal(true);
+      }
+    }
+  }, [state, matchId, fastMode]);
+
+  useEffect(() => {
+    if (!syncedDeliveryRef.current) return;
+    saveLiveUiCheckpoint(matchId, {
+      deliveryKey: syncedDeliveryRef.current,
+      batsmanId,
+      nonStrikerId,
+      bowlerId,
+      showInningsBreak,
+    });
+  }, [matchId, batsmanId, nonStrikerId, bowlerId, showInningsBreak]);
 
   const canEditToss = Boolean(
     state &&
@@ -762,6 +835,7 @@ export function LiveScoringPanel({
           });
         }
 
+        let matchCompletedOnBall = false;
         if (!isOnline) {
           const summary = opts?.isWicket
             ? `Wicket (${opts.dismissalType || "OUT"})`
@@ -790,6 +864,7 @@ export function LiveScoringPanel({
           }
           setState(s);
           if (s?.status === "COMPLETED") {
+            matchCompletedOnBall = true;
             setShowResultDashboard(true);
           }
           setSyncFailed(false);
@@ -844,7 +919,7 @@ export function LiveScoringPanel({
             if (inningsNumber === 1 && nextOverNum >= matchMaxOvers) {
               toast.success(`Innings 1 Complete! (${nextOverNum} overs bowled)`);
               setTimeout(() => setShowInningsBreak(true), 600);
-            } else {
+            } else if (!matchCompletedOnBall) {
               const overRuns =
                 calculateOverRuns(currentInn.thisOver || []) + runsScored + (reqExtrasRuns || 0);
               setCompletedOverInfo({ overNum: nextOverNum, runs: overRuns });
@@ -1149,9 +1224,6 @@ export function LiveScoringPanel({
       };
 
       await tournamentService.recordDetailedResult(result);
-      if (stompClient.connected) {
-        stompClient.publish("/topic/sports/live", { type: "REFRESH" });
-      }
       toast.success(
         resultType === "TIE"
           ? "Match declared complete as a tie."
@@ -1417,10 +1489,16 @@ export function LiveScoringPanel({
     : null;
 
   const targetRuns = (state?.innings1?.totalRuns ?? 0) + 1;
+  const inn1Started = Boolean(
+    state?.innings1 &&
+      ((state.innings1.totalRuns ?? 0) > 0 ||
+        (state.innings1.totalWickets ?? 0) > 0 ||
+        oversStringToBalls(state.innings1.totalOvers || "0.0") > 0)
+  );
   const isTargetAchieved = Boolean(
     inningsNumber === 2 &&
       state &&
-      (state.innings1?.totalRuns ?? 0) > 0 &&
+      inn1Started &&
       (state.innings2?.totalRuns ?? 0) >= targetRuns
   );
 

@@ -19,6 +19,7 @@ import { RaceScoringPanel } from "../../sports/RaceScoringPanel";
 import { MatchScoringRulesModal } from "../../sports/MatchScoringRulesModal";
 import { MatchScoringSetupModal } from "../../sports/MatchScoringSetupModal";
 import type { HouseRulesConfig } from "../../sports/utils/cricketUtils";
+import { clearSetupDraft, hasCricketLiveOrTossProgress } from "../../sports/utils/cricketResume";
 import { getSportType, isCricketSport, isTimeSport } from "../../sports/utils/sportScoringConstants";
 import { TeamLogoBadge } from "../../sports/teams/TeamLogoBadge";
 
@@ -484,11 +485,12 @@ export function LiveMatchesStrip() {
     try {
       const sportName = match.sportName || match.eventName || "Sports";
       const sportType = getSportType(sportName) || "DEFAULT";
-      const [matchConfig, defaultConfig] = await Promise.all([
+      const isCricketMatch = isCricketSport(sportName);
+      const [matchConfig, defaultConfig, liveState] = await Promise.all([
         tournamentService.getMatchScoringConfig(match.matchId).catch(() => null),
         tournamentService.getDefaultScoringConfig(sportType).catch(() => null),
+        isCricketMatch ? tournamentService.getLiveMatchState(match.matchId).catch(() => null) : Promise.resolve(null),
       ]);
-      const isCricketMatch = isCricketSport(sportName);
       // The service's match-config endpoint returns a response even when it had to
       // construct an empty/default config. For cricket, an innings-over value is the
       // signal that a tournament or match format was actually configured.
@@ -511,10 +513,12 @@ export function LiveMatchesStrip() {
       setScoreSetupNeedsCricketConfig(isCricketMatch && !effectiveConfig);
       setShowScoreRules(false);
 
-      // If live scoring has already begun (score present), resume live console directly;
-      // otherwise walk the scorer through 1. Teams -> 2. Rules -> 3. Toss -> 4. Score first.
-      const hasLiveProgress = Boolean(match.scoreTeamA || match.scoreTeamB);
-      if (isLiveStatus(match.status) && hasLiveProgress) {
+      // Once toss is recorded or scoring has started, resume live console directly at the saved step;
+      // otherwise open the setup wizard where the scorer left off.
+      const hasLiveProgress = isCricketMatch
+        ? hasCricketLiveOrTossProgress(liveState, match.scoreTeamA, match.scoreTeamB)
+        : Boolean(match.scoreTeamA || match.scoreTeamB);
+      if (hasLiveProgress && (isCricketMatch || isLiveStatus(match.status))) {
         setScoreSetupMatch(null);
         setScoringMatch(match);
       } else {
@@ -588,6 +592,7 @@ export function LiveMatchesStrip() {
 
       // 4. Promote match to live
       await promoteMatchToLive(match);
+      clearSetupDraft(match.matchId);
       setScoreSetupMatch(null);
       setShowScoreRules(false);
       setScoringMatch({ ...match, status: "LIVE" });
