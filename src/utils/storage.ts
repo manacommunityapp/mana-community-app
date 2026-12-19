@@ -12,6 +12,8 @@ export const STORAGE_KEYS = {
   USER_PROFILE: "mana_user_profile",
   LAST_ACTIVITY: "mana_last_activity",
   SIDEBAR_COLLAPSED: "mana_sidebar_collapsed",
+  PINNED_MENUS: "mana_pinned_menus",
+  MENU_WORKSPACE: "mana_menu_workspace",
   CART_ITEMS: "mana_cart_items",
   MARKETPLACE_CART: "mana_marketplace_cart",
   READ_NOTIFICATIONS: "mana_read_notification_ids",

@@ -227,7 +227,8 @@ export const KittyPartyHousieRoom: React.FC<EmbeddedViewProps> = ({ circleId: ci
               <button
                 type="button"
                 onClick={handleGetTicket}
-                className="inline-flex items-center gap-1.5 px-4 py-2 bg-primary text-primary-foreground font-semibold rounded-xl text-xs shadow-sm hover:opacity-90"
+                style={{ backgroundColor: "#FF5722" }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-white font-semibold rounded-xl text-xs shadow-sm hover:opacity-90 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Get Free Ticket
@@ -250,7 +251,8 @@ export const KittyPartyHousieRoom: React.FC<EmbeddedViewProps> = ({ circleId: ci
                 type="button"
                 onClick={handleCallNumber}
                 disabled={isCalling}
-                className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-primary text-primary-foreground font-bold rounded-xl text-sm shadow-sm hover:opacity-90 transition"
+                style={{ backgroundColor: "#FF5722" }}
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 text-white font-bold rounded-xl text-sm shadow-sm hover:opacity-90 transition cursor-pointer disabled:opacity-60"
               >
                 <Dices className="w-4 h-4" />
                 Call Next Number
@@ -305,7 +307,8 @@ export const KittyPartyHousieRoom: React.FC<EmbeddedViewProps> = ({ circleId: ci
                 </label>
                 <button
                   type="submit"
-                  className="w-full py-2.5 bg-primary text-primary-foreground font-bold rounded-xl text-xs shadow-sm hover:opacity-90 mt-2"
+                  style={{ backgroundColor: "#FF5722" }}
+                  className="w-full py-2.5 text-white font-bold rounded-xl text-xs shadow-sm hover:opacity-90 mt-2 cursor-pointer"
                 >
                   Create Game Room
                 </button>
