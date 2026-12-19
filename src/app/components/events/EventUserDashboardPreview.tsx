@@ -2,7 +2,13 @@ import { eventLog } from "../../../utils/eventLog";
 import React, { useState, useEffect, useMemo } from "react";
 import { useAuth } from "../../../contexts/AuthContext";
 import { useEventMock } from "./EventMockToggle";
-import { eventService, type DashboardStatsResponse } from "../../../services/events/eventService";
+import { eventService, parseNumericId, type DashboardStatsResponse } from "../../../services/events/eventService";
+
+/** Normalises a backend id (number, numeric string or single known prefix) to digits, or "". */
+function toNumericIdString(value: string | number | null | undefined): string {
+  const n = parseNumericId(value);
+  return n == null ? "" : String(n);
+}
 import { eventUserDashboardService } from "../../../services/events/eventUserDashboardService";
 import {
   Flame,
@@ -191,7 +197,7 @@ interface MemberAuctionBidModalProps {
 
 function MemberAuctionBidModal({ activity, onClose, onSuccess }: MemberAuctionBidModalProps) {
   const item = activity.rawAuctionItem || {
-    id: typeof activity.id === "string" ? Number(activity.id.replace(/\D/g, "")) : activity.id,
+    id: typeof activity.id === "string" ? parseNumericId(activity.id) ?? 0 : activity.id,
     name: activity.title,
     category: activity.category || "General",
     description: activity.description,
@@ -204,7 +210,7 @@ function MemberAuctionBidModal({ activity, onClose, onSuccess }: MemberAuctionBi
     leaderName: null,
   };
 
-  const itemId = typeof item.id === "number" ? item.id : Number(String(item.id).replace(/\D/g, "")) || 1;
+  const itemId = typeof item.id === "number" ? item.id : parseNumericId(String(item.id)) ?? 1;
   const isLive = item.status === "LIVE";
   const isClosed = item.status === "CLOSED";
   const minInc = item.minIncrement || 500;
@@ -619,11 +625,11 @@ export function EventUserDashboardPreview() {
   // Lazy-load scheduled activities for active main event when expanded
   useEffect(() => {
     if (!activeMainEvent || !showHeroSubEvents) return;
-    const rawId = Number(String(activeMainEvent.rawId || activeMainEvent.id).replace(/\D/g, ""));
+    const rawId = parseNumericId(activeMainEvent.rawId || activeMainEvent.id);
     if (!rawId) return;
 
     const hasSubs = activitiesList.some(
-      (a) => String(a.mainEventId).replace(/\D/g, "") === String(rawId) && !String(a.id).startsWith("event-")
+      (a) => toNumericIdString(a.mainEventId) === String(rawId) && !String(a.id).startsWith("event-")
     );
     if (hasSubs) return;
 
@@ -1290,7 +1296,7 @@ export function EventUserDashboardPreview() {
             activityId: r.activityId ? String(r.activityId) : undefined,
             category: isPoojaPass ? "Pooja" : isCompPass ? "Competitions" : isCultPass ? "Cultural" : isFoodPass ? "Food" : "General",
             // Canonical numeric-only id of the Pooja Seva strictly when it is an actual pooja registration
-            poojaSevaId: isPoojaPass ? (rawActId.startsWith("pooja-") ? rawActId.replace(/^pooja-/, "") : (String(r.poojaSevaId || r.activityId || "").replace(/\D/g, "") || undefined)) : undefined,
+            poojaSevaId: isPoojaPass ? (toNumericIdString(r.poojaSevaId || r.activityId) || undefined) : undefined,
             // Parent community event id (different from the pooja seva's own id)
             mainEventId: r.mainEventId != null ? String(r.mainEventId) : undefined,
             eventId: r.eventId ? String(r.eventId) : undefined,
@@ -1360,7 +1366,7 @@ export function EventUserDashboardPreview() {
   // Fetch user meal registrations for all events that have food activities
   useEffect(() => {
     const foodActs = activitiesList.filter((a) => a.category === "Food" && a.mainEventId);
-    const uniqueEventIds = [...new Set(foodActs.map((a) => String(a.mainEventId!).replace(/\D/g, "")))].filter(Boolean);
+    const uniqueEventIds = [...new Set(foodActs.map((a) => toNumericIdString(a.mainEventId)))].filter(Boolean);
     if (uniqueEventIds.length === 0) return;
     let cancelled = false;
     Promise.all(
@@ -1381,7 +1387,7 @@ export function EventUserDashboardPreview() {
 
   const isFoodActivityRegistered = (act: Activity): boolean => {
     if (!act.mainEventId) return false;
-    const eid = String(act.mainEventId).replace(/\D/g, "");
+    const eid = toNumericIdString(act.mainEventId);
     const regs = userMealRegs.get(eid);
     if (!regs || !Array.isArray(regs.meals) || regs.meals.length === 0) return false;
     const mealType = (act.mealType || "").toUpperCase();
@@ -1611,9 +1617,9 @@ export function EventUserDashboardPreview() {
     if (!listToCheck || listToCheck.length === 0) return undefined;
 
     const actIdStr = String(act.id || "").trim();
-    const actIdNumeric = actIdStr.replace(/\D/g, "");
+    const actIdNumeric = toNumericIdString(actIdStr);
     const cleanActTitle = (act.title || "").trim().toLowerCase();
-    const actMainEventId = act.mainEventId ? String(act.mainEventId).replace(/\D/g, "") : null;
+    const actMainEventId = act.mainEventId ? toNumericIdString(act.mainEventId) || null : null;
     const isActPooja = isPoojaActivity(act.category) || actIdStr.startsWith("pooja-");
     const isActComp = act.category?.toLowerCase().includes("competition") || actIdStr.startsWith("comp-");
     const isActCult = act.category?.toLowerCase().includes("cultural") || actIdStr.startsWith("cult-");
@@ -1633,7 +1639,7 @@ export function EventUserDashboardPreview() {
       if (p.status === "CANCELLED" || p.isEventCancelled) return false;
 
       const passActIdStr = String(p.activityId || "").trim();
-      const passActIdNumeric = passActIdStr.replace(/\D/g, "");
+      const passActIdNumeric = toNumericIdString(passActIdStr);
       const passPoojaIdStr = p.poojaSevaId ? String(p.poojaSevaId).trim() : "";
       const passCatLower = String(p.category || "").toLowerCase();
       const passTypeLower = String(p.passType || "").toLowerCase();
@@ -1659,7 +1665,7 @@ export function EventUserDashboardPreview() {
                          (p.title || "").toLowerCase().includes("meal");
       const isPassMainEvent = passActIdStr.startsWith("event-") || (!isPassPooja && !isPassComp && !isPassCult && !isPassFood);
       const cleanPassTitle = (p.title || "").trim().toLowerCase();
-      const passMainEventId = p.mainEventId ? String(p.mainEventId).replace(/\D/g, "") : (p.eventId ? String(p.eventId).replace(/\D/g, "") : null);
+      const passMainEventId = p.mainEventId ? (toNumericIdString(p.mainEventId) || null) : (p.eventId ? (toNumericIdString(p.eventId) || null) : null);
 
       // ── Category Check 1: POOJA ACTIVITY ──
       if (isActPooja) {
@@ -1736,14 +1742,14 @@ export function EventUserDashboardPreview() {
    */
   const isMainEventRegistered = (targetMainEventId?: string | number | null): boolean => {
     if (!targetMainEventId) return true;
-    const targetIdStr = String(targetMainEventId).replace(/\D/g, "");
+    const targetIdStr = toNumericIdString(targetMainEventId);
     if (!targetIdStr) return true;
 
     // 1. Check in active passes for main event pass
     const hasPass = activePasses.some((p) => {
       if (p.status === "CANCELLED" || p.isEventCancelled || p.isEventExpired) return false;
       const passActIdStr = String(p.activityId || "").trim();
-      const passActIdNumeric = passActIdStr.replace(/\D/g, "");
+      const passActIdNumeric = toNumericIdString(passActIdStr);
       const passCatLower = String(p.category || "").toLowerCase();
       const passTypeLower = String(p.passType || "").toLowerCase();
 
@@ -1754,7 +1760,7 @@ export function EventUserDashboardPreview() {
       const isPassMainEvent = passActIdStr.startsWith("event-") || passCatLower === "general" || (!isPassPooja && !isPassComp && !isPassCult && !isPassFood);
 
       if (isPassMainEvent) {
-        const passMainEventId = p.mainEventId ? String(p.mainEventId).replace(/\D/g, "") : (p.eventId ? String(p.eventId).replace(/\D/g, "") : null);
+        const passMainEventId = p.mainEventId ? (toNumericIdString(p.mainEventId) || null) : (p.eventId ? (toNumericIdString(p.eventId) || null) : null);
         if (passActIdNumeric && passActIdNumeric === targetIdStr) return true;
         if (passMainEventId && passMainEventId === targetIdStr) return true;
       }
@@ -1764,7 +1770,7 @@ export function EventUserDashboardPreview() {
     if (hasPass) return true;
 
     // 2. Check in mainEventsList / bannerMainEvents
-    const parentEvent = (mainEventsList || []).find((e) => String(e.id || (e as any).rawId).replace(/\D/g, "") === targetIdStr);
+    const parentEvent = (mainEventsList || []).find((e) => toNumericIdString(e.id || (e as any).rawId) === targetIdStr);
     if (parentEvent && (parentEvent.isRegistered || (parentEvent as any).hasRegistered)) {
       return true;
     }
@@ -1898,7 +1904,7 @@ export function EventUserDashboardPreview() {
 
     const numericId = typeof managePassModal.id === "number"
       ? managePassModal.id
-      : Number(String(managePassModal.id).replace(/\D/g, ""));
+      : parseNumericId(String(managePassModal.id)) ?? NaN;
 
     const updatedData = {
       primaryName: editParticipantName.trim() || managePassModal.participantName,
@@ -1962,7 +1968,7 @@ export function EventUserDashboardPreview() {
     try {
       const numericId = typeof managePassModal.id === "number"
         ? managePassModal.id
-        : Number(String(managePassModal.id).replace(/\D/g, ""));
+        : parseNumericId(String(managePassModal.id)) ?? NaN;
 
       if (!isNaN(numericId) && numericId > 0) {
         await eventService.cancelRegistration(numericId);
@@ -1999,16 +2005,16 @@ export function EventUserDashboardPreview() {
       const isPaid = (selectedActivity.fee || 0) > 0;
       const resolvedMainId: number | undefined = (() => {
         if (selectedActivity.mainEventId) {
-          const n = Number(String(selectedActivity.mainEventId).replace(/\D/g, ""));
-          if (!isNaN(n) && n > 0) return n;
+          const n = parseNumericId(selectedActivity.mainEventId);
+          if (n != null) return n;
         }
         if ((selectedActivity as any).eventId) {
-          const n = Number(String((selectedActivity as any).eventId).replace(/\D/g, ""));
-          if (!isNaN(n) && n > 0) return n;
+          const n = parseNumericId((selectedActivity as any).eventId);
+          if (n != null) return n;
         }
         if (activeMainEvent?.id) {
-          const n = typeof activeMainEvent.id === "number" ? activeMainEvent.id : Number(String(activeMainEvent.id).replace(/\D/g, ""));
-          if (!isNaN(n) && n > 0) return n;
+          const n = parseNumericId(activeMainEvent.id);
+          if (n != null) return n;
         }
         return undefined;
       })();
@@ -4376,7 +4382,7 @@ export function EventUserDashboardPreview() {
                 loadUserPasses();
               }}
               meal={{
-                id: actId.replace(/\D/g, "") || actId,
+                id: toNumericIdString(actId) || actId,
                 name: selectedActivity.title,
                 mealType: cat.includes("dinner") || actTitle.includes("dinner") ? "DINNER" : cat.includes("lunch") || actTitle.includes("lunch") ? "LUNCH" : "MEAL PASS",
                 date: selectedActivity.date || selectedActivity.startDate,
@@ -4385,7 +4391,7 @@ export function EventUserDashboardPreview() {
                 venue: selectedActivity.venue,
                 fee: selectedActivity.fee,
                 isFree: selectedActivity.isFree,
-                mainEventId: selectedActivity.mainEventId ? Number(String(selectedActivity.mainEventId).replace(/\D/g, "")) : undefined,
+                mainEventId: selectedActivity.mainEventId ? parseNumericId(selectedActivity.mainEventId) ?? undefined : undefined,
               }}
               existingRegistration={(selectedActivity as any)?.existingRegistration || null}
               onSuccess={() => {
@@ -4433,7 +4439,7 @@ export function EventUserDashboardPreview() {
               isMainEventRegistered={isMainEventRegistered(selectedActivity.mainEventId)}
               onRegisterMainEvent={() => {
                 const targetParentId = selectedActivity.mainEventId || activeMainEvent?.id;
-                const parentEv = (mainEventsList || []).find((e) => String(e.id || (e as any).rawId).replace(/\D/g, "") === String(targetParentId).replace(/\D/g, "")) || activeMainEvent;
+                const parentEv = (mainEventsList || []).find((e) => toNumericIdString(e.id || (e as any).rawId) === toNumericIdString(targetParentId)) || activeMainEvent;
                 if (parentEv) {
                   setSelectedActivity({
                     id: `event-${parentEv.id}`,
@@ -4469,7 +4475,7 @@ export function EventUserDashboardPreview() {
                   const optimisticPass: UserPass = {
                     id: `optimistic-${Date.now()}`,
                     activityId: actIdStr,
-                    poojaSevaId: actIdStr.replace(/\D/g, "") || undefined,
+                    poojaSevaId: toNumericIdString(actIdStr) || undefined,
                     category: "Pooja",
                     passType: "Pooja Registration Pass",
                     title: selectedActivity.title,

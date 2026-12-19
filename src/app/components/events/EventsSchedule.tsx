@@ -1,7 +1,8 @@
 import { eventLog } from "../../../utils/eventLog";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, lazy, Suspense } from "react";
 import { useSearchParams } from "react-router";
 import { useEventMock } from "./EventMockToggle";
+import { useEventPermissions } from "./useEventPermissions";
 import { eventService, parseNumericId } from "../../../services/events/eventService";
 import {
   eventNotificationService,
@@ -29,23 +30,23 @@ import { TimePicker } from "../ui/time-picker";
 import { DatePicker } from "../ui/date-picker";
 import { useAuth } from "../../../contexts/AuthContext";
 import { CREATE_EVENT, MANAGE_EVENT_DASHBOARD } from "../../../constants/permissions";
-import { EventsPlanning } from "./EventsPlanning";
-import { EventsPrograms } from "./EventsPrograms";
-import { EventsFood } from "./EventsFood";
-import { OrganizerDashboard } from "./OrganizerDashboard";
-import { EventDashboardWrapper } from "./EventDashboardWrapper";
-import { CompetitionsSection } from "./EventSubCreatorForms";
-import { EventsPoojaSeva } from "./EventsPoojaSeva";
-import { EventsLunchDinner } from "./EventsLunchDinner";
-import { EventsCulturalEvents } from "./EventsCulturalEvents";
-import { EditEventDialog } from "./EventsCreate";
-import { EventRegistrationWizard } from "./redesign/EventRegistrationWizard";
 import { isRegistrationClosed } from "../../../utils/eventDeadlineUtils";
 import { showError, showSuccess } from "../../../utils/ToastUtils";
 import { formatIndianTime, formatIndianDate, formatIndianDateTime } from "../../../utils/indianDateTimeUtils";
 import { resolveEventImage } from "../../../utils/imageUrlUtils";
 import { AuthenticatedImage } from "../commons/AuthenticatedImage";
 import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
+
+/* Heavy tab views and modals are lazy-loaded on demand. */
+const EventsPlanning = lazy(() => import("./EventsPlanning").then(m => ({ default: m.EventsPlanning })));
+const EventsPrograms = lazy(() => import("./EventsPrograms").then(m => ({ default: m.EventsPrograms })));
+const EventsFood = lazy(() => import("./EventsFood").then(m => ({ default: m.EventsFood })));
+const CompetitionsSection = lazy(() => import("./EventSubCreatorForms").then(m => ({ default: m.CompetitionsSection })));
+const EventsPoojaSeva = lazy(() => import("./EventsPoojaSeva").then(m => ({ default: m.EventsPoojaSeva })));
+const EventsLunchDinner = lazy(() => import("./EventsLunchDinner").then(m => ({ default: m.EventsLunchDinner })));
+const EventsCulturalEvents = lazy(() => import("./EventsCulturalEvents").then(m => ({ default: m.EventsCulturalEvents })));
+const EditEventDialog = lazy(() => import("./EventsCreate").then(m => ({ default: m.EditEventDialog })));
+const EventRegistrationWizard = lazy(() => import("./redesign/EventRegistrationWizard").then(m => ({ default: m.EventRegistrationWizard })));
 
 /* ─── Types ─── */
 type EventStatus = "upcoming" | "ongoing" | "completed" | "draft" | "cancelled";
@@ -909,7 +910,8 @@ function EventDetailsDialog({
   onComplete?: () => void;
   onDelete?: () => void;
 }) {
-  const { user, hasPermission, isAdmin, isSuperAdmin } = useAuth();
+  const { user } = useAuth();
+  const { canManageSchedule, canDeleteSchedule, canManageRegistrations, canSendNotifications } = useEventPermissions();
   const { useMock } = useEventMock();
   const [fullEvent, setFullEvent] = useState<any>(null);
   const [loading, setLoading] = useState(false);
@@ -928,17 +930,6 @@ function EventDetailsDialog({
   const [activeSubTab, setActiveSubTab] = useState<"all" | "pooja" | "cultural" | "competitions" | "meals">("all");
   const [subEventsLoading, setSubEventsLoading] = useState(false);
 
-  const userRolesUpper = (user?.roles || []).map((r: any) => String(r?.name || r).toUpperCase());
-  const isEventsAdmin =
-    isAdmin ||
-    isSuperAdmin ||
-    userRolesUpper.includes("ADMIN") ||
-    userRolesUpper.includes("SUPER_ADMIN") ||
-    userRolesUpper.includes("COMMUNITY_ADMIN") ||
-    userRolesUpper.includes("EVENT_ADMIN") ||
-    userRolesUpper.includes("EVENTS_ADMIN") ||
-    hasPermission(CREATE_EVENT) ||
-    hasPermission(MANAGE_EVENT_DASHBOARD);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -1759,7 +1750,7 @@ function EventDetailsDialog({
 
           <div className="flex-1" />
 
-          {isEventsAdmin && onDelete && (
+          {canDeleteSchedule && onDelete && (
             <Button
               variant="outline"
               size="sm"
@@ -1770,7 +1761,7 @@ function EventDetailsDialog({
             </Button>
           )}
 
-          {isEventsAdmin && onNotify && (
+          {canSendNotifications && onNotify && (
             <Button
               variant="outline"
               size="sm"
@@ -1781,7 +1772,7 @@ function EventDetailsDialog({
             </Button>
           )}
 
-          {isEventsAdmin && onRegisterUser && (
+          {canManageRegistrations && onRegisterUser && (
             <Button
               variant="outline"
               size="sm"
@@ -1792,7 +1783,7 @@ function EventDetailsDialog({
             </Button>
           )}
 
-          {isEventsAdmin && onComplete && event.status !== "completed" && (
+          {canManageSchedule && onComplete && event.status !== "completed" && (
             <Button
               variant="outline"
               size="sm"
@@ -1804,7 +1795,7 @@ function EventDetailsDialog({
             </Button>
           )}
 
-          {isEventsAdmin && onEdit && (
+          {canManageSchedule && onEdit && (
             <Button
               variant="outline"
               size="sm"
@@ -1938,6 +1929,7 @@ function EventDetailsDialog({
               className="relative w-full max-w-lg sm:max-w-xl md:max-w-2xl bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 min-h-[85vh] sm:min-h-[640px] max-h-[94vh] flex flex-col justify-between overflow-y-auto animate-scaleUp cursor-default"
               onClick={(e) => e.stopPropagation()}
             >
+              <Suspense fallback={null}>
               <EventRegistrationWizard
                 event={{
                   id: event.id,
@@ -1957,6 +1949,7 @@ function EventDetailsDialog({
                   window.dispatchEvent(new CustomEvent("mana_event_created"));
                 }}
               />
+              </Suspense>
             </div>
           </div>
         )}
@@ -1975,24 +1968,8 @@ function EventCard({ event, onEdit, onDelete, onNotify, onRegisterUser, onComple
   onComplete?: () => void;
   onPreview: () => void;
 }) {
-  const { user, hasPermission, isAdmin, isSuperAdmin } = useAuth();
-  const userRolesUpper = (user?.roles || []).map((r: any) => String(r?.name || r).toUpperCase());
-  const userRoleStr = String(user?.role || "").toUpperCase();
-  const isEventsAdmin =
-    isAdmin ||
-    isSuperAdmin ||
-    userRolesUpper.includes("ADMIN") ||
-    userRolesUpper.includes("SUPER_ADMIN") ||
-    userRolesUpper.includes("COMMUNITY_ADMIN") ||
-    userRolesUpper.includes("EVENT_ADMIN") ||
-    userRolesUpper.includes("EVENTS_ADMIN") ||
-    userRoleStr === "ADMIN" ||
-    userRoleStr === "SUPER_ADMIN" ||
-    userRoleStr === "COMMUNITY_ADMIN" ||
-    userRoleStr === "EVENT_ADMIN" ||
-    userRoleStr === "EVENTS_ADMIN" ||
-    hasPermission(CREATE_EVENT) ||
-    hasPermission(MANAGE_EVENT_DASHBOARD);
+  const { canManageSchedule, canDeleteSchedule, canManageRegistrations, canSendNotifications } = useEventPermissions();
+  const canManageAnyEvent = canManageSchedule || canDeleteSchedule || canManageRegistrations || canSendNotifications;
 
   const s = STATUS_CONFIG[event.status?.toLowerCase()] ||
     STATUS_CONFIG[event.status] ||
@@ -2042,7 +2019,7 @@ function EventCard({ event, onEdit, onDelete, onNotify, onRegisterUser, onComple
             <h4 className="font-semibold text-slate-800 text-sm sm:text-base line-clamp-1 hover:text-indigo-600 transition-colors">{event.title}</h4>
           </div>
 
-          {isEventsAdmin && (
+          {canManageAnyEvent && (
             <div className="relative">
               <Button variant="ghost" size="sm" className="h-8 w-8 p-0 cursor-pointer" onClick={() => setMenuOpen(!menuOpen)}>
                 <MoreVertical className="w-4 h-4 text-slate-400" />
@@ -2055,21 +2032,25 @@ function EventCard({ event, onEdit, onDelete, onNotify, onRegisterUser, onComple
                       className="w-full text-left px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer">
                       <Eye className="w-3.5 h-3.5" /> View Details
                     </button>
+                    {canManageSchedule && (
                     <button type="button" onClick={() => { onEdit(); setMenuOpen(false); }}
                       className="w-full text-left px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer">
                       <Pencil className="w-3.5 h-3.5" /> Edit Event
                     </button>
+                    )}
+                    {canSendNotifications && (
                     <button type="button" onClick={() => { onNotify(); setMenuOpen(false); }}
                       className="w-full text-left px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer">
                       <Bell className="w-3.5 h-3.5" /> Send Notification
                     </button>
-                    {onRegisterUser && (
+                    )}
+                    {canManageRegistrations && onRegisterUser && (
                       <button type="button" onClick={() => { onRegisterUser(); setMenuOpen(false); }}
                         className="w-full text-left px-3 py-2 text-sm text-emerald-700 hover:bg-emerald-50 flex items-center gap-2 cursor-pointer font-medium">
                         <UserPlus className="w-3.5 h-3.5 text-emerald-600" /> Register User
                       </button>
                     )}
-                    {onComplete && event.status !== "completed" && (
+                    {canManageSchedule && onComplete && event.status !== "completed" && (
                       <button type="button" onClick={() => { onComplete(); setMenuOpen(false); }}
                         className="w-full text-left px-3 py-2 text-sm text-emerald-700 hover:bg-emerald-50 flex items-center gap-2 cursor-pointer font-medium">
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Complete Event
@@ -2083,10 +2064,12 @@ function EventCard({ event, onEdit, onDelete, onNotify, onRegisterUser, onComple
                       <Copy className="w-3.5 h-3.5" /> Copy Event Link
                     </button>
                     <hr className="my-1 border-slate-100" />
+                    {canDeleteSchedule && (
                     <button type="button" onClick={() => { onDelete(); setMenuOpen(false); }}
                       className="w-full text-left px-3 py-2 text-sm text-rose-600 hover:bg-rose-50 flex items-center gap-2 cursor-pointer">
                       <Trash2 className="w-3.5 h-3.5" /> Delete Event
                     </button>
+                    )}
                   </div>
                 </>
               )}
@@ -2132,28 +2115,30 @@ function EventCard({ event, onEdit, onDelete, onNotify, onRegisterUser, onComple
 
       {/* Action Bar */}
       <div className="border-t border-slate-100 px-4 sm:px-5 py-2.5 flex items-center gap-1 flex-wrap">
-        {isEventsAdmin && (
-          <>
-            <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs text-slate-500 hover:text-indigo-600 cursor-pointer" onClick={onEdit}>
-              <Pencil className="w-3 h-3" /> Edit
-            </Button>
-            <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs text-slate-500 hover:text-rose-500 cursor-pointer" onClick={onDelete}>
-              <Trash2 className="w-3 h-3" /> Delete
-            </Button>
-            <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs text-slate-500 hover:text-amber-600 cursor-pointer" onClick={onNotify}>
-              <Bell className="w-3 h-3" /> Notify
-            </Button>
-            {onRegisterUser && (
-              <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs text-slate-500 hover:text-emerald-600 cursor-pointer font-medium" onClick={onRegisterUser} title="Register User (Admin Only)">
-                <UserPlus className="w-3 h-3 text-emerald-600" /> Register User
-              </Button>
-            )}
-            {onComplete && event.status !== "completed" && (
-              <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs text-slate-500 hover:text-emerald-600 cursor-pointer font-medium" onClick={onComplete} title="Complete Event">
-                <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Complete
-              </Button>
-            )}
-          </>
+        {canManageSchedule && (
+          <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs text-slate-500 hover:text-indigo-600 cursor-pointer" onClick={onEdit}>
+            <Pencil className="w-3 h-3" /> Edit
+          </Button>
+        )}
+        {canDeleteSchedule && (
+          <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs text-slate-500 hover:text-rose-500 cursor-pointer" onClick={onDelete}>
+            <Trash2 className="w-3 h-3" /> Delete
+          </Button>
+        )}
+        {canSendNotifications && (
+          <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs text-slate-500 hover:text-amber-600 cursor-pointer" onClick={onNotify}>
+            <Bell className="w-3 h-3" /> Notify
+          </Button>
+        )}
+        {canManageRegistrations && onRegisterUser && (
+          <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs text-slate-500 hover:text-emerald-600 cursor-pointer font-medium" onClick={onRegisterUser} title="Register User (Admin Only)">
+            <UserPlus className="w-3 h-3 text-emerald-600" /> Register User
+          </Button>
+        )}
+        {canManageSchedule && onComplete && event.status !== "completed" && (
+          <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs text-slate-500 hover:text-emerald-600 cursor-pointer font-medium" onClick={onComplete} title="Complete Event">
+            <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Complete
+          </Button>
         )}
         <div className="flex-1" />
         <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs text-slate-600 hover:text-indigo-600 font-semibold cursor-pointer" onClick={onPreview}>
@@ -2470,6 +2455,7 @@ function EventsList() {
         />
       )}
       {editEvent && (
+        <Suspense fallback={null}>
         <EditEventDialog
           event={editEvent}
           onClose={() => setEditEvent(null)}
@@ -2477,6 +2463,7 @@ function EventsList() {
             setEvents(prev => prev.map(e => e.id === updated.id ? updated : e));
           }}
         />
+        </Suspense>
       )}
       {notifyEvent && (
         <NotificationDialog event={notifyEvent} onClose={() => setNotifyEvent(null)} />
@@ -2490,6 +2477,7 @@ function EventsList() {
             className="relative w-full max-w-lg sm:max-w-xl md:max-w-2xl bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 min-h-[85vh] sm:min-h-[640px] max-h-[94vh] flex flex-col justify-between overflow-y-auto animate-scaleUp cursor-default"
             onClick={(e) => e.stopPropagation()}
           >
+            <Suspense fallback={null}>
             <EventRegistrationWizard
               event={{
                 id: registerUserEvent.id,
@@ -2514,6 +2502,7 @@ function EventsList() {
                 window.dispatchEvent(new CustomEvent("mana_activities_updated"));
               }}
             />
+            </Suspense>
           </div>
         </div>
       )}
@@ -2614,6 +2603,7 @@ export function EventsSchedule() {
           </button>
         ))}
       </div>
+      <Suspense fallback={<div className="flex items-center justify-center py-10 text-xs text-slate-400">Loading…</div>}>
       {tab === "events" && <EventsList />}
       {tab === "programs" && <EventsPrograms />}
       {tab === "poojaSeva" && <EventsPoojaSeva />}
@@ -2628,6 +2618,7 @@ export function EventsSchedule() {
       {tab === "culturalEvents" && <EventsCulturalEvents />}
       {tab === "competitions" && <CompetitionsSection />}
       {tab === "planning" && <EventsPlanning />}
+      </Suspense>
     </div>
   );
 }

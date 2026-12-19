@@ -29,7 +29,7 @@ import {
 } from "lucide-react";
 import { GlassCard, TouchButton } from "./EventDesignSystem";
 import { useAuth } from "../../../../contexts/AuthContext";
-import { eventService } from "../../../../services/events/eventService";
+import { eventService, parseNumericId } from "../../../../services/events/eventService";
 import { userService } from "../../../../services/common/userService";
 import { isRegistrationClosed } from "../../../../utils/eventDeadlineUtils";
 import { fileUploadService } from "../../../../services/files/fileUploadService";
@@ -313,12 +313,12 @@ export const EventRegistrationWizard: React.FC<EventRegistrationWizardProps> = (
         .then((regs) => {
           if (isCancelled) return;
           if (Array.isArray(regs) && regs.length > 0) {
-            const rawId = String(event.id || "").replace(/\D/g, "");
+            const rawId = String(parseNumericId(event.id) ?? "");
             const found = regs.find((r: any) => {
               if (r.status === "CANCELLED") return false;
               if (r.activityId && (r.activityId === event?.id || String(r.activityId) === String(event?.id))) return true;
-              const rActNumeric = String(r.activityId || "").replace(/\D/g, "");
-              const rMainNumeric = String(r.mainEventId || r.eventId || "").replace(/\D/g, "");
+              const rActNumeric = String(parseNumericId(r.activityId) ?? "");
+              const rMainNumeric = String(parseNumericId(r.mainEventId || r.eventId) ?? "");
               if (rawId && (rActNumeric === rawId || rMainNumeric === rawId)) return true;
               const cleanEventTitle = (event?.title || event?.name || "").trim().toLowerCase();
               const cleanRegTitle = (r.activityTitle || r.eventName || "").trim().toLowerCase();
@@ -425,10 +425,10 @@ export const EventRegistrationWizard: React.FC<EventRegistrationWizardProps> = (
 
       let targetEvent: any = event;
       if (event?.id) {
-        const rawDigits = String(event.id).replace(/\D/g, "");
-        if (rawDigits && !isNaN(Number(rawDigits)) && Number(rawDigits) > 0) {
+        const parsedEventId = parseNumericId(event.id);
+        if (parsedEventId != null) {
           try {
-            const freshEvent = await eventService.getEventById(Number(rawDigits));
+            const freshEvent = await eventService.getEventById(parsedEventId);
             if (freshEvent && isSubscribed) {
               targetEvent = { ...event, ...freshEvent };
               setEventDetails((prev: any) => ({ ...prev, ...freshEvent }));
@@ -787,12 +787,12 @@ export const EventRegistrationWizard: React.FC<EventRegistrationWizardProps> = (
     try {
       const resolvedMainEventId: number | undefined = (() => {
         if (event?.mainEventId) {
-          const n = Number(String(event.mainEventId).replace(/\D/g, ""));
-          if (!isNaN(n) && n > 0) return n;
+          const n = parseNumericId(event.mainEventId);
+          if (n != null) return n;
         }
         if (event?.id) {
-          const n = typeof event.id === "number" ? event.id : Number(String(event.id).replace(/\D/g, ""));
-          if (!isNaN(n) && n > 0) return n;
+          const n = parseNumericId(event.id);
+          if (n != null) return n;
         }
         return undefined;
       })();
@@ -858,7 +858,7 @@ export const EventRegistrationWizard: React.FC<EventRegistrationWizardProps> = (
       };
 
       if (isUpdateMode && existingRegId) {
-        const numericId = typeof existingRegId === "number" ? existingRegId : Number(String(existingRegId).replace(/\D/g, ""));
+        const numericId = parseNumericId(existingRegId) ?? NaN;
         if (!isNaN(numericId) && numericId > 0) {
           try {
             await eventService.updateRegistration(numericId, regPayload);

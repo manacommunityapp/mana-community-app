@@ -97,8 +97,9 @@ test.describe("Events module routes", () => {
     for (const { path, heading } of routes) {
       await page.goto(path, { waitUntil: "domcontentloaded" });
       await expect(page.locator("#root")).not.toBeEmpty();
-      await expect(page.getByRole("navigation", { name: "Events sections" })).toBeVisible({ timeout: 15_000 });
-      await expect(page.locator("body")).toContainText(heading, { timeout: 15_000 });
+      // Generous timeout: first cold Vite dev transform of the heavy lazy schedule chunk can be slow.
+      await expect(page.getByRole("navigation", { name: "Events sections" })).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator("body")).toContainText(heading, { timeout: 30_000 });
       await expect(page.locator("body")).not.toContainText("Something went wrong");
     }
   });

@@ -21,12 +21,11 @@ import { SectionHeader, FieldLabel, ToggleRow } from "./shared";
 import { cn } from "../ui/utils";
 import { TimePicker } from "../ui/time-picker";
 import { DatePicker } from "../ui/date-picker";
-import { useAuth } from "../../../contexts/AuthContext";
-import { CREATE_EVENT, MANAGE_EVENT_DASHBOARD } from "../../../constants/permissions";
 import { useEventMock } from "./EventMockToggle";
+import { useEventPermissions } from "./useEventPermissions";
 import { safeStorage, STORAGE_KEYS } from "../../../utils/storage";
 import { useEscapeKey } from "../../../hooks/useEscapeKey";
-import { eventService, type EventRequest } from "../../../services/events/eventService";
+import { eventService, parseNumericId, type EventRequest } from "../../../services/events/eventService";
 import { ticketCategoryService, type TicketCategoryMasterResponse } from "../../../services/events/ticketCategoryService";
 import { showSuccess, showError } from "../../../utils/ToastUtils";
 import { fileUploadService } from "../../../services/files/fileUploadService";
@@ -150,7 +149,7 @@ export async function syncActivitiesToScheduleSubmodules(
   mainEventTitle: string,
   eventId?: number | string
 ) {
-  const numericEventId = typeof eventId === "number" ? eventId : Number(String(eventId || "").replace(/\D/g, ""));
+  const numericEventId = parseNumericId(eventId) ?? 0;
   if (!numericEventId || numericEventId <= 0) return;
 
   // 1. Group all Pooja & Seva activities across all days by poojaType / name
@@ -4665,8 +4664,8 @@ export function EventCreateWizard({
   useEffect(() => {
     const rawId = eventId || initialData?.id;
     if (rawId) {
-      const numId = typeof rawId === "string" ? parseInt(rawId.replace(/\D/g, ""), 10) : Number(rawId);
-      if (!isNaN(numId) && numId > 0) {
+      const numId = parseNumericId(rawId);
+      if (numId != null) {
         setLoadingEvent(true);
         Promise.all([
           eventService.getById(numId).catch(() => null),
@@ -5138,10 +5137,8 @@ export function EventCreateWizard({
 
       if (!useMock) {
         if (isEditing && (eventId || (initialData as any)?.id)) {
-          const numId = typeof (eventId || (initialData as any)?.id) === "string" 
-            ? parseInt(String(eventId || (initialData as any)?.id).replace(/\D/g, ""), 10) 
-            : Number(eventId || (initialData as any)?.id);
-          if (!isNaN(numId)) {
+          const numId = parseNumericId(eventId || (initialData as any)?.id);
+          if (numId != null) {
             const resp = await eventService.update(numId, reqPayload);
             if (resp) resultEvent = resp;
           }
@@ -5198,10 +5195,8 @@ export function EventCreateWizard({
 
       if (!useMock) {
         if (isEditing && (eventId || (initialData as any)?.id)) {
-          const numId = typeof (eventId || (initialData as any)?.id) === "string" 
-            ? parseInt(String(eventId || (initialData as any)?.id).replace(/\D/g, ""), 10) 
-            : Number(eventId || (initialData as any)?.id);
-          if (!isNaN(numId)) {
+          const numId = parseNumericId(eventId || (initialData as any)?.id);
+          if (numId != null) {
             const resp = await eventService.update(numId, reqPayload);
             if (resp) resultEvent = resp;
           }
@@ -5688,21 +5683,10 @@ export function CreateEventDialog({ open, onOpenChange }: { open: boolean; onOpe
 }
 
 export function CreateEventButton({ className }: { className?: string }) {
-  const { user, hasPermission, isAdmin, isSuperAdmin } = useAuth();
+  const { canCreateEvent } = useEventPermissions();
   const [open, setOpen] = useState(false);
 
-  const userRolesUpper = (user?.roles || []).map((r: any) => String(r?.name || r).toUpperCase());
-  const canCreate =
-    isAdmin ||
-    isSuperAdmin ||
-    userRolesUpper.includes("ADMIN") ||
-    userRolesUpper.includes("COMMUNITY_ADMIN") ||
-    userRolesUpper.includes("EVENT_ADMIN") ||
-    userRolesUpper.includes("EVENTS_ADMIN") ||
-    hasPermission(CREATE_EVENT) ||
-    hasPermission(MANAGE_EVENT_DASHBOARD);
-
-  if (!canCreate) {
+  if (!canCreateEvent) {
     return null;
   }
 

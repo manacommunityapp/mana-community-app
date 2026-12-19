@@ -19,7 +19,6 @@ import { Label } from "../ui/label";
 import { Textarea } from "../ui/textarea";
 import { Switch } from "../ui/switch";
 import { cn } from "../ui/utils";
-import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
 /* ════════════════════════════════════════════════════════
    1. EMAIL NOTIFICATIONS
@@ -210,7 +209,7 @@ const DEFAULT_WAITLIST_CONFIG: WaitlistConfig = {
   showPositionToUser: true,
 };
 
-const MOCK_WAITLIST: any[] = [];
+const EMPTY_WAITLIST: any[] = [];
 
 export function WaitlistSettings({ config: initial, onChange }: {
   config?: WaitlistConfig;
@@ -301,7 +300,7 @@ export function WaitlistSettings({ config: initial, onChange }: {
           <div className="space-y-2">
             <h5 className="text-xs font-semibold text-slate-600">Current Waitlist</h5>
             <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
-              {MOCK_WAITLIST.map((w, i) => (
+              {EMPTY_WAITLIST.map((w, i) => (
                 <div key={w.id} className={cn("flex items-center gap-3 px-3 py-2.5", i > 0 && "border-t border-slate-50")}>
                   <span className="w-6 h-6 rounded-full bg-slate-100 text-xs font-bold text-slate-500 flex items-center justify-center">
                     {w.position}
@@ -575,7 +574,7 @@ const DEFAULT_APPROVAL_CONFIG: ApprovalConfig = {
   approvalDeadlineHours: 48,
 };
 
-const MOCK_PENDING: any[] = [];
+const EMPTY_PENDING: any[] = [];
 
 export function ApprovalWorkflowSettings({ config: initial, onChange }: {
   config?: ApprovalConfig;
@@ -664,10 +663,10 @@ export function ApprovalWorkflowSettings({ config: initial, onChange }: {
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <h5 className="text-xs font-semibold text-slate-600">Pending Approvals</h5>
-              <Badge className="bg-amber-50 text-amber-600 text-[9px]">{MOCK_PENDING.length} pending</Badge>
+              <Badge className="bg-amber-50 text-amber-600 text-[9px]">{EMPTY_PENDING.length} pending</Badge>
             </div>
             <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
-              {MOCK_PENDING.map((p, i) => (
+              {EMPTY_PENDING.map((p, i) => (
                 <div key={p.id} className={cn("flex items-center gap-3 px-3 py-2.5", i > 0 && "border-t border-slate-50")}>
                   <div className="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-400 to-violet-400 flex items-center justify-center text-white text-xs font-bold">
                     {p.name[0]}
@@ -1058,7 +1057,7 @@ export function CustomBrandingSettings({ config: initial, onChange }: {
    ════════════════════════════════════════════════════════ */
 
 /** No form analytics are collected yet, so every figure is zero. */
-const MOCK_ANALYTICS = {
+const EMPTY_ANALYTICS = {
   views: 0,
   starts: 0,
   completions: 0,
@@ -1078,7 +1077,7 @@ const MOCK_ANALYTICS = {
 };
 
 export function AnalyticsDashboard() {
-  const a = MOCK_ANALYTICS;
+  const a = EMPTY_ANALYTICS;
 
   return (
     <div className="space-y-5">
@@ -1088,17 +1087,17 @@ export function AnalyticsDashboard() {
         </div>
         <div>
           <h4 className="font-semibold text-slate-800 text-sm">Analytics Dashboard</h4>
-          <p className="text-[10px] text-slate-400">Real-time form performance metrics</p>
+          <p className="text-[10px] text-slate-400">No analytics data collected yet</p>
         </div>
       </div>
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
-          { label: "Total Views", value: a.views.toLocaleString(), icon: Eye, color: "bg-blue-500", change: "+12.3%" },
-          { label: "Completions", value: a.completions.toLocaleString(), icon: CheckCircle2, color: "bg-emerald-500", change: "+8.7%" },
-          { label: "Conversion", value: `${a.conversionRate}%`, icon: TrendingUp, color: "bg-violet-500", change: "+2.1%" },
-          { label: "Avg. Time", value: a.avgTime, icon: Clock, color: "bg-amber-500", change: "-0.5m" },
+          { label: "Total Views", value: a.views.toLocaleString(), icon: Eye, color: "bg-blue-500" },
+          { label: "Completions", value: a.completions.toLocaleString(), icon: CheckCircle2, color: "bg-emerald-500" },
+          { label: "Conversion", value: `${a.conversionRate}%`, icon: TrendingUp, color: "bg-violet-500" },
+          { label: "Avg. Time", value: a.avgTime, icon: Clock, color: "bg-amber-500" },
         ].map(kpi => (
           <div key={kpi.label} className="bg-white rounded-xl border border-slate-100 p-3 shadow-sm">
             <div className="flex items-center gap-2 mb-2">
@@ -1108,7 +1107,7 @@ export function AnalyticsDashboard() {
               <span className="text-[10px] text-slate-400">{kpi.label}</span>
             </div>
             <p className="text-lg font-bold text-slate-800">{kpi.value}</p>
-            <p className="text-[10px] text-emerald-500 font-medium">{kpi.change} vs last week</p>
+            <p className="text-[10px] text-slate-400">No data yet</p>
           </div>
         ))}
       </div>
@@ -1237,16 +1236,8 @@ interface FormTemplate {
   isSaved: boolean;
 }
 
-const MOCK_TEMPLATES: FormTemplate[] = [
-  { id: "t1", name: "Community Festival Registration", description: "Complete festival registration with family, dietary, and accessibility fields", category: "Festival", fieldsCount: 18, usageCount: 234, rating: 4.8, tags: ["festival", "family", "dietary"], isOfficial: true, isSaved: false },
-  { id: "t2", name: "Sports Event Sign-up", description: "Quick registration for sports events with team and jersey size selection", category: "Sports", fieldsCount: 10, usageCount: 156, rating: 4.5, tags: ["sports", "team", "jersey"], isOfficial: true, isSaved: false },
-  { id: "t3", name: "Workshop / Seminar", description: "Professional event registration with company info and session preferences", category: "Workshop", fieldsCount: 12, usageCount: 89, rating: 4.3, tags: ["workshop", "professional"], isOfficial: true, isSaved: false },
-  { id: "t4", name: "Kids Activity / Camp", description: "Child-focused registration with parent/guardian info and emergency contacts", category: "Kids", fieldsCount: 16, usageCount: 178, rating: 4.7, tags: ["kids", "camp", "guardian"], isOfficial: true, isSaved: false },
-  { id: "t5", name: "Religious Ceremony", description: "Puja, ceremony, or prayer meeting registration with prasad and seva preferences", category: "Religious", fieldsCount: 14, usageCount: 312, rating: 4.9, tags: ["puja", "religious", "ceremony"], isOfficial: true, isSaved: false },
-  { id: "t6", name: "Annual General Meeting", description: "Minimal AGM registration with member ID verification and voting eligibility", category: "Meeting", fieldsCount: 8, usageCount: 67, rating: 4.1, tags: ["agm", "voting", "member"], isOfficial: true, isSaved: false },
-  { id: "t7", name: "Navratri 2025 Form (Saved)", description: "Custom form saved from Navratri 2025 event", category: "Custom", fieldsCount: 15, usageCount: 1, rating: 0, tags: ["navratri", "custom"], isOfficial: false, isSaved: true },
-  { id: "t8", name: "Diwali 2025 Detailed (Saved)", description: "Detailed form with payment from Diwali 2025", category: "Custom", fieldsCount: 20, usageCount: 1, rating: 0, tags: ["diwali", "payment"], isOfficial: false, isSaved: true },
-];
+// No template-library backend endpoint is connected yet.
+const AVAILABLE_TEMPLATES: FormTemplate[] = [];
 
 export function TemplateLibrary({ onApply }: { onApply: (template: FormTemplate) => void }) {
   const [search, setSearch] = useState("");
@@ -1255,7 +1246,7 @@ export function TemplateLibrary({ onApply }: { onApply: (template: FormTemplate)
 
   const categories = ["all", "Festival", "Sports", "Workshop", "Kids", "Religious", "Meeting", "Custom"];
 
-  const filtered = MOCK_TEMPLATES.filter(t => {
+  const filtered = AVAILABLE_TEMPLATES.filter(t => {
     if (tab === "official" && !t.isOfficial) return false;
     if (tab === "saved" && !t.isSaved) return false;
     if (category !== "all" && t.category !== category) return false;
@@ -1274,7 +1265,7 @@ export function TemplateLibrary({ onApply }: { onApply: (template: FormTemplate)
         </div>
         <div>
           <h4 className="font-semibold text-slate-800 text-sm">Template Library</h4>
-          <p className="text-[10px] text-slate-400">Ready-to-use form templates for every occasion</p>
+          <p className="text-[10px] text-slate-400">Templates will appear here once configured on the backend</p>
         </div>
       </div>
 
@@ -1551,13 +1542,6 @@ interface ConditionalRule {
   enabled: boolean;
 }
 
-const MOCK_RULES: ConditionalRule[] = [
-  { id: "r1", name: "Show Family Fields", triggerField: "Registration Type", operator: "equals", value: "Family", action: "show", targetField: "Family Members Section", enabled: true },
-  { id: "r2", name: "Require Medical Info for Seniors", triggerField: "Age", operator: "greater_than", value: "60", action: "require", targetField: "Medical Conditions", enabled: true },
-  { id: "r3", name: "Hide Payment for Volunteers", triggerField: "Category", operator: "equals", value: "Volunteer", action: "hide", targetField: "Payment Section", enabled: true },
-  { id: "r4", name: "Show Dietary for Meal Events", triggerField: "Include Meals", operator: "equals", value: "Yes", action: "show", targetField: "Dietary Preference", enabled: false },
-];
-
 const OPERATORS = [
   { id: "equals", label: "Equals" },
   { id: "not_equals", label: "Does Not Equal" },
@@ -1576,8 +1560,7 @@ const ACTIONS = [
 ];
 
 export function ConditionalLogicSettings() {
-  const [rules, setRules] = useState<ConditionalRule[]>(MOCK_RULES);
-  useSampleDataNotice(isSample(rules, MOCK_RULES));
+  const [rules, setRules] = useState<ConditionalRule[]>([]);
   const [editingRule, setEditingRule] = useState<ConditionalRule | null>(null);
 
   const toggleRule = (id: string) => {
