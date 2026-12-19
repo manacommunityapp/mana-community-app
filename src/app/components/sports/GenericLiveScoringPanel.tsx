@@ -308,6 +308,13 @@ export function GenericLiveScoringPanel({
       }
     );
 
+    const unsubErrors = stompClient.subscribe("/user/queue/errors", (body: any) => {
+      clearPendingAck();
+      pendingSnapshotRef.current = null;
+      toast.error(body?.error || "Score update was rejected by the server.");
+      void fetchState();
+    });
+
     const interval = setInterval(() => {
       if (!stompClient.connected) fetchState();
     }, 10000);
@@ -323,6 +330,7 @@ export function GenericLiveScoringPanel({
         void tournamentService.releaseScorerLease(matchId, token).catch(() => {});
       }
       unsub();
+      unsubErrors();
       clearInterval(interval);
     };
   }, [fetchState, matchId, clearPendingAck, claimLease]);
