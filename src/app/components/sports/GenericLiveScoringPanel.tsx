@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import {
   X,
   Loader2,
@@ -578,18 +579,21 @@ export function GenericLiveScoringPanel({
   const playersB = players?.filter((p) => p.teamId === teamB.id) || [];
   const isCompleted = state?.status === "COMPLETED";
 
+  const renderPortal = (node: ReactNode) =>
+    typeof document !== "undefined" && document.body ? createPortal(node, document.body) : node;
+
   if (loading && !state) {
-    return (
-      <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center">
+    return renderPortal(
+      <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[60] flex items-center justify-center">
         <Loader2 className="w-8 h-8 text-indigo-500 animate-spin" />
       </div>
     );
   }
 
   if (error || !state) {
-    return (
+    return renderPortal(
       <div
-        className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+        className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[60] flex items-center justify-center p-4"
         onClick={onClose}
       >
         <div
@@ -782,17 +786,26 @@ export function GenericLiveScoringPanel({
     return 0;
   });
 
-  return (
-    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center">
+  return renderPortal(
+    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[60] flex items-end sm:items-center justify-center sm:p-4">
       <div
-        className="bg-white dark:bg-slate-900 w-full sm:max-w-2xl sm:rounded-2xl rounded-t-2xl shadow-2xl max-h-[95vh] overflow-y-auto"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="generic-scorer-title"
+        className="relative bg-white dark:bg-slate-900 flex flex-col w-full h-[100dvh] sm:h-auto sm:max-w-2xl sm:rounded-2xl shadow-2xl sm:max-h-[94dvh] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="sticky top-0 z-10 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 px-4 py-3 flex items-center justify-between">
-          <div>
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <h2 className="text-xs font-bold text-slate-800 dark:text-slate-100">
+        <header
+          style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top, 0px))" }}
+          className="shrink-0 z-10 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 px-3 pb-2.5 sm:px-4 sm:py-3 flex items-center justify-between gap-2"
+        >
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <h2
+                id="generic-scorer-title"
+                className="truncate text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100"
+              >
                 {sportType.replace(/_/g, " ")} - Live Scoring
               </h2>
               {(roundName || state.roundName) && (() => {
@@ -800,13 +813,13 @@ export function GenericLiveScoringPanel({
                 const stageKey = getMatchStage({ roundName: effectiveRound });
                 const meta = getStageMeta(stageKey);
                 return (
-                  <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[9px] font-bold ${meta.badgeClass}`}>
+                  <span className={`shrink-0 inline-flex items-center rounded-full border px-1.5 sm:px-2 py-0.5 text-[9px] font-bold ${meta.badgeClass}`}>
                     {formatRoundStageLabel(effectiveRound, undefined, stageKey)}
                   </span>
                 );
               })()}
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            <p className="truncate text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               {[tournamentName || state.tournamentName, eventName || state.eventName, currentPeriodLabel].filter(Boolean).join(" • ")}
               {isCompleted && (
                 <span className="ml-2 text-emerald-600 font-semibold">
@@ -815,52 +828,64 @@ export function GenericLiveScoringPanel({
               )}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
             {saving && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
-                <Loader2 className="w-2.5 h-2.5 animate-spin" />
-                <span>Saving...</span>
+              <span
+                title="Saving score..."
+                className="inline-flex h-7 sm:h-auto items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-[10px] font-bold text-indigo-600 dark:text-indigo-400"
+              >
+                <Loader2 className="w-3 h-3 sm:w-2.5 sm:h-2.5 animate-spin" />
+                <span className="hidden sm:inline">Saving...</span>
               </span>
             )}
             <button
               type="button"
               onClick={() => setShowRulesModal(true)}
               title="Configure match scoring rules & sets format"
-              className="px-2 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition cursor-pointer"
+              aria-label="Configure match scoring rules"
+              className="inline-flex h-8 sm:h-auto px-2 py-1 rounded-lg text-[10px] font-bold items-center justify-center gap-1 border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition cursor-pointer shrink-0"
             >
-              <Sliders className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
-              <span>Rules</span>
+              <Sliders className="w-3.5 h-3.5 sm:w-3 sm:h-3 text-indigo-600 dark:text-indigo-400" />
+              <span className="hidden sm:inline">Rules</span>
             </button>
             <button
               type="button"
               onClick={() => setShowEmergencyModal(true)}
               title="Manual Score Override / Walkover / Forfeit / Abandon"
-              className="px-2 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/60 transition cursor-pointer"
+              aria-label="Manual score override"
+              className="inline-flex h-8 sm:h-auto px-2 py-1 rounded-lg text-[10px] font-bold items-center justify-center gap-1 border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/60 transition cursor-pointer shrink-0"
             >
-              <Zap className="w-3 h-3 text-amber-600 dark:text-amber-400" />
-              <span>Override</span>
+              <Zap className="w-3.5 h-3.5 sm:w-3 sm:h-3 text-amber-600 dark:text-amber-400" />
+              <span className="hidden sm:inline">Override</span>
             </button>
             <button
               type="button"
               onClick={toggleFeedVisibility}
               title="Toggle whether live score appears on the top Live Now strip"
-              className={`px-2 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 border transition-all cursor-pointer ${
+              aria-label={feedActive ? "Live Strip ON" : "Live Strip OFF"}
+              className={`inline-flex h-8 sm:h-auto px-2 py-1 rounded-lg text-[10px] font-bold items-center justify-center gap-1 border transition-all cursor-pointer shrink-0 ${
                 feedActive
                   ? "bg-red-50 text-red-600 border-red-200"
                   : "bg-slate-100 text-slate-500 border-slate-200 hover:text-slate-700"
               }`}
             >
               <Radio className="w-3 h-3 text-red-500 animate-pulse" />
-              <span>{feedActive ? "Live Strip: ON" : "Live Strip: OFF"}</span>
+              <span className="sm:hidden">{feedActive ? "Live" : "Off"}</span>
+              <span className="hidden sm:inline">{feedActive ? "Live Strip: ON" : "Live Strip: OFF"}</span>
             </button>
             <button
+              type="button"
               onClick={() => setShowCloseConfirm(true)}
-              className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer"
+              aria-label="Close live scoring"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 transition cursor-pointer shrink-0"
             >
-              <X className="w-5 h-5 text-slate-500 dark:text-slate-400" />
+              <X className="w-4 h-4 sm:w-5 sm:h-5 text-slate-500 dark:text-slate-400" />
             </button>
           </div>
-        </div>
+        </header>
+
+        {/* Scrollable Content */}
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
 
         {/* Scorer Lease Enforcement Banner */}
         {leaseStatus !== "active" && (
@@ -960,13 +985,13 @@ export function GenericLiveScoringPanel({
           )}
           {state.tossWinnerTeamId && state.status !== "COMPLETED" && (
             <div className="flex items-center justify-between gap-2 text-xs px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 mb-3 border border-emerald-200 dark:border-emerald-800">
-              <span className="flex items-center gap-1.5">
+              <span className="flex items-center gap-1.5 min-w-0">
                 <img
                   src="/coin-tails.png"
                   alt="Toss Coin"
                   className="w-5 h-5 rounded-full object-cover shrink-0 shadow-xs ring-1 ring-emerald-400"
                 />
-                <span className="font-semibold">
+                <span className="font-semibold truncate">
                   {state.tossWinnerTeamId === teamA.id ? teamA.name : teamB.name} won toss
                   {state.tossDecision ? ` · ${state.tossDecision.replace(/_/g, " ")}` : ""}
                 </span>
@@ -974,7 +999,7 @@ export function GenericLiveScoringPanel({
               <button
                 type="button"
                 onClick={() => setShowTossModal(true)}
-                className="text-[10px] text-emerald-700 dark:text-emerald-400 font-bold hover:underline cursor-pointer"
+                className="text-[10px] text-emerald-700 dark:text-emerald-400 font-bold hover:underline cursor-pointer shrink-0"
               >
                 Wrong side? Fix
               </button>
@@ -1710,6 +1735,7 @@ export function GenericLiveScoringPanel({
               </div>
             ))}
           </div>
+        </div>
         </div>
 
 
