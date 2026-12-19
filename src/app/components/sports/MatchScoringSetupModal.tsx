@@ -59,6 +59,7 @@ export interface MatchScoringSetupModalProps {
     ballsPerOver?: number;
     maxOversPerBowler?: number;
     houseRules?: HouseRulesConfig;
+    tossWinnerSide?: "A" | "B";
     tossWinnerTeamId?: number;
     tossDecision?: TossDecision;
   }) => Promise<void>;
@@ -356,14 +357,27 @@ export function MatchScoringSetupModal({
         }
       } catch {}
 
-      // 2. Determine toss payload if recorded
+      // 2. Determine toss payload if recorded (resolve missing team IDs from live state if feed item lacked them)
       let tossWinnerTeamId: number | undefined;
       let tossDec: TossDecision | undefined;
+      let resolvedSide: "A" | "B" | undefined;
       if (tossWinnerSide && tossDecision) {
-        tossWinnerTeamId =
-          tossWinnerSide === "A"
-            ? match.teamAId || undefined
-            : match.teamBId || undefined;
+        resolvedSide = tossWinnerSide;
+        let teamAId = match.teamAId || undefined;
+        let teamBId = match.teamBId || undefined;
+        if ((tossWinnerSide === "A" && !teamAId) || (tossWinnerSide === "B" && !teamBId)) {
+          const live = await tournamentService.getLiveMatchState(match.matchId, true).catch(() => null);
+          if (live) {
+            teamAId = teamAId || live.teamAId || undefined;
+            teamBId = teamBId || live.teamBId || undefined;
+          }
+        }
+        tossWinnerTeamId = tossWinnerSide === "A" ? teamAId : teamBId;
+        if (!tossWinnerTeamId) {
+          toast.error("Could not identify the toss-winning team for this fixture.");
+          setCurrentStep("toss");
+          return;
+        }
         tossDec = tossDecision;
       }
 
@@ -372,6 +386,7 @@ export function MatchScoringSetupModal({
         ballsPerOver,
         maxOversPerBowler,
         houseRules: finalRules,
+        tossWinnerSide: resolvedSide,
         tossWinnerTeamId,
         tossDecision: tossDec,
       });

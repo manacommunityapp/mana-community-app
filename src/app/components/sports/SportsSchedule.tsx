@@ -1321,6 +1321,10 @@ export function SportsSchedule() {
   const [scoreSetupFixture, setScoreSetupFixture] = useState<FeedLiveMatch | null>(null);
   const [scoreSetupConfig, setScoreSetupConfig] = useState<ScoringConfig | null>(null);
   const [scoreSetupConfigSource, setScoreSetupConfigSource] = useState<"match" | "default" | null>(null);
+  const [scoreSetupToss, setScoreSetupToss] = useState<{
+    winnerTeamId?: number | null;
+    decision?: string | null;
+  } | null>(null);
   const [startingSetupMatch, setStartingSetupMatch] = useState(false);
   const [emergencyModalFixture, setEmergencyModalFixture] = useState<any | null>(null);
 
@@ -1363,13 +1367,31 @@ export function SportsSchedule() {
       ? (matchConfig?.oversPerInnings && matchConfig.oversPerInnings > 0 ? matchConfig : null)
       : matchConfig || defaultConfig;
 
+    const resolvedTeamAId = fixture.teamAId ?? liveState?.teamAId ?? null;
+    const resolvedTeamBId = fixture.teamBId ?? liveState?.teamBId ?? null;
+    setActiveMatchFixture({
+      configId: fixture.configId,
+      teamAId: resolvedTeamAId ?? undefined,
+      teamBId: resolvedTeamBId ?? undefined,
+      team1: fixture.team1,
+      team2: fixture.team2,
+      roundName: fixture.roundName,
+      tournamentName: fixture.tournamentName,
+      eventName: fixture.eventName,
+    });
+
     setScoreSetupConfig(effectiveConfig);
     setScoreSetupConfigSource(effectiveConfig ? (matchConfig ? "match" : "default") : null);
+    setScoreSetupToss(
+      liveState?.tossWinnerTeamId || liveState?.tossDecision
+        ? { winnerTeamId: liveState?.tossWinnerTeamId, decision: liveState?.tossDecision }
+        : null
+    );
     setScoreSetupFixture({
       matchId: fixture.matchId,
       configId: fixture.configId ?? null,
-      teamAId: fixture.teamAId ?? null,
-      teamBId: fixture.teamBId ?? null,
+      teamAId: resolvedTeamAId,
+      teamBId: resolvedTeamBId,
       teamAName: fixture.team1,
       teamBName: fixture.team2,
       teamAFlat: fixture.team1Flat ?? null,
@@ -1431,6 +1453,7 @@ export function SportsSchedule() {
       }
       clearSetupDraft(match.matchId);
       setScoreSetupFixture(null);
+      setScoreSetupToss(null);
       setLiveScoringMatchId(match.matchId);
     } catch (error: any) {
       toast.error(error?.message || "Could not start scoring for this match.");
@@ -5079,6 +5102,8 @@ export function SportsSchedule() {
           match={scoreSetupFixture}
           initialConfig={scoreSetupConfig}
           configSource={scoreSetupConfigSource}
+          initialTossWinnerTeamId={scoreSetupToss?.winnerTeamId}
+          initialTossDecision={scoreSetupToss?.decision}
           isStarting={startingSetupMatch}
           onConfirmStart={handleConfirmScheduleScoreSetup}
           onOpenRulesModal={() => {
