@@ -34,6 +34,7 @@ import { EmergencyScoreModal } from "./EmergencyScoreModal";
 import { TossSetupModal } from "./TossSetupModal";
 import { formatRoundStageLabel, getMatchStage, getStageMeta } from "../../../utils/sportsStageUtils";
 import { TeamLogoBadge } from "./teams/TeamLogoBadge";
+import { isSetWon, setPointTarget, SET_BASED_SPORT_TYPES } from "./utils/setScoringHelpers";
 
 interface GenericLiveScoringPanelProps {
   matchId: number;
@@ -59,18 +60,7 @@ const COLOR_MAP: Record<string, string> = {
   gray: "bg-slate-400 hover:bg-slate-500 text-white",
 };
 
-const isSetBased = (sport: string) =>
-  [
-    "BADMINTON",
-    "VOLLEYBALL",
-    "BEACH_VOLLEYBALL",
-    "GRASS_VOLLEYBALL",
-    "THROWBALL",
-    "TENNIS",
-    "TABLE_TENNIS",
-    "PICKLEBALL",
-    "SQUASH",
-  ].includes(sport);
+const isSetBased = (sport: string) => SET_BASED_SPORT_TYPES.has(sport);
 
 const isTimedSport = (sport: string) =>
   [
@@ -407,7 +397,7 @@ export function GenericLiveScoringPanel({
       }
       const currentSet = state.periods?.find((p) => p.periodNumber === state.currentPeriod);
       const activePeriodLabel = periodLabels[state.currentPeriod - 1] || `Period ${state.currentPeriod}`;
-      if (isSetBased(sportType) && currentSet && checkSetWon(currentSet.scoreTeamA, currentSet.scoreTeamB, sportType, state.scoringConfig)) {
+      if (isSetBased(sportType) && currentSet && isSetWon(currentSet.scoreTeamA, currentSet.scoreTeamB, sportType, state.scoringConfig, state.currentPeriod)) {
         toast.error(`${activePeriodLabel} is already won! Click "End ${activePeriodLabel}" to proceed.`);
         return;
       }
@@ -757,33 +747,6 @@ export function GenericLiveScoringPanel({
     }
   };
 
-  // Check whether individual periods/sets are completed
-  const checkSetWon = (
-    scoreA: number,
-    scoreB: number,
-    sport: string,
-    config?: typeof state.scoringConfig
-  ) => {
-    const target =
-      config?.pointsToWinPeriod ??
-      (sport === "TENNIS" ? 6 : sport === "TABLE_TENNIS" || sport === "SQUASH" ? 11 : 21);
-    const mustWinByTwo = config?.mustWinByTwo ?? (sport !== "TENNIS");
-    const maxCap =
-      config?.tiebreakPointsToWin ??
-      (sport === "BADMINTON" ? 30 : sport === "PICKLEBALL" ? 15 : undefined);
-
-    if (maxCap && (scoreA >= maxCap || scoreB >= maxCap)) return true;
-    if (sport === "TENNIS") {
-      if ((scoreA >= target || scoreB >= target) && Math.abs(scoreA - scoreB) >= 2) return true;
-      if ((scoreA === 7 && scoreB === 6) || (scoreB === 7 && scoreA === 6)) return true;
-      return false;
-    }
-    if (mustWinByTwo) {
-      return (scoreA >= target || scoreB >= target) && Math.abs(scoreA - scoreB) >= 2;
-    }
-    return scoreA >= target || scoreB >= target;
-  };
-
   let computedSetsWonA = 0;
   let computedSetsWonB = 0;
   let hasAnySetCompleted = false;
@@ -794,7 +757,7 @@ export function GenericLiveScoringPanel({
       const isSetDone =
         isPast ||
         (p.periodNumber === state.currentPeriod && isCompleted) ||
-        checkSetWon(p.scoreTeamA, p.scoreTeamB, sportType, state.scoringConfig);
+        isSetWon(p.scoreTeamA, p.scoreTeamB, sportType, state.scoringConfig, p.periodNumber);
 
       if (isSetDone) {
         hasAnySetCompleted = true;
@@ -807,28 +770,28 @@ export function GenericLiveScoringPanel({
     computedSetsWonB = state.periodsWonB;
   }
 
-  const pointTarget = state.scoringConfig?.pointsToWinPeriod ??
-    (sportType === "TENNIS" ? 6 : sportType === "TABLE_TENNIS" || sportType === "SQUASH" ? 11 : 21);
-  const scoreA = Number(state.scoreTeamA) || 0;
-  const scoreB = Number(state.scoreTeamB) || 0;
+  const currentPeriodScore = state.periods.find(
+    (p) => p.periodNumber === state.currentPeriod
+  );
+  const currentSetScoreA = currentPeriodScore ? currentPeriodScore.scoreTeamA : 0;
+  const currentSetScoreB = currentPeriodScore ? currentPeriodScore.scoreTeamB : 0;
+  const pointTarget = setPointTarget(sportType, state.scoringConfig, state.currentPeriod);
+  const scoreA = isSetBased(sportType) ? currentSetScoreA : Number(state.scoreTeamA) || 0;
+  const scoreB = isSetBased(sportType) ? currentSetScoreB : Number(state.scoreTeamB) || 0;
+  const boardScoreA = isSetBased(sportType) && isCompleted ? computedSetsWonA : isSetBased(sportType) ? currentSetScoreA : state.scoreTeamA;
+  const boardScoreB = isSetBased(sportType) && isCompleted ? computedSetsWonB : isSetBased(sportType) ? currentSetScoreB : state.scoreTeamB;
   const isDeuce = isSetBased(sportType) && sportType !== "TENNIS" && scoreA === scoreB && scoreA >= pointTarget - 1;
-  const teamAHasGamePoint = isSetBased(sportType) && checkSetWon(scoreA + 1, scoreB, sportType, state.scoringConfig);
-  const teamBHasGamePoint = isSetBased(sportType) && checkSetWon(scoreA, scoreB + 1, sportType, state.scoringConfig);
+  const teamAHasGamePoint = isSetBased(sportType) && isSetWon(scoreA + 1, scoreB, sportType, state.scoringConfig, state.currentPeriod);
+  const teamBHasGamePoint = isSetBased(sportType) && isSetWon(scoreA, scoreB + 1, sportType, state.scoringConfig, state.currentPeriod);
   const setsToWin =
     state.scoringConfig?.periodsToWin || Math.ceil((state.scoringConfig?.periodsCount || 3) / 2);
   const isMatchPoint =
     (teamAHasGamePoint && computedSetsWonA + 1 >= setsToWin) ||
     (teamBHasGamePoint && computedSetsWonB + 1 >= setsToWin);
 
-  // Sort events from last point of time (most recent first)
-  const currentPeriodScore = state.periods.find(
-    (p) => p.periodNumber === state.currentPeriod
-  );
-  const currentSetScoreA = currentPeriodScore ? currentPeriodScore.scoreTeamA : 0;
-  const currentSetScoreB = currentPeriodScore ? currentPeriodScore.scoreTeamB : 0;
   const isCurrentSetWon =
     isSetBased(sportType) &&
-    checkSetWon(currentSetScoreA, currentSetScoreB, sportType, state.scoringConfig);
+    isSetWon(currentSetScoreA, currentSetScoreB, sportType, state.scoringConfig, state.currentPeriod);
   const currentSetWinnerName = currentSetScoreA > currentSetScoreB ? teamA.name : teamB.name;
   const isMatchWon =
     isSetBased(sportType) &&
@@ -1077,11 +1040,11 @@ export function GenericLiveScoringPanel({
             {/* Score */}
             <div className="text-center px-4 py-2 rounded-2xl bg-slate-950 text-white shadow-inner min-w-[116px]">
               <div className="font-mono text-4xl sm:text-5xl font-black tracking-tight">
-                {state.scoreTeamA}
+                {boardScoreA}
                 <span className="text-slate-500 mx-1">
                   -
                 </span>
-                {state.scoreTeamB}
+                {boardScoreB}
               </div>
               {isSetBased(sportType) && (hasAnySetCompleted || isCompleted) && (
                 <div className="text-[10px] text-slate-300 mt-1">
@@ -1145,15 +1108,15 @@ export function GenericLiveScoringPanel({
           )}
 
           {/* Point-to-win progress bar for set-based sports */}
-          {isSetBased(sportType) && state.scoringConfig?.pointsToWinPeriod && (
+          {isSetBased(sportType) && state.scoringConfig?.pointsToWinPeriod && !isCompleted && (
             <div className="mb-3">
               <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">
                 <span>
-                  {state.scoreTeamA} / {state.scoringConfig.pointsToWinPeriod}
+                  {scoreA} / {pointTarget}
                 </span>
-                <span>Target: {state.scoringConfig.pointsToWinPeriod}</span>
+                <span>Target: {pointTarget}</span>
                 <span>
-                  {state.scoreTeamB} / {state.scoringConfig.pointsToWinPeriod}
+                  {scoreB} / {pointTarget}
                 </span>
               </div>
               <div className="flex gap-1 h-1.5 rounded-full overflow-hidden bg-slate-100 dark:bg-slate-700">
@@ -1161,8 +1124,7 @@ export function GenericLiveScoringPanel({
                   className="rounded-full transition-all duration-300"
                   style={{
                     width: `${Math.min(
-                      (state.scoreTeamA /
-                        state.scoringConfig.pointsToWinPeriod) *
+                      (scoreA / pointTarget) *
                         50,
                       50
                     )}%`,
@@ -1174,8 +1136,7 @@ export function GenericLiveScoringPanel({
                   className="rounded-full transition-all duration-300"
                   style={{
                     width: `${Math.min(
-                      (state.scoreTeamB /
-                        state.scoringConfig.pointsToWinPeriod) *
+                      (scoreB / pointTarget) *
                         50,
                       50
                     )}%`,
@@ -1561,7 +1522,7 @@ export function GenericLiveScoringPanel({
         )}
 
         {/* Match Victory Banner & Finalize Button */}
-        {isMatchWon && !isCompleted && (
+        {isMatchWon && (
           <div className="mx-4 mb-3 rounded-2xl border-2 border-amber-300 bg-gradient-to-r from-amber-50 via-yellow-50 to-amber-50 dark:from-amber-950/50 dark:to-slate-900 p-4 text-center space-y-2.5 shadow-lg animate-fade-in">
             <div className="flex items-center justify-center gap-2 text-amber-600 dark:text-amber-400">
               <Trophy className="w-6 h-6 animate-bounce" />
@@ -1572,15 +1533,29 @@ export function GenericLiveScoringPanel({
             <p className="text-xs font-extrabold text-slate-700 dark:text-slate-200 m-0">
               {matchWinnerName} won {Math.max(computedSetsWonA, computedSetsWonB)} - {Math.min(computedSetsWonA, computedSetsWonB)} Sets!
             </p>
-            <button
-              type="button"
-              disabled={completingMatch || saving}
-              onClick={declareMatchCompleted}
-              className="w-full min-h-12 py-3 px-4 rounded-xl text-xs font-black bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-500 hover:to-emerald-600 text-white shadow-md transition active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-            >
-              {completingMatch ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trophy className="w-4 h-4" />}
-              <span>🏆 Declare Winner & Complete Match</span>
-            </button>
+            {!isCompleted && (
+              <button
+                type="button"
+                disabled={completingMatch || saving}
+                onClick={declareMatchCompleted}
+                className="w-full min-h-12 py-3 px-4 rounded-xl text-xs font-black bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-500 hover:to-emerald-600 text-white shadow-md transition active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                {completingMatch ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trophy className="w-4 h-4" />}
+                <span>🏆 Declare Winner & Complete Match</span>
+              </button>
+            )}
+            {/* The winning point finishes the match by itself, so a mis-tap must be undoable from here. */}
+            {isCompleted && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={handleUndo}
+                className="w-full min-h-10 py-2 px-4 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                <Undo2 className="w-3.5 h-3.5" />
+                <span>Undo last point</span>
+              </button>
+            )}
           </div>
         )}
 

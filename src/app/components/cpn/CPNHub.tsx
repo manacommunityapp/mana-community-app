@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router";
+import { Outlet, useLocation } from "react-router";
 import {
   User, Network, Rss, Briefcase, Share2, Building2,
   Store, Globe, GraduationCap, BookOpen, Rocket, Calendar,
@@ -7,28 +7,31 @@ import {
   Search, Bell, Sparkles, TrendingUp, Users,
   Star, Zap, ShieldCheck
 } from "lucide-react";
+import { ModuleSubNav, type ModuleSubNavItem } from "../commons/layout/ModuleSubNav";
 
 // ── Tab definitions ──────────────────────────────────────────────────────────
-const CPN_TABS = [
+const CPN_TABS: Array<{ to: string; icon: typeof Rss; label: string; group?: string }> = [
   { to: "feed",         icon: Rss,           label: "Professional Feed" },
   { to: "directory",    icon: ShieldCheck,   label: "Verified Directory" },
-  { to: "profile",      icon: User,          label: "My Profile & Privacy" },
   { to: "network",      icon: Network,       label: "My Network" },
   { to: "jobs",         icon: Briefcase,     label: "Job Marketplace" },
   { to: "referrals",    icon: Share2,        label: "Referral Pipeline" },
-  { to: "freelance",    icon: Globe,         label: "Freelance Projects" },
   { to: "mentorship",   icon: GraduationCap, label: "Mentorship Hub" },
-  { to: "learning",     icon: BookOpen,      label: "Mana Academy" },
-  { to: "companies",    icon: Building2,     label: "Company Portal" },
-  { to: "business",     icon: Store,         label: "Business Directory" },
-  { to: "startups",     icon: Rocket,        label: "Startup Hub" },
-  { to: "events",       icon: Calendar,      label: "Events" },
-  { to: "collaborate",  icon: Handshake,     label: "Collaborate" },
-  { to: "resume",       icon: FileText,      label: "AI Resume Optimizer" },
-  { to: "ai-assistant", icon: Bot,           label: "AI Career Coach" },
-  { to: "messages",     icon: MessageSquare, label: "In-App Messages" },
-  { to: "gamification", icon: Trophy,        label: "Achievements" },
-  { to: "analytics",    icon: BarChart3,     label: "Analytics" },
+  { to: "profile",      icon: User,          label: "My Profile & Privacy" },
+
+  { to: "freelance",    icon: Globe,         label: "Freelance Projects", group: "Business & Startups" },
+  { to: "companies",    icon: Building2,     label: "Company Portal", group: "Business & Startups" },
+  { to: "business",     icon: Store,         label: "Business Directory", group: "Business & Startups" },
+  { to: "startups",     icon: Rocket,        label: "Startup Hub", group: "Business & Startups" },
+  { to: "collaborate",  icon: Handshake,     label: "Collaborate", group: "Business & Startups" },
+
+  { to: "learning",     icon: BookOpen,      label: "Mana Academy", group: "AI, Growth & Insights" },
+  { to: "resume",       icon: FileText,      label: "AI Resume Optimizer", group: "AI, Growth & Insights" },
+  { to: "ai-assistant", icon: Bot,           label: "AI Career Coach", group: "AI, Growth & Insights" },
+  { to: "events",       icon: Calendar,      label: "Events", group: "AI, Growth & Insights" },
+  { to: "messages",     icon: MessageSquare, label: "In-App Messages", group: "AI, Growth & Insights" },
+  { to: "gamification", icon: Trophy,        label: "Achievements", group: "AI, Growth & Insights" },
+  { to: "analytics",    icon: BarChart3,     label: "Analytics", group: "AI, Growth & Insights" },
 ];
 
 // ── Quick Stats Bar ───────────────────────────────────────────────────────────
@@ -110,24 +113,22 @@ export function CPNHub() {
       {/* ── Tab Navigation ────────────────────────────────────────────────────── */}
       <div className="bg-white dark:bg-[#1E1E36] border-b border-slate-200 dark:border-slate-800 sticky top-16 z-20 shadow-xs">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex gap-1 overflow-x-auto hide-scrollbar -mb-px">
-            {CPN_TABS.map((tab) => (
-              <NavLink
-                key={tab.to}
-                to={`/cpn/${tab.to}`}
-                className={({ isActive }) =>
-                  `flex items-center gap-2 px-4 py-4 text-xs font-black border-b-2 whitespace-nowrap transition-all flex-shrink-0 ${
-                    isActive
-                      ? "border-indigo-600 text-indigo-600 dark:text-indigo-400 dark:border-indigo-400 bg-indigo-50/50 dark:bg-indigo-950/20"
-                      : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 hover:border-slate-300"
-                  }`
-                }
-              >
-                <tab.icon className="w-4 h-4" />
-                {tab.label}
-              </NavLink>
-            ))}
-          </div>
+          <ModuleSubNav
+            items={CPN_TABS.map<ModuleSubNavItem>((tab) => ({
+              id: tab.to,
+              label: tab.label,
+              to: `/cpn/${tab.to}`,
+              icon: tab.icon,
+              group: tab.group,
+            }))}
+            isActive={(item) =>
+              item.id === "feed"
+                ? location.pathname === "/cpn" || location.pathname.startsWith("/cpn/feed")
+                : location.pathname.startsWith(item.to)
+            }
+            maxInline={7}
+            ariaLabel="Professional network sections"
+          />
         </div>
       </div>
 

@@ -211,8 +211,8 @@ export function EventsDashboard() {
   const fetchLiveRegistrations = () => {
     setLoadingRegs(true);
     Promise.all([
-      eventService.getAllRegistrations().catch(() => []),
-      eventService.getAllEvents().catch(() => [])
+      eventService.getAllRegistrations(),
+      eventService.getAllEvents(),
     ])
       .then(([regs, evts]: [any[], any[]]) => {
         const activeEventsById = new Map<number, any>();
@@ -315,8 +315,9 @@ export function EventsDashboard() {
 
         setAllUnifiedRegs(mapped);
       })
-      .catch(() => {
+      .catch((err: any) => {
         setAllUnifiedRegs([]);
+        setError(err?.message || "Failed to load live registrations.");
       })
       .finally(() => setLoadingRegs(false));
   };

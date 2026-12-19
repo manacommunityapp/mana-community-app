@@ -41,6 +41,7 @@ export function WishlistPage() {
       price: item.listingPrice,
       category: item.listingCategory,
       imageUrl: item.listingImageUrl || undefined,
+      sellerId: item.sellerId,
       sellerName: item.sellerName,
       type: "PRODUCT",
     });

@@ -13,8 +13,12 @@ import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import {
   listingService, wishlistService, moderationService, requestService, groupOrderService, disputeService, adminMarketplaceService, privacyService,
+  type MarketplaceMetrics, type ModerationReport,
   type ListingResponse, type ListingRequest, type ReportedListingResponse, type ProductRequestItem, type GroupOrderItem, type DisputeItem, type MarketplaceAuditLog
 } from "../../../services/marketplace/listingService";
+import { commerceFlashSaleService, type CommerceFlashSaleDto } from "../../../services/commerce/commerceFlashSaleService";
+import { useCheckoutOptions } from "../../../hooks/payments/useCheckoutOptions";
+import { isAwaitingOnlinePayment } from "../../../services/marketplace/listingService";
 import { useAuth } from "../../../contexts/AuthContext";
 import { useChat } from "../../../contexts/ChatContext";
 import { useCart, type DeliveryMethod, type PaymentMode } from "../../../contexts/CartContext";
@@ -24,7 +28,6 @@ import {
   MOCK_DISPUTES, MOCK_AUDIT_LOGS, MOCK_FESTIVAL_ITEMS, MOCK_COUPONS, paginate
 } from "./mockData";
 import { showSuccess, showError } from "../../../utils/ToastUtils";
-import { unifiedPaymentService } from "../../../services/payments/unifiedPaymentService";
 import { automationService, type MarketplaceListingScreenResponse } from "../../../services/automation/automationService";
 import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
 
@@ -54,7 +57,10 @@ export function Marketplace() {
   const activeTab = new URLSearchParams(location.search).get("tab") || "dashboard";
 
   const [activeCategory, setActiveCategory] = useState("All");
-  const [searchQuery, setSearchQuery] = useState("");
+  // The top search box sends people here as /marketplace?q=…
+  const urlQuery = new URLSearchParams(location.search).get("q") ?? "";
+  const [searchQuery, setSearchQuery] = useState(urlQuery);
+  useEffect(() => { setSearchQuery(urlQuery); }, [urlQuery]);
   const [sortBy, setSortBy] = useState<"newest" | "price_asc" | "price_desc" | "popular">("newest");
   const [minPrice, setMinPrice] = useState<number | "">("");
   const [maxPrice, setMaxPrice] = useState<number | "">("");
@@ -69,6 +75,19 @@ export function Marketplace() {
 
   const { hasPermission, isAnyAdmin } = useAuth();
   const canCreate = hasPermission(CREATE_LISTING);
+
+  // Headline numbers come from the server; "—" until they arrive or if they cannot be read.
+  const [communityListingCount, setCommunityListingCount] = useState<number | null>(null);
+  const [liveFlashSales, setLiveFlashSales] = useState<number | null>(null);
+  useEffect(() => {
+    if (USE_MOCK_DATA) return;
+    listingService.getListings(undefined, undefined, 0, 1)
+      .then((d) => setCommunityListingCount(d.totalElements))
+      .catch(() => {});
+    commerceFlashSaleService.getActive()
+      .then((s) => setLiveFlashSales(s.length))
+      .catch(() => {});
+  }, []);
 
   const fetchListings = useCallback(async (pageNum: number) => {
     setLoading(true);
@@ -101,19 +120,19 @@ export function Marketplace() {
         setTotalPages(data.totalPages);
         setTotalElements(data.totalElements);
       } else {
+        // Price range and sort are applied by the server, so pages and totals are right.
         const data = await listingService.getListings(
           activeCategory !== "All" ? activeCategory : undefined,
           searchQuery || undefined,
           pageNum,
-          12
+          12,
+          {
+            minPrice: minPrice !== "" ? Number(minPrice) : undefined,
+            maxPrice: maxPrice !== "" ? Number(maxPrice) : undefined,
+            sort: sortBy === "price_asc" || sortBy === "price_desc" ? sortBy : "newest",
+          },
         );
-        let content = [...data.content];
-        if (minPrice !== "") content = content.filter((l) => l.price >= Number(minPrice));
-        if (maxPrice !== "") content = content.filter((l) => l.price <= Number(maxPrice));
-        if (sortBy === "price_asc") content.sort((a, b) => a.price - b.price);
-        if (sortBy === "price_desc") content.sort((a, b) => b.price - a.price);
-        
-        setListings(content);
+        setListings(data.content);
         setTotalPages(data.totalPages);
         setTotalElements(data.totalElements);
       }
@@ -197,61 +216,13 @@ export function Marketplace() {
               {/* Hero Metric Cards */}
               <div className="grid grid-cols-2 gap-3">
                 <div className="bg-white/10 backdrop-blur-md border border-white/15 p-4 rounded-2xl text-center">
-                  <div className="text-2xl font-black text-white">{totalElements || 2847}</div>
+                  <div className="text-2xl font-black text-white">{communityListingCount ?? "—"}</div>
                   <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-200 mt-1">Active Listings</div>
                 </div>
                 <div className="bg-white/10 backdrop-blur-md border border-white/15 p-4 rounded-2xl text-center">
-                  <div className="text-2xl font-black text-amber-300">156</div>
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-200 mt-1">Verified Vendors</div>
+                  <div className="text-2xl font-black text-amber-300">{liveFlashSales ?? "—"}</div>
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-200 mt-1">Live Flash Sales</div>
                 </div>
-                <div className="bg-white/10 backdrop-blur-md border border-white/15 p-4 rounded-2xl text-center">
-                  <div className="text-2xl font-black text-emerald-300">89</div>
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-200 mt-1">Services Bookable</div>
-                </div>
-                <div className="bg-white/10 backdrop-blur-md border border-white/15 p-4 rounded-2xl text-center">
-                  <div className="text-2xl font-black text-cyan-300">43</div>
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-200 mt-1">Equipment Rentals</div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Metric Stat Row */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="bg-white dark:bg-[#1E1E36] border border-slate-200 dark:border-slate-800 p-4 rounded-2xl shadow-xs flex items-center gap-3">
-              <div className="p-3 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 rounded-xl">
-                <ShoppingBag className="w-5 h-5" />
-              </div>
-              <div>
-                <div className="text-lg font-black text-slate-900 dark:text-white">2,847</div>
-                <div className="text-[10px] font-semibold text-slate-400">Total Products</div>
-              </div>
-            </div>
-            <div className="bg-white dark:bg-[#1E1E36] border border-slate-200 dark:border-slate-800 p-4 rounded-2xl shadow-xs flex items-center gap-3">
-              <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 rounded-xl">
-                <ShieldCheck className="w-5 h-5" />
-              </div>
-              <div>
-                <div className="text-lg font-black text-slate-900 dark:text-white">156</div>
-                <div className="text-[10px] font-semibold text-slate-400">Verified Vendors</div>
-              </div>
-            </div>
-            <div className="bg-white dark:bg-[#1E1E36] border border-slate-200 dark:border-slate-800 p-4 rounded-2xl shadow-xs flex items-center gap-3">
-              <div className="p-3 bg-purple-50 dark:bg-purple-950/40 text-purple-600 rounded-xl">
-                <Wrench className="w-5 h-5" />
-              </div>
-              <div>
-                <div className="text-lg font-black text-slate-900 dark:text-white">89</div>
-                <div className="text-[10px] font-semibold text-slate-400">Services</div>
-              </div>
-            </div>
-            <div className="bg-white dark:bg-[#1E1E36] border border-slate-200 dark:border-slate-800 p-4 rounded-2xl shadow-xs flex items-center gap-3">
-              <div className="p-3 bg-amber-50 dark:bg-amber-950/40 text-amber-600 rounded-xl">
-                <TrendingUp className="w-5 h-5" />
-              </div>
-              <div>
-                <div className="text-lg font-black text-slate-900 dark:text-white">28</div>
-                <div className="text-[10px] font-semibold text-slate-400">Community Deals</div>
               </div>
             </div>
           </div>
@@ -1217,26 +1188,36 @@ function DisputesView() {
 
 function MarketplaceAdminHub() {
   const [activeAdminTab, setActiveAdminTab] = useState<"metrics" | "safety" | "audit" | "privacy">("metrics");
-  const [auditLogs] = useState<MarketplaceAuditLog[]>(MOCK_AUDIT_LOGS);
-  useSampleDataNotice(isSample(auditLogs, MOCK_AUDIT_LOGS));
-  const [safetyRules, setSafetyRules] = useState([
-    { id: 1, name: "Prohibit Weapons & Firearm Replicas", enabled: true, category: "Safety" },
-    { id: 2, name: "Prohibit Hazardous Fireworks & Flammables", enabled: true, category: "Safety" },
-    { id: 3, name: "Mandatory Gate Pass OTP for Deliveries over ₹500", enabled: true, category: "Security" },
-    { id: 4, name: "Auto-Flag Listings with Negative Price Gouging (>300% MRP)", enabled: true, category: "Fair Pricing" },
-    { id: 5, name: "Require Police-Verification Document for Service Technicians", enabled: true, category: "Vendors" },
-  ]);
+  const [metrics, setMetrics] = useState<MarketplaceMetrics | null>(null);
+  const [metricsError, setMetricsError] = useState<string | null>(null);
+  const [auditLogs, setAuditLogs] = useState<MarketplaceAuditLog[] | null>(null);
+  const [auditError, setAuditError] = useState<string | null>(null);
 
-  const toggleRule = (id: number) => {
-    setSafetyRules((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, enabled: !r.enabled } : r))
-    );
-    showSuccess("Safety policy rule updated.");
-  };
+  useEffect(() => {
+    let live = true;
+    adminMarketplaceService.getMetrics()
+      .then((m) => { if (live) setMetrics(m); })
+      .catch((e: unknown) => { if (live) setMetricsError(e instanceof Error && e.message ? e.message : "Couldn't load the metrics."); });
+    return () => { live = false; };
+  }, []);
 
-  const handlePrivacyRequest = () => {
-    showSuccess("Data anonymization and retention audit initiated successfully.");
-  };
+  useEffect(() => {
+    if (activeAdminTab !== "audit" || auditLogs) return;
+    let live = true;
+    adminMarketplaceService.getAuditLogs()
+      .then((l) => { if (live) setAuditLogs(l); })
+      .catch((e: unknown) => { if (live) setAuditError(e instanceof Error && e.message ? e.message : "Couldn't load the audit trail."); });
+    return () => { live = false; };
+  }, [activeAdminTab, auditLogs]);
+
+  // What the platform enforces today. These are statements, not switches: nothing here is saved.
+  const safetyRules = [
+    { id: 1, name: "Prohibited items (weapons, fireworks, flammables) can be reported and taken down", category: "Safety" },
+    { id: 2, name: "Handover of an order needs the buyer's 4-digit PIN", category: "Security" },
+    { id: 3, name: "Online orders are not started until they are paid", category: "Payments" },
+    { id: 4, name: "Every status change and moderation action is written to the audit trail", category: "Audit" },
+  ];
+
 
   return (
     <div className="space-y-6">
@@ -1268,28 +1249,28 @@ function MarketplaceAdminHub() {
       {/* Metrics View */}
       {activeAdminTab === "metrics" && (
         <div className="space-y-6">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white dark:bg-[#1E1E36] p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xs">
-              <div className="text-[10px] font-bold text-slate-400 uppercase">Gross Merchandise Value (GMV)</div>
-              <div className="text-2xl font-black text-indigo-600 dark:text-indigo-400 mt-1">₹1,84,500</div>
-              <div className="text-[10px] text-emerald-600 font-bold mt-1">↑ +18% this month</div>
+          {metricsError ? (
+            <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300">
+              {metricsError}
             </div>
-            <div className="bg-white dark:bg-[#1E1E36] p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xs">
-              <div className="text-[10px] font-bold text-slate-400 uppercase">Total Completed Orders</div>
-              <div className="text-2xl font-black text-slate-900 dark:text-white mt-1">142</div>
-              <div className="text-[10px] text-slate-400 font-bold mt-1">99.2% fulfillment rate</div>
+          ) : !metrics ? (
+            <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 text-indigo-600 animate-spin" /></div>
+          ) : (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              {[
+                { label: "Gross Merchandise Value (GMV)", value: formatPrice(Number(metrics.totalGmv ?? 0)), tone: "text-indigo-600 dark:text-indigo-400", note: "Completed orders" },
+                { label: "Total Orders", value: String(metrics.totalOrders ?? 0), tone: "text-slate-900 dark:text-white", note: `${metrics.activeGroupOrders ?? 0} group orders open` },
+                { label: "Active Listings", value: String(metrics.activeListings ?? 0), tone: "text-emerald-600 dark:text-emerald-400", note: "Live in the community" },
+                { label: "Open Disputes", value: String(metrics.openDisputes ?? 0), tone: "text-amber-600 dark:text-amber-400", note: `${metrics.pendingReports ?? 0} listing reports waiting` },
+              ].map((t) => (
+                <div key={t.label} className="bg-white dark:bg-[#1E1E36] p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xs">
+                  <div className="text-[10px] font-bold text-slate-400 uppercase">{t.label}</div>
+                  <div className={cn("text-2xl font-black mt-1", t.tone)}>{t.value}</div>
+                  <div className="text-[10px] text-slate-400 font-bold mt-1">{t.note}</div>
+                </div>
+              ))}
             </div>
-            <div className="bg-white dark:bg-[#1E1E36] p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xs">
-              <div className="text-[10px] font-bold text-slate-400 uppercase">Active Approved Vendors</div>
-              <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">42</div>
-              <div className="text-[10px] text-slate-400 font-bold mt-1">Police verified</div>
-            </div>
-            <div className="bg-white dark:bg-[#1E1E36] p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xs">
-              <div className="text-[10px] font-bold text-slate-400 uppercase">Open Disputes</div>
-              <div className="text-2xl font-black text-amber-600 dark:text-amber-400 mt-1">2</div>
-              <div className="text-[10px] text-amber-600 font-bold mt-1">Requires review</div>
-            </div>
-          </div>
+          )}
         </div>
       )}
 
@@ -1309,15 +1290,9 @@ function MarketplaceAdminHub() {
                   <span className="text-xs font-bold text-slate-900 dark:text-white">{rule.name}</span>
                   <p className="text-[10px] text-slate-400">Category: {rule.category}</p>
                 </div>
-                <button
-                  onClick={() => toggleRule(rule.id)}
-                  className={cn(
-                    "px-3.5 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer",
-                    rule.enabled ? "bg-emerald-600 text-white" : "bg-slate-300 text-slate-700"
-                  )}
-                >
-                  {rule.enabled ? "Active" : "Disabled"}
-                </button>
+                <span className="px-3.5 py-1.5 rounded-xl text-xs font-black bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                  Enforced
+                </span>
               </div>
             ))}
           </div>
@@ -1330,8 +1305,11 @@ function MarketplaceAdminHub() {
           <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
             <FileText className="w-4 h-4 text-indigo-600" /> Marketplace Audit Trail
           </h3>
+          {auditError && <p className="text-xs text-rose-600">{auditError}</p>}
+          {!auditError && !auditLogs && <Loader2 className="w-5 h-5 text-indigo-600 animate-spin" />}
+          {auditLogs && auditLogs.length === 0 && <p className="text-xs text-slate-400">Nothing has been logged yet.</p>}
           <div className="space-y-2 text-xs">
-            {auditLogs.map((log) => (
+            {(auditLogs ?? []).map((log) => (
               <div
                 key={log.id}
                 className="p-3.5 rounded-2xl border border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
@@ -1339,9 +1317,11 @@ function MarketplaceAdminHub() {
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="font-bold text-slate-900 dark:text-white">{log.actorName}</span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#262644] font-semibold text-slate-500">
-                      {log.actorRole}
-                    </span>
+                    {log.actorRole && (
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#262644] font-semibold text-slate-500">
+                        {log.actorRole}
+                      </span>
+                    )}
                     <span className="font-mono text-[10px] text-indigo-600 font-black">{log.action}</span>
                   </div>
                   <p className="text-slate-500 dark:text-slate-400 mt-1">{log.details}</p>
@@ -1362,18 +1342,9 @@ function MarketplaceAdminHub() {
           <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
             Mana Community implements strict data minimization: resident phone numbers and precise flat numbers are never exposed publicly. All completed order records are preserved solely for financial audit and dispute history.
           </p>
-          <div className="p-4 bg-slate-50 dark:bg-[#262644] rounded-2xl border border-slate-200 dark:border-slate-700 space-y-3">
-            <div className="text-xs font-bold text-slate-800 dark:text-slate-200">Resident Data Deletion Request Handler</div>
-            <p className="text-[11px] text-slate-400">
-              Process resident account erasure requests while maintaining legally mandated transaction ledger anonymization.
-            </p>
-            <button
-              onClick={handlePrivacyRequest}
-              className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-indigo-500/20 cursor-pointer"
-            >
-              Run Retention Anonymization Check
-            </button>
-          </div>
+          <p className="text-[11px] text-slate-400">
+            Resident erasure requests are handled from the platform's data-rights console; nothing on this page changes stored data.
+          </p>
         </div>
       )}
     </div>
@@ -1383,18 +1354,32 @@ function MarketplaceAdminHub() {
 {/* ── ADMIN MODERATION VIEW ── */}
 
 function ModerationView() {
-  const [reports, setReports] = useState<ReportedListingResponse[]>(MOCK_REPORTS);
-  useSampleDataNotice(isSample(reports, MOCK_REPORTS));
-  const [loading, setLoading] = useState(false);
+  const [reports, setReports] = useState<ModerationReport[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const navigate = useNavigate();
 
-  const handleDismiss = (id: number) => {
-    setReports((prev) => prev.filter((r) => r.id !== id));
-    showSuccess("Report dismissed.");
-  };
+  useEffect(() => {
+    let live = true;
+    moderationService.getPendingReports()
+      .then((page) => { if (live) setReports(page.content); })
+      .catch((e: unknown) => { if (live) setError(e instanceof Error && e.message ? e.message : "Couldn't load the moderation queue."); });
+    return () => { live = false; };
+  }, []);
 
-  const handleRemoveListing = (id: number, listingTitle: string) => {
-    setReports((prev) => prev.filter((r) => r.id !== id));
-    showSuccess(`Listing "${listingTitle}" removed from marketplace.`);
+  // The row only leaves the queue once the server has recorded the decision (and, for a take-down,
+  // removed the listing); a failed call leaves it there to retry.
+  const decide = async (r: ModerationReport, status: "DISMISSED" | "ACTION_TAKEN") => {
+    setBusyId(r.id);
+    try {
+      await moderationService.moderate(r.id, status, status === "ACTION_TAKEN" ? "Listing taken down by a moderator" : undefined);
+      setReports((prev) => (prev ?? []).filter((x) => x.id !== r.id));
+      showSuccess(status === "ACTION_TAKEN" ? `Listing "${r.listingTitle}" taken down.` : "Report dismissed.");
+    } catch (e) {
+      showError(e instanceof Error && e.message ? e.message : "That didn't go through. Try again.");
+    } finally {
+      setBusyId(null);
+    }
   };
 
   return (
@@ -1406,12 +1391,18 @@ function ModerationView() {
           </h2>
           <p className="text-xs text-slate-400">Review flagged listings reported by residents for community safety.</p>
         </div>
-        <span className="text-xs font-bold bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400 px-3 py-1 rounded-full border border-rose-200 dark:border-rose-800">
-          {reports.length} Pending Review
-        </span>
+        {reports && (
+          <span className="text-xs font-bold bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400 px-3 py-1 rounded-full border border-rose-200 dark:border-rose-800">
+            {reports.length} Pending Review
+          </span>
+        )}
       </div>
 
-      {reports.length === 0 ? (
+      {error ? (
+        <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300">{error}</div>
+      ) : !reports ? (
+        <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 text-indigo-600 animate-spin" /></div>
+      ) : reports.length === 0 ? (
         <div className="bg-white dark:bg-[#1E1E36] rounded-3xl p-12 text-center border border-slate-200 dark:border-slate-800 space-y-2">
           <CheckCircle className="w-12 h-12 text-emerald-500 mx-auto" />
           <h3 className="text-sm font-black text-slate-900 dark:text-white">Moderation Queue Clear</h3>
@@ -1426,10 +1417,15 @@ function ModerationView() {
                   <span className="text-[10px] font-black uppercase tracking-wider text-rose-600 bg-rose-50 dark:bg-rose-950/40 px-2.5 py-0.5 rounded-full border border-rose-200 dark:border-rose-800">
                     {r.reason}
                   </span>
-                  <span className="text-xs font-bold text-slate-400">Reported by {r.reportedBy}</span>
+                  <span className="text-xs font-bold text-slate-400">Reported by {r.reporterName}</span>
                 </div>
                 <h3 className="font-black text-sm text-slate-900 dark:text-white">{r.listingTitle}</h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Seller: <span className="font-bold text-slate-700 dark:text-slate-300">{r.sellerName}</span> • Listed at ₹{r.price}</p>
+                <button
+                  onClick={() => navigate(`/marketplace/${r.listingId}`)}
+                  className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                >
+                  View listing
+                </button>
                 {r.details && (
                   <p className="text-xs bg-slate-50 dark:bg-[#262644] p-2.5 rounded-xl text-slate-600 dark:text-slate-300 italic">
                     "{r.details}"
@@ -1439,14 +1435,16 @@ function ModerationView() {
 
               <div className="flex items-center gap-2 shrink-0">
                 <button
-                  onClick={() => handleDismiss(r.id)}
-                  className="px-3.5 py-2 text-xs font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-[#262644] rounded-xl cursor-pointer"
+                  onClick={() => decide(r, "DISMISSED")}
+                  disabled={busyId === r.id}
+                  className="px-3.5 py-2 text-xs font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-[#262644] rounded-xl cursor-pointer disabled:opacity-50"
                 >
                   Dismiss
                 </button>
                 <button
-                  onClick={() => handleRemoveListing(r.id, r.listingTitle)}
-                  className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-rose-500/20 cursor-pointer"
+                  onClick={() => decide(r, "ACTION_TAKEN")}
+                  disabled={busyId === r.id}
+                  className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-rose-500/20 cursor-pointer disabled:opacity-50"
                 >
                   Take Down Listing
                 </button>
@@ -1461,19 +1459,75 @@ function ModerationView() {
 
 {/* ── DYNAMIC SUB-VIEWS ── */}
 
+interface SellerSummary {
+  id: number;
+  name: string;
+  verified: boolean;
+  listingCount: number;
+  categories: string[];
+  location?: string;
+}
+
+/** Groups listings by seller, busiest first. Everything shown is read from the listings themselves. */
+function summariseSellers(listings: ListingResponse[]): SellerSummary[] {
+  const bySeller = new Map<number, SellerSummary>();
+  for (const l of listings) {
+    const existing = bySeller.get(l.seller.id);
+    if (existing) {
+      existing.listingCount += 1;
+      if (l.category && !existing.categories.includes(l.category)) existing.categories.push(l.category);
+      existing.location = existing.location || l.location || undefined;
+    } else {
+      bySeller.set(l.seller.id, {
+        id: l.seller.id,
+        name: l.seller.fullName,
+        verified: l.seller.verified,
+        listingCount: 1,
+        categories: l.category ? [l.category] : [],
+        location: l.location || undefined,
+      });
+    }
+  }
+  return [...bySeller.values()].sort((a, b) => b.listingCount - a.listingCount);
+}
+
+function EmptyNotice({ icon, title, children }: { icon: React.ReactNode; title: string; children?: React.ReactNode }) {
+  return (
+    <div className="flex flex-col items-center justify-center py-16 bg-white dark:bg-[#1E1E36] rounded-3xl border border-slate-200 dark:border-slate-800 text-center p-6">
+      <div className="text-slate-300 mb-3">{icon}</div>
+      <p className="text-slate-700 dark:text-slate-300 font-bold text-sm">{title}</p>
+      {children && <div className="text-slate-400 text-xs mt-1 max-w-sm">{children}</div>}
+    </div>
+  );
+}
+
 function VendorsView() {
   const navigate = useNavigate();
-  const vendors = [
-    { name: "Fresh Farm Organics", desc: "Organic vegetables, fruits, and dairy delivered fresh daily.", tags: ["Groceries", "Organic", "Dairy"], rating: 4.8, products: 324, orders: "1.2K" },
-    { name: "TechZone Electronics", desc: "Premium electronics, gadgets, and accessories with warranty.", tags: ["Electronics", "Gadgets", "Repair"], rating: 4.7, products: 156, orders: "850" },
-    { name: "Home Chefs Hub", desc: "Authentic regional homemade meals and bakery items.", tags: ["Food", "Bakery", "Catering"], rating: 4.9, products: 88, orders: "2.1K" },
-    { name: "Green Thumb Nursery", desc: "Indoor plants, balcony setups, pots, organic fertilizers.", tags: ["Plants", "Gardening", "Pots"], rating: 4.9, products: 64, orders: "430" },
-  ];
+  const { startConversation } = useChat();
+  const [sellers, setSellers] = useState<SellerSummary[] | null>(null);
+  const [truncated, setTruncated] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    listingService.getListings(undefined, undefined, 0, 50)
+      .then((page) => {
+        if (!live) return;
+        setSellers(summariseSellers(page.content));
+        setTruncated(page.totalElements > page.content.length);
+      })
+      .catch(() => { if (live) setSellers([]); });
+    return () => { live = false; };
+  }, []);
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-black text-slate-900 dark:text-white">Verified Community Vendors</h2>
+        <div>
+          <h2 className="text-lg font-black text-slate-900 dark:text-white">Stores</h2>
+          <p className="text-xs text-slate-400">
+            Neighbours with active listings{truncated ? " (from the latest 50 listings)" : ""}.
+          </p>
+        </div>
         <button
           onClick={() => navigate("/vendor-marketplace")}
           className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer flex items-center gap-1"
@@ -1481,399 +1535,202 @@ function VendorsView() {
           View Full Vendor Hub <ArrowRight className="w-3.5 h-3.5" />
         </button>
       </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        {vendors.map((v, i) => (
-          <div key={i} className="bg-white dark:bg-[#1E1E36] rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs hover:border-indigo-400 transition-all flex flex-col justify-between">
-            <div>
-              <div className="h-20 bg-gradient-to-r from-indigo-600 to-purple-600 relative" />
-              <div className="p-4 pt-0 relative">
-                <div className="w-12 h-12 rounded-2xl bg-white dark:bg-[#262644] border-4 border-white dark:border-[#1E1E36] shadow-md -mt-6 flex items-center justify-center text-lg font-bold text-indigo-600">
-                  {v.name.charAt(0)}
-                </div>
-                <h3 className="font-bold text-sm text-slate-900 dark:text-white mt-2 flex items-center gap-1">
-                  {v.name} <ShieldCheck className="w-4 h-4 text-emerald-500" />
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed line-clamp-2">{v.desc}</p>
-                <div className="flex flex-wrap gap-1.5 mt-3">
-                  {v.tags.map((t) => (
-                    <span key={t} className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#262644] text-[10px] font-bold text-slate-600 dark:text-slate-300">
-                      {t}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </div>
-            <div className="p-4 pt-0">
-              <div className="flex justify-between items-center py-2.5 border-t border-slate-100 dark:border-slate-800 text-xs font-bold text-slate-500">
-                <span>⭐ {v.rating}</span>
-                <span>{v.products} Items</span>
-                <span>{v.orders} Orders</span>
-              </div>
-              <button
-                onClick={() => navigate("/vendor-marketplace")}
-                className="w-full py-2 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-600 hover:text-white text-xs font-bold rounded-xl transition-colors cursor-pointer"
-              >
-                Browse Vendor
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
 
-function ServicesView() {
-  const navigate = useNavigate();
-  const services = [
-    { title: "AC Repair & Deep Servicing", provider: "CoolCare Technicians", price: "₹499 / Visit", rating: 4.8, category: "Appliances" },
-    { title: "Home Deep Cleaning & Sanitization", provider: "ShineClean Pros", price: "₹1,499 / Session", rating: 4.9, category: "Cleaning" },
-    { title: "Plumbing & Electrical Work", provider: "FixIt Fast Pros", price: "₹299 / Hour", rating: 4.7, category: "Repairs" },
-    { title: "Sofa & Carpet Shampooing", provider: "FreshHome Care", price: "₹799 / Set", rating: 4.8, category: "Cleaning" },
-  ];
-
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-black text-slate-900 dark:text-white">Book Neighborhood Services</h2>
-        <button
-          onClick={() => navigate("/services")}
-          className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer flex items-center gap-1"
-        >
-          View All Services <ArrowRight className="w-3.5 h-3.5" />
-        </button>
-      </div>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        {services.map((s, i) => (
-          <div key={i} className="bg-white dark:bg-[#1E1E36] rounded-3xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between space-y-4 hover:border-indigo-400 transition-all">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 flex items-center justify-center">
-                  <Wrench className="w-6 h-6" />
-                </div>
-                <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 rounded-full">
-                  ⭐ {s.rating}
-                </span>
-              </div>
+      {sellers === null ? (
+        <div className="flex items-center justify-center py-20"><Loader2 className="w-8 h-8 text-indigo-600 animate-spin" /></div>
+      ) : sellers.length === 0 ? (
+        <EmptyNotice icon={<ShoppingBag className="w-12 h-12" />} title="No sellers yet">
+          Sellers appear here once they post a listing.
+        </EmptyNotice>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          {sellers.map((s) => (
+            <div key={s.id} className="bg-white dark:bg-[#1E1E36] rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs hover:border-indigo-400 transition-all flex flex-col justify-between">
               <div>
-                <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">{s.title}</h3>
-                <p className="text-xs text-slate-400 mt-0.5">By {s.provider}</p>
+                <div className="h-20 bg-gradient-to-r from-indigo-600 to-purple-600 relative" />
+                <div className="p-4 pt-0 relative">
+                  <div className="w-12 h-12 rounded-2xl bg-white dark:bg-[#262644] border-4 border-white dark:border-[#1E1E36] shadow-md -mt-6 flex items-center justify-center text-lg font-bold text-indigo-600">
+                    {s.name?.charAt(0) ?? "?"}
+                  </div>
+                  <h3 className="font-bold text-sm text-slate-900 dark:text-white mt-2 flex items-center gap-1">
+                    {s.name} {s.verified && <ShieldCheck className="w-4 h-4 text-emerald-500" />}
+                  </h3>
+                  {s.location && (
+                    <p className="text-[10px] text-slate-400 flex items-center gap-0.5 mt-0.5">
+                      <MapPin className="w-2.5 h-2.5" /> {s.location}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap gap-1.5 mt-3">
+                    {s.categories.slice(0, 3).map((t) => (
+                      <span key={t} className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#262644] text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                        {t}
+                      </span>
+                    ))}
+                  </div>
+                </div>
               </div>
-            </div>
-            <div>
-              <div className="text-base font-black text-indigo-600 dark:text-indigo-400 mb-3">{s.price}</div>
-              <button
-                onClick={() => navigate("/vendor-marketplace")}
-                className="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl cursor-pointer transition-all shadow-md shadow-indigo-500/20"
-              >
-                Book Appointment Slot
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function RentalsView() {
-  const { addItem } = useCart();
-  const [selectedRental, setSelectedRental] = useState<any | null>(null);
-  const [days, setDays] = useState(2);
-
-  const rentals = [
-    { id: "rent-1", title: "DSLR Camera Canon EOS with 50mm Lens", owner: "Rohan V. (Tower B - 604)", dayPrice: 800, weekPrice: 4000, deposit: 2000, avail: "Available Now" },
-    { id: "rent-2", title: "Bosch Heavy Power Drill & Bit Set", owner: "Karan M. (Tower A - 102)", dayPrice: 350, weekPrice: 1500, deposit: 800, avail: "Available Now" },
-    { id: "rent-3", title: "Camping 4-Person Waterproof Tent", owner: "Ananya S. (Tower C - 402)", dayPrice: 500, weekPrice: 2200, deposit: 1000, avail: "Available Today" },
-    { id: "rent-4", title: "High-Pressure Car & Balcony Washer", owner: "Suresh K. (Tower D - 901)", dayPrice: 450, weekPrice: 1800, deposit: 1200, avail: "Available Now" },
-  ];
-
-  const handleBookRental = (item: typeof rentals[0]) => {
-    setSelectedRental(item);
-    setDays(2);
-  };
-
-  const confirmRentalBooking = () => {
-    if (!selectedRental) return;
-    const totalRentalPrice = selectedRental.dayPrice * days;
-    addItem({
-      id: selectedRental.id,
-      title: `${selectedRental.title} (${days} Days Rental)`,
-      price: totalRentalPrice,
-      priceUnit: `${days} days`,
-      category: "Rentals",
-      type: "RENTAL",
-      sellerName: selectedRental.owner,
-    });
-    setSelectedRental(null);
-  };
-
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-lg font-black text-slate-900 dark:text-white">Community Equipment & Tool Sharing</h2>
-          <p className="text-xs text-slate-400">Borrow tools and gear from verified neighbors instead of buying new.</p>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {rentals.map((r) => (
-          <div key={r.id} className="bg-white dark:bg-[#1E1E36] rounded-2xl border border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between shadow-xs hover:border-indigo-400 transition-all">
-            <div className="flex items-start gap-4">
-              <div className="w-14 h-14 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 flex items-center justify-center text-indigo-600 shrink-0">
-                <Home className="w-7 h-7" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-full">
-                  {r.avail}
-                </span>
-                <h3 className="font-bold text-sm text-slate-900 dark:text-white mt-1">{r.title}</h3>
-                <p className="text-xs text-slate-400">Owner: {r.owner}</p>
-                <div className="text-[10px] text-amber-600 dark:text-amber-400 mt-1 flex items-center gap-1 font-semibold">
-                  <Info className="w-3 h-3" /> Refundable Security Deposit: ₹{r.deposit}
+              <div className="p-4 pt-0">
+                <div className="py-2.5 border-t border-slate-100 dark:border-slate-800 text-xs font-bold text-slate-500">
+                  {s.listingCount} {s.listingCount === 1 ? "listing" : "listings"}
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => navigate(`/marketplace/store/${s.id}`)}
+                    className="flex-1 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer"
+                  >
+                    View Store
+                  </button>
+                  <button
+                    onClick={() => startConversation(String(s.id))}
+                    title="Message seller"
+                    className="px-3 py-2 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 rounded-xl transition-colors cursor-pointer flex items-center justify-center"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               </div>
             </div>
-
-            <div className="flex items-center justify-between pt-4 mt-3 border-t border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-2">
-                <div className="text-center px-2.5 py-1 bg-slate-50 dark:bg-[#262644] rounded-xl">
-                  <div className="text-xs font-black text-indigo-600">₹{r.dayPrice}</div>
-                  <div className="text-[8px] text-slate-400 uppercase">Per Day</div>
-                </div>
-                <div className="text-center px-2.5 py-1 bg-slate-50 dark:bg-[#262644] rounded-xl">
-                  <div className="text-xs font-black text-purple-600">₹{r.weekPrice}</div>
-                  <div className="text-[8px] text-slate-400 uppercase">Per Week</div>
-                </div>
-              </div>
-              <button
-                onClick={() => handleBookRental(r)}
-                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl cursor-pointer transition-all shadow-md shadow-indigo-500/20"
-              >
-                Rent Now
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Rental Booking Duration Drawer / Modal */}
-      {selectedRental && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-          <div className="bg-white dark:bg-[#1E1E36] rounded-3xl p-6 w-full max-w-md border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-              <h3 className="text-sm font-black text-slate-900 dark:text-white">Configure Rental Booking</h3>
-              <button onClick={() => setSelectedRental(null)} className="p-1 text-slate-400 hover:text-slate-600">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div>
-              <h4 className="text-xs font-bold text-slate-900 dark:text-white">{selectedRental.title}</h4>
-              <p className="text-xs text-slate-400 mt-0.5">Owner: {selectedRental.owner}</p>
-            </div>
-
-            <div className="space-y-2 bg-slate-50 dark:bg-[#262644] p-4 rounded-2xl">
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">Rental Duration (Days)</label>
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={() => setDays((d) => Math.max(1, d - 1))}
-                  className="w-8 h-8 rounded-lg bg-white dark:bg-[#1E1E36] border border-slate-200 dark:border-slate-700 font-bold text-xs cursor-pointer"
-                >
-                  -
-                </button>
-                <span className="text-sm font-black text-indigo-600 dark:text-indigo-400">{days} Days</span>
-                <button
-                  onClick={() => setDays((d) => d + 1)}
-                  className="w-8 h-8 rounded-lg bg-white dark:bg-[#1E1E36] border border-slate-200 dark:border-slate-700 font-bold text-xs cursor-pointer"
-                >
-                  +
-                </button>
-              </div>
-            </div>
-
-            <div className="space-y-1.5 text-xs text-slate-600 dark:text-slate-300 border-t border-slate-100 dark:border-slate-800 pt-3">
-              <div className="flex justify-between">
-                <span>Rental Charge ({days} x ₹{selectedRental.dayPrice}):</span>
-                <span className="font-bold text-slate-900 dark:text-white">₹{days * selectedRental.dayPrice}</span>
-              </div>
-              <div className="flex justify-between text-amber-600">
-                <span>Refundable Deposit:</span>
-                <span className="font-bold">₹{selectedRental.deposit}</span>
-              </div>
-              <div className="flex justify-between text-sm font-black text-indigo-600 dark:text-indigo-400 pt-1 border-t border-slate-200 dark:border-slate-700">
-                <span>Total Payable:</span>
-                <span>₹{days * selectedRental.dayPrice + selectedRental.deposit}</span>
-              </div>
-            </div>
-
-            <div className="flex gap-2 pt-2">
-              <button
-                onClick={() => setSelectedRental(null)}
-                className="flex-1 py-2 text-xs font-bold text-slate-500 rounded-xl hover:bg-slate-100 dark:hover:bg-[#262644] cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={confirmRentalBooking}
-                className="flex-1 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-md cursor-pointer"
-              >
-                Add to Cart & Reserve
-              </button>
-            </div>
-          </div>
+          ))}
         </div>
       )}
     </div>
   );
 }
 
+function ServicesView() {
+  const navigate = useNavigate();
+  return (
+    <EmptyNotice icon={<Wrench className="w-12 h-12" />} title="Book neighbourhood services in the Vendor Hub">
+      Verified service providers, their prices and available slots are listed in the Vendor Hub.
+      <div className="mt-4">
+        <button
+          onClick={() => navigate("/vendor-marketplace")}
+          className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-indigo-500/20 cursor-pointer inline-flex items-center gap-1.5"
+        >
+          Open Vendor Hub <ArrowRight className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </EmptyNotice>
+  );
+}
+
+function RentalsView() {
+  return (
+    <EmptyNotice icon={<Home className="w-12 h-12" />} title="Equipment rentals aren't available yet">
+      Borrowing tools and gear from neighbours will show up here once rental listings go live.
+    </EmptyNotice>
+  );
+}
+
 function FoodView() {
-  const { addItem } = useCart();
-  const [foodFilter, setFoodFilter] = useState<"ALL" | "VEG" | "NON-VEG">("ALL");
+  const [items, setItems] = useState<ListingResponse[] | null>(null);
 
-  const foods = [
-    { id: "food-1", title: "Hyderabadi Chicken Dum Biryani", chef: "Ayesha's Kitchen (Tower A - 302)", price: 280, type: "NON-VEG", serves: "Serves 1-2", time: "Ready by 7:30 PM" },
-    { id: "food-2", title: "South Indian Special Thali / Tiffin Combo", chef: "Lakshmi Amma Meals (Tower C - 104)", price: 140, type: "VEG", serves: "Serves 1", time: "Ready by 8:00 PM" },
-    { id: "food-3", title: "Fresh Molten Choco-Lava Cakes (Pack of 2)", chef: "Sweet Treats Bakery (Tower B - 501)", price: 180, type: "VEG", serves: "2 pcs", time: "Instant Delivery" },
-    { id: "food-4", title: "Punjabi Paneer Butter Masala + 3 Phulkas", chef: "Simran's Home Dhaba (Tower D - 802)", price: 220, type: "VEG", serves: "Serves 1", time: "Ready by 8:15 PM" },
-  ];
-
-  const filteredFoods = foodFilter === "ALL" ? foods : foods.filter((f) => f.type === foodFilter);
+  useEffect(() => {
+    let live = true;
+    listingService.getListings("Homemade Food", undefined, 0, 24)
+      .then((page) => { if (live) setItems(page.content); })
+      .catch(() => { if (live) setItems([]); });
+    return () => { live = false; };
+  }, []);
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-black text-slate-900 dark:text-white">Homemade Food & Home Chefs</h2>
-          <p className="text-xs text-slate-400">Order hygienic, home-cooked regional specialties made fresh by your neighbors.</p>
-        </div>
-        <div className="flex items-center gap-2">
-          {(["ALL", "VEG", "NON-VEG"] as const).map((t) => (
-            <button
-              key={t}
-              onClick={() => setFoodFilter(t)}
-              className={cn(
-                "px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer",
-                foodFilter === t
-                  ? "bg-indigo-600 text-white border-transparent"
-                  : "bg-white dark:bg-[#1E1E36] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800"
-              )}
-            >
-              {t}
-            </button>
-          ))}
-        </div>
+      <div>
+        <h2 className="text-lg font-black text-slate-900 dark:text-white">Homemade Food & Home Chefs</h2>
+        <p className="text-xs text-slate-400">Home-cooked food listed by your neighbours.</p>
       </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        {filteredFoods.map((f) => (
-          <div key={f.id} className="bg-white dark:bg-[#1E1E36] rounded-3xl border border-slate-200 dark:border-slate-800 p-5 shadow-xs flex flex-col justify-between space-y-4 hover:border-indigo-400 transition-all">
-            <div className="space-y-3">
-              <div className="h-32 bg-slate-100 dark:bg-[#262644] rounded-2xl flex items-center justify-center relative overflow-hidden">
-                <Utensils className="w-10 h-10 text-slate-300" />
-                <span className={cn("absolute top-2 right-2 text-[10px] font-black px-2 py-0.5 rounded-full border bg-white/90 dark:bg-black/70", f.type === "VEG" ? "text-emerald-600 border-emerald-300" : "text-rose-600 border-rose-300")}>
-                  {f.type}
-                </span>
-              </div>
-              <div>
-                <h3 className="font-extrabold text-sm text-slate-900 dark:text-white line-clamp-1">{f.title}</h3>
-                <p className="text-xs text-slate-400 mt-0.5">Chef: {f.chef}</p>
-                <p className="text-[10px] text-indigo-600 dark:text-indigo-400 font-bold mt-1">🕒 {f.time} • {f.serves}</p>
-              </div>
-            </div>
-            <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
-              <span className="text-base font-black text-indigo-600 dark:text-indigo-400">₹{f.price}</span>
-              <button
-                onClick={() => addItem({
-                  id: f.id,
-                  title: f.title,
-                  price: f.price,
-                  priceUnit: "portion",
-                  category: "Homemade Food",
-                  type: "FOOD",
-                  sellerName: f.chef,
-                })}
-                className="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition-all cursor-pointer shadow-sm flex items-center gap-1"
-              >
-                <Plus className="w-3.5 h-3.5" /> Add to Cart
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
+      {items === null ? (
+        <div className="flex items-center justify-center py-20"><Loader2 className="w-8 h-8 text-indigo-600 animate-spin" /></div>
+      ) : items.length === 0 ? (
+        <EmptyNotice icon={<Utensils className="w-12 h-12" />} title="No homemade food listed right now">
+          Home chefs can post a listing in the Homemade Food category.
+        </EmptyNotice>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          {items.map((item) => <ListingCard key={item.id} item={item} />)}
+        </div>
+      )}
     </div>
   );
+}
+
+function formatTimeLeft(endsAt: string, now: number): string {
+  const ms = new Date(endsAt).getTime() - now;
+  if (!Number.isFinite(ms) || ms <= 0) return "Ended";
+  const mins = Math.floor(ms / 60000);
+  const days = Math.floor(mins / 1440);
+  const hours = Math.floor((mins % 1440) / 60);
+  if (days > 0) return `${days}d ${hours}h left`;
+  return hours > 0 ? `${hours}h ${mins % 60}m left` : `${mins}m left`;
 }
 
 function DealsView() {
-  const [copied, setCopied] = useState<string | null>(null);
+  const [sales, setSales] = useState<CommerceFlashSaleDto[] | null>(null);
+  const [now, setNow] = useState(() => Date.now());
 
-  const copyCode = (code: string) => {
-    navigator.clipboard.writeText(code);
-    setCopied(code);
-    showSuccess(`Coupon code ${code} copied to clipboard!`);
-    setTimeout(() => setCopied(null), 2500);
-  };
-
-  const deals = [
-    { title: "20% Off Weekend Baking & Meals", code: "COMMUNITY20", discount: "20% OFF", desc: "Valid on all homemade cakes and Sunday specials.", expiry: "Ends Sunday 11:59 PM" },
-    { title: "₹100 Off AC & Appliance Servicing", code: "COOL100", discount: "₹100 OFF", desc: "Applicable on service visits above ₹500.", expiry: "Valid till end of month" },
-    { title: "15% Off Organic Mangoes & Veg Baskets", code: "FARMFRESH15", discount: "15% OFF", desc: "From Fresh Farm Organics stall at Tower A lobby.", expiry: "Ends Today" },
-  ];
+  useEffect(() => {
+    let live = true;
+    commerceFlashSaleService.getActive()
+      .then((s) => { if (live) setSales(s); })
+      .catch(() => { if (live) setSales([]); });
+    const tick = setInterval(() => setNow(Date.now()), 30_000);
+    return () => { live = false; clearInterval(tick); };
+  }, []);
 
   return (
     <div className="space-y-4">
-      {/* Banner */}
-      <div className="bg-gradient-to-r from-orange-500 to-amber-500 rounded-3xl p-6 text-white flex flex-col sm:flex-row items-center justify-between gap-4 shadow-lg shadow-orange-500/10">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
-          <span className="text-xs font-black uppercase tracking-wider bg-white/20 px-3 py-1 rounded-full">Flash Sale</span>
-          <h2 className="text-2xl font-black mt-2">Community Weekend Deals</h2>
-          <p className="text-xs opacity-90 mt-1">Special neighbor-exclusive discounts on food, services, and pre-loved items!</p>
+          <h2 className="text-lg font-black text-slate-900 dark:text-white">Flash Sales</h2>
+          <p className="text-xs text-slate-400">Live offers from community vendors.</p>
         </div>
-        <div className="flex gap-2">
-          <div className="bg-white/20 backdrop-blur-md p-3 rounded-2xl text-center min-w-[50px]">
-            <div className="text-lg font-black">04</div>
-            <div className="text-[9px] uppercase">Hours</div>
-          </div>
-          <div className="bg-white/20 backdrop-blur-md p-3 rounded-2xl text-center min-w-[50px]">
-            <div className="text-lg font-black">32</div>
-            <div className="text-[9px] uppercase">Mins</div>
-          </div>
-        </div>
+        <p className="text-xs text-slate-400">Have a promo code? Enter it in your cart at checkout.</p>
       </div>
 
-      {/* Coupons List */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {deals.map((d, i) => (
-          <div key={i} className="bg-white dark:bg-[#1E1E36] rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-5 space-y-3 relative overflow-hidden">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-amber-600 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1 rounded-lg">
-                {d.discount}
-              </span>
-              <span className="text-[10px] text-slate-400">{d.expiry}</span>
+      {sales === null ? (
+        <div className="flex items-center justify-center py-20"><Loader2 className="w-8 h-8 text-indigo-600 animate-spin" /></div>
+      ) : sales.length === 0 ? (
+        <EmptyNotice icon={<Zap className="w-12 h-12" />} title="No flash sales running right now">
+          Check back soon — live sales show up here with a countdown.
+        </EmptyNotice>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {sales.map((sale) => (
+            <div key={sale.id} className="bg-white dark:bg-[#1E1E36] rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+              <div className="bg-gradient-to-r from-orange-500 to-amber-500 p-5 text-white flex items-start justify-between gap-3">
+                <div>
+                  <span className="text-[10px] font-black uppercase tracking-wider bg-white/20 px-3 py-1 rounded-full">
+                    {sale.discountType === "PERCENT" ? `${sale.discountValue}% off` : `₹${sale.discountValue} off`}
+                  </span>
+                  <h3 className="text-lg font-black mt-2">{sale.title}</h3>
+                  {sale.description && <p className="text-xs opacity-90 mt-1">{sale.description}</p>}
+                </div>
+                <div className="bg-white/20 backdrop-blur-md px-3 py-2 rounded-2xl text-xs font-black whitespace-nowrap flex items-center gap-1">
+                  <Clock className="w-3.5 h-3.5" /> {formatTimeLeft(sale.endsAt, now)}
+                </div>
+              </div>
+              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                {sale.items.map((it) => (
+                  <li key={it.id} className="px-5 py-3 flex items-center justify-between gap-3 text-xs">
+                    <span className="font-bold text-slate-800 dark:text-slate-200 truncate">{it.productTitle}</span>
+                    <span className="shrink-0">
+                      <span className="line-through text-slate-400 mr-2">{formatPrice(it.originalPrice)}</span>
+                      <span className="font-black text-amber-600">{formatPrice(it.flashPrice)}</span>
+                    </span>
+                  </li>
+                ))}
+                {sale.items.length === 0 && (
+                  <li className="px-5 py-3 text-xs text-slate-400">Items for this sale will be listed soon.</li>
+                )}
+              </ul>
             </div>
-            <div>
-              <h3 className="text-sm font-black text-slate-900 dark:text-white">{d.title}</h3>
-              <p className="text-xs text-slate-400 mt-1">{d.desc}</p>
-            </div>
-            <div className="flex items-center justify-between bg-slate-50 dark:bg-[#262644] p-2.5 rounded-xl border border-slate-200 dark:border-slate-700">
-              <span className="font-mono font-bold text-xs text-slate-800 dark:text-slate-200 tracking-wider">{d.code}</span>
-              <button
-                onClick={() => copyCode(d.code)}
-                className="flex items-center gap-1 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
-              >
-                {copied === d.code ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-                {copied === d.code ? "Copied" : "Copy"}
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
+
 
 function CartView() {
   const {
@@ -1900,38 +1757,22 @@ function CartView() {
     checkout,
   } = useCart();
 
-  const { user } = useAuth();
-  const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [couponInput, setCouponInput] = useState("");
   const [applyingCoupon, setApplyingCoupon] = useState(false);
   const navigate = useNavigate();
 
-  const handleProceedToPayment = () => {
-    if (paymentMode === "CASH_ON_HANDOVER") {
-      handleFinalCheckout();
-    } else {
-      setShowPaymentModal(true);
-    }
-  };
+  const { options: checkoutOptions } = useCheckoutOptions();
+  const walletAvailable = !!checkoutOptions?.gatewayOptions.includes("MANA_PAY");
+  const canPlace = paymentMode === "CASH_ON_HANDOVER" || (paymentMode === "COMMUNITY_WALLET" && walletAvailable);
 
+  // Go to Orders when everything was placed. If some sellers failed, stay on the cart so the rest can
+  // be retried (what was placed is already in Orders). A wallet order is placed unpaid, so the first
+  // one opens its payment straight away.
   const handleFinalCheckout = async () => {
-    const order = await checkout();
-    setShowPaymentModal(false);
-    if (order) {
-      if (paymentMode !== "CASH_ON_HANDOVER" && user?.communityId) {
-        try {
-          await unifiedPaymentService.createOrder({
-            referenceType: "MARKETPLACE_ORDER",
-            referenceId: order.id,
-            gateway: "UPI_DIRECT",
-            communityId: user.communityId,
-            amount: totalAmount,
-          });
-        } catch (e) {
-          console.error("[Payment] Failed to create payment record:", e);
-        }
-      }
-      navigate("/marketplace/orders");
+    const result = await checkout();
+    if (result && result.orders.length > 0 && result.failedSellers.length === 0) {
+      const unpaid = result.orders.find(isAwaitingOnlinePayment);
+      navigate("/marketplace/orders", { state: unpaid ? { payOrderId: unpaid.id } : undefined });
     }
   };
 
@@ -2081,19 +1922,22 @@ function CartView() {
             <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">Payment Option</label>
             <div className="grid grid-cols-2 gap-2">
               {[
-                { id: "UPI_QR", label: "Instant UPI QR", icon: QrCode },
-                { id: "COMMUNITY_WALLET", label: "Mana Wallet", icon: Wallet },
-                { id: "CARD_NETBANKING", label: "Cards / NetBank", icon: CreditCard },
-                { id: "CASH_ON_HANDOVER", label: "Cash on Pickup", icon: Banknote },
+                { id: "CASH_ON_HANDOVER", label: "Cash on Pickup", icon: Banknote, available: true },
+                { id: "COMMUNITY_WALLET", label: "Mana Wallet", icon: Wallet, available: walletAvailable },
+                { id: "UPI_QR", label: "UPI", icon: QrCode, available: false },
+                { id: "CARD_NETBANKING", label: "Cards / NetBank", icon: CreditCard, available: false },
               ].map((p) => {
                 const Icon = p.icon;
                 return (
                   <button
                     key={p.id}
                     type="button"
+                    disabled={!p.available}
                     onClick={() => setPaymentMode(p.id as PaymentMode)}
                     className={cn(
-                      "p-2.5 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer",
+                      "p-2.5 rounded-xl border text-left flex flex-col justify-between transition-all",
+                      !p.available && "opacity-50 cursor-not-allowed",
+                      p.available && "cursor-pointer",
                       paymentMode === p.id
                         ? "border-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 font-bold"
                         : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
@@ -2101,10 +1945,16 @@ function CartView() {
                   >
                     <Icon className="w-4 h-4 mb-1" />
                     <span className="text-[10px]">{p.label}</span>
+                    {!p.available && <span className="text-[9px] font-semibold text-slate-400">Coming soon</span>}
                   </button>
                 );
               })}
             </div>
+            <p className="text-[10px] text-slate-400">
+              {paymentMode === "COMMUNITY_WALLET"
+                ? "You'll pay from your Mana Wallet right after placing the order; the seller starts once it is paid."
+                : "Pay the seller in cash when you collect your order. UPI and cards aren't available for marketplace orders yet."}
+            </p>
           </div>
 
           {/* Delivery Apartment */}
@@ -2175,7 +2025,6 @@ function CartView() {
                 </button>
               </div>
             )}
-            <p className="text-[10px] text-slate-400">Available: <span className="font-mono font-bold text-indigo-600 cursor-pointer" onClick={() => setCouponInput("COMMUNITY10")}>COMMUNITY10</span>, <span className="font-mono font-bold text-indigo-600 cursor-pointer" onClick={() => setCouponInput("FREEDEL")}>FREEDEL</span></p>
           </div>
 
           {/* Summary Breakdown */}
@@ -2201,74 +2050,22 @@ function CartView() {
           </div>
 
           <button
-            onClick={handleProceedToPayment}
-            disabled={isCheckingOut}
+            onClick={handleFinalCheckout}
+            disabled={isCheckingOut || !canPlace}
             className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-black rounded-xl transition-all shadow-lg shadow-indigo-500/25 cursor-pointer flex items-center justify-center gap-2"
           >
             {isCheckingOut ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
-            {paymentMode === "CASH_ON_HANDOVER" ? "Place Community Order" : `Pay ${formatPrice(totalAmount)} & Place Order`}
+            {paymentMode === "COMMUNITY_WALLET"
+              ? `Place Order · Pay ${formatPrice(totalAmount)} Next`
+              : `Place Order · Pay ${formatPrice(totalAmount)} on Pickup`}
           </button>
         </div>
       </div>
-
-      {/* ── Payment Processing Modal (UPI QR / Wallet / Card) ── */}
-      {showPaymentModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-          <div className="bg-white dark:bg-[#1E1E36] rounded-3xl p-6 w-full max-w-sm border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4 text-center">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-              <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-1.5">
-                <QrCode className="w-4 h-4 text-indigo-600" /> Digital Payment
-              </h3>
-              <button onClick={() => setShowPaymentModal(false)} className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-3">
-              <div className="text-xl font-black text-indigo-600 dark:text-indigo-400">
-                {formatPrice(totalAmount)}
-              </div>
-
-              {/* QR Mock Box */}
-              <div className="w-44 h-44 mx-auto bg-slate-50 dark:bg-white rounded-2xl border-2 border-indigo-600 p-3 flex flex-col items-center justify-center shadow-inner">
-                <div className="w-36 h-36 bg-slate-900 rounded-lg flex items-center justify-center text-white text-center p-2">
-                  <div className="space-y-1">
-                    <QrCode className="w-16 h-16 mx-auto text-indigo-400" />
-                    <span className="text-[9px] font-mono text-slate-300">Scan via GPay / PhonePe</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-slate-50 dark:bg-[#262644] p-2.5 rounded-xl text-xs flex items-center justify-between font-mono text-slate-700 dark:text-slate-300">
-                <span>manacommunity@upi</span>
-                <span className="text-[10px] text-indigo-600 font-sans font-bold">Verified VPA</span>
-              </div>
-            </div>
-
-            <div className="space-y-2 pt-2">
-              <button
-                onClick={handleFinalCheckout}
-                disabled={isCheckingOut}
-                className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black rounded-xl transition-all shadow-md shadow-emerald-500/20 cursor-pointer flex items-center justify-center gap-2"
-              >
-                {isCheckingOut ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-                I Have Completed Payment
-              </button>
-              <button
-                onClick={() => setShowPaymentModal(false)}
-                className="w-full py-2 text-xs font-bold text-slate-400 hover:text-slate-600 cursor-pointer"
-              >
-                Cancel & Change Option
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
 
-function ListingCard({ item }: { item: ListingResponse }) {
+export function ListingCard({ item }: { item: ListingResponse }) {
   const imageUrl = item.imageUrls?.[0];
   const { startConversation } = useChat();
   const { addItem } = useCart();
@@ -2291,6 +2088,7 @@ function ListingCard({ item }: { item: ListingResponse }) {
       imageUrl: item.imageUrls?.[0],
       sellerId: item.seller.id,
       sellerName: item.seller.fullName,
+      maxQuantity: item.availableQuantity,
       type: "PRODUCT",
     });
   };
@@ -2333,11 +2131,21 @@ function ListingCard({ item }: { item: ListingResponse }) {
               {item.condition.replace(/_/g, " ")}
             </span>
           )}
+          {item.availableQuantity !== undefined && item.availableQuantity <= 0 && (
+            <span className="bg-rose-600 text-white text-[9px] font-bold uppercase px-2 py-1 rounded-full">Out of stock</span>
+          )}
+          {item.availableQuantity !== undefined && item.availableQuantity > 0 && item.availableQuantity <= 3 && (
+            <span className="bg-amber-500 text-white text-[9px] font-bold uppercase px-2 py-1 rounded-full">
+              Only {item.availableQuantity} left
+            </span>
+          )}
         </div>
 
         {/* Wishlist Button */}
         <button
           onClick={handleWishlist}
+          aria-label={wishlisted ? "Remove from wishlist" : "Add to wishlist"}
+          aria-pressed={wishlisted}
           className={cn(
             "absolute top-3 right-3 w-8 h-8 rounded-full backdrop-blur-md flex items-center justify-center transition-all shadow-md cursor-pointer",
             wishlisted ? "bg-rose-500 text-white" : "bg-white/80 dark:bg-black/40 text-slate-600 dark:text-white hover:bg-white"
@@ -2385,7 +2193,8 @@ function ListingCard({ item }: { item: ListingResponse }) {
           <div className="flex items-center gap-1.5">
             <button
               onClick={handleAddToCart}
-              className="p-2 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-600 hover:text-white text-indigo-600 dark:text-indigo-400 text-xs font-bold rounded-lg transition-all flex items-center justify-center cursor-pointer"
+              disabled={item.availableQuantity !== undefined && item.availableQuantity <= 0}
+              className="p-2 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-600 hover:text-white text-indigo-600 dark:text-indigo-400 text-xs font-bold rounded-lg transition-all flex items-center justify-center cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               title="Add to Cart"
             >
               <ShoppingCart className="w-3.5 h-3.5" />

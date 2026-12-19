@@ -7,6 +7,7 @@ import {
 } from "../../../services/sports/tournamentService";
 import { PERIOD_LABELS } from "./utils/sportScoringConstants";
 import { formatRoundStageLabel, getMatchStage, getStageMeta } from "../../../utils/sportsStageUtils";
+import { isSetWon, SET_BASED_SPORT_TYPES } from "./utils/setScoringHelpers";
 
 interface GenericMatchDetailViewProps {
   matchId: number;
@@ -36,8 +37,7 @@ const EVENT_ICONS: Record<string, string> = {
   BLOCK: "🛡️",
 };
 
-const isSetBased = (sport: string) =>
-  ["BADMINTON", "VOLLEYBALL", "TENNIS", "TABLE_TENNIS"].includes(sport);
+const isSetBased = (sport: string) => SET_BASED_SPORT_TYPES.has(sport);
 
 export function GenericMatchDetailView({
   matchId,
@@ -100,38 +100,7 @@ export function GenericMatchDetailView({
 
   const sportType = state.sportType || "BADMINTON";
   const periodLabels = PERIOD_LABELS[sportType] || [];
-  const winnerA = state.scoreTeamA > state.scoreTeamB;
-  const winnerB = state.scoreTeamB > state.scoreTeamA;
-  const isDraw = state.scoreTeamA === state.scoreTeamB;
-
   const isCompleted = state.status === "COMPLETED";
-
-  // Check whether individual periods/sets are completed
-  const checkSetWon = (
-    scoreA: number,
-    scoreB: number,
-    sport: string,
-    config?: typeof state.scoringConfig
-  ) => {
-    const target =
-      config?.pointsToWinPeriod ??
-      (sport === "TENNIS" ? 6 : sport === "TABLE_TENNIS" || sport === "SQUASH" ? 11 : 21);
-    const mustWinByTwo = config?.mustWinByTwo ?? (sport !== "TENNIS");
-    const maxCap =
-      config?.tiebreakPointsToWin ??
-      (sport === "BADMINTON" ? 30 : sport === "PICKLEBALL" ? 15 : undefined);
-
-    if (maxCap && (scoreA >= maxCap || scoreB >= maxCap)) return true;
-    if (sport === "TENNIS") {
-      if ((scoreA >= target || scoreB >= target) && Math.abs(scoreA - scoreB) >= 2) return true;
-      if ((scoreA === 7 && scoreB === 6) || (scoreB === 7 && scoreA === 6)) return true;
-      return false;
-    }
-    if (mustWinByTwo) {
-      return (scoreA >= target || scoreB >= target) && Math.abs(scoreA - scoreB) >= 2;
-    }
-    return scoreA >= target || scoreB >= target;
-  };
 
   let computedSetsWonA = 0;
   let computedSetsWonB = 0;
@@ -143,7 +112,7 @@ export function GenericMatchDetailView({
       const isSetDone =
         isPast ||
         (p.periodNumber === state.currentPeriod && isCompleted) ||
-        checkSetWon(p.scoreTeamA, p.scoreTeamB, sportType, state.scoringConfig);
+        isSetWon(p.scoreTeamA, p.scoreTeamB, sportType, state.scoringConfig, p.periodNumber);
 
       if (isSetDone) {
         hasAnySetCompleted = true;
@@ -155,6 +124,12 @@ export function GenericMatchDetailView({
     computedSetsWonA = state.periodsWonA;
     computedSetsWonB = state.periodsWonB;
   }
+
+  const resultA = isSetBased(sportType) ? computedSetsWonA : state.scoreTeamA;
+  const resultB = isSetBased(sportType) ? computedSetsWonB : state.scoreTeamB;
+  const winnerA = resultA > resultB;
+  const winnerB = resultB > resultA;
+  const isDraw = resultA === resultB;
 
   // Sort events from last point of time (most recent first)
   const sortedEvents = [...state.recentEvents].reverse().sort((a, b) => {

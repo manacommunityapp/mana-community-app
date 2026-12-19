@@ -1,25 +1,24 @@
 import { Outlet, NavLink, Link, useNavigate, useLocation } from "react-router";
 import {
-  Users, Package, Store, Briefcase, Trophy, CalendarDays, Menu, X, UserCircle, ShieldCheck,
-  Zap, Search, LogOut, MessageCircle, Layers, Gauge, ChevronDown, ChevronRight, ChevronLeft,
-  Truck, Landmark, FileText, BarChart3, Receipt, ClipboardList, BookOpen, Shield, Megaphone,
-  Building2, Headphones, Vote, Server, Sparkles, Home, Lock, HeartHandshake, ShieldAlert,
-  ShoppingBag, Compass, CreditCard, GraduationCap, Tag, Heart, Stethoscope, Wallet, Car,
-  PieChart, CalendarClock, HeartPulse, FolderKanban, Brain, Bot, Calendar, ShoppingCart,
-  Smartphone, Film, Gem, Calculator
+  Trophy, CalendarDays, Menu, X, UserCircle, ShieldCheck,
+  Zap, Search, LogOut, Gauge, ChevronDown, ChevronRight,
+  FileText, Shield, Building2, Lock, HeartHandshake, LayoutGrid, Star, Home,
 } from "lucide-react";
-import { useState, useEffect, useRef, lazy, Suspense } from "react";
+import { useState, useEffect, useRef, useMemo, lazy, Suspense } from "react";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import { useAuth } from "../../../../contexts/AuthContext";
-import { isModuleEnabledForUser } from "../../../../constants/modules";
 import {
-  VIEW_FEED, VIEW_SPORTS_MENU, VIEW_MARKETPLACE,
-  VIEW_JOBS, VIEW_EVENTS, VIEW_ADMIN, VIEW_VISITORS, VIEW_SAFETY, VIEW_NOTICES, VIEW_AMENITIES,
-  VIEW_TICKETS, VIEW_POLLS, REGISTER_EVENT, VIEW_EVENT_GALLERY, VIEW_HOME_SERVICE,
-  VIEW_EMERGENCY, VIEW_GROUP_BUYING, VIEW_TRIPS, VIEW_DISCOVER, VIEW_MAINTENANCE_DUES,
-  PAY_MAINTENANCE_DUES, VIEW_PARKING,
-} from "../../../../constants/permissions";
+  ALL_MENU_ITEMS,
+  DEFAULT_PINNED_MENU_IDS,
+  getAvailableWorkspaces,
+  getVisibleMenuSections,
+  isMenuItemVisible,
+  type MenuItemDef,
+  type MenuSectionDef,
+  type MenuVisibilityContext,
+  type MenuWorkspace,
+} from "../../../../config/navigation/menuRegistry";
 import { ChatProvider } from "../../../../contexts/ChatContext";
 import { crashSafeQueue } from "../../../../services/sync/crashSafeQueue";
 import { NotificationBell } from "./NotificationBell";
@@ -28,8 +27,11 @@ import { profileService } from "../../../../services/common/profileService";
 import { resolveUserAvatar, resolveImageUrl } from "../../../../utils/imageUrlUtils";
 import { safeStorage, STORAGE_KEYS } from "../../../../utils/storage";
 import { apiClient, type CommunityRoleContext } from "../../../../services/common/apiClient";
-import { CommModerationIcon } from "../../comm/CommModerationIcon";
 import { toast } from "sonner";
+
+const AllAppsModal = lazy(() =>
+  import("./AllAppsModal").then((m) => ({ default: m.AllAppsModal }))
+);
 
 const FloatingChatBot = lazy(() =>
   import("../../chat/FloatingChatBot").then((m) => ({ default: m.FloatingChatBot }))
@@ -139,7 +141,7 @@ function UserProfileMenu({
             onError={() => setImgError(true)}
           />
         ) : (
-          <div className="h-6.5 w-6.5 rounded-lg flex items-center justify-center text-white text-[10px] font-black bg-gradient-to-br from-[#6366F1] to-[#4F46E5] shadow-xs group-hover:ring-2 group-hover:ring-indigo-600/30 transition-all shrink-0">
+          <div className="h-6.5 w-6.5 rounded-lg flex items-center justify-center text-white text-[10px] font-black bg-gradient-to-br from-indigo-500 to-indigo-600 shadow-xs group-hover:ring-2 group-hover:ring-indigo-600/30 transition-all shrink-0">
             {initials}
           </div>
         )}
@@ -177,7 +179,7 @@ function UserProfileMenu({
                 }}
               />
             ) : (
-              <div className="h-9 w-9 rounded-xl flex items-center justify-center text-white text-xs font-black bg-gradient-to-br from-[#6366F1] to-[#4F46E5] shadow-2xs shrink-0">
+              <div className="h-9 w-9 rounded-xl flex items-center justify-center text-white text-xs font-black bg-gradient-to-br from-indigo-500 to-indigo-600 shadow-2xs shrink-0">
                 {initials}
               </div>
             )}
@@ -342,6 +344,13 @@ function UserProfileMenu({
   );
 }
 
+const WORKSPACE_SHORT_LABELS: Record<MenuWorkspace, string> = {
+  all: "All",
+  resident: "Resident",
+  operations: "Ops",
+  vendor: "Vendor",
+};
+
 export function Layout() {
   const location = useLocation();
   const isChatRoute =
@@ -353,9 +362,22 @@ export function Layout() {
   const [isChatRailExpanded, setIsChatRailExpanded] = useState(false);
   const effectiveCollapsed = isChatRoute ? !isChatRailExpanded : isSidebarCollapsed;
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
-  const [isCommunityOpen, setIsCommunityOpen] = useState(() => location.pathname.startsWith("/community"));
-  const [isFinanceOpen, setIsFinanceOpen] = useState(() => location.pathname.startsWith("/finance"));
-  const { user, isAdmin, isSuperAdmin, isAnyAdmin, logout, hasMenuPermission, updateUser, switchCommunity } = useAuth();
+  const [isAllAppsOpen, setIsAllAppsOpen] = useState(false);
+  const [sidebarFilter, setSidebarFilter] = useState("");
+  const [workspace, setWorkspace] = useState<MenuWorkspace>(() => {
+    const saved = safeStorage.getItem(STORAGE_KEYS.MENU_WORKSPACE);
+    if (saved === "resident" || saved === "operations" || saved === "vendor") return saved;
+    return "all";
+  });
+  const [pinnedIds, setPinnedIds] = useState<string[]>(() => {
+    const saved = safeStorage.getJSON<string[] | null>(STORAGE_KEYS.PINNED_MENUS, null);
+    return Array.isArray(saved) && saved.length > 0 ? saved : DEFAULT_PINNED_MENU_IDS;
+  });
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => ({
+    "community-mgmt": location.pathname.startsWith("/community"),
+    "finance-mgmt": location.pathname.startsWith("/finance"),
+  }));
+  const { user, isAdmin, isSuperAdmin, isAnyAdmin, isVendor, logout, updateUser, switchCommunity } = useAuth();
   const [communities, setCommunities] = useState<CommunityRoleContext[]>([]);
   const [switchingCommunity, setSwitchingCommunity] = useState(false);
   const navigate = useNavigate();
@@ -403,12 +425,19 @@ export function Layout() {
   // Auto expand parent collapsible sub-menus when user is on a child route
   useEffect(() => {
     if (location.pathname.startsWith("/community")) {
-      setIsCommunityOpen(true);
+      setOpenGroups((prev) => ({ ...prev, "community-mgmt": true }));
     }
     if (location.pathname.startsWith("/finance")) {
-      setIsFinanceOpen(true);
+      setOpenGroups((prev) => ({ ...prev, "finance-mgmt": true }));
     }
   }, [location.pathname]);
+
+  // Listen for global app-launcher event
+  useEffect(() => {
+    const onOpenApps = () => setIsAllAppsOpen(true);
+    window.addEventListener("mana:open-apps", onOpenApps);
+    return () => window.removeEventListener("mana:open-apps", onOpenApps);
+  }, []);
 
   // ── Global Escape Key handler to close any active modal or mobile sidebar across the app ──
   useEffect(() => {
@@ -434,79 +463,49 @@ export function Layout() {
     return () => window.removeEventListener("keydown", handleGlobalEscape);
   }, [isMobileSidebarOpen]);
 
-  // AuthContext fetches /users/me on boot and populates user.permissions
-  const permissions = user?.permissions || [];
-  const enabledModules = user?.enabledModules;
+  const menuCtx: MenuVisibilityContext = useMemo(
+    () => ({
+      communityId: user?.communityId,
+      enabledModules: user?.enabledModules,
+      permissions: user?.permissions || [],
+      menuPermissions: user?.menuPermissions,
+      role: user?.role,
+      roles: user?.roles,
+      isAdmin,
+      isSuperAdmin,
+      isAnyAdmin,
+      isVendor,
+    }),
+    [
+      user?.communityId,
+      user?.enabledModules,
+      user?.permissions,
+      user?.menuPermissions,
+      user?.role,
+      user?.roles,
+      isAdmin,
+      isSuperAdmin,
+      isAnyAdmin,
+      isVendor,
+    ],
+  );
 
-  const labelToModule: Record<string, string | string[]> = {
-    "Community Feed": "COMMUNITY_FEED",
-    "Community Chat": "COMMUNITY_FEED",
-    "ManaKit": "MANAKIT_TOOLS",
-    "Safety & Security": ["VISITORS", "SAFETY"],
-    "Child Exit Approvals": ["EMERGENCY", "VISITORS", "SAFETY"],
-    "Mana Pay": ["FINANCE_MGMT", "PAYMENTS", "MANA_PAY"],
-    "Mana Deals": "COMMUNITY_OFFERS",
-    "Mana Academy": "ACADEMY",
-    "Mana Education": "EDUCATION",
-    "Mana Health": "HEALTH",
-    "Health Buddy": "HEALTH",
-    "Mana HealthGuard": "HEALTH",
-    "Mana Insurance": "INSURANCE",
-    "Emergency SOS": "EMERGENCY",
-    "Home Services": "HOME_SERVICES",
-    "Group Buying": "GROUP_BUYING",
-    "Community Trips": "TRIPS",
-    "Community Discover": "DISCOVER",
-    "Governance & Decisions": "GOVERNANCE",
-    "Pet Registry": "HOME_SERVICES",
-    "Sports": "SPORTS",
-    "Marketplace": "MARKETPLACE",
-    "Homes for Rent & Sale": ["CPOS", "MARKETPLACE"],
-    "Visitors": "VISITORS",
-    "Notices": "NOTICES",
-    "Bookings": "BOOKINGS",
-    "Helpdesk": "HELPDESK",
-    "Smart Helpdesk": "HELPDESK",
-    "Maintenance Dues": "FINANCE_MGMT",
-    "Supplier Quotations": ["VENDOR_MANAGEMENT", "COMMUNITY_MGMT"],
-    "Bills & Autopay": "FINANCE_MGMT",
-    "My Money": ["PERSONAL_FINANCE", "FINANCE_MGMT"],
-    "Parking & Vehicles": ["PARKING", "VISITORS"],
-    "Mana Split": ["FINANCE_MGMT", "PERSONAL_FINANCE"],
-    "Polls": "POLLS",
-    "Surveys": "POLLS",
-    "Jobs & Referrals": "JOBS",
-    "Events": "EVENTS",
-    "Professional Network": "JOBS",
-    "Personal Finance": "PERSONAL_FINANCE",
-    "Health Hub": "HEALTH",
-    "Community Rides": "TRIPS",
-    "Projects": "PROJECTS",
-    "Automation": "AUTOMATION",
-    "Intelligence": "INTELLIGENCE",
-    "AI Chat": "AI_CHAT",
-    "Calendar": "EVENTS",
-    "Commerce": "COMMERCE",
-    "Mobile Recharge": ["PAYMENTS", "MANA_PAY", "FINANCE_MGMT"],
-    "Smart Gates": ["VISITORS", "SAFETY"],
-    "Community Calendar": "EVENTS",
-    "Vehicle Care": "HOME_SERVICES",
-    "Property OS (CPOS)": "CPOS",
-    "Food & Dining": "FOOD_OS",
-    "Mana Fresh": "FOOD_OS",
-    "Fresh Kitchen": "FOOD_OS",
-    "Daily Basket": "FOOD_OS",
-    "Wellness Nutrition": ["FOOD_OS", "HEALTH"],
-    "Kitty & Social Circles": "SOCIAL_CIRCLES",
-    "Social Circles": "SOCIAL_CIRCLES",
-    "Social Hub": "SOCIAL_CIRCLES",
-    "Mana Social Hub": "SOCIAL_CIRCLES",
-    "Movie Night": ["ENTERTAINMENT", "MOVIES"],
-    "Fixed Deposits": ["FINANCE_MGMT", "PERSONAL_FINANCE"],
-    "Digital Gold": ["FINANCE_MGMT", "PERSONAL_FINANCE"],
-    "Jewellery & Try-On": "JEWELLERY",
-    "Mutual Funds": ["FINANCE_MGMT", "PERSONAL_FINANCE"],
-    "Loans & EMI": ["FINANCE_MGMT", "PERSONAL_FINANCE"],
+  const availableWorkspaces = useMemo(() => getAvailableWorkspaces(menuCtx), [menuCtx]);
+
+  // Reset workspace to "all" if the user no longer has access to the persisted workspace
+  const activeWorkspace: MenuWorkspace = availableWorkspaces.includes(workspace) ? workspace : "all";
+
+  const handleWorkspaceChange = (next: MenuWorkspace) => {
+    setWorkspace(next);
+    safeStorage.setItem(STORAGE_KEYS.MENU_WORKSPACE, next);
+  };
+
+  const handleTogglePin = (id: string) => {
+    setPinnedIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id];
+      safeStorage.setJSON(STORAGE_KEYS.PINNED_MENUS, next);
+      return next;
+    });
   };
 
   const toggleSidebar = () => {
@@ -528,259 +527,34 @@ export function Layout() {
   const handleNavClick = () => {
     setIsMobileSidebarOpen(false);
   };
-  interface NavItem {
-    to: string;
-    icon: any;
-    label: string;
-    badge?: string;
-    /** Optional: matches menuPermissions[].menuKey from backend. Enables dynamic per-role visibility. */
-    menuKey?: string;
-  }
 
-  interface NavSection {
-    id: string;
-    title: string;
-    items: NavItem[];
-  }
+  const visibleSections: MenuSectionDef[] = useMemo(
+    () =>
+      getVisibleMenuSections(menuCtx, {
+        workspace: activeWorkspace,
+        sidebarOnly: true,
+        query: sidebarFilter,
+      }),
+    [menuCtx, activeWorkspace, sidebarFilter],
+  );
 
-  const navSections: NavSection[] = [
-    {
-      id: "core",
-      title: "Core & Safety",
-      items: [
-        { to: "/", icon: Users, label: "Community Feed", menuKey: "community-feed" },
-        { to: "/chat", icon: MessageCircle, label: "Community Chat", badge: "Live", menuKey: "community-feed" },
-        { to: "/safety", icon: ShieldCheck, label: "Safety & Security", menuKey: "safety" },
-        { to: "/access/turnstiles", icon: ShieldCheck, label: "Smart Gates", badge: "Live", menuKey: "smart-gates" },
-        { to: "/emergency", icon: ShieldAlert, label: "Emergency SOS", badge: "24/7", menuKey: "emergency" },
-        { to: "/child/approvals", icon: ShieldCheck, label: "Child Exit Approvals", menuKey: "emergency" },
-        { to: "/commute", icon: Car, label: "Community Rides", menuKey: "commute" },
-      ],
-    },
-    {
-      id: "living",
-      title: "Living & Facilities",
-      items: [
-        { to: "/calendar", icon: Calendar, label: "Community Calendar", badge: "NEW", menuKey: "calendar" },
-        { to: "/notices", icon: Megaphone, label: "Notices", menuKey: "notices" },
-        { to: "/pay", icon: CreditCard, label: "Mana Pay", badge: "UPI", menuKey: "mana-pay" },
-        { to: "/recharge", icon: Smartphone, label: "Mobile Recharge", badge: "NEW", menuKey: "recharge" },
-        { to: "/bookings", icon: Building2, label: "Bookings", menuKey: "amenity-booking" },
-        { to: "/vehicle-care", icon: Car, label: "Vehicle Care", badge: "Wash", menuKey: "vehicle-care" },
-        { to: "/parking", icon: Car, label: "Parking & Vehicles", menuKey: "parking" },
-        { to: "/helpdesk-smart", icon: Headphones, label: "Smart Helpdesk", menuKey: "helpdesk" },
-        { to: "/finance/maintenance", icon: CreditCard, label: "Maintenance Dues", menuKey: "maintenance-dues" },
-        { to: "/vendor/procurement/quotations", icon: Truck, label: "Supplier Quotations", menuKey: "supplier-quotations" },
-        { to: "/finance/bills", icon: CalendarClock, label: "Bills & Autopay", badge: "CRED", menuKey: "bills-autopay" },
-        { to: "/my-money", icon: Wallet, label: "My Money", menuKey: "my-money" },
-        { to: "/cpos", icon: Home, label: "Property OS (CPOS)", badge: "CPOS", menuKey: "cpos" },
-        { to: "/visitors", icon: Shield, label: "Visitors", menuKey: "visitors" },
-      ],
-    },
-    {
-      id: "social",
-      title: "Community & Lifestyle",
-      items: [
-        { to: "/discover", icon: Sparkles, label: "Community Discover", menuKey: "discover" },
-        { to: "/health", icon: Stethoscope, label: "Mana Health", badge: "New", menuKey: "health" },
-        { to: "/wellness", icon: HeartPulse, label: "Health Buddy", badge: "New", menuKey: "health-buddy" },
-        { to: "/healthguard", icon: ShieldAlert, label: "Mana HealthGuard", badge: "SOS", menuKey: "healthguard" },
-        { to: "/insurance", icon: ShieldCheck, label: "Mana Insurance", badge: "New", menuKey: "insurance" },
-        { to: "/sports", icon: Trophy, label: "Sports", menuKey: "sports" },
-        { to: "/events", icon: CalendarDays, label: "Events", menuKey: "events" },
-        { to: "/movies", icon: Film, label: "Movie Night", badge: "Cinema", menuKey: "movies" },
-        { to: "/trips", icon: Compass, label: "Community Trips", menuKey: "trips" },
-        { to: "/social-hub", icon: Users, label: "Social Hub", badge: "New", menuKey: "social-hub" },
-        { to: "/manakit", icon: Calculator, label: "ManaKit", badge: "Hot", menuKey: "manakit-tools" },
-        { to: "/split", icon: PieChart, label: "Mana Split", badge: "New", menuKey: "split-bill" },
-        { to: "/pets", icon: Heart, label: "Pet Registry", menuKey: "pets" },
-        { to: "/polls", icon: Vote, label: "Polls", menuKey: "polls" },
-        { to: "/surveys", icon: Vote, label: "Surveys", menuKey: "polls" },
-        { to: "/property-listings", icon: Home, label: "Homes for Rent & Sale", menuKey: "marketplace" },
-      ],
-    },
-    {
-      id: "commerce",
-      title: "Commerce & Network",
-      items: [
-        { to: "/marketplace", icon: Store, label: "Marketplace", menuKey: "marketplace" },
-        { to: "/deals", icon: Tag, label: "Mana Deals", menuKey: "deals" },
-        { to: "/food", icon: ShoppingCart, label: "Food & Dining", menuKey: "food" },
-        { to: "/fresh", icon: ShoppingBag, label: "Mana Fresh", badge: "Fresh", menuKey: "mana-fresh" },
-        { to: "/fresh-kitchen", icon: Sparkles, label: "Fresh Kitchen", badge: "2-4°C", menuKey: "fresh-kitchen" },
-        { to: "/daily-basket", icon: ShoppingBag, label: "Daily Basket", badge: "Daily", menuKey: "daily-basket" },
-        { to: "/wellness-basket", icon: HeartPulse, label: "Wellness Nutrition", badge: "Sub", menuKey: "wellness-basket" },
-        { to: "/academy", icon: GraduationCap, label: "Mana Academy", menuKey: "academy" },
-        { to: "/education", icon: GraduationCap, label: "Mana Education", menuKey: "education" },
-        { to: "/group-buying", icon: ShoppingBag, label: "Group Buying", menuKey: "group-buying" },
-        { to: "/home-services", icon: HeartHandshake, label: "Home Services", menuKey: "home-services" },
-        { to: "/jobs", icon: Briefcase, label: "Jobs & Referrals", menuKey: "jobs" },
-        { to: "/cpn", icon: Sparkles, label: "Professional Network", menuKey: "professional-network" },
-        { to: "/governance", icon: Landmark, label: "Governance & Decisions", menuKey: "governance" },
-      ],
-    },
-    {
-      id: "wealth",
-      title: "Wealth & Investments",
-      items: [
-        { to: "/fd", icon: Landmark, label: "Fixed Deposits", badge: "8.5%", menuKey: "fixed-deposits" },
-        { to: "/gold", icon: Sparkles, label: "Digital Gold", badge: "24K", menuKey: "digital-gold" },
-        { to: "/mutual-funds", icon: BarChart3, label: "Mutual Funds", badge: "SIP", menuKey: "mutual-funds" },
-        { to: "/loans", icon: Receipt, label: "Loans & EMI", badge: "Pre-Appr", menuKey: "loans" },
-      ],
-    },
-    {
-      id: "jewellery",
-      title: "Jewellery Studio",
-      items: [
-        { to: "/jewellery", icon: Gem, label: "Jewellery & Try-On", badge: "Studio", menuKey: "jewellery" },
-      ],
-    },
-  ];
+  const pinnedItems: MenuItemDef[] = useMemo(() => {
+    if (sidebarFilter.trim()) return [];
+    const byId = new Map(ALL_MENU_ITEMS.map((item) => [item.id, item]));
+    return pinnedIds
+      .map((id) => byId.get(id))
+      .filter((item): item is MenuItemDef =>
+        Boolean(item && item.showInSidebar !== false && isMenuItemVisible(item, menuCtx)),
+      );
+  }, [pinnedIds, menuCtx, sidebarFilter]);
 
-  const adminLinks = [
-    ...(isAnyAdmin ? [
-      { to: "/admin", icon: ShieldCheck, label: "Admin Hub" },
-      { to: "/admin/communication", icon: CommModerationIcon, label: "Comm Moderation" },
-    ] : []),
-    ...(isSuperAdmin ? [{ to: "/architecture", icon: Layers, label: "Architecture Docs" }] : []),
-  ];
+  const eventsMenuItem = ALL_MENU_ITEMS.find((i) => i.id === "social.events");
+  const sportsMenuItem = ALL_MENU_ITEMS.find((i) => i.id === "social.sports");
+  const adminHubMenuItem = ALL_MENU_ITEMS.find((i) => i.id === "admin.hub");
 
-  const bypassCommunityModuleGate = isSuperAdmin && !user?.communityId;
-
-  const isModuleEnabled = (moduleKeyOrKeys: string | string[]): boolean => {
-    if (bypassCommunityModuleGate) return true;
-    return isModuleEnabledForUser(enabledModules, moduleKeyOrKeys);
-  };
-
-  /**
-   * Hybrid visibility check:
-   * 1. SuperAdmin without an active community sees everything
-   * 2. Fail closed until enabledModules arrives from /users/me
-   * 3. Community module gate: If the module is disabled for this community, hide the link regardless of role
-   * 4. SuperAdmin sees all enabled modules without per-permission filtering
-   * 5. Dynamic menuPermissions from backend (populated after /users/me)
-   * 6. Legacy hardcoded permission check (fallback)
-   */
-  const isLinkVisible = (label: string, menuKey?: string) => {
-    if (bypassCommunityModuleGate) return true;
-
-    // Wait for /users/me enabledModules instead of flashing disabled links during boot
-    if (!Array.isArray(enabledModules)) return false;
-
-    // Community module gate: If the community has this module disabled, nobody (including SuperAdmin in community scope) should see it
-    const moduleConfig = labelToModule[label];
-    if (!moduleConfig || !isModuleEnabled(moduleConfig)) {
-      return false;
-    }
-
-    if (isSuperAdmin) return true;
-
-    if (label === "Supplier Quotations") {
-      return user?.role === "VENDOR" || user?.roles?.includes("VENDOR") === true;
-    }
-
-    // Tier 1: dynamic menuPermissions from backend (populated after /users/me)
-    if (menuKey && user?.menuPermissions && user.menuPermissions.length > 0) {
-      if (menuKey === "social-hub") {
-        return (
-          hasMenuPermission("social-hub", "view") ||
-          hasMenuPermission("social-circles", "view") ||
-          hasMenuPermission("kitty-party", "view")
-        );
-      }
-      return hasMenuPermission(menuKey, "view");
-    }
-
-    // Tier 2: legacy hardcoded permission check (fallback)
-    if (label === "Community Feed") return permissions.includes(VIEW_FEED);
-    if (label === "Community Chat") return true;
-    if (label === "Safety & Security") return permissions.includes(VIEW_SAFETY) || permissions.includes(VIEW_VISITORS) || isAnyAdmin;
-    if (label === "Child Exit Approvals") return permissions.includes(VIEW_EMERGENCY) || permissions.includes(VIEW_SAFETY) || permissions.includes(VIEW_VISITORS) || isAnyAdmin;
-    if (label === "Mana Pay") return permissions.includes(VIEW_MAINTENANCE_DUES) || permissions.includes(PAY_MAINTENANCE_DUES) || permissions.includes(VIEW_ADMIN) || isAnyAdmin;
-    if (label === "Maintenance Dues") return permissions.includes(VIEW_MAINTENANCE_DUES) || isAnyAdmin;
-    if (label === "Bills & Autopay") return permissions.includes(VIEW_MAINTENANCE_DUES) || permissions.includes(PAY_MAINTENANCE_DUES) || isAnyAdmin;
-    if (label === "Emergency SOS") return permissions.includes(VIEW_EMERGENCY);
-    if (label === "Home Services") return permissions.includes(VIEW_HOME_SERVICE);
-    if (label === "Group Buying") return permissions.includes(VIEW_GROUP_BUYING);
-    if (label === "Community Trips") return permissions.includes(VIEW_TRIPS);
-    if (label === "Community Discover") return permissions.includes(VIEW_DISCOVER);
-    if (label === "Sports") return permissions.includes(VIEW_SPORTS_MENU);
-    if (label === "Marketplace") return permissions.includes(VIEW_MARKETPLACE);
-    if (label === "Visitors") return permissions.includes(VIEW_VISITORS);
-    if (label === "Notices") return permissions.includes(VIEW_NOTICES);
-    if (label === "Bookings") return permissions.includes(VIEW_AMENITIES);
-    if (label === "Helpdesk" || label === "Smart Helpdesk") return permissions.includes(VIEW_TICKETS);
-    if (label === "Polls" || label === "Surveys") return permissions.includes(VIEW_POLLS);
-    if (label === "Jobs & Referrals") return permissions.includes(VIEW_JOBS);
-    if (label === "Professional Network") return permissions.includes(VIEW_JOBS);
-    if (label === "Events") return isAdmin || permissions.includes(VIEW_EVENTS) || permissions.includes(REGISTER_EVENT) || permissions.includes(VIEW_EVENT_GALLERY);
-    if (label === "Parking & Vehicles") return permissions.includes(VIEW_PARKING) || permissions.includes(VIEW_VISITORS) || isAnyAdmin;
-    if (label === "Mana Deals") return true;
-    if (label === "Mana Academy") return true;
-    if (label === "Mana Education") return true;
-    if (label === "Mana Health" || label === "Health Hub") return true;
-    if (label === "Health Buddy") return true;
-    if (label === "Mana HealthGuard") return true;
-    if (label === "Mana Insurance") return true;
-    if (label === "Governance & Decisions") return true;
-    if (label === "Pet Registry") return true;
-    if (label === "Homes for Rent & Sale") return true;
-    if (label === "Community Rides") return true;
-    if (label === "My Money") return true;
-    if (label === "Mana Split") return true;
-    if (label === "Mobile Recharge") return true;
-    if (label === "Smart Gates") return permissions.includes(VIEW_SAFETY) || permissions.includes(VIEW_VISITORS) || isAnyAdmin;
-    if (label === "Community Calendar" || label === "Calendar") return true;
-    if (label === "Vehicle Care") return true;
-    if (label === "Property OS (CPOS)") return true;
-    if (label === "Movie Night") return isModuleEnabled(["ENTERTAINMENT", "MOVIES"]);
-    if (label === "Food & Dining") return isModuleEnabled("FOOD_OS");
-    if (label === "Fresh Kitchen") return isModuleEnabled("FOOD_OS");
-    if (label === "Fresh" || label === "Mana Fresh") return isModuleEnabled("FOOD_OS");
-    if (label === "Daily Basket") return isModuleEnabled("FOOD_OS");
-    if (label === "Wellness Nutrition") return isModuleEnabled(["FOOD_OS", "HEALTH"]);
-    if (label === "Kitty & Social Circles" || label === "Social Circles" || label === "Social Hub" || label === "Mana Social Hub") return isModuleEnabled("SOCIAL_CIRCLES");
-    if (label === "Fixed Deposits") return true;
-    if (label === "Digital Gold") return true;
-    if (label === "Jewellery & Try-On") return true;
-    if (label === "Mutual Funds") return true;
-    if (label === "Loans & EMI") return true;
-    return false;
-  };
-
-  const filteredSections = navSections
-    .map((section) => ({
-      ...section,
-      items: section.items.filter((item) => isLinkVisible(item.label, item.menuKey)),
-    }))
-    .filter((section) => section.items.length > 0);
-
-  const filteredAdminLinks = adminLinks.filter((link) => {
-    if (isSuperAdmin) return true;
-    if (!Array.isArray(enabledModules)) return false;
-    return permissions.includes(VIEW_ADMIN);
-  });
-
-  const canAccessEventsMenu =
-    (bypassCommunityModuleGate ||
-      (Array.isArray(enabledModules) && isModuleEnabled("EVENTS"))) &&
-    (isSuperAdmin ||
-      (user?.menuPermissions && user.menuPermissions.length > 0
-        ? hasMenuPermission("events", "view")
-        : isAdmin || permissions.includes(VIEW_EVENTS) || permissions.includes(REGISTER_EVENT) || permissions.includes(VIEW_EVENT_GALLERY)));
-
-  const canAccessSportsMenu =
-    (bypassCommunityModuleGate ||
-      (Array.isArray(enabledModules) && isModuleEnabled("SPORTS"))) &&
-    (isSuperAdmin ||
-      (user?.menuPermissions && user.menuPermissions.length > 0
-        ? hasMenuPermission("sports", "view")
-        : permissions.includes(VIEW_SPORTS_MENU)));
-
-  const canAccessAdminHubMenu =
-    isSuperAdmin ||
-    (isAnyAdmin && permissions.includes(VIEW_ADMIN));
+  const canAccessEventsMenu = Boolean(eventsMenuItem && isMenuItemVisible(eventsMenuItem, menuCtx));
+  const canAccessSportsMenu = Boolean(sportsMenuItem && isMenuItemVisible(sportsMenuItem, menuCtx));
+  const canAccessAdminHubMenu = Boolean(adminHubMenuItem && isMenuItemVisible(adminHubMenuItem, menuCtx));
 
   const handleLogout = async () => {
     // Gate records stay on the device until sent; say so before someone else takes it over.
@@ -839,7 +613,7 @@ export function Layout() {
                 className="flex items-center gap-2.5 hover:opacity-95 transition-opacity min-w-0 group"
                 title="Mana Community"
               >
-                <div className="h-8 w-8 rounded-xl flex items-center justify-center flex-shrink-0 bg-gradient-to-br from-[#6366F1] to-[#4338CA] ring-1 ring-white/25 shadow-md shadow-indigo-950/40 group-hover:scale-105 transition-transform">
+                <div className="h-8 w-8 rounded-xl flex items-center justify-center flex-shrink-0 bg-gradient-to-br from-indigo-500 to-indigo-700 ring-1 ring-white/25 shadow-md shadow-indigo-950/40 group-hover:scale-105 transition-transform">
                   <Zap className="h-4.5 w-4.5 text-white" />
                 </div>
                 <div className={cn("min-w-0 flex flex-col text-left", effectiveCollapsed && "lg:hidden")}>
@@ -891,7 +665,7 @@ export function Layout() {
                     }}
                   />
                 ) : (
-                  <div className="h-8.5 w-8.5 rounded-xl flex items-center justify-center text-white text-xs font-black bg-gradient-to-br from-[#6366F1] to-[#4F46E5] ring-1 ring-white/25 shadow-2xs group-hover:scale-105 transition-transform">
+                  <div className="h-8.5 w-8.5 rounded-xl flex items-center justify-center text-white text-xs font-black bg-gradient-to-br from-indigo-500 to-indigo-600 ring-1 ring-white/25 shadow-2xs group-hover:scale-105 transition-transform">
                     {user?.fullName ? user.fullName.split(" ").map((n: string) => n[0]).join("").slice(0, 2).toUpperCase() : "ME"}
                   </div>
                 )}
@@ -909,7 +683,7 @@ export function Layout() {
                     }}
                   />
                 ) : (
-                  <div className="h-9 w-9 rounded-xl flex items-center justify-center text-white text-xs font-black flex-shrink-0 bg-gradient-to-br from-[#6366F1] to-[#4F46E5] ring-1 ring-white/25 shadow-2xs">
+                  <div className="h-9 w-9 rounded-xl flex items-center justify-center text-white text-xs font-black flex-shrink-0 bg-gradient-to-br from-indigo-500 to-indigo-600 ring-1 ring-white/25 shadow-2xs">
                     {user?.fullName ? user.fullName.split(" ").map((n: string) => n[0]).join("").slice(0, 2).toUpperCase() : "ME"}
                   </div>
                 )}
@@ -929,435 +703,328 @@ export function Layout() {
               </div>
             </div>
 
+            {/* Workspace Switcher & Sidebar Quick Filter */}
+            <div className={cn("px-3 pb-2 space-y-2 shrink-0", effectiveCollapsed && "lg:hidden")}>
+              {availableWorkspaces.length > 2 && (
+                <div
+                  role="tablist"
+                  aria-label="Workspace filter"
+                  className="grid grid-cols-4 gap-0.5 rounded-xl bg-white/10 p-0.5 border border-white/10"
+                >
+                  {availableWorkspaces.map((ws) => (
+                    <button
+                      key={ws}
+                      type="button"
+                      role="tab"
+                      aria-selected={activeWorkspace === ws}
+                      onClick={() => handleWorkspaceChange(ws)}
+                      className={cn(
+                        "rounded-lg py-1 text-[10px] font-bold transition-all cursor-pointer truncate px-1",
+                        activeWorkspace === ws
+                          ? "bg-white text-indigo-950 shadow-xs"
+                          : "text-indigo-100/80 hover:text-white hover:bg-white/10"
+                      )}
+                    >
+                      {WORKSPACE_SHORT_LABELS[ws]}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex items-center gap-1.5">
+                <div className="relative flex-1 min-w-0">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-indigo-200/70" />
+                  <input
+                    type="text"
+                    aria-label="Filter menu"
+                    value={sidebarFilter}
+                    onChange={(e) => setSidebarFilter(e.target.value)}
+                    placeholder="Filter menu..."
+                    className="w-full rounded-xl border border-white/15 bg-white/10 py-1.5 pl-8 pr-6 text-[11px] font-medium text-white placeholder:text-indigo-200/65 outline-none focus:border-white/35 focus:bg-white/15"
+                  />
+                  {sidebarFilter && (
+                    <button
+                      type="button"
+                      onClick={() => setSidebarFilter("")}
+                      aria-label="Clear menu filter"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-indigo-200/80 hover:text-white cursor-pointer"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsAllAppsOpen(true)}
+                  title="Explore All Apps & Services"
+                  aria-label="Open All Apps Launcher"
+                  className="flex h-7.5 w-7.5 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-indigo-100 hover:bg-white/20 hover:text-white transition-colors cursor-pointer"
+                >
+                  <LayoutGrid className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {effectiveCollapsed && (
+              <div className="hidden lg:flex justify-center pb-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setIsAllAppsOpen(true)}
+                  title="All Apps & Services"
+                  aria-label="Open All Apps Launcher"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 bg-white/10 text-indigo-100 hover:bg-white/20 hover:text-white transition-colors cursor-pointer"
+                >
+                  <LayoutGrid className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+
             {/* Navigation Links */}
             <nav
+              aria-label="Main navigation"
               className={cn(
                 "flex-1 space-y-0.5 overflow-y-auto hide-scrollbar transition-all pb-3",
                 effectiveCollapsed ? "px-3 lg:px-2" : "px-3"
               )}
             >
-              {filteredSections.map((section, sIdx) => (
-                <div key={section.id} className="space-y-0.5">
-                  {/* Category Section Header / Divider */}
-                  <div className={cn(sIdx > 0 && "pt-3 pb-1", effectiveCollapsed && "lg:hidden")}>
-                    <div className="flex items-center justify-between px-2.5">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-200/65">
-                        {section.title}
-                      </span>
-                    </div>
-                  </div>
-                  {sIdx > 0 && effectiveCollapsed && (
-                    <div className="hidden lg:block my-2 h-px bg-white/10 mx-1" />
-                  )}
-
-                  {section.items.map((link) => (
-                    <NavLink
-                      key={link.to}
-                      to={link.to}
-                      end={link.to === "/"}
-                      title={effectiveCollapsed ? link.label : undefined}
-                      onClick={handleNavClick}
-                      className={({ isActive }) =>
-                        cn(
-                          "flex items-center rounded-xl text-xs font-semibold transition-all duration-150 group border border-transparent",
-                          effectiveCollapsed
-                            ? "px-2.5 py-2 lg:justify-center lg:h-9 lg:w-9 lg:mx-auto lg:px-0"
-                            : "px-2.5 py-1.5",
-                          isActive
-                            ? "text-white bg-[#3949AB]/90 border-white/15 shadow-[0_2px_10px_rgba(15,23,42,0.2)] font-semibold"
-                            : "text-indigo-100/80 hover:text-white hover:bg-white/10"
-                        )
-                      }
+              {/* Pinned Quick Access */}
+              {pinnedItems.length > 0 && !effectiveCollapsed && (
+                <div className="space-y-0.5 pb-2 mb-1 border-b border-white/10">
+                  <div className="flex items-center justify-between px-2.5 pb-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-200/85 flex items-center gap-1">
+                      <Star className="h-2.5 w-2.5 fill-amber-300 text-amber-300" />
+                      Pinned
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setIsAllAppsOpen(true)}
+                      className="text-[10px] font-semibold text-indigo-200/80 hover:text-white cursor-pointer"
                     >
-                      {({ isActive }) => (
-                        <>
-                          <link.icon
-                            className={cn(
-                              "h-4 w-4 flex-shrink-0 transition-transform group-hover:scale-105",
-                              effectiveCollapsed ? "mr-2.5 lg:m-0" : "mr-2.5",
-                              isActive ? "text-white" : "text-indigo-200/75 group-hover:text-white"
-                            )}
-                          />
-                          <span className={cn("truncate flex-1 text-left", effectiveCollapsed && "lg:hidden")}>
-                            {link.label}
-                          </span>
-                          {link.badge && (
-                            <span
+                      All Apps →
+                    </button>
+                  </div>
+                  {pinnedItems.map((link) => (
+                    <div key={`pin-${link.id}`} className="group/item relative flex items-center">
+                      <NavLink
+                        to={link.to}
+                        end={link.end}
+                        onClick={handleNavClick}
+                        className={({ isActive }) =>
+                          cn(
+                            "flex-1 flex items-center rounded-xl text-xs font-semibold transition-all duration-150 border border-transparent px-2.5 py-1.5 min-w-0",
+                            isActive
+                              ? "text-white bg-indigo-600/90 border-white/15 shadow-sm"
+                              : "text-indigo-100/85 hover:text-white hover:bg-white/10"
+                          )
+                        }
+                      >
+                        {({ isActive }) => (
+                          <>
+                            <link.icon
                               className={cn(
-                                "ml-1.5 px-1.5 py-0.2 rounded-full text-[9px] font-bold tracking-tight uppercase leading-none",
-                                effectiveCollapsed && "lg:hidden",
+                                "h-4 w-4 mr-2.5 flex-shrink-0",
+                                isActive ? "text-white" : "text-indigo-200/80 group-hover/item:text-white"
+                              )}
+                            />
+                            <span className="truncate flex-1 text-left">{link.label}</span>
+                            {link.badge && (
+                              <span className="ml-1.5 px-1.5 py-0.2 rounded-full text-[9px] font-bold uppercase leading-none bg-indigo-400/20 text-indigo-100 border border-indigo-300/30">
+                                {link.badge}
+                              </span>
+                            )}
+                          </>
+                        )}
+                      </NavLink>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {visibleSections.length === 0 && !effectiveCollapsed && (
+                <div className="px-3 py-6 text-center space-y-2">
+                  <p className="text-xs font-semibold text-indigo-100/80 m-0">No menu items match "{sidebarFilter}"</p>
+                  <button
+                    type="button"
+                    onClick={() => setSidebarFilter("")}
+                    className="text-[11px] font-bold text-amber-200 hover:underline cursor-pointer"
+                  >
+                    Clear filter
+                  </button>
+                </div>
+              )}
+
+              {visibleSections.map((section, sIdx) => {
+                if (section.collapsible) {
+                  const GroupIcon = section.groupIcon ?? Menu;
+                  const isOpen = Boolean(sidebarFilter.trim()) || Boolean(openGroups[section.id]);
+                  const isGroupActive = Boolean(section.activePrefix && location.pathname.startsWith(section.activePrefix));
+
+                  return (
+                    <div key={section.id} className="space-y-1 pt-1">
+                      {effectiveCollapsed && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsSidebarCollapsed(false);
+                            setOpenGroups((prev) => ({ ...prev, [section.id]: true }));
+                          }}
+                          title={section.title}
+                          className={cn(
+                            "hidden lg:flex h-9 w-9 items-center justify-center mx-auto rounded-lg transition-all text-white/55 hover:text-white hover:bg-white/10 cursor-pointer",
+                            isGroupActive && "text-white bg-indigo-600 border border-white/20"
+                          )}
+                        >
+                          <GroupIcon className="h-4.5 w-4.5" />
+                        </button>
+                      )}
+
+                      <div className={cn(effectiveCollapsed && "lg:hidden")}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOpenGroups((prev) => ({ ...prev, [section.id]: !isOpen }))
+                          }
+                          className="w-full flex items-center px-2.5 py-2 rounded-lg text-xs font-bold transition-all duration-200 text-white/60 hover:text-white/90 hover:bg-white/5 cursor-pointer text-left focus:outline-none"
+                        >
+                          <GroupIcon className="h-4 w-4 mr-2.5 flex-shrink-0 text-white/50" />
+                          <span className="flex-1 truncate">{section.title}</span>
+                          {isOpen ? (
+                            <ChevronDown className="h-3.5 w-3.5 text-white/85" />
+                          ) : (
+                            <ChevronRight className="h-3.5 w-3.5 text-white/45" />
+                          )}
+                        </button>
+
+                        {isOpen && (
+                          <div className="pl-5 space-y-0.5 animate-in slide-in-from-top-1 duration-150">
+                            {section.items.map((link) => (
+                              <NavLink
+                                key={link.id}
+                                to={link.to}
+                                end={link.end}
+                                onClick={handleNavClick}
+                                className={({ isActive }) =>
+                                  cn(
+                                    "flex items-center px-3 py-2 rounded-xl text-xs font-semibold transition-all duration-150 group border border-transparent",
+                                    isActive
+                                      ? "text-white bg-indigo-600/90 border-white/15 shadow-sm font-semibold"
+                                      : "text-indigo-100/80 hover:text-white hover:bg-white/10"
+                                  )
+                                }
+                              >
+                                {({ isActive }) => (
+                                  <>
+                                    <link.icon className={cn("h-4 w-4 mr-2.5 flex-shrink-0", isActive ? "text-white" : "text-indigo-200/75 group-hover:text-white")} />
+                                    <span className="truncate">{link.label}</span>
+                                  </>
+                                )}
+                              </NavLink>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div key={section.id} className="space-y-0.5">
+                    {section.isAdminSection && (
+                      <>
+                        <div className={cn("my-2 h-px bg-white/10 mx-1", effectiveCollapsed ? "hidden lg:block" : "hidden")} />
+                        <div className={cn("py-2 px-3", effectiveCollapsed && "lg:hidden")}>
+                          <div className="h-px bg-white/10" />
+                        </div>
+                      </>
+                    )}
+                    <div className={cn(sIdx > 0 && !section.isAdminSection && "pt-3 pb-1", section.isAdminSection && "mb-1.5", effectiveCollapsed && "lg:hidden")}>
+                      <div className="flex items-center justify-between px-2.5">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-200/65">
+                          {section.title}
+                        </span>
+                      </div>
+                    </div>
+                    {sIdx > 0 && !section.isAdminSection && effectiveCollapsed && (
+                      <div className="hidden lg:block my-2 h-px bg-white/10 mx-1" />
+                    )}
+
+                    {section.items.map((link) => {
+                      const isPinned = pinnedIds.includes(link.id);
+                      const isAdminEnd = link.to === "/admin" && location.pathname.startsWith("/admin/communication");
+                      return (
+                        <div key={link.id} className="group/row relative flex items-center">
+                          <NavLink
+                            to={link.to}
+                            end={link.end || isAdminEnd}
+                            title={effectiveCollapsed ? link.label : undefined}
+                            onClick={handleNavClick}
+                            className={({ isActive }) =>
+                              cn(
+                                "flex-1 flex items-center rounded-xl text-xs font-semibold transition-all duration-150 group border border-transparent min-w-0",
+                                effectiveCollapsed
+                                  ? "px-2.5 py-2 lg:justify-center lg:h-9 lg:w-9 lg:mx-auto lg:px-0"
+                                  : "px-2.5 py-1.5",
                                 isActive
-                                  ? "bg-white/25 text-white"
-                                  : link.badge === "24/7"
-                                  ? "bg-rose-500/20 text-rose-200 border border-rose-400/30"
-                                  : "bg-indigo-400/20 text-indigo-100 border border-indigo-300/30"
+                                  ? "text-white bg-indigo-600/90 border-white/15 shadow-sm font-semibold"
+                                  : "text-indigo-100/80 hover:text-white hover:bg-white/10"
+                              )
+                            }
+                          >
+                            {({ isActive }) => (
+                              <>
+                                <link.icon
+                                  className={cn(
+                                    "h-4 w-4 flex-shrink-0 transition-transform group-hover:scale-105",
+                                    effectiveCollapsed ? "mr-2.5 lg:m-0" : "mr-2.5",
+                                    isActive ? "text-white" : "text-indigo-200/75 group-hover:text-white"
+                                  )}
+                                />
+                                <span className={cn("truncate flex-1 text-left", effectiveCollapsed && "lg:hidden")}>
+                                  {link.label}
+                                </span>
+                                {link.badge && (
+                                  <span
+                                    className={cn(
+                                      "ml-1.5 px-1.5 py-0.2 rounded-full text-[9px] font-bold tracking-tight uppercase leading-none",
+                                      effectiveCollapsed && "lg:hidden",
+                                      isActive
+                                        ? "bg-white/25 text-white"
+                                        : link.badge === "24/7"
+                                        ? "bg-rose-500/20 text-rose-200 border border-rose-400/30"
+                                        : "bg-indigo-400/20 text-indigo-100 border border-indigo-300/30"
+                                    )}
+                                  >
+                                    {link.badge}
+                                  </span>
+                                )}
+                                {isActive && !link.badge && (
+                                  <div className={cn("ml-auto h-1.5 w-1.5 rounded-full bg-white/85", effectiveCollapsed && "lg:hidden")} />
+                                )}
+                              </>
+                            )}
+                          </NavLink>
+                          {!effectiveCollapsed && (
+                            <button
+                              type="button"
+                              onClick={() => handleTogglePin(link.id)}
+                              title={isPinned ? "Unpin from Pinned" : "Pin to top"}
+                              aria-label={isPinned ? `Unpin ${link.label}` : `Pin ${link.label}`}
+                              className={cn(
+                                "ml-0.5 rounded-lg p-1 transition-opacity cursor-pointer",
+                                isPinned
+                                  ? "text-amber-300 opacity-75 hover:opacity-100"
+                                  : "text-indigo-200/50 opacity-0 group-hover/row:opacity-100 hover:text-amber-300"
                               )}
                             >
-                              {link.badge}
-                            </span>
+                              <Star className={cn("h-3 w-3", isPinned && "fill-amber-300")} />
+                            </button>
                           )}
-                          {isActive && !link.badge && (
-                            <div className={cn("ml-auto h-1.5 w-1.5 rounded-full bg-white/85", effectiveCollapsed && "lg:hidden")} />
-                          )}
-                        </>
-                      )}
-                    </NavLink>
-                  ))}
-                </div>
-              ))}
-
-              {/* Community Management Collapsible Group */}
-              {isModuleEnabled("COMMUNITY_MGMT") && (
-                <div className="space-y-1">
-                  {effectiveCollapsed && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsSidebarCollapsed(false);
-                        setIsCommunityOpen(true);
-                      }}
-                      title="Community Management"
-                      className={cn(
-                        "hidden lg:flex h-9 w-9 items-center justify-center mx-auto rounded-lg transition-all text-white/50 hover:text-white hover:bg-white/10 cursor-pointer",
-                        location.pathname.startsWith("/community") && "text-white bg-[#3949AB] border border-white/20"
-                      )}
-                    >
-                      <Package className="h-4.5 w-4.5" />
-                    </button>
-                  )}
-
-                  <div className={cn(effectiveCollapsed && "lg:hidden")}>
-                    <button
-                      type="button"
-                      onClick={() => setIsCommunityOpen(!isCommunityOpen)}
-                      className="w-full flex items-center px-2.5 py-2 rounded-lg text-xs font-bold transition-all duration-200 text-white/50 hover:text-white/85 hover:bg-white/5 cursor-pointer text-left focus:outline-none"
-                    >
-                      <Package className="h-4 w-4 mr-2.5 flex-shrink-0 text-white/40" />
-                      <span className="flex-1">Community Mgmt</span>
-                      {isCommunityOpen ? (
-                        <ChevronDown className="h-3.5 w-3.5 text-white/85" />
-                      ) : (
-                        <ChevronRight className="h-3.5 w-3.5 text-white/40" />
-                      )}
-                    </button>
-
-                    {isCommunityOpen && (
-                      <div className="pl-5 space-y-0.5 animate-in slide-in-from-top-1 duration-150">
-                        {(isSuperAdmin || hasMenuPermission("inventory", "view")) && (
-                          <NavLink
-                            to="/community/inventory"
-                            onClick={handleNavClick}
-                            className={({ isActive }) =>
-                              cn(
-                                "flex items-center px-3 py-2 rounded-xl text-xs font-semibold transition-all duration-150 group border border-transparent",
-                                isActive
-                                  ? "text-white bg-[#3949AB]/90 border-white/15 shadow-[0_2px_10px_rgba(15,23,42,0.2)] font-semibold"
-                                  : "text-indigo-100/80 hover:text-white hover:bg-white/10"
-                              )
-                            }
-                          >
-                            {({ isActive }) => (
-                              <>
-                                <Package className={cn("h-4 w-4 mr-2.5 flex-shrink-0", isActive ? "text-white" : "text-indigo-200/75 group-hover:text-white")} />
-                                Inventory
-                              </>
-                            )}
-                          </NavLink>
-                        )}
-
-                        {(isSuperAdmin || hasMenuPermission("inventory-management", "view")) && (
-                          <NavLink
-                            to="/community/inventory-management"
-                            onClick={handleNavClick}
-                            className={({ isActive }) =>
-                              cn(
-                                "flex items-center px-3 py-2 rounded-xl text-xs font-semibold transition-all duration-150 group border border-transparent",
-                                isActive
-                                  ? "text-white bg-[#3949AB]/90 border-white/15 shadow-[0_2px_10px_rgba(15,23,42,0.2)] font-semibold"
-                                  : "text-indigo-100/80 hover:text-white hover:bg-white/10"
-                              )
-                            }
-                          >
-                            {({ isActive }) => (
-                              <>
-                                <Store className={cn("h-4 w-4 mr-2.5 flex-shrink-0", isActive ? "text-white" : "text-indigo-200/75 group-hover:text-white")} />
-                                Inventory Management
-                              </>
-                            )}
-                          </NavLink>
-                        )}
-
-                        {(isSuperAdmin || hasMenuPermission("procurement", "view")) && (
-                          <NavLink
-                            to="/community/procurement"
-                            onClick={handleNavClick}
-                            className={({ isActive }) =>
-                              cn(
-                                "flex items-center px-3 py-2 rounded-xl text-xs font-semibold transition-all duration-150 group border border-transparent",
-                                isActive
-                                  ? "text-white bg-[#3949AB]/90 border-white/15 shadow-[0_2px_10px_rgba(15,23,42,0.2)] font-semibold"
-                                  : "text-indigo-100/80 hover:text-white hover:bg-white/10"
-                              )
-                            }
-                          >
-                            {({ isActive }) => (
-                              <>
-                                <Truck className={cn("h-4 w-4 mr-2.5 flex-shrink-0", isActive ? "text-white" : "text-indigo-200/75 group-hover:text-white")} />
-                                Procurement
-                              </>
-                            )}
-                          </NavLink>
-                        )}
-
-                        {(isSuperAdmin || (isModuleEnabled(["MAINTENANCE", "COMMUNITY_MGMT"]) && hasMenuPermission("maintenance", "view"))) && (
-                          <NavLink
-                            to="/community/maintenance"
-                            onClick={handleNavClick}
-                            className={({ isActive }) =>
-                              cn(
-                                "flex items-center px-3 py-2 rounded-xl text-xs font-semibold transition-all duration-150 group border border-transparent",
-                                isActive
-                                  ? "text-white bg-[#3949AB]/90 border-white/15 shadow-[0_2px_10px_rgba(15,23,42,0.2)] font-semibold"
-                                  : "text-indigo-100/80 hover:text-white hover:bg-white/10"
-                              )
-                            }
-                          >
-                            {({ isActive }) => (
-                              <>
-                                <CalendarDays className={cn("h-4 w-4 mr-2.5 flex-shrink-0", isActive ? "text-white" : "text-indigo-200/75 group-hover:text-white")} />
-                                Maintenance
-                              </>
-                            )}
-                          </NavLink>
-                        )}
-
-                        {(isSuperAdmin || hasMenuPermission("audit", "view")) && (
-                          <NavLink
-                            to="/community/audit"
-                            onClick={handleNavClick}
-                            className={({ isActive }) =>
-                              cn(
-                                "flex items-center px-3 py-2 rounded-xl text-xs font-semibold transition-all duration-150 group border border-transparent",
-                                isActive
-                                  ? "text-white bg-[#3949AB]/90 border-white/15 shadow-[0_2px_10px_rgba(15,23,42,0.2)] font-semibold"
-                                  : "text-indigo-100/80 hover:text-white hover:bg-white/10"
-                              )
-                            }
-                          >
-                            {({ isActive }) => (
-                              <>
-                                <ClipboardList className={cn("h-4 w-4 mr-2.5 flex-shrink-0", isActive ? "text-white" : "text-indigo-200/75 group-hover:text-white")} />
-                                Asset Audit
-                              </>
-                            )}
-                          </NavLink>
-                        )}
-
-                        {(isSuperAdmin || (isModuleEnabled("BOOKINGS") && hasMenuPermission("resource-booking", "view"))) && (
-                          <NavLink
-                            to="/community/resource-booking"
-                            onClick={handleNavClick}
-                            className={({ isActive }) =>
-                              cn(
-                                "flex items-center px-3 py-2 rounded-xl text-xs font-semibold transition-all duration-150 group border border-transparent",
-                                isActive
-                                  ? "text-white bg-[#3949AB]/90 border-white/15 shadow-[0_2px_10px_rgba(15,23,42,0.2)] font-semibold"
-                                  : "text-indigo-100/80 hover:text-white hover:bg-white/10"
-                              )
-                            }
-                          >
-                            {({ isActive }) => (
-                              <>
-                                <Server className={cn("h-4 w-4 mr-2.5 flex-shrink-0", isActive ? "text-white" : "text-indigo-200/75 group-hover:text-white")} />
-                                Resource Booking
-                              </>
-                            )}
-                          </NavLink>
-                        )}
-                      </div>
-                    )}
+                        </div>
+                      );
+                    })}
                   </div>
-                </div>
-              )}
-
-              {/* Finance Management Collapsible Group */}
-              {isModuleEnabled("FINANCE_MGMT") && (
-                <div className="space-y-1">
-                  {effectiveCollapsed && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsSidebarCollapsed(false);
-                        setIsFinanceOpen(true);
-                      }}
-                      title="Finance Management"
-                      className={cn(
-                        "hidden lg:flex h-9 w-9 items-center justify-center mx-auto rounded-lg transition-all text-white/50 hover:text-white hover:bg-white/10 cursor-pointer",
-                        location.pathname.startsWith("/finance") && "text-white bg-[#3949AB] border border-white/20"
-                      )}
-                    >
-                      <Landmark className="h-4.5 w-4.5" />
-                    </button>
-                  )}
-
-                  <div className={cn(effectiveCollapsed && "lg:hidden")}>
-                    <button
-                      type="button"
-                      onClick={() => setIsFinanceOpen(!isFinanceOpen)}
-                      className="w-full flex items-center px-2.5 py-2 rounded-lg text-xs font-bold transition-all duration-200 text-white/50 hover:text-white/85 hover:bg-white/5 cursor-pointer text-left focus:outline-none"
-                    >
-                      <Landmark className="h-4 w-4 mr-2.5 flex-shrink-0 text-white/40" />
-                      <span className="flex-1">Finance Mgmt</span>
-                      {isFinanceOpen ? (
-                        <ChevronDown className="h-3.5 w-3.5 text-white/85" />
-                      ) : (
-                        <ChevronRight className="h-3.5 w-3.5 text-white/40" />
-                      )}
-                    </button>
-
-                    {isFinanceOpen && (
-                      <div className="pl-5 space-y-0.5 animate-in slide-in-from-top-1 duration-150">
-                        {(isSuperAdmin || hasMenuPermission("expenses", "view")) && (
-                          <NavLink
-                            to="/finance/expenses"
-                            onClick={handleNavClick}
-                            className={({ isActive }) =>
-                              cn(
-                                "flex items-center px-3 py-2 rounded-xl text-xs font-semibold transition-all duration-150 group border border-transparent",
-                                isActive
-                                  ? "text-white bg-[#3949AB]/90 border-white/15 shadow-[0_2px_10px_rgba(15,23,42,0.2)] font-semibold"
-                                  : "text-indigo-100/80 hover:text-white hover:bg-white/10"
-                              )
-                            }
-                          >
-                            {({ isActive }) => (
-                              <>
-                                <Receipt className={cn("h-4 w-4 mr-2.5 flex-shrink-0", isActive ? "text-white" : "text-indigo-200/75 group-hover:text-white")} />
-                                Expenses
-                              </>
-                            )}
-                          </NavLink>
-                        )}
-
-                        {(isSuperAdmin || hasMenuPermission("invoices", "view")) && (
-                          <NavLink
-                            to="/finance/invoices"
-                            onClick={handleNavClick}
-                            className={({ isActive }) =>
-                              cn(
-                                "flex items-center px-3 py-2 rounded-xl text-xs font-semibold transition-all duration-150 group border border-transparent",
-                                isActive
-                                  ? "text-white bg-[#3949AB]/90 border-white/15 shadow-[0_2px_10px_rgba(15,23,42,0.2)] font-semibold"
-                                  : "text-indigo-100/80 hover:text-white hover:bg-white/10"
-                              )
-                            }
-                          >
-                            {({ isActive }) => (
-                              <>
-                                <FileText className={cn("h-4 w-4 mr-2.5 flex-shrink-0", isActive ? "text-white" : "text-indigo-200/75 group-hover:text-white")} />
-                                Invoices & Payments
-                              </>
-                            )}
-                          </NavLink>
-                        )}
-
-                        {(isSuperAdmin || hasMenuPermission("budget", "view")) && (
-                          <NavLink
-                            to="/finance/budget"
-                            onClick={handleNavClick}
-                            className={({ isActive }) =>
-                              cn(
-                                "flex items-center px-3 py-2 rounded-xl text-xs font-semibold transition-all duration-150 group border border-transparent",
-                                isActive
-                                  ? "text-white bg-[#3949AB]/90 border-white/15 shadow-[0_2px_10px_rgba(15,23,42,0.2)] font-semibold"
-                                  : "text-indigo-100/80 hover:text-white hover:bg-white/10"
-                              )
-                            }
-                          >
-                            {({ isActive }) => (
-                              <>
-                                <Landmark className={cn("h-4 w-4 mr-2.5 flex-shrink-0", isActive ? "text-white" : "text-indigo-200/75 group-hover:text-white")} />
-                                Budget Allocation
-                              </>
-                            )}
-                          </NavLink>
-                        )}
-
-                        {(isSuperAdmin || hasMenuPermission("reports", "view")) && (
-                          <NavLink
-                            to="/finance/reports"
-                            onClick={handleNavClick}
-                            className={({ isActive }) =>
-                              cn(
-                                "flex items-center px-3 py-2 rounded-xl text-xs font-semibold transition-all duration-150 group border border-transparent",
-                                isActive
-                                  ? "text-white bg-[#3949AB]/90 border-white/15 shadow-[0_2px_10px_rgba(15,23,42,0.2)] font-semibold"
-                                  : "text-indigo-100/80 hover:text-white hover:bg-white/10"
-                              )
-                            }
-                          >
-                            {({ isActive }) => (
-                              <>
-                                <BarChart3 className={cn("h-4 w-4 mr-2.5 flex-shrink-0", isActive ? "text-white" : "text-indigo-200/75 group-hover:text-white")} />
-                                Financial Reports
-                              </>
-                            )}
-                          </NavLink>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* Admin Links */}
-              {filteredAdminLinks.length > 0 && (
-                <>
-                  <div className={cn("my-2 h-px bg-white/10 mx-1", effectiveCollapsed ? "hidden lg:block" : "hidden")} />
-                  <div className={cn("py-2 px-3", effectiveCollapsed && "lg:hidden")}>
-                    <div className="h-px bg-white/10" />
-                  </div>
-                  <div className={cn("px-2.5 mb-1.5", effectiveCollapsed && "lg:hidden")}>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-200/65">
-                      Admin Settings
-                    </span>
-                  </div>
-                  {filteredAdminLinks.map((link) => (
-                    <NavLink
-                      key={link.to}
-                      to={link.to}
-                      end={link.to === "/admin" && location.pathname.startsWith("/admin/communication")}
-                      title={effectiveCollapsed ? link.label : undefined}
-                      onClick={handleNavClick}
-                      className={({ isActive }) =>
-                        cn(
-                          "flex items-center rounded-xl text-xs font-semibold transition-all duration-150 group border border-transparent",
-                          effectiveCollapsed ? "px-2.5 py-2 lg:justify-center lg:h-9 lg:w-9 lg:mx-auto lg:px-0" : "px-2.5 py-1.5",
-                          isActive
-                            ? "text-white bg-[#3949AB]/90 border-white/15 shadow-[0_2px_10px_rgba(15,23,42,0.2)] font-semibold"
-                            : "text-indigo-100/80 hover:text-white hover:bg-white/10"
-                        )
-                      }
-                    >
-                      {({ isActive }) => (
-                        <>
-                          <link.icon
-                            className={cn(
-                              "h-4 w-4 flex-shrink-0 transition-transform group-hover:scale-105",
-                              effectiveCollapsed ? "mr-2.5 lg:m-0" : "mr-2.5",
-                              isActive ? "text-white" : "text-indigo-200/75 group-hover:text-white"
-                            )}
-                          />
-                          <span className={cn("truncate flex-1 text-left", effectiveCollapsed && "lg:hidden")}>{link.label}</span>
-                          {isActive && (
-                            <div className={cn("ml-auto h-1.5 w-1.5 rounded-full bg-white/85", effectiveCollapsed && "lg:hidden")} />
-                          )}
-                        </>
-                      )}
-                    </NavLink>
-                  ))}
-                </>
-              )}
+                );
+              })}
             </nav>
 
             {/* Sidebar Footer — Grievance & Legal Links (DPDP Act 2023 s.13) */}
@@ -1394,14 +1061,14 @@ export function Layout() {
 
         {/* Main Content */}
         <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-slate-50">
-          <header style={{ paddingTop: "env(safe-area-inset-top, 0px)" }} className="sticky top-0 z-30 flex min-h-[58px] items-center justify-between gap-2 border-b border-slate-200/80 bg-white/95 px-3 py-2.5 shadow-[0_4px_18px_rgba(15,23,42,0.04)] backdrop-blur-xl sm:min-h-16 sm:px-6 lg:px-8">
+          <header style={{ paddingTop: "env(safe-area-inset-top, 0px)" }} className="sticky top-0 z-30 flex min-h-[58px] items-center justify-between gap-2 border-b border-slate-200/80 bg-white/95 px-3 py-2.5 shadow-sm backdrop-blur-xl sm:min-h-16 sm:px-6 lg:px-8">
             <div className="flex min-w-0 shrink-0 items-center gap-2 sm:gap-3">
               {/* Desktop Menu Toggle Button */}
               <button
                 type="button"
                 onClick={toggleSidebar}
                 title={effectiveCollapsed ? "Expand Sidebar Menu" : "Collapse to Icons"}
-                className="hidden lg:flex p-2 text-slate-500 hover:text-[#1E2772] hover:bg-indigo-50/70 rounded-xl transition-all border border-slate-200/80 hover:border-indigo-200 shrink-0 cursor-pointer shadow-2xs items-center justify-center active:scale-95"
+                className="hidden lg:flex p-2 text-slate-500 hover:text-indigo-950 hover:bg-indigo-50/70 rounded-xl transition-all border border-slate-200/80 hover:border-indigo-200 shrink-0 cursor-pointer shadow-2xs items-center justify-center active:scale-95"
               >
                 <Menu className="h-4.5 w-4.5" />
               </button>
@@ -1411,17 +1078,17 @@ export function Layout() {
                 aria-label="Mana Community home"
                 className="group flex items-center gap-2 lg:hidden"
               >
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-[#6366F1] to-[#4338CA] text-xs font-black text-white shadow-[0_4px_10px_rgba(79,70,229,0.28)] transition-transform group-hover:scale-[1.03]">M</span>
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-indigo-700 text-xs font-black text-white shadow-sm transition-transform group-hover:scale-105">M</span>
                 <span className="text-[15px] font-extrabold tracking-tight text-indigo-950 sm:text-base">Mana</span>
               </Link>
             </div>
 
-            {/* Desktop Header Search Bar */}
-            <div className="flex-1 max-w-md mx-3 sm:mx-6 hidden lg:block">
+            {/* Desktop Header Search Bar + All Apps Trigger */}
+            <div className="flex-1 max-w-lg mx-3 sm:mx-6 hidden lg:flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => window.dispatchEvent(new CustomEvent("mana:open-search"))}
-                className="w-full flex items-center gap-2.5 px-3.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 hover:border-indigo-300 text-xs text-slate-500 hover:text-indigo-950 transition-all cursor-pointer shadow-2xs group"
+                className="flex-1 flex items-center gap-2.5 px-3.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 hover:border-indigo-300 text-xs text-slate-500 hover:text-indigo-950 transition-all cursor-pointer shadow-2xs group"
                 title="Search features, modules, pages (Ctrl+K / ⌘K)"
               >
                 <Search className="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 transition-colors shrink-0" />
@@ -1429,6 +1096,15 @@ export function Layout() {
                 <kbd className="inline-flex items-center gap-0.5 text-[10px] font-bold text-slate-500 bg-white border border-slate-200 px-1.5 py-0.5 rounded-md shadow-2xs">
                   ⌘K
                 </kbd>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsAllAppsOpen(true)}
+                title="All Apps & Services"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-indigo-950 hover:border-indigo-300 hover:bg-indigo-50/70 transition-all cursor-pointer shadow-2xs shrink-0"
+              >
+                <LayoutGrid className="w-3.5 h-3.5 text-indigo-600" />
+                <span>All Apps</span>
               </button>
             </div>
 
@@ -1477,6 +1153,77 @@ export function Layout() {
             <Outlet />
           </div>
         </main>
+
+        {/* Compact Mobile Quick Bottom Bar */}
+        <nav
+          aria-label="Mobile quick navigation"
+          style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
+          className="lg:hidden shrink-0 border-t border-slate-200 bg-white/95 backdrop-blur-md px-2 py-1 grid grid-cols-5 gap-1 z-20"
+        >
+          <NavLink
+            to="/"
+            end
+            className={({ isActive }) =>
+              cn(
+                "flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-semibold transition-colors",
+                isActive ? "text-indigo-600 bg-indigo-50/70" : "text-slate-500 hover:text-indigo-600"
+              )
+            }
+          >
+            <Home className="h-4 w-4" />
+            <span>Feed</span>
+          </NavLink>
+          <NavLink
+            to="/my-dashboard"
+            className={({ isActive }) =>
+              cn(
+                "flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-semibold transition-colors",
+                isActive ? "text-indigo-600 bg-indigo-50/70" : "text-slate-500 hover:text-indigo-600"
+              )
+            }
+          >
+            <Gauge className="h-4 w-4" />
+            <span>My Hub</span>
+          </NavLink>
+          <button
+            type="button"
+            onClick={() => setIsAllAppsOpen(true)}
+            className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-semibold text-slate-600 hover:text-indigo-600 cursor-pointer"
+          >
+            <LayoutGrid className="h-4 w-4 text-indigo-600" />
+            <span>Apps</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent("mana:open-search"))}
+            className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-semibold text-slate-500 hover:text-indigo-600 cursor-pointer"
+          >
+            <Search className="h-4 w-4" />
+            <span>Search</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsMobileSidebarOpen(true)}
+            className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-semibold text-slate-500 hover:text-indigo-600 cursor-pointer"
+          >
+            <Menu className="h-4 w-4" />
+            <span>Menu</span>
+          </button>
+        </nav>
+
+        {isAllAppsOpen && (
+          <Suspense fallback={null}>
+            <AllAppsModal
+              open={isAllAppsOpen}
+              onClose={() => setIsAllAppsOpen(false)}
+              menuCtx={menuCtx}
+              pinnedIds={pinnedIds}
+              onTogglePin={handleTogglePin}
+              initialWorkspace={activeWorkspace}
+            />
+          </Suspense>
+        )}
+
         <Suspense fallback={null}>
           {!location.pathname.startsWith("/chat") && <FloatingChat />}
           <FloatingChatBot />

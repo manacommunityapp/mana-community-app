@@ -12,6 +12,7 @@ import { tournamentService, type ScoringConfig } from "../../../services/sports/
 import { toast } from "sonner";
 import { isCricketSport, isTimeSport } from "./utils/sportScoringConstants";
 import { isSetBasedSportName, normalizeSportCode } from "./utils/setScoringHelpers";
+import { hasDecidingSet } from "./utils/setScoringHelpers";
 
 interface MatchScoringRulesModalProps {
   isOpen: boolean;
@@ -734,13 +735,13 @@ export function MatchScoringRulesModal({
 
                     <div>
                       <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
-                        Max Cap (Golden Point)
+                        {hasDecidingSet(normSport) ? "Deciding Set Points" : "Max Cap (Golden Point)"}
                       </label>
                       <input
                         type="number"
-                        min={pointsToWinPeriod}
+                        min={hasDecidingSet(normSport) ? 1 : pointsToWinPeriod}
                         max={100}
-                        placeholder="No cap (Unlimited)"
+                        placeholder={hasDecidingSet(normSport) ? "Same as other sets" : "No cap (Unlimited)"}
                         value={tiebreakPointsToWin ?? ""}
                         onChange={(e) =>
                           setTiebreakPointsToWin(e.target.value ? Number(e.target.value) : null)
@@ -748,9 +749,13 @@ export function MatchScoringRulesModal({
                         className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                       />
                       <span className="text-[10px] text-slate-400 mt-1 block">
-                        {tiebreakPointsToWin
-                          ? `E.g., ends at ${tiebreakPointsToWin}-${tiebreakPointsToWin - 1}`
-                          : "Continuous 2-point lead required"}
+                        {hasDecidingSet(normSport)
+                          ? tiebreakPointsToWin
+                            ? `The last possible set is played to ${tiebreakPointsToWin}`
+                            : "Every set is played to the same points"
+                          : tiebreakPointsToWin
+                            ? `E.g., ends at ${tiebreakPointsToWin}-${tiebreakPointsToWin - 1}`
+                            : "Continuous 2-point lead required"}
                       </span>
                     </div>
                   </div>
@@ -1031,7 +1036,7 @@ export function MatchScoringRulesModal({
                   {isSetBased
                     ? `${periodsCount === 1 ? "1 Set Decider" : `Best of ${periodsCount} Sets`} • First to ${pointsToWinPeriod} pts${
                         mustWinByTwo ? " (Deuce: win by 2)" : ""
-                      }${tiebreakPointsToWin ? ` • Max cap at ${tiebreakPointsToWin}` : ""}`
+                      }${tiebreakPointsToWin ? ` • ${hasDecidingSet(normSport) ? "Deciding set to" : "Max cap at"} ${tiebreakPointsToWin}` : ""}`
                     : isTimed
                     ? `${periodsCount} Halves of ${periodDurationMinutes} mins each${hasOvertime ? " + Overtime" : ""}${
                         hasPenaltyShootout ? " + Shootout" : ""

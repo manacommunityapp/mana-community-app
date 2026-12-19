@@ -127,9 +127,12 @@ export function ProductDetail() {
       imageUrl: listing.imageUrls?.[0],
       sellerId: listing.seller.id,
       sellerName: listing.seller.fullName,
+      maxQuantity: listing.availableQuantity,
       type: "PRODUCT",
     });
   };
+
+  const soldOut = listing?.availableQuantity !== undefined && listing.availableQuantity <= 0;
 
   const handleBuyNow = () => {
     handleAddToCart();
@@ -372,15 +375,17 @@ export function ProductDetail() {
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     onClick={handleAddToCart}
-                    className="py-2.5 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 font-bold text-xs rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 border border-indigo-200 dark:border-indigo-800"
+                    disabled={soldOut}
+                    className="py-2.5 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 font-bold text-xs rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 border border-indigo-200 dark:border-indigo-800 disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <ShoppingCart className="w-4 h-4" /> Add to Cart
                   </button>
                   <button
                     onClick={handleBuyNow}
-                    className="py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl transition-all cursor-pointer shadow-md shadow-indigo-500/20"
+                    disabled={soldOut}
+                    className="py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl transition-all cursor-pointer shadow-md shadow-indigo-500/20 disabled:opacity-40 disabled:cursor-not-allowed"
                   >
-                    Buy Now
+                    {soldOut ? "Out of stock" : "Buy Now"}
                   </button>
                 </div>
 

@@ -10,6 +10,7 @@ import {
   VIEW_COMMERCE_PRODUCTS, VIEW_COMMERCE_INVENTORY, MANAGE_COMMERCE_ORDERS,
   VIEW_COMMERCE_ANALYTICS, VIEW_COMMERCE_SETTLEMENTS,
 } from "../../../../constants/permissions";
+import { ModuleSubNav, type ModuleSubNavItem } from "../../commons/layout/ModuleSubNav";
 
 type PortalNavItem = {
   to: string;
@@ -18,44 +19,54 @@ type PortalNavItem = {
   end?: boolean;
   permission?: string;
   anyPermissions?: string[];
+  group?: string;
 };
 
 const portalNav: PortalNavItem[] = [
+  // Primary inline items
   { to: "/vendor-portal", label: "Dashboard", icon: LayoutDashboard, end: true },
-  { to: "/vendor-portal/sports", label: "Sports Business", icon: Trophy },
-  { to: "/vendor-portal/sports/venues", label: "Venues & Courts", icon: Layers },
-  { to: "/vendor-portal/sports/calendar", label: "Court Calendar", icon: Calendar },
-  { to: "/vendor-portal/sports/bookings", label: "Sports Bookings", icon: CalendarCheck },
-  { to: "/vendor-portal/sports/pricing", label: "Court Pricing", icon: BadgeDollarSign },
-  { to: "/vendor-portal/sports/coaching", label: "Coaches & Batches", icon: Dumbbell },
-  { to: "/vendor-portal/sports/memberships", label: "Students & Roster", icon: Users },
-  { to: "/vendor-portal/sports/events", label: "Events & Leagues", icon: Award },
-  { to: "/vendor-portal/sports/suppliers", label: "Sports Supplies", icon: Shirt },
-  { to: "/vendor-portal/sports/intelligence", label: "Sports Intelligence", icon: Zap },
-  { to: "/vendor-portal/sports/branches", label: "Multi-Venue Hub", icon: Building2 },
-  { to: "/vendor-portal/products", label: "Product Catalog", icon: Package, permission: VIEW_COMMERCE_PRODUCTS },
-  { to: "/vendor-portal/fresh/capabilities", label: "Fresh Capabilities", icon: ShieldCheck },
-  { to: "/vendor-portal/fresh/staff", label: "Vendor Staff", icon: Users },
-  { to: "/vendor-portal/fresh/catalog", label: "Fresh Catalog & Pricing", icon: Package },
-  { to: "/vendor-portal/fresh/production", label: "Fresh Production & QC", icon: Factory },
-  { to: "/vendor-portal/fresh/dispatch", label: "Fresh Route Dispatch", icon: Truck },
-  { to: "/vendor-portal/fresh/settlements", label: "Fresh Settlements", icon: BadgeDollarSign },
-  { to: "/vendor-portal/production-capacity", label: "Kitchen Capacity", icon: Layers },
-  { to: "/vendor-portal/inventory", label: "Inventory", icon: Boxes, permission: VIEW_COMMERCE_INVENTORY },
   { to: "/vendor-portal/order-management", label: "Orders", icon: ShoppingBag, permission: MANAGE_COMMERCE_ORDERS },
-  { to: "/vendor-portal/grocery-orders", label: "Grocery Orders", icon: ShoppingBag, permission: MANAGE_COMMERCE_ORDERS },
-  { to: "/vendor-portal/services", label: "My Services", icon: Briefcase },
   { to: "/vendor-portal/bookings", label: "Bookings", icon: CalendarCheck },
-  { to: "/vendor-portal/availability", label: "Availability", icon: Clock },
-  { to: "/vendor-portal/flash-sales", label: "Offers", icon: Tag, permission: MANAGE_COMMERCE_ORDERS },
+  { to: "/vendor-portal/products", label: "Product Catalog", icon: Package, permission: VIEW_COMMERCE_PRODUCTS },
+  { to: "/vendor-portal/services", label: "My Services", icon: Briefcase },
   { to: "/vendor-portal/settlement-management", label: "Settlements", icon: BadgeDollarSign, permission: VIEW_COMMERCE_SETTLEMENTS },
   { to: "/vendor-portal/commerce-analytics", label: "Analytics", icon: BarChart3, permission: VIEW_COMMERCE_ANALYTICS },
-  { to: "/vendor-portal/payments", label: "Payments", icon: Wallet },
-  { to: "/vendor-portal/merchant-payments", label: "Merchant Payments", icon: Store },
-  { to: "/vendor-portal/verification", label: "Verification", icon: ShieldCheck },
-  { to: "/vendor-portal/documents", label: "Documents", icon: FileText },
-  { to: "/vendor-portal/ratings", label: "Ratings", icon: Star },
-  { to: "/vendor-portal/profile", label: "Business Profile", icon: UserCircle },
+
+  // Grouped overflow: Commerce & Availability
+  { to: "/vendor-portal/inventory", label: "Inventory", icon: Boxes, permission: VIEW_COMMERCE_INVENTORY, group: "Commerce & Catalog" },
+  { to: "/vendor-portal/grocery-orders", label: "Grocery Orders", icon: ShoppingBag, permission: MANAGE_COMMERCE_ORDERS, group: "Commerce & Catalog" },
+  { to: "/vendor-portal/flash-sales", label: "Offers", icon: Tag, permission: MANAGE_COMMERCE_ORDERS, group: "Commerce & Catalog" },
+  { to: "/vendor-portal/availability", label: "Availability", icon: Clock, group: "Commerce & Catalog" },
+
+  // Grouped overflow: Sports Business
+  { to: "/vendor-portal/sports", label: "Sports Business", icon: Trophy, group: "Sports Business" },
+  { to: "/vendor-portal/sports/venues", label: "Venues & Courts", icon: Layers, group: "Sports Business" },
+  { to: "/vendor-portal/sports/calendar", label: "Court Calendar", icon: Calendar, group: "Sports Business" },
+  { to: "/vendor-portal/sports/bookings", label: "Sports Bookings", icon: CalendarCheck, group: "Sports Business" },
+  { to: "/vendor-portal/sports/pricing", label: "Court Pricing", icon: BadgeDollarSign, group: "Sports Business" },
+  { to: "/vendor-portal/sports/coaching", label: "Coaches & Batches", icon: Dumbbell, group: "Sports Business" },
+  { to: "/vendor-portal/sports/memberships", label: "Students & Roster", icon: Users, group: "Sports Business" },
+  { to: "/vendor-portal/sports/events", label: "Events & Leagues", icon: Award, group: "Sports Business" },
+  { to: "/vendor-portal/sports/suppliers", label: "Sports Supplies", icon: Shirt, group: "Sports Business" },
+  { to: "/vendor-portal/sports/intelligence", label: "Sports Intelligence", icon: Zap, group: "Sports Business" },
+  { to: "/vendor-portal/sports/branches", label: "Multi-Venue Hub", icon: Building2, group: "Sports Business" },
+
+  // Grouped overflow: Fresh Ops
+  { to: "/vendor-portal/fresh/capabilities", label: "Fresh Capabilities", icon: ShieldCheck, group: "Fresh & Kitchen Ops" },
+  { to: "/vendor-portal/fresh/staff", label: "Vendor Staff", icon: Users, group: "Fresh & Kitchen Ops" },
+  { to: "/vendor-portal/fresh/catalog", label: "Fresh Catalog & Pricing", icon: Package, group: "Fresh & Kitchen Ops" },
+  { to: "/vendor-portal/fresh/production", label: "Fresh Production & QC", icon: Factory, group: "Fresh & Kitchen Ops" },
+  { to: "/vendor-portal/fresh/dispatch", label: "Fresh Route Dispatch", icon: Truck, group: "Fresh & Kitchen Ops" },
+  { to: "/vendor-portal/fresh/settlements", label: "Fresh Settlements", icon: BadgeDollarSign, group: "Fresh & Kitchen Ops" },
+  { to: "/vendor-portal/production-capacity", label: "Kitchen Capacity", icon: Layers, group: "Fresh & Kitchen Ops" },
+
+  // Grouped overflow: Finance & Business Profile
+  { to: "/vendor-portal/payments", label: "Payments", icon: Wallet, group: "Finance & Profile" },
+  { to: "/vendor-portal/merchant-payments", label: "Merchant Payments", icon: Store, group: "Finance & Profile" },
+  { to: "/vendor-portal/verification", label: "Verification", icon: ShieldCheck, group: "Finance & Profile" },
+  { to: "/vendor-portal/documents", label: "Documents", icon: FileText, group: "Finance & Profile" },
+  { to: "/vendor-portal/ratings", label: "Ratings", icon: Star, group: "Finance & Profile" },
+  { to: "/vendor-portal/profile", label: "Business Profile", icon: UserCircle, group: "Finance & Profile" },
 ];
 
 export function VendorPortalLayout() {
@@ -71,6 +82,19 @@ export function VendorPortalLayout() {
   const activeItem = visibleNav.find((item) =>
     item.end ? location.pathname === item.to : location.pathname.startsWith(item.to)
   );
+
+  const subNavItems: ModuleSubNavItem[] = visibleNav.map((item) => ({
+    id: item.to,
+    label: item.label,
+    to: item.to,
+    icon: item.icon,
+    group: item.group,
+  }));
+
+  const isNavItemActive = (item: ModuleSubNavItem) => {
+    const match = visibleNav.find((v) => v.to === item.to);
+    return match?.end ? location.pathname === item.to : location.pathname.startsWith(item.to);
+  };
 
   return (
     <div className="min-h-screen font-sans text-[#0d0d2b]">
@@ -108,30 +132,14 @@ export function VendorPortalLayout() {
         )}
       </div>
 
-      {/* Navigation Tabs */}
+      {/* Grouped Navigation Tabs with Overflow Menu */}
       <div className="bg-white border-b border-slate-200 px-4 sm:px-6 shadow-xs">
-        <div className="flex items-center gap-1 overflow-x-auto hide-scrollbar -mb-px">
-          {visibleNav.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                className={({ isActive: navActive }) =>
-                  `flex items-center gap-2 px-4 py-3.5 text-xs font-bold whitespace-nowrap border-b-2 transition-all cursor-pointer ${
-                    navActive
-                      ? "border-indigo-600 text-indigo-600 bg-indigo-50/50"
-                      : "border-transparent text-slate-500 hover:text-slate-900 hover:border-slate-300"
-                  }`
-                }
-              >
-                <Icon className="w-4 h-4" />
-                {item.label}
-              </NavLink>
-            );
-          })}
-        </div>
+        <ModuleSubNav
+          items={subNavItems}
+          isActive={isNavItemActive}
+          maxInline={7}
+          ariaLabel="Vendor portal sections"
+        />
       </div>
 
       {/* Page Content */}

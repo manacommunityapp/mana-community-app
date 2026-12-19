@@ -150,20 +150,47 @@ test.describe("winning a set", () => {
     await expect(setButton(page)).toBeVisible();
   });
 
-  test("volleyball: the match's own target of 25 is used", async ({ page }) => {
+  // The rules as the server sends them: 15 is the fifth set, not a limit on the others.
+  const VOLLEYBALL_RULES = {
+    periodsCount: 5, periodsToWin: 3, pointsToWinPeriod: 25, mustWinByTwo: true, tiebreakPointsToWin: 15,
+  };
+
+  test("volleyball: a set goes past 15 and ends at 25", async ({ page }) => {
     await signInScorer(page);
-    await fakeGenericMatch(page, "VOLLEYBALL", {
-      scoreTeamA: 10, scoreTeamB: 23, periods: [period(1, 10, 23)],
-      scoringConfig: { pointsToWinPeriod: 25, mustWinByTwo: true, periodsCount: 5 },
+    const { sent } = await fakeGenericMatch(page, "VOLLEYBALL", {
+      scoreTeamA: 14, scoreTeamB: 23, periods: [period(1, 14, 23)], scoringConfig: VOLLEYBALL_RULES,
     });
     await openPanel(page);
 
-    await scoring(page, "Point", 1).nth(1).click();
+    await scoring(page, "Point", 1).first().click();
+    await expect.poll(() => sent.scores.length).toBe(1);
     await expect(scoring(page, "Point", 1).first()).toBeEnabled();
     await expect(setButton(page)).toHaveCount(0);
+    await expect(page.getByText("Target: 25")).toBeVisible();
 
     await scoring(page, "Point", 1).nth(1).click();
+    await scoring(page, "Point", 1).nth(1).click();
     await expect(setButton(page)).toBeVisible();
+  });
+
+  test("volleyball: the fifth set ends at 15 and the match result shows", async ({ page }) => {
+    await signInScorer(page);
+    const { state, sent } = await fakeGenericMatch(page, "VOLLEYBALL", {
+      currentPeriod: 5, scoreTeamA: 104, scoreTeamB: 100, periodsWonA: 2, periodsWonB: 2,
+      periods: [period(1, 25, 20), period(2, 20, 25), period(3, 25, 20), period(4, 20, 25), period(5, 14, 10)],
+      scoringConfig: VOLLEYBALL_RULES,
+    });
+    await openPanel(page);
+    await expect(page.getByText("Target: 15")).toBeVisible();
+    await expect(page.getByText(/MATCH POINT/)).toBeVisible();
+
+    state.status = "COMPLETED"; // the server finishes the match on this point
+    await scoring(page, "Point", 1).first().click();
+
+    await expect(page.getByText(/won 3 - 2 Sets/)).toBeVisible();
+    await expect(page.getByRole("button", { name: /Declare Winner/ })).toHaveCount(0);
+    await page.getByRole("button", { name: "Undo last point" }).click();
+    await expect.poll(() => sent.undos.length).toBe(1);
   });
 
   test("the deciding set offers to finish the match and records the winner", async ({ page }) => {
