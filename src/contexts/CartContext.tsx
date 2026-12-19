@@ -100,28 +100,26 @@ export function CartProvider({ children }: { children: ReactNode }) {
     safeStorage.setJSON(CART_STORAGE_KEY, items);
   }, [items]);
 
+  // Toasts are raised here, from the current cart, and never inside a state updater: updaters can run
+  // twice (React StrictMode in development) and would show every message twice.
   const addItem = (item: Omit<CartItem, "quantity">, qty = 1) => {
     if (!USE_MOCK_DATA && !isOrderable(item)) {
       showError("This is sample content and can't be ordered yet.");
       return;
     }
-    setItems((prev) => {
-      const existing = prev.find((i) => String(i.id) === String(item.id));
-      const cap = item.maxQuantity ?? existing?.maxQuantity;
-      const wanted = (existing?.quantity ?? 0) + qty;
-      if (cap !== undefined && wanted > cap) {
-        showError(cap <= 0 ? `${item.title} is out of stock.` : `Only ${cap} of ${item.title} available.`);
-        return prev;
-      }
-      if (existing) {
-        showSuccess(`Updated ${item.title} quantity in cart`);
-        return prev.map((i) =>
-          String(i.id) === String(item.id) ? { ...i, maxQuantity: cap, quantity: wanted } : i
-        );
-      }
-      showSuccess(`Added ${item.title} to cart`);
-      return [...prev, { ...item, quantity: qty }];
-    });
+    const existing = items.find((i) => String(i.id) === String(item.id));
+    const cap = item.maxQuantity ?? existing?.maxQuantity;
+    const wanted = (existing?.quantity ?? 0) + qty;
+    if (cap !== undefined && wanted > cap) {
+      showError(cap <= 0 ? `${item.title} is out of stock.` : `Only ${cap} of ${item.title} available.`);
+      return;
+    }
+    setItems((prev) =>
+      prev.some((i) => String(i.id) === String(item.id))
+        ? prev.map((i) => (String(i.id) === String(item.id) ? { ...i, maxQuantity: cap, quantity: wanted } : i))
+        : [...prev, { ...item, quantity: qty }]
+    );
+    showSuccess(existing ? `Updated ${item.title} quantity in cart` : `Added ${item.title} to cart`);
   };
 
   const removeItem = (id: string | number) => {
@@ -134,16 +132,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
       removeItem(id);
       return;
     }
-    setItems((prev) =>
-      prev.map((i) => {
-        if (String(i.id) !== String(id)) return i;
-        if (i.maxQuantity !== undefined && qty > i.maxQuantity) {
-          showError(`Only ${i.maxQuantity} of ${i.title} available.`);
-          return i;
-        }
-        return { ...i, quantity: qty };
-      })
-    );
+    const line = items.find((i) => String(i.id) === String(id));
+    if (line?.maxQuantity !== undefined && qty > line.maxQuantity) {
+      showError(`Only ${line.maxQuantity} of ${line.title} available.`);
+      return;
+    }
+    setItems((prev) => prev.map((i) => (String(i.id) === String(id) ? { ...i, quantity: qty } : i)));
   };
 
   const clearCart = () => {

@@ -1,5 +1,5 @@
 import { Outlet, useNavigate, useLocation } from "react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import {
@@ -29,6 +29,12 @@ function MarketplaceLayoutContent() {
   const [isDark, setIsDark] = useState(false);
   const [globalSearch, setGlobalSearch] = useState(() => new URLSearchParams(location.search).get("q") ?? "");
   const [moreOpen, setMoreOpen] = useState(false);
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMoreOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [moreOpen]);
 
   const toggleTheme = () => {
     setIsDark(!isDark);
@@ -177,6 +183,7 @@ function MarketplaceLayoutContent() {
             <button
               onClick={() => setMoreOpen((o) => !o)}
               aria-expanded={moreOpen}
+              aria-haspopup="menu"
               className={cn(
                 "flex items-center gap-1.5 px-4 py-3.5 text-xs font-bold whitespace-nowrap border-b-2 transition-all cursor-pointer",
                 moreActive
@@ -189,12 +196,13 @@ function MarketplaceLayoutContent() {
             {moreOpen && (
               <>
                 <div className="fixed inset-0 z-40" onClick={() => setMoreOpen(false)} />
-                <div className="absolute right-0 top-full mt-1 z-50 w-56 bg-white dark:bg-[#1E1E36] border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl p-1.5">
+                <div role="menu" className="absolute right-0 top-full mt-1 z-50 w-56 bg-white dark:bg-[#1E1E36] border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl p-1.5">
                   {moreTabs.map((tab) => {
                     const Icon = tab.icon;
                     return (
                       <button
                         key={tab.id}
+                        role="menuitem"
                         onClick={() => { setMoreOpen(false); navigate(tab.path); }}
                         className={cn(
                           "w-full flex items-center gap-2.5 px-3 py-2 text-xs font-bold rounded-xl text-left cursor-pointer",

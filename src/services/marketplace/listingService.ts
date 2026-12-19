@@ -71,6 +71,7 @@ export interface WishlistResponse {
   listingStatus: string;
   listingImageUrl: string | null;
   sellerName: string;
+  sellerId?: number;
   addedAt: string;
 }
 
@@ -343,9 +344,28 @@ export const offerService = {
   },
 };
 
+export interface ModerationReport {
+  id: number;
+  listingId: number;
+  listingTitle: string;
+  reporterName: string;
+  reason: string;
+  details?: string;
+  status: "PENDING" | "REVIEWED" | "DISMISSED" | "ACTION_TAKEN";
+  createdAt: string;
+}
+
 export const moderationService = {
   async reportListing(listingId: number, reason: string, details?: string): Promise<void> {
     await apiClient.post<void>("/marketplace/admin/moderation/report", { listingId, reason, details });
+  },
+  /** Reports waiting for a moderator (admin only). */
+  async getPendingReports(page = 0, size = 20): Promise<PaginatedResponse<ModerationReport>> {
+    return apiClient.get<PaginatedResponse<ModerationReport>>(`/marketplace/admin/moderation/reports?page=${page}&size=${size}`);
+  },
+  /** DISMISSED closes the report; ACTION_TAKEN also takes the listing down on the server. */
+  async moderate(reportId: number, status: "DISMISSED" | "ACTION_TAKEN", actionTaken?: string): Promise<ModerationReport> {
+    return apiClient.put<ModerationReport>(`/marketplace/admin/moderation/reports/${reportId}`, { status, actionTaken });
   },
 };
 
@@ -616,12 +636,32 @@ export const disputeService = {
   },
 };
 
+export interface MarketplaceMetrics {
+  totalGmv: number;
+  totalOrders: number;
+  activeListings: number;
+  openDisputes: number;
+  pendingReports: number;
+  activeGroupOrders: number;
+}
+
 export const adminMarketplaceService = {
-  async getAuditLogs(): Promise<MarketplaceAuditLog[]> {
-    return apiClient.get<MarketplaceAuditLog[]>("/marketplace/admin/audit-logs");
+  /** The server answers with a page of `{ targetEntity, targetId, createdAt, … }`; the screen wants `MarketplaceAuditLog`. */
+  async getAuditLogs(page = 0, size = 20): Promise<MarketplaceAuditLog[]> {
+    const res = await apiClient.get<PaginatedResponse<any>>(`/marketplace/admin/audit-logs?page=${page}&size=${size}`);
+    return (res.content ?? []).map((l: any) => ({
+      id: l.id,
+      actorName: l.actorName ?? "System",
+      actorRole: l.actorRole ?? "",
+      action: l.action,
+      entityType: l.targetEntity ?? "",
+      entityId: l.targetId ?? "",
+      details: l.details ?? "",
+      timestamp: l.createdAt ? new Date(l.createdAt).toLocaleString() : "",
+    }));
   },
-  async getMetrics(): Promise<{ totalGMV: number; activeListings: number; activeOrders: number; pendingDisputes: number; completedOrders: number }> {
-    return apiClient.get<{ totalGMV: number; activeListings: number; activeOrders: number; pendingDisputes: number; completedOrders: number }>("/marketplace/admin/metrics");
+  async getMetrics(): Promise<MarketplaceMetrics> {
+    return apiClient.get<MarketplaceMetrics>("/marketplace/admin/metrics");
   },
 };
 

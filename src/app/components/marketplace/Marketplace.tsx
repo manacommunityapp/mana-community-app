@@ -13,6 +13,7 @@ import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import {
   listingService, wishlistService, moderationService, requestService, groupOrderService, disputeService, adminMarketplaceService, privacyService,
+  type MarketplaceMetrics, type ModerationReport,
   type ListingResponse, type ListingRequest, type ReportedListingResponse, type ProductRequestItem, type GroupOrderItem, type DisputeItem, type MarketplaceAuditLog
 } from "../../../services/marketplace/listingService";
 import { commerceFlashSaleService, type CommerceFlashSaleDto } from "../../../services/commerce/commerceFlashSaleService";
@@ -1187,26 +1188,36 @@ function DisputesView() {
 
 function MarketplaceAdminHub() {
   const [activeAdminTab, setActiveAdminTab] = useState<"metrics" | "safety" | "audit" | "privacy">("metrics");
-  const [auditLogs] = useState<MarketplaceAuditLog[]>(MOCK_AUDIT_LOGS);
-  useSampleDataNotice(isSample(auditLogs, MOCK_AUDIT_LOGS));
-  const [safetyRules, setSafetyRules] = useState([
-    { id: 1, name: "Prohibit Weapons & Firearm Replicas", enabled: true, category: "Safety" },
-    { id: 2, name: "Prohibit Hazardous Fireworks & Flammables", enabled: true, category: "Safety" },
-    { id: 3, name: "Mandatory Gate Pass OTP for Deliveries over ₹500", enabled: true, category: "Security" },
-    { id: 4, name: "Auto-Flag Listings with Negative Price Gouging (>300% MRP)", enabled: true, category: "Fair Pricing" },
-    { id: 5, name: "Require Police-Verification Document for Service Technicians", enabled: true, category: "Vendors" },
-  ]);
+  const [metrics, setMetrics] = useState<MarketplaceMetrics | null>(null);
+  const [metricsError, setMetricsError] = useState<string | null>(null);
+  const [auditLogs, setAuditLogs] = useState<MarketplaceAuditLog[] | null>(null);
+  const [auditError, setAuditError] = useState<string | null>(null);
 
-  const toggleRule = (id: number) => {
-    setSafetyRules((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, enabled: !r.enabled } : r))
-    );
-    showSuccess("Safety policy rule updated.");
-  };
+  useEffect(() => {
+    let live = true;
+    adminMarketplaceService.getMetrics()
+      .then((m) => { if (live) setMetrics(m); })
+      .catch((e: unknown) => { if (live) setMetricsError(e instanceof Error && e.message ? e.message : "Couldn't load the metrics."); });
+    return () => { live = false; };
+  }, []);
 
-  const handlePrivacyRequest = () => {
-    showSuccess("Data anonymization and retention audit initiated successfully.");
-  };
+  useEffect(() => {
+    if (activeAdminTab !== "audit" || auditLogs) return;
+    let live = true;
+    adminMarketplaceService.getAuditLogs()
+      .then((l) => { if (live) setAuditLogs(l); })
+      .catch((e: unknown) => { if (live) setAuditError(e instanceof Error && e.message ? e.message : "Couldn't load the audit trail."); });
+    return () => { live = false; };
+  }, [activeAdminTab, auditLogs]);
+
+  // What the platform enforces today. These are statements, not switches: nothing here is saved.
+  const safetyRules = [
+    { id: 1, name: "Prohibited items (weapons, fireworks, flammables) can be reported and taken down", category: "Safety" },
+    { id: 2, name: "Handover of an order needs the buyer's 4-digit PIN", category: "Security" },
+    { id: 3, name: "Online orders are not started until they are paid", category: "Payments" },
+    { id: 4, name: "Every status change and moderation action is written to the audit trail", category: "Audit" },
+  ];
+
 
   return (
     <div className="space-y-6">
@@ -1238,28 +1249,28 @@ function MarketplaceAdminHub() {
       {/* Metrics View */}
       {activeAdminTab === "metrics" && (
         <div className="space-y-6">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white dark:bg-[#1E1E36] p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xs">
-              <div className="text-[10px] font-bold text-slate-400 uppercase">Gross Merchandise Value (GMV)</div>
-              <div className="text-2xl font-black text-indigo-600 dark:text-indigo-400 mt-1">₹1,84,500</div>
-              <div className="text-[10px] text-emerald-600 font-bold mt-1">↑ +18% this month</div>
+          {metricsError ? (
+            <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300">
+              {metricsError}
             </div>
-            <div className="bg-white dark:bg-[#1E1E36] p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xs">
-              <div className="text-[10px] font-bold text-slate-400 uppercase">Total Completed Orders</div>
-              <div className="text-2xl font-black text-slate-900 dark:text-white mt-1">142</div>
-              <div className="text-[10px] text-slate-400 font-bold mt-1">99.2% fulfillment rate</div>
+          ) : !metrics ? (
+            <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 text-indigo-600 animate-spin" /></div>
+          ) : (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              {[
+                { label: "Gross Merchandise Value (GMV)", value: formatPrice(Number(metrics.totalGmv ?? 0)), tone: "text-indigo-600 dark:text-indigo-400", note: "Completed orders" },
+                { label: "Total Orders", value: String(metrics.totalOrders ?? 0), tone: "text-slate-900 dark:text-white", note: `${metrics.activeGroupOrders ?? 0} group orders open` },
+                { label: "Active Listings", value: String(metrics.activeListings ?? 0), tone: "text-emerald-600 dark:text-emerald-400", note: "Live in the community" },
+                { label: "Open Disputes", value: String(metrics.openDisputes ?? 0), tone: "text-amber-600 dark:text-amber-400", note: `${metrics.pendingReports ?? 0} listing reports waiting` },
+              ].map((t) => (
+                <div key={t.label} className="bg-white dark:bg-[#1E1E36] p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xs">
+                  <div className="text-[10px] font-bold text-slate-400 uppercase">{t.label}</div>
+                  <div className={cn("text-2xl font-black mt-1", t.tone)}>{t.value}</div>
+                  <div className="text-[10px] text-slate-400 font-bold mt-1">{t.note}</div>
+                </div>
+              ))}
             </div>
-            <div className="bg-white dark:bg-[#1E1E36] p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xs">
-              <div className="text-[10px] font-bold text-slate-400 uppercase">Active Approved Vendors</div>
-              <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">42</div>
-              <div className="text-[10px] text-slate-400 font-bold mt-1">Police verified</div>
-            </div>
-            <div className="bg-white dark:bg-[#1E1E36] p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xs">
-              <div className="text-[10px] font-bold text-slate-400 uppercase">Open Disputes</div>
-              <div className="text-2xl font-black text-amber-600 dark:text-amber-400 mt-1">2</div>
-              <div className="text-[10px] text-amber-600 font-bold mt-1">Requires review</div>
-            </div>
-          </div>
+          )}
         </div>
       )}
 
@@ -1279,15 +1290,9 @@ function MarketplaceAdminHub() {
                   <span className="text-xs font-bold text-slate-900 dark:text-white">{rule.name}</span>
                   <p className="text-[10px] text-slate-400">Category: {rule.category}</p>
                 </div>
-                <button
-                  onClick={() => toggleRule(rule.id)}
-                  className={cn(
-                    "px-3.5 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer",
-                    rule.enabled ? "bg-emerald-600 text-white" : "bg-slate-300 text-slate-700"
-                  )}
-                >
-                  {rule.enabled ? "Active" : "Disabled"}
-                </button>
+                <span className="px-3.5 py-1.5 rounded-xl text-xs font-black bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                  Enforced
+                </span>
               </div>
             ))}
           </div>
@@ -1300,8 +1305,11 @@ function MarketplaceAdminHub() {
           <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
             <FileText className="w-4 h-4 text-indigo-600" /> Marketplace Audit Trail
           </h3>
+          {auditError && <p className="text-xs text-rose-600">{auditError}</p>}
+          {!auditError && !auditLogs && <Loader2 className="w-5 h-5 text-indigo-600 animate-spin" />}
+          {auditLogs && auditLogs.length === 0 && <p className="text-xs text-slate-400">Nothing has been logged yet.</p>}
           <div className="space-y-2 text-xs">
-            {auditLogs.map((log) => (
+            {(auditLogs ?? []).map((log) => (
               <div
                 key={log.id}
                 className="p-3.5 rounded-2xl border border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
@@ -1309,9 +1317,11 @@ function MarketplaceAdminHub() {
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="font-bold text-slate-900 dark:text-white">{log.actorName}</span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#262644] font-semibold text-slate-500">
-                      {log.actorRole}
-                    </span>
+                    {log.actorRole && (
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-[#262644] font-semibold text-slate-500">
+                        {log.actorRole}
+                      </span>
+                    )}
                     <span className="font-mono text-[10px] text-indigo-600 font-black">{log.action}</span>
                   </div>
                   <p className="text-slate-500 dark:text-slate-400 mt-1">{log.details}</p>
@@ -1332,18 +1342,9 @@ function MarketplaceAdminHub() {
           <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
             Mana Community implements strict data minimization: resident phone numbers and precise flat numbers are never exposed publicly. All completed order records are preserved solely for financial audit and dispute history.
           </p>
-          <div className="p-4 bg-slate-50 dark:bg-[#262644] rounded-2xl border border-slate-200 dark:border-slate-700 space-y-3">
-            <div className="text-xs font-bold text-slate-800 dark:text-slate-200">Resident Data Deletion Request Handler</div>
-            <p className="text-[11px] text-slate-400">
-              Process resident account erasure requests while maintaining legally mandated transaction ledger anonymization.
-            </p>
-            <button
-              onClick={handlePrivacyRequest}
-              className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-indigo-500/20 cursor-pointer"
-            >
-              Run Retention Anonymization Check
-            </button>
-          </div>
+          <p className="text-[11px] text-slate-400">
+            Resident erasure requests are handled from the platform's data-rights console; nothing on this page changes stored data.
+          </p>
         </div>
       )}
     </div>
@@ -1353,18 +1354,32 @@ function MarketplaceAdminHub() {
 {/* ── ADMIN MODERATION VIEW ── */}
 
 function ModerationView() {
-  const [reports, setReports] = useState<ReportedListingResponse[]>(MOCK_REPORTS);
-  useSampleDataNotice(isSample(reports, MOCK_REPORTS));
-  const [loading, setLoading] = useState(false);
+  const [reports, setReports] = useState<ModerationReport[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const navigate = useNavigate();
 
-  const handleDismiss = (id: number) => {
-    setReports((prev) => prev.filter((r) => r.id !== id));
-    showSuccess("Report dismissed.");
-  };
+  useEffect(() => {
+    let live = true;
+    moderationService.getPendingReports()
+      .then((page) => { if (live) setReports(page.content); })
+      .catch((e: unknown) => { if (live) setError(e instanceof Error && e.message ? e.message : "Couldn't load the moderation queue."); });
+    return () => { live = false; };
+  }, []);
 
-  const handleRemoveListing = (id: number, listingTitle: string) => {
-    setReports((prev) => prev.filter((r) => r.id !== id));
-    showSuccess(`Listing "${listingTitle}" removed from marketplace.`);
+  // The row only leaves the queue once the server has recorded the decision (and, for a take-down,
+  // removed the listing); a failed call leaves it there to retry.
+  const decide = async (r: ModerationReport, status: "DISMISSED" | "ACTION_TAKEN") => {
+    setBusyId(r.id);
+    try {
+      await moderationService.moderate(r.id, status, status === "ACTION_TAKEN" ? "Listing taken down by a moderator" : undefined);
+      setReports((prev) => (prev ?? []).filter((x) => x.id !== r.id));
+      showSuccess(status === "ACTION_TAKEN" ? `Listing "${r.listingTitle}" taken down.` : "Report dismissed.");
+    } catch (e) {
+      showError(e instanceof Error && e.message ? e.message : "That didn't go through. Try again.");
+    } finally {
+      setBusyId(null);
+    }
   };
 
   return (
@@ -1376,12 +1391,18 @@ function ModerationView() {
           </h2>
           <p className="text-xs text-slate-400">Review flagged listings reported by residents for community safety.</p>
         </div>
-        <span className="text-xs font-bold bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400 px-3 py-1 rounded-full border border-rose-200 dark:border-rose-800">
-          {reports.length} Pending Review
-        </span>
+        {reports && (
+          <span className="text-xs font-bold bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400 px-3 py-1 rounded-full border border-rose-200 dark:border-rose-800">
+            {reports.length} Pending Review
+          </span>
+        )}
       </div>
 
-      {reports.length === 0 ? (
+      {error ? (
+        <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300">{error}</div>
+      ) : !reports ? (
+        <div className="flex items-center justify-center py-12"><Loader2 className="w-6 h-6 text-indigo-600 animate-spin" /></div>
+      ) : reports.length === 0 ? (
         <div className="bg-white dark:bg-[#1E1E36] rounded-3xl p-12 text-center border border-slate-200 dark:border-slate-800 space-y-2">
           <CheckCircle className="w-12 h-12 text-emerald-500 mx-auto" />
           <h3 className="text-sm font-black text-slate-900 dark:text-white">Moderation Queue Clear</h3>
@@ -1396,10 +1417,15 @@ function ModerationView() {
                   <span className="text-[10px] font-black uppercase tracking-wider text-rose-600 bg-rose-50 dark:bg-rose-950/40 px-2.5 py-0.5 rounded-full border border-rose-200 dark:border-rose-800">
                     {r.reason}
                   </span>
-                  <span className="text-xs font-bold text-slate-400">Reported by {r.reportedBy}</span>
+                  <span className="text-xs font-bold text-slate-400">Reported by {r.reporterName}</span>
                 </div>
                 <h3 className="font-black text-sm text-slate-900 dark:text-white">{r.listingTitle}</h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Seller: <span className="font-bold text-slate-700 dark:text-slate-300">{r.sellerName}</span> • Listed at ₹{r.price}</p>
+                <button
+                  onClick={() => navigate(`/marketplace/${r.listingId}`)}
+                  className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                >
+                  View listing
+                </button>
                 {r.details && (
                   <p className="text-xs bg-slate-50 dark:bg-[#262644] p-2.5 rounded-xl text-slate-600 dark:text-slate-300 italic">
                     "{r.details}"
@@ -1409,14 +1435,16 @@ function ModerationView() {
 
               <div className="flex items-center gap-2 shrink-0">
                 <button
-                  onClick={() => handleDismiss(r.id)}
-                  className="px-3.5 py-2 text-xs font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-[#262644] rounded-xl cursor-pointer"
+                  onClick={() => decide(r, "DISMISSED")}
+                  disabled={busyId === r.id}
+                  className="px-3.5 py-2 text-xs font-bold text-slate-500 hover:bg-slate-100 dark:hover:bg-[#262644] rounded-xl cursor-pointer disabled:opacity-50"
                 >
                   Dismiss
                 </button>
                 <button
-                  onClick={() => handleRemoveListing(r.id, r.listingTitle)}
-                  className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-rose-500/20 cursor-pointer"
+                  onClick={() => decide(r, "ACTION_TAKEN")}
+                  disabled={busyId === r.id}
+                  className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-rose-500/20 cursor-pointer disabled:opacity-50"
                 >
                   Take Down Listing
                 </button>
@@ -1737,11 +1765,12 @@ function CartView() {
   const walletAvailable = !!checkoutOptions?.gatewayOptions.includes("MANA_PAY");
   const canPlace = paymentMode === "CASH_ON_HANDOVER" || (paymentMode === "COMMUNITY_WALLET" && walletAvailable);
 
-  // Go to Orders only when something was placed; a full failure keeps the cart on screen to retry.
-  // A wallet order is placed unpaid, so the first one opens its payment straight away.
+  // Go to Orders when everything was placed. If some sellers failed, stay on the cart so the rest can
+  // be retried (what was placed is already in Orders). A wallet order is placed unpaid, so the first
+  // one opens its payment straight away.
   const handleFinalCheckout = async () => {
     const result = await checkout();
-    if (result && result.orders.length > 0) {
+    if (result && result.orders.length > 0 && result.failedSellers.length === 0) {
       const unpaid = result.orders.find(isAwaitingOnlinePayment);
       navigate("/marketplace/orders", { state: unpaid ? { payOrderId: unpaid.id } : undefined });
     }
@@ -2115,6 +2144,8 @@ export function ListingCard({ item }: { item: ListingResponse }) {
         {/* Wishlist Button */}
         <button
           onClick={handleWishlist}
+          aria-label={wishlisted ? "Remove from wishlist" : "Add to wishlist"}
+          aria-pressed={wishlisted}
           className={cn(
             "absolute top-3 right-3 w-8 h-8 rounded-full backdrop-blur-md flex items-center justify-center transition-all shadow-md cursor-pointer",
             wishlisted ? "bg-rose-500 text-white" : "bg-white/80 dark:bg-black/40 text-slate-600 dark:text-white hover:bg-white"

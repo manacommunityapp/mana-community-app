@@ -489,8 +489,14 @@ export const router = createBrowserRouter([
           { path: "orders", Component: OrdersPage },
           { path: "donations", Component: DonationsPage },
           { path: "lost-found", Component: LostAndFoundPage },
-          { path: "sell", Component: CreateListingPage },
-          { path: "create", Component: CreateListingPage },
+          {
+            path: "sell",
+            element: <PermissionGuard permission={CREATE_LISTING} requiredModule="MARKETPLACE"><CreateListingPage /></PermissionGuard>,
+          },
+          {
+            path: "create",
+            element: <PermissionGuard permission={CREATE_LISTING} requiredModule="MARKETPLACE"><CreateListingPage /></PermissionGuard>,
+          },
         ],
       },
       servicesRoutes,
