@@ -393,6 +393,10 @@ export function LiveMatchesStrip() {
   const [scoreSetupConfig, setScoreSetupConfig] = useState<ScoringConfig | null>(null);
   const [scoreSetupConfigSource, setScoreSetupConfigSource] = useState<"match" | "default" | null>(null);
   const [scoreSetupNeedsCricketConfig, setScoreSetupNeedsCricketConfig] = useState(false);
+  const [scoreSetupToss, setScoreSetupToss] = useState<{
+    winnerTeamId?: number | null;
+    decision?: string | null;
+  } | null>(null);
   const [showScoreRules, setShowScoreRules] = useState(false);
   const [startingMatchId, setStartingMatchId] = useState<number | null>(null);
   const [allMatchesModalOpen, setAllMatchesModalOpen] = useState(false);
@@ -511,7 +515,18 @@ export function LiveMatchesStrip() {
       setScoreSetupConfig(effectiveConfig);
       setScoreSetupConfigSource(effectiveConfig ? (matchConfig ? "match" : "default") : null);
       setScoreSetupNeedsCricketConfig(isCricketMatch && !effectiveConfig);
+      setScoreSetupToss(
+        liveState?.tossWinnerTeamId || liveState?.tossDecision
+          ? { winnerTeamId: liveState?.tossWinnerTeamId, decision: liveState?.tossDecision }
+          : null
+      );
       setShowScoreRules(false);
+
+      const enrichedMatch: FeedLiveMatch = {
+        ...match,
+        teamAId: match.teamAId ?? liveState?.teamAId ?? null,
+        teamBId: match.teamBId ?? liveState?.teamBId ?? null,
+      };
 
       // Once toss is recorded or scoring has started, resume live console directly at the saved step;
       // otherwise open the setup wizard where the scorer left off.
@@ -520,9 +535,9 @@ export function LiveMatchesStrip() {
         : Boolean(match.scoreTeamA || match.scoreTeamB);
       if (hasLiveProgress && (isCricketMatch || isLiveStatus(match.status))) {
         setScoreSetupMatch(null);
-        setScoringMatch(match);
+        setScoringMatch(enrichedMatch);
       } else {
-        setScoreSetupMatch(match);
+        setScoreSetupMatch(enrichedMatch);
       }
     } catch (error: any) {
       toast.error(error?.message || "Could not load scoring rules. The match has not been started.");
@@ -578,22 +593,33 @@ export function LiveMatchesStrip() {
       }
 
       // 3. Record toss if selected
+      let tossSavedLive = false;
       if (params.tossWinnerTeamId && params.tossDecision) {
         try {
           await tournamentService.recordMatchToss(match.matchId, {
             tossWinnerTeamId: params.tossWinnerTeamId,
             tossDecision: params.tossDecision,
           });
+          tossSavedLive = true;
         } catch (error) {
           // The toss decides which side bats in cricket, so scoring must not start without it.
           if (isCricketSport(sportName)) throw error;
         }
       }
 
-      // 4. Promote match to live
-      await promoteMatchToLive(match);
+      // 4. Promote match to live (recordMatchToss already promotes SCHEDULED/PUBLISHED -> LIVE)
+      if (!tossSavedLive) {
+        await promoteMatchToLive(match);
+      } else {
+        setMatches(previous =>
+          previous.map(item =>
+            item.matchId === match.matchId ? { ...item, status: "LIVE" } : item
+          )
+        );
+      }
       clearSetupDraft(match.matchId);
       setScoreSetupMatch(null);
+      setScoreSetupToss(null);
       setShowScoreRules(false);
       setScoringMatch({ ...match, status: "LIVE" });
     } catch (error: any) {
@@ -1564,6 +1590,8 @@ export function LiveMatchesStrip() {
           match={scoreSetupMatch}
           initialConfig={scoreSetupConfig}
           configSource={scoreSetupConfigSource}
+          initialTossWinnerTeamId={scoreSetupToss?.winnerTeamId}
+          initialTossDecision={scoreSetupToss?.decision}
           isStarting={startingMatchId === scoreSetupMatch.matchId}
           onConfirmStart={handleConfirmScoreSetup}
           onOpenRulesModal={() => setShowScoreRules(true)}

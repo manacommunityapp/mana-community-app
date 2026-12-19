@@ -1007,8 +1007,8 @@ export const tournamentService = {
   },
 
   /** GET /api/tournament/match/{matchId}/live — full live match state */
-  async getLiveMatchState(matchId: number): Promise<LiveMatchStateData> {
-    return apiClient.get<LiveMatchStateData>(`/tournament/match/${matchId}/live`);
+  async getLiveMatchState(matchId: number, bypassCache = false): Promise<LiveMatchStateData> {
+    return apiClient.get<LiveMatchStateData>(`/tournament/match/${matchId}/live`, { bypassCache });
   },
 
   /** GET /api/tournament/match/{matchId}/events?afterSequence={seq} — missed live scoring events */

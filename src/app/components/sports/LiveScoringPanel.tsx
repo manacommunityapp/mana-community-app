@@ -265,7 +265,7 @@ export function LiveScoringPanel({
 
   const fetchState = useCallback(async () => {
     try {
-      const s = await tournamentService.getLiveMatchState(matchId);
+      const s = await tournamentService.getLiveMatchState(matchId, true);
       if (s?.matchVersion != null) {
         matchVersionRef.current = s.matchVersion;
       }
