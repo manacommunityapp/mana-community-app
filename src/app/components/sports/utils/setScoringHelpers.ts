@@ -115,9 +115,52 @@ export function buildSetEntries(
   });
 }
 
+/** For these, `tiebreakPointsToWin` is the length of the deciding set. Elsewhere it caps a set. */
+export function hasDecidingSet(sportType: string): boolean {
+  return ["VOLLEYBALL", "BEACH_VOLLEYBALL", "GRASS_VOLLEYBALL", "THROWBALL"].includes(sportType);
+}
+
+type SetRules = Partial<ScoringConfig> | null | undefined;
+
+/** Points a set is played to. */
+export function setPointTarget(sportType: string, config: SetRules, setNumber: number): number {
+  const target =
+    config?.pointsToWinPeriod ?? DEFAULT_SET_RULES[sportType]?.pointsToWinPeriod ?? 21;
+  if (!hasDecidingSet(sportType)) return target;
+  const sets = config?.periodsCount ?? DEFAULT_SET_RULES[sportType].periodsCount;
+  const deciding = config ? config.tiebreakPointsToWin : DEFAULT_SET_RULES[sportType].tiebreakPointsToWin;
+  // A value of the set target or more is left over from when this field was read as a cap.
+  return sets > 1 && setNumber >= sets && deciding && deciding < target ? deciding : target;
+}
+
+/** Whether a set at this score is over. */
+export function isSetWon(
+  scoreA: number,
+  scoreB: number,
+  sportType: string,
+  config: SetRules,
+  setNumber: number
+): boolean {
+  const target = setPointTarget(sportType, config, setNumber);
+  const reached = scoreA >= target || scoreB >= target;
+  const lead = Math.abs(scoreA - scoreB);
+  const cap = hasDecidingSet(sportType)
+    ? undefined
+    : config?.tiebreakPointsToWin ??
+      (sportType === "BADMINTON" ? 30 : sportType === "PICKLEBALL" ? 15 : undefined);
+
+  if (cap && (scoreA >= cap || scoreB >= cap)) return true;
+  if (sportType === "TENNIS") {
+    return (reached && lead >= 2) || (Math.max(scoreA, scoreB) === 7 && Math.min(scoreA, scoreB) === 6);
+  }
+  if (config?.mustWinByTwo ?? true) return reached && lead >= 2;
+  return reached;
+}
+
 export function formatSetRulesSummary(config: EffectiveSetConfig): string {
   const deuce = config.mustWinByTwo ? " · Win by 2" : "";
-  const cap = config.tiebreakPointsToWin ? ` · Cap ${config.tiebreakPointsToWin}` : "";
+  const limit = hasDecidingSet(config.sportType) ? "Deciding set" : "Cap";
+  const cap = config.tiebreakPointsToWin ? ` · ${limit} ${config.tiebreakPointsToWin}` : "";
   return `Best of ${config.periodsCount} sets (first to ${config.periodsToWin}) · ${config.pointsToWinPeriod} pts${deuce}${cap}`;
 }
 

@@ -7,6 +7,7 @@ import {
   resolveEffectiveSetConfig,
   validateAndSummarizeSetScores,
 } from "./setScoringHelpers";
+import { isSetWon, setPointTarget } from "./setScoringHelpers";
 
 describe("setScoringHelpers", () => {
   it("recognizes all set-based sports including Table Tennis variants", () => {
@@ -143,5 +144,28 @@ describe("setScoringHelpers", () => {
     );
     expect(mismatch.valid).toBe(false);
     expect(mismatch.error).toContain("match the selected winner");
+  });
+});
+
+describe("volleyball sets", () => {
+  const rules = { periodsCount: 5, periodsToWin: 3, pointsToWinPeriod: 25, mustWinByTwo: true, tiebreakPointsToWin: 15 };
+
+  it("plays every set to 25 except the fifth, which is to 15", () => {
+    expect([1, 4, 5].map((set) => setPointTarget("VOLLEYBALL", rules, set))).toEqual([25, 25, 15]);
+    expect(isSetWon(15, 10, "VOLLEYBALL", rules, 1)).toBe(false);
+    expect(isSetWon(25, 24, "VOLLEYBALL", rules, 1)).toBe(false);
+    expect(isSetWon(26, 24, "VOLLEYBALL", rules, 1)).toBe(true);
+    expect(isSetWon(15, 10, "VOLLEYBALL", rules, 5)).toBe(true);
+  });
+
+  it("ignores a value left from when the field was a cap", () => {
+    expect(setPointTarget("VOLLEYBALL", { ...rules, tiebreakPointsToWin: 30 }, 5)).toBe(25);
+    expect(setPointTarget("VOLLEYBALL", { ...rules, tiebreakPointsToWin: 99 }, 5)).toBe(25);
+  });
+
+  it("still caps a badminton set", () => {
+    const badminton = { periodsCount: 3, pointsToWinPeriod: 21, mustWinByTwo: true, tiebreakPointsToWin: 30 };
+    expect(isSetWon(30, 29, "BADMINTON", badminton, 1)).toBe(true);
+    expect(isSetWon(29, 28, "BADMINTON", badminton, 3)).toBe(false);
   });
 });
