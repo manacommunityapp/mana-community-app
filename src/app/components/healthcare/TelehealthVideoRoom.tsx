@@ -139,7 +139,7 @@ export function TelehealthVideoRoom() {
             <span>{isFullscreen ? "Exit Fullscreen" : "Fullscreen"}</span>
           </button>
           <button
-            onClick={() => navigate("/healthcare")}
+            onClick={() => navigate("/health")}
             className="px-4 py-2.5 rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50 text-xs font-semibold transition"
           >
             Back to Healthcare
@@ -163,7 +163,7 @@ export function TelehealthVideoRoom() {
           </div>
           <div className="flex justify-center gap-3 pt-2">
             <button
-              onClick={() => navigate("/healthcare")}
+              onClick={() => navigate("/health")}
               className="px-6 py-2.5 rounded-xl bg-blue-600 text-white font-semibold text-sm hover:bg-blue-700 transition"
             >
               Return to Health Hub
