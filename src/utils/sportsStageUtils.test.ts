@@ -4,6 +4,7 @@ import {
   getStageMeta,
   formatRoundStageLabel,
   computeStageProgression,
+  compareMatchesByStageOrder,
 } from "./sportsStageUtils";
 
 describe("sportsStageUtils", () => {
@@ -119,6 +120,31 @@ describe("sportsStageUtils", () => {
       expect(summary.stages).toEqual([]);
       expect(summary.currentStage).toBeNull();
       expect(getStageMeta("FINAL").label).toBe("Final");
+    });
+  });
+
+  describe("compareMatchesByStageOrder", () => {
+    it("sorts feed matches from Group Stage through Final and preserves schedule order within each stage", () => {
+      const unordered = [
+        { matchId: 5, roundName: "FINAL", scheduledAt: "2026-12-20T18:00:00", matchNumber: 5 },
+        { matchId: 4, roundName: "SEMI_FINAL", scheduledAt: "2026-12-20T16:00:00", matchNumber: 4 },
+        { matchId: 3, roundName: "QUARTER_FINAL", scheduledAt: "2026-12-20T14:00:00", matchNumber: 3 },
+        { matchId: 6, roundName: "THIRD_PLACE", scheduledAt: "2026-12-20T17:00:00", matchNumber: 6 },
+        { matchId: 2, roundName: "ROUND_OF_16", scheduledAt: "2026-12-20T12:00:00", matchNumber: 2 },
+        { matchId: 1, roundName: "GROUP_STAGE", scheduledAt: "2026-12-20T10:00:00", matchNumber: 1 },
+        { matchId: 7, roundName: "GROUP_STAGE", scheduledAt: "2026-12-20T09:00:00", matchNumber: 0 },
+      ];
+
+      const sorted = [...unordered].sort(compareMatchesByStageOrder);
+      expect(sorted.map((m) => [m.roundName, m.matchId])).toEqual([
+        ["GROUP_STAGE", 7],
+        ["GROUP_STAGE", 1],
+        ["ROUND_OF_16", 2],
+        ["QUARTER_FINAL", 3],
+        ["SEMI_FINAL", 4],
+        ["THIRD_PLACE", 6],
+        ["FINAL", 5],
+      ]);
     });
   });
 });

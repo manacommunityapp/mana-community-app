@@ -22,6 +22,7 @@ import type { HouseRulesConfig } from "../../sports/utils/cricketUtils";
 import { clearSetupDraft, hasCricketLiveOrTossProgress } from "../../sports/utils/cricketResume";
 import { getSportType, isCricketSport, isTimeSport } from "../../sports/utils/sportScoringConstants";
 import { TeamLogoBadge } from "../../sports/teams/TeamLogoBadge";
+import { compareMatchesByStageOrder } from "../../../../utils/sportsStageUtils";
 
 const POLL_MS = 60_000;
 const MAX_CARDS = 3;
@@ -534,9 +535,11 @@ export function LiveMatchesStrip() {
         ? hasCricketLiveOrTossProgress(liveState, match.scoreTeamA, match.scoreTeamB)
         : Boolean(match.scoreTeamA || match.scoreTeamB);
       if (hasLiveProgress && (isCricketMatch || isLiveStatus(match.status))) {
+        setAllMatchesModalOpen(false);
         setScoreSetupMatch(null);
         setScoringMatch(enrichedMatch);
       } else {
+        setAllMatchesModalOpen(false);
         setScoreSetupMatch(enrichedMatch);
       }
     } catch (error: any) {
@@ -900,21 +903,17 @@ export function LiveMatchesStrip() {
   }, [matches, dismissed]);
 
   const liveMatches = useMemo(() => {
-    return visible.filter((m) => isLiveStatus(m.status));
+    return visible.filter((m) => isLiveStatus(m.status)).sort(compareMatchesByStageOrder);
   }, [visible]);
 
   const upcomingMatches = useMemo(() => {
     return visible
       .filter((m) => isUpcomingStatus(m.status))
-      .sort((a, b) => {
-        const tA = a.scheduledAt ? new Date(a.scheduledAt).getTime() : 0;
-        const tB = b.scheduledAt ? new Date(b.scheduledAt).getTime() : 0;
-        return tA - tB;
-      });
+      .sort(compareMatchesByStageOrder);
   }, [visible]);
 
   const completedMatches = useMemo(() => {
-    return visible.filter((m) => m.status === "COMPLETED");
+    return visible.filter((m) => m.status === "COMPLETED").sort(compareMatchesByStageOrder);
   }, [visible]);
 
   // Combined ordered matches:
@@ -963,9 +962,11 @@ export function LiveMatchesStrip() {
       const bLive = isLiveStatus(b.status);
       if (aLive && !bLive) return -1;
       if (!aLive && bLive) return 1;
-      const tA = a.scheduledAt ? new Date(a.scheduledAt).getTime() : 0;
-      const tB = b.scheduledAt ? new Date(b.scheduledAt).getTime() : 0;
-      return tA - tB;
+      const aUpcoming = isUpcomingStatus(a.status);
+      const bUpcoming = isUpcomingStatus(b.status);
+      if (aUpcoming && !bUpcoming) return -1;
+      if (!aUpcoming && bUpcoming) return 1;
+      return compareMatchesByStageOrder(a, b);
     });
   }, [matches, modalStatusFilter, modalSportFilter, modalSearch]);
 
@@ -1976,6 +1977,38 @@ export function LiveMatchesStrip() {
                           )}
 
                           <div className="flex shrink-0 items-center gap-1.5">
+                            {canManageMatches && !isCompleted && m.matchId && (
+                              <>
+                                {isUpcoming && (
+                                  <button
+                                    type="button"
+                                    disabled={startingMatchId === m.matchId}
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      void handleStartMatch(m);
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-extrabold text-white shadow-sm transition hover:bg-rose-700 disabled:cursor-wait disabled:opacity-60 cursor-pointer"
+                                    title="Start this match and mark it live"
+                                  >
+                                    {startingMatchId === m.matchId ? <Loader2 className="h-3 w-3 animate-spin" /> : <Play className="h-3 w-3 fill-current" />}
+                                    <span>Start</span>
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  disabled={startingMatchId === m.matchId}
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    void handleScoreMatch(m);
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-extrabold text-indigo-700 transition hover:bg-indigo-100 disabled:cursor-wait disabled:opacity-60 cursor-pointer"
+                                  title="Open the scorer for this match"
+                                >
+                                  {startingMatchId === m.matchId ? <Loader2 className="h-3 w-3 animate-spin" /> : <Activity className="h-3 w-3" />}
+                                  <span>Score</span>
+                                </button>
+                              </>
+                            )}
                             {canManageMatches && (
                               <button
                                 type="button"

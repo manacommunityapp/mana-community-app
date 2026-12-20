@@ -34,6 +34,9 @@ export interface EmergencyScoreModalProps {
   currentScoreA?: string | number | null;
   currentScoreB?: string | number | null;
   currentPeriod?: number;
+  periods?: Array<{ periodNumber: number; periodLabel: string; scoreTeamA: number; scoreTeamB: number }>;
+  expectedVersion?: number;
+  fencingToken?: number;
   onSuccess?: (resultData?: any) => void;
 }
 
@@ -91,6 +94,9 @@ export function EmergencyScoreModal({
   currentScoreA,
   currentScoreB,
   currentPeriod = 1,
+  periods,
+  expectedVersion,
+  fencingToken,
   onSuccess,
 }: EmergencyScoreModalProps) {
   const [activeTab, setActiveTab] = useState<ModeTab>("FINAL_RESULT");
@@ -127,6 +133,13 @@ export function EmergencyScoreModal({
 
   useEffect(() => {
     if (!isOpen) return;
+    const p = currentPeriod || 1;
+    setInterimPeriod(p);
+    const matched = periods?.find((item) => item.periodNumber === p);
+    if (matched) {
+      setInterimScoreA(String(matched.scoreTeamA));
+      setInterimScoreB(String(matched.scoreTeamB));
+    }
     setOfflineQueue(getOfflineQueuedActions(matchId));
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOffline();
@@ -137,7 +150,22 @@ export function EmergencyScoreModal({
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
     };
-  }, [isOpen, matchId]);
+  }, [isOpen, matchId, currentPeriod, periods]);
+
+  const handleSelectInterimPeriod = (p: number) => {
+    setInterimPeriod(p);
+    const matched = periods?.find((item) => item.periodNumber === p);
+    if (matched) {
+      setInterimScoreA(String(matched.scoreTeamA));
+      setInterimScoreB(String(matched.scoreTeamB));
+    } else if (p === currentPeriod) {
+      setInterimScoreA(currentScoreA != null && currentScoreA !== "—" ? String(currentScoreA) : "0");
+      setInterimScoreB(currentScoreB != null && currentScoreB !== "—" ? String(currentScoreB) : "0");
+    } else {
+      setInterimScoreA("0");
+      setInterimScoreB("0");
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -237,7 +265,11 @@ export function EmergencyScoreModal({
 
     try {
       if (isSetSport || !isCricket) {
-        await tournamentService.recordPeriodScore(matchId, interimPeriod, scoreA, scoreB);
+        const concurrency =
+          expectedVersion != null || fencingToken != null
+            ? { expectedVersion, fencingToken }
+            : undefined;
+        await tournamentService.recordPeriodScore(matchId, interimPeriod, scoreA, scoreB, concurrency);
       }
       toast.success(
         `Interim score updated: ${teamAName} ${scoreA} - ${scoreB} ${teamBName}`
@@ -555,7 +587,7 @@ export function EmergencyScoreModal({
                       <button
                         key={p}
                         type="button"
-                        onClick={() => setInterimPeriod(p)}
+                        onClick={() => handleSelectInterimPeriod(p)}
                         className={`w-7 h-7 rounded-lg text-xs font-bold transition cursor-pointer ${
                           interimPeriod === p
                             ? "bg-indigo-600 text-white"

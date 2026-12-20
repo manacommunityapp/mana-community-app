@@ -431,3 +431,22 @@ export function computeStageProgression(
     headline,
   };
 }
+
+/** Compares two matches in progression order: Group Stage -> Knockouts -> Final, then time & match number. */
+export function compareMatchesByStageOrder(a: any, b: any): number {
+  const orderA = getStageMeta(getMatchStage(a)).order;
+  const orderB = getStageMeta(getMatchStage(b)).order;
+  if (orderA !== orderB) return orderA - orderB;
+
+  const tA = a?.scheduledAt ? new Date(a.scheduledAt).getTime() : Number.POSITIVE_INFINITY;
+  const tB = b?.scheduledAt ? new Date(b.scheduledAt).getTime() : Number.POSITIVE_INFINITY;
+  const safeTA = Number.isNaN(tA) ? Number.POSITIVE_INFINITY : tA;
+  const safeTB = Number.isNaN(tB) ? Number.POSITIVE_INFINITY : tB;
+  if (safeTA !== safeTB) return safeTA - safeTB;
+
+  const numA = Number(a?.matchNumber ?? Number.MAX_SAFE_INTEGER);
+  const numB = Number(b?.matchNumber ?? Number.MAX_SAFE_INTEGER);
+  if (numA !== numB) return numA - numB;
+
+  return Number(a?.matchId ?? a?.id ?? 0) - Number(b?.matchId ?? b?.id ?? 0);
+}

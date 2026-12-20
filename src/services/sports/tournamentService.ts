@@ -1168,9 +1168,14 @@ export const tournamentService = {
   /** PUT /api/tournament/match/generic/{matchId}/periods */
   async replacePeriodScores(
     matchId: number,
-    periods: Array<{ periodNumber: number; scoreA: number; scoreB: number }>
+    periods: Array<{ periodNumber: number; scoreA: number; scoreB: number }>,
+    concurrency?: { expectedVersion?: number; fencingToken?: number }
   ): Promise<Array<{ periodNumber: number; periodLabel: string; scoreTeamA: number; scoreTeamB: number }>> {
-    return apiClient.put(`/tournament/match/generic/${matchId}/periods`, periods);
+    const params = new URLSearchParams();
+    if (concurrency?.expectedVersion != null) params.set("expectedVersion", String(concurrency.expectedVersion));
+    if (concurrency?.fencingToken != null) params.set("fencingToken", String(concurrency.fencingToken));
+    const qs = params.toString() ? `?${params.toString()}` : "";
+    return apiClient.put(`/tournament/match/generic/${matchId}/periods${qs}`, periods);
   },
 
   /** GET /api/tournament/match/generic/{matchId}/player-stats */

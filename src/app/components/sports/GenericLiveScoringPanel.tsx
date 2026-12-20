@@ -17,6 +17,9 @@ import {
   Trophy,
   Sparkles,
   CheckCircle2,
+  Edit3,
+  Plus,
+  Trash2,
 } from "lucide-react";
 import { ConfettiCanvas } from "./utils/ConfettiCanvas";
 import {
@@ -116,6 +119,11 @@ export function GenericLiveScoringPanel({
   const [hasPublishedResult, setHasPublishedResult] = useState<boolean>(false);
   const [showRulesModal, setShowRulesModal] = useState<boolean>(false);
   const [showEmergencyModal, setShowEmergencyModal] = useState<boolean>(false);
+  const [showEditSetsModal, setShowEditSetsModal] = useState<boolean>(false);
+  const [editablePeriods, setEditablePeriods] = useState<
+    Array<{ periodNumber: number; periodLabel: string; scoreA: number; scoreB: number }>
+  >([]);
+  const [savingEditedSets, setSavingEditedSets] = useState<boolean>(false);
   const [showTossModal, setShowTossModal] = useState<boolean>(false);
   const [servingSide, setServingSide] = useState<"A" | "B">("A");
   const [isCourtSwapped, setIsCourtSwapped] = useState<boolean>(false);
@@ -509,6 +517,59 @@ export function GenericLiveScoringPanel({
       setSaving(false);
     }
   }, [state, saving, matchId, fetchState, clearPendingAck, leaseStatus, leaseMessage]);
+
+  const openEditSetsModal = useCallback(() => {
+    if (!state) return;
+    const basePeriods =
+      state.periods.length > 0
+        ? state.periods.map((p) => ({
+            periodNumber: p.periodNumber,
+            periodLabel:
+              p.periodLabel || periodLabels[p.periodNumber - 1] || `Set ${p.periodNumber}`,
+            scoreA: p.scoreTeamA,
+            scoreB: p.scoreTeamB,
+          }))
+        : [
+            {
+              periodNumber: state.currentPeriod || 1,
+              periodLabel: periodLabels[(state.currentPeriod || 1) - 1] || "Set 1",
+              scoreA: Number(state.scoreTeamA) || 0,
+              scoreB: Number(state.scoreTeamB) || 0,
+            },
+          ];
+    setEditablePeriods(basePeriods);
+    setShowEditSetsModal(true);
+  }, [state, periodLabels]);
+
+  const handleSaveEditedSets = async () => {
+    if (!state || savingEditedSets) return;
+    if (leaseStatus !== "active" || fencingTokenRef.current == null) {
+      toast.error(leaseMessage || "Active scorer lease required before editing set scores.");
+      return;
+    }
+    setSavingEditedSets(true);
+    try {
+      const payload = editablePeriods.map((p, idx) => ({
+        periodNumber: idx + 1,
+        scoreA: Math.max(0, Number(p.scoreA) || 0),
+        scoreB: Math.max(0, Number(p.scoreB) || 0),
+      }));
+      await tournamentService.replacePeriodScores(matchId, payload, {
+        expectedVersion: matchVersionRef.current ?? state.matchVersion,
+        fencingToken: fencingTokenRef.current,
+      });
+      await fetchState();
+      setShowEditSetsModal(false);
+      toast.success("Set scores updated cleanly!");
+    } catch (err: any) {
+      if ((err?.status ?? err?.response?.status) === 409) {
+        void fetchState();
+      }
+      toast.error(err?.message || "Failed to save edited set scores");
+    } finally {
+      setSavingEditedSets(false);
+    }
+  };
 
   const declareMatchCompleted = async () => {
     if (!state || saving || completingMatch) return;
@@ -1077,19 +1138,37 @@ export function GenericLiveScoringPanel({
 
           {/* Period scores */}
           {state.periods.length > 0 && (
-            <div className="flex gap-1 justify-center flex-wrap mb-3">
+            <div className="flex items-center gap-1.5 justify-center flex-wrap mb-3">
               {state.periods.map((p) => (
-                <div
+                <button
                   key={p.periodNumber}
-                  className={`text-xs px-2 py-1 rounded-lg font-semibold ${
+                  type="button"
+                  onClick={openEditSetsModal}
+                  disabled={isCompleted}
+                  title={isCompleted ? undefined : `Tap to edit ${p.periodLabel} or any set score`}
+                  className={`inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg font-semibold transition ${
+                    !isCompleted ? "cursor-pointer hover:ring-2 hover:ring-indigo-400/60" : ""
+                  } ${
                     p.periodNumber === state.currentPeriod
                       ? "bg-indigo-100 dark:bg-indigo-900 text-indigo-700 dark:text-indigo-300 ring-1 ring-indigo-300"
                       : "bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300"
                   }`}
                 >
-                  {p.periodLabel}: {p.scoreTeamA}-{p.scoreTeamB}
-                </div>
+                  <span>{p.periodLabel}: {p.scoreTeamA}-{p.scoreTeamB}</span>
+                  {!isCompleted && <Edit3 className="w-3 h-3 opacity-60" />}
+                </button>
               ))}
+              {!isCompleted && (
+                <button
+                  type="button"
+                  onClick={openEditSetsModal}
+                  className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-lg font-bold border border-indigo-200 bg-indigo-50/80 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300 transition cursor-pointer"
+                  title="Edit any set score or remove an accidental set"
+                >
+                  <Edit3 className="w-3 h-3" />
+                  <span>Edit Sets</span>
+                </button>
+              )}
             </div>
           )}
 
@@ -1767,6 +1846,143 @@ export function GenericLiveScoringPanel({
           </div>
         )}
 
+        {/* Edit Set / Period Scores Modal */}
+        {showEditSetsModal && (
+          <div
+            className="absolute inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center z-40 p-3 sm:p-5"
+            onClick={() => setShowEditSetsModal(false)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Edit Set Scores"
+              className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 w-full max-w-md shadow-2xl overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between bg-slate-50 dark:bg-slate-800/80">
+                <div className="flex items-center gap-2">
+                  <Edit3 className="w-4 h-4 text-indigo-600" />
+                  <h3 className="text-sm font-black text-slate-900 dark:text-white m-0">
+                    Edit Set / Period Scores
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowEditSetsModal(false)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/60"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-4 space-y-2.5 max-h-[60vh] overflow-y-auto">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 m-0">
+                  Correct any previous or current set score (e.g. Set 1 when scoring Set 2), or remove an accidental empty set.
+                </p>
+
+                <div className="grid grid-cols-[1fr_76px_76px_32px] gap-2 items-center text-[10px] font-bold uppercase text-slate-400 px-1">
+                  <span>Set / Period</span>
+                  <span className="text-center truncate">{teamA.name}</span>
+                  <span className="text-center truncate">{teamB.name}</span>
+                  <span />
+                </div>
+
+                {editablePeriods.map((p, idx) => (
+                  <div
+                    key={p.periodNumber}
+                    className="grid grid-cols-[1fr_76px_76px_32px] gap-2 items-center bg-slate-50 dark:bg-slate-800/70 p-2 rounded-xl border border-slate-200/80 dark:border-slate-700"
+                  >
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                      {periodLabels[idx] || p.periodLabel || `Set ${idx + 1}`}
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      aria-label={`${teamA.name} score in ${p.periodLabel}`}
+                      value={p.scoreA}
+                      onChange={(e) => {
+                        const val = Math.max(0, parseInt(e.target.value || "0", 10) || 0);
+                        setEditablePeriods((prev) =>
+                          prev.map((item, i) => (i === idx ? { ...item, scoreA: val } : item))
+                        );
+                      }}
+                      className="w-full text-center py-1.5 px-2 text-sm font-black rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      aria-label={`${teamB.name} score in ${p.periodLabel}`}
+                      value={p.scoreB}
+                      onChange={(e) => {
+                        const val = Math.max(0, parseInt(e.target.value || "0", 10) || 0);
+                        setEditablePeriods((prev) =>
+                          prev.map((item, i) => (i === idx ? { ...item, scoreB: val } : item))
+                        );
+                      }}
+                      className="w-full text-center py-1.5 px-2 text-sm font-black rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                    />
+                    {editablePeriods.length > 1 && idx === editablePeriods.length - 1 ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditablePeriods((prev) => prev.slice(0, -1))
+                        }
+                        title={`Remove ${p.periodLabel}`}
+                        className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    ) : (
+                      <span />
+                    )}
+                  </div>
+                ))}
+
+                {editablePeriods.length < (state.scoringConfig?.periodsCount || 5) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextNum = editablePeriods.length + 1;
+                      setEditablePeriods((prev) => [
+                        ...prev,
+                        {
+                          periodNumber: nextNum,
+                          periodLabel: periodLabels[nextNum - 1] || `Set ${nextNum}`,
+                          scoreA: 0,
+                          scoreB: 0,
+                        },
+                      ]);
+                    }}
+                    className="inline-flex items-center gap-1 text-xs font-bold text-indigo-600 hover:text-indigo-700 px-1 py-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add {periodLabels[editablePeriods.length] || `Set ${editablePeriods.length + 1}`}</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowEditSetsModal(false)}
+                  className="px-3.5 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={savingEditedSets}
+                  onClick={handleSaveEditedSets}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-50"
+                >
+                  {savingEditedSets ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                  <span>Save Set Scores</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Emergency / Alternative Scoring Modal */}
         <EmergencyScoreModal
           isOpen={showEmergencyModal}
@@ -1781,6 +1997,9 @@ export function GenericLiveScoringPanel({
           currentScoreA={state?.scoreTeamA}
           currentScoreB={state?.scoreTeamB}
           currentPeriod={state?.currentPeriod}
+          periods={state?.periods}
+          expectedVersion={matchVersionRef.current ?? state?.matchVersion}
+          fencingToken={fencingTokenRef.current}
           onSuccess={() => {
             fetchState();
             setShowEmergencyModal(false);
