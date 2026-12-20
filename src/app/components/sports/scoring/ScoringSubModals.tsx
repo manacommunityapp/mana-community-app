@@ -753,40 +753,100 @@ interface EditDeliveryModalProps {
   onClose: () => void;
   recentBalls: BallEventData[];
   inningsNumber: number;
+  initialBallId?: number;
+  battingTeamPlayers?: PlayerOption[];
+  bowlingTeamPlayers?: PlayerOption[];
   saving: boolean;
   onConfirm: (payload: EditDeliverySubmission) => Promise<void>;
 }
+
+const mergeOptionIfMissing = (
+  options: PlayerOption[],
+  id?: number | null,
+  name?: string | null
+): PlayerOption[] => {
+  if (!id || id <= 0) return options;
+  if (options.some((p) => p.id === id)) return options;
+  return [{ id, name: name || `Player #${id}` }, ...options];
+};
 
 export function EditDeliveryModal({
   isOpen,
   onClose,
   recentBalls,
   inningsNumber,
+  initialBallId,
+  battingTeamPlayers = [],
+  bowlingTeamPlayers = [],
   saving,
   onConfirm,
 }: EditDeliveryModalProps) {
   const innBalls = [...recentBalls]
     .filter((b) => b.inningsNumber === inningsNumber)
-    .sort((a, b) => (b.id || 0) - (a.id || 0));
-  const latestBall = innBalls[0];
+    .sort((a, b) => (b.deliveryNumber || b.id || 0) - (a.deliveryNumber || a.id || 0));
 
-  const [runsScored, setRunsScored] = useState<number>(latestBall ? correctableRuns(latestBall) : 0);
-  const [extrasType, setExtrasType] = useState<string>(latestBall?.extrasType || "");
+  const [selectedBallId, setSelectedBallId] = useState<number | undefined>(
+    initialBallId ?? innBalls[0]?.id
+  );
+  const selectedBall =
+    innBalls.find((b) => b.id === selectedBallId) || innBalls[0];
+
+  const [batsmanId, setBatsmanId] = useState<number>(selectedBall?.batsmanId || 0);
+  const [nonStrikerId, setNonStrikerId] = useState<number>(selectedBall?.nonStrikerId || 0);
+  const [bowlerId, setBowlerId] = useState<number>(selectedBall?.bowlerId || 0);
+  const [runsScored, setRunsScored] = useState<number>(selectedBall ? correctableRuns(selectedBall) : 0);
+  const [extrasType, setExtrasType] = useState<string>(selectedBall?.extrasType || "");
+  const [isWicket, setIsWicket] = useState<boolean>(Boolean(selectedBall?.isWicket));
+  const [dismissalType, setDismissalType] = useState<string>(selectedBall?.dismissalType || "BOWLED");
+  const [dismissedPlayerId, setDismissedPlayerId] = useState<number>(
+    selectedBall?.dismissedPlayerId || selectedBall?.batsmanId || 0
+  );
   const [reason, setReason] = useState<string>("");
 
+  const syncFromBall = (ball?: BallEventData) => {
+    if (!ball) return;
+    setBatsmanId(ball.batsmanId || 0);
+    setNonStrikerId(ball.nonStrikerId || 0);
+    setBowlerId(ball.bowlerId || 0);
+    setRunsScored(correctableRuns(ball));
+    setExtrasType(ball.extrasType || "");
+    setIsWicket(Boolean(ball.isWicket));
+    setDismissalType(ball.dismissalType || "BOWLED");
+    setDismissedPlayerId(ball.dismissedPlayerId || ball.batsmanId || 0);
+  };
+
   useEffect(() => {
-    if (isOpen && latestBall) {
-      setRunsScored(correctableRuns(latestBall));
-      setExtrasType(latestBall.extrasType || "");
-      setReason("");
-    }
-  }, [isOpen, latestBall]);
+    if (!isOpen) return;
+    const defaultBall =
+      (initialBallId ? innBalls.find((b) => b.id === initialBallId) : undefined) || innBalls[0];
+    setSelectedBallId(defaultBall?.id);
+    syncFromBall(defaultBall);
+    setReason("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, initialBallId, inningsNumber, recentBalls.length]);
 
   if (!isOpen) return null;
 
-  const targetLabel = latestBall
-    ? `Over ${latestBall.overNumber + 1}.${latestBall.ballNumber} · ${latestBall.batsmanName}`
-    : "Last Recorded Delivery";
+  const targetLabel = selectedBall
+    ? `Over ${selectedBall.overNumber + 1}.${selectedBall.ballNumber} · ${selectedBall.batsmanName}`
+    : "Recorded Delivery";
+
+  const strikerOptions = mergeOptionIfMissing(
+    battingTeamPlayers,
+    selectedBall?.batsmanId,
+    selectedBall?.batsmanName
+  );
+  const nonStrikerOptions = mergeOptionIfMissing(
+    strikerOptions,
+    selectedBall?.nonStrikerId,
+    selectedBall?.nonStrikerName
+  );
+  const bowlerOptions = mergeOptionIfMissing(
+    bowlingTeamPlayers,
+    selectedBall?.bowlerId,
+    selectedBall?.bowlerName
+  );
+  const sameBatterConflict = batsmanId > 0 && nonStrikerId > 0 && batsmanId === nonStrikerId;
 
   return (
     <div
@@ -807,7 +867,7 @@ export function EditDeliveryModal({
             </span>
             <div>
               <h3 id="edit-delivery-title" className="m-0 text-base font-black text-slate-900">
-                Correct Last Delivery
+                Edit Recorded Delivery
               </h3>
               <p className="m-0 text-[11px] font-medium text-slate-500">
                 {targetLabel} · Audit reason is required and logged
@@ -823,22 +883,104 @@ export function EditDeliveryModal({
           </button>
         </header>
 
-        <div className="flex-1 space-y-4 overflow-y-auto p-5">
-          {!latestBall ? (
+        <div className="flex-1 space-y-3.5 overflow-y-auto p-5">
+          {!selectedBall ? (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium text-amber-800">
-              No recent ball found in this innings to edit. Use Undo Last Ball if you need to roll back.
+              No recorded ball found in this innings to edit.
             </div>
           ) : (
             <>
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
-                <span className="block text-[10px] font-black uppercase text-slate-400">
-                  Original Event
-                </span>
-                <span className="mt-0.5 block font-bold text-slate-800">
-                  {latestBall.commentary ||
-                    `${latestBall.runsScored} runs${latestBall.extrasType ? ` + ${latestBall.extrasType}` : ""}${latestBall.isWicket ? " + WICKET" : ""}`}
-                </span>
+              <div>
+                <label className="block text-[11px] font-black uppercase tracking-wider text-slate-600">
+                  Select Delivery to Edit
+                </label>
+                <select
+                  aria-label="Select delivery to edit"
+                  value={selectedBall.id}
+                  onChange={(e) => {
+                    const nextId = Number(e.target.value);
+                    setSelectedBallId(nextId);
+                    syncFromBall(innBalls.find((b) => b.id === nextId));
+                  }}
+                  className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 outline-none focus:border-indigo-500"
+                >
+                  {innBalls.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      Ov {b.overNumber + 1}.{b.ballNumber} · {b.batsmanName} vs {b.bowlerName} —{" "}
+                      {b.isWicket ? "WICKET" : `${b.runsScored}${b.extrasType ? `+${b.extrasRuns} ${b.extrasType}` : ""} run(s)`} ({b.totalRuns}/{b.totalWickets})
+                    </option>
+                  ))}
+                </select>
               </div>
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                <div>
+                  <label className="block text-[10px] font-black uppercase tracking-wider text-slate-600">
+                    Striker
+                  </label>
+                  <select
+                    aria-label="Corrected Striker"
+                    value={batsmanId}
+                    onChange={(e) => {
+                      const nextId = Number(e.target.value);
+                      setBatsmanId(nextId);
+                      if (dismissedPlayerId === batsmanId) {
+                        setDismissedPlayerId(nextId);
+                      }
+                    }}
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-indigo-500"
+                  >
+                    {strikerOptions.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}{p.isCaptain ? " (C)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-black uppercase tracking-wider text-slate-600">
+                    Non-Striker
+                  </label>
+                  <select
+                    aria-label="Corrected Non-Striker"
+                    value={nonStrikerId}
+                    onChange={(e) => setNonStrikerId(Number(e.target.value))}
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-indigo-500"
+                  >
+                    <option value={0}>Keep / Unset</option>
+                    {nonStrikerOptions.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}{p.isCaptain ? " (C)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-black uppercase tracking-wider text-slate-600">
+                    Bowler
+                  </label>
+                  <select
+                    aria-label="Corrected Bowler"
+                    value={bowlerId}
+                    onChange={(e) => setBowlerId(Number(e.target.value))}
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-indigo-500"
+                  >
+                    {bowlerOptions.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}{p.isCaptain ? " (C)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {sameBatterConflict && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-bold text-rose-700">
+                  Striker and Non-Striker cannot be the same player.
+                </div>
+              )}
 
               <div>
                 <label className="block text-[11px] font-black uppercase tracking-wider text-slate-600">
@@ -862,22 +1004,84 @@ export function EditDeliveryModal({
                 </div>
               </div>
 
-              <div>
-                <label className="block text-[11px] font-black uppercase tracking-wider text-slate-600">
-                  Extras Type
-                </label>
-                <select
-                  value={extrasType}
-                  onChange={(e) => setExtrasType(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-indigo-500"
-                >
-                  <option value="">None (Legal Delivery)</option>
-                  <option value="WIDE">Wide (+1)</option>
-                  <option value="NO_BALL">No Ball (+1)</option>
-                  <option value="BYE">Bye</option>
-                  <option value="LEG_BYE">Leg Bye</option>
-                </select>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <div>
+                  <label className="block text-[11px] font-black uppercase tracking-wider text-slate-600">
+                    Extras Type
+                  </label>
+                  <select
+                    aria-label="Extras Type"
+                    value={extrasType}
+                    onChange={(e) => setExtrasType(e.target.value)}
+                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-indigo-500"
+                  >
+                    <option value="">None (Legal Delivery)</option>
+                    <option value="WIDE">Wide (+1)</option>
+                    <option value="NO_BALL">No Ball (+1)</option>
+                    <option value="BYE">Bye</option>
+                    <option value="LEG_BYE">Leg Bye</option>
+                    <option value="PENALTY">Penalty</option>
+                  </select>
+                </div>
+
+                <div className="flex items-end">
+                  <button
+                    type="button"
+                    onClick={() => setIsWicket((prev) => !prev)}
+                    className={`flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-extrabold transition ${
+                      isWicket
+                        ? "border-rose-600 bg-rose-600 text-white"
+                        : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    {isWicket ? "Wicket Recorded (Tap to Clear)" : "Mark as Wicket"}
+                  </button>
+                </div>
               </div>
+
+              {isWicket && (
+                <div className="grid grid-cols-1 gap-2.5 rounded-xl border border-rose-200 bg-rose-50/70 p-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-[10px] font-black uppercase tracking-wider text-rose-700">
+                      Dismissal Type
+                    </label>
+                    <select
+                      aria-label="Dismissal Type"
+                      value={dismissalType}
+                      onChange={(e) => setDismissalType(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-rose-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-rose-500"
+                    >
+                      {DISMISSAL_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-black uppercase tracking-wider text-rose-700">
+                      Dismissed Batter
+                    </label>
+                    <select
+                      aria-label="Dismissed Batter"
+                      value={dismissedPlayerId || batsmanId}
+                      onChange={(e) => setDismissedPlayerId(Number(e.target.value))}
+                      className="mt-1 w-full rounded-xl border border-rose-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-rose-500"
+                    >
+                      {batsmanId > 0 && (
+                        <option value={batsmanId}>
+                          Striker: {strikerOptions.find((p) => p.id === batsmanId)?.name || `#${batsmanId}`}
+                        </option>
+                      )}
+                      {nonStrikerId > 0 && nonStrikerId !== batsmanId && (
+                        <option value={nonStrikerId}>
+                          Non-Striker: {nonStrikerOptions.find((p) => p.id === nonStrikerId)?.name || `#${nonStrikerId}`}
+                        </option>
+                      )}
+                    </select>
+                  </div>
+                </div>
+              )}
 
               <div>
                 <label className="block text-[11px] font-black uppercase tracking-wider text-slate-600">
@@ -887,7 +1091,7 @@ export function EditDeliveryModal({
                   rows={2}
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
-                  placeholder="e.g. Umpire signaled leg-bye instead of boundary four"
+                  placeholder="e.g. Wrong striker selected or umpire signaled boundary four"
                   className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 outline-none focus:border-indigo-500"
                 />
               </div>
@@ -908,19 +1112,33 @@ export function EditDeliveryModal({
           </button>
           <button
             type="button"
-            disabled={saving || !latestBall || reason.trim().length < 3}
-            onClick={() =>
+            disabled={saving || !selectedBall || sameBatterConflict || reason.trim().length < 3}
+            onClick={() => {
+              if (!selectedBall) return;
+              const isOffBatExtra = !extrasType || extrasType === "NO_BALL";
+              const extraRunsVal = !extrasType
+                ? 0
+                : extrasType === "WIDE" || extrasType === "NO_BALL"
+                  ? 1 + (extrasType === "WIDE" ? runsScored : 0)
+                  : Math.max(1, runsScored);
+              const batterRunsVal = isOffBatExtra ? runsScored : 0;
               void onConfirm({
-                targetBallId: latestBall?.id,
+                targetBallId: selectedBall.id,
                 targetLabel,
-                runsScored,
+                batsmanId: batsmanId || undefined,
+                nonStrikerId: nonStrikerId > 0 ? nonStrikerId : undefined,
+                bowlerId: bowlerId || undefined,
+                runsScored: batterRunsVal,
                 extrasType: extrasType || undefined,
-                extrasRuns: extrasType ? (extrasType === "WIDE" || extrasType === "NO_BALL" ? 1 : Math.max(1, runsScored)) : undefined,
+                extrasRuns: extraRunsVal,
                 isBoundary: runsScored === 4 || runsScored === 6,
                 isSix: runsScored === 6,
+                isWicket,
+                dismissalType: isWicket ? dismissalType : undefined,
+                dismissedPlayerId: isWicket ? (dismissedPlayerId || batsmanId) : undefined,
                 reason: reason.trim(),
-              })
-            }
+              });
+            }}
             className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-indigo-600 px-5 text-xs font-extrabold text-white shadow-md shadow-indigo-600/20 transition hover:bg-indigo-700 disabled:opacity-50"
           >
             <Check className="h-4 w-4" />

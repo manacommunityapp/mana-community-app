@@ -10,6 +10,8 @@ export interface PlayerOption {
   id: number;
   name: string;
   teamId?: number;
+  role?: string;
+  isCaptain?: boolean;
 }
 
 export type ConsoleTab = "commentary" | "scorecard" | "partnerships" | "audit" | "bowler";
@@ -69,11 +71,17 @@ export interface ExtraFormSubmission {
 export interface EditDeliverySubmission {
   targetBallId?: number;
   targetLabel: string;
+  batsmanId?: number;
+  nonStrikerId?: number;
+  bowlerId?: number;
   runsScored: number;
   extrasType?: string;
   extrasRuns?: number;
   isBoundary?: boolean;
   isSix?: boolean;
+  isWicket?: boolean;
+  dismissalType?: string;
+  dismissedPlayerId?: number;
   reason: string;
 }
 
@@ -295,6 +303,32 @@ export function resolveBowlerStats(
     wickets: bStat?.wickets ?? bStat?.wicketsTaken ?? 0,
     economy: bStat?.economy || "0.00",
   };
+}
+
+export function mapTeamsToPlayerOptions(teams: any[]): PlayerOption[] {
+  const playerList: PlayerOption[] = [];
+  for (const team of teams || []) {
+    const captainNormalized = String(team?.captainName || team?.ownerName || "")
+      .trim()
+      .replace(/\s+/g, " ")
+      .toLowerCase();
+    for (const p of team?.players || []) {
+      const name = String(p.playerName || p.name || "").trim();
+      const role = p.playerRole || p.role;
+      const isCaptain =
+        String(role || "").trim().toLowerCase() === "captain" ||
+        (Boolean(captainNormalized) &&
+          name.replace(/\s+/g, " ").toLowerCase() === captainNormalized);
+      playerList.push({
+        id: p.id,
+        name: name || `Player #${p.id}`,
+        teamId: team.id,
+        role,
+        isCaptain,
+      });
+    }
+  }
+  return playerList;
 }
 
 export type { BallEventData, BatterStateData, BowlerStateData, InningsStateData, LiveMatchStateData };

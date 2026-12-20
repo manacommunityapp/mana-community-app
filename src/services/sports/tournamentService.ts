@@ -424,6 +424,8 @@ export interface LiveMatchStateData {
   teamBId?: number;
   teamALogo?: string | null;
   teamBLogo?: string | null;
+  teamACaptainName?: string | null;
+  teamBCaptainName?: string | null;
   target?: number;
   oversLimit?: number;
   maxOversPerBowler?: number;
@@ -436,6 +438,26 @@ export interface LiveMatchStateData {
   matchVersion?: number;
   scorerFencingToken?: number;
   paused?: boolean;
+}
+
+export interface EditBallRequestData {
+  inningsNumber: number;
+  batsmanId?: number;
+  nonStrikerId?: number;
+  bowlerId?: number;
+  runsScored?: number;
+  isBoundary?: boolean;
+  isSix?: boolean;
+  extrasType?: string;
+  extrasRuns?: number;
+  isWicket?: boolean;
+  dismissalType?: string;
+  dismissedPlayerId?: number;
+  fielderId?: number;
+  commentary?: string;
+  reason: string;
+  expectedVersion?: number;
+  fencingToken?: number;
 }
 
 export interface InningsStateData {
@@ -1052,6 +1074,11 @@ export const tournamentService = {
   /** POST /api/tournament/match/{matchId}/correct-last-ball — replace the last ball in one step */
   async correctLastBall(matchId: number, data: BallEventRequestData): Promise<BallEventData> {
     return apiClient.post<BallEventData>(`/tournament/match/${matchId}/correct-last-ball`, data);
+  },
+
+  /** POST /api/tournament/match/{matchId}/balls/{ballId}/edit — edit any recorded delivery in the innings */
+  async editBall(matchId: number, ballId: number, data: EditBallRequestData): Promise<BallEventData> {
+    return apiClient.post<BallEventData>(`/tournament/match/${matchId}/balls/${ballId}/edit`, data);
   },
 
   /** POST /api/tournament/match/{matchId}/start-innings */

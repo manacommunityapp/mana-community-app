@@ -258,32 +258,48 @@ export function ScoreboardHero({
     battingTeamName === state.teamAName;
   const battingLogoUrl = isTeamABatting ? state.teamALogo : state.teamBLogo;
   const battingTeamId = isTeamABatting ? state.teamAId : state.teamBId;
+  const battingCaptainName = isTeamABatting ? state.teamACaptainName : state.teamBCaptainName;
+  const bowlingCaptainName = isTeamABatting ? state.teamBCaptainName : state.teamACaptainName;
 
   return (
     <div className="rounded-2xl bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 p-3 text-white shadow-md sm:p-5">
       {/* Compact Mobile Hero Row (matches Figma M01) */}
-      <div className="flex items-center justify-between gap-2 sm:hidden">
-        <div className="flex min-w-0 items-center gap-2">
-          <TeamLogoBadge
-            name={battingTeamName}
-            logoUrl={battingLogoUrl}
-            colorHex={battingTeamColor}
-            teamId={battingTeamId}
-            className="w-7 h-7 border border-white/20"
-            textClassName="text-[10px] font-bold"
-            roundedClassName="rounded-lg"
-          />
-          <span className="font-mono text-2xl font-black tracking-tight">
-            {innings.totalRuns}
-            <span className="text-rose-400">/</span>
-            <span className="text-rose-300">{innings.totalWickets}</span>
+      <div className="sm:hidden">
+        <div className="mb-1 flex items-center justify-between gap-2 text-[10px] text-slate-300">
+          <span className="truncate font-extrabold text-white">
+            {battingTeamName}
+            {battingCaptainName ? (
+              <span className="ml-1 font-semibold text-amber-300">· (C) {battingCaptainName}</span>
+            ) : null}
           </span>
-          <span className="font-mono text-xs font-bold text-amber-300">
-            ({innings.totalOvers}/{oversLimit})
+          <span className="shrink-0 truncate text-slate-400">
+            vs {bowlingTeamName}
+            {bowlingCaptainName ? ` (C: ${bowlingCaptainName})` : ""}
           </span>
         </div>
-        <div className="shrink-0 text-right font-mono text-[11px] font-bold text-emerald-300">
-          CRR {innings.runRate || "0.00"} · P&apos;ship {partnership.runs}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <TeamLogoBadge
+              name={battingTeamName}
+              logoUrl={battingLogoUrl}
+              colorHex={battingTeamColor}
+              teamId={battingTeamId}
+              className="w-7 h-7 border border-white/20"
+              textClassName="text-[10px] font-bold"
+              roundedClassName="rounded-lg"
+            />
+            <span className="font-mono text-2xl font-black tracking-tight">
+              {innings.totalRuns}
+              <span className="text-rose-400">/</span>
+              <span className="text-rose-300">{innings.totalWickets}</span>
+            </span>
+            <span className="font-mono text-xs font-bold text-amber-300">
+              ({innings.totalOvers}/{oversLimit})
+            </span>
+          </div>
+          <div className="shrink-0 text-right font-mono text-[11px] font-bold text-emerald-300">
+            CRR {innings.runRate || "0.00"} · P&apos;ship {partnership.runs}
+          </div>
         </div>
       </div>
 
@@ -294,7 +310,7 @@ export function ScoreboardHero({
             <span className="rounded-full border border-indigo-400/30 bg-indigo-500/20 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider text-indigo-200">
               {inningsNumber === 1 ? "1st Innings" : "2nd Innings"}
             </span>
-            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-white">
+            <span className="inline-flex flex-wrap items-center gap-1.5 text-xs font-extrabold text-white">
               <TeamLogoBadge
                 name={battingTeamName}
                 logoUrl={battingLogoUrl}
@@ -305,7 +321,15 @@ export function ScoreboardHero({
                 roundedClassName="rounded-md"
               />
               <span className="truncate">{battingTeamName}</span>
-              <span className="font-medium text-slate-400">vs {bowlingTeamName}</span>
+              {battingCaptainName && (
+                <span className="rounded bg-amber-400/15 px-1.5 py-0.2 text-[10px] font-bold text-amber-200">
+                  C: {battingCaptainName}
+                </span>
+              )}
+              <span className="font-medium text-slate-400">
+                vs {bowlingTeamName}
+                {bowlingCaptainName ? ` (C: ${bowlingCaptainName})` : ""}
+              </span>
             </span>
           </div>
 
@@ -460,7 +484,7 @@ export function PlayerStatCards({
                   <option value={0}>Select striker...</option>
                   {battingTeamPlayers.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name}
+                      {p.name}{p.isCaptain ? " (C)" : ""}
                     </option>
                   ))}
                 </select>
@@ -510,7 +534,7 @@ export function PlayerStatCards({
                   <option value={0}>Select non-striker...</option>
                   {battingTeamPlayers.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name}
+                      {p.name}{p.isCaptain ? " (C)" : ""}
                     </option>
                   ))}
                 </select>
@@ -579,7 +603,7 @@ export function PlayerStatCards({
                   const atQuota = parseFloat(st.overs) >= maxOversPerBowler;
                   return (
                     <option key={p.id} value={p.id} disabled={atQuota}>
-                      {p.name} ({st.overs} ov, {st.runs}r, {st.wickets}w)
+                      {p.name}{p.isCaptain ? " (C)" : ""} ({st.overs} ov, {st.runs}r, {st.wickets}w)
                       {atQuota ? " [MAX QUOTA]" : ""}
                     </option>
                   );
@@ -619,6 +643,7 @@ interface CurrentOverStripProps {
   ballsPerOver: number;
   isFreeHit: boolean;
   onEditLastBall: () => void;
+  onEditBall?: (ballId: number) => void;
 }
 
 export function CurrentOverStrip({
@@ -629,12 +654,16 @@ export function CurrentOverStrip({
   ballsPerOver,
   isFreeHit,
   onEditLastBall,
+  onEditBall,
 }: CurrentOverStripProps) {
   const currentOverZero = parseInt(innings.totalOvers.split(".")[0] || "0", 10) || 0;
   const currentOverNum = currentOverZero + 1;
   const emptySlots = Math.max(0, ballsPerOver - legalBallsInOver);
   const thisOverRuns = calculateOverRuns(innings.thisOver || []);
   const prevOvers = groupPreviousOvers(recentBalls, inningsNumber, currentOverZero);
+  const thisOverEvents = [...(recentBalls || [])]
+    .filter((b) => b.inningsNumber === inningsNumber && b.overNumber === currentOverZero)
+    .sort((a, b) => (a.deliveryNumber || a.id || 0) - (b.deliveryNumber || b.id || 0));
 
   return (
     <div className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50/75 p-2.5 sm:space-y-2 sm:rounded-2xl sm:p-3.5">
@@ -656,17 +685,27 @@ export function CurrentOverStrip({
 
       {/* Visual Ball Chips */}
       <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:pb-0">
-        {(innings.thisOver || []).map((ball, idx) => (
-          <button
-            key={idx}
-            type="button"
-            onClick={idx === innings.thisOver.length - 1 ? onEditLastBall : undefined}
-            title={idx === innings.thisOver.length - 1 ? "Tap to correct last delivery" : undefined}
-            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-[10px] font-black transition active:scale-95 sm:h-8 sm:w-8 sm:text-[11px] ${ballColor(ball)}`}
-          >
-            {ball}
-          </button>
-        ))}
+        {(innings.thisOver || []).map((ball, idx) => {
+          const eventMatch = thisOverEvents[idx];
+          const canClick = Boolean(eventMatch?.id && onEditBall) || idx === innings.thisOver.length - 1;
+          return (
+            <button
+              key={eventMatch?.id ?? idx}
+              type="button"
+              onClick={
+                eventMatch?.id && onEditBall
+                  ? () => onEditBall(eventMatch.id)
+                  : idx === innings.thisOver.length - 1
+                    ? onEditLastBall
+                    : undefined
+              }
+              title={canClick ? "Tap to edit this delivery" : undefined}
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-[10px] font-black transition active:scale-95 sm:h-8 sm:w-8 sm:text-[11px] ${ballColor(ball)}`}
+            >
+              {ball}
+            </button>
+          );
+        })}
         {Array.from({ length: emptySlots }).map((_, idx) => (
           <span
             key={`empty-${idx}`}
@@ -905,6 +944,7 @@ interface MatchLiveTabsProps {
   queuedEvents: OfflineBallQueueEntry[];
   currentBowlerId?: number;
   maxOversPerBowler?: number;
+  onEditBall?: (ballId: number) => void;
 }
 
 export function MatchLiveTabs({
@@ -918,6 +958,7 @@ export function MatchLiveTabs({
   queuedEvents,
   currentBowlerId,
   maxOversPerBowler,
+  onEditBall,
 }: MatchLiveTabsProps) {
   const innBalls = [...recentBalls]
     .filter((b) => b.inningsNumber === inningsNumber)
@@ -973,9 +1014,23 @@ export function MatchLiveTabs({
                         `${b.bowlerName} to ${b.batsmanName}: ${b.isWicket ? "WICKET!" : `${b.runsScored} run(s)`}`}
                     </span>
                   </div>
-                  <span className="shrink-0 font-mono text-[11px] font-black text-slate-900">
-                    {b.totalRuns}/{b.totalWickets}
-                  </span>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="font-mono text-[11px] font-black text-slate-900">
+                      {b.totalRuns}/{b.totalWickets}
+                    </span>
+                    {onEditBall && b.id ? (
+                      <button
+                        type="button"
+                        onClick={() => onEditBall(b.id)}
+                        title="Edit this delivery"
+                        aria-label={`Edit over ${b.overNumber + 1}.${b.ballNumber}`}
+                        className="inline-flex h-6 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-1.5 text-[10px] font-bold text-slate-600 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
+                      >
+                        <Edit3 className="h-3 w-3" />
+                        <span>Edit</span>
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
               ))
             )}

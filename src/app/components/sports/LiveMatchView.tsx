@@ -555,9 +555,16 @@ export function LiveMatchView({ matchId, maxOvers, roundName, tournamentName, ev
                     textClassName="text-[11px] font-extrabold"
                     roundedClassName="rounded-lg"
                   />
-                  <span className="font-bold text-sm sm:text-base tracking-wide text-slate-900 dark:text-white truncate">
-                    {state.teamAName}
-                  </span>
+                  <div className="min-w-0">
+                    <span className="block font-bold text-sm sm:text-base tracking-wide text-slate-900 dark:text-white truncate">
+                      {state.teamAName}
+                    </span>
+                    {state.teamACaptainName && (
+                      <span className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
+                        Capt: {state.teamACaptainName}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 {isTeamABattingNow && !isMatchCompleted ? (
                   <span className="text-[10px] bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/30 dark:text-indigo-200 dark:border-indigo-400/40 font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0">
@@ -617,9 +624,16 @@ export function LiveMatchView({ matchId, maxOvers, roundName, tournamentName, ev
                     textClassName="text-[11px] font-extrabold"
                     roundedClassName="rounded-lg"
                   />
-                  <span className="font-bold text-sm sm:text-base tracking-wide text-slate-900 dark:text-white truncate">
-                    {state.teamBName}
-                  </span>
+                  <div className="min-w-0">
+                    <span className="block font-bold text-sm sm:text-base tracking-wide text-slate-900 dark:text-white truncate">
+                      {state.teamBName}
+                    </span>
+                    {state.teamBCaptainName && (
+                      <span className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
+                        Capt: {state.teamBCaptainName}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 {isTeamBBattingNow && !isMatchCompleted ? (
                   <span className="text-[10px] bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/30 dark:text-indigo-200 dark:border-indigo-400/40 font-extrabold px-2 py-0.5 rounded-full uppercase tracking-wider shrink-0">
