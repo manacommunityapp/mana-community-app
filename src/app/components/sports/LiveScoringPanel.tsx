@@ -21,6 +21,7 @@ import {
   tournamentService,
   type LiveMatchStateData,
   type BallEventRequestData,
+  type BallEventData,
 } from "../../../services/sports/tournamentService";
 import { stompClient } from "../../../services/chat/stompClient";
 import {
@@ -50,6 +51,7 @@ import {
   calculateCurrentPartnership,
   calculateOverRuns,
   computeExtraImpact,
+  mapTeamsToPlayerOptions,
   oversStringToBalls,
   type AuditLogEntry,
   type ConsoleTab,
@@ -138,6 +140,8 @@ export function LiveScoringPanel({
     runs: 0,
   });
   const [showEditModal, setShowEditModal] = useState(false);
+  const [editingBallId, setEditingBallId] = useState<number | undefined>(undefined);
+  const [editableInningsBalls, setEditableInningsBalls] = useState<BallEventData[]>([]);
   const [showReplaceBatterModal, setShowReplaceBatterModal] = useState(false);
   const [showDeclareInningsConfirm, setShowDeclareInningsConfirm] = useState(false);
 
@@ -404,15 +408,7 @@ export function LiveScoringPanel({
     try {
       if (configId) {
         const teams = await tournamentService.getConfigTeams(configId);
-        const playerList: PlayerOption[] = [];
-        for (const team of teams) {
-          if (team.players) {
-            for (const p of team.players) {
-              playerList.push({ id: p.id, name: p.playerName, teamId: team.id });
-            }
-          }
-        }
-        setPlayers(playerList);
+        setPlayers(mapTeamsToPlayerOptions(teams));
         return;
       }
 
@@ -421,14 +417,7 @@ export function LiveScoringPanel({
         const resolvedConfigId = (detail as any)?.configId;
         if (resolvedConfigId) {
           const teams = await tournamentService.getConfigTeams(resolvedConfigId);
-          const playerList: PlayerOption[] = [];
-          for (const team of teams) {
-            if (team.players) {
-              for (const p of team.players) {
-                playerList.push({ id: p.id, name: p.playerName, teamId: team.id });
-              }
-            }
-          }
+          const playerList = mapTeamsToPlayerOptions(teams);
           if (playerList.length > 0) {
             setPlayers(playerList);
             return;
@@ -449,15 +438,7 @@ export function LiveScoringPanel({
         const match = matches.find((m: any) => m.matchId === matchId);
         if (match) {
           const teams = await tournamentService.getConfigTeams(cfg.id);
-          const playerList: PlayerOption[] = [];
-          for (const team of teams) {
-            if (team.players) {
-              for (const p of team.players) {
-                playerList.push({ id: p.id, name: p.playerName, teamId: team.id });
-              }
-            }
-          }
-          setPlayers(playerList);
+          setPlayers(mapTeamsToPlayerOptions(teams));
           return;
         }
       }
@@ -1037,6 +1018,25 @@ export function LiveScoringPanel({
     }
   };
 
+  const openEditDeliveryModal = useCallback(
+    async (ballId?: number) => {
+      setEditingBallId(ballId);
+      setEditableInningsBalls(
+        (state?.recentBalls || []).filter((b) => b.inningsNumber === inningsNumber)
+      );
+      setShowEditModal(true);
+      try {
+        const fullEvents = await tournamentService.getBallEvents(matchId, inningsNumber);
+        if (Array.isArray(fullEvents) && fullEvents.length > 0) {
+          setEditableInningsBalls(fullEvents);
+        }
+      } catch {
+        // Fallback to recentBalls already seeded above
+      }
+    },
+    [matchId, inningsNumber, state?.recentBalls]
+  );
+
   const handleEditDeliveryConfirm = async (payload: EditDeliverySubmission) => {
     if (leaseStatus !== "active" || fencingTokenRef.current == null) {
       toast.error(leaseMessage || "Active scorer lease required before correcting deliveries.");
@@ -1044,33 +1044,45 @@ export function LiveScoringPanel({
     }
     setSaving(true);
     try {
-      const runs = payload.runsScored;
       const extrasType = payload.extrasType || undefined;
-      const impact = extrasType
-        ? computeExtraImpact(
-            extrasType as ExtraFormSubmission["extrasType"],
-            runs,
-            houseRulesEnabled && houseRules.noExtraRuns,
-            houseRulesEnabled && houseRules.noFreeHits
-          )
-        : null;
-      const batterRuns = !extrasType || extrasType === "NO_BALL" ? runs : 0;
+      const batterRuns = payload.runsScored;
+      const extrasRuns = extrasType ? (payload.extrasRuns ?? 0) : 0;
 
-      const res = await tournamentService.correctLastBall(matchId, {
-        matchId,
-        inningsNumber,
-        batsmanId: batsmanId || 0,
-        bowlerId: bowlerId || 0,
-        runsScored: batterRuns,
-        isBoundary: runs === 4 || runs === 6,
-        isSix: runs === 6,
-        extrasType,
-        extrasRuns: impact ? impact.teamRuns - batterRuns : 0,
-        commentary: `[Corrected] ${payload.reason}`,
-        commandId: crypto.randomUUID(),
-        expectedVersion: matchVersionRef.current ?? state?.matchVersion,
-        fencingToken: fencingTokenRef.current,
-      });
+      const res = payload.targetBallId
+        ? await tournamentService.editBall(matchId, payload.targetBallId, {
+            inningsNumber,
+            batsmanId: payload.batsmanId,
+            nonStrikerId: payload.nonStrikerId,
+            bowlerId: payload.bowlerId,
+            runsScored: batterRuns,
+            isBoundary: Boolean(payload.isBoundary),
+            isSix: Boolean(payload.isSix),
+            extrasType: extrasType || "",
+            extrasRuns,
+            isWicket: Boolean(payload.isWicket),
+            dismissalType: payload.isWicket ? payload.dismissalType : undefined,
+            dismissedPlayerId: payload.isWicket ? payload.dismissedPlayerId : undefined,
+            commentary: `[Corrected] ${payload.reason}`,
+            reason: payload.reason,
+            expectedVersion: matchVersionRef.current ?? state?.matchVersion,
+            fencingToken: fencingTokenRef.current,
+          })
+        : await tournamentService.correctLastBall(matchId, {
+            matchId,
+            inningsNumber,
+            batsmanId: payload.batsmanId || batsmanId || 0,
+            nonStrikerId: payload.nonStrikerId || nonStrikerId || undefined,
+            bowlerId: payload.bowlerId || bowlerId || 0,
+            runsScored: batterRuns,
+            isBoundary: Boolean(payload.isBoundary),
+            isSix: Boolean(payload.isSix),
+            extrasType,
+            extrasRuns,
+            commentary: `[Corrected] ${payload.reason}`,
+            commandId: crypto.randomUUID(),
+            expectedVersion: matchVersionRef.current ?? state?.matchVersion,
+            fencingToken: fencingTokenRef.current,
+          });
       if (res?.matchVersion != null) {
         matchVersionRef.current = res.matchVersion;
       }
@@ -1079,12 +1091,16 @@ export function LiveScoringPanel({
         matchVersionRef.current = finalState.matchVersion;
       }
       setState(finalState);
+      if (finalState?.batsmanOnStrikeId) setBatsmanId(finalState.batsmanOnStrikeId);
+      if (finalState?.batsmanNonStrikeId) setNonStrikerId(finalState.batsmanNonStrikeId);
+      if (finalState?.currentBowlerId) setBowlerId(finalState.currentBowlerId);
       appendAuditLog({
         action: "EDIT_DELIVERY",
-        description: `Corrected ${payload.targetLabel} to ${payload.runsScored} run(s)${payload.extrasType ? ` (${payload.extrasType})` : ""}`,
+        description: `Corrected ${payload.targetLabel} to ${payload.runsScored} run(s)${payload.extrasType ? ` (${payload.extrasType})` : ""}${payload.isWicket ? " [WICKET]" : ""}`,
         reason: payload.reason,
       });
       setShowEditModal(false);
+      setEditingBallId(undefined);
       setLastBallToast("Delivery corrected");
       toast.success("Delivery corrected & logged in audit history");
     } catch (err: any) {
@@ -2024,7 +2040,8 @@ export function LiveScoringPanel({
                     legalBallsInOver={legalBallsInOver}
                     ballsPerOver={ballsPerOver}
                     isFreeHit={freeHit}
-                    onEditLastBall={() => setShowEditModal(true)}
+                    onEditLastBall={() => void openEditDeliveryModal()}
+                    onEditBall={(id) => void openEditDeliveryModal(id)}
                   />
                 </div>
 
@@ -2042,7 +2059,7 @@ export function LiveScoringPanel({
                     onOpenExtra={(t) => setExtraModalType(t)}
                     onOpenWicket={() => setShowWicketModal(true)}
                     onUndo={() => void handleUndo()}
-                    onEditLastBall={() => setShowEditModal(true)}
+                    onEditLastBall={() => void openEditDeliveryModal()}
                     onSwapStrike={() => {
                       const temp = batsmanId;
                       setBatsmanId(nonStrikerId);
@@ -2116,6 +2133,7 @@ export function LiveScoringPanel({
                     queuedEvents={queuedBalls}
                     currentBowlerId={bowlerId}
                     maxOversPerBowler={maxOversPerBowler}
+                    onEditBall={(id) => void openEditDeliveryModal(id)}
                   />
                 </div>
               </div>
@@ -2139,7 +2157,7 @@ export function LiveScoringPanel({
             </button>
             <button
               type="button"
-              onClick={() => setShowEditModal(true)}
+              onClick={() => void openEditDeliveryModal()}
               className="flex min-h-10 items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white text-[11px] font-bold text-slate-700"
             >
               <Edit3 className="h-3.5 w-3.5" /> Edit
@@ -2212,9 +2230,15 @@ export function LiveScoringPanel({
 
       <EditDeliveryModal
         isOpen={showEditModal}
-        onClose={() => setShowEditModal(false)}
-        recentBalls={state?.recentBalls || []}
+        onClose={() => {
+          setShowEditModal(false);
+          setEditingBallId(undefined);
+        }}
+        recentBalls={editableInningsBalls.length > 0 ? editableInningsBalls : state?.recentBalls || []}
         inningsNumber={inningsNumber}
+        initialBallId={editingBallId}
+        battingTeamPlayers={battingTeamPlayers}
+        bowlingTeamPlayers={bowlingTeamPlayers}
         saving={saving}
         onConfirm={handleEditDeliveryConfirm}
       />

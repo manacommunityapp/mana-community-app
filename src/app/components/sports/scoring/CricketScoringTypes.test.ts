@@ -1,12 +1,13 @@
 import { describe, it, expect } from "vitest";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { MatchLiveTabs } from "./ScoringConsoleSections";
+import { MatchLiveTabs, ScoreboardHero } from "./ScoringConsoleSections";
 import {
   calculateProjectedScore,
   calculateOverRuns,
   computeExtraImpact,
   calculateCurrentPartnership,
+  mapTeamsToPlayerOptions,
   oversStringToBalls,
 } from "./CricketScoringTypes";
 
@@ -139,5 +140,126 @@ describe("MatchLiveTabs Bowler tab", () => {
     );
 
     expect(html).toContain("No bowling stats recorded yet for Innings 2.");
+  });
+});
+
+describe("Captain visibility and delivery edit controls", () => {
+  it("flags captain entries from team captainName or playerRole", () => {
+    const players = mapTeamsToPlayerOptions([
+      {
+        id: 492,
+        captainName: "Vijay L",
+        players: [
+          { id: 1, playerName: "Vijay L", playerRole: "Captain" },
+          { id: 2, playerName: "Sahishnu", playerRole: "" },
+        ],
+      },
+      {
+        id: 493,
+        ownerName: "Shreyansh",
+        players: [{ id: 3, playerName: "Shreyansh" }],
+      },
+    ]);
+
+    expect(players).toEqual([
+      { id: 1, name: "Vijay L", teamId: 492, role: "Captain", isCaptain: true },
+      { id: 2, name: "Sahishnu", teamId: 492, role: undefined, isCaptain: false },
+      { id: 3, name: "Shreyansh", teamId: 493, role: undefined, isCaptain: true },
+    ]);
+  });
+
+  it("displays team captain names in ScoreboardHero and Edit buttons in Commentary", () => {
+    const state = {
+      matchId: 508,
+      status: "LIVE",
+      currentInnings: 1,
+      teamAId: 493,
+      teamBId: 492,
+      teamAName: "Shreyansh Team",
+      teamBName: "Vijay Team",
+      teamACaptainName: "Shreyansh",
+      teamBCaptainName: "Vijay L",
+      teamAColor: "#6366f1",
+      teamBColor: "#f97316",
+      oversLimit: 8,
+      ballsPerOver: 6,
+      maxOversPerBowler: 2,
+      innings1: {
+        battingTeamId: 493,
+        battingTeamName: "Shreyansh Team",
+        totalRuns: 10,
+        totalWickets: 0,
+        totalOvers: "0.2",
+        runRate: "30.00",
+        batters: [],
+        bowlers: [],
+        thisOver: ["4", "6"],
+      },
+      innings2: {
+        battingTeamId: 492,
+        battingTeamName: "Vijay Team",
+        totalRuns: 0,
+        totalWickets: 0,
+        totalOvers: "0.0",
+        runRate: "0.00",
+        batters: [],
+        bowlers: [],
+        thisOver: [],
+      },
+      recentBalls: [],
+    };
+
+    const heroHtml = renderToStaticMarkup(
+      React.createElement(ScoreboardHero, {
+        state,
+        innings: state.innings1,
+        inningsNumber: 1,
+        battingTeamName: "Shreyansh Team",
+        bowlingTeamName: "Vijay Team",
+        battingTeamColor: "#6366f1",
+        partnership: { runs: 10, balls: 2 },
+        runsNeeded: null,
+        ballsRemaining: 46,
+        requiredRate: null,
+      })
+    );
+    expect(heroHtml).toContain("Shreyansh");
+    expect(heroHtml).toContain("Vijay L");
+
+    const tabsHtml = renderToStaticMarkup(
+      React.createElement(MatchLiveTabs, {
+        activeTab: "commentary",
+        onChangeTab: () => {},
+        innings: state.innings1,
+        inningsNumber: 1,
+        recentBalls: [
+          {
+            id: 77,
+            matchId: 508,
+            inningsNumber: 1,
+            overNumber: 0,
+            ballNumber: 1,
+            deliveryNumber: 1,
+            runsScored: 4,
+            isBoundary: true,
+            isSix: false,
+            extrasRuns: 0,
+            isWicket: false,
+            batsmanId: 438,
+            batsmanName: "Shreyansh Pola",
+            bowlerId: 411,
+            bowlerName: "Sahishnu",
+            totalRuns: 4,
+            totalWickets: 0,
+            totalOvers: "0.1",
+          },
+        ],
+        partnership: { runs: 4, balls: 1 },
+        auditLogs: [],
+        queuedEvents: [],
+        onEditBall: () => {},
+      })
+    );
+    expect(tabsHtml).toContain("Edit over 1.1");
   });
 });
