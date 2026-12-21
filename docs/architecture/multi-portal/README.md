@@ -271,10 +271,16 @@ readiness or approve legacy URL redirects.
 | Community Admin | Community-scoped paginated booking review and pending approval/rejection with explicit permissions | [mana-community-admin#2](https://github.com/manacommunityapp/mana-community-admin/pull/2) |
 | Sports | Community karate grading exam list and scheduling plus a permission gate for attendance | [mana-sports-portal#2](https://github.com/manacommunityapp/mana-sports-portal/pull/2) |
 | Shared backend | Karate tenant checks on direct program, batch and exam access and enrollment-scoped result recording | [mana-community-service#479](https://github.com/manacommunityapp/mana-community-service/pull/479) |
+| Service Provider | Explicit provider workspace selection and selected-community registration, catalog, request and work-order views | [mana-service-provider-portal#2](https://github.com/manacommunityapp/mana-service-provider-portal/pull/2) |
 
 The sports exam and attendance rollout depends on merging and deploying the
 karate tenant-isolation correction. Karate result recording still needs a
 minimal response projection and separate UI workflow.
+
+Service-provider profile selection is explicit in the portal. The underlying
+backend profile resolver still falls back to another owned profile when a
+specified community has no matching profile; the strict scoped resolver
+needs a separate compatibility review and correction.
 
 Household staff self-service remains a separate prerequisite. The current
 staff task API uses domestic-staff record IDs and resident assignment, with no
