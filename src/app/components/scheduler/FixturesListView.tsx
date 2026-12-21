@@ -30,6 +30,7 @@ export interface FixturesListViewProps {
   showSeedRank?: boolean;
   showAutoAdvanced?: boolean;
   onToggleAutoAdvanced?: () => void;
+  compactColumns?: boolean;
 }
 
 const DEFAULT_AVATAR =
@@ -381,6 +382,7 @@ export function FixturesListView({
   showSeedRank = false,
   showAutoAdvanced,
   onToggleAutoAdvanced,
+  compactColumns = false,
 }: FixturesListViewProps) {
   const [localShowAutoAdvanced, setLocalShowAutoAdvanced] = useState(true);
   const shouldShowAutoAdvanced = showAutoAdvanced ?? localShowAutoAdvanced;
@@ -479,9 +481,9 @@ export function FixturesListView({
     <div className="flex flex-col gap-6">
       {/* Top Filter & View Controls */}
       <div className="bg-white rounded-2xl p-4 border border-[rgba(99,102,241,0.12)] shadow-sm flex flex-col gap-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           {/* Search Box */}
-          <div className="relative flex-1 max-w-md">
+          <div className="relative flex-1 min-w-[200px]">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input
               type="text"
@@ -695,7 +697,7 @@ export function FixturesListView({
 
             {/* Layout: CARDS GRID */}
             {layoutMode === 'cards' && (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className={`grid grid-cols-1 md:grid-cols-2 ${compactColumns ? '' : 'lg:grid-cols-3'} gap-4`}>
                 {stageMatches.map(m => {
                   const hasConflicts = m.conflicts && m.conflicts.length > 0;
                   const courtDisplay = [m.venueName, m.courtName].filter(Boolean).join(' - ') || 'TBD';
@@ -715,8 +717,8 @@ export function FixturesListView({
 
                       {/* Header with Round Tag & Match Number */}
                       <div className="px-4 pt-3 pb-2.5 border-b border-slate-100 bg-slate-50/40">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className={`inline-flex items-center gap-1 text-[11px] font-black px-2.5 py-0.5 rounded-full border ${theme.badgeBg} ${theme.badgeText} ${theme.badgeBorder}`}>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className={`inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-black px-2.5 py-0.5 rounded-full border ${theme.badgeBg} ${theme.badgeText} ${theme.badgeBorder}`}>
                             <span>{theme.icon}</span>
                             <span>{stageName} · Match #{m.matchNumber}</span>
                           </span>
@@ -750,9 +752,9 @@ export function FixturesListView({
                       {/* Competitor VS Section */}
                       <div className="p-4 flex flex-col gap-3">
                         {/* Horizontal Desktop VS */}
-                        <div className="hidden sm:flex items-center justify-between gap-2 p-2.5 bg-slate-50/70 rounded-xl border border-slate-100">
+                        <div className="hidden sm:grid sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 p-2.5 bg-slate-50/70 rounded-xl border border-slate-100">
                           {/* Home Competitor */}
-                          <div className="flex items-center gap-2.5 w-[42%] min-w-0">
+                          <div className="flex items-center gap-2 min-w-0">
                             {isHomeBye ? (
                               <span className="text-xs font-bold text-slate-500 italic bg-slate-100 border border-slate-200 px-2 py-0.5 rounded">
                                 BYE
@@ -783,7 +785,7 @@ export function FixturesListView({
                           </div>
 
                           {/* Away Competitor */}
-                          <div className="flex items-center justify-end gap-2.5 w-[42%] min-w-0 text-right">
+                          <div className="flex items-center justify-end gap-2 min-w-0 text-right">
                             {isAwayBye ? (
                               <span className="text-xs font-bold text-slate-500 italic bg-slate-100 border border-slate-200 px-2 py-0.5 rounded">
                                 BYE
