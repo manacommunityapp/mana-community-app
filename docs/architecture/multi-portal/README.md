@@ -1,0 +1,257 @@
+# Mana Multi-Portal Architecture
+
+> Status: **Foundation and first workflow slices implemented** on branch
+> `feat/multi-portal-foundation`. This document records what is implemented
+> and what still needs product, security, backend or deployment decisions.
+
+## Goals
+
+- One shared backend platform and one user identity.
+- Independent UI repositories, deployments and release cycles per portal.
+- Shared design system, typed API client, auth/permission SDK and configuration.
+- Tenant isolation and audited privileged access across all workspaces.
+
+## Target repository layout
+
+### Core platform (shared backend)
+
+| Repository | Responsibility |
+| --- | --- |
+| `mana-community-service` | Shared backend APIs and business logic |
+| `mana-identity-service` | Authentication, identity and access management |
+| `mana-notification-service` | Email, SMS, WhatsApp and push notifications |
+
+### Portal applications (independent UI repos)
+
+| Portal id | Repository | Host key | Main UI modules |
+| --- | --- | --- | --- |
+| `resident` | `mana-resident-app` | `app` | Dashboard, Community, Activities, Marketplace, Jewellery, Bookings, My Mana |
+| `community-admin` | `mana-community-admin` | `community-admin` | Members, Finance, Events, Facilities, Complaints, Reports |
+| `super-admin` | `mana-super-admin` | `platform` | Communities, Organisations, Users, Permissions, Subscriptions, Platform Settings |
+| `vendor` | `mana-vendor-portal` | `vendor` | Store, Products, Inventory, Orders, Customers, Settlements |
+| `sports` | `mana-sports-portal` | `sports` | Academy, Coaches, Players, Sessions, Attendance, Tournaments |
+| `healthcare` | `mana-healthcare-portal` | `health` | Hospital, Doctors, Departments, Appointments, Diagnostics |
+| `service-provider` | `mana-service-provider-portal` | `partners` | Services, Requests, Technicians, Work Orders, Invoices |
+| `operations` | `mana-operations-app` | `ops` | Visitor Entry, Gate Management, Deliveries, Parcel Desk, Staff Tasks |
+
+Portal metadata is centralised in `packages/mana-types/src/portal.ts`
+(`PORTAL_IDS`, `PORTALS`, `PORTAL_LIST`) so apps, docs and tooling agree on ids,
+repository names and host keys. The actual domain suffix is still TBD,
+e.g. `app.<domain>`, `community-admin.<domain>`, …; `api.<domain>` fronts the
+shared backend. Host keys are only the first DNS label.
+
+### Shared frontend packages
+
+| Package | Target repository | Purpose | Status here |
+| --- | --- | --- | --- |
+| `@manacommunityapp/ui-kit` | `mana-ui-kit` | Design tokens + shared components | Started in `packages/mana-ui-kit` |
+| `@manacommunityapp/auth-sdk` | `mana-auth-sdk` | Portal workspace access, roles, permissions | Started in `packages/mana-auth-sdk` |
+| `@manacommunityapp/api-sdk` | `mana-api-sdk` | Typed HTTP client + auth contracts | Started in `packages/mana-api-sdk` |
+| `@manacommunityapp/types` | `mana-types` | Shared portal metadata, roles, permissions, API types | Started in `packages/mana-types` |
+| `@manacommunityapp/config` | `mana-config` | Shared TypeScript, ESLint, Vite and Tailwind config | Started in `packages/mana-config` |
+
+Packages are developed in the root pnpm workspace and maintained in five
+separate repositories. They use the `@manacommunityapp` scope, have
+tag-triggered publication workflows, and private version `0.1.0` releases are
+available from GitHub Packages.
+
+## Architecture at a glance
+
+```text
+                     ┌──────────────────────────────┐
+                     │  mana-identity-service       │
+                     │  One identity · login/SSO   │
+                     └──────────────┬───────────────┘
+                                    │
+  Resident UI   Community Admin UI   Vendor UI   Sports UI
+  Healthcare UI Service Provider UI  Operations  Super Admin
+        │              │              │             │
+        └──────────────┴──────┬───────┴─────────────┘
+                              │  @manacommunityapp/api-sdk (typed contracts)
+                     ┌────────▼─────────┐
+                     │  Shared Mana API │
+                     │  auth · perms ·  │
+                     │  business logic  │
+                     └────────┬─────────┘
+                              │
+                  shared database / infrastructure
+```
+
+Portals never call each other's databases or private APIs. Example: when a
+resident buys jewellery, the Resident App calls the shared backend; the Vendor
+Portal reads the same order through the shared backend. Cross-portal state
+changes flow through backend APIs/events only.
+
+## Architectural rules
+
+1. **One user identity.** A user can hold multiple roles and belong to multiple
+   communities/organisations.
+2. **Separate application access.** Each portal evaluates whether the signed-in
+   account is authorised for that workspace (`@manacommunityapp/auth-sdk`).
+3. **Tenant isolation.** Community A must never access Community B's data without
+   explicit authorisation. Modules and data scoping are enforced server-side;
+   the client SDK is a UX/defense-in-depth layer, never the authority.
+4. **Shared business logic.** Orders, payments, bookings and membership rules
+   live in backend services, not portal UIs.
+5. **Shared design system.** Buttons, forms, tables, modals and tokens come
+   from `@manacommunityapp/ui-kit`; portals may theme tokens and add specialised components.
+6. **Independent deployments.** A vendor UI change does not redeploy the
+   resident app.
+7. **Central audit logging.** Privileged actions and super-admin break-glass
+   access must be traceable in the backend.
+
+## Implementation order
+
+| Priority | Workstream | Status |
+| --- | --- | --- |
+| 1 | Stabilise `mana-community-service` (separate repo) | Not started here |
+| 2 | Refactor existing frontend into `mana-resident-app` | **Partial** — login/community gate, community-scoped events/facilities dashboard and read-only directories, personal facility booking history/cancellation, event registration history, resident helpdesk submission/tracking, plus marketplace browse/detail/wishlist/cart slice; other resident routes remain |
+| 3 | Extract `mana-community-admin` | **Partial** — login/community gate, member directory, upcoming events, facilities directory, complaint details/comments/working-status updates, finance summary, and income/expenditure report |
+| 4 | Create `mana-super-admin` | **Partial** — shared login/session, super-admin-only workspace gate, protected community/organisation/user directories, and read-only permissions matrix; mutations and other platform workflows remain |
+| 5 | Extract `mana-vendor-portal` | **Partial** — shared login/session, store, products, inventory, orders, customers and settlement screens |
+| 6 | Extract & publish `mana-ui-kit` (shared packages started early) | **Foundation published** — all five shared packages have private `0.1.0` releases |
+| 7 | Build `mana-sports-portal` | **Partial** — shared login/session, sports access gate, community tournament, trainer and session directories, platform coaching directories, karate attendance and community trainer reviews |
+| 8 | Build `mana-healthcare-portal` | **Partial** — shared login/session and healthcare access gate; diagnostics SLA, doctor utilization, referrals, no-show review and provider credential verification wired to office-scoped APIs |
+| 9 | Build `mana-service-provider-portal` | **Partial** — shared login/session, provider service offerings, assigned requests and work orders |
+| 10 | Build `mana-operations-app` | **Partial** — shared login/session, visitor entry, gate check-in/out, delivery passes and parcel pickup |
+
+The shared packages were deliberately started before any portal extraction so
+new apps do not copy components, auth checks or API code.
+
+## What exists on this branch
+
+- `docs/architecture/multi-portal/README.md` (this file)
+- `docs/architecture/multi-portal/portal-extraction-map.md` — initial inventory
+  and candidate mapping of routes, workspaces, components, API services, auth
+  and role permissions.
+- `docs/architecture/multi-portal/resident-marketplace-cart-map.md` — traced
+  cart, wishlist, checkout, storage, and payment dependencies for the first
+  resident feature extraction slice.
+- `docs/architecture/multi-portal/community-admin-members-map.md` — source API,
+  access rules and open tenant-verification item for the first admin feature.
+- `docs/architecture/multi-portal/community-admin-events-map.md` — upcoming
+  events extraction, active-community API behavior, and authorization limits.
+- `docs/architecture/multi-portal/community-admin-facilities-map.md` — facility
+  directory extraction and backend permission/tenant checks.
+- `docs/architecture/multi-portal/community-admin-complaints-map.md` — ticket
+  list extraction, pagination, permission, and tenant checks.
+- `docs/architecture/multi-portal/community-admin-finance-map.md` — finance
+  summary extraction and backend authorization/tenant checks.
+- `docs/architecture/multi-portal/community-admin-reports-map.md` — income and
+  expenditure report extraction and authorization/tenant checks.
+- `docs/architecture/multi-portal/super-admin-communities-map.md` — protected
+  platform community directory and response boundary.
+- `docs/architecture/multi-portal/super-admin-organizations-map.md` — protected
+  scalar organisation directory and endpoint boundary.
+- `docs/architecture/multi-portal/super-admin-users-map.md` — paginated
+  super-admin user projection and privacy boundary.
+- `docs/architecture/multi-portal/super-admin-permissions-map.md` — read-only
+  role-menu matrix and protected-write boundary.
+- `docs/architecture/multi-portal/super-admin-subscriptions-map.md` — protected
+  community SaaS subscription list and create/update workflow.
+- `docs/architecture/multi-portal/super-admin-navigation-map.md` — local route
+  map, browser history behavior, and deployment fallback requirement.
+- `docs/architecture/multi-portal/super-admin-audit-logs-map.md` — protected
+  platform-wide audit search, its data boundary, filters, and remaining privacy
+  checks.
+- `docs/architecture/multi-portal/vendor-orders-map.md` — seller-scoped order
+  queue and account-owned product directory, status policy, handover
+  verification, and role mapping follow-up.
+- The Super Admin overview reads the protected business revenue summary for the
+  current month and labels nullable or unavailable metrics instead of showing
+  them as zero.
+- `docs/architecture/multi-portal/route-inventory.csv` — generated route-level
+  paths, component references and resolved source files, direct service import
+  candidates, transitive local service and React context dependencies, direct
+  and inherited guard attributes, and heuristic portal suggestions. The
+  generator currently resolves 634/667 route records to a component source;
+  the remaining 33 are route layout/redirect nodes without a standalone
+  component symbol. It identifies
+  direct service imports on 475 routes, traces local service dependencies on 508
+  routes, and finds context dependencies on 176 routes. Treat the dependency list as
+  a starting point for API review; dynamic imports, runtime calls, URL
+  compatibility and portal ownership still need review before routes move.
+- `scripts/generate-route-api-candidate-inventory.mjs` produces
+  `service-endpoint-candidates.csv`, `route-api-coverage.csv`, and
+  `route-api-candidate-summary.md`. The current static pass found 3,883 HTTP
+  call-site candidates across 296 dependent service files. Route-to-service
+  coverage is file-level and deliberately over-inclusive; each operation still
+  needs review against backend contracts, tenant scope, and authorization.
+- Regenerate the two inventories with `npm run multi-portal:route-inventory`
+  followed by `npm run multi-portal:api-candidates`.
+- `docs/architecture/multi-portal/route-ownership-summary.md` — generated
+  candidate-route counts by portal. Unmatched routes are marked unassigned for
+  explicit review instead of defaulting to the resident app.
+- `pnpm-workspace.yaml` + `packages/*`:
+  - `@manacommunityapp/types` — portal registry, roles, core permissions, auth/API contracts.
+  - `@manacommunityapp/auth-sdk` — `evaluatePortalAccess`, `PortalAccessProvider`, permission
+    helpers, a route-specific marketplace rule, and a community-admin rule that
+    requires a selected community; rules for all eight portals with no-fail-open
+    semantics.
+  - `@manacommunityapp/api-sdk` — cookie-auth fetch client with CSRF, portal header, envelope
+    unwrapping, structured errors, `createAuthApi`, typed resident marketplace and
+    vendor commerce, visitor gate, and staff parcel operations.
+  - `@manacommunityapp/ui-kit` — Mana design tokens CSS + Button, Card, Badge, Input/FormField,
+    DataTable, Modal, PageHeader, StatCard, EmptyState, Spinner, AppShell.
+  - `@manacommunityapp/config` — shared tsconfig base, ESLint flat-config factory, Vite config
+    factory and Tailwind v4 entry CSS.
+- Unit tests for each shared package, wired into the root Vitest run.
+- `npm run type-check:packages` and `npm run test:packages`, plus a CI step.
+- GitHub Packages publication workflows, repository links, and scoped npm config
+  in the standalone shared-package repositories.
+- Independent GitHub Actions build workflows and Nginx deployment templates in
+  all eight portal repositories. They produce static artifacts and preserve SPA
+  deep links, same-origin API requests and WebSocket routing.
+- Standalone shared-package TypeScript configurations and a compiled JavaScript
+  entry for the Vite config package. All five private GitHub Packages version
+  `0.1.0` releases succeeded, and the dependent repositories have Read grants.
+- The standalone frontend workspace lockfile was regenerated with pnpm 10.28.2.
+  A frozen install and all thirteen standalone TypeScript checks passed.
+  All eight portal builds also passed with the five shared package archives
+  installed in isolated pnpm checkouts. This verifies package exports without
+  local workspace links. All eight registry-backed GitHub Actions builds also
+  succeeded with the committed standalone pnpm lockfiles and frozen installs.
+  The builds upload the static bundles, Nginx templates, and lockfiles.
+
+## Repository status and remaining work
+
+- Thirteen local UI/package repositories exist in the separate frontend
+  workspace. All thirteen remotes under `manacommunityapp` are private.
+  The local and remote `feat/multi-portal-foundation` commits match for all
+  thirteen repositories. The initial `main` branches preserve the original
+  starter baseline.
+- The current monolith has not been changed to redirect users to extracted
+  portals; existing routes continue to work as before.
+- No backend split into `mana-identity-service` / `mana-notification-service`.
+- All five shared packages have published private version `0.1.0` through
+  the tag-triggered release workflows. The eight portals and shared-package
+  dependents have their required repository Read grants.
+- All eight portals have extracted local workflows. Sports includes tournament,
+  coaching, trainer and session directories, trainer review, karate attendance
+  and the player profile. Healthcare includes diagnostics, referrals, no-show
+  review and credential verification. Remaining production workflows are not
+  all extracted. The feature branch source is committed and pushed.
+  Deployment targets remain pending.
+- The 667-row route inventory is still an unreviewed candidate map. See
+  `route-review-backlog.md` for the ordered review queue; no source route is
+  approved for migration by the automated inventory alone.
+
+## Next steps
+
+1. Review and approve portal access rules in
+   `packages/mana-auth-sdk/src/access.ts` with backend/security owners (especially
+   healthcare/service-provider role names, which are forward-looking).
+2. Configure each portal's deployment target, TLS host, and shared API routing
+   using its deployment template and successful CI artifact.
+3. Continue extracting `mana-resident-app` route-by-route using
+   `portal-extraction-map.md`; review URL routing and deployment before
+   redirecting existing users.
+4. Continue the `mana-super-admin` and `mana-community-admin` workflows with
+   `createManaViteConfig`, `@manacommunityapp/ui-kit` and `@manacommunityapp/auth-sdk`; the Super Admin
+   portal now has protected communities, organisations, users, permissions,
+  subscription and audit workflows, plus a protected business revenue overview.
+5. Mark backend authorization prerequisites: workspace claim/endpoint,
+   tenant-scoped roles, audit events for privileged actions.
+6. Continue the Operations extraction from its visitor and parcel foundation.
+   Map remaining staff, parking, guard and safety APIs and permissions before
+   enabling those navigation items.

@@ -1,0 +1,215 @@
+# Route Review Backlog
+
+This is the work queue for validating the generated
+[`route-inventory.csv`](./route-inventory.csv). The inventory is evidence for
+review, not an approval to migrate. A route is complete only when its owner,
+access rules, tenant boundary, API behavior, and URL behavior have been checked
+against the source implementation and backend contract.
+
+## Snapshot
+
+- 667 route records are inventoried.
+- 634 route records resolve to a component source file. The other 33 are
+  redirects, `Outlet`/guard layouts, or path-only parent routes without a
+  standalone component symbol.
+- 508 routes have transitive service dependencies and 176 have context
+  dependencies. These counts overlap.
+- 370 have heuristic ownership `unassigned (review ownership)`.
+- 16 have no effective route guard detected by the inventory. This does not
+  establish that they are public; inspect router-level and backend controls.
+- No static `TenantGuard` was detected in the effective guard column. Tenant
+  scope may be enforced through workspace context or backend authorization and
+  must be verified at the API boundary.
+- The CSV review columns remain `pending` / `required`; no rows have been
+  approved for extraction.
+
+## Review order
+
+### 1. Review public routes and component resolution
+
+**Frontend route-definition review completed for the 16 records without a
+detected effective route guard.** Their definitions break down as follows:
+
+| Route group | Count | Source-level finding | Still to verify |
+| --- | ---: | --- | --- |
+| `/onboarding`, `/auth/resident-onboarding`, `/resident-auth` | 3 | Compatibility redirects to `/signup`; no auth gate | Query-string preservation and external links using legacy paths |
+| `/login`, `/signup`, `/forgot-password` | 3 | Intentionally public identity flows | Identity-service rate limits, OTP/reset-token rules, and canonical auth ownership |
+| `/privacy`, `/terms` | 2 | Public legal pages | Content ownership and legal URL continuity across domains |
+| `/public/manakit`, `/public/mkit`, `/public/tools` | 3 | `MKitDashboardRoute` is public when `useAuth().user` is absent; signed-in users are wrapped in `PermissionGuard requiredModule="MANAKIT_TOOLS"` | Permission hydration behavior and backend authorization for every tool API |
+| `/event-register/:eventId?` | 1 | Public registration flow; event/program, user, analytics, and payment service dependencies | Guest PII handling, payment authorization, spam controls, and community/event scoping |
+| `/education/apply/:code`, `/education/school/:code`, `/education/verify/:token` | 3 | Public code/token pages; institution enquiry/microsite and document-verification API calls | Code/token entropy, expiry/revocation, response minimization, enquiry abuse controls |
+| `/sports/register/external/:token` | 1 | Public external-form metadata and submission endpoints keyed by token | Token lifecycle, submission rate limits, PII retention, moderation/import rules |
+
+This closes only the static frontend classification. Keep these rows in the
+generated CSV as pending until backend checks, URL checks, and (where relevant)
+data-protection decisions are recorded. The generator now resolves local
+function wrappers to their defining router file; dependency lists for local
+wrappers stay empty to avoid attributing every route-module dependency to that
+wrapper. Dynamic imports still need manual tracing. The remaining 33 records
+are route nodes rather than unresolved component references. `MKitDashboardRoute`
+also shows why “no detected guard” must not be treated as “public”.
+
+### 2. Verify privileged and tenant-sensitive routes
+
+Review routes with `adminOnly`, `superAdminOnly`, role checks, tenant/community
+selectors, financial or membership mutations, moderation, and audit functions.
+The first static pass traced these 12 records through `PermissionGuard` and the
+route declarations. No explicit `TenantGuard` appears in their effective guard
+chains.
+
+| Route group | Routes | Client gate observed | Open verification |
+| --- | --- | --- | --- |
+| Platform-level | `/admin/audit-logs`, `/admin/business`, `/events/member-flow`, `/platform/revenue` | `superAdminOnly` | Verify server roles, cross-community scope, and audit-log/revenue data access. `/admin/business` and `/platform/revenue` use the same revenue dashboard component family. |
+| Community/feature admin | `/academy/admin`, `/cpos/properties/new`, `/deals/admin`, `/events/access`, `/events/dashboard-preview`, `/healthcare`, `/healthcare-ops` | `adminOnly`; several also require a module or event permissions | Verify the intended role set per product, community/organisation scoping, and server-side checks for every mutation/read. Healthcare's admin-only landing route needs a product decision for doctor/patient access. |
+| Sports administration | `/sports/analytics` | `sportsAdminOnly` + `SPORTS` module | Verify sports-admin community scope and backend report/export/payment endpoints. |
+
+`PermissionGuard` defines `adminOnly` as `ADMIN`, `COMMUNITY_ADMIN`, and
+`SUPER_ADMIN`; `sportsAdminOnly` also accepts `SPORTS_ADMIN`. `superAdminOnly`
+is a strict platform-role check. The client component additionally checks
+module and permission keys where declared, but this is not evidence that the
+server enforces the same rules.
+
+Two routes need an explicit least-privilege review: `/events/dashboard-preview`
+combines `adminOnly` with `anyPermissions` containing `VIEW_EVENTS` or
+`REGISTER_EVENT`, and `/events/access` uses `adminOnly` with event dashboard
+permissions. Confirm that these combinations match the intended event-admin
+roles and do not grant broader access than the page requires.
+
+This is only a frontend guard trace. Confirm tenant selection in the client
+request context and enforce community/organisation ownership at every backend
+endpoint. Treat this set as a first-pass privileged filter, not a complete list
+of sensitive routes; write operations and data-sensitive screens can be
+permission-protected without these role flags.
+
+### 3. Review the 370 unassigned routes by source module
+
+Use component source, route module, navigation registry workspace tags, guard
+attributes, and service dependencies together. Resolve mixed areas before
+choosing a portal, especially sports resident/admin workflows, vendor service
+booking, academy, marketplace administration, and public registration flows.
+Keep `shared-shell` candidates separate from product workflows.
+
+### 4. Trace APIs for service-dependent routes
+
+The first static endpoint pass is available in `service-endpoint-candidates.csv`
+and `route-api-coverage.csv`, generated by
+`scripts/generate-route-api-candidate-inventory.mjs`. It found 3,883 HTTP call
+sites in 296 service files and links route records to candidate files. This is
+file-level and intentionally over-inclusive: it does not prove that every call
+in a service module is used on that route. It also misses or may not resolve
+dynamic imports, runtime-selected branches, wrapper-generated URLs, and
+nonstandard clients.
+
+For each resolved feature, now inspect the candidate service functions and
+backend contract to record the actual HTTP method, endpoint, request/response
+shape, tenant selector, mutation side effects, and error behavior. Follow hooks,
+contexts, lazy imports, and runtime-selected service branches; the generated
+dependency list cannot prove runtime call coverage. Keep `api_review` pending
+until this manual check is done.
+
+### 5. Confirm URL compatibility and extraction readiness
+
+Record canonical path, query parameters, route parameters, redirects, external
+links, and required old-to-new host/path rewrites. Mark a route ready only when
+the target portal has its access check and required API integration and the
+backend enforces the same tenant and permission boundary.
+
+## Review record format
+
+For each reviewed source route, record:
+
+| Field | Required evidence |
+| --- | --- |
+| Portal owner | Product workflow owner; note shared shell if applicable |
+| Component | Resolved source file and route entry |
+| Access | Authentication, role, permission, module, and loading/failure behavior |
+| Tenant scope | How the active community/organisation is selected and enforced server-side |
+| API behavior | Service methods, endpoint/method, mutations, and side effects |
+| URL behavior | Parameters, query state, redirects, bookmarks, and external links |
+| Decision | `reviewed`, `needs backend change`, `needs product decision`, or `ready to extract` |
+
+Do not change generated `human_review` statuses by hand. Capture decisions in a
+review log and update the generator or a checked-in decisions overlay only
+after a reviewer has inspected the source and API behavior.
+
+## Current reviewed slice
+
+### Marketplace source trace (partial)
+
+| Source route/workflow | Source evidence | Finding |
+| --- | --- | --- |
+| `/marketplace` | `MarketplaceLayout` + `Marketplace`; `listingService.getListings`, category, flash-sale, group-order, dispute, moderation/admin, privacy, and automation services | Inherits `RequireAuth` and `VIEW_MARKETPLACE` + `MARKETPLACE`. `q` is a search parameter; many other workflows are selected by `tab`. |
+| `/marketplace/:id` | `ProductDetail`; `listingService.getById`, wishlist, reviews, offers, moderation report, automation, chat, cart | Same inherited marketplace gate. Includes mutations and interactive flows beyond simply reading a listing. |
+| `/marketplace/wishlist` | `WishlistPage`; wishlist get/add/remove and cart context | Same inherited marketplace gate. Add-to-cart navigation is part of the behavior. |
+| `/marketplace/orders` | `OrdersPage`; purchase/sales order queries, status/OTP and payment services | Same inherited marketplace gate. Buyer purchase history is extracted; sales, status/OTP actions, and payment retry remain out of scope for the resident slice. |
+| `/marketplace/sell`, `/marketplace/create`, `/marketplace/my-listings` | `CreateListingPage`, `MyListings`; listing create/update/status/delete and offers | Adds `CREATE_LISTING`; seller-side access and ownership checks must be verified separately. |
+
+The new resident portal implements listing browse/detail, wishlist, cart, and
+read-only buyer order history with typed listing/category/wishlist/order calls,
+behind the resident marketplace permission/module rule. This is an extraction implementation, not
+a completed review of every source marketplace route. The source listing query
+supports category, search, price range, seller, sort, and pagination; the
+extracted resident browse page carries search, category, price range, sort, and
+pagination. Seller filtering and broader tab workflows remain unextracted. The
+source also uses `?tab=` for vendors, deals, food, rentals, group orders,
+disputes, flash sales, and moderation/admin. The extracted index preserves
+`?tab=cart` and `?tab=orders`; other old tab URLs are not yet compatible with cutover.
+
+Tenant findings remain **partially unverified**: backend purchase and sales
+list endpoints now require the selected community and query by both user and
+community. Source listing responses include `communityId`, but the listing
+service call does not itself pass a community ID in its query. Confirm how the
+active community reaches the backend and verify server-side tenant filtering
+for listing reads and wishlist mutations.
+
+Seller listing ownership was tightened during extraction: both web and mobile
+`my-listings`, update, and status handlers now pass the authenticated user's
+selected community to `MarketListingService`; the repository filters the list
+by seller and community, and mutations reject records outside either scope.
+Seller deletion is a soft delete and now checks `Delete Listing`, seller
+identity, and selected community. Continue reviewing browse/detail and wishlist
+tenant behavior independently.
+
+### Resident event registration (backend tenant gate required)
+
+`POST /api/events/{id}/register` is the source registration endpoint. The
+controller allows signed-in resident/member roles and the service checks event
+publication/end/deadline, duplicate registration, capacity, and successful
+payment for paid events. In `EventService.register(eventId, user, request)`,
+the event is loaded by ID, but the traced method does not compare the event's
+community with the signed-in user's community before creating the registration.
+Do not extract this as a resident mutation until that backend tenant rule is
+implemented and verified, including the intended behavior for platform admins
+and event staff. Paid registration also depends on the existing payment-order
+flow, so payment initiation, confirmation, and retry must be reviewed as a
+separate workflow. The Resident portal feature branch now offers free-event
+registration and shows existing registrations; paid sign-up remains out of
+scope. That UI branch must not be deployed until the backend tenant-fix branch
+is reviewed and merged.
+
+### Operations shift handover (backend ownership check required)
+
+The existing guard handover service scopes list methods to the caller's
+community, and creation assigns the caller's community. However,
+`ShiftHandoverService.acknowledge(id, user)` loads a handover by ID and updates
+it without checking that its community matches the caller. Do not expose the
+acknowledgment mutation in the Operations portal until the backend enforces
+handover ownership and the UI sends the required acknowledgments for unresolved
+items. The generic `StaffTaskController` also has no staff-scoped list/status
+flow; its `/my` method returns resident-assigned tasks. This is not sufficient
+to enable the proposed Operations Staff Tasks workspace.
+
+### Super Admin audit API trace (backend boundary confirmed)
+
+`GET /api/admin/audit-logs` and `/stats` are protected by a strict
+`SUPER_ADMIN` role check. The search returns newest-first paginated records and
+supports exact module/action/user ID filters. The repository query intentionally
+has no tenant predicate, so this endpoint exposes a platform-wide audit view to
+platform super administrators. Audit entries include recorded old/new values,
+IP addresses, and correlation IDs. The extracted Super Admin portal now has a
+read-only page at `/audit-logs`; production rollout still needs a data-retention
+and field-redaction decision plus deployed cookie/host checks.
+No route in this source trace is marked `ready to extract` until backend
+authorization and tenant behavior are confirmed. Donations, group orders,
+lost-and-found, disputes, vendor storefronts, marketplace moderation/admin,
+flash sales, and full query-tab compatibility remain to be mapped.

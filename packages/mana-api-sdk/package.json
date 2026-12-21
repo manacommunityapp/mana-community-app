@@ -1,0 +1,24 @@
+{
+  "name": "@manacommunityapp/api-sdk",
+  "version": "0.1.1",
+  "private": false,
+  "description": "Typed HTTP client and auth contracts for the shared Mana backend.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@manacommunityapp/auth-sdk": "^0.1.0",
+    "@manacommunityapp/types": "^0.1.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/manacommunityapp/mana-api-sdk.git"
+  }
+}
