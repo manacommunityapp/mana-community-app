@@ -1,7 +1,7 @@
 # Mana Multi-Portal Architecture
 
-> Status: **Foundation and first workflow slices implemented** on branch
-> `feat/multi-portal-foundation`. This document records what is implemented
+> Status: **Foundation and first workflow slices merged into develop.**
+> This document records what is implemented
 > and what still needs product, security, backend or deployment decisions.
 
 ## Goals
@@ -255,6 +255,7 @@ new apps do not copy components, auth checks or API code.
 6. Continue the Operations extraction from its visitor and parcel foundation.
    Map remaining staff, parking, guard and safety APIs and permissions before
    enabling those navigation items.
+
 ## Current extraction increment
 
 Following the foundation merges into develop, the next portal branches add
@@ -267,6 +268,7 @@ readiness or approve legacy URL redirects.
 | Operations | Group arrivals, tower arrivals, amenity gate, utility vehicles, material gate passes and read-only community housekeeping tasks | [mana-operations-app#2](https://github.com/manacommunityapp/mana-operations-app/pull/2) |
 | Healthcare | Restricted office follow-up queue, due-date filters and completion; operational references and dates only in UI state | [mana-healthcare-portal#2](https://github.com/manacommunityapp/mana-healthcare-portal/pull/2) |
 | Resident | Facility slot availability and selection from the existing booking form; booking and cancellation refresh availability | [mana-resident-app#2](https://github.com/manacommunityapp/mana-resident-app/pull/2) |
+| Community Admin | Community-scoped paginated booking review and pending approval/rejection with explicit permissions | [mana-community-admin#2](https://github.com/manacommunityapp/mana-community-admin/pull/2) |
 
 Household staff self-service remains a separate prerequisite. The current
 staff task API uses domestic-staff record IDs and resident assignment, with no
