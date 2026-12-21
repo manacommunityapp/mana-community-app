@@ -104,9 +104,7 @@ export type ConsentPurpose =
   | 'THIRD_PARTY_SHARING'
   | 'BIOMETRIC'
   | 'HEALTH_RECORDS'
-  | 'CAREGIVER_ACCESS'
-  | 'COMMUNITY_GRAPH'
-  | 'VENDOR_SHARING';
+  | 'CAREGIVER_ACCESS';
 
 export type ConsentStatus = 'GRANTED' | 'REVOKED' | 'PENDING';
 
@@ -126,6 +124,14 @@ export interface ConsentGrantRequest {
   purpose: ConsentPurpose;
   noticeVersion: string;
   collectionPoint?: string;
+}
+
+interface HealthAccessRow {
+  id: number;
+  accessorName: string;
+  byPatient: boolean;
+  recordType: string;
+  accessedAt: string;
 }
 
 export interface HealthAccessEntry {
@@ -318,24 +324,17 @@ export const privacyService = {
 
   // ── Health / Privacy data access log ──────────────────────────────────────────
 
+  /** The latest 100 times somebody opened the user's health records, newest first. */
   async getHealthAccessLog(page = 0, size = 20): Promise<{ items: HealthAccessEntry[]; totalElements: number }> {
-    const res = await apiClient.get<any>(`/privacy/audit-log?page=${page}&size=${size}`);
-    const rawItems: any[] = Array.isArray(res) ? res : (res?.items ?? res?.content ?? []);
-    const items: HealthAccessEntry[] = rawItems.map((entry: any) => ({
-      id: entry.id,
-      accessedBy: entry.accessedBy ?? entry.actor ?? 'System',
-      accessorRole: entry.accessorRole ?? 'USER',
-      dataCategory: entry.dataCategory ?? entry.purpose ?? 'PRIVACY_CONSENT',
-      accessType: entry.accessType ?? (String(entry.action ?? '').includes('GRANT') ? 'VIEW' : 'EXPORT'),
-      accessedAt: entry.accessedAt ?? entry.timestamp ?? new Date().toISOString(),
-      justification: entry.justification ?? entry.action ?? entry.collectionPoint,
+    const rows = await apiClient.get<HealthAccessRow[]>('/privacy/health-access-log');
+    const items = rows.slice(page * size, (page + 1) * size).map((row): HealthAccessEntry => ({
+      id: row.id,
+      accessedBy: row.byPatient ? 'You' : row.accessorName,
+      accessType: 'VIEW',
+      dataCategory: row.recordType.replaceAll('_', ' ').toLowerCase(),
+      accessedAt: row.accessedAt,
     }));
-    const start = page * size;
-    const pagedItems = Array.isArray(res) ? items.slice(start, start + size) : items;
-    return {
-      items: pagedItems,
-      totalElements: res?.totalElements ?? res?.totalCount ?? items.length,
-    };
+    return { items, totalElements: rows.length };
   },
 
   // ── DPDP Rights Requests & Grievance Officer ────────────────────────────────

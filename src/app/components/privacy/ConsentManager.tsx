@@ -13,7 +13,7 @@ const PURPOSES: { id: ConsentPurpose; label: string; description: string; sensit
   {
     id: 'CAREGIVER_ACCESS',
     label: 'Caregiver Access',
-    description: 'Allow a designated caregiver to view your health records. Only you can add or remove caregivers.',
+    description: 'Let the caregivers you name in the mobile app see your health records. Withdrawing this removes every caregiver\u2019s access.',
     sensitive: true,
   },
   {
@@ -27,29 +27,28 @@ const PURPOSES: { id: ConsentPurpose; label: string; description: string; sensit
     description: 'Receive personalised offers and event announcements from the community.',
   },
   {
-    id: 'COMMUNITY_GRAPH',
-    label: 'Community Graph',
-    description: 'Allow your connections and activity to improve community discovery and recommendations.',
-  },
-  {
-    id: 'VENDOR_SHARING',
-    label: 'Vendor Data Sharing',
-    description: 'Share relevant profile data with verified service vendors for booking and fulfilment.',
+    id: 'THIRD_PARTY_SHARING',
+    label: 'Partner Home Services',
+    description: 'Share your contact with verified home service vendors when you raise a booking.',
   },
 ];
 
 export function ConsentManager() {
   const { consents, loading, hasConsent, grant, revoke, refresh } = useConsent();
   const [busy, setBusy] = useState<ConsentPurpose | null>(null);
+  const [failed, setFailed] = useState(false);
 
   const toggle = async (purpose: ConsentPurpose) => {
     setBusy(purpose);
+    setFailed(false);
     try {
       if (hasConsent(purpose)) {
         await revoke(purpose);
       } else {
         await grant(purpose);
       }
+    } catch {
+      setFailed(true);
     } finally {
       setBusy(null);
     }
@@ -80,6 +79,10 @@ export function ConsentManager() {
           <RefreshCw className="w-4 h-4" />
         </button>
       </div>
+
+      {failed && (
+        <p role="alert" className="text-xs text-red-600">This change could not be saved. Please try again.</p>
+      )}
 
       <div className="divide-y divide-border border border-border rounded-xl overflow-hidden">
         {PURPOSES.map(({ id, label, description, sensitive }) => {
