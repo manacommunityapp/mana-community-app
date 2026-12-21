@@ -65,6 +65,7 @@ import { TournamentOperationsHub } from "./admin/TournamentOperationsHub";
 import { MatchScoringRulesModal } from "./MatchScoringRulesModal";
 import { MatchScoringSetupModal } from "./MatchScoringSetupModal";
 import type { HouseRulesConfig } from "./utils/cricketUtils";
+import { parseCricketScoreSummary } from "./scoring/CricketScoringTypes";
 import { clearSetupDraft, hasCricketLiveOrTossProgress } from "./utils/cricketResume";
 import { EmergencyScoreModal } from "./EmergencyScoreModal";
 import { StageProgressionBar } from "./StageProgressionBar";
@@ -2020,10 +2021,13 @@ export function SportsSchedule() {
     if (isCricketSport(fixture.sport) && (fixture.configId || fixture.matchId)) {
       setCricketRosterLoading(true);
       try {
-        const [teams, detail] = await Promise.all([
+        const [teams, detail, liveState] = await Promise.all([
           fixture.configId ? tournamentService.getConfigTeams(fixture.configId).catch(() => []) : Promise.resolve([]),
-          fixture.matchId && fixture.status === "COMPLETED"
+          fixture.matchId
             ? tournamentService.getMatchDetail(fixture.matchId).catch(() => null)
+            : Promise.resolve(null),
+          fixture.matchId && fixture.status === "COMPLETED"
+            ? tournamentService.getLiveMatchState(fixture.matchId).catch(() => null)
             : Promise.resolve(null),
         ]);
         const normalizeRoster = (teamId?: number) => {
@@ -2040,13 +2044,41 @@ export function SportsSchedule() {
         setCricketPlayersA(rosterA);
         setCricketPlayersB(rosterB);
 
+        const normTeamName = (value?: string | null) =>
+          (value || "").trim().replace(/\s+/g, " ").toLowerCase();
+
+        const summaryFallback = (scoreText?: string | null): ManualCricketInnings | null => {
+          const parsed = parseCricketScoreSummary(scoreText);
+          if (!parsed) return null;
+          return {
+            ...emptyCricketInnings(),
+            runs: String(parsed.runs),
+            wickets: String(parsed.wickets),
+            overs: parsed.overs,
+          };
+        };
+
         if (detail) {
           if (detail.resultType) setScoreResultType(detail.resultType);
-          if (detail.matchNotes) setScoreMatchNotes(detail.matchNotes);
+          if (detail.matchNotes || detail.winMargin) {
+            setScoreMatchNotes(detail.matchNotes || detail.winMargin || "");
+          }
+          if (detail.winnerName) {
+            const winNorm = normTeamName(detail.winnerName);
+            if (fixture.team1 && winNorm === normTeamName(fixture.team1)) {
+              setScoreWinnerSide("A");
+              if (fixture.teamAId) setScoreWinnerId(fixture.teamAId);
+              setScoreWinnerName(detail.winnerName);
+            } else if (fixture.team2 && winNorm === normTeamName(fixture.team2)) {
+              setScoreWinnerSide("B");
+              if (fixture.teamBId) setScoreWinnerId(fixture.teamBId);
+              setScoreWinnerName(detail.winnerName);
+            }
+          }
           if (detail.tossWinnerName) {
-            if (fixture.team1 && detail.tossWinnerName.trim().toLowerCase() === fixture.team1.trim().toLowerCase()) {
+            if (fixture.team1 && normTeamName(detail.tossWinnerName) === normTeamName(fixture.team1)) {
               setScoreTossWinnerSide("A");
-            } else if (fixture.team2 && detail.tossWinnerName.trim().toLowerCase() === fixture.team2.trim().toLowerCase()) {
+            } else if (fixture.team2 && normTeamName(detail.tossWinnerName) === normTeamName(fixture.team2)) {
               setScoreTossWinnerSide("B");
             }
           }
@@ -2061,7 +2093,7 @@ export function SportsSchedule() {
             if (!inn) return emptyCricketInnings();
             const findIdByName = (name?: string) => {
               if (!name) return "";
-              const found = opponentRoster.find((p) => p.name.trim().toLowerCase() === name.trim().toLowerCase());
+              const found = opponentRoster.find((p) => normTeamName(p.name) === normTeamName(name));
               return found ? String(found.id) : "";
             };
             const parseExtra = (label: string) => {
@@ -2101,16 +2133,75 @@ export function SportsSchedule() {
             };
           };
 
-          if (detail.innings?.length) {
-            const innA = detail.innings.find(
-              (inn) => fixture.team1 && inn.battingTeamName?.trim().toLowerCase() === fixture.team1.trim().toLowerCase()
+          const findInningsForSide = (teamId?: number, teamName?: string) => {
+            if (!detail.innings?.length) return undefined;
+            if (teamId != null) {
+              const byId = detail.innings.find(
+                (inn) => inn.battingTeamId != null && Number(inn.battingTeamId) === Number(teamId)
+              );
+              if (byId) return byId;
+            }
+            if (teamName) {
+              return detail.innings.find((inn) => normTeamName(inn.battingTeamName) === normTeamName(teamName));
+            }
+            return undefined;
+          };
+
+          const innA = findInningsForSide(fixture.teamAId, fixture.team1);
+          const innB = findInningsForSide(fixture.teamBId, fixture.team2);
+          const fromLive = (sideId?: number, sideName?: string): ManualCricketInnings | null => {
+            if (!liveState) return null;
+            const liveInn = [liveState.innings1, liveState.innings2].find(
+              (item) =>
+                item &&
+                ((sideId != null && item.battingTeamId != null && Number(item.battingTeamId) === Number(sideId)) ||
+                  (sideName && normTeamName(item.battingTeamName) === normTeamName(sideName)))
             );
-            const innB = detail.innings.find(
-              (inn) => fixture.team2 && inn.battingTeamName?.trim().toLowerCase() === fixture.team2.trim().toLowerCase()
-            );
-            if (innA) setCricketTeamAScore(toManualInnings(innA, rosterB));
-            if (innB) setCricketTeamBScore(toManualInnings(innB, rosterA));
-          }
+            if (!liveInn || (liveInn.totalRuns === 0 && liveInn.totalWickets === 0 && liveInn.totalOvers === "0.0")) {
+              return null;
+            }
+            return {
+              ...emptyCricketInnings(),
+              runs: String(liveInn.totalRuns ?? 0),
+              wickets: String(liveInn.totalWickets ?? 0),
+              overs: String(liveInn.totalOvers || "0.0"),
+              batting: (liveInn.batters || []).map((row) => ({
+                playerId: String(row.playerId),
+                runsScored: String(row.runs ?? 0),
+                ballsFaced: String(row.balls ?? 0),
+                fours: String(row.fours ?? 0),
+                sixes: String(row.sixes ?? 0),
+                dismissalType: row.dismissalInfo ? row.dismissalInfo.toUpperCase().replace(/\s+/g, "_") : "",
+                dismissedByPlayerId: "",
+                fielderPlayerId: "",
+              })),
+              bowling: (liveInn.bowlers || []).map((row) => ({
+                playerId: String(row.playerId),
+                oversBowled: String(row.overs || "0.0"),
+                maidens: String(row.maidens ?? 0),
+                runsConceded: String(row.runs ?? 0),
+                wicketsTaken: String(row.wickets ?? 0),
+                dotBalls: String(row.dotBalls ?? 0),
+                wides: "0",
+                noBalls: "0",
+              })),
+            };
+          };
+
+          const resolvedA = innA
+            ? toManualInnings(innA, rosterB)
+            : summaryFallback(detail.scoreTeamA ?? fixture.score1) ?? fromLive(fixture.teamAId, fixture.team1);
+          const resolvedB = innB
+            ? toManualInnings(innB, rosterA)
+            : summaryFallback(detail.scoreTeamB ?? fixture.score2) ?? fromLive(fixture.teamBId, fixture.team2);
+
+          if (resolvedA) setCricketTeamAScore(resolvedA);
+          if (resolvedB) setCricketTeamBScore(resolvedB);
+        } else {
+          const fallbackA = summaryFallback(fixture.score1);
+          const fallbackB = summaryFallback(fixture.score2);
+          if (fallbackA) setCricketTeamAScore(fallbackA);
+          if (fallbackB) setCricketTeamBScore(fallbackB);
         }
       } catch {
         toast.error("Could not load team rosters for the cricket scorecard.");
@@ -2141,9 +2232,9 @@ export function SportsSchedule() {
       : null;
 
     if (isCricketFixture && [cricketTeamAScore, cricketTeamBScore].some(score =>
-      !score.runs.trim() || !score.wickets.trim() || !score.overs.trim() || score.batting.length === 0 || score.bowling.length === 0
+      !score.runs.trim() || !score.wickets.trim() || !score.overs.trim()
     )) {
-      toast.error("Enter both innings totals and add batting and bowling figures for each innings.");
+      toast.error("Enter runs, wickets, and overs for both innings before saving.");
       return;
     }
     if (isCricketFixture && [cricketTeamAScore, cricketTeamBScore].some(score =>
@@ -2157,6 +2248,7 @@ export function SportsSchedule() {
       return;
     }
     if (isCricketFixture && [cricketTeamAScore, cricketTeamBScore].some(score => {
+      if (score.batting.length === 0) return false;
       const batterRuns = score.batting.reduce((total, row) => total + (Number(row.runsScored) || 0), 0);
       const extras = [score.byes, score.legByes, score.wides, score.noBalls, score.penalty].reduce((total, value) => total + (Number(value) || 0), 0);
       return batterRuns + extras !== Number(score.runs);
@@ -2169,8 +2261,8 @@ export function SportsSchedule() {
       return;
     }
 
-    const winnerId = scoreResultType === "TIE" || scoreResultType === "DRAW" || scoreResultType === "NO_RESULT"
-      ? null : scoreWinnerId;
+    const hasExplicitWinnerResult = ["WIN", "WALK_OVER", "FORFEIT"].includes(scoreResultType);
+    const winnerId = !hasExplicitWinnerResult ? null : scoreWinnerId;
     const cricketRunsA = Number(cricketTeamAScore.runs) || 0;
     const cricketRunsB = Number(cricketTeamBScore.runs) || 0;
     const setWinnerSide = setResultValidation?.winnerSide ?? null;
@@ -2185,13 +2277,13 @@ export function SportsSchedule() {
       finalScoreB = String(setResultValidation.winsB);
     }
 
-    const effectiveWinnerId = scoreResultType !== "WIN"
+    const effectiveWinnerId = !hasExplicitWinnerResult
       ? undefined
       : isSetSportFixture
         ? (setWinnerSide === "A" ? fixture.teamAId : fixture.teamBId)
         : (winnerId ?? undefined);
 
-    const effectiveWinnerName = scoreResultType !== "WIN"
+    const effectiveWinnerName = !hasExplicitWinnerResult
       ? undefined
       : scoreWinnerName || (
           isSetSportFixture
@@ -2213,14 +2305,14 @@ export function SportsSchedule() {
       const firstInningsTeamId = firstBattingSide === "A" ? fixture.teamAId : fixture.teamBId;
       const secondInningsTeamId = firstBattingSide === "A" ? fixture.teamBId : fixture.teamAId;
 
-      const resolvedWinnerSideForRequest = scoreResultType === "WIN"
+      const resolvedWinnerSideForRequest = hasExplicitWinnerResult
         ? (isSetSportFixture ? (setWinnerSide ?? undefined) : (scoreWinnerSide ?? undefined))
         : undefined;
 
       const resultDetail = {
         matchId: fixture.matchId,
         winnerTeamId: effectiveWinnerId,
-        winnerName: scoreResultType === "WIN" ? (effectiveWinnerName || undefined) : undefined,
+        winnerName: hasExplicitWinnerResult ? (effectiveWinnerName || undefined) : undefined,
         winnerSide: resolvedWinnerSideForRequest,
         resultType: scoreResultType,
         scoreTeamA: finalScoreA,
@@ -3998,15 +4090,26 @@ export function SportsSchedule() {
                           </>
                         )}
                         {isCompleted && fixture.matchId && (
-                          <button
-                            type="button"
-                            onClick={() => openScoreEntry(fixture)}
-                            className="flex flex-1 sm:flex-none items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 min-h-10 sm:min-h-[34px] bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold rounded-xl sm:rounded-lg transition active:scale-[0.98] cursor-pointer border border-amber-200/80"
-                            title="Update scores or correct the final result for this completed match"
-                          >
-                            <Pencil className="w-3 h-3" />
-                            Edit Result
-                          </button>
+                          <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
+                            <button
+                              type="button"
+                              onClick={() => openLiveScoring(fixture)}
+                              className="flex flex-1 sm:flex-none items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 min-h-10 sm:min-h-[34px] bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold rounded-xl sm:rounded-lg transition active:scale-[0.98] cursor-pointer border border-indigo-200/80"
+                              title="Open scorer console to edit sets, adjust balls, or reopen match"
+                            >
+                              <Activity className="w-3 h-3" />
+                              Adjust Score
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openScoreEntry(fixture)}
+                              className="flex flex-1 sm:flex-none items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 min-h-10 sm:min-h-[34px] bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold rounded-xl sm:rounded-lg transition active:scale-[0.98] cursor-pointer border border-amber-200/80"
+                              title="Update scores or correct the final result for this completed match"
+                            >
+                              <Pencil className="w-3 h-3" />
+                              Edit Result
+                            </button>
+                          </div>
                         )}
                       </div>
                       <div className="flex items-center justify-end gap-1 shrink-0">
@@ -4315,7 +4418,7 @@ export function SportsSchedule() {
                   </button>
                   <button
                     onClick={handleScoreUpdateSubmit}
-                    disabled={scoreSaving || (isCricketSport(scoringFixture?.sport || "") && (cricketRosterLoading || !cricketPlayersA.length || !cricketPlayersB.length)) || (scoreResultType === "WIN" && !!scoringFixture?.matchId && !scoreWinnerId && !scoreWinnerSide && !isSetBasedSportName(scoringFixture?.sport || ""))}
+                    disabled={scoreSaving || (isCricketSport(scoringFixture?.sport || "") && cricketRosterLoading) || (["WIN", "WALK_OVER", "FORFEIT"].includes(scoreResultType) && !!scoringFixture?.matchId && !scoreWinnerId && !scoreWinnerSide && !isSetBasedSportName(scoringFixture?.sport || ""))}
                     className="w-full sm:w-auto px-4 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition shadow-md shadow-emerald-100 disabled:opacity-50 cursor-pointer"
                   >
                     {scoreSaving ? "Saving..." : scoringFixture?.status === "COMPLETED" ? "Update Result" : "Complete & Save"}

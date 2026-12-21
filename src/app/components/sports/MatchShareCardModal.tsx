@@ -13,7 +13,7 @@ import {
   Eye,
   Loader2,
 } from "lucide-react";
-import type { LiveMatchStateData } from "../../../services/sports/tournamentService";
+import { tournamentService, type LiveMatchStateData, type MatchDetailData } from "../../../services/sports/tournamentService";
 import {
   ballColor,
   remainingBalls,
@@ -22,6 +22,7 @@ import {
   shareMatchCardImage,
   canShareFiles,
 } from "./utils/cricketUtils";
+import { resolveShareCardState } from "./scoring/CricketScoringTypes";
 import { getCachedTeamLogo } from "./teams/teamImageUtils";
 import { toast } from "sonner";
 
@@ -51,10 +52,28 @@ export function MatchShareCardModal({
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedText, setCopiedText] = useState(false);
   const [hasFileShareSupport, setHasFileShareSupport] = useState(false);
+  const [detailFallback, setDetailFallback] = useState<MatchDetailData | null>(null);
 
   useEffect(() => {
     setHasFileShareSupport(canShareFiles());
   }, []);
+
+  useEffect(() => {
+    if (!isOpen || state.status !== "COMPLETED") {
+      setDetailFallback(null);
+      return;
+    }
+    let active = true;
+    void tournamentService
+      .getMatchDetail(matchId)
+      .then((d) => {
+        if (active) setDetailFallback(d);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isOpen, matchId, state.status]);
 
   const nameA = state.teamAName || teamAName || "Team A";
   const nameB = state.teamBName || teamBName || "Team B";
@@ -63,15 +82,18 @@ export function MatchShareCardModal({
   const currentInn = state.currentInnings === 1 ? inn1 : inn2;
   const oversLimit = state.oversLimit || 20;
 
-  // Format team scores
-  const scoreA = inn1
-    ? `${inn1.totalRuns}/${inn1.totalWickets} (${inn1.totalOvers} ov)`
-    : "0/0 (0.0 ov)";
-  const scoreB = inn2 && (inn2.totalRuns > 0 || inn2.totalWickets > 0 || inn2.totalOvers !== "0.0")
-    ? `${inn2.totalRuns}/${inn2.totalWickets} (${inn2.totalOvers} ov)`
-    : state.currentInnings === 1
-      ? "Yet to bat"
-      : "0/0 (0.0 ov)";
+  const resolvedShare = resolveShareCardState(state, {
+    teamAName: nameA,
+    teamBName: nameB,
+    scoreTeamA: detailFallback?.scoreTeamA,
+    scoreTeamB: detailFallback?.scoreTeamB,
+    winnerName: detailFallback?.winnerName,
+    winMargin: detailFallback?.winMargin,
+  });
+
+  const { sideA, sideB, isTeamABattingNow, winnerText } = resolvedShare;
+  const scoreA = sideA.scoreLine;
+  const scoreB = sideB.scoreLine;
 
   // Target and equation
   const isSecondInnings = state.currentInnings === 2;
@@ -81,21 +103,6 @@ export function MatchShareCardModal({
   const ballsRem = isSecondInnings && inn2 ? remainingBalls(inn2.totalOvers, oversLimit) : 0;
   const runsRem = target && inn2 ? Math.max(0, target - inn2.totalRuns) : 0;
   const rrr = target && inn2 ? requiredRunRate(target, inn2.totalRuns, inn2.totalOvers, oversLimit) : null;
-
-  let winnerText = "";
-  if (isCompleted) {
-    if (inn1 && inn2) {
-      if (inn1.totalRuns > inn2.totalRuns) {
-        winnerText = `${nameA} won by ${inn1.totalRuns - inn2.totalRuns} runs`;
-      } else if (inn2.totalRuns > inn1.totalRuns) {
-        winnerText = `${nameB} won by ${10 - inn2.totalWickets} wickets`;
-      } else {
-        winnerText = "Match Tied!";
-      }
-    } else {
-      winnerText = "Match Completed";
-    }
-  }
 
   // Active Players
   const striker = currentInn?.batters?.find((b) => b.playerId === state.batsmanOnStrikeId) ||
@@ -190,7 +197,7 @@ export function MatchShareCardModal({
     ctx.fillStyle = "rgba(15, 23, 42, 0.65)";
     roundRect(ctx, 48, 136, 520, 150, 16);
     ctx.fill();
-    ctx.strokeStyle = state.innings1.battingTeamId === state.teamAId ? "rgba(99, 102, 241, 0.5)" : "rgba(255, 255, 255, 0.08)";
+    ctx.strokeStyle = isTeamABattingNow ? "rgba(99, 102, 241, 0.5)" : "rgba(255, 255, 255, 0.08)";
     ctx.stroke();
 
     // Team A Badge
@@ -214,15 +221,17 @@ export function MatchShareCardModal({
 
     ctx.font = "900 48px 'Segoe UI', system-ui, sans-serif";
     ctx.fillStyle = "#f8fafc";
-    ctx.fillText(inn1 ? `${inn1.totalRuns}/${inn1.totalWickets}` : "0/0", 72, 238);
+    ctx.fillText(sideA.started ? `${sideA.runs}/${sideA.wickets}` : "Yet to bat", 72, 238);
 
-    ctx.font = "600 20px 'Segoe UI', system-ui, sans-serif";
-    ctx.fillStyle = "#38bdf8";
-    ctx.fillText(`(${inn1 ? inn1.totalOvers : "0.0"} / ${oversLimit} ov)`, 280, 238);
+    if (sideA.started) {
+      ctx.font = "600 20px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillText(`(${sideA.overs} / ${oversLimit} ov)`, 280, 238);
 
-    ctx.font = "500 15px 'Segoe UI', system-ui, sans-serif";
-    ctx.fillStyle = "#94a3b8";
-    ctx.fillText(`CRR: ${inn1 ? inn1.runRate : "0.00"}`, 72, 268);
+      ctx.font = "500 15px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText(`CRR: ${sideA.runRate}`, 72, 268);
+    }
 
     // VS Badge in Center
     ctx.fillStyle = "rgba(30, 41, 59, 0.9)";
@@ -241,7 +250,7 @@ export function MatchShareCardModal({
     ctx.fillStyle = "rgba(15, 23, 42, 0.65)";
     roundRect(ctx, width - 568, 136, 520, 150, 16);
     ctx.fill();
-    ctx.strokeStyle = state.innings2?.battingTeamId === state.teamBId ? "rgba(99, 102, 241, 0.5)" : "rgba(255, 255, 255, 0.08)";
+    ctx.strokeStyle = !isTeamABattingNow && isSecondInnings ? "rgba(99, 102, 241, 0.5)" : "rgba(255, 255, 255, 0.08)";
     ctx.stroke();
 
     // Team B Badge
@@ -265,16 +274,16 @@ export function MatchShareCardModal({
 
     ctx.font = "900 48px 'Segoe UI', system-ui, sans-serif";
     ctx.fillStyle = "#f8fafc";
-    ctx.fillText(inn2 && isSecondInnings ? `${inn2.totalRuns}/${inn2.totalWickets}` : isSecondInnings ? "0/0" : "Yet to bat", width - 544, 238);
+    ctx.fillText(sideB.started ? `${sideB.runs}/${sideB.wickets}` : "Yet to bat", width - 544, 238);
 
-    if (isSecondInnings && inn2) {
+    if (sideB.started) {
       ctx.font = "600 20px 'Segoe UI', system-ui, sans-serif";
       ctx.fillStyle = "#38bdf8";
-      ctx.fillText(`(${inn2.totalOvers} / ${oversLimit} ov)`, width - 340, 238);
+      ctx.fillText(`(${sideB.overs} / ${oversLimit} ov)`, width - 340, 238);
 
       ctx.font = "500 15px 'Segoe UI', system-ui, sans-serif";
       ctx.fillStyle = "#94a3b8";
-      ctx.fillText(`CRR: ${inn2.runRate}`, width - 544, 268);
+      ctx.fillText(`CRR: ${sideB.runRate}`, width - 544, 268);
     }
 
     // 4. Match Equation Banner / Target Bar
@@ -450,6 +459,9 @@ export function MatchShareCardModal({
     nameB,
     inn1,
     inn2,
+    sideA.scoreLine,
+    sideB.scoreLine,
+    isTeamABattingNow,
     oversLimit,
     isSecondInnings,
     target,

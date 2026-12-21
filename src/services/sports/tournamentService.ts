@@ -1093,6 +1093,18 @@ export const tournamentService = {
     return apiClient.post<LiveMatchStateData>(`/tournament/match/${matchId}/start-innings?${params.toString()}`, {});
   },
 
+  /** POST /api/tournament/match/{matchId}/reopen */
+  async reopenCricketMatch(
+    matchId: number,
+    concurrency?: { expectedVersion?: number; fencingToken?: number }
+  ): Promise<LiveMatchStateData> {
+    const params = new URLSearchParams();
+    if (concurrency?.expectedVersion != null) params.set("expectedVersion", String(concurrency.expectedVersion));
+    if (concurrency?.fencingToken != null) params.set("fencingToken", String(concurrency.fencingToken));
+    const qs = params.toString() ? `?${params.toString()}` : "";
+    return apiClient.post<LiveMatchStateData>(`/tournament/match/${matchId}/reopen${qs}`, {});
+  },
+
   /** POST /api/tournament/match/{matchId}/pause — pause or resume scoring on every device */
   async setScoringPaused(matchId: number, paused: boolean, fencingToken?: number): Promise<LiveMatchStateData> {
     const params = new URLSearchParams({ paused: String(paused) });
@@ -1176,6 +1188,18 @@ export const tournamentService = {
     if (concurrency?.fencingToken != null) params.set("fencingToken", String(concurrency.fencingToken));
     const qs = params.toString() ? `?${params.toString()}` : "";
     return apiClient.put(`/tournament/match/generic/${matchId}/periods${qs}`, periods);
+  },
+
+  /** POST /api/tournament/match/generic/{matchId}/reopen */
+  async reopenGenericMatch(
+    matchId: number,
+    concurrency?: { expectedVersion?: number; fencingToken?: number }
+  ): Promise<GenericMatchState> {
+    const params = new URLSearchParams();
+    if (concurrency?.expectedVersion != null) params.set("expectedVersion", String(concurrency.expectedVersion));
+    if (concurrency?.fencingToken != null) params.set("fencingToken", String(concurrency.fencingToken));
+    const qs = params.toString() ? `?${params.toString()}` : "";
+    return apiClient.post<GenericMatchState>(`/tournament/match/generic/${matchId}/reopen${qs}`, {});
   },
 
   /** GET /api/tournament/match/generic/{matchId}/player-stats */

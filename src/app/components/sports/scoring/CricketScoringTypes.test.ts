@@ -1,14 +1,17 @@
 import { describe, it, expect } from "vitest";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { MatchLiveTabs, ScoreboardHero } from "./ScoringConsoleSections";
+import { MatchLiveTabs, ScoreboardHero, CurrentOverStrip } from "./ScoringConsoleSections";
 import {
   calculateProjectedScore,
   calculateOverRuns,
   computeExtraImpact,
   calculateCurrentPartnership,
+  describeMatchWinnerBanner,
   mapTeamsToPlayerOptions,
   oversStringToBalls,
+  parseCricketScoreSummary,
+  resolveShareCardState,
 } from "./CricketScoringTypes";
 
 describe("CricketScoringTypes helpers", () => {
@@ -261,5 +264,173 @@ describe("Captain visibility and delivery edit controls", () => {
       })
     );
     expect(tabsHtml).toContain("Edit over 1.1");
+  });
+
+  it("refreshes CurrentOverStrip immediately after an over finishes and isolates opening over-2 extras", () => {
+    const over1Balls = Array.from({ length: 6 }, (_, i) => ({
+      id: i + 1,
+      matchId: 508,
+      inningsNumber: 1,
+      overNumber: 0,
+      ballNumber: i + 1,
+      deliveryNumber: i + 1,
+      runsScored: 1,
+      isBoundary: false,
+      isSix: false,
+      extrasRuns: 0,
+      isWicket: false,
+      batsmanId: 10,
+      batsmanName: "A",
+      bowlerId: 20,
+      bowlerName: "B",
+      totalRuns: i + 1,
+      totalWickets: 0,
+      totalOvers: `0.${i + 1}`,
+    }));
+
+    const completedOverHtml = renderToStaticMarkup(
+      React.createElement(CurrentOverStrip, {
+        innings: {
+          battingTeamId: 493,
+          battingTeamName: "Shreyansh Team",
+          totalRuns: 6,
+          totalWickets: 0,
+          totalOvers: "0.6",
+          runRate: "6.00",
+          batters: [],
+          bowlers: [],
+          thisOver: ["1", "1", "1", "1", "1", "1"],
+        },
+        inningsNumber: 1,
+        recentBalls: over1Balls,
+        legalBallsInOver: 6,
+        ballsPerOver: 6,
+        isFreeHit: false,
+        onEditLastBall: () => {},
+      })
+    );
+    expect(completedOverHtml).toContain("Ov 2 (0/6)");
+    expect(completedOverHtml).toContain("Over 1 Complete");
+    expect(completedOverHtml).toContain("Last Ov (1):");
+
+    const openingWideOver2Html = renderToStaticMarkup(
+      React.createElement(CurrentOverStrip, {
+        innings: {
+          battingTeamId: 493,
+          battingTeamName: "Shreyansh Team",
+          totalRuns: 7,
+          totalWickets: 0,
+          totalOvers: "0.6",
+          runRate: "7.00",
+          batters: [],
+          bowlers: [],
+          thisOver: ["1wd"],
+        },
+        inningsNumber: 1,
+        recentBalls: [
+          ...over1Balls,
+          {
+            id: 7,
+            matchId: 508,
+            inningsNumber: 1,
+            overNumber: 1,
+            ballNumber: 6,
+            deliveryNumber: 7,
+            runsScored: 0,
+            isBoundary: false,
+            isSix: false,
+            extrasType: "WIDE",
+            extrasRuns: 1,
+            isWicket: false,
+            batsmanId: 10,
+            batsmanName: "A",
+            bowlerId: 21,
+            bowlerName: "C",
+            totalRuns: 7,
+            totalWickets: 0,
+            totalOvers: "0.6",
+          },
+        ],
+        legalBallsInOver: 6,
+        ballsPerOver: 6,
+        isFreeHit: false,
+        onEditLastBall: () => {},
+      })
+    );
+    expect(openingWideOver2Html).toContain("Ov 2 (0/6)");
+    expect(openingWideOver2Html).toContain("1wd");
+    expect(openingWideOver2Html).toContain("Last Ov (1):");
+  });
+
+  it("resolves share card scores accurately by team identity and overridden totals", () => {
+    expect(describeMatchWinnerBanner("Royals", "Royals won by 7 wickets")).toBe("Royals won by 7 wickets");
+    expect(describeMatchWinnerBanner("Royals", "7 wickets")).toBe("Royals won by 7 wickets");
+    expect(parseCricketScoreSummary("96/3 (9.4 ov)")).toEqual({ runs: 96, wickets: 3, overs: "9.4" });
+
+    // Team B batted first (innings1 = teamBId 202, innings2 = teamAId 201)
+    const teamBBattedFirst = resolveShareCardState({
+      matchId: 901,
+      status: "COMPLETED",
+      currentInnings: 2,
+      teamAId: 201,
+      teamBId: 202,
+      teamAName: "Titans",
+      teamBName: "Royals",
+      teamAColor: "#111",
+      teamBColor: "#222",
+      innings1: {
+        battingTeamId: 202,
+        battingTeamName: "Royals",
+        totalRuns: 120,
+        totalWickets: 4,
+        totalOvers: "10.0",
+        runRate: "12.00",
+        batters: [],
+        bowlers: [],
+        thisOver: [],
+      },
+      innings2: {
+        battingTeamId: 201,
+        battingTeamName: "Titans",
+        totalRuns: 110,
+        totalWickets: 6,
+        totalOvers: "10.0",
+        runRate: "11.00",
+        batters: [],
+        bowlers: [],
+        thisOver: [],
+      },
+      recentBalls: [],
+    });
+    expect(teamBBattedFirst.sideA.scoreLine).toBe("110/6 (10.0 ov)");
+    expect(teamBBattedFirst.sideB.scoreLine).toBe("120/4 (10.0 ov)");
+    expect(teamBBattedFirst.winnerText).toBe("Royals won by 10 runs");
+
+    // Overridden completed match with empty live innings falls back to scoreTeamA/scoreTeamB
+    const overridden = resolveShareCardState(
+      {
+        matchId: 902,
+        status: "COMPLETED",
+        currentInnings: 2,
+        teamAId: 201,
+        teamBId: 202,
+        teamAName: "Titans",
+        teamBName: "Royals",
+        teamAColor: "#111",
+        teamBColor: "#222",
+        innings1: { battingTeamId: 201, battingTeamName: "Titans", totalRuns: 0, totalWickets: 0, totalOvers: "0.0", runRate: "0.00", batters: [], bowlers: [], thisOver: [] },
+        innings2: { battingTeamId: 202, battingTeamName: "Royals", totalRuns: 0, totalWickets: 0, totalOvers: "0.0", runRate: "0.00", batters: [], bowlers: [], thisOver: [] },
+        recentBalls: [],
+      },
+      {
+        scoreTeamA: "95/4 (10.0 ov)",
+        scoreTeamB: "96/3 (9.4 ov)",
+        winnerName: "Royals",
+        winMargin: "7 wickets",
+      }
+    );
+    expect(overridden.sideA.scoreLine).toBe("95/4 (10.0 ov)");
+    expect(overridden.sideB.scoreLine).toBe("96/3 (9.4 ov)");
+    expect(overridden.winnerText).toBe("Royals won by 7 wickets");
   });
 });

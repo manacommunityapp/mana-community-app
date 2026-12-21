@@ -6,6 +6,7 @@ import { SportsMatchPhotoGallery } from "./SportsMatchPhotoGallery";
 import { SportsMatchRatings } from "./SportsMatchRatings";
 import { toast } from "sonner";
 import { formatRoundStageLabel, getMatchStage, getStageMeta } from "../../../utils/sportsStageUtils";
+import { describeMatchWinnerBanner } from "./scoring/CricketScoringTypes";
 import { TeamLogoBadge } from "./teams/TeamLogoBadge";
 
 interface MatchDetailViewProps {
@@ -133,7 +134,8 @@ function formatScorecardText(d: MatchDetailData): string {
   lines.push(`${d.roundName} · Match #${d.matchNumber}`);
   if (d.scoreTeamA) lines.push(`${d.teamA.name}: ${d.scoreTeamA}`);
   if (d.scoreTeamB) lines.push(`${d.teamB.name}: ${d.scoreTeamB}`);
-  if (d.winnerName) lines.push(`🏆 ${d.winnerName} won${d.winMargin ? ` by ${d.winMargin}` : ""}`);
+  const resultBanner = describeMatchWinnerBanner(d.winnerName, d.winMargin);
+  if (resultBanner) lines.push(`🏆 ${resultBanner}`);
   if (d.tossWinnerName) lines.push(`Toss: ${d.tossWinnerName} — ${d.tossDecision}`);
 
   if (d.innings && d.innings.length > 0) {
@@ -296,11 +298,10 @@ export function MatchDetailView({ matchId, tournamentName, eventName, onClose }:
                 </div>
               </div>
 
-              {detail.winnerName && (
+              {(detail.winnerName || detail.winMargin) && (
                 <div className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-0.5 sm:py-1 bg-emerald-50 text-emerald-700 text-xs font-bold rounded-full border border-emerald-100">
                   <Trophy className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
-                  {detail.winnerName} won
-                  {detail.winMargin && ` by ${detail.winMargin}`}
+                  {describeMatchWinnerBanner(detail.winnerName, detail.winMargin)}
                 </div>
               )}
 

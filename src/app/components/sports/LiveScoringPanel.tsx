@@ -141,7 +141,9 @@ export function LiveScoringPanel({
   });
   const [showEditModal, setShowEditModal] = useState(false);
   const [editingBallId, setEditingBallId] = useState<number | undefined>(undefined);
+  const [editInningsNumber, setEditInningsNumber] = useState<1 | 2>(1);
   const [editableInningsBalls, setEditableInningsBalls] = useState<BallEventData[]>([]);
+  const [loadingEditBalls, setLoadingEditBalls] = useState(false);
   const [showReplaceBatterModal, setShowReplaceBatterModal] = useState(false);
   const [showDeclareInningsConfirm, setShowDeclareInningsConfirm] = useState(false);
 
@@ -613,7 +615,7 @@ export function LiveScoringPanel({
       setShowInningsBreak(true);
     } else if (isInitialSync && !fastMode) {
       if (overFinished && !nextBowler && current) {
-        const oversBowled = parseInt((current.totalOvers || "0").split(".")[0] || "0", 10);
+        const oversBowled = parseInt((current.totalOvers || "0").split(".")[0] || "0", 10) + 1;
         const overRuns = calculateOverRuns(current.thisOver || []);
         setCompletedOverInfo({ overNum: oversBowled, runs: overRuns });
         setShowNextBowlerModal(true);
@@ -920,10 +922,14 @@ export function LiveScoringPanel({
         }
 
         // Striker rotation
+        const wideBasePenalty = houseRulesEnabled && houseRules.noExtraRuns ? 0 : 1;
+        const wideRanRuns =
+          opts?.extrasType === "WIDE" ? Math.max(0, (opts.extrasRuns || 0) - wideBasePenalty) : 0;
         const isOddRunRally =
           (!opts?.extrasType && runsScored % 2 === 1) ||
           ((opts?.extrasType === "BYE" || opts?.extrasType === "LEG_BYE") &&
             (opts?.extrasRuns || 0) % 2 === 1) ||
+          (opts?.extrasType === "WIDE" && wideRanRuns % 2 === 1) ||
           (opts?.extrasType === "NO_BALL" && runsScored % 2 === 1) ||
           Boolean(opts?.battersCrossed);
 
@@ -1018,23 +1024,35 @@ export function LiveScoringPanel({
     }
   };
 
-  const openEditDeliveryModal = useCallback(
-    async (ballId?: number) => {
-      setEditingBallId(ballId);
+  const loadDeliveriesForInnings = useCallback(
+    async (targetInn: 1 | 2) => {
+      setEditInningsNumber(targetInn);
       setEditableInningsBalls(
-        (state?.recentBalls || []).filter((b) => b.inningsNumber === inningsNumber)
+        (state?.recentBalls || []).filter((b) => b.inningsNumber === targetInn)
       );
-      setShowEditModal(true);
+      setLoadingEditBalls(true);
       try {
-        const fullEvents = await tournamentService.getBallEvents(matchId, inningsNumber);
-        if (Array.isArray(fullEvents) && fullEvents.length > 0) {
+        const fullEvents = await tournamentService.getBallEvents(matchId, targetInn);
+        if (Array.isArray(fullEvents)) {
           setEditableInningsBalls(fullEvents);
         }
       } catch {
         // Fallback to recentBalls already seeded above
+      } finally {
+        setLoadingEditBalls(false);
       }
     },
-    [matchId, inningsNumber, state?.recentBalls]
+    [matchId, state?.recentBalls]
+  );
+
+  const openEditDeliveryModal = useCallback(
+    async (ballId?: number, targetInn?: 1 | 2) => {
+      const innToEdit: 1 | 2 = targetInn ?? (inningsNumber === 2 ? 2 : 1);
+      setEditingBallId(ballId);
+      setShowEditModal(true);
+      await loadDeliveriesForInnings(innToEdit);
+    },
+    [inningsNumber, loadDeliveriesForInnings]
   );
 
   const handleEditDeliveryConfirm = async (payload: EditDeliverySubmission) => {
@@ -1050,7 +1068,7 @@ export function LiveScoringPanel({
 
       const res = payload.targetBallId
         ? await tournamentService.editBall(matchId, payload.targetBallId, {
-            inningsNumber,
+            inningsNumber: editInningsNumber,
             batsmanId: payload.batsmanId,
             nonStrikerId: payload.nonStrikerId,
             bowlerId: payload.bowlerId,
@@ -1069,7 +1087,7 @@ export function LiveScoringPanel({
           })
         : await tournamentService.correctLastBall(matchId, {
             matchId,
-            inningsNumber,
+            inningsNumber: editInningsNumber,
             batsmanId: payload.batsmanId || batsmanId || 0,
             nonStrikerId: payload.nonStrikerId || nonStrikerId || undefined,
             bowlerId: payload.bowlerId || bowlerId || 0,
@@ -1091,6 +1109,9 @@ export function LiveScoringPanel({
         matchVersionRef.current = finalState.matchVersion;
       }
       setState(finalState);
+      if (finalState?.status !== "COMPLETED") {
+        setShowResultDashboard(false);
+      }
       if (finalState?.batsmanOnStrikeId) setBatsmanId(finalState.batsmanOnStrikeId);
       if (finalState?.batsmanNonStrikeId) setNonStrikerId(finalState.batsmanNonStrikeId);
       if (finalState?.currentBowlerId) setBowlerId(finalState.currentBowlerId);
@@ -1279,6 +1300,46 @@ export function LiveScoringPanel({
       toast.success("Final delivery undone. Match reopened for corrections.");
     } catch (err: any) {
       toast.error(err?.message || "Failed to reopen and undo delivery");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleReopenCompletedMatch = async () => {
+    setSaving(true);
+    try {
+      if (leaseStatus !== "active" || fencingTokenRef.current == null) {
+        await claimLease(true);
+        if (!activeLeaseRef.current || fencingTokenRef.current == null) {
+          toast.error(leaseMessage || "Could not acquire scorer lease to reopen match.");
+          return;
+        }
+      }
+      const s = await tournamentService.reopenCricketMatch(matchId, {
+        expectedVersion: matchVersionRef.current ?? state?.matchVersion,
+        fencingToken: fencingTokenRef.current,
+      });
+      if (s?.matchVersion != null) {
+        matchVersionRef.current = s.matchVersion;
+      }
+      setState(s);
+      setInningsNumber(s.currentInnings === 2 ? 2 : 1);
+      setShowResultDashboard(false);
+      toast.success("Match reopened to LIVE. You can continue feeding scoring or edit deliveries.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to reopen match");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handlePublishResultToFeed = async () => {
+    setSaving(true);
+    try {
+      await tournamentService.publishMatchResultToFeed(matchId);
+      toast.success("Match result posted / updated on the community feed!");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to post result to community feed");
     } finally {
       setSaving(false);
     }
@@ -1942,20 +2003,49 @@ export function LiveScoringPanel({
                 </div>
               </div>
               <div className="flex flex-col items-center justify-between gap-2.5 border-t border-slate-800 pt-3 sm:flex-row">
-                <button
-                  type="button"
-                  onClick={handleFixCompletedMatchError}
-                  disabled={saving}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs font-bold text-amber-300 hover:bg-amber-500/20 sm:w-auto"
-                >
-                  <Undo2 className="h-4 w-4" />
-                  <span>Fix Scoring Error (Reopen & Undo)</span>
-                </button>
-                <div className="flex w-full items-center gap-2 sm:w-auto">
+                <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+                  <button
+                    type="button"
+                    onClick={handleReopenCompletedMatch}
+                    disabled={saving}
+                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-3.5 py-2.5 text-xs font-bold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-50 sm:flex-none cursor-pointer"
+                  >
+                    <Play className="h-4 w-4" />
+                    <span>Resume Scoring (Reopen)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void openEditDeliveryModal(undefined, state?.innings2?.totalOvers && state.innings2.totalOvers !== "0.0" ? 2 : 1)}
+                    disabled={saving || leaseStatus !== "active"}
+                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-indigo-400/35 bg-indigo-500/15 px-3.5 py-2.5 text-xs font-bold text-indigo-200 hover:bg-indigo-500/25 disabled:opacity-50 sm:flex-none cursor-pointer"
+                  >
+                    <Edit3 className="h-4 w-4" />
+                    <span>Edit Any Ball</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleFixCompletedMatchError}
+                    disabled={saving}
+                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs font-bold text-amber-300 hover:bg-amber-500/20 disabled:opacity-50 sm:flex-none cursor-pointer"
+                  >
+                    <Undo2 className="h-4 w-4" />
+                    <span>Fix Scoring Error (Reopen & Undo)</span>
+                  </button>
+                </div>
+                <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+                  <button
+                    type="button"
+                    onClick={handlePublishResultToFeed}
+                    disabled={saving}
+                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-sky-400/35 bg-sky-500/15 px-3.5 py-2.5 text-xs font-bold text-sky-200 hover:bg-sky-500/25 disabled:opacity-50 sm:flex-none cursor-pointer"
+                  >
+                    <RefreshCw className="h-4 w-4" />
+                    <span>Post / Update Feed</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => setShowShareCardModal(true)}
-                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-500 sm:flex-none"
+                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-500 sm:flex-none cursor-pointer"
                   >
                     <Share2 className="h-4 w-4" />
                     <span>Share Match Card</span>
@@ -1963,7 +2053,7 @@ export function LiveScoringPanel({
                   <button
                     type="button"
                     onClick={onClose}
-                    className="flex-1 rounded-xl border border-slate-700 bg-slate-800 px-4 py-2.5 text-xs font-bold text-slate-200 hover:bg-slate-700 sm:flex-none"
+                    className="flex-1 rounded-xl border border-slate-700 bg-slate-800 px-4 py-2.5 text-xs font-bold text-slate-200 hover:bg-slate-700 sm:flex-none cursor-pointer"
                   >
                     Done
                   </button>
@@ -2113,7 +2203,10 @@ export function LiveScoringPanel({
                     onOpenReplaceBatter={() => setShowReplaceBatterModal(true)}
                     onOpenNextBowler={() => {
                       setCompletedOverInfo({
-                        overNum: parseInt(inn.totalOvers.split(".")[0] || "0", 10),
+                        overNum:
+                          legalBallsInOver >= ballsPerOver
+                            ? parseInt(inn.totalOvers.split(".")[0] || "0", 10) + 1
+                            : parseInt(inn.totalOvers.split(".")[0] || "0", 10),
                         runs: calculateOverRuns(inn.thisOver || []),
                       });
                       setShowNextBowlerModal(true);
@@ -2234,11 +2327,28 @@ export function LiveScoringPanel({
           setShowEditModal(false);
           setEditingBallId(undefined);
         }}
-        recentBalls={editableInningsBalls.length > 0 ? editableInningsBalls : state?.recentBalls || []}
-        inningsNumber={inningsNumber}
+        recentBalls={editableInningsBalls}
+        inningsNumber={editInningsNumber}
         initialBallId={editingBallId}
-        battingTeamPlayers={battingTeamPlayers}
-        bowlingTeamPlayers={bowlingTeamPlayers}
+        battingTeamPlayers={(() => {
+          const targetInn = editInningsNumber === 1 ? state?.innings1 : state?.innings2;
+          const batTeamId = targetInn?.battingTeamId;
+          return batTeamId ? players.filter((p) => !p.teamId || p.teamId === batTeamId) : battingTeamPlayers;
+        })()}
+        bowlingTeamPlayers={(() => {
+          const targetInn = editInningsNumber === 1 ? state?.innings1 : state?.innings2;
+          const batTeamId = targetInn?.battingTeamId;
+          const bowlTeamId = state && batTeamId === state.teamAId ? state.teamBId : state?.teamAId;
+          return bowlTeamId ? players.filter((p) => !p.teamId || p.teamId === bowlTeamId) : bowlingTeamPlayers;
+        })()}
+        hasSecondInnings={Boolean(state && ((state.currentInnings ?? 1) >= 2 || (state.innings2 && (state.innings2.totalRuns > 0 || state.innings2.totalWickets > 0 || state.innings2.totalOvers !== "0.0"))))}
+        innings1Label={`1st Inn: ${state?.innings1?.battingTeamName || scorerTeamAName}`}
+        innings2Label={`2nd Inn: ${state?.innings2?.battingTeamName || scorerTeamBName}`}
+        loadingBalls={loadingEditBalls}
+        onSwitchInnings={(innNum) => {
+          setEditingBallId(undefined);
+          void loadDeliveriesForInnings(innNum);
+        }}
         saving={saving}
         onConfirm={handleEditDeliveryConfirm}
       />
@@ -2527,8 +2637,8 @@ export function LiveScoringPanel({
         teamBId={state?.teamBId}
         teamAName={scorerTeamAName}
         teamBName={scorerTeamBName}
-        currentScoreA={state?.innings1 ? `${state.innings1.totalRuns}/${state.innings1.totalWickets}` : null}
-        currentScoreB={state?.innings2 ? `${state.innings2.totalRuns}/${state.innings2.totalWickets}` : null}
+        currentScoreA={inningsA ? `${inningsA.totalRuns}/${inningsA.totalWickets} (${inningsA.totalOvers} ov)` : null}
+        currentScoreB={inningsB ? `${inningsB.totalRuns}/${inningsB.totalWickets} (${inningsB.totalOvers} ov)` : null}
         currentPeriod={inningsNumber}
         onSuccess={() => {
           void fetchState();

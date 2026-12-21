@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
-import { Radio, X, Trophy, Play, Activity, ExternalLink, Search, ChevronRight, ChevronLeft, Flame, CheckCircle2, RotateCw, Loader2, Calendar, Clock, Sliders, Sparkles, Info, Phone, Mail, UserRound } from "lucide-react";
+import { Radio, X, Trophy, Play, Activity, ExternalLink, Search, ChevronRight, ChevronLeft, Flame, CheckCircle2, RotateCw, Loader2, Calendar, Clock, Sliders, Sparkles, Info, Phone, Mail, UserRound, Edit3 } from "lucide-react";
 import { toast } from "sonner";
 import { tournamentService, type FeedLiveMatch, type LiveMatchStateData, type GenericMatchState, type ScoringConfig, type TossDecision } from "../../../../services/sports/tournamentService";
 import { sportsEventService } from "../../../../services/sports/sportsEventService";
@@ -534,12 +534,15 @@ export function LiveMatchesStrip() {
       const hasLiveProgress = isCricketMatch
         ? hasCricketLiveOrTossProgress(liveState, match.scoreTeamA, match.scoreTeamB)
         : Boolean(match.scoreTeamA || match.scoreTeamB);
-      if (hasLiveProgress && (isCricketMatch || isLiveStatus(match.status))) {
+      const isCompletedMatch = String(match.status || "").toUpperCase() === "COMPLETED";
+      if (isCompletedMatch || (hasLiveProgress && (isCricketMatch || isLiveStatus(match.status)))) {
         setAllMatchesModalOpen(false);
+        setRecentResultsModalOpen(false);
         setScoreSetupMatch(null);
         setScoringMatch(enrichedMatch);
       } else {
         setAllMatchesModalOpen(false);
+        setRecentResultsModalOpen(false);
         setScoreSetupMatch(enrichedMatch);
       }
     } catch (error: any) {
@@ -1437,9 +1440,9 @@ export function LiveMatchesStrip() {
                     </p>
                   </div>
 
-                  {canManageMatches && !isCompleted && m.matchId ? (
+                  {canManageMatches && m.matchId ? (
                     <div className="flex shrink-0 items-center gap-1.5">
-                      {isUpcoming && (
+                      {!isCompleted && isUpcoming && (
                         <button
                           type="button"
                           disabled={startingMatchId === m.matchId}
@@ -1475,11 +1478,21 @@ export function LiveMatchesStrip() {
                           event.stopPropagation();
                           void handleScoreMatch(m);
                         }}
-                        className="inline-flex min-h-8 items-center justify-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 text-[10px] font-extrabold text-indigo-700 transition hover:bg-indigo-100 disabled:cursor-wait disabled:opacity-60 sm:px-2.5 sm:text-[11px]"
-                        title="Open the scorer for this match"
+                        className={`inline-flex min-h-8 items-center justify-center gap-1 rounded-lg border px-2 text-[10px] font-extrabold transition disabled:cursor-wait disabled:opacity-60 sm:px-2.5 sm:text-[11px] ${
+                          isCompleted
+                            ? "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                            : "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                        }`}
+                        title={isCompleted ? "Edit sets/balls or reopen this completed match" : "Open the scorer for this match"}
                       >
-                        {startingMatchId === m.matchId ? <Loader2 className="h-3 w-3 animate-spin" /> : <Activity className="h-3 w-3" />}
-                        Score
+                        {startingMatchId === m.matchId ? (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        ) : isCompleted ? (
+                          <Edit3 className="h-3 w-3" />
+                        ) : (
+                          <Activity className="h-3 w-3" />
+                        )}
+                        <span>{isCompleted ? "Edit Score" : "Score"}</span>
                       </button>
                     </div>
                   ) : (
@@ -1977,9 +1990,9 @@ export function LiveMatchesStrip() {
                           )}
 
                           <div className="flex shrink-0 items-center gap-1.5">
-                            {canManageMatches && !isCompleted && m.matchId && (
+                            {canManageMatches && m.matchId && (
                               <>
-                                {isUpcoming && (
+                                {!isCompleted && isUpcoming && (
                                   <button
                                     type="button"
                                     disabled={startingMatchId === m.matchId}
@@ -2001,11 +2014,21 @@ export function LiveMatchesStrip() {
                                     event.stopPropagation();
                                     void handleScoreMatch(m);
                                   }}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-extrabold text-indigo-700 transition hover:bg-indigo-100 disabled:cursor-wait disabled:opacity-60 cursor-pointer"
-                                  title="Open the scorer for this match"
+                                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-extrabold transition disabled:cursor-wait disabled:opacity-60 cursor-pointer ${
+                                    isCompleted
+                                      ? "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                                      : "border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                                  }`}
+                                  title={isCompleted ? "Edit scores or reopen this completed match" : "Open the scorer for this match"}
                                 >
-                                  {startingMatchId === m.matchId ? <Loader2 className="h-3 w-3 animate-spin" /> : <Activity className="h-3 w-3" />}
-                                  <span>Score</span>
+                                  {startingMatchId === m.matchId ? (
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                  ) : isCompleted ? (
+                                    <Edit3 className="h-3 w-3" />
+                                  ) : (
+                                    <Activity className="h-3 w-3" />
+                                  )}
+                                  <span>{isCompleted ? "Edit Score" : "Score"}</span>
                                 </button>
                               </>
                             )}
@@ -2401,14 +2424,31 @@ export function LiveMatchesStrip() {
                             </span>
                           )}
 
-                          <button
-                            type="button"
-                            onClick={() => setWatching(m)}
-                            className="inline-flex items-center gap-1 text-xs font-extrabold text-amber-700 hover:text-amber-900 bg-amber-50 hover:bg-amber-100 active:scale-95 px-2.5 py-1 rounded-lg border border-amber-200/60 transition-all cursor-pointer shrink-0"
-                          >
-                            <Play className="w-3 h-3 fill-amber-700" />
-                            <span>Scorecard →</span>
-                          </button>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {canManageMatches && m.matchId && (
+                              <button
+                                type="button"
+                                disabled={startingMatchId === m.matchId}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  void handleScoreMatch(m);
+                                }}
+                                className="inline-flex items-center gap-1 text-xs font-extrabold text-indigo-700 hover:text-indigo-900 bg-indigo-50 hover:bg-indigo-100 active:scale-95 px-2.5 py-1 rounded-lg border border-indigo-200/80 transition-all cursor-pointer shrink-0 disabled:opacity-60"
+                                title="Edit set/ball scores or reopen this completed match"
+                              >
+                                {startingMatchId === m.matchId ? <Loader2 className="w-3 h-3 animate-spin" /> : <Edit3 className="w-3 h-3" />}
+                                <span>Edit Score</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setWatching(m)}
+                              className="inline-flex items-center gap-1 text-xs font-extrabold text-amber-700 hover:text-amber-900 bg-amber-50 hover:bg-amber-100 active:scale-95 px-2.5 py-1 rounded-lg border border-amber-200/60 transition-all cursor-pointer shrink-0"
+                            >
+                              <Play className="w-3 h-3 fill-amber-700" />
+                              <span>Scorecard →</span>
+                            </button>
+                          </div>
                         </div>
                       </div>
                     );

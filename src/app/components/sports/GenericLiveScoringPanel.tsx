@@ -20,6 +20,7 @@ import {
   Edit3,
   Plus,
   Trash2,
+  ShieldAlert,
 } from "lucide-react";
 import { ConfettiCanvas } from "./utils/ConfettiCanvas";
 import {
@@ -568,6 +569,29 @@ export function GenericLiveScoringPanel({
       toast.error(err?.message || "Failed to save edited set scores");
     } finally {
       setSavingEditedSets(false);
+    }
+  };
+
+  const handleReopenCompletedMatch = async () => {
+    if (!state || saving) return;
+    setSaving(true);
+    try {
+      const updated = await tournamentService.reopenGenericMatch(matchId, {
+        expectedVersion: matchVersionRef.current ?? state.matchVersion,
+        fencingToken: fencingTokenRef.current,
+      });
+      if (updated?.matchVersion != null) {
+        matchVersionRef.current = updated.matchVersion;
+      }
+      setState(updated);
+      toast.success("Match reopened to LIVE for live scoring and adjustments.");
+    } catch (err: any) {
+      if ((err?.status ?? err?.response?.status) === 409) {
+        void fetchState();
+      }
+      toast.error(err?.message || "Could not reopen this completed match.");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -1144,31 +1168,26 @@ export function GenericLiveScoringPanel({
                   key={p.periodNumber}
                   type="button"
                   onClick={openEditSetsModal}
-                  disabled={isCompleted}
-                  title={isCompleted ? undefined : `Tap to edit ${p.periodLabel} or any set score`}
-                  className={`inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg font-semibold transition ${
-                    !isCompleted ? "cursor-pointer hover:ring-2 hover:ring-indigo-400/60" : ""
-                  } ${
+                  title={`Tap to edit ${p.periodLabel} or any set score`}
+                  className={`inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg font-semibold transition cursor-pointer hover:ring-2 hover:ring-indigo-400/60 ${
                     p.periodNumber === state.currentPeriod
                       ? "bg-indigo-100 dark:bg-indigo-900 text-indigo-700 dark:text-indigo-300 ring-1 ring-indigo-300"
                       : "bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300"
                   }`}
                 >
                   <span>{p.periodLabel}: {p.scoreTeamA}-{p.scoreTeamB}</span>
-                  {!isCompleted && <Edit3 className="w-3 h-3 opacity-60" />}
+                  <Edit3 className="w-3 h-3 opacity-60" />
                 </button>
               ))}
-              {!isCompleted && (
-                <button
-                  type="button"
-                  onClick={openEditSetsModal}
-                  className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-lg font-bold border border-indigo-200 bg-indigo-50/80 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300 transition cursor-pointer"
-                  title="Edit any set score or remove an accidental set"
-                >
-                  <Edit3 className="w-3 h-3" />
-                  <span>Edit Sets</span>
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={openEditSetsModal}
+                className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-lg font-bold border border-indigo-200 bg-indigo-50/80 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300 transition cursor-pointer"
+                title="Edit any set or period score or remove an accidental set"
+              >
+                <Edit3 className="w-3 h-3" />
+                <span>{isCompleted ? "Edit Set Scores" : "Edit Sets"}</span>
+              </button>
             </div>
           )}
 
@@ -1718,30 +1737,61 @@ export function GenericLiveScoringPanel({
           </div>
         )}
 
-        {/* Completed Match Post-to-Feed Banner */}
+        {/* Completed Match Post-to-Feed & Score Correction Banner */}
         {isCompleted && (
-          <div className="px-4 pb-3">
-            <div className="bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 rounded-xl p-3 flex items-center justify-between gap-3">
+          <div className="px-4 pb-3 space-y-2">
+            <div className="bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2.5">
               <div className="text-xs">
                 <span className="font-bold text-indigo-900 dark:text-indigo-200 block">Match Completed</span>
-                <span className="text-slate-500 dark:text-slate-400 text-[11px]">Publish official result card to Community Feed stream</span>
-              </div>
-              {hasPublishedResult ? (
-                <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white shadow-xs">
-                  <Check className="w-3.5 h-3.5" /> Posted
+                <span className="text-slate-500 dark:text-slate-400 text-[11px]">
+                  Edit set/final scores, reopen to live scoring, or post official result
                 </span>
-              ) : (
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {state.periods.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={openEditSetsModal}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-100 cursor-pointer"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>Edit Sets</span>
+                  </button>
+                )}
                 <button
                   type="button"
-                  disabled={publishingFeed}
-                  onClick={handlePublishResultToFeed}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white transition shadow-xs cursor-pointer disabled:opacity-50"
-                  title="Create an official result post in the Community Feed"
+                  onClick={() => setShowEmergencyModal(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white border border-amber-200 text-amber-800 hover:bg-amber-50 cursor-pointer"
                 >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>{publishingFeed ? "Posting..." : "Post Result to Feed"}</span>
+                  <ShieldAlert className="w-3.5 h-3.5" />
+                  <span>Adjust Result</span>
                 </button>
-              )}
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleReopenCompletedMatch()}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-amber-100 border border-amber-300 text-amber-900 hover:bg-amber-200 cursor-pointer disabled:opacity-50"
+                >
+                  <Undo2 className="w-3.5 h-3.5" />
+                  <span>Reopen</span>
+                </button>
+                {hasPublishedResult ? (
+                  <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white shadow-xs">
+                    <Check className="w-3.5 h-3.5" /> Posted
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={publishingFeed}
+                    onClick={handlePublishResultToFeed}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white transition shadow-xs cursor-pointer disabled:opacity-50"
+                    title="Create an official result post in the Community Feed"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>{publishingFeed ? "Posting..." : "Post Result to Feed"}</span>
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -2000,6 +2050,7 @@ export function GenericLiveScoringPanel({
           periods={state?.periods}
           expectedVersion={matchVersionRef.current ?? state?.matchVersion}
           fencingToken={fencingTokenRef.current}
+          matchStatus={state?.status}
           onSuccess={() => {
             fetchState();
             setShowEmergencyModal(false);

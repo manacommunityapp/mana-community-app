@@ -657,24 +657,45 @@ export function CurrentOverStrip({
   onEditBall,
 }: CurrentOverStripProps) {
   const currentOverZero = parseInt(innings.totalOvers.split(".")[0] || "0", 10) || 0;
-  const currentOverNum = currentOverZero + 1;
-  const emptySlots = Math.max(0, ballsPerOver - legalBallsInOver);
-  const thisOverRuns = calculateOverRuns(innings.thisOver || []);
-  const prevOvers = groupPreviousOvers(recentBalls, inningsNumber, currentOverZero);
-  const thisOverEvents = [...(recentBalls || [])]
-    .filter((b) => b.inningsNumber === inningsNumber && b.overNumber === currentOverZero)
+  const innEvents = [...(recentBalls || [])]
+    .filter((b) => b.inningsNumber === inningsNumber)
     .sort((a, b) => (a.deliveryNumber || a.id || 0) - (b.deliveryNumber || b.id || 0));
+  const lastInnEvent = innEvents[innEvents.length - 1];
+  // Once the 6th legal ball completes an over ("0.6"), advance the live strip immediately to
+  // Ov 2 (0/6) — and keep any opening wide/no-ball of Ov 2 in that refreshed strip instead of
+  // appending it to Ov 1.
+  const isWaitingInNewOver =
+    legalBallsInOver >= ballsPerOver && (!lastInnEvent || lastInnEvent.overNumber === currentOverZero);
+  const hasOpeningExtraInNewOver =
+    legalBallsInOver >= ballsPerOver && Boolean(lastInnEvent && lastInnEvent.overNumber > currentOverZero);
+  const displayOverZero = hasOpeningExtraInNewOver
+    ? lastInnEvent!.overNumber
+    : isWaitingInNewOver
+      ? currentOverZero + 1
+      : currentOverZero;
+  const displayLegalBalls = isWaitingInNewOver || hasOpeningExtraInNewOver ? 0 : legalBallsInOver;
+  const currentOverNum = displayOverZero + 1;
+  const emptySlots = Math.max(0, ballsPerOver - displayLegalBalls);
+  const displayedThisOver = isWaitingInNewOver ? [] : innings.thisOver || [];
+  const thisOverRuns = calculateOverRuns(displayedThisOver);
+  const prevOvers = groupPreviousOvers(recentBalls, inningsNumber, displayOverZero);
+  const thisOverEvents = innEvents.filter((b) => b.overNumber === displayOverZero);
 
   return (
     <div className="space-y-1.5 rounded-xl border border-slate-200 bg-slate-50/75 p-2.5 sm:space-y-2 sm:rounded-2xl sm:p-3.5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 sm:gap-2">
           <span className="text-[10px] font-black uppercase tracking-wider text-slate-700 sm:text-[11px]">
-            Ov {currentOverNum} ({legalBallsInOver}/{ballsPerOver})
+            Ov {currentOverNum} ({displayLegalBalls}/{ballsPerOver})
           </span>
           <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 font-mono text-[10px] font-extrabold text-slate-700">
             {thisOverRuns} runs
           </span>
+          {isWaitingInNewOver && (
+            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[9px] font-extrabold text-emerald-700">
+              Over {currentOverZero + 1} Complete
+            </span>
+          )}
         </div>
         {isFreeHit && (
           <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-500 to-rose-500 px-2 py-0.5 text-[9px] font-black tracking-wide text-white shadow-xs animate-pulse sm:px-2.5 sm:text-[10px]">
@@ -685,9 +706,9 @@ export function CurrentOverStrip({
 
       {/* Visual Ball Chips */}
       <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:pb-0">
-        {(innings.thisOver || []).map((ball, idx) => {
+        {displayedThisOver.map((ball, idx) => {
           const eventMatch = thisOverEvents[idx];
-          const canClick = Boolean(eventMatch?.id && onEditBall) || idx === innings.thisOver.length - 1;
+          const canClick = Boolean(eventMatch?.id && onEditBall) || idx === displayedThisOver.length - 1;
           return (
             <button
               key={eventMatch?.id ?? idx}
@@ -695,7 +716,7 @@ export function CurrentOverStrip({
               onClick={
                 eventMatch?.id && onEditBall
                   ? () => onEditBall(eventMatch.id)
-                  : idx === innings.thisOver.length - 1
+                  : idx === displayedThisOver.length - 1
                     ? onEditLastBall
                     : undefined
               }
@@ -711,7 +732,7 @@ export function CurrentOverStrip({
             key={`empty-${idx}`}
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-dashed border-slate-300 bg-white text-[10px] font-bold text-slate-400 sm:h-8 sm:w-8"
           >
-            {legalBallsInOver + idx + 1}
+            {displayLegalBalls + idx + 1}
           </span>
         ))}
       </div>
