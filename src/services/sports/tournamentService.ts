@@ -1081,6 +1081,12 @@ export const tournamentService = {
     return apiClient.post<BallEventData>(`/tournament/match/${matchId}/balls/${ballId}/edit`, data);
   },
 
+  /** GET /api/sports/matches/{matchId}/balls — list active deliveries (optionally filtered by innings) */
+  async getBallEvents(matchId: number, innings?: number): Promise<BallEventData[]> {
+    const qs = innings != null ? `?innings=${innings}` : "";
+    return apiClient.get<BallEventData[]>(`/sports/matches/${matchId}/balls${qs}`);
+  },
+
   /** POST /api/tournament/match/{matchId}/start-innings */
   async startInnings(
     matchId: number,

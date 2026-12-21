@@ -224,6 +224,7 @@ describe("Captain visibility and delivery edit controls", () => {
         runsNeeded: null,
         ballsRemaining: 46,
         requiredRate: null,
+        tossWinnerName: null,
       })
     );
     expect(heroHtml).toContain("Shreyansh");
