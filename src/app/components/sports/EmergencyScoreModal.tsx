@@ -20,6 +20,7 @@ import {
   type MatchResultDetailRequestData,
 } from "../../../services/sports/tournamentService";
 import { stompClient } from "../../../services/chat/stompClient";
+import { parseCricketScoreSummary } from "./scoring/CricketScoringTypes";
 
 export interface EmergencyScoreModalProps {
   isOpen: boolean;
@@ -37,6 +38,12 @@ export interface EmergencyScoreModalProps {
   periods?: Array<{ periodNumber: number; periodLabel: string; scoreTeamA: number; scoreTeamB: number }>;
   expectedVersion?: number;
   fencingToken?: number;
+  matchStatus?: string | null;
+  currentWinnerTeamId?: number | null;
+  currentWinnerName?: string | null;
+  currentResultType?: string | null;
+  currentWinMargin?: string | null;
+  currentMatchNotes?: string | null;
   onSuccess?: (resultData?: any) => void;
 }
 
@@ -97,15 +104,33 @@ export function EmergencyScoreModal({
   periods,
   expectedVersion,
   fencingToken,
+  matchStatus,
+  currentWinnerTeamId,
+  currentWinnerName,
+  currentResultType,
+  currentWinMargin,
+  currentMatchNotes,
   onSuccess,
 }: EmergencyScoreModalProps) {
   const [activeTab, setActiveTab] = useState<ModeTab>("FINAL_RESULT");
   const [submitting, setSubmitting] = useState(false);
+  const [loadedPeriods, setLoadedPeriods] = useState<
+    Array<{ periodNumber: number; periodLabel: string; scoreTeamA: number; scoreTeamB: number }>
+  >(periods || []);
+  const [loadedVersion, setLoadedVersion] = useState<number | undefined>(expectedVersion);
+
+  const normalizeResultType = (val?: string | null): "WIN" | "TIE" | "DRAW" | "WALK_OVER" | "FORFEIT" | "ABANDONED" | "NO_RESULT" => {
+    const upper = String(val || "WIN").toUpperCase();
+    if (upper === "WALKOVER" || upper === "WALK_OVER") return "WALK_OVER";
+    if (upper === "FORFEITED" || upper === "FORFEIT") return "FORFEIT";
+    if (upper === "TIE" || upper === "DRAW" || upper === "ABANDONED" || upper === "NO_RESULT") return upper;
+    return "WIN";
+  };
 
   // Tab 1: Final Match Result States
   const [resultType, setResultType] = useState<
     "WIN" | "TIE" | "DRAW" | "WALK_OVER" | "FORFEIT" | "ABANDONED" | "NO_RESULT"
-  >("WIN");
+  >(() => normalizeResultType(currentResultType));
   const [scoreTeamA, setScoreTeamA] = useState<string>(
     currentScoreA != null && currentScoreA !== "—" ? String(currentScoreA) : ""
   );
@@ -113,10 +138,10 @@ export function EmergencyScoreModal({
     currentScoreB != null && currentScoreB !== "—" ? String(currentScoreB) : ""
   );
   const [winnerSide, setWinnerSide] = useState<"A" | "B" | "NONE">("A");
-  const [winMargin, setWinMargin] = useState<string>("");
-  const [matchNotes, setMatchNotes] = useState<string>("");
+  const [winMargin, setWinMargin] = useState<string>(currentWinMargin || "");
+  const [matchNotes, setMatchNotes] = useState<string>(currentMatchNotes || "");
 
-  // Tab 2: Interim Score Correction States (for match in progress)
+  // Tab 2: Interim Score Correction States (for live or completed match score adjustments)
   const [interimPeriod, setInterimPeriod] = useState<number>(currentPeriod || 1);
   const [interimScoreA, setInterimScoreA] = useState<string>(
     currentScoreA != null && currentScoreA !== "—" ? String(currentScoreA) : "0"
@@ -133,13 +158,48 @@ export function EmergencyScoreModal({
 
   useEffect(() => {
     if (!isOpen) return;
+    let active = true;
+    setResultType(normalizeResultType(currentResultType));
+    setScoreTeamA(currentScoreA != null && currentScoreA !== "—" ? String(currentScoreA) : "");
+    setScoreTeamB(currentScoreB != null && currentScoreB !== "—" ? String(currentScoreB) : "");
+    const resolvedSide: "A" | "B" | "NONE" =
+      (currentWinnerTeamId != null && teamAId != null && Number(currentWinnerTeamId) === Number(teamAId)) ||
+      (currentWinnerName && teamAName && currentWinnerName.trim().toLowerCase() === teamAName.trim().toLowerCase())
+        ? "A"
+        : (currentWinnerTeamId != null && teamBId != null && Number(currentWinnerTeamId) === Number(teamBId)) ||
+            (currentWinnerName && teamBName && currentWinnerName.trim().toLowerCase() === teamBName.trim().toLowerCase())
+          ? "B"
+          : "A";
+    setWinnerSide(resolvedSide);
+    setWinMargin(currentWinMargin || "");
+    setMatchNotes(currentMatchNotes || "");
+    setLoadedVersion(expectedVersion);
+
     const p = currentPeriod || 1;
     setInterimPeriod(p);
-    const matched = periods?.find((item) => item.periodNumber === p);
+    const basePeriods = periods || [];
+    setLoadedPeriods(basePeriods);
+    const matched = basePeriods.find((item) => item.periodNumber === p);
     if (matched) {
       setInterimScoreA(String(matched.scoreTeamA));
       setInterimScoreB(String(matched.scoreTeamB));
     }
+
+    if (!periods && !/cricket/i.test(sportType || "")) {
+      void tournamentService.getGenericMatchState(matchId).then((st) => {
+        if (!active || !st) return;
+        const fetchedPeriods = st.periods || [];
+        setLoadedPeriods(fetchedPeriods);
+        if (st.matchVersion != null) setLoadedVersion(st.matchVersion);
+        const matchPeriod = fetchedPeriods.find((item) => item.periodNumber === p) || fetchedPeriods[0];
+        if (matchPeriod) {
+          setInterimPeriod(matchPeriod.periodNumber);
+          setInterimScoreA(String(matchPeriod.scoreTeamA));
+          setInterimScoreB(String(matchPeriod.scoreTeamB));
+        }
+      }).catch(() => {});
+    }
+
     setOfflineQueue(getOfflineQueuedActions(matchId));
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOffline();
@@ -147,18 +207,23 @@ export function EmergencyScoreModal({
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
     return () => {
+      active = false;
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
     };
-  }, [isOpen, matchId, currentPeriod, periods]);
+  }, [
+    isOpen, matchId, currentPeriod, periods, sportType, expectedVersion,
+    currentScoreA, currentScoreB, currentWinnerTeamId, currentWinnerName,
+    teamAId, teamBId, teamAName, teamBName, currentResultType, currentWinMargin, currentMatchNotes,
+  ]);
 
   const handleSelectInterimPeriod = (p: number) => {
     setInterimPeriod(p);
-    const matched = periods?.find((item) => item.periodNumber === p);
+    const matched = loadedPeriods.find((item) => item.periodNumber === p);
     if (matched) {
       setInterimScoreA(String(matched.scoreTeamA));
       setInterimScoreB(String(matched.scoreTeamB));
-    } else if (p === currentPeriod) {
+    } else if (p === currentPeriod && loadedPeriods.length === 0) {
       setInterimScoreA(currentScoreA != null && currentScoreA !== "—" ? String(currentScoreA) : "0");
       setInterimScoreB(currentScoreB != null && currentScoreB !== "—" ? String(currentScoreB) : "0");
     } else {
@@ -188,6 +253,9 @@ export function EmergencyScoreModal({
     const resolvedWinnerTeamId = side === "A" ? (teamAId ?? 1) : side === "B" ? (teamBId ?? 2) : null;
     const resolvedWinnerName = side === "A" ? teamAName : side === "B" ? teamBName : undefined;
 
+    const parsedCricketA = isCricket ? parseCricketScoreSummary(scoreTeamA) : null;
+    const parsedCricketB = isCricket ? parseCricketScoreSummary(scoreTeamB) : null;
+
     const detailedReq: MatchResultDetailRequestData = {
       matchId,
       winnerTeamId: resolvedWinnerTeamId,
@@ -196,6 +264,10 @@ export function EmergencyScoreModal({
       resultType,
       scoreTeamA: scoreTeamA.trim() || "0",
       scoreTeamB: scoreTeamB.trim() || "0",
+      runsTeamA: parsedCricketA?.runs,
+      runsTeamB: parsedCricketB?.runs,
+      oversTeamA: parsedCricketA ? parseInt(parsedCricketA.overs.split(".")[0] || "0", 10) : undefined,
+      oversTeamB: parsedCricketB ? parseInt(parsedCricketB.overs.split(".")[0] || "0", 10) : undefined,
       winMargin: winMargin.trim() || undefined,
       matchNotes:
         matchNotes.trim() ||
@@ -257,27 +329,65 @@ export function EmergencyScoreModal({
     }
   };
 
-  // Submit Interim Score Adjustment (Match stays LIVE / In Progress)
+  // Submit Interim / Period Score Adjustment (supports live and completed non-cricket matches)
   const handleApplyInterimScore = async () => {
+    if (isCricket) {
+      toast.info("For Cricket score edits, use Final Result override or Edit Deliveries inside the live scorer.");
+      return;
+    }
     setSubmitting(true);
-    const scoreA = Number(interimScoreA) || 0;
-    const scoreB = Number(interimScoreB) || 0;
+    const scoreA = Math.max(0, Number(interimScoreA) || 0);
+    const scoreB = Math.max(0, Number(interimScoreB) || 0);
 
     try {
-      if (isSetSport || !isCricket) {
-        const concurrency =
-          expectedVersion != null || fencingToken != null
-            ? { expectedVersion, fencingToken }
-            : undefined;
+      const concurrency =
+        (expectedVersion ?? loadedVersion) != null || fencingToken != null
+          ? { expectedVersion: expectedVersion ?? loadedVersion, fencingToken }
+          : undefined;
+      if (loadedPeriods.length > 0 || matchStatus === "COMPLETED") {
+        const merged = new Map<number, { periodNumber: number; scoreA: number; scoreB: number }>();
+        for (const p of loadedPeriods) {
+          merged.set(p.periodNumber, {
+            periodNumber: p.periodNumber,
+            scoreA: p.scoreTeamA,
+            scoreB: p.scoreTeamB,
+          });
+        }
+        merged.set(interimPeriod, { periodNumber: interimPeriod, scoreA, scoreB });
+        const ordered = Array.from(merged.values()).sort((a, b) => a.periodNumber - b.periodNumber);
+        await tournamentService.replacePeriodScores(matchId, ordered, concurrency);
+      } else {
         await tournamentService.recordPeriodScore(matchId, interimPeriod, scoreA, scoreB, concurrency);
       }
       toast.success(
-        `Interim score updated: ${teamAName} ${scoreA} - ${scoreB} ${teamBName}`
+        `Set / period ${interimPeriod} score updated: ${teamAName} ${scoreA} - ${scoreB} ${teamBName}`
       );
       onSuccess?.({ scoreA, scoreB, period: interimPeriod });
       onClose();
     } catch (err: any) {
-      toast.error(err?.message || "Failed to update interim score. Check connection.");
+      toast.error(err?.message || "Failed to update period score. Check connection.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleReopenMatch = async () => {
+    if (isCricket) {
+      toast.info("To reopen a completed Cricket match, open the Cricket scorer and use Edit Any Ball or Fix Scoring Error.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const concurrency =
+        (expectedVersion ?? loadedVersion) != null || fencingToken != null
+          ? { expectedVersion: expectedVersion ?? loadedVersion, fencingToken }
+          : undefined;
+      await tournamentService.reopenGenericMatch(matchId, concurrency);
+      toast.success("Match reopened to LIVE so you can continue scoring or edit points.");
+      onSuccess?.({ reopened: true });
+      onClose();
+    } catch (err: any) {
+      toast.error(err?.message || "Could not reopen this match.");
     } finally {
       setSubmitting(false);
     }
@@ -567,13 +677,18 @@ export function EmergencyScoreModal({
             </div>
           )}
 
-          {/* TAB 2: Interim Score Correction */}
+          {/* TAB 2: Interim / Set Score Correction */}
           {activeTab === "INTERIM_ADJUST" && (
             <div className="space-y-4">
               <div className="p-3 bg-indigo-50 rounded-2xl border border-indigo-200 text-xs text-indigo-950 flex items-start gap-2.5">
                 <Edit3 className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
                 <div>
-                  <span className="font-bold">Live Score Correction:</span> Use this to directly adjust the in-progress score if points were counted incorrectly or missed, without completing the match.
+                  <span className="font-bold">Set / Period Score Correction:</span>{" "}
+                  {isCricket
+                    ? "Use Final Result override above or Edit Any Ball inside the Cricket scorer to modify innings figures."
+                    : matchStatus === "COMPLETED"
+                      ? "Edit any set or period score for this completed match; the winner, standings, and next round will automatically recalculate."
+                      : "Adjust any live set or period score if points were miscounted or entered in the wrong set."}
                 </div>
               </div>
 
@@ -632,7 +747,7 @@ export function EmergencyScoreModal({
               <button
                 type="button"
                 onClick={handleApplyInterimScore}
-                disabled={submitting}
+                disabled={submitting || isCricket}
                 className="w-full py-3 px-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-black text-sm shadow-md transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 {submitting ? (
@@ -643,10 +758,22 @@ export function EmergencyScoreModal({
                 ) : (
                   <>
                     <Edit3 className="w-4 h-4 text-indigo-200" />
-                    <span>Apply Interim Score Adjustment</span>
+                    <span>{matchStatus === "COMPLETED" ? "Save Set / Period Score Correction" : "Apply Interim Score Adjustment"}</span>
                   </>
                 )}
               </button>
+
+              {matchStatus === "COMPLETED" && !isCricket && (
+                <button
+                  type="button"
+                  onClick={handleReopenMatch}
+                  disabled={submitting}
+                  className="w-full py-2.5 px-4 rounded-2xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 font-bold text-xs transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Reopen Completed Match Back to LIVE</span>
+                </button>
+              )}
             </div>
           )}
 

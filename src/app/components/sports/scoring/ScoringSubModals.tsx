@@ -758,6 +758,11 @@ interface EditDeliveryModalProps {
   bowlingTeamPlayers?: PlayerOption[];
   saving: boolean;
   onConfirm: (payload: EditDeliverySubmission) => Promise<void>;
+  hasSecondInnings?: boolean;
+  innings1Label?: string;
+  innings2Label?: string;
+  loadingBalls?: boolean;
+  onSwitchInnings?: (innings: 1 | 2) => void;
 }
 
 const mergeOptionIfMissing = (
@@ -780,6 +785,11 @@ export function EditDeliveryModal({
   bowlingTeamPlayers = [],
   saving,
   onConfirm,
+  hasSecondInnings = false,
+  innings1Label = "1st Innings",
+  innings2Label = "2nd Innings",
+  loadingBalls = false,
+  onSwitchInnings,
 }: EditDeliveryModalProps) {
   const innBalls = [...recentBalls]
     .filter((b) => b.inningsNumber === inningsNumber)
@@ -884,7 +894,32 @@ export function EditDeliveryModal({
         </header>
 
         <div className="flex-1 space-y-3.5 overflow-y-auto p-5">
-          {!selectedBall ? (
+          {onSwitchInnings && hasSecondInnings && (
+            <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1">
+              {([
+                { num: 1 as const, label: innings1Label },
+                { num: 2 as const, label: innings2Label },
+              ]).map((innTab) => (
+                <button
+                  key={innTab.num}
+                  type="button"
+                  onClick={() => onSwitchInnings(innTab.num)}
+                  className={`rounded-lg px-2.5 py-1.5 text-xs font-extrabold transition truncate cursor-pointer ${
+                    inningsNumber === innTab.num
+                      ? "bg-white text-indigo-700 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  {innTab.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {loadingBalls ? (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs font-medium text-slate-600">
+              Loading deliveries for innings {inningsNumber}…
+            </div>
+          ) : !selectedBall ? (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium text-amber-800">
               No recorded ball found in this innings to edit.
             </div>

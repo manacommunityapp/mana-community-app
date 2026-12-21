@@ -331,4 +331,171 @@ export function mapTeamsToPlayerOptions(teams: any[]): PlayerOption[] {
   return playerList;
 }
 
+export function parseCricketScoreSummary(
+  scoreText?: string | null
+): { runs: number; wickets: number; overs: string } | null {
+  if (!scoreText) return null;
+  const match = String(scoreText)
+    .trim()
+    .match(/^(\d+)\s*\/\s*(\d+)(?:\s*\(\s*(\d+(?:\.\d+)?)\s*(?:ov(?:ers?)?)?\s*\))?/i);
+  if (!match) return null;
+  return {
+    runs: parseInt(match[1], 10),
+    wickets: parseInt(match[2], 10),
+    overs: match[3] || "0.0",
+  };
+}
+
+export function describeMatchWinnerBanner(
+  winnerName?: string | null,
+  winMargin?: string | null
+): string | null {
+  const cleanWinner = winnerName?.trim();
+  const cleanMargin = winMargin?.trim();
+  if (!cleanWinner && !cleanMargin) return null;
+  if (cleanMargin && /\b(won|tied|tie|draw|no result|abandoned|walkover|forfeit)\b/i.test(cleanMargin)) {
+    return cleanMargin;
+  }
+  if (cleanWinner && cleanMargin) {
+    return `${cleanWinner} won by ${cleanMargin.replace(/^by\s+/i, "")}`;
+  }
+  return cleanWinner ? `${cleanWinner} won` : cleanMargin || null;
+}
+
+export interface ShareCardResolvedSide {
+  innings?: InningsStateData;
+  runs: number;
+  wickets: number;
+  overs: string;
+  runRate: string;
+  started: boolean;
+  scoreLine: string;
+}
+
+export interface ShareCardResolvedSummary {
+  sideA: ShareCardResolvedSide;
+  sideB: ShareCardResolvedSide;
+  isTeamABattingNow: boolean;
+  winnerText: string;
+}
+
+export function resolveShareCardState(
+  state: LiveMatchStateData,
+  opts?: {
+    teamAName?: string;
+    teamBName?: string;
+    scoreTeamA?: string | null;
+    scoreTeamB?: string | null;
+    winnerName?: string | null;
+    winMargin?: string | null;
+  }
+): ShareCardResolvedSummary {
+  const nameA = (state.teamAName || opts?.teamAName || "Team A").trim();
+  const nameB = (state.teamBName || opts?.teamBName || "Team B").trim();
+  const norm = (s?: string | null) => (s || "").trim().replace(/\s+/g, " ").toLowerCase();
+
+  const matchSide = (targetId: number | undefined, targetName: string): InningsStateData | undefined => {
+    const list = [state.innings1, state.innings2].filter(Boolean);
+    if (targetId != null) {
+      const byId = list.find((inn) => inn.battingTeamId != null && Number(inn.battingTeamId) === Number(targetId));
+      if (byId) return byId;
+    }
+    return list.find((inn) => norm(inn.battingTeamName) === norm(targetName));
+  };
+
+  const innA = matchSide(state.teamAId, nameA) || state.innings1;
+  const innB =
+    matchSide(state.teamBId, nameB) ||
+    (innA === state.innings1 ? state.innings2 : state.innings1);
+
+  const hasStarted = (inn?: InningsStateData) =>
+    Boolean(inn && (inn.totalRuns > 0 || inn.totalWickets > 0 || (inn.totalOvers && inn.totalOvers !== "0.0")));
+
+  const buildSide = (
+    inn: InningsStateData | undefined,
+    fallbackText: string | null | undefined,
+    isCurrentlyBatting: boolean
+  ): ShareCardResolvedSide => {
+    if (hasStarted(inn) && inn) {
+      return {
+        innings: inn,
+        runs: inn.totalRuns,
+        wickets: inn.totalWickets,
+        overs: inn.totalOvers || "0.0",
+        runRate: inn.runRate || "0.00",
+        started: true,
+        scoreLine: `${inn.totalRuns}/${inn.totalWickets} (${inn.totalOvers || "0.0"} ov)`,
+      };
+    }
+    const parsed = parseCricketScoreSummary(fallbackText);
+    if (parsed) {
+      return {
+        innings: inn,
+        runs: parsed.runs,
+        wickets: parsed.wickets,
+        overs: parsed.overs,
+        runRate: inn?.runRate || "0.00",
+        started: true,
+        scoreLine: `${parsed.runs}/${parsed.wickets} (${parsed.overs} ov)`,
+      };
+    }
+    if (fallbackText && fallbackText.trim() && fallbackText.trim() !== "0/0 (0.0 ov)") {
+      return {
+        innings: inn,
+        runs: inn?.totalRuns ?? 0,
+        wickets: inn?.totalWickets ?? 0,
+        overs: inn?.totalOvers || "0.0",
+        runRate: inn?.runRate || "0.00",
+        started: true,
+        scoreLine: fallbackText.trim(),
+      };
+    }
+    return {
+      innings: inn,
+      runs: 0,
+      wickets: 0,
+      overs: "0.0",
+      runRate: "0.00",
+      started: isCurrentlyBatting || state.status === "COMPLETED",
+      scoreLine: isCurrentlyBatting || state.status === "COMPLETED" ? "0/0 (0.0 ov)" : "Yet to bat",
+    };
+  };
+
+  const activeInn = state.currentInnings === 2 ? state.innings2 : state.innings1;
+  const isTeamABattingNow = Boolean(
+    activeInn && innA && (activeInn === innA || (activeInn.battingTeamId != null && activeInn.battingTeamId === innA.battingTeamId))
+  );
+
+  const sideA = buildSide(innA, opts?.scoreTeamA, isTeamABattingNow);
+  const sideB = buildSide(innB, opts?.scoreTeamB, !isTeamABattingNow && state.currentInnings === 2);
+
+  let winnerText = "";
+  if (state.status === "COMPLETED") {
+    const banner = describeMatchWinnerBanner(opts?.winnerName, opts?.winMargin);
+    if (banner) {
+      winnerText = banner;
+    } else if (state.innings1 && state.innings2 && (hasStarted(state.innings1) || hasStarted(state.innings2))) {
+      const first = state.innings1;
+      const second = state.innings2;
+      const firstName = first.battingTeamName || (first === innA ? nameA : nameB);
+      const secondName = second.battingTeamName || (second === innB ? nameB : nameA);
+      if (first.totalRuns > second.totalRuns) {
+        const diff = first.totalRuns - second.totalRuns;
+        winnerText = `${firstName} won by ${diff} ${diff === 1 ? "run" : "runs"}`;
+      } else if (second.totalRuns > first.totalRuns) {
+        const wkts = Math.max(1, 10 - second.totalWickets);
+        winnerText = `${secondName} won by ${wkts} ${wkts === 1 ? "wicket" : "wickets"}`;
+      } else {
+        winnerText = "Match Tied!";
+      }
+    } else if (sideA.runs !== sideB.runs) {
+      winnerText = `${sideA.runs > sideB.runs ? nameA : nameB} won`;
+    } else {
+      winnerText = "Match Completed";
+    }
+  }
+
+  return { sideA, sideB, isTeamABattingNow, winnerText };
+}
+
 export type { BallEventData, BatterStateData, BowlerStateData, InningsStateData, LiveMatchStateData };
