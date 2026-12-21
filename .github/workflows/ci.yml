@@ -36,6 +36,9 @@ jobs:
       - name: Run TypeScript Type-Check
         run: npm run type-check
 
+      - name: Run Shared Package Type-Check
+        run: npm run type-check:packages
+
       - name: Run ESLint Check
         env:
           NODE_OPTIONS: --max-old-space-size=4096

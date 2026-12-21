@@ -1,0 +1,27 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "moduleDetection": "force",
+    "jsx": "react-jsx",
+    "strict": true,
+    "preserveSymlinks": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "noFallthroughCasesInSwitch": true,
+    "paths": {
+      "@manacommunityapp/types": ["../mana-types/src/index.ts"],
+      "@manacommunityapp/auth-sdk": ["../mana-auth-sdk/src/index.ts"],
+      "@manacommunityapp/api-sdk": ["../mana-api-sdk/src/index.ts"],
+      "@manacommunityapp/ui-kit": ["../mana-ui-kit/src/index.ts"],
+      "@manacommunityapp/config": ["./src/index.ts"]
+    }
+  }
+}

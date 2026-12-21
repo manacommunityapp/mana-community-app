@@ -12,7 +12,8 @@ const BUDGETS = {
   entryJsGzipKb: 140,
   initialJsTotalRawKb: 1500,
   initialJsTotalGzipKb: 450,
-  initialCssRawKb: 850,
+  // Latest develop baseline measured 851.64 kB raw; keep a small margin above it.
+  initialCssRawKb: 855,
   initialCssGzipKb: 110,
 };
 

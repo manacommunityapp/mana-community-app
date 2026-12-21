@@ -1,0 +1,13 @@
+/*
+ * Shared Tailwind CSS v4 entry for Mana portals.
+ *
+ * Each portal imports this file once and then points @source at its own
+ * source files plus the shared packages that render markup:
+ *
+ *   @import "@manacommunityapp/config/tailwind.css";
+ *   @source "../src/**\/*.{ts,tsx}";
+ *   @source "../../packages/mana-ui-kit/src/**\/*.{ts,tsx}";
+ */
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@manacommunityapp/ui-kit/tokens.css";
