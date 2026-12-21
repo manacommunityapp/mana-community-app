@@ -269,6 +269,12 @@ readiness or approve legacy URL redirects.
 | Healthcare | Restricted office follow-up queue, due-date filters and completion; operational references and dates only in UI state | [mana-healthcare-portal#2](https://github.com/manacommunityapp/mana-healthcare-portal/pull/2) |
 | Resident | Facility slot availability and selection from the existing booking form; booking and cancellation refresh availability | [mana-resident-app#2](https://github.com/manacommunityapp/mana-resident-app/pull/2) |
 | Community Admin | Community-scoped paginated booking review and pending approval/rejection with explicit permissions | [mana-community-admin#2](https://github.com/manacommunityapp/mana-community-admin/pull/2) |
+| Sports | Community karate grading exam list and scheduling plus a permission gate for attendance | [mana-sports-portal#2](https://github.com/manacommunityapp/mana-sports-portal/pull/2) |
+| Shared backend | Karate tenant checks on direct program, batch and exam access and enrollment-scoped result recording | [mana-community-service#479](https://github.com/manacommunityapp/mana-community-service/pull/479) |
+
+The sports exam and attendance rollout depends on merging and deploying the
+karate tenant-isolation correction. Karate result recording still needs a
+minimal response projection and separate UI workflow.
 
 Household staff self-service remains a separate prerequisite. The current
 staff task API uses domestic-staff record IDs and resident assignment, with no
