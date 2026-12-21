@@ -2133,18 +2133,9 @@ export function SportsSchedule() {
             };
           };
 
-          const findInningsForSide = (teamId?: number, teamName?: string) => {
-            if (!detail.innings?.length) return undefined;
-            if (teamId != null) {
-              const byId = detail.innings.find(
-                (inn) => inn.battingTeamId != null && Number(inn.battingTeamId) === Number(teamId)
-              );
-              if (byId) return byId;
-            }
-            if (teamName) {
-              return detail.innings.find((inn) => normTeamName(inn.battingTeamName) === normTeamName(teamName));
-            }
-            return undefined;
+          const findInningsForSide = (_teamId?: number, teamName?: string) => {
+            if (!detail.innings?.length || !teamName) return undefined;
+            return detail.innings.find((inn) => normTeamName(inn.battingTeamName) === normTeamName(teamName));
           };
 
           const innA = findInningsForSide(fixture.teamAId, fixture.team1);
@@ -2171,7 +2162,7 @@ export function SportsSchedule() {
                 ballsFaced: String(row.balls ?? 0),
                 fours: String(row.fours ?? 0),
                 sixes: String(row.sixes ?? 0),
-                dismissalType: row.dismissalInfo ? row.dismissalInfo.toUpperCase().replace(/\s+/g, "_") : "",
+                dismissalType: row.dismissalText ? row.dismissalText.toUpperCase().replace(/\s+/g, "_") : "",
                 dismissedByPlayerId: "",
                 fielderPlayerId: "",
               })),
@@ -2181,7 +2172,7 @@ export function SportsSchedule() {
                 maidens: String(row.maidens ?? 0),
                 runsConceded: String(row.runs ?? 0),
                 wicketsTaken: String(row.wickets ?? 0),
-                dotBalls: String(row.dotBalls ?? 0),
+                dotBalls: String(row.dots ?? 0),
                 wides: "0",
                 noBalls: "0",
               })),
