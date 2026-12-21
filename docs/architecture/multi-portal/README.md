@@ -1,7 +1,7 @@
 # Mana Multi-Portal Architecture
 
-> Status: **Foundation and first workflow slices implemented** on branch
-> `feat/multi-portal-foundation`. This document records what is implemented
+> Status: **Foundation and first workflow slices merged into develop.**
+> This document records what is implemented
 > and what still needs product, security, backend or deployment decisions.
 
 ## Goals
@@ -217,8 +217,8 @@ new apps do not copy components, auth checks or API code.
 
 - Thirteen local UI/package repositories exist in the separate frontend
   workspace. All thirteen remotes under `manacommunityapp` are private.
-  The local and remote `feat/multi-portal-foundation` commits match for all
-  thirteen repositories. The initial `main` branches preserve the original
+  The foundation changes have been merged into `develop` for all
+  thirteen repositories, the main frontend and shared backend. The initial `main` branches preserve the original
   starter baseline.
 - The current monolith has not been changed to redirect users to extracted
   portals; existing routes continue to work as before.
@@ -255,3 +255,45 @@ new apps do not copy components, auth checks or API code.
 6. Continue the Operations extraction from its visitor and parcel foundation.
    Map remaining staff, parking, guard and safety APIs and permissions before
    enabling those navigation items.
+
+## Current extraction increment
+
+Following the foundation merges into develop, the next portal branches add
+these workflows. They are implemented and locally built; the linked draft PRs
+target develop for review. They do not establish production deployment
+readiness or approve legacy URL redirects.
+
+| Portal | Workflow | Pull request |
+| --- | --- | --- |
+| Operations | Group arrivals, tower arrivals, amenity gate, utility vehicles, material gate passes and read-only community housekeeping tasks | [mana-operations-app#2](https://github.com/manacommunityapp/mana-operations-app/pull/2) |
+| Healthcare | Restricted office follow-up queue, due-date filters and completion; operational references and dates only in UI state | [mana-healthcare-portal#2](https://github.com/manacommunityapp/mana-healthcare-portal/pull/2) |
+| Resident | Facility slot availability and selection from the existing booking form; booking and cancellation refresh availability | [mana-resident-app#2](https://github.com/manacommunityapp/mana-resident-app/pull/2) |
+| Community Admin | Community-scoped paginated booking review and pending approval/rejection with explicit permissions | [mana-community-admin#2](https://github.com/manacommunityapp/mana-community-admin/pull/2) |
+| Sports | Community karate grading exam list and scheduling plus a permission gate for attendance | [mana-sports-portal#2](https://github.com/manacommunityapp/mana-sports-portal/pull/2) |
+| Shared backend | Karate tenant checks on direct program, batch and exam access and enrollment-scoped result recording | [mana-community-service#479](https://github.com/manacommunityapp/mana-community-service/pull/479) |
+| Service Provider | Explicit provider workspace selection and selected-community registration, catalog, request and work-order views | [mana-service-provider-portal#2](https://github.com/manacommunityapp/mana-service-provider-portal/pull/2) |
+| Shared backend | Explicitly scoped provider profile, offerings, requests and work-order lists reject a missing community profile | [mana-community-service#480](https://github.com/manacommunityapp/mana-community-service/pull/480) |
+| Vendor | Seller order permission gate, backend payment-state transition alignment and cancellation confirmation | [mana-vendor-portal#2](https://github.com/manacommunityapp/mana-vendor-portal/pull/2) |
+| Super Admin | Read-only platform module catalog and selected community stored module configuration | [mana-super-admin#2](https://github.com/manacommunityapp/mana-super-admin/pull/2) |
+
+The sports exam and attendance rollout depends on merging and deploying the
+karate tenant-isolation correction. Karate result recording still needs a
+minimal response projection and separate UI workflow.
+
+Service-provider profile selection is explicit in the portal. The backend correction above closes the fallback to another owned profile for explicitly scoped requests; it must be reviewed and deployed with the portal.
+
+Household staff self-service remains a separate prerequisite. The current
+staff task API uses domestic-staff record IDs and resident assignment, with no
+verified mapping from the signed-in user to a domestic staff record. Do not
+enable a general staff task update route before that authorization is resolved.
+Housekeeping tasks use the separate community-scoped asset audit dashboard.
+
+Platform module changes need central privileged-action audit coverage before
+exposing toggles. Seller offers and disputes need community and transition
+checks before extraction.
+
+Healthcare follow-up scheduling, clinical-note changes and provider-side
+appointment workflows still need their respective contracts. Paid bookings,
+paid event registration and payment retry remain unfinished. Domain and
+deployment configuration, live-workspace smoke checks and the full route-by-route
+migration review are still outstanding.
