@@ -220,9 +220,9 @@ new apps do not copy components, auth checks or API code.
 - Thirteen local UI/package repositories exist in the separate frontend
   workspace. All thirteen remotes under `manacommunityapp` are private.
   Standalone repositories have `develop` branches; feature work uses separate
-  review branches. The Operations handover update is on
-  `codex/operations-handover-workflow` in
-  [draft PR #9](https://github.com/manacommunityapp/mana-operations-app/pull/9).
+  review branches. Operations handover/tower/parcel fixes and Provider
+  pagination/profile-refresh changes are merged into their `develop` branches
+  through PR #9 and PR #8 respectively.
 - The current monolith has not been changed to redirect users to extracted
   portals; existing routes continue to work as before.
 - No backend split into `mana-identity-service` / `mana-notification-service`.
@@ -245,15 +245,18 @@ Recent frontend changes merged into the standalone `develop` branches: Super
 Admin directory filtering/recovery and subscription prerequisite guards (PR #9),
 Vendor read/retry states (PR #8), and implemented-workflow home shortcuts in
 Community Admin, Sports and Healthcare (each PR #8). All five PR builds passed.
-The local browser review now covers 68 sidebar routes across all eight portals;
-ten displayed dependency/setup alerts. See the verification report for the
-exact failures and expected finance/provider gates before planning rollout.
+The earlier local browser review covered 68 sidebar routes. Its setup/API
+blockers were addressed with a current backend, corrected tower routes and
+dedicated synthetic role fixtures. The latest isolated run passed 16/16
+integration checks and all eight startup checks. Selected populated browser
+workflows passed; this does not approve the entire original route inventory.
 
 See [local verification](./local-verification.md) for checked repository commits,
 all-eight local build/smoke results, signed-in browser coverage, focused tests
-and the remaining account/API dependencies. Provider pagination and registration
-workspace refresh are implemented in
-[draft PR #8](https://github.com/manacommunityapp/mana-service-provider-portal/pull/8).
+and the remaining API dependencies. See [isolated local tests](./isolated-local-tests.md)
+for the test setup and repeatable runners. Provider pagination and registration
+workspace refresh are merged in
+[PR #8](https://github.com/manacommunityapp/mana-service-provider-portal/pull/8).
 
 Latest Operations implementation: `/handovers` supports multiple categorized
 items, priorities, resolved status, Today/History views, search, status filters,
@@ -261,8 +264,8 @@ and explicit receipt of every unresolved item before acknowledgment. It requires
 a selected community, a community staff role, Visitors module and Manage Gate.
 Eight contract tests, TypeScript checking and the production build passed
 locally; the PR's Portal build workflow also passed. The handover backend
-staff-role change must be deployed before rollout. Authenticated browser
-verification against that updated backend remains open. The history API is
+staff-role and transaction fixes must be deployed before rollout. Authenticated
+local API/browser tests now verify full receipt and saved History. The history API is
 currently unpaginated, so filtering applies to returned records. See the
 Operations repository README for its contract and limits.
 

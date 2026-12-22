@@ -1,92 +1,97 @@
 # Local multi-portal verification
 
-This records the latest checks against the eight standalone repositories under
-`new code base/frontend`. It describes verified behavior, not full migration
-parity. The existing application's route inventory remains the extraction queue.
+Verified on 22 December 2026 against the standalone repositories under
+`new code base/frontend`. These results cover the workflows below; they do not
+establish feature parity with every original application route.
 
-## Repository and build checks
+## Current local environment
 
-| Portal | Checked commit | Local URL | TypeScript / production build | HTTP smoke checks | Signed-in browser |
-| --- | --- | --- | --- | --- | --- |
-| Resident | `c74ec98` | http://127.0.0.1:5173 | Passed | Passed | Session and home rendered |
-| Community Admin | `4af781d` | http://127.0.0.1:5174 | Passed | Passed | Eight routes; finance correctly unavailable for this account |
-| Vendor | `d500ee4` | http://127.0.0.1:5175 | Passed | Passed | Seven routes; seller fixture and two backend routes missing |
-| Sports | `b8bc2a3` | http://127.0.0.1:5176 | Passed | Passed | Ten routes and permission-aware home shortcuts rendered |
-| Healthcare | `f3433b2` | http://127.0.0.1:5177 | Passed | Passed | Five routes and office follow-up shortcut rendered |
-| Service Provider | `ede06bb` | http://127.0.0.1:5178 | Passed | Passed | Services registration form and registration-required request gate rendered |
-| Operations | `d3bc2af` | http://127.0.0.1:5179 | Passed | Passed | Session/home, two-item handover form and history navigation checked |
-| Super Admin | `27a803f` | http://127.0.0.1:5180 | Passed | Passed | Eight routes; directory retry and disabled subscription creation verified |
+All eight Vite servers use the rebuilt backend on `127.0.0.1:8092` with real
+authentication. PostgreSQL database `mana_portal_verify_20261222` contains only
+synthetic identities and business rows in a schema-only copy of the development
+database. Redis database 13 separates its caches. The original application
+database and the pre-existing backend on port 8082 were not modified.
 
-HTTP smoke checks verify the React shell, SPA deep-link fallback, Vite entry
-transformation, and anonymous `/api/users/me` returning 401 through each proxy.
-The browser run used the provided seeded local Super Admin identity. This proves
-session restoration across the portals, but does not prove correct access for
-every role or completion of every business workflow. The checked source commits
-for Community Admin, Vendor, Sports, Healthcare and Super Admin have since been
-squash-merged into their respective `develop` branches.
+See [isolated local tests](./isolated-local-tests.md) for reproducible setup,
+fixture accounts and commands. No credentials or session tokens are committed.
 
-## Signed-in route review
+## Portal checks
 
-The latest browser pass followed 68 sidebar routes: Resident 12, Community Admin
-8, Vendor 7, Sports 10, Healthcare 5, Service Provider 4, Operations 14 and Super
-Admin 8. All rendered their route UI or intended access/setup gate. Ten routes
-displayed alerts, so this is not an all-green business workflow result:
+All eight portal TypeScript checks and production builds passed. Operations and
+Provider builds were repeated after the fixes identified by populated tests.
+The startup runner passed **8/8**: shell, SPA deep-link fallback, transformed
+entry and anonymous `/api/users/me` returning 401 through each proxy.
 
-| Portal/routes | Observed local dependency |
-| --- | --- |
-| Vendor `/store` | Seeded account has no seller profile |
-| Vendor `/customers`, `/settlements` | Backend reports no customer-summary or seller-settlement endpoint |
-| Operations `/tower-arrivals` | Backend reports no awaiting-tower endpoint |
-| Operations `/parcels` | Backend returns an unexpected-error response; parcel migration remains a prerequisite |
-| Super Admin `/communities`, `/organisations`, `/users`, `/subscriptions`, `/settings` | Running backend rejects directory summary paths with an ID conversion error |
+| Portal | Local URL | Current `develop` commit | Dedicated-role browser evidence |
+| --- | --- | --- | --- |
+| Resident | http://127.0.0.1:5173 | `c74ec98` | Resident marketplace rendered without alerts |
+| Community Admin | http://127.0.0.1:5174 | `5e6d587` | Authorized Finance dashboard rendered outstanding-balance aging |
+| Vendor | http://127.0.0.1:5175 | `7c7726f` | Customer read returned a successful empty state |
+| Sports | http://127.0.0.1:5176 | `e36ccdd` | Sports staff tournaments rendered without alerts |
+| Healthcare | http://127.0.0.1:5177 | `a3d23f6` | Office diagnostics rendered without alerts |
+| Service Provider | http://127.0.0.1:5178 | `cb27af1` | 55 work orders; page two rendered five cards and exactly one pager |
+| Operations | http://127.0.0.1:5179 | `63d14ee` | Tower arrivals, parcel-code rejection/collection, complete handover receipt and History |
+| Super Admin | http://127.0.0.1:5180 | `6dc6701` | Platform users directory rendered synthetic accounts without alerts |
 
-Resident cart also warns that configured payment options are unavailable.
-Community Admin Finance correctly shows its unavailable gate. Provider Requests
-and Work Orders correctly require provider registration. Most lists contain no
-seeded business records, so rendering and empty-state checks do not verify
-record-level actions or cross-community denial. No business mutations were
-submitted in this route pass.
+The previously reported ten setup/API alerts came from an obsolete running
+backend, missing seller/module fixtures and the incorrect Tower Arrivals route.
+The affected endpoint reads now pass against the rebuilt backend and dedicated
+fixtures. This is a focused recheck; the earlier 68-sidebar-route pass is not a
+claim that every route has complete business-data coverage.
 
-## Focused changes and tests
+## Integration and regression evidence
 
-- [Super Admin PR #9](https://github.com/manacommunityapp/mana-super-admin/pull/9)
-  merged into `develop`: directory search/status filters, Refresh/Retry, distinct
-  failed-load states, and subscription creation/edit guards after failed
-  prerequisite loading. TypeScript, production build and GitHub CI passed.
-  Browser checked user Retry, permission filter/clear and disabled Add subscription.
-- [Vendor PR #8](https://github.com/manacommunityapp/mana-vendor-portal/pull/8)
-  merged into `develop`: Store/Customers/Settlements retry and failed-load
-  recovery. Local build/CI and browser failure-state checks passed.
-- Community Admin, Sports and Healthcare PR #8 each merged into `develop`:
-  implemented-workflow shortcuts replace stale foundation copy; existing route
-  permission checks determine Community Admin/Sports shortcut visibility and
-  Healthcare office follow-up visibility. All three local builds and CI passed.
+`check-isolated-workflows.mjs --mutate` passed **16/16** checks:
 
-- [Operations PR #9](https://github.com/manacommunityapp/mana-operations-app/pull/9):
-  multiple categorized handover items, history/search/status filters, explicit
-  receipt, community staff gate and obsolete-read protection. Eight contract
-  tests and the GitHub Portal build passed. Browser checks added two unsaved
-  items, opened History and used Back to restore Today. No handover was submitted.
-- [Provider PR #8](https://github.com/manacommunityapp/mana-service-provider-portal/pull/8):
-  request/work-order pagination, registration workspace refresh and failed-load
-  states. Five pagination contract tests passed. Later populated pages and
-  provider mutations need a registered provider fixture; the seeded account has
-  no such profile. No provider profile was created by the browser checks.
+- Platform community, organisation and paged user summaries.
+- Resident event/marketplace reads; denial of platform users, staff handovers
+  and healthcare office credentials.
+- Community Admin member and finance reads.
+- Vendor seller profile, customers and settlements.
+- Sports tournaments/trainers and healthcare office diagnostics/credentials.
+- Provider request and work-order second pages, plus assigned-request acceptance.
+- Guard tower arrivals and migrated parcel reads without pickup-code exposure.
+- A second-community resident sees exactly their synthetic parcel and cannot
+  collect a parcel belonging to the first community.
+- Two-item handover creation; incomplete receipt returns 400; complete receipt
+  succeeds and retains both items in Today and History.
 
-## Remaining dependencies
+The parcel browser test rejected an incorrect pickup code before accepting the
+correct code. The handover browser test confirmed acknowledgement was disabled
+with zero or one of two unresolved items selected, enabled with both selected,
+and persisted the acknowledged state in History.
 
-- Obtain dedicated local identities and data for community finance, vendor,
-  sports staff, healthcare office, registered provider and guard workflows, with
-  a second community for denial checks. Do not treat Super Admin checks as
-  equivalent to these role-specific cases.
-- Deploy/verify the backend parcel status migration and community-staff handover
-  restriction before testing those changed contracts end to end. The backend
-  changes were pushed separately from these frontend PRs.
-- Provider Technicians and Invoices lack a verified provider-specific endpoint
-  and permission contract. Operations Staff Tasks also needs its staff-scoped
-  backend lifecycle. These navigation items remain disabled.
-- Continue reviewing the original 667 route records for feature parity,
-  effective permissions, tenant ownership, API behavior and old URL compatibility.
-- Merge reviewed branches, verify CI, and complete deployment/cookie/domain
-  checks before cutover. Passing local builds and sign-in do not authorize
-  redirecting the existing application to the portals.
+Operations has eight passing handover contract tests; Provider has five passing
+pagination contract tests. Backend `GuardShiftAndHandoverTest`,
+`PlatformDirectoryContractTest` and `OfficeParcelDeskTest` passed: eleven tests.
+
+## Changes delivered
+
+- [Operations PR #9](https://github.com/manacommunityapp/mana-operations-app/pull/9),
+  merged into `develop`: multi-item handovers, receipt/history, stale-read
+  protection, correct tower routes and parcel failed-load/write guards.
+- [Provider PR #8](https://github.com/manacommunityapp/mana-service-provider-portal/pull/8),
+  merged into `develop`: pagination, profile refresh after registration,
+  load recovery, serialized mutations and one pager per populated list.
+- [Backend PR #493](https://github.com/manacommunityapp/mana-community-service/pull/493):
+  transaction boundaries and eager item fetching fix the reproduced handover
+  receipt HTTP 500. The local backend uses checked commit `9be47828`.
+- Earlier Super Admin PR #9, Vendor PR #8 and Community Admin/Sports/Healthcare
+  PR #8 are merged into their respective `develop` branches; all five CI builds
+  passed. Operations and Provider Portal build CI also passed.
+
+## Remaining work
+
+- Review and extract the remaining original 667 route records. The generated
+  inventory remains a candidate map; record permissions, tenant ownership,
+  indirect API dependencies and legacy URL behavior before approving parity.
+- Provider Technicians/Invoices still lack verified provider-specific API and
+  permission contracts. Operations Staff Tasks has a resident-assigned `/my`
+  endpoint, but no verified signed-in staff assignment/read/transition contract;
+  it remains disabled. Do not wire it using a caller-supplied staff/community ID.
+- Extend populated workflow coverage beyond these selected paths: financial
+  provider transactions, clinical workflows, notification delivery and broader
+  record-level writes were not tested by this dataset.
+- Complete hosting/TLS, cross-domain cookies, registry access and deployment
+  checks before cutover. Local tests do not establish readiness to redirect
+  existing users to the new portals.
