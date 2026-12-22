@@ -389,10 +389,13 @@ export function TournamentSection({
     try {
       toast.info(`Preparing ${tournamentItem.name} export...`);
       const rawEvents = tournamentItem.sportsEvents || (tournamentItem.events ? tournamentItem.events : []);
-      const players = await tournamentPaymentService.loadTournamentPlayers({
-        id: tournamentItem.id,
-        events: rawEvents,
-      });
+      const players = await tournamentPaymentService.loadTournamentPlayers(
+        {
+          id: tournamentItem.id,
+          events: rawEvents,
+        },
+        { forceRefresh: true }
+      );
 
       if (!players || players.length === 0) {
         toast.warning("No participants registered for this tournament yet.");
@@ -406,7 +409,10 @@ export function TournamentSection({
         flats: new Set(players.map((p) => p.flatNumber).filter(Boolean)).size,
         paid: players.filter((p) => p.paymentStatus === "PAID" || p.paymentStatus === "WAIVED").length,
         unpaid: players.filter((p) => p.paymentStatus !== "PAID" && p.paymentStatus !== "WAIVED").length,
-        totalCollected: players.reduce((sum, p) => sum + (p.payment?.amount || 0), 0),
+        totalCollected: players.reduce(
+          (sum, p) => sum + (p.paymentStatus === "PAID" ? (p.payment?.amount || 0) : 0),
+          0
+        ),
       };
 
       if (exportFormat === "excel") {

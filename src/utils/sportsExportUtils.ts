@@ -2477,9 +2477,11 @@ export function exportTournamentPaymentsToExcel(
 
   const total = stats?.total ?? players.length;
   const flats = stats?.flats ?? new Set(players.map((p) => p.flatNumber).filter(Boolean)).size;
-  const paid = stats?.paid ?? players.filter((p) => p.paymentStatus === "PAID").length;
-  const unpaid = stats?.unpaid ?? players.filter((p) => p.paymentStatus !== "PAID").length;
-  const totalCollected = stats?.totalCollected ?? players.reduce((sum, p) => sum + (p.payment?.amount || 0), 0);
+  const paid = stats?.paid ?? players.filter((p) => p.paymentStatus === "PAID" || p.paymentStatus === "WAIVED").length;
+  const unpaid = stats?.unpaid ?? players.filter((p) => p.paymentStatus !== "PAID" && p.paymentStatus !== "WAIVED").length;
+  const totalCollected =
+    stats?.totalCollected ??
+    players.reduce((sum, p) => sum + (p.paymentStatus === "PAID" ? (p.payment?.amount || 0) : 0), 0);
 
   const rosterHeaders = [
     "S.No",
@@ -2561,8 +2563,9 @@ export function exportTournamentPaymentsToExcel(
       .join("<br/>") || "—";
 
     const payStatus = p.paymentStatus || "UNPAID";
+    const isSettled = payStatus === "PAID" || payStatus === "WAIVED";
     const badgeClass = payStatus === "PAID" ? "badge-paid" : payStatus === "WAIVED" ? "badge-waived" : "badge-unpaid";
-    const amount = p.payment?.amount != null ? `INR ${p.payment.amount}` : payStatus === "PAID" ? "—" : "INR 0";
+    const amount = isSettled && p.payment?.amount != null ? `INR ${p.payment.amount}` : payStatus === "PAID" ? "—" : "INR 0";
     const payMode = p.payment?.paymentMode || "—";
     const txRef = p.payment?.transactionRef || "—";
     const paidDate = p.payment?.paidAt ? format(new Date(p.payment.paidAt), "yyyy-MM-dd HH:mm") : "—";
@@ -2623,8 +2626,9 @@ export function exportTournamentPaymentsToExcel(
     const flat = p.flatNumber || "—";
     const relLabel = p.relation || (checkIsHead(p) ? "Primary Resident" : "Family Member");
     const payStatus = p.paymentStatus || "UNPAID";
+    const isSettled = payStatus === "PAID" || payStatus === "WAIVED";
     const badgeClass = payStatus === "PAID" ? "badge-paid" : payStatus === "WAIVED" ? "badge-waived" : "badge-unpaid";
-    const amount = p.payment?.amount != null ? `INR ${p.payment.amount}` : payStatus === "PAID" ? "—" : "INR 0";
+    const amount = isSettled && p.payment?.amount != null ? `INR ${p.payment.amount}` : payStatus === "PAID" ? "—" : "INR 0";
     const payMode = p.payment?.paymentMode || "—";
     const txRef = p.payment?.transactionRef || "—";
     const paidDate = p.payment?.paidAt ? format(new Date(p.payment.paidAt), "yyyy-MM-dd HH:mm") : "—";
@@ -2678,9 +2682,11 @@ export function exportTournamentPaymentsToPDF(
 
   const total = stats?.total ?? players.length;
   const flats = stats?.flats ?? new Set(players.map((p) => p.flatNumber).filter(Boolean)).size;
-  const paid = stats?.paid ?? players.filter((p) => p.paymentStatus === "PAID").length;
-  const unpaid = stats?.unpaid ?? players.filter((p) => p.paymentStatus !== "PAID").length;
-  const totalCollected = stats?.totalCollected ?? players.reduce((sum, p) => sum + (p.payment?.amount || 0), 0);
+  const paid = stats?.paid ?? players.filter((p) => p.paymentStatus === "PAID" || p.paymentStatus === "WAIVED").length;
+  const unpaid = stats?.unpaid ?? players.filter((p) => p.paymentStatus !== "PAID" && p.paymentStatus !== "WAIVED").length;
+  const totalCollected =
+    stats?.totalCollected ??
+    players.reduce((sum, p) => sum + (p.paymentStatus === "PAID" ? (p.payment?.amount || 0) : 0), 0);
 
   const printWindow = window.open("", "_blank", "width=1000,height=800");
   if (!printWindow) {
@@ -2696,8 +2702,9 @@ export function exportTournamentPaymentsToPDF(
       const pPhone = p.phone || "—";
       const payStatus = p.paymentStatus || "UNPAID";
       const isPaid = payStatus === "PAID";
+      const isSettled = isPaid || payStatus === "WAIVED";
       const statusClass = isPaid ? "status-paid" : payStatus === "WAIVED" ? "status-waived" : "status-unpaid";
-      const amount = p.payment?.amount != null ? `₹${p.payment.amount}` : isPaid ? "—" : "₹0";
+      const amount = isSettled && p.payment?.amount != null ? `₹${p.payment.amount}` : isPaid ? "—" : "₹0";
       const payMode = p.payment?.paymentMode || "—";
       const txRef = p.payment?.transactionRef || "";
       const collectedBy = p.payment?.collectedByName || p.payment?.markedByUserName || "—";

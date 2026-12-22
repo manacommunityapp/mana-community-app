@@ -201,6 +201,40 @@ describe("sportsExportUtils - Tournament Payment & Roster Exports", () => {
     expect(createdBlobContent).toContain("Tennis Doubles");
   });
 
+  it("computes Excel summary stats from players when stats argument is omitted (PAID, WAIVED, UNPAID)", () => {
+    const playersWithWaived: UniqueTournamentPlayer[] = [
+      ...mockPlayers,
+      {
+        playerKey: "user_12",
+        playerName: "Anita Rao",
+        flatNumber: "C-303",
+        phone: "9000000003",
+        relation: "SELF",
+        isPartnerOnly: false,
+        registeredEvents: [],
+        paymentStatus: "WAIVED",
+        payment: {
+          tournamentId: 100,
+          playerKey: "user_12",
+          playerName: "Anita Rao",
+          paymentStatus: "WAIVED",
+          amount: 500,
+          paymentMode: "WAIVED",
+        },
+      },
+    ];
+
+    exportTournamentPaymentsToExcel(playersWithWaived, "Annual_Community_Games");
+
+    expect(createdBlobContent).toContain("Total Registered:</b> 3 Players");
+    expect(createdBlobContent).toContain("Paid:</b> 2");
+    expect(createdBlobContent).toContain("Unpaid:</b> 1");
+    expect(createdBlobContent).toContain("Total Collected:</b> INR 500");
+    expect(createdBlobContent).toContain("badge-paid");
+    expect(createdBlobContent).toContain("badge-waived");
+    expect(createdBlobContent).toContain("badge-unpaid");
+  });
+
   it("generates formatted PDF printable document", () => {
     const mockPrint = vi.fn();
     const mockWrite = vi.fn();
