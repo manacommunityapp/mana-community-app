@@ -116,7 +116,7 @@ changes flow through backend APIs/events only.
 | 5 | Extract `mana-vendor-portal` | **Partial** — shared login/session, store, products, inventory, orders, customers and settlement screens |
 | 6 | Extract & publish `mana-ui-kit` (shared packages started early) | **Foundation published** — API SDK `0.1.4`, UI Kit `0.1.1`, Auth SDK `0.1.0`, Types `0.1.0`, and Config `0.1.0` are released; Auth SDK source `0.1.1` is merged but still needs publishing |
 | 7 | Build `mana-sports-portal` | **Partial** — shared login/session, sports access gate, community tournament, trainer and session directories, platform coaching directories, karate attendance and community trainer reviews |
-| 8 | Build `mana-healthcare-portal` | **Partial** — shared login/session and healthcare access gate; diagnostics SLA, doctor utilization, referrals, no-show review and provider credential verification wired to office-scoped APIs |
+| 8 | Build `mana-healthcare-portal` | **Partial** — shared login/session and restricted office access; diagnostics, utilization, referrals, no-show review, provider credentials and follow-ups. Source caregiver-consent, diagnostics-order, telehealth and resident-health workflows remain under route review |
 | 9 | Build `mana-service-provider-portal` | **Partial** — shared login/session, provider service offerings, assigned requests and work orders |
 | 10 | Build `mana-operations-app` | **Partial** — visitor/gate workflows, parcels, arrivals, material and utility registers, housekeeping, guard roster, parking and multi-item shift handovers with searchable history are merged; staff tasks remain disabled |
 
