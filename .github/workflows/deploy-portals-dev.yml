@@ -1,0 +1,86 @@
+name: Deploy portals to development Lightsail
+
+on:
+  push:
+    branches: [develop]
+    paths:
+      - deploy/portals/release-manifest.json
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: mana-portals-dev-lightsail
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy eight portal images
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to private GHCR packages
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Validate image tags and package access
+        run: |
+          python - <<'PY'
+          import json, re, subprocess
+          with open("deploy/portals/release-manifest.json", encoding="utf-8") as manifest_file:
+              tags = json.load(manifest_file)
+          expected = {"resident", "community-admin", "vendor", "sports", "healthcare", "service-provider", "operations", "super-admin"}
+          if set(tags) != expected or not all(isinstance(tag, str) and re.fullmatch(r"(?:develop|[a-f0-9]{40})", tag) for tag in tags.values()):
+              raise SystemExit("Provide exactly eight portal tags, each develop or a full lowercase commit SHA.")
+          image_names = {"resident":"mana-resident-app", "community-admin":"mana-community-admin", "vendor":"mana-vendor-portal", "sports":"mana-sports-portal", "healthcare":"mana-healthcare-portal", "service-provider":"mana-service-provider-portal", "operations":"mana-operations-app", "super-admin":"mana-super-admin"}
+          names = {"resident":"RESIDENT_IMAGE_TAG", "community-admin":"COMMUNITY_ADMIN_IMAGE_TAG", "vendor":"VENDOR_IMAGE_TAG", "sports":"SPORTS_IMAGE_TAG", "healthcare":"HEALTHCARE_IMAGE_TAG", "service-provider":"SERVICE_PROVIDER_IMAGE_TAG", "operations":"OPERATIONS_IMAGE_TAG", "super-admin":"SUPER_ADMIN_IMAGE_TAG"}
+          with open("portal-image-tags.env", "w", encoding="utf-8") as env_file:
+              for slug, key in names.items():
+                  env_file.write(f"{key}={tags[slug]}\n")
+                  image = f"ghcr.io/manacommunityapp/{image_names[slug]}:{tags[slug]}"
+                  check = subprocess.run(["docker", "manifest", "inspect", image], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+                  if check.returncode:
+                      raise SystemExit(f"Cannot read {image}. Grant mana-community-app read access to this private GHCR package, then retry.")
+          PY
+
+      - name: Package host configuration
+        run: tar -czf mana-portals-dev.tar.gz -C deploy/portals docker-compose.dev.yml mana-portals-dev.conf deploy-on-host.sh -C "$GITHUB_WORKSPACE" portal-image-tags.env
+
+      - name: Upload deployment files
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.DEV_LIGHTSAIL_HOST }}
+          username: ubuntu
+          key: ${{ secrets.DEV_LIGHTSAIL_SSH_KEY }}
+          source: mana-portals-dev.tar.gz
+          target: /tmp
+          overwrite: true
+
+      - name: Pull and deploy private images on Lightsail
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+        with:
+          host: ${{ secrets.DEV_LIGHTSAIL_HOST }}
+          username: ubuntu
+          key: ${{ secrets.DEV_LIGHTSAIL_SSH_KEY }}
+          envs: GHCR_TOKEN,GHCR_USER
+          script: |
+            sudo mkdir -p /opt/mana-portals-dev
+            sudo tar -xzf /tmp/mana-portals-dev.tar.gz -C /opt/mana-portals-dev
+            sudo chown -R root:root /opt/mana-portals-dev
+            sudo chmod 0755 /opt/mana-portals-dev/deploy-on-host.sh
+            sudo --preserve-env=GHCR_TOKEN,GHCR_USER /opt/mana-portals-dev/deploy-on-host.sh
+            rm -f /tmp/mana-portals-dev.tar.gz
+
+      - name: Verify public portal endpoints
+        run: |
+          for host in resident community-admin vendor sports health partners ops platform; do
+            curl --fail --silent --show-error --retry 8 --retry-delay 5 "https://${host}.dev.manacommunityhub.com/version.json" >/dev/null
+          done

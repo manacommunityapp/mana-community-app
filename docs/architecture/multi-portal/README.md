@@ -1,7 +1,7 @@
 # Mana Multi-Portal Architecture
 
-> Status: **Foundation and first workflow slices implemented** on branch
-> `feat/multi-portal-foundation`. This document records what is implemented
+> Status: **Foundation and first workflow slices merged into develop.**
+> This document records what is implemented
 > and what still needs product, security, backend or deployment decisions.
 
 ## Goals
@@ -220,6 +220,7 @@ new apps do not copy components, auth checks or API code.
 - Thirteen local UI/package repositories exist in the separate frontend
   workspace. All thirteen remotes under `manacommunityapp` are private.
   Standalone repositories have `develop` branches; feature work uses separate
+  Foundation changes are merged into `develop` for all thirteen repositories, the main frontend and shared backend. Standalone repositories have `develop` branches; feature work uses separate
   review branches. Operations handover/tower/parcel fixes and Provider
   pagination/profile-refresh changes are merged into their `develop` branches
   through PR #9 and PR #8 respectively.
@@ -286,3 +287,96 @@ Operations repository README for its contract and limits.
 6. Continue the Operations extraction from its visitor and parcel foundation.
    Map remaining staff, parking, guard and safety APIs and permissions before
    enabling those navigation items.
+
+## Current extraction increment
+
+Following the foundation merges into develop, the next portal branches add
+these workflows. The linked pull requests in the following table merged into
+develop after successful CI checks. Production deployment and legacy URL
+redirects remain pending.
+
+| Portal | Workflow | Pull request |
+| --- | --- | --- |
+| Operations | Group arrivals, tower arrivals, amenity gate, utility vehicles, material gate passes and read-only community housekeeping tasks | [mana-operations-app#2](https://github.com/manacommunityapp/mana-operations-app/pull/2) |
+| Healthcare | Restricted office follow-up queue, due-date filters and completion; operational references and dates only in UI state | [mana-healthcare-portal#2](https://github.com/manacommunityapp/mana-healthcare-portal/pull/2) |
+| Resident | Facility slot availability and selection from the existing booking form; booking and cancellation refresh availability | [mana-resident-app#2](https://github.com/manacommunityapp/mana-resident-app/pull/2) |
+| Community Admin | Community-scoped paginated booking review and pending approval/rejection with explicit permissions | [mana-community-admin#2](https://github.com/manacommunityapp/mana-community-admin/pull/2) |
+| Sports | Community karate grading exam list and scheduling plus a permission gate for attendance | [mana-sports-portal#2](https://github.com/manacommunityapp/mana-sports-portal/pull/2) |
+| Shared backend | Karate tenant checks on direct program, batch and exam access and enrollment-scoped result recording | [mana-community-service#479](https://github.com/manacommunityapp/mana-community-service/pull/479) |
+| Service Provider | Explicit provider workspace selection and selected-community registration, catalog, request and work-order views | [mana-service-provider-portal#2](https://github.com/manacommunityapp/mana-service-provider-portal/pull/2) |
+| Shared backend | Explicitly scoped provider profile, offerings, requests and work-order lists reject a missing community profile | [mana-community-service#480](https://github.com/manacommunityapp/mana-community-service/pull/480) |
+| Vendor | Seller order permission gate, backend payment-state transition alignment and cancellation confirmation | [mana-vendor-portal#2](https://github.com/manacommunityapp/mana-vendor-portal/pull/2) |
+| Super Admin | Read-only platform module catalog and selected community stored module configuration | [mana-super-admin#2](https://github.com/manacommunityapp/mana-super-admin/pull/2) |
+
+The sports exam and attendance rollout depends on merging and deploying the
+karate tenant-isolation correction (merged into develop). Karate result recording still needs a
+minimal response projection and separate UI workflow.
+
+Service-provider profile selection is explicit in the portal. The backend correction above closes the fallback to another owned profile for explicitly scoped requests; it has merged and must be deployed with the portal.
+
+Household staff self-service remains a separate prerequisite. The current
+staff task API uses domestic-staff record IDs and resident assignment, with no
+verified mapping from the signed-in user to a domestic staff record. Do not
+enable a general staff task update route before that authorization is resolved.
+Housekeeping tasks use the separate community-scoped asset audit dashboard.
+
+Seller offers and disputes need community and transition checks before extraction.
+
+Healthcare follow-up scheduling, clinical-note changes and provider-side
+appointment workflows still need their respective contracts.
+
+## Audited module settings and hosted payments
+
+| Repository | Implementation | Pull request |
+| --- | --- | --- |
+| Shared backend | Community-scoped module reads and required transactional before/after audit records for configuration mutations | [mana-community-service#481](https://github.com/manacommunityapp/mana-community-service/pull/481) |
+| Super Admin | Selected-community module toggles, explicit confirmation and refreshed configuration | [mana-super-admin#3](https://github.com/manacommunityapp/mana-super-admin/pull/3) |
+| API SDK | Typed unified payment API; private package release 0.1.2 | [mana-api-sdk#2](https://github.com/manacommunityapp/mana-api-sdk/pull/2) |
+| Resident | Server-priced paid facility booking, hosted checkout and payment recovery | [mana-resident-app#3](https://github.com/manacommunityapp/mana-resident-app/pull/3) |
+| Resident | Hosted payment recovery for existing confirmed event reservations with initiated fees | [mana-resident-app#4](https://github.com/manacommunityapp/mana-resident-app/pull/4) |
+| Shared backend | Direct paid event register endpoint rejects mismatched event and registration payment references | [mana-community-service#482](https://github.com/manacommunityapp/mana-community-service/pull/482) |
+
+All six changes in this table have merged into develop, and the SDK release
+succeeded. Deploy the backend correction before enabling the event recovery
+workflow. Existing paid event reservations use their registration ID. New paid
+event registration still needs a reservation lifecycle, capacity enforcement,
+expiry and late-payment/refund handling; specialised activity and proof-based
+payment workflows have separate rules.
+
+## Resident and Operations route access
+
+| Repository | Implementation | Pull request |
+| --- | --- | --- |
+| Resident | Module and permission gates for events, registrations, bookings, facilities and helpdesk; overview calls respect feature access | [mana-resident-app#5](https://github.com/manacommunityapp/mana-resident-app/pull/5) |
+| Operations | Community guard duty roster and authorized shift scheduling | [mana-operations-app#3](https://github.com/manacommunityapp/mana-operations-app/pull/3) |
+| Shared backend | Parking session tenant and staff permission enforcement, required central audit, foreign-slot rejection and check-in retry safety | [mana-community-service#483](https://github.com/manacommunityapp/mana-community-service/pull/483) |
+| Operations | Active parking sessions with confirmed entry and departure; route-level community module and permission checks for existing gate workflows | [mana-operations-app#4](https://github.com/manacommunityapp/mana-operations-app/pull/4) |
+
+The resident, roster, parking backend and UI changes have merged into develop.
+The new parking workflow still requires the backend deployment before it is
+enabled in a live workspace.
+The [route review backlog](./route-review-backlog.md) records the extracted
+resident and operations route boundaries and the remaining compatibility checks.
+
+## Development portal delivery
+
+Each of the eight portal repositories has a tested standalone container image.
+The shared UI kit 0.1.1 is published privately and its date, notification and
+profile components are consumed by all eight portals. Each portal now
+publishes `develop` and commit-tagged images privately to GHCR. The main
+repository Lightsail deployment path runs from a versioned release manifest
+on develop and keeps normal feature changes from triggering a rollout.
+The initial rollout was stopped by GHCR access denial before any host change;
+the deployment guide records the pending package grants, DNS and TLS steps.
+
+The [development deployment guide](../../../deploy/portals/README.md) defines
+the eight `*.dev.manacommunityhub.com` URLs, loopback container ports, shared
+development API upstream and deployment preconditions. The current host only
+has a certificate for `dev.manacommunityhub.com`; separate portal TLS
+certificates and DNS records are still required before first rollout.
+
+Production activation requires portal deployment targets, TLS domains, gateway
+account settings and allowed checkout domains, sandbox smoke verification,
+workspace access and tenant isolation checks against the deployed backend, and
+completion of the route-by-route migration review. The existing application
+routes remain available through the monolith.

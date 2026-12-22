@@ -17,6 +17,8 @@
     "perf:lighthouse": "node scripts/run-lighthouse.mjs",
     "multi-portal:route-inventory": "node scripts/generate-multi-portal-route-inventory.mjs",
     "multi-portal:api-candidates": "node scripts/generate-route-api-candidate-inventory.mjs",
+    "multi-portal:local": "node scripts/portals/local.mjs",
+    "multi-portal:check-local": "node scripts/portals/check-local.mjs",
     "test": "vitest run",
     "test:packages": "vitest run packages",
     "test:watch": "vitest",

@@ -498,4 +498,98 @@ export function resolveShareCardState(
   return { sideA, sideB, isTeamABattingNow, winnerText };
 }
 
+export function buildDetailInningsFromLiveState(
+  state: LiveMatchStateData | null | undefined
+): Array<{
+  inningsNumber: number;
+  battingTeamName: string;
+  bowlingTeamName: string;
+  totalRuns: number;
+  totalWickets: number;
+  totalOvers: string;
+  extras: number;
+  runRate: string;
+  batting: Array<{
+    playerId: number;
+    playerName: string;
+    battingPosition: number;
+    runsScored: number;
+    ballsFaced: number;
+    fours: number;
+    sixes: number;
+    strikeRate: string;
+    dismissalType?: string;
+  }>;
+  bowling: Array<{
+    playerId: number;
+    playerName: string;
+    bowlingOrder: number;
+    oversBowled: string;
+    maidens: number;
+    runsConceded: number;
+    wicketsTaken: number;
+    economyRate: string;
+    dotBalls: number;
+    wides: number;
+    noBalls: number;
+  }>;
+}> {
+  if (!state) return [];
+  const hasActivity = (inn?: InningsStateData) =>
+    Boolean(
+      inn &&
+        (inn.totalRuns > 0 ||
+          inn.totalWickets > 0 ||
+          (inn.totalOvers && inn.totalOvers !== "0.0") ||
+          (inn.batters && inn.batters.length > 0))
+    );
+  const items: Array<{ num: number; inn: InningsStateData }> = [];
+  if (hasActivity(state.innings1)) items.push({ num: 1, inn: state.innings1 });
+  if (hasActivity(state.innings2)) items.push({ num: 2, inn: state.innings2 });
+  return items.map(({ num, inn }) => {
+    const oppName =
+      inn.battingTeamId != null && state.teamAId != null && Number(inn.battingTeamId) === Number(state.teamAId)
+        ? state.teamBName
+        : inn.battingTeamId != null && state.teamBId != null && Number(inn.battingTeamId) === Number(state.teamBId)
+          ? state.teamAName
+          : inn.battingTeamName?.trim().toLowerCase() === state.teamAName?.trim().toLowerCase()
+            ? state.teamBName
+            : state.teamAName;
+    return {
+      inningsNumber: num,
+      battingTeamName: inn.battingTeamName,
+      bowlingTeamName: oppName || (num === 1 ? state.teamBName : state.teamAName),
+      totalRuns: inn.totalRuns,
+      totalWickets: inn.totalWickets,
+      totalOvers: inn.totalOvers || "0.0",
+      extras: 0,
+      runRate: inn.runRate || "0.00",
+      batting: (inn.batters || []).map((b, idx) => ({
+        playerId: b.playerId,
+        playerName: b.playerName,
+        battingPosition: idx + 1,
+        runsScored: b.runs,
+        ballsFaced: b.balls,
+        fours: b.fours,
+        sixes: b.sixes,
+        strikeRate: b.strikeRate || "0.00",
+        dismissalType: b.isOut ? b.dismissalText || "out" : undefined,
+      })),
+      bowling: (inn.bowlers || []).map((bw, idx) => ({
+        playerId: bw.playerId,
+        playerName: bw.playerName,
+        bowlingOrder: idx + 1,
+        oversBowled: bw.overs || "0.0",
+        maidens: bw.maidens ?? 0,
+        runsConceded: bw.runs ?? 0,
+        wicketsTaken: bw.wickets ?? 0,
+        economyRate: bw.economy || "0.00",
+        dotBalls: bw.dots ?? 0,
+        wides: 0,
+        noBalls: 0,
+      })),
+    };
+  });
+}
+
 export type { BallEventData, BatterStateData, BowlerStateData, InningsStateData, LiveMatchStateData };

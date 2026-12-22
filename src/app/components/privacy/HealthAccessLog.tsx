@@ -21,16 +21,19 @@ export function HealthAccessLog() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const pageSize = 10;
 
   const fetchPage = async (p: number) => {
     setLoading(true);
+    setFailed(false);
     try {
       const result = await privacyService.getHealthAccessLog(p, pageSize);
       setEntries(result.items);
       setTotal(result.totalElements);
     } catch {
       setEntries([]);
+      setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -48,7 +51,7 @@ export function HealthAccessLog() {
           Health Data Access Log
         </h2>
         <p className="text-xs text-muted-foreground mt-0.5">
-          A complete audit trail of who accessed your health records and when.
+          Who opened your health records, and when. Shows the latest 100.
         </p>
       </div>
 
@@ -58,7 +61,7 @@ export function HealthAccessLog() {
         </div>
       ) : entries.length === 0 ? (
         <div className="text-center py-10 text-muted-foreground text-sm">
-          No health data access events recorded.
+          {failed ? 'Could not load the access log. Please try again later.' : 'No health data access events recorded.'}
         </div>
       ) : (
         <>

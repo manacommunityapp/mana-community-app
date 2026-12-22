@@ -1,47 +1,46 @@
 import React, { useEffect, useState } from 'react';
-import { healthcareOpsService, ProviderCredential, CredentialStatus } from '@/services/healthcare/healthcareOpsService';
+import { healthcareOpsService, ProviderCredential, CredentialStatus, CredentialType } from '@/services/healthcare/healthcareOpsService';
 import { getStoredUser } from '@/services/common/apiClient';
+import { useRequest } from './useRequest';
 
 const STATUS_STYLES: Record<CredentialStatus, string> = {
   VALID: 'bg-green-100 text-green-800',
   EXPIRING_SOON: 'bg-amber-100 text-amber-800',
   EXPIRED: 'bg-red-100 text-red-800',
-  REVOKED: 'bg-gray-200 text-gray-600',
 };
 
 export function ProviderCredentialManager() {
   const [creds, setCreds] = useState<ProviderCredential[]>([]);
-  const [loading, setLoading] = useState(false);
+  const { loading, error, run } = useRequest();
   const [showAdd, setShowAdd] = useState(false);
   const [doctorId, setDoctorId] = useState('');
-  const [form, setForm] = useState({ credentialType: 'MEDICAL_LICENSE' as any, credentialNumber: '', issuingBody: '', expiryDate: '' });
+  const [form, setForm] = useState({ credentialType: 'MEDICAL_LICENSE' as CredentialType, credentialNumber: '', issuingBody: '', expiryDate: '' });
   const user = getStoredUser();
   const communityId = user?.communityId ?? 0;
 
-  const loadExpiring = async () => {
-    setLoading(true);
-    try {
-      const data = await healthcareOpsService.getExpiringCredentials(communityId, 60);
-      setCreds(data);
-    } finally { setLoading(false); }
-  };
+  const loadExpiring = () => run(async () => {
+    setCreds(await healthcareOpsService.getExpiringCredentials(communityId, 60));
+  }, 'Could not load credentials. Please try again.');
 
   const loadForDoctor = async () => {
     if (!doctorId) return;
-    setLoading(true);
-    try {
-      const data = await healthcareOpsService.getCredentials(Number(doctorId));
-      setCreds(data);
-    } finally { setLoading(false); }
+    await run(async () => {
+      setCreds(await healthcareOpsService.getCredentials(Number(doctorId)));
+    }, 'Could not load credentials. Please try again.');
   };
 
   useEffect(() => { loadExpiring(); }, [communityId]);
 
   const addCred = async () => {
-    if (!doctorId) return;
-    await healthcareOpsService.addCredential({ ...form, doctorId: Number(doctorId) });
+    const added = await run(
+      () => healthcareOpsService.addCredential({ ...form, doctorId: Number(doctorId) }),
+      'Could not add the credential. Please try again.',
+    );
     setShowAdd(false);
-    loadForDoctor();
+    if (added) {
+      setForm({ credentialType: 'MEDICAL_LICENSE', credentialNumber: '', issuingBody: '', expiryDate: '' });
+      loadForDoctor();
+    }
   };
 
   const expiringCount = creds.filter(c => c.status === 'EXPIRING_SOON').length;
@@ -64,8 +63,11 @@ export function ProviderCredentialManager() {
         />
         <button onClick={loadForDoctor} className="px-3 py-2 bg-blue-600 text-white rounded text-sm">Load Doctor</button>
         <button onClick={loadExpiring} className="px-3 py-2 bg-gray-100 text-gray-700 rounded text-sm">Show All Expiring</button>
-        <button onClick={() => setShowAdd(true)} className="ml-auto px-3 py-2 bg-green-600 text-white rounded text-sm">+ Add Credential</button>
+        <button onClick={() => setShowAdd(true)} disabled={!doctorId} title={doctorId ? undefined : 'Enter a doctor ID first'}
+          className="ml-auto px-3 py-2 bg-green-600 text-white rounded text-sm disabled:opacity-50">+ Add Credential</button>
       </div>
+
+      {error && <p role="alert" className="text-red-600 text-sm mb-3">{error}</p>}
 
       {loading ? <p className="text-gray-500 text-sm">Loading…</p> : (
         <table className="w-full text-sm border-collapse">
@@ -83,13 +85,13 @@ export function ProviderCredentialManager() {
             {creds.map(c => (
               <tr key={c.id} className={`border-b hover:bg-gray-50 ${c.status === 'EXPIRED' ? 'bg-red-50' : c.status === 'EXPIRING_SOON' ? 'bg-amber-50' : ''}`}>
                 <td className="p-3">#{c.doctorId}</td>
-                <td className="p-3">{c.credentialType.replace('_', ' ')}</td>
+                <td className="p-3">{c.credentialType.replaceAll('_', ' ')}</td>
                 <td className="p-3">{c.credentialNumber ?? '—'}</td>
                 <td className="p-3">{c.issuingBody ?? '—'}</td>
                 <td className="p-3">{c.expiryDate}</td>
                 <td className="p-3">
                   <span className={`px-2 py-1 rounded-full text-xs font-semibold ${STATUS_STYLES[c.status]}`}>
-                    {c.status.replace('_', ' ')}
+                    {c.status.replaceAll('_', ' ')}
                   </span>
                 </td>
               </tr>
@@ -102,9 +104,9 @@ export function ProviderCredentialManager() {
       {showAdd && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
           <div className="bg-white rounded-xl p-6 w-96 shadow-xl">
-            <h3 className="font-bold mb-4">Add Credential</h3>
+            <h3 className="font-bold mb-4">Add Credential for Doctor #{doctorId}</h3>
             <div className="space-y-3">
-              <select value={form.credentialType} onChange={e => setForm(f => ({ ...f, credentialType: e.target.value }))}
+              <select value={form.credentialType} onChange={e => setForm(f => ({ ...f, credentialType: e.target.value as CredentialType }))}
                 className="w-full border rounded px-3 py-2 text-sm">
                 {['MEDICAL_LICENSE','DEGREE','SPECIALIZATION','DEA','BOARD_CERTIFICATION','INSURANCE','OTHER'].map(t =>
                   <option key={t}>{t}</option>)}
@@ -116,7 +118,7 @@ export function ProviderCredentialManager() {
             </div>
             <div className="flex gap-2 justify-end mt-4">
               <button onClick={() => setShowAdd(false)} className="px-4 py-2 bg-gray-100 rounded text-sm">Cancel</button>
-              <button onClick={addCred} className="px-4 py-2 bg-green-600 text-white rounded text-sm">Save</button>
+              <button onClick={addCred} disabled={!form.expiryDate} className="px-4 py-2 bg-green-600 text-white rounded text-sm disabled:opacity-50">Save</button>
             </div>
           </div>
         </div>
