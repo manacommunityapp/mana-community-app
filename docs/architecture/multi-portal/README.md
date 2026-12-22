@@ -36,8 +36,11 @@
 
 Portal metadata is centralised in `packages/mana-types/src/portal.ts`
 (`PORTAL_IDS`, `PORTALS`, `PORTAL_LIST`) so apps, docs and tooling agree on ids,
-repository names and host keys. The actual domain suffix is still TBD,
-e.g. `app.<domain>`, `community-admin.<domain>`, …; `api.<domain>` fronts the
+repository names and host keys. The eight portal development DNS names and
+records are not specified in the checked-in deployment docs. The
+existing [Lightsail nginx guide](../../../deploy/nginx/README-dev-nginx.md)
+covers only the shared `dev.manacommunityhub.com` host; separate portal hosts,
+TLS and production domains remain deployment work. `api.<domain>` fronts the
 shared backend. Host keys are only the first DNS label.
 
 ### Shared frontend packages
@@ -106,16 +109,16 @@ changes flow through backend APIs/events only.
 
 | Priority | Workstream | Status |
 | --- | --- | --- |
-| 1 | Stabilise `mana-community-service` (separate repo) | **In progress** — tenant-scoped reads, registration checks and platform projections; parcel mapping and handover staff-role fixes pushed on a backend work branch |
+| 1 | Stabilise `mana-community-service` (separate repo) | **In progress** — tenant-scoped reads, registration checks and platform projections continue; parcel mapping, handover staff-role and lazy-item transaction fixes are merged and need deployment verification |
 | 2 | Refactor existing frontend into `mana-resident-app` | **Partial** — login/community gate, community-scoped events/facilities dashboard and read-only directories, personal facility booking history/cancellation, event registration history, resident helpdesk submission/tracking, plus marketplace browse/detail/wishlist/cart slice; other resident routes remain |
 | 3 | Extract `mana-community-admin` | **Partial** — login/community gate, member directory, upcoming events, facilities directory, complaint details/comments/working-status updates, finance summary, and income/expenditure report |
 | 4 | Create `mana-super-admin` | **Partial** — shared login/session, super-admin-only workspace gate, protected community/organisation/user directories, and read-only permissions matrix; mutations and other platform workflows remain |
 | 5 | Extract `mana-vendor-portal` | **Partial** — shared login/session, store, products, inventory, orders, customers and settlement screens |
-| 6 | Extract & publish `mana-ui-kit` (shared packages started early) | **Foundation published** — all five shared packages have private `0.1.0` releases |
+| 6 | Extract & publish `mana-ui-kit` (shared packages started early) | **Foundation published** — five shared packages are private and versioned; current local versions are API SDK `0.1.4`, UI Kit `0.1.1`, and Auth SDK, Types and Config `0.1.0` |
 | 7 | Build `mana-sports-portal` | **Partial** — shared login/session, sports access gate, community tournament, trainer and session directories, platform coaching directories, karate attendance and community trainer reviews |
 | 8 | Build `mana-healthcare-portal` | **Partial** — shared login/session and healthcare access gate; diagnostics SLA, doctor utilization, referrals, no-show review and provider credential verification wired to office-scoped APIs |
 | 9 | Build `mana-service-provider-portal` | **Partial** — shared login/session, provider service offerings, assigned requests and work orders |
-| 10 | Build `mana-operations-app` | **Partial** — visitor/gate workflows, parcels, arrivals, material and utility registers, housekeeping, guard roster and parking. Multi-item shift handovers and searchable history are implemented in draft PR #9; staff tasks remain disabled |
+| 10 | Build `mana-operations-app` | **Partial** — visitor/gate workflows, parcels, arrivals, material and utility registers, housekeeping, guard roster, parking and multi-item shift handovers with searchable history are merged; staff tasks remain disabled |
 
 The shared packages were deliberately started before any portal extraction so
 new apps do not copy components, auth checks or API code.
@@ -205,8 +208,9 @@ new apps do not copy components, auth checks or API code.
   all eight portal repositories. They produce static artifacts and preserve SPA
   deep links, same-origin API requests and WebSocket routing.
 - Standalone shared-package TypeScript configurations and a compiled JavaScript
-  entry for the Vite config package. All five private GitHub Packages version
-  `0.1.0` releases succeeded, and the dependent repositories have Read grants.
+  entry for the Vite config package. Private GitHub Packages releases succeeded:
+  API SDK `0.1.4`, UI Kit `0.1.1`, and Auth SDK, Types and Config `0.1.0`. The
+  dependent repositories were granted Read access.
 - The standalone frontend workspace lockfile was regenerated with pnpm 10.28.2.
   A frozen install and all thirteen standalone TypeScript checks passed.
   All eight portal builds also passed with the five shared package archives
@@ -236,6 +240,19 @@ new apps do not copy components, auth checks or API code.
   review and credential verification. Remaining production workflows are not
   all extracted. The feature branch source is committed and pushed.
   Deployment targets remain pending.
+- The Resident order-history failure/retry fix is in
+  [PR #15](https://github.com/manacommunityapp/mana-resident-app/pull/15),
+  last seen open as a draft after its portal build passed. Repeat the check and
+  merge after the GitHub approval service is available.
+- The isolated test tooling/report is in
+  [mana-community-app PR #576](https://github.com/manacommunityapp/mana-community-app/pull/576),
+  last seen open as a draft with CI still running. Recheck its final CI result
+  and merge after GitHub access is available.
+- Repeatable isolated portal test setup and the latest verification report are
+  in [isolated-local-tests.md](./isolated-local-tests.md) and
+  [local-verification.md](./local-verification.md). The test suite passed
+  16/16 selected integration checks and 8/8 startup checks. These are focused
+  workflow results, not full-route parity.
 - The 667-row route inventory is still an unreviewed candidate map. See
   `route-review-backlog.md` for the ordered review queue; no source route is
   approved for migration by the automated inventory alone.
@@ -265,14 +282,18 @@ and explicit receipt of every unresolved item before acknowledgment. It requires
 a selected community, a community staff role, Visitors module and Manage Gate.
 Eight contract tests, TypeScript checking and the production build passed
 locally; the PR's Portal build workflow also passed. The handover backend
-staff-role and transaction fixes must be deployed before rollout. Authenticated
-local API/browser tests now verify full receipt and saved History. The history API is
-currently unpaginated, so filtering applies to returned records. See the
-Operations repository README for its contract and limits.
+staff-role and transaction fixes are merged and must be deployed before rollout.
+Authenticated local API/browser tests now verify full receipt and saved History.
+The history API is currently unpaginated, so filtering applies to returned
+records. See the Operations repository README for its contract and limits.
 
-1. Review and approve portal access rules in
-   `packages/mana-auth-sdk/src/access.ts` with backend/security owners (especially
-   healthcare/service-provider role names, which are forward-looking).
+1. Review and merge the healthcare office access alignment in standalone
+   [`mana-auth-sdk` PR #3](https://github.com/manacommunityapp/mana-auth-sdk/pull/3),
+   publish version `0.1.1`, then update portal lockfiles to consume it. It
+   matches the current backend office roles and
+   requires a selected community and HEALTH module. Keep doctor/hospital access
+   pending until backend authorization and tenant scope support it; see the
+   healthcare item in `route-review-backlog.md`.
 2. Configure each portal's deployment target, TLS host, and shared API routing
    using its deployment template and successful CI artifact.
 3. Continue extracting `mana-resident-app` route-by-route using
@@ -284,9 +305,9 @@ Operations repository README for its contract and limits.
   subscription and audit workflows, plus a protected business revenue overview.
 5. Mark backend authorization prerequisites: workspace claim/endpoint,
    tenant-scoped roles, audit events for privileged actions.
-6. Continue the Operations extraction from its visitor and parcel foundation.
-   Map remaining staff, parking, guard and safety APIs and permissions before
-   enabling those navigation items.
+6. Continue the Operations extraction from its merged visitor, parcel,
+   parking and handover foundation. Define an authenticated, tenant-scoped
+   backend contract for Staff Tasks before enabling that navigation item.
 
 ## Current extraction increment
 
