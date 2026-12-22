@@ -191,7 +191,7 @@ registration and shows existing registrations; paid sign-up remains out of
 scope. Keep the route pending until the role decision, live API check, and
 payment behavior are recorded.
 
-### Healthcare office access (client/backend role alignment; implementation in review)
+### Healthcare office access (client/backend role aligned; package rollout pending)
 
 The currently extracted office endpoints for diagnostics, referrals, no-show
 review, provider credentials, follow-ups, and doctor utilization use backend
@@ -202,15 +202,14 @@ Previously, the shared client rule also admitted `DOCTOR`, `HOSPITAL_ADMIN`,
 `HEALTHCARE_ADMIN`, and two healthcare permission strings, even though those
 grants were not accepted by the office APIs.
 
-The shared auth SDK change is in draft [PR #3](https://github.com/manacommunityapp/mana-auth-sdk/pull/3),
-branch `codex/healthcare-office-authz`: it limits regular access to backend
-office roles, requires a selected community and the `HEALTH` module, and has a
-focused test for allowed and denied role/scope combinations (14 tests passed;
-package typecheck passed). It is not yet merged or published, so independently
-deployed portals that use the released SDK still need the updated package
-before the client and backend gates match. Keep patient-facing workflows
-separate. Add doctor or hospital access only after a backend authorization
-contract and community/record scope have been implemented and verified.
+The shared auth SDK change is merged to `develop` at `2a116d5`. It limits
+regular access to backend office roles, requires a selected community and the
+`HEALTH` module, and its full package suite passed (50 tests; typecheck passed).
+The source package is `0.1.1`; all eight portal lockfiles still pin `0.1.0`.
+Verify whether the release is available, then update/rebuild the portals before
+rollout. Keep patient-facing workflows separate. Add doctor or hospital access
+only after a backend authorization contract and community/record scope have
+been implemented and verified.
 
 ### Operations shift handover (workflow and API boundary checked; cutover review open)
 
