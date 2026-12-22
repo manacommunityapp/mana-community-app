@@ -126,119 +126,35 @@ export const POPULAR_AIRPORTS: Airport[] = [
   { code: 'COK', city: 'Kochi', name: 'Cochin International Airport' },
 ];
 
-// ── Static fallback flights ───────────────────────────────────────────────────
-
-function generateMockFlights(origin: string, dest: string, depDate: string, adults: number): FlightOption[] {
-  const airlines = [
-    { code: '6E', name: 'IndiGo', flightNo: '6E-452', price: 4850, dep: '06:15', arr: '08:45', dur: 150 },
-    { code: 'AI', name: 'Air India', flightNo: 'AI-506', price: 5400, dep: '09:30', arr: '12:15', dur: 165, meal: true },
-    { code: 'QP', name: 'Akasa Air', flightNo: 'QP-132', price: 4200, dep: '14:00', arr: '16:30', dur: 150 },
-    { code: 'SG', name: 'SpiceJet', flightNo: 'SG-291', price: 4600, dep: '18:45', arr: '21:30', dur: 165 },
-    { code: 'UK', name: 'Vistara', flightNo: 'UK-812', price: 6100, dep: '20:15', arr: '22:50', dur: 155, meal: true },
-  ];
-
-  return airlines.map((a, idx) => {
-    const base = a.price;
-    const taxes = Math.round(base * 0.18);
-    const total = base + taxes;
-    return {
-      optionId: `FL-${origin}-${dest}-${idx + 1}`,
-      segments: [
-        {
-          flightNumber: a.flightNo,
-          airlineCode: a.code,
-          airlineName: a.name,
-          aircraftType: 'A320neo',
-          originCode: origin,
-          originCity: origin,
-          originTime: `${depDate}T${a.dep}:00`,
-          destinationCode: dest,
-          destinationCity: dest,
-          destinationTime: `${depDate}T${a.arr}:00`,
-          durationMinutes: a.dur,
-          stopCount: 0,
-          cabinBaggage: 7,
-          checkInBaggage: 15,
-          mealIncluded: a.meal || false,
-        },
-      ],
-      fare: {
-        baseFare: base,
-        taxesAndFees: taxes,
-        totalFare: total,
-        totalFareAllPax: total * adults,
-        adults,
-        children: 0,
-        infants: 0,
-      },
-      totalDurationMinutes: a.dur,
-      stops: 0,
-      refundable: idx % 2 === 0,
-    };
-  });
-}
+// The UI never fabricates flight inventory or confirmed reservations. Live
+// airline data must come from the backend or an explicitly configured affiliate.
 
 // ── Service API ──────────────────────────────────────────────────────────────
 
 export const flightService = {
   async search(req: FlightSearchRequest): Promise<FlightSearchResponse> {
-    try {
-      const data = await apiClient.post<FlightSearchResponse>('/flights/search', req);
-      if (data && Array.isArray(data.flights) && data.flights.length > 0) return data;
-    } catch {
-      // fallback
+    const data = await apiClient.post<FlightSearchResponse>('/flights/search', req);
+    if (!data || typeof data.searchId !== 'string' || !Array.isArray(data.flights)) {
+      throw new Error('Flight search is unavailable. Please try again later.');
     }
-    const adults = req.adults || 1;
-    const mockFlights = generateMockFlights(req.origin, req.destination, req.departureDate, adults);
-    return {
-      searchId: `SRCH_${Date.now()}`,
-      flights: mockFlights,
-      totalResults: mockFlights.length,
-      currency: 'INR',
-    };
+    return data;
   },
 
   async quoteFare(searchId: string, optionId: string): Promise<FlightFareQuoteResponse> {
-    try {
-      const data = await apiClient.post<FlightFareQuoteResponse>('/flights/fare-quote', { searchId, optionId });
-      if (data) return data;
-    } catch {
-      // fallback
+    const data = await apiClient.post<FlightFareQuoteResponse>('/flights/fare-quote', { searchId, optionId });
+    if (!data || data.optionId !== optionId || typeof data.available !== 'boolean') {
+      throw new Error('The airline fare could not be verified. Please search again.');
     }
-    return {
-      optionId,
-      priceChanged: false,
-      previousTotalFare: 4850,
-      currentTotalFare: 4850,
-      baseFare: 4110,
-      taxesAndFees: 740,
-      totalFareAllPax: 4850,
-      seatsAvailable: 9,
-      available: true,
-      expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
-    };
+    return data;
   },
 
   async book(req: FlightBookRequest): Promise<FlightBookResponse> {
-    try {
-      const data = await apiClient.post<FlightBookResponse>('/flights/book', req);
-      if (data && data.bookingId) return data;
-    } catch {
-      // fallback
+    const data = await apiClient.post<FlightBookResponse>('/flights/book', req);
+    if (!data?.bookingId || !['CONFIRMED', 'HOLD', 'FAILED'].includes(data.status)) {
+      throw new Error('The airline booking response could not be verified. Please check your booking before retrying.');
     }
-    const pnr = `MANA${Math.floor(100000 + Math.random() * 900000)}`;
-    const amt = 4850 * (req.passengers.length || 1);
-    return {
-      bookingId: `BK_${Date.now()}`,
-      pnr,
-      status: 'CONFIRMED',
-      totalAmount: amt,
-      currency: 'INR',
-      ticketNumbers: req.passengers.map((_, i) => `ETKT-6E-99${Date.now().toString().slice(-6)}-${i + 1}`),
-      affiliateCommissionEarned: Math.round(amt * 0.03), // 3% society group cashback
-      easeMyTripUrl: `https://www.easemytrip.com/flights.html?aff=MANA_COMMUNITY`,
-      makeMyTripUrl: `https://www.makemytrip.com/flights/?campaign=affiliate_mana`,
-    };
+    if (data.status === 'FAILED') throw new Error('The airline could not confirm this booking. Please try another flight.');
+    return data;
   },
 
   getAffiliateUrl(platform: 'EMT' | 'MMT', origin: string, destination: string, date: string): string {
