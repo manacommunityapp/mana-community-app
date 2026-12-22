@@ -241,6 +241,14 @@ new apps do not copy components, auth checks or API code.
 
 ## Next steps
 
+Recent frontend changes merged into the standalone `develop` branches: Super
+Admin directory filtering/recovery and subscription prerequisite guards (PR #9),
+Vendor read/retry states (PR #8), and implemented-workflow home shortcuts in
+Community Admin, Sports and Healthcare (each PR #8). All five PR builds passed.
+The local browser review now covers 68 sidebar routes across all eight portals;
+ten displayed dependency/setup alerts. See the verification report for the
+exact failures and expected finance/provider gates before planning rollout.
+
 See [local verification](./local-verification.md) for checked repository commits,
 all-eight local build/smoke results, signed-in browser coverage, focused tests
 and the remaining account/API dependencies. Provider pagination and registration
