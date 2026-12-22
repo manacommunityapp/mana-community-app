@@ -37,6 +37,8 @@ export interface GroupDeal {
   tags?: string[];
   isFestival?: boolean;
   festivalName?: string;
+  festivalStartDate?: string;
+  festivalEndDate?: string;
   isAlmostUnlocked?: boolean;
   isTrending?: boolean;
   savings?: number;
@@ -146,8 +148,8 @@ export interface FestivalCampaign {
   festivalName: string;
   tagline: string;
   color: string;
-  startDate: string;
-  endDate: string;
+  startDate?: string;
+  endDate?: string;
   deals: GroupDeal[];
 }
 
@@ -339,6 +341,8 @@ function mapBackendDeal(d: any): GroupDeal {
     isTrending: d.isTrending ?? false,
     isFestival: d.isFestivalDeal ?? d.isFestival ?? false,
     festivalName: d.festivalName,
+    festivalStartDate: d.festivalStartDate || d.campaignStartDate,
+    festivalEndDate: d.festivalEndDate || d.campaignEndDate,
     mrp: Number(d.mrp || Math.round(currentPrice * 1.3)),
     currentTierPrice: currentPrice,
     nextTierPrice: d.nextTierPrice ? Number(d.nextTierPrice) : nextTier?.pricePerUnit,
@@ -671,7 +675,32 @@ export const groupBuyingService = {
   },
 
   getFestivalCampaigns(): FestivalCampaign[] {
-    return [];
+    const festivals = new Map<string, GroupDeal[]>();
+    for (const deal of liveDeals) {
+      if (!deal.isFestival) continue;
+      const name = deal.festivalName?.trim() || "Festival Offers";
+      const group = festivals.get(name) ?? [];
+      group.push(deal);
+      festivals.set(name, group);
+    }
+
+    return Array.from(festivals.entries()).map(([festivalName, deals]) => {
+      const startDates = deals.map((deal) => deal.festivalStartDate).filter((date): date is string => Boolean(date));
+      const endDates = deals.map((deal) => deal.festivalEndDate || deal.endDate).filter(Boolean);
+      const byDate = (a: string, b: string) => Date.parse(a) - Date.parse(b);
+      const validStarts = startDates.filter((date) => Number.isFinite(Date.parse(date))).sort(byDate);
+      const validEnds = endDates.filter((date) => Number.isFinite(Date.parse(date))).sort(byDate);
+      const id = festivalName.toLocaleLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      return {
+        id: id || "festival-offers",
+        festivalName,
+        tagline: `${deals.length} community group deal${deals.length === 1 ? "" : "s"}`,
+        color: "#ef4444",
+        startDate: validStarts[0],
+        endDate: validEnds[validEnds.length - 1],
+        deals,
+      };
+    });
   },
 
   getBuyAgainSuggestions(): BuyAgainItem[] {

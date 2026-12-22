@@ -7,7 +7,13 @@ export function FestivalDeals() {
   const navigate = useNavigate();
   const [campaigns, setCampaigns] = useState<FestivalCampaign[]>([]);
 
-  useEffect(() => { setCampaigns(groupBuyingService.getFestivalCampaigns()); }, []);
+  useEffect(() => {
+    let active = true;
+    void groupBuyingService.fetchDeals().then(() => {
+      if (active) setCampaigns(groupBuyingService.getFestivalCampaigns());
+    });
+    return () => { active = false; };
+  }, []);
 
   return (
     <div style={{ maxWidth: 900, margin: "0 auto", padding: "24px 16px" }}>
@@ -24,25 +30,28 @@ export function FestivalDeals() {
         </div>
       </div>
 
-      {campaigns.map(campaign => {
-        const daysLeft = Math.max(0, Math.ceil((new Date(campaign.endDate).getTime() - Date.now()) / 86400000));
-        const isActive = new Date(campaign.startDate).getTime() <= Date.now();
+      {campaigns.length === 0 ? (
+        <div style={{ textAlign: "center", padding: 36, background: "var(--card)", borderRadius: 12, border: "1px solid rgba(148,163,184,0.1)" }}>
+          <div style={{ fontSize: 13, fontWeight: 600, color: "var(--text)" }}>No festival group deals are available</div>
+          <p style={{ fontSize: 12, color: "var(--muted)", margin: "8px 0 0" }}>Check back when your community publishes seasonal offers.</p>
+        </div>
+      ) : campaigns.map(campaign => {
+        const endTime = campaign.endDate ? Date.parse(campaign.endDate) : Number.NaN;
+        const startTime = campaign.startDate ? Date.parse(campaign.startDate) : Number.NaN;
+        const daysLeft = Number.isFinite(endTime) ? Math.max(0, Math.ceil((endTime - Date.now()) / 86400000)) : null;
+        const isUpcoming = Number.isFinite(startTime) && startTime > Date.now();
         return (
           <div key={campaign.id} style={{ marginBottom: 24 }}>
             {/* Campaign Banner */}
             <div style={{ background: `linear-gradient(135deg, ${campaign.color}, ${campaign.color}cc)`, borderRadius: 16, padding: "24px 28px", marginBottom: 14, color: "#fff" }}>
               <div style={{ fontSize: 10, fontWeight: 700, opacity: 0.8, marginBottom: 4 }}>
-                {isActive ? `${daysLeft} days left` : `Starts ${new Date(campaign.startDate).toLocaleDateString()}`}
+                {isUpcoming ? `Starts ${new Date(startTime).toLocaleDateString()}` : daysLeft == null ? "Community festival offers" : daysLeft === 0 ? "Ends today" : `${daysLeft} days left`}
               </div>
               <h2 style={{ fontSize: 22, fontWeight: 800, margin: "0 0 4px" }}>{campaign.festivalName}</h2>
               <p style={{ fontSize: 13, margin: 0, opacity: 0.9 }}>{campaign.tagline}</p>
             </div>
 
-            {campaign.deals.length === 0 ? (
-              <div style={{ textAlign: "center", padding: 32, background: "var(--card)", borderRadius: 12, border: "1px solid rgba(148,163,184,0.1)" }}>
-                <div style={{ fontSize: 12, color: "var(--muted)" }}>Deals coming soon. Stay tuned!</div>
-              </div>
-            ) : (
+            {campaign.deals.length > 0 ? (
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 12 }}>
                 {campaign.deals.map(deal => {
                   const activeTier = deal.tiers.find(t => deal.currentParticipants >= t.minQty && (t.maxQty === null || deal.currentParticipants <= t.maxQty)) || deal.tiers[0];
@@ -76,7 +85,7 @@ export function FestivalDeals() {
                   );
                 })}
               </div>
-            )}
+            ) : null}
           </div>
         );
       })}
