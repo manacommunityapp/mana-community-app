@@ -39,9 +39,27 @@ Before dispatching the deployment workflow:
 5. Keep the existing repository secrets `DEV_LIGHTSAIL_HOST` and
    `DEV_LIGHTSAIL_SSH_KEY` available in `mana-community-app`.
 
-The deployment workflow accepts a tag per portal, then checks certificates,
-Nginx and Docker before it replaces any running containers. It uses the
-existing development API and does not change production.
+The deployment workflow reads `release-manifest.json` from the develop branch
+and runs only when that file changes. Each value is either `develop` or a full
+lowercase portal commit SHA. It first verifies all private images are readable,
+then checks certificates, Nginx and Docker before it replaces any running
+containers. It uses the existing development API and does not change production.
+
+When DNS, TLS and GHCR repository access are ready, add or update this manifest
+to request a controlled rollout:
+
+```json
+{
+  "resident": "develop",
+  "community-admin": "develop",
+  "vendor": "develop",
+  "sports": "develop",
+  "healthcare": "develop",
+  "service-provider": "develop",
+  "operations": "develop",
+  "super-admin": "develop"
+}
+```
 
 ## Rollback
 

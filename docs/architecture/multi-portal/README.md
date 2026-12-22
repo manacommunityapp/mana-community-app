@@ -332,7 +332,8 @@ Each of the eight portal repositories has a tested standalone container image.
 The shared UI kit 0.1.1 is published privately and its date, notification and
 profile components are consumed by all eight portals. Each portal now
 publishes `develop` and commit-tagged images privately to GHCR. The main
-repository Lightsail deployment path is prepared on the current branch.
+repository Lightsail deployment path runs from a versioned release manifest
+on develop and keeps normal feature changes from triggering a rollout.
 
 The [development deployment guide](../../../deploy/portals/README.md) defines
 the eight `*.dev.manacommunityhub.com` URLs, loopback container ports, shared
