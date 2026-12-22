@@ -50,10 +50,12 @@ shared backend. Host keys are only the first DNS label.
 | `@manacommunityapp/types` | `mana-types` | Shared portal metadata, roles, permissions, API types | Started in `packages/mana-types` |
 | `@manacommunityapp/config` | `mana-config` | Shared TypeScript, ESLint, Vite and Tailwind config | Started in `packages/mana-config` |
 
-Packages are developed in the root pnpm workspace and maintained in five
-separate repositories. They use the `@manacommunityapp` scope, have
-tag-triggered publication workflows, and private version `0.1.0` releases are
-available from GitHub Packages.
+The root `packages/*` directories preserve the original foundation. Ongoing
+package changes are maintained in the five standalone repositories under
+`new code base/frontend`; portals consume their versioned GitHub Packages
+releases using the `@manacommunityapp` scope. Avoid making independent changes
+to both copies. The current local versions are API SDK `0.1.4`, UI Kit `0.1.1`,
+and Auth SDK, Types and Config `0.1.0`. Publication uses tag-triggered workflows.
 
 ## Architecture at a glance
 
@@ -104,7 +106,7 @@ changes flow through backend APIs/events only.
 
 | Priority | Workstream | Status |
 | --- | --- | --- |
-| 1 | Stabilise `mana-community-service` (separate repo) | Not started here |
+| 1 | Stabilise `mana-community-service` (separate repo) | **In progress** — tenant-scoped reads, registration checks and platform projections; parcel mapping and handover staff-role fixes pushed on a backend work branch |
 | 2 | Refactor existing frontend into `mana-resident-app` | **Partial** — login/community gate, community-scoped events/facilities dashboard and read-only directories, personal facility booking history/cancellation, event registration history, resident helpdesk submission/tracking, plus marketplace browse/detail/wishlist/cart slice; other resident routes remain |
 | 3 | Extract `mana-community-admin` | **Partial** — login/community gate, member directory, upcoming events, facilities directory, complaint details/comments/working-status updates, finance summary, and income/expenditure report |
 | 4 | Create `mana-super-admin` | **Partial** — shared login/session, super-admin-only workspace gate, protected community/organisation/user directories, and read-only permissions matrix; mutations and other platform workflows remain |
@@ -113,7 +115,7 @@ changes flow through backend APIs/events only.
 | 7 | Build `mana-sports-portal` | **Partial** — shared login/session, sports access gate, community tournament, trainer and session directories, platform coaching directories, karate attendance and community trainer reviews |
 | 8 | Build `mana-healthcare-portal` | **Partial** — shared login/session and healthcare access gate; diagnostics SLA, doctor utilization, referrals, no-show review and provider credential verification wired to office-scoped APIs |
 | 9 | Build `mana-service-provider-portal` | **Partial** — shared login/session, provider service offerings, assigned requests and work orders |
-| 10 | Build `mana-operations-app` | **Partial** — shared login/session, visitor entry, gate check-in/out, delivery passes and parcel pickup |
+| 10 | Build `mana-operations-app` | **Partial** — visitor/gate workflows, parcels, arrivals, material and utility registers, housekeeping, guard roster and parking. Multi-item shift handovers and searchable history are implemented in draft PR #9; staff tasks remain disabled |
 
 The shared packages were deliberately started before any portal extraction so
 new apps do not copy components, auth checks or API code.
@@ -217,13 +219,14 @@ new apps do not copy components, auth checks or API code.
 
 - Thirteen local UI/package repositories exist in the separate frontend
   workspace. All thirteen remotes under `manacommunityapp` are private.
-  The local and remote `feat/multi-portal-foundation` commits match for all
-  thirteen repositories. The initial `main` branches preserve the original
-  starter baseline.
+  Standalone repositories have `develop` branches; feature work uses separate
+  review branches. The Operations handover update is on
+  `codex/operations-handover-workflow` in
+  [draft PR #9](https://github.com/manacommunityapp/mana-operations-app/pull/9).
 - The current monolith has not been changed to redirect users to extracted
   portals; existing routes continue to work as before.
 - No backend split into `mana-identity-service` / `mana-notification-service`.
-- All five shared packages have published private version `0.1.0` through
+- All five shared packages have published private releases through
   the tag-triggered release workflows. The eight portals and shared-package
   dependents have their required repository Read grants.
 - All eight portals have extracted local workflows. Sports includes tournament,
@@ -237,6 +240,17 @@ new apps do not copy components, auth checks or API code.
   approved for migration by the automated inventory alone.
 
 ## Next steps
+
+Latest Operations implementation: `/handovers` supports multiple categorized
+items, priorities, resolved status, Today/History views, search, status filters,
+and explicit receipt of every unresolved item before acknowledgment. It requires
+a selected community, a community staff role, Visitors module and Manage Gate.
+Eight contract tests, TypeScript checking and the production build passed
+locally; the PR's Portal build workflow also passed. The handover backend
+staff-role change must be deployed before rollout. Authenticated browser
+verification against that updated backend remains open. The history API is
+currently unpaginated, so filtering applies to returned records. See the
+Operations repository README for its contract and limits.
 
 1. Review and approve portal access rules in
    `packages/mana-auth-sdk/src/access.ts` with backend/security owners (especially
