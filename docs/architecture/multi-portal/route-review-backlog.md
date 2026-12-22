@@ -205,8 +205,10 @@ grants were not accepted by the office APIs.
 The shared auth SDK change is merged to `develop` at `2a116d5`. It limits
 regular access to backend office roles, requires a selected community and the
 `HEALTH` module, and its full package suite passed (50 tests; typecheck passed).
-The source package is `0.1.1`; all eight portal lockfiles still pin `0.1.0`.
-Verify whether the release is available, then update/rebuild the portals before
+The source package is `0.1.1` and its `v0.1.1` release tag has been pushed;
+publication is not yet verified because the GitHub workflow API and private
+registry are unavailable from this environment. All eight portal lockfiles
+still pin `0.1.0`. Verify the release, then update/rebuild the portals before
 rollout. Keep patient-facing workflows separate. Add doctor or hospital access
 only after a backend authorization contract and community/record scope have
 been implemented and verified.
