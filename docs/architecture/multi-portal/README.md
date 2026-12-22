@@ -259,9 +259,9 @@ new apps do not copy components, auth checks or API code.
 ## Current extraction increment
 
 Following the foundation merges into develop, the next portal branches add
-these workflows. They are implemented and locally built; the linked draft PRs
-target develop for review. They do not establish production deployment
-readiness or approve legacy URL redirects.
+these workflows. The linked pull requests in the following table merged into
+develop after successful CI checks. Production deployment and legacy URL
+redirects remain pending.
 
 | Portal | Workflow | Pull request |
 | --- | --- | --- |
@@ -288,9 +288,7 @@ verified mapping from the signed-in user to a domestic staff record. Do not
 enable a general staff task update route before that authorization is resolved.
 Housekeeping tasks use the separate community-scoped asset audit dashboard.
 
-Platform module changes need central privileged-action audit coverage before
-exposing toggles. Seller offers and disputes need community and transition
-checks before extraction.
+Seller offers and disputes need community and transition checks before extraction.
 
 Healthcare follow-up scheduling, clinical-note changes and provider-side
 appointment workflows still need their respective contracts.
