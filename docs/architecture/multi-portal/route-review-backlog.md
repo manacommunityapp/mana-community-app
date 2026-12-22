@@ -230,6 +230,25 @@ legacy URL and deployment parity remains pending for the full source route.
 | /parking | operations /parking-sessions | PARKING module, community staff role, View Parking for reads and Manage Parking for arrival/departure | GET /parking/sessions/active/summary, POST /parking/sessions/check-in and POST /parking/sessions/{id}/check-out. The updated backend enforces the active community and permissions, records audit entries and rejects cross-community slots. Slot assignment, resident booking, ANPR, EV and enforcement workflows are separate. |
 | /gate/operations, /visitors and /parcels | operations /visitor-entry, /gate-management, /deliveries, /group-arrivals, /tower-arrivals, /parcels | VISITORS module and Manage Gate for gate operations; parcel staff role with View Visitors or View Admin | Existing community-scoped visitor, group, tower and parcel APIs. Trusted visitor and group invitation administration, legacy filters and all external deep links need parity review. |
 
+### Resident legacy link compatibility slice
+
+The Resident portal compatibility layer now handles these legacy links without
+claiming full source-route parity:
+
+| Legacy path | Resident behavior | Review boundary |
+| --- | --- | --- |
+| `/marketplace?tab=cart` | Redirect to `/marketplace/cart` | Preserves unrelated query parameters and URL hash. |
+| `/marketplace?tab=orders` | Redirect to `/marketplace/orders` | Preserves unrelated query parameters and URL hash. |
+| `/events/registration` and `/events/schedule` | Shows an explicit unavailable state | The standalone `/activities` screen covers personal history, but not event registration or schedule workflows. Do not redirect until those workflows are extracted. |
+| `/amenity-access` | Shows an explicit unavailable state | The standalone booking screen is not equivalent to the legacy access workflow. Gate eligibility must continue to be checked by the backend. |
+| `/marketplace/sell`, `/create`, `/my-listings`, `/donations`, `/group-orders`, `/lost-found` | Shows an explicit unavailable state | These are separate workflows and must not be parsed as listing identifiers. |
+
+This slice protects known links while the wider legacy route review remains
+pending. It does not establish end-to-end URL compatibility across the legacy
+app, deployed portal hosts, browser history, or every query/tab variant. The
+Resident repository's route test covers the redirects and explicit unavailable
+boundaries; full deep-link and permission smoke checks remain part of rollout.
+
 Build verification and backend regression checks are tracked in the linked
 pull requests in [the architecture status](./README.md). Keep generated
 inventory review statuses pending for full legacy routes until deployed portal
