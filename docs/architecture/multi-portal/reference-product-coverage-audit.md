@@ -16,7 +16,7 @@ matches the full feature set of, the named product.
 | Zomato | Restaurant/food ordering and dining reservation surfaces | **Partial** | `/food/**` and food operations exist. No verified third-party restaurant network or end-to-end delivery fleet parity. |
 | Eventify | Event creation, schedules, registration, access, operations, media and reports | **Partial** | The monolith has extensive `/events/**` routes. Community Admin and Resident portals extract selected event workflows; the full event suite is not yet split out. |
 | CricHeroes | Tournament, player, team, schedule, scoring and sports administration workflows | **Partial** | Sports modules and `mana-sports-portal` cover substantial workflows. `docs/REMAINING_GAPS.md` explicitly records live streaming and AI highlights/clips as missing; some sports workflows remain in the monolith. |
-| Flight Booking | Flight search, fare quote, passenger details and booking UI/service | **Prototype only** | `src/app/components/trips/FlightSearchTab.tsx` and `src/services/trips/flightService.ts` exist, but the service falls back to fabricated flight results and a synthetic confirmed booking when the API fails. Do not treat this as live booking. |
+| Flight Booking | Flight search, fare quote, passenger details and booking UI/service | **Prototype; backend required** | `src/app/components/trips/FlightSearchTab.tsx` and `src/services/trips/flightService.ts` exist. The fabricated search, fare and booking fallbacks have been removed in [PR #580](https://github.com/manacommunityapp/mana-community-app/pull/580); the UI now fails closed until a real airline-backed API is configured. Do not treat it as live booking yet. |
 | Rapido | Community trips, rides/carpool and school bus workflows | **Partial** | `/trips`, `/commute/rides`, `/carpool`, and bus tracking exist. No bike-taxi dispatch, driver marketplace or Rapido integration found. |
 | Khatabook | Personal/vendor party ledgers and entries | **Partial** | `src/pages/finance/KhataBook.tsx` and `khatabookService` exist. It does not establish complete standalone small-business bookkeeping, GST and collections parity. |
 | Group Buying | Community deals, demand board, tiers, baskets, orders, pickup and disputes | **Partial** | `/group-buying/**` is broad in the monolith. The standalone Resident/Vendor portals do not yet provide full parity for the group-buy workflow. |
@@ -36,7 +36,7 @@ The names cover several different product families, and many related Mana
 features are already present in the monolith. Most are **partial**, not complete
 equivalents, and the independent portals are further behind the monolith. The
 largest concrete gaps from this list are BookMyStall-style exhibition stall
-booking, full Truein attendance, EduSys-level school ERP, true flight booking,
+booking, full Truein attendance, EduSys-level school ERP, live flight booking,
 full patient/telehealth healthcare workflows, and broad delivery/ride-hailing
 integrations. These should be treated as separate product decisions and
 backlog items, not assumed to be delivered by similarly named screens.
