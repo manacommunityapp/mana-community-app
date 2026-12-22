@@ -241,6 +241,12 @@ new apps do not copy components, auth checks or API code.
 
 ## Next steps
 
+See [local verification](./local-verification.md) for checked repository commits,
+all-eight local build/smoke results, signed-in browser coverage, focused tests
+and the remaining account/API dependencies. Provider pagination and registration
+workspace refresh are implemented in
+[draft PR #8](https://github.com/manacommunityapp/mana-service-provider-portal/pull/8).
+
 Latest Operations implementation: `/handovers` supports multiple categorized
 items, priorities, resolved status, Today/History views, search, status filters,
 and explicit receipt of every unresolved item before acknowledgment. It requires
