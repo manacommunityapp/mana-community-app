@@ -1,14 +1,11 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router";
-import { ArrowLeft, CalendarHeart, Star, Users, Clock, CheckCircle2, ShoppingCart } from "lucide-react";
+import { ArrowLeft, CalendarHeart, Star, Users, Clock } from "lucide-react";
 import { groupBuyingService, type MonthlyBasket } from "../../../services/group-buying/groupBuyingService";
 
 export function MonthlyBaskets() {
   const navigate = useNavigate();
-  const [baskets, setBaskets] = useState<MonthlyBasket[]>([]);
-  const [joinedId, setJoinedId] = useState<string | null>(null);
-
-  useEffect(() => { setBaskets(groupBuyingService.getMonthlyBaskets()); }, []);
+  const [baskets] = useState<MonthlyBasket[]>(() => groupBuyingService.getMonthlyBaskets());
 
   return (
     <div style={{ maxWidth: 900, margin: "0 auto", padding: "24px 16px" }}>
@@ -66,17 +63,17 @@ export function MonthlyBaskets() {
 
             <div style={{ borderTop: "1px solid rgba(148,163,184,0.1)", padding: "12px 18px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
               <span style={{ fontSize: 20, fontWeight: 800, color: "#10b981" }}>₹{basket.totalPrice}<span style={{ fontSize: 10, fontWeight: 400, color: "var(--muted)" }}>/{basket.frequency === "WEEKLY" ? "wk" : "mo"}</span></span>
-              {joinedId === basket.id ? (
-                <span style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 12, fontWeight: 700, color: "#10b981" }}><CheckCircle2 size={14} /> Subscribed!</span>
-              ) : (
-                <button onClick={() => setJoinedId(basket.id)} style={{ padding: "8px 18px", borderRadius: 8, background: "#8b5cf6", color: "#fff", border: "none", cursor: "pointer", fontSize: 12, fontWeight: 700, display: "flex", alignItems: "center", gap: 4 }}>
-                  <ShoppingCart size={14} /> Subscribe
-                </button>
-              )}
+              <span style={{ fontSize: 11, color: "var(--muted)" }}>Subscription checkout unavailable</span>
             </div>
           </div>
         ))}
       </div>
+      {baskets.length === 0 && (
+        <div style={{ padding: 28, borderRadius: 14, background: "var(--card)", border: "1px solid rgba(148,163,184,0.1)", textAlign: "center" }}>
+          <p style={{ color: "var(--text)", fontWeight: 700, margin: "0 0 6px" }}>Monthly baskets are not available yet</p>
+          <p style={{ color: "var(--muted)", fontSize: 12, margin: 0 }}>Recurring basket listings and subscriptions need backend support before they can be offered here.</p>
+        </div>
+      )}
     </div>
   );
 }

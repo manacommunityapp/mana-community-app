@@ -703,8 +703,34 @@ export const groupBuyingService = {
     });
   },
 
-  getBuyAgainSuggestions(): BuyAgainItem[] {
-    return [];
+  getBuyAgainSuggestions(orders: GroupOrder[] = this.getMyOrders(), deals: GroupDeal[] = liveDeals): BuyAgainItem[] {
+    const mostRecentOrderByDeal = new Map<string, GroupOrder>();
+    for (const order of orders) {
+      if (!order.dealId || order.status === "CANCELLED") continue;
+      const previous = mostRecentOrderByDeal.get(order.dealId);
+      if (!previous || Date.parse(order.orderedAt) > Date.parse(previous.orderedAt)) {
+        mostRecentOrderByDeal.set(order.dealId, order);
+      }
+    }
+
+    return [...mostRecentOrderByDeal.values()].flatMap((order) => {
+      const deal = deals.find((candidate) => candidate.id === order.dealId && candidate.status === "ACTIVE");
+      const lastPrice = Number(order.pricePerUnit);
+      if (!deal || !Number.isFinite(lastPrice) || lastPrice <= 0) return [];
+      const currentPrice = getCurrentTierPrice(deal);
+      if (!Number.isFinite(currentPrice) || currentPrice <= 0) return [];
+      return [{
+        dealId: deal.id,
+        title: deal.title,
+        category: deal.category,
+        lastPurchasedAt: order.orderedAt,
+        lastOrderDate: order.orderedAt,
+        vendor: deal.vendor,
+        lastPrice,
+        currentPrice,
+        isAvailable: true,
+      }];
+    }).sort((a, b) => Date.parse(b.lastOrderDate || "") - Date.parse(a.lastOrderDate || ""));
   },
 
   async fetchBuyingGroups(): Promise<BuyingGroup[]> {

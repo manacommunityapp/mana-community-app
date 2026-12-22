@@ -83,15 +83,15 @@ export function GroupBuyingCatalog() {
   }, []);
 
   const loadData = async () => {
-    const [d, o, dem, s, ba, mb, fest] = await Promise.all([
+    const [d, o, dem, s, mb, fest] = await Promise.all([
       groupBuyingService.fetchDeals(),
       groupBuyingService.fetchMyOrders(user?.userId),
       groupBuyingService.fetchDemandBoard(),
       groupBuyingService.fetchCommunitySavings(),
-      groupBuyingService.getBuyAgainSuggestions(),
       groupBuyingService.getMonthlyBaskets(),
       groupBuyingService.getFestivalCategories(),
     ]);
+    const ba = groupBuyingService.getBuyAgainSuggestions(o, d);
     setDeals(d);
     setMyOrders(o);
     setDemandBoard(dem);
