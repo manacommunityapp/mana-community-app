@@ -289,6 +289,7 @@ export interface BatchRescheduleResponse {
 
 export interface InningsDetailData {
   inningsNumber: number;
+  battingTeamId?: number;
   battingTeamName: string;
   bowlingTeamName: string;
   totalRuns: number;
