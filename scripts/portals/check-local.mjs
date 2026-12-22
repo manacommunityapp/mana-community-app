@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { portals } from './local.mjs';
+import { getPortals } from './local.mjs';
 
 let failures = 0;
-for (const [portal, , port] of portals) {
+const portBase = Number(process.env.MANA_PORT_BASE ?? 5173);
+for (const [portal, , port] of getPortals(portBase)) {
   const origin = `http://127.0.0.1:${port}`;
   try {
     for (const path of ['/', '/local-check/deep-link']) {
