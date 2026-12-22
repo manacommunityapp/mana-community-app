@@ -334,6 +334,8 @@ profile components are consumed by all eight portals. Each portal now
 publishes `develop` and commit-tagged images privately to GHCR. The main
 repository Lightsail deployment path runs from a versioned release manifest
 on develop and keeps normal feature changes from triggering a rollout.
+The initial rollout was stopped by GHCR access denial before any host change;
+the deployment guide records the pending package grants, DNS and TLS steps.
 
 The [development deployment guide](../../../deploy/portals/README.md) defines
 the eight `*.dev.manacommunityhub.com` URLs, loopback container ports, shared
