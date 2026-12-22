@@ -80,7 +80,7 @@ export function AIDemandSearch() {
                 <div style={{ fontSize: 10, color: "var(--muted)", marginBottom: 4 }}>{m.reason}</div>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 10, color: "var(--muted)" }}>
                   <span>{m.deal.vendor}</span>
-                  <span style={{ display: "flex", alignItems: "center", gap: 2 }}><Star size={8} style={{ color: "#f59e0b", fill: "#f59e0b" }} />{m.deal.vendorRating}</span>
+                  {m.deal.vendorRating !== undefined && <span style={{ display: "flex", alignItems: "center", gap: 2 }}><Star size={8} style={{ color: "#f59e0b", fill: "#f59e0b" }} />{m.deal.vendorRating}</span>}
                   <span><Users size={8} /> {m.deal.currentParticipants} joined</span>
                 </div>
               </div>

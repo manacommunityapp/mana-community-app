@@ -172,3 +172,29 @@ describe("groupBuyingService pickup pass", () => {
     expect(apiClient.post).toHaveBeenNthCalledWith(2, "/group-buying/orders/verify-pickup", { qrToken: "secure-token-41", collectorPin: "4821" });
   });
 });
+
+describe("groupBuyingService vendor deal profile", () => {
+  beforeEach(() => vi.resetAllMocks());
+
+  it("builds a vendor listing from active community deals and does not invent trust metrics", async () => {
+    vi.mocked(apiClient.get).mockResolvedValueOnce([
+      { id: 81, title: "Rice bundle", category: "Groceries", vendor: "Community Market", vendorId: "vendor-7", currentPrice: 420, dealStatus: "ACTIVE" },
+      { id: 82, title: "Oil bundle", category: "Groceries", vendor: "Community Market", vendorId: "vendor-7", currentPrice: 280, dealStatus: "ACTIVE" },
+      { id: 83, title: "Closed deal", category: "Groceries", vendor: "Community Market", vendorId: "vendor-7", currentPrice: 100, dealStatus: "FULFILLED" },
+    ] as never);
+
+    await groupBuyingService.fetchDeals();
+
+    expect(groupBuyingService.getVendorProfile("vendor-7")).toEqual({
+      id: "vendor-7",
+      name: "Community Market",
+      category: "Groceries",
+      rating: undefined,
+      products: [
+        { dealId: "81", name: "Rice bundle", price: 420 },
+        { dealId: "82", name: "Oil bundle", price: 280 },
+      ],
+    });
+    expect(groupBuyingService.getVendorProfile("unknown")).toBeUndefined();
+  });
+});

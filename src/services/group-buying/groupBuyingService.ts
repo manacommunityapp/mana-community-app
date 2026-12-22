@@ -26,7 +26,7 @@ export interface GroupDeal {
   tiers: PriceTier[];
   vendor: string;
   vendorId: string;
-  vendorRating: number;
+  vendorRating?: number;
   vendorVerified?: boolean;
   endDate: string;
   dealEndsAt?: string;
@@ -108,17 +108,8 @@ export interface VendorProfile {
   id: string;
   name: string;
   category: string;
-  rating: number;
-  totalOrders: number;
-  onTimeRate: number;
-  qualityScore: number;
-  responseTime: string;
-  verified: boolean;
-  gstVerified: boolean;
-  fssaiVerified: boolean;
-  since: string;
-  badges: string[];
-  products: { name: string; price: number; unit: string }[];
+  rating?: number;
+  products: { dealId: string; name: string; price: number }[];
 }
 
 export interface MonthlyBasketItem {
@@ -334,7 +325,7 @@ function mapBackendDeal(d: any): GroupDeal {
     tiers,
     vendor: d.vendor || d.vendorName || "Community Vendor",
     vendorId: d.vendorId ? String(d.vendorId) : "v-1",
-    vendorRating: Number(d.vendorRating ?? 4.5),
+    vendorRating: d.vendorRating === null || d.vendorRating === undefined ? undefined : Number(d.vendorRating),
     vendorVerified: d.vendorVerified ?? false,
     endDate: d.dealEndsAt || d.endDate || new Date(Date.now() + 7 * 86400000).toISOString(),
     status: (d.dealStatus || d.status || "ACTIVE") as DealStatus,
@@ -669,8 +660,22 @@ export const groupBuyingService = {
     return deal;
   },
 
-  getVendorProfile(_id: string): VendorProfile | undefined {
-    return undefined;
+  getVendorProfile(id: string): VendorProfile | undefined {
+    const deals = liveDeals.filter((deal) => deal.vendorId === id && deal.status === "ACTIVE");
+    if (deals.length === 0) return undefined;
+    const ratings = deals.map((deal) => deal.vendorRating).filter((rating) => rating > 0);
+    const categories = [...new Set(deals.map((deal) => deal.category).filter(Boolean))];
+    return {
+      id,
+      name: deals[0].vendor,
+      category: categories.join(" · ") || "Community vendor",
+      rating: ratings.length > 0 ? ratings.reduce((sum, rating) => sum + rating, 0) / ratings.length : undefined,
+      products: deals.map((deal) => ({
+        dealId: deal.id,
+        name: deal.title,
+        price: getCurrentTierPrice(deal),
+      })),
+    };
   },
 
   async createDemand(demand: Partial<DemandItem>): Promise<DemandItem> {

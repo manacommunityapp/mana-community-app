@@ -65,7 +65,7 @@ export function FestivalDeals() {
                         <div>
                           <div style={{ fontSize: 13, fontWeight: 700, color: "var(--text)" }}>{deal.title}</div>
                           <div style={{ fontSize: 10, color: "var(--muted)", display: "flex", alignItems: "center", gap: 4 }}>
-                            {deal.vendor} <Star size={8} style={{ color: "#f59e0b", fill: "#f59e0b" }} /> {deal.vendorRating}
+                            {deal.vendor} {deal.vendorRating !== undefined && <><Star size={8} style={{ color: "#f59e0b", fill: "#f59e0b" }} /> {deal.vendorRating}</>}
                           </div>
                         </div>
                       </div>
