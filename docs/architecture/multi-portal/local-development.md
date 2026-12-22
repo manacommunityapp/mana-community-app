@@ -70,7 +70,14 @@ The API SDK profile contract was corrected to map the backend's `id` to `userId`
 and explicitly inactive accounts to `INACTIVE`. Profile regression tests verify
 identity validation and preservation of server-provided permissions and modules.
 
-Signed-in workspace navigation, tenant changes, page-specific APIs and mutations
-remain unverified locally until seeded test account credentials are available.
-These startup and access checks do not establish full workflow parity with the
-existing frontend. Remaining route extractions stay in the route review backlog.
+The seeded Super Admin account subsequently signed in and restored its session
+across all eight portals. Read-only navigation exercised Resident, Community Admin,
+Vendor, Sports, Healthcare, Service Provider, Operations and Platform Admin pages.
+The first signed-in pass found missing platform directory endpoints, a PostgreSQL
+parcel-status mapping failure, and missing community payment settings. Finance
+requires its action permission, and service-provider actions require a registered
+provider workspace. These findings need their own fixes or configured test data.
+
+Resident and staff accounts, populated workflow cases, tenant changes and mutations
+still require further tests. These checks do not establish full workflow parity
+with the existing frontend. Remaining extractions stay in the route review backlog.
