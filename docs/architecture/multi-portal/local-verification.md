@@ -96,7 +96,8 @@ package TypeScript checks passed.
   record-level writes were not tested by this dataset.
 - Finish the shared healthcare gate rollout. The standalone SDK fix is merged
   into `develop` and all 50 auth SDK tests plus typecheck pass. Package `0.1.1`
-  is not yet published, and all eight portal lockfiles still resolve `0.1.0`.
+  has a pushed `v0.1.1` tag, but publication is unverified; all eight portal
+  lockfiles still resolve `0.1.0`.
   Doctor-only and hospital-admin access remain intentionally unverified and
   unsupported. See
   [route-review-backlog.md](./route-review-backlog.md).
