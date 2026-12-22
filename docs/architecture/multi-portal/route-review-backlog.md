@@ -170,34 +170,41 @@ Seller deletion is a soft delete and now checks `Delete Listing`, seller
 identity, and selected community. Continue reviewing browse/detail and wishlist
 tenant behavior independently.
 
-### Resident event registration (backend tenant gate required)
+### Resident event registration (backend tenant gate present; extraction review open)
 
 `POST /api/events/{id}/register` is the source registration endpoint. The
 controller allows signed-in resident/member roles and the service checks event
 publication/end/deadline, duplicate registration, capacity, and successful
-payment for paid events. In `EventService.register(eventId, user, request)`,
-the event is loaded by ID, but the traced method does not compare the event's
-community with the signed-in user's community before creating the registration.
-Do not extract this as a resident mutation until that backend tenant rule is
-implemented and verified, including the intended behavior for platform admins
-and event staff. Paid registration also depends on the existing payment-order
-flow, so payment initiation, confirmation, and retry must be reviewed as a
-separate workflow. The Resident portal feature branch now offers free-event
+payment for paid events. Backend commit `420e7597` adds a fail-closed check in
+`EventService.register(eventId, user, request)`: both the user's selected
+community and the event community must exist and match before registration
+continues. Regression tests for a cross-community user and a user with no
+community pass in the focused `EventServiceTest` suite (29 tests passed).
+
+This closes the identified direct cross-community gap in the current backend
+source, but the route remains unapproved for extraction. Confirm the intended
+behavior for platform admins and event staff, then verify the live API
+boundary. Paid registration also depends on the existing
+payment-order flow, so payment initiation, confirmation, and retry need a
+separate review. The Resident portal feature branch offers free-event
 registration and shows existing registrations; paid sign-up remains out of
-scope. That UI branch must not be deployed until the backend tenant-fix branch
-is reviewed and merged.
+scope. Keep the route pending until the role decision, live API check, and
+payment behavior are recorded.
 
-### Operations shift handover (backend ownership check required)
+### Operations shift handover (backend ownership enforced; extraction review open)
 
-The existing guard handover service scopes list methods to the caller's
-community, and creation assigns the caller's community. However,
-`ShiftHandoverService.acknowledge(id, user)` loads a handover by ID and updates
-it without checking that its community matches the caller. Do not expose the
-acknowledgment mutation in the Operations portal until the backend enforces
-handover ownership and the UI sends the required acknowledgments for unresolved
-items. The generic `StaffTaskController` also has no staff-scoped list/status
-flow; its `/my` method returns resident-assigned tasks. This is not sufficient
-to enable the proposed Operations Staff Tasks workspace.
+The guard handover service scopes list methods to the caller's community,
+assigns newly created records to the caller's community, and rejects
+acknowledgment when the handover and caller community IDs do not match. The
+tenant check is recorded in develop commit `3d4b0ab0`. A local backend change
+also requires the existing `CommunityStaff` role set for handover reads,
+creation, and acknowledgment. Focused tests pass for member denial,
+cross-community denial, and no mutation after denial (4 handover tests passed).
+The Operations portal still needs to send required acknowledgments for
+unresolved items before this mutation can be exposed. The generic
+`StaffTaskController` also has no staff-scoped list/status flow; its `/my`
+method returns resident-assigned tasks. This is not sufficient to enable the
+proposed Operations Staff Tasks workspace.
 
 ### Super Admin audit API trace (backend boundary confirmed)
 
