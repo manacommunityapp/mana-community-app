@@ -1,13 +1,10 @@
 name: Deploy portals to development Lightsail
 
 on:
-  workflow_dispatch:
-    inputs:
-      image_tags:
-        description: JSON map of portal slugs to develop or immutable commit tags
-        required: true
-        default: '{"resident":"develop","community-admin":"develop","vendor":"develop","sports":"develop","healthcare":"develop","service-provider":"develop","operations":"develop","super-admin":"develop"}'
-        type: string
+  push:
+    branches: [develop]
+    paths:
+      - deploy/portals/release-manifest.json
 
 permissions:
   contents: read
@@ -31,21 +28,20 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Validate image tag
-        env:
-          IMAGE_TAGS: ${{ inputs.image_tags }}
+      - name: Validate image tags and package access
         run: |
           python - <<'PY'
-          import json, os, re, subprocess
-          tags = json.loads(os.environ["IMAGE_TAGS"])
+          import json, re, subprocess
+          with open("deploy/portals/release-manifest.json", encoding="utf-8") as manifest_file:
+              tags = json.load(manifest_file)
           expected = {"resident", "community-admin", "vendor", "sports", "healthcare", "service-provider", "operations", "super-admin"}
           if set(tags) != expected or not all(isinstance(tag, str) and re.fullmatch(r"(?:develop|[a-f0-9]{40})", tag) for tag in tags.values()):
               raise SystemExit("Provide exactly eight portal tags, each develop or a full lowercase commit SHA.")
+          image_names = {"resident":"mana-resident-app", "community-admin":"mana-community-admin", "vendor":"mana-vendor-portal", "sports":"mana-sports-portal", "healthcare":"mana-healthcare-portal", "service-provider":"mana-service-provider-portal", "operations":"mana-operations-app", "super-admin":"mana-super-admin"}
           names = {"resident":"RESIDENT_IMAGE_TAG", "community-admin":"COMMUNITY_ADMIN_IMAGE_TAG", "vendor":"VENDOR_IMAGE_TAG", "sports":"SPORTS_IMAGE_TAG", "healthcare":"HEALTHCARE_IMAGE_TAG", "service-provider":"SERVICE_PROVIDER_IMAGE_TAG", "operations":"OPERATIONS_IMAGE_TAG", "super-admin":"SUPER_ADMIN_IMAGE_TAG"}
           with open("portal-image-tags.env", "w", encoding="utf-8") as env_file:
               for slug, key in names.items():
                   env_file.write(f"{key}={tags[slug]}\n")
-                  image_names = {"resident":"mana-resident-app", "community-admin":"mana-community-admin", "vendor":"mana-vendor-portal", "sports":"mana-sports-portal", "healthcare":"mana-healthcare-portal", "service-provider":"mana-service-provider-portal", "operations":"mana-operations-app", "super-admin":"mana-super-admin"}
                   image = f"ghcr.io/manacommunityapp/{image_names[slug]}:{tags[slug]}"
                   subprocess.run(["docker", "manifest", "inspect", image], check=True, stdout=subprocess.DEVNULL)
           PY
