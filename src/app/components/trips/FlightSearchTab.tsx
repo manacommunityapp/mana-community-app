@@ -87,7 +87,8 @@ export function FlightSearchTab() {
         passengers: [passenger],
       });
       setBookingResult(res);
-      toast.success(`Flight Confirmed! PNR: ${res.pnr}`);
+      if (res.status === "CONFIRMED") toast.success(`Flight Confirmed! PNR: ${res.pnr}`);
+      else toast.message("Your reservation is on hold. Wait for airline confirmation before making travel plans.");
     } catch {
       toast.error("Booking reservation failed");
     } finally {
@@ -432,25 +433,25 @@ export function FlightSearchTab() {
               </>
             ) : (
               <div className="text-center py-6 space-y-4">
-                <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
-                  <CheckCircle2 className="w-10 h-10" />
+                <div className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto ${bookingResult.status === "CONFIRMED" ? "bg-emerald-100 text-emerald-600" : "bg-amber-100 text-amber-700"}`}>
+                  {bookingResult.status === "CONFIRMED" ? <CheckCircle2 className="w-10 h-10" /> : <Clock className="w-10 h-10" />}
                 </div>
                 <div className="space-y-1">
-                  <h3 className="text-lg font-bold text-slate-900">Flight Ticket Booked!</h3>
+                  <h3 className="text-lg font-bold text-slate-900">{bookingResult.status === "CONFIRMED" ? "Flight Ticket Booked" : "Reservation Pending"}</h3>
                   <p className="text-xs text-slate-500">
-                    PNR: <span className="font-mono font-bold text-slate-800">{bookingResult.pnr}</span>
+                    {bookingResult.pnr ? <>PNR: <span className="font-mono font-bold text-slate-800">{bookingResult.pnr}</span></> : "The airline has not issued a PNR yet."}
                   </p>
                 </div>
 
                 <div className="p-3 bg-slate-50 rounded-xl text-xs text-slate-600 space-y-1">
                   <div className="flex justify-between">
-                    <span className="text-slate-400">Total Paid:</span>
+                    <span className="text-slate-400">{bookingResult.status === "CONFIRMED" ? "Total Paid:" : "Booking total:"}</span>
                     <span className="font-bold text-slate-700">₹{bookingResult.totalAmount}</span>
                   </div>
-                  <div className="flex justify-between">
+                  {bookingResult.affiliateCommissionEarned ? <div className="flex justify-between">
                     <span className="text-slate-400">Society Cashback Kitty:</span>
                     <span className="font-bold text-emerald-600">+₹{bookingResult.affiliateCommissionEarned} added</span>
-                  </div>
+                  </div> : null}
                 </div>
 
                 <button
