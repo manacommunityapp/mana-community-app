@@ -252,7 +252,10 @@ export function TournamentPlayersPaymentModal({
     const total = players.length;
     const paid = players.filter((p) => p.paymentStatus === "PAID" || p.paymentStatus === "WAIVED").length;
     const unpaid = total - paid;
-    const totalCollected = players.reduce((sum, p) => sum + (p.payment?.amount || 0), 0);
+    const totalCollected = players.reduce(
+      (sum, p) => sum + (p.paymentStatus === "PAID" ? (p.payment?.amount || 0) : 0),
+      0
+    );
     const totalHeads = players.filter((p) => isHeadOfHousehold(p)).length;
     const totalFamily = total - totalHeads;
     const uniqueFlats = new Set(players.map((p) => (p.flatNumber || "Unassigned").trim())).size;
@@ -320,7 +323,10 @@ export function TournamentPlayersPaymentModal({
       flats: new Set(targetPlayers.map((p) => p.flatNumber).filter(Boolean)).size,
       paid: targetPlayers.filter((p) => p.paymentStatus === "PAID" || p.paymentStatus === "WAIVED").length,
       unpaid: targetPlayers.filter((p) => p.paymentStatus !== "PAID" && p.paymentStatus !== "WAIVED").length,
-      totalCollected: targetPlayers.reduce((sum, p) => sum + (p.payment?.amount || 0), 0),
+      totalCollected: targetPlayers.reduce(
+        (sum, p) => sum + (p.paymentStatus === "PAID" ? (p.payment?.amount || 0) : 0),
+        0
+      ),
     };
 
     try {

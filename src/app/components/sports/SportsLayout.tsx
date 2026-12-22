@@ -51,7 +51,7 @@ export function isSportsNavItemVisible(label: string, ctx: SportsNavFilterContex
     case "My Sports":
       return canAccessAdminSportsTabs || ctx.hasAnyPermission(VIEW_EVENT_REGISTRATIONS, VIEW_SPORTS_MAIN);
     case "Tournaments":
-      return canAccessAdminSportsTabs && ctx.hasPermission(VIEW_SPORTS_MAIN);
+      return canAccessAdminSportsTabs || ctx.hasPermission(VIEW_SPORTS_MAIN);
     case "Schedule":
       return canAccessAdminSportsTabs || ctx.hasPermission(VIEW_SPORTS_MAIN);
     case "My Teams":
@@ -123,8 +123,16 @@ export function SportsLayout() {
     })
   );
 
+  const skipCompactSportsOverrides =
+    location.pathname.startsWith("/sports/tournaments") ||
+    location.pathname.startsWith("/sports/schedule");
+
   return (
-    <div className="flex flex-col gap-1.5 sm:gap-2 h-full min-h-0 text-xs sports-module">
+    <div
+      className={`flex flex-col gap-1.5 sm:gap-2 h-full min-h-0 text-left text-xs ${
+        skipCompactSportsOverrides ? "" : "sports-module"
+      }`}
+    >
       {/* Breadcrumb + page header in a single horizontal row */}
       <div className="shrink-0 flex items-center justify-between gap-2.5 border-b border-slate-100">
         {/* Left: Breadcrumbs */}

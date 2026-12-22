@@ -6,6 +6,7 @@ import {
   type ConfigInfo,
 } from "../../../services/sports/tournamentService";
 import { isCricketSport } from "./utils/sportScoringConstants";
+import { useAuth } from "../../../contexts/AuthContext";
 import { toast } from "sonner";
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -26,6 +27,8 @@ const RANK_STYLES: Record<number, string> = {
 };
 
 export function GenericLeaderboard() {
+  const { isAdmin, isSportsAdmin, isSuperAdmin } = useAuth();
+  const canViewDrafts = Boolean(isAdmin || isSportsAdmin || isSuperAdmin);
   const [configs, setConfigs] = useState<ConfigInfo[]>([]);
   const [selectedConfigId, setSelectedConfigId] = useState<number | null>(null);
   const [categories, setCategories] = useState<string[]>([]);
@@ -39,13 +42,17 @@ export function GenericLeaderboard() {
     tournamentService
       .getConfigs()
       .then((cfgs) => {
-        const nonCricket = cfgs.filter((config) => !isCricketSport(config.eventName || config.tournamentName));
+        const nonCricket = cfgs.filter(
+          (config) =>
+            !isCricketSport(config.eventName || config.tournamentName) &&
+            (canViewDrafts || String(config.status || "").toUpperCase() !== "DRAFT")
+        );
         setConfigs(nonCricket);
         if (nonCricket.length > 0) setSelectedConfigId(nonCricket[0].id);
       })
       .catch(() => toast.error("Failed to load tournaments"))
       .finally(() => setConfigsLoading(false));
-  }, []);
+  }, [canViewDrafts]);
 
   useEffect(() => {
     if (!selectedConfigId) return;
@@ -110,11 +117,17 @@ export function GenericLeaderboard() {
           aria-label="Select tournament for multi-sport leaderboard"
           className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 outline-none transition hover:border-indigo-300 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 sm:w-auto sm:min-w-[240px]"
         >
-          {configs.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.tournamentName}
-            </option>
-          ))}
+          {configs.map((c) => {
+            const label =
+              c.eventName && c.tournamentName && c.eventName.trim().toLowerCase() !== c.tournamentName.trim().toLowerCase()
+                ? `${c.tournamentName} — ${c.eventName}`
+                : c.tournamentName || c.eventName;
+            return (
+              <option key={c.id} value={c.id}>
+                {label}
+              </option>
+            );
+          })}
         </select>
       </div>
 

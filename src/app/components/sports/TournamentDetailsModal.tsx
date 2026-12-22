@@ -55,6 +55,7 @@ export function TournamentDetailsModal({
   isOpen,
   onClose,
   tournament,
+  onRegisterEvent,
   onViewSchedule,
 }: TournamentDetailsModalProps) {
   const navigate = useNavigate();
@@ -293,7 +294,7 @@ export function TournamentDetailsModal({
               <Trophy className="h-6 w-6 text-amber-300" />
             </div>
             <div className="flex-1 min-w-0 pr-8">
-              <h3 className="text-xs font-black text-white leading-tight truncate m-0 mb-0">
+              <h3 className="text-lg sm:text-xl font-black text-white leading-tight truncate m-0 mb-0">
                 {tournament.name}
               </h3>
               <div className="flex items-center gap-3 sm:gap-4 mt-1.5 text-xs text-indigo-200 flex-wrap">
@@ -704,8 +705,8 @@ export function TournamentDetailsModal({
           )}
         </div>
 
-        {/* Modal Footer (Pure Info Modal: NO register button) */}
-        <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3 shrink-0">
+        {/* Modal Footer */}
+        <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -716,20 +717,38 @@ export function TournamentDetailsModal({
                 navigate(`/sports/schedule/${tournament.id}`);
               }
             }}
-            className="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-200/70 transition-all border border-slate-200 cursor-pointer flex items-center gap-1.5"
+            className="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-200/70 bg-white transition-all border border-slate-200 cursor-pointer flex items-center gap-1.5"
           >
             <span>View Match Schedule</span>
             <ExternalLink className="w-3.5 h-3.5" />
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 ml-auto">
             <button
               type="button"
               onClick={onClose}
-              className="px-5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-200/70 bg-white border border-slate-200 shadow-2xs transition-all cursor-pointer"
+              className="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-200/70 bg-white border border-slate-200 shadow-2xs transition-all cursor-pointer"
             >
               Close
             </button>
+            {isOpenRegistration && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  const isSingleEvent = Boolean(t.tournament?.id && !Array.isArray(t.events));
+                  if (isSingleEvent && onRegisterEvent) {
+                    onRegisterEvent(tournament.id);
+                  } else {
+                    navigate(`/sports/register-tournament/${t.tournament?.id || tournament.id}`);
+                  }
+                }}
+                className="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 shadow-xs transition-all cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <span>Register Now</span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </div>
       </div>

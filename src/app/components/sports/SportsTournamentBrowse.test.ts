@@ -4,6 +4,13 @@ import {
   resolveSportName,
   tournamentMatchesSport,
   eventMatchesSport,
+  tournamentMatchesSearch,
+  eventMatchesSearch,
+  summarizeTournamentVenue,
+  summarizeTournamentSports,
+  summarizeTournamentSportCounts,
+  summarizeTournamentCapacity,
+  resolveRegistrationPaymentBadge,
 } from "./SportsTournamentBrowse";
 import type { SportsEvent, EventRegistration, AuctionTeam } from "../../../types/api";
 import type { DashboardTournamentCard } from "../../../services/sports/sportsDashboardService";
@@ -314,5 +321,103 @@ describe("eventMatchesSport helper", () => {
   it("matches event by sport keyword in event title", () => {
     expect(eventMatchesSport(titleOnlyEvent, "Cricket")).toBe(true);
     expect(eventMatchesSport(titleOnlyEvent, "Chess")).toBe(false);
+  });
+});
+
+describe("tournament search and metadata summary helpers", () => {
+  const sampleTournament: DashboardTournamentCard = {
+    id: 42,
+    name: "LEPL 2026 Cricket Championship",
+    bannerImage: null,
+    eventDateStart: "2026-12-10",
+    eventDateEnd: "2026-12-20",
+    registrationStatus: "REGISTRATION_OPEN",
+    communityId: 1,
+    communityName: "Lakshmi Emperia",
+    venueName: "LE Box Cricket Arena",
+    events: [
+      {
+        id: 501,
+        name: "Men's Open Cricket",
+        sportName: "Cricket",
+        categoryName: "Men's Open",
+        registeredCount: 24,
+        maxParticipants: 32,
+        venueName: "Ground A",
+      } as any,
+      {
+        id: 502,
+        name: "Women's Badminton",
+        sportName: "Badminton",
+        categoryName: "Women's Singles",
+        registeredCount: 12,
+        maxParticipants: 16,
+        venueName: "Clubhouse Court 1",
+      } as any,
+    ],
+  };
+
+  it("matches tournament search against title, community, venue, child events, and categories", () => {
+    expect(tournamentMatchesSearch(sampleTournament, "")).toBe(true);
+    expect(tournamentMatchesSearch(sampleTournament, "lepl")).toBe(true);
+    expect(tournamentMatchesSearch(sampleTournament, "arena")).toBe(true);
+    expect(tournamentMatchesSearch(sampleTournament, "women's singles")).toBe(true);
+    expect(tournamentMatchesSearch(sampleTournament, "badminton")).toBe(true);
+    expect(tournamentMatchesSearch(sampleTournament, "lakshmi")).toBe(true);
+    expect(tournamentMatchesSearch(sampleTournament, "archery")).toBe(false);
+  });
+
+  it("matches event search against event name, venue, parent tournament, and sport", () => {
+    const ev: SportsEvent = {
+      id: 901,
+      name: "U-18 Tennis Singles",
+      sportName: "Tennis",
+      venueName: "Roof Court 2",
+      categoryName: "Junior",
+      eventDateStart: "2026-12-01",
+      eventDateEnd: "2026-12-02",
+      tournament: { id: 42, name: "Winter Slam" },
+    };
+    expect(eventMatchesSearch(ev, "roof court")).toBe(true);
+    expect(eventMatchesSearch(ev, "winter slam")).toBe(true);
+    expect(eventMatchesSearch(ev, "junior")).toBe(true);
+    expect(eventMatchesSearch(ev, "cricket")).toBe(false);
+  });
+
+  it("summarizes venue, deduplicated sports, and spot capacity accurately", () => {
+    expect(summarizeTournamentVenue(sampleTournament)).toBe("LE Box Cricket Arena");
+
+    const eventVenuesOnly: DashboardTournamentCard = {
+      ...sampleTournament,
+      venueName: undefined,
+    };
+    expect(summarizeTournamentVenue(eventVenuesOnly)).toBe("Ground A +1 more");
+
+    expect(summarizeTournamentSports(sampleTournament)).toEqual(["Cricket", "Badminton"]);
+    expect(summarizeTournamentSportCounts(sampleTournament)).toEqual([
+      { sport: "Cricket", count: 1 },
+      { sport: "Badminton", count: 1 },
+    ]);
+    expect(summarizeTournamentCapacity(sampleTournament)).toEqual({
+      registered: 36,
+      maxParticipants: 48,
+      pct: 75,
+    });
+  });
+
+  it("derives registration payment badge from registration statuses", () => {
+    expect(resolveRegistrationPaymentBadge([])).toBeNull();
+    expect(
+      resolveRegistrationPaymentBadge([{ id: 1, paymentStatus: "PAID" } as any])
+    ).toEqual({ status: "PAID", label: "Fee Paid" });
+    expect(
+      resolveRegistrationPaymentBadge([
+        { id: 1, paymentStatus: "PAID" } as any,
+        { id: 2, paymentStatus: "PENDING" } as any,
+      ])
+    ).toEqual({ status: "PENDING", label: "Fee Pending" });
+    expect(
+      resolveRegistrationPaymentBadge([{ id: 3, paymentStatus: "WAIVED" } as any])
+    ).toEqual({ status: "WAIVED", label: "Fee Waived" });
   });
 });

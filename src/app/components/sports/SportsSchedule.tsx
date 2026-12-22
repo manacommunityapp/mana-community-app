@@ -20,7 +20,6 @@ import { DatePicker } from "../ui/date-picker";
 import { TimePicker } from "../ui/time-picker";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "../ui/command";
-import "./SportsAuction.css";
 
 const toast = {
   success: (msg: string) => showSuccess(msg),
@@ -155,6 +154,76 @@ const safeFormatDate = (dateStr: string, formatStr: string) => {
   }
 };
 
+// ─── Schedule Helper Utilities ────────────────────────────────────────────────
+
+export function formatRecentResultScore(value: string | null | undefined): string {
+  const score = String(value ?? "").trim();
+  return !score || /^(nan|undefined|null)$/i.test(score) ? "—" : score;
+}
+
+export function compareFixtureWinner(fixture: {
+  score1?: string | null;
+  score2?: string | null;
+  winnerTeamId?: number | null;
+  teamAId?: number | null;
+  teamBId?: number | null;
+  winnerName?: string | null;
+  team1?: string | null;
+  team2?: string | null;
+}): "A" | "B" | null {
+  if (fixture.winnerTeamId != null && fixture.teamAId != null && String(fixture.winnerTeamId) === String(fixture.teamAId)) {
+    return "A";
+  }
+  if (fixture.winnerTeamId != null && fixture.teamBId != null && String(fixture.winnerTeamId) === String(fixture.teamBId)) {
+    return "B";
+  }
+  if (fixture.winnerName && fixture.team1 && fixture.winnerName.trim() === fixture.team1.trim()) {
+    return "A";
+  }
+  if (fixture.winnerName && fixture.team2 && fixture.winnerName.trim() === fixture.team2.trim()) {
+    return "B";
+  }
+  const s1 = formatRecentResultScore(fixture.score1);
+  const s2 = formatRecentResultScore(fixture.score2);
+  const parseNum = (s: string) => (/^\d+(?:\.\d+)?(?:\/\d+)?$/.test(s) ? Number(s.split("/")[0]) : null);
+  const n1 = parseNum(s1);
+  const n2 = parseNum(s2);
+  if (n1 != null && n2 != null && n1 !== n2) {
+    return n1 > n2 ? "A" : "B";
+  }
+  return null;
+}
+
+export function findFixturesForMyEvent(
+  entry: { name?: string; sport?: string; playerName?: string; partnerName?: string },
+  fixtures: any[]
+): any[] {
+  if (!fixtures || fixtures.length === 0) return [];
+  const entryName = String(entry.name || "").trim().toLowerCase();
+  const entrySport = String(entry.sport || "").trim().toLowerCase();
+  const player = String(entry.playerName || "").trim().toLowerCase();
+  const partner = String(entry.partnerName || "").trim().toLowerCase();
+
+  return fixtures.filter((f) => {
+    const fEvent = String(f.eventName || f.name || "").toLowerCase();
+    const fSport = String(f.sport || "").toLowerCase();
+    const t1 = String(f.team1 || "").toLowerCase();
+    const t2 = String(f.team2 || "").toLowerCase();
+
+    const matchesPlayer =
+      (player && (t1.includes(player) || t2.includes(player))) ||
+      (partner && (t1.includes(partner) || t2.includes(partner)));
+    const matchesEvent =
+      entryName &&
+      (fEvent === entryName || fEvent.includes(entryName) || entryName.includes(String(f.eventName || "").toLowerCase()));
+    const matchesSport = !entrySport || fSport.includes(entrySport) || entrySport.includes(fSport);
+
+    if (matchesPlayer && matchesSport) return true;
+    if (matchesEvent && matchesSport) return true;
+    return false;
+  });
+}
+
 // ─── Timeline item ────────────────────────────────────────────────────────────
 
 interface ScheduleEntry {
@@ -179,7 +248,15 @@ interface ScheduleEntry {
 }
 
 
-function MyMatchCard({ item }: { item: ScheduleEntry }) {
+function MyMatchCard({
+  item,
+  linkedFixtures = [],
+  onInspectFixture,
+}: {
+  item: ScheduleEntry;
+  linkedFixtures?: any[];
+  onInspectFixture?: (fixture: any) => void;
+}) {
   const SportIcon = getSportIcon(item.sport);
   const sportColors = getSportColor(item.sport);
   const statusLabel = item.status.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, letter => letter.toUpperCase()) || "Registered";
@@ -188,6 +265,12 @@ function MyMatchCard({ item }: { item: ScheduleEntry }) {
     : item.statusColor === "#6366f1"
       ? "bg-indigo-50 text-indigo-700 ring-indigo-600/15"
       : "bg-amber-50 text-amber-700 ring-amber-600/15";
+
+  const prioritizedFixture =
+    linkedFixtures.find((f) => f.status === "LIVE") ||
+    linkedFixtures.find((f) => f.status === "SCHEDULED") ||
+    linkedFixtures[0] ||
+    null;
 
   return (
     <article className="group rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-md sm:p-5">
@@ -202,6 +285,17 @@ function MyMatchCard({ item }: { item: ScheduleEntry }) {
               <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 ring-inset ${statusTone}`}>{statusLabel}</span>
               {item.isDoubles && (
                 <span className="rounded-full bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-600/15 px-2 py-0.5 text-[10px] font-bold uppercase">Doubles</span>
+              )}
+              {prioritizedFixture && (
+                <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                  prioritizedFixture.status === "LIVE"
+                    ? "bg-red-50 text-red-700 ring-1 ring-inset ring-red-200 animate-pulse"
+                    : prioritizedFixture.status === "COMPLETED"
+                      ? "bg-slate-100 text-slate-700"
+                      : "bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-200"
+                }`}>
+                  {prioritizedFixture.status === "LIVE" ? "Match Live" : `${linkedFixtures.length} Fixture${linkedFixtures.length === 1 ? "" : "s"}`}
+                </span>
               )}
             </div>
             <h3 className="truncate text-sm font-bold text-slate-900 sm:text-base">{item.name}</h3>
@@ -223,6 +317,33 @@ function MyMatchCard({ item }: { item: ScheduleEntry }) {
                   }`}>
                     {item.partnerStatus.toUpperCase() === "CONFIRMED" ? "Confirmed" : item.partnerStatus}
                   </span>
+                )}
+              </div>
+            )}
+            {prioritizedFixture && (
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/90 px-3 py-2 text-xs">
+                <div className="min-w-0">
+                  <div className="font-bold text-slate-800 truncate">
+                    {prioritizedFixture.team1} <span className="text-slate-400 font-normal">vs</span> {prioritizedFixture.team2}
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">
+                    {prioritizedFixture.date ? safeFormatDate(prioritizedFixture.date, "EEE, d MMM") : "Date TBD"}
+                    {prioritizedFixture.time ? ` · ${prioritizedFixture.time}` : ""}
+                    {prioritizedFixture.venue && prioritizedFixture.venue !== "TBD" ? ` · ${prioritizedFixture.venue}` : ""}
+                  </div>
+                </div>
+                {onInspectFixture && (
+                  <button
+                    type="button"
+                    onClick={() => onInspectFixture(prioritizedFixture)}
+                    className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
+                      prioritizedFixture.status === "LIVE"
+                        ? "bg-red-600 text-white hover:bg-red-700"
+                        : "border border-indigo-200 bg-white text-indigo-700 hover:bg-indigo-50"
+                    }`}
+                  >
+                    {prioritizedFixture.status === "LIVE" ? "Watch Live" : prioritizedFixture.status === "COMPLETED" ? "Scorecard" : "View Fixture"}
+                  </button>
                 )}
               </div>
             )}
@@ -306,12 +427,11 @@ function MatchCard({
   return (
     <div
       onClick={() => { if (canOpen) onOpenMatch?.(match); }}
-      className={`rounded-xl overflow-hidden card-hover-lift transition ${canOpen ? "cursor-pointer hover:border-indigo-300" : ""}`}
-      style={{
-        background: "white",
-        border: isLive ? "1px solid rgba(239, 68, 68, 0.45)" : "1px solid rgba(99, 102, 241, 0.12)",
-        boxShadow: isLive ? "rgba(239, 68, 68, 0.08) 0px 4px 14px" : "rgba(99, 102, 241, 0.06) 0px 2px 12px",
-      }}
+      className={`rounded-xl overflow-hidden border bg-white shadow-xs transition ${
+        isLive
+          ? "border-red-300 ring-1 ring-red-100"
+          : "border-slate-200/90"
+      } ${canOpen ? "cursor-pointer hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md" : ""}`}
     >
       <div className="px-3 py-2.5 bg-slate-50 border-b border-slate-200 text-left">
         <div className="flex items-center justify-between gap-1.5">
@@ -326,7 +446,7 @@ function MatchCard({
             </span>
           ) : null}
         </div>
-        <div className="text-xs mt-0.5 flex items-center justify-between gap-1" style={{ color: "#6b7094" }}>
+        <div className="text-[11px] mt-0.5 flex items-center justify-between gap-1 text-slate-500 font-medium">
           <span>
             {isByeMatch
               ? (match.date && match.date !== "—" ? match.date : "Date TBD")
@@ -401,18 +521,18 @@ function MatchCard({
           );
         })}
       </div>
-      <div className="px-3 py-2 border-t border-slate-100 flex items-center justify-between gap-1.5 text-left bg-slate-50/50">
+      <div className="px-3 py-2 border-t border-slate-100 flex items-center justify-between gap-1.5 text-left bg-slate-50/70">
         <div className="flex items-center gap-1.5 min-w-0">
-          <div className="w-5 h-5 rounded bg-slate-100 flex items-center justify-center shrink-0">
-            <span className="text-[10px] font-bold text-slate-500">{match.venue.initials}</span>
-          </div>
-          <span className="text-[10px] truncate" style={{ color: "#6b7094" }}>{match.venue.name}</span>
+          <MapPin className="w-3 h-3 text-rose-500 shrink-0" />
+          <span className="text-[11px] font-medium text-slate-600 truncate">{match.venue.name}</span>
         </div>
-        {canOpen && (
+        {canOpen ? (
           <span className={`text-[10px] font-bold shrink-0 ${isLive ? "text-red-600" : "text-indigo-600"}`}>
-            {isLive ? "Live →" : "Scorecard →"}
+            {isLive ? "Watch Live →" : "Scorecard →"}
           </span>
-        )}
+        ) : !isByeMatch ? (
+          <span className="text-[10px] font-semibold text-slate-400 shrink-0">Scheduled</span>
+        ) : null}
       </div>
     </div>
   );
@@ -884,16 +1004,13 @@ function BracketView({
       )}
 
       {loading ? (
-        <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 text-[#f97316] animate-spin" /></div>
+        <div className="flex justify-center py-12 rounded-2xl border border-slate-200/80 bg-white">
+          <Loader2 className="w-6 h-6 text-indigo-600 animate-spin" />
+        </div>
       ) : rounds.length === 0 ? (
-        <div className="rounded-xl p-6 text-center"
-          style={{
-            background: "white",
-            border: "1px solid rgba(99, 102, 241, 0.12)",
-            boxShadow: "rgba(99, 102, 241, 0.06) 0px 2px 12px",
-          }}
-        >
-          <p className="text-sm text-[#6b7094]">
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center shadow-2xs">
+          <Trophy className="w-8 h-8 text-indigo-300 mx-auto mb-2" />
+          <p className="text-sm font-medium text-slate-600 m-0">
             {visibleConfigs.length === 0
               ? "No tournaments configured yet. Create a tournament from the Config tab to see brackets."
               : "No matches found for this tournament. Generate a schedule first."}
@@ -962,36 +1079,24 @@ function BracketView({
           })}
           <div>
             <div className="flex items-center gap-3 mb-3">
-              <span className="text-[10px] font-bold text-[#f97316] uppercase tracking-wider">Results</span>
+              <span className="text-[10px] font-extrabold text-indigo-700 uppercase tracking-wider">Tournament Podium</span>
               <div className="flex-1 h-px bg-slate-200" />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="rounded-xl p-4 flex items-center gap-3 card-hover-lift"
-                style={{
-                  background: "white",
-                  border: "1px solid rgba(99, 102, 241, 0.12)",
-                  boxShadow: "rgba(99, 102, 241, 0.06) 0px 2px 12px",
-                }}
-              >
-                <span className="text-xl">🏆</span>
+              <div className="rounded-2xl border border-emerald-200/80 bg-white p-4 flex items-center gap-3 shadow-xs">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-xl border border-amber-100">🏆</span>
                 <div>
-                  <div className="text-xs font-semibold text-slate-800 uppercase tracking-wider">Winner</div>
-                  <div className={`text-sm mt-0.5 ${tournamentResults.isDecided ? 'font-bold text-emerald-600' : 'text-[#6b7094] italic'}`}>
+                  <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Champion</div>
+                  <div className={`text-sm mt-0.5 ${tournamentResults.isDecided ? 'font-extrabold text-emerald-700' : 'text-slate-500 italic'}`}>
                     {tournamentResults.winner}
                   </div>
                 </div>
               </div>
-              <div className="rounded-xl p-4 flex items-center gap-3 card-hover-lift"
-                style={{
-                  background: "white",
-                  border: "1px solid rgba(99, 102, 241, 0.12)",
-                  boxShadow: "rgba(99, 102, 241, 0.06) 0px 2px 12px",
-                }}
-              >
-                <span className="text-xl">🥈</span>
+              <div className="rounded-2xl border border-slate-200/80 bg-white p-4 flex items-center gap-3 shadow-xs">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-xl border border-slate-200">🥈</span>
                 <div>
-                  <div className="text-xs font-semibold text-slate-800 uppercase tracking-wider">Runner-up</div>
-                  <div className={`text-sm mt-0.5 ${tournamentResults.isDecided ? 'font-bold text-slate-700' : 'text-[#6b7094] italic'}`}>
+                  <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Runner-up</div>
+                  <div className={`text-sm mt-0.5 ${tournamentResults.isDecided ? 'font-bold text-slate-800' : 'text-slate-500 italic'}`}>
                     {tournamentResults.runnerUp}
                   </div>
                 </div>
@@ -2018,6 +2123,14 @@ export function SportsSchedule() {
       }
     }
 
+    if (!isCricketSport(fixture.sport) && fixture.matchId && fixture.status === "COMPLETED") {
+      void tournamentService.getMatchDetail(fixture.matchId).then((detail) => {
+        if (!detail) return;
+        if (detail.resultType) setScoreResultType(detail.resultType);
+        if (detail.matchNotes) setScoreMatchNotes(detail.matchNotes);
+      }).catch(() => {});
+    }
+
     if (isCricketSport(fixture.sport) && (fixture.configId || fixture.matchId)) {
       setCricketRosterLoading(true);
       try {
@@ -2133,9 +2246,18 @@ export function SportsSchedule() {
             };
           };
 
-          const findInningsForSide = (_teamId?: number, teamName?: string) => {
-            if (!detail.innings?.length || !teamName) return undefined;
-            return detail.innings.find((inn) => normTeamName(inn.battingTeamName) === normTeamName(teamName));
+          const findInningsForSide = (teamId?: number, teamName?: string) => {
+            if (!detail.innings?.length) return undefined;
+            if (teamId != null) {
+              const byId = detail.innings.find(
+                (inn) => inn.battingTeamId != null && Number(inn.battingTeamId) === Number(teamId)
+              );
+              if (byId) return byId;
+            }
+            if (teamName) {
+              return detail.innings.find((inn) => normTeamName(inn.battingTeamName) === normTeamName(teamName));
+            }
+            return undefined;
           };
 
           const innA = findInningsForSide(fixture.teamAId, fixture.team1);
@@ -2389,8 +2511,8 @@ export function SportsSchedule() {
         if (isCricketFixture) throw detailError;
         await tournamentService.recordResult({
           ...resultDetail,
-          winnerName: scoreResultType === "WIN" ? (scoreWinnerName || undefined) : undefined,
-          winnerSide: scoreResultType === "WIN" ? (scoreWinnerSide || undefined) : undefined,
+          winnerName: hasExplicitWinnerResult ? (scoreWinnerName || undefined) : undefined,
+          winnerSide: hasExplicitWinnerResult ? (scoreWinnerSide || undefined) : undefined,
         });
       }
       toast.success("Match result saved!");
@@ -2683,8 +2805,11 @@ export function SportsSchedule() {
     setLoading(true);
 
     if (activeTab === "My Matches") {
-      sportsScheduleService.getMyRegistrations()
-        .then(response => {
+      Promise.all([
+        sportsScheduleService.getMyRegistrations(),
+        loadScheduleFixtures(false),
+      ])
+        .then(([response]) => {
           const registrations = Array.isArray(response)
             ? response
             : Array.isArray((response as any)?.data)
@@ -2750,146 +2875,352 @@ export function SportsSchedule() {
     }
   }, [activeTab, user?.userId, loadScheduleFixtures]);
 
+  const liveCount = overviewFixtures.filter(f => f.status === "LIVE").length;
+  const completedCount = overviewFixtures.filter(f => f.status === "COMPLETED").length;
+  const upcomingCount = overviewFixtures.filter(f => f.status === "SCHEDULED").length;
+
+  const mainScheduleTabs: { key: Tab; label: string; icon: typeof CalendarIcon; badge?: string | number; badgeTone?: "red" | "indigo" }[] = [
+    { key: "Overview", label: "Overview", icon: Activity, badge: liveCount > 0 ? `${liveCount} Live` : undefined, badgeTone: "red" },
+    { key: "My Matches", label: "My Matches", icon: Users, badge: myMatches.length > 0 ? myMatches.length : undefined, badgeTone: "indigo" },
+    { key: "All Events", label: "All Fixtures", icon: CalendarIcon, badge: overviewFixtures.length > 0 ? overviewFixtures.length : undefined, badgeTone: "indigo" },
+    { key: "Teams & Squads", label: "Teams & Squads", icon: Trophy },
+    { key: "Leaderboard", label: "Leaderboard", icon: Zap },
+    { key: "Brackets", label: "Brackets", icon: Layers },
+  ];
+
+  const adminScheduleTabs: { key: Tab; label: string; icon: typeof Sliders }[] = [
+    { key: "Tournament Operations", label: "Operations Hub", icon: Layers },
+    ...(isSportsAdminOnly ? [{ key: "Published Schedules" as Tab, label: "Published Schedules", icon: Radio }] : []),
+    { key: "Config", label: "Config & Rules", icon: Sliders },
+    { key: "Manual", label: "Manual Scheduler", icon: Pencil },
+  ];
+
   return (
-    <div className="auction-hub-wrapper">
-      <aside className="sidebar">
-        <div className="sidebar-brand">
-          <div className="brand-title">Sports Scheduler</div>
+    <div className="w-full min-w-0 flex flex-col gap-4 text-left lg:flex-row lg:items-start lg:gap-5">
+      {/* Desktop Light Left Sidebar (Main & Operations Sub-Menus) */}
+      <aside
+        aria-label="Sports schedule sidebar"
+        className="hidden lg:flex lg:w-64 lg:shrink-0 lg:flex-col gap-4 rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-sm sticky top-2"
+      >
+        <div className="flex items-center gap-2.5 border-b border-slate-100 px-1.5 pb-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-xs">
+            <Calendar className="h-4 w-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="truncate text-sm font-extrabold text-slate-900">Sports Scheduler</div>
+            <div className="truncate text-[11px] font-medium text-slate-500">Fixtures, brackets &amp; ops</div>
+          </div>
         </div>
-        <div className="nav-section">
-          <div className="nav-label">Main</div>
-          <button
-            className={`nav-item ${activeTab === "Overview" ? "active" : ""}`}
-            onClick={() => changeActiveTab("Overview")}
-          >
-            <div className="nav-dot"></div>Overview
-          </button>
-          <button
-            className={`nav-item ${activeTab === "My Matches" ? "active" : ""}`}
-            onClick={() => changeActiveTab("My Matches")}
-          >
-            <div className="nav-dot"></div>My Matches
-          </button>
-          <button
-            className={`nav-item ${activeTab === "All Events" ? "active" : ""}`}
-            onClick={() => changeActiveTab("All Events")}
-          >
-            <div className="nav-dot"></div>All Events
-          </button>
-          <button
-            className={`nav-item ${activeTab === "Teams & Squads" ? "active" : ""}`}
-            onClick={() => changeActiveTab("Teams & Squads")}
-          >
-            <div className="nav-dot"></div>Teams & Squads
-          </button>
-          <button
-            className={`nav-item ${activeTab === "Leaderboard" ? "active" : ""}`}
-            onClick={() => changeActiveTab("Leaderboard")}
-          >
-            <div className="nav-dot"></div>Leaderboard
-          </button>
-          <button
-            className={`nav-item ${activeTab === "Brackets" ? "active" : ""}`}
-            onClick={() => changeActiveTab("Brackets")}
-          >
-            <div className="nav-dot"></div>Brackets
-          </button>
-        </div>
+
+        <nav aria-label="Main schedule navigation" className="space-y-1">
+          <div className="px-2 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+            Main Menu
+          </div>
+          {mainScheduleTabs.map(({ key, label, icon: TabIcon, badge, badgeTone }) => {
+            const isActive = activeTab === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => changeActiveTab(key)}
+                aria-current={isActive ? "page" : undefined}
+                className={`w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs transition-all cursor-pointer ${
+                  isActive
+                    ? "bg-indigo-50 text-indigo-700 font-bold ring-1 ring-indigo-200/80 shadow-2xs"
+                    : "text-slate-600 hover:bg-slate-50 hover:text-slate-900 font-semibold"
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <TabIcon className={`h-4 w-4 shrink-0 ${isActive ? "text-indigo-600" : "text-slate-400"}`} />
+                  <span className="truncate">{label}</span>
+                </span>
+                {badge !== undefined && (
+                  <span
+                    className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                      badgeTone === "red"
+                        ? "bg-red-100 text-red-700"
+                        : isActive
+                        ? "bg-white text-indigo-700 ring-1 ring-indigo-200/70"
+                        : "bg-slate-100 text-slate-600"
+                    }`}
+                  >
+                    {badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
         {isAdmin && (
-        <div className="nav-section">
-          <div className="nav-label">Operations</div>
-          <button
-            className={`nav-item ${activeTab === "Tournament Operations" ? "active" : ""}`}
-            onClick={() => changeActiveTab("Tournament Operations")}
-          >
-            <div className="nav-dot"></div>Tournament Operations
-          </button>
-          {isSportsAdminOnly && (
-            <button
-              className={`nav-item ${activeTab === "Published Schedules" ? "active" : ""}`}
-              onClick={() => changeActiveTab("Published Schedules")}
-            >
-              <div className="nav-dot"></div>Published Schedules
-            </button>
-          )}
-          <button
-            className={`nav-item ${activeTab === "Config" || activeTab === "Setup Schedule" ? "active" : ""}`}
-            onClick={() => changeActiveTab("Config")}
-          >
-            <div className="nav-dot"></div>Config
-          </button>
-          <button
-            className={`nav-item ${activeTab === "Manual" ? "active" : ""}`}
-            onClick={() => changeActiveTab("Manual")}
-          >
-            <div className="nav-dot"></div>Manual
-          </button>
-        </div>
+          <nav aria-label="Operations schedule navigation" className="space-y-1 border-t border-slate-100 pt-3">
+            <div className="px-2 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-indigo-600">
+              Operations &amp; Admin
+            </div>
+            {adminScheduleTabs.map(({ key, label, icon: OpIcon }) => {
+              const isOpsSub = ["Tournament Operations", "Stage Manager", "Publication", "Schedule History"].includes(activeTab);
+              const isActive =
+                activeTab === key ||
+                (key === "Config" && activeTab === "Setup Schedule") ||
+                (key === "Tournament Operations" && isOpsSub);
+              return (
+                <div key={key} className="space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => changeActiveTab(key)}
+                    aria-current={isActive ? "page" : undefined}
+                    className={`w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs transition-all cursor-pointer ${
+                      isActive
+                        ? "bg-indigo-600 text-white font-bold shadow-xs"
+                        : "text-slate-700 hover:bg-indigo-50/70 hover:text-indigo-700 font-semibold"
+                    }`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <OpIcon className={`h-4 w-4 shrink-0 ${isActive ? "text-white" : "text-indigo-500"}`} />
+                      <span className="truncate">{label}</span>
+                    </span>
+                    <ChevronRight className={`h-3.5 w-3.5 shrink-0 ${isActive ? "text-indigo-200" : "text-slate-300"}`} />
+                  </button>
+
+                  {key === "Tournament Operations" && isOpsSub && (
+                    <div className="ml-4 space-y-0.5 border-l border-indigo-100 pl-2.5">
+                      {(["Stage Manager", "Publication", "Schedule History"] as Tab[]).map((sub) => {
+                        const subActive = activeTab === sub;
+                        return (
+                          <button
+                            key={sub}
+                            type="button"
+                            onClick={() => changeActiveTab(sub)}
+                            className={`w-full flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition cursor-pointer ${
+                              subActive
+                                ? "bg-indigo-50 text-indigo-700 font-bold"
+                                : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"
+                            }`}
+                          >
+                            <span className={`h-1.5 w-1.5 rounded-full ${subActive ? "bg-indigo-600" : "bg-slate-300"}`} />
+                            <span className="truncate">{sub}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </nav>
         )}
       </aside>
 
-      <main className="main-content">
-        <div className="page active">
-          <div className={`page-hdr flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between ${["Overview", "My Matches", "Published Schedules"].includes(activeTab) ? "max-sm:!hidden sm:flex" : ""}`}>
-            <div className={["Overview", "My Matches", "Published Schedules"].includes(activeTab) ? "hidden sm:block" : ""}>
-              {(!["Published Schedules"].includes(activeTab) || isSportsAdminOnly) && (
-                <>
-                  <div className={activeTab === "Tournament Operations" ? "flex items-center gap-1.5" : undefined}>
-                    <div className="page-title" style={activeTab === "Overview" ? { fontSize: 18 } : undefined}>
-                      {activeTab === "Overview" ? "Sports overview" : activeTab === "Manual" ? "Manual Match Scheduler & Event Fixtures" : activeTab}
-                    </div>
-                    {activeTab === "Tournament Operations" && (
-                      <Popover>
-                        <PopoverTrigger asChild>
-                          <button
-                            type="button"
-                            className="p-1 rounded-full text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition cursor-pointer"
-                            title="Tournament Operations Info"
-                            aria-label="Tournament Operations Info"
-                          >
-                            <Info className="w-3.5 h-3.5" />
-                          </button>
-                        </PopoverTrigger>
-                        <PopoverContent align="start" className="w-80 p-3 bg-white border border-slate-200 shadow-xl rounded-xl z-50">
-                          <div className="text-xs font-bold text-slate-800 mb-1">Tournament Operations Hub</div>
-                          <p className="text-[11px] text-slate-600 leading-relaxed">
-                            End-to-end tournament lifecycle: Stage planning, automatic qualification, fixture rescheduling with impact check, and staged version publishing.
-                          </p>
-                        </PopoverContent>
-                      </Popover>
-                    )}
-                  </div>
-                  <div className="page-sub" style={activeTab === "Overview" ? { fontSize: 11 } : undefined}>
-                    {activeTab === "Overview"
-                      ? "Your community sports schedule, live matches and latest results."
-                      : activeTab === "Config"
-                      ? "Configure tournament formats, dates, venues and match rules."
-                      : activeTab === "Published Schedules"
-                      ? "View published fixtures, filter by stage (Group Stage, Quarters, Semis, Final), and export cleanly."
-                      : activeTab === "Manual"
-                      ? "Custom group pools, interactive team draws, round-robin fixture generator, and knockout bracket matchups."
-                      : activeTab === "Stage Manager"
-                      ? "Configure tournament stages, scheduling modes, and stage progression."
-                      : activeTab === "Publication"
-                      ? "Manage stage-wise schedule publication, notifications, and version control."
-                      : activeTab === "Schedule History"
-                      ? "View schedule version history, changes, approvals, and audit trail."
-                      : "Sports scheduling & event matches"}
-                  </div>
-                </>
-              )}
+      {/* Main Content Area */}
+      <div className="flex-1 min-w-0 space-y-4 sm:space-y-5">
+      {/* Unified Light Hero Banner + Interactive KPI Summary */}
+      <section className="rounded-2xl border border-indigo-100/90 bg-gradient-to-r from-indigo-50/90 via-white to-indigo-50/40 p-4 shadow-sm sm:p-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-start gap-3.5 sm:items-center">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-sm shadow-indigo-500/25">
+              <Calendar className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="m-0 text-lg font-extrabold tracking-tight text-slate-900 sm:text-xl">
+                  {activeTab === "Overview"
+                    ? "Sports Schedule & Overview"
+                    : activeTab === "Manual"
+                    ? "Manual Match Scheduler & Fixtures"
+                    : activeTab}
+                </h1>
+                {activeTab === "Tournament Operations" && (
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <button
+                        type="button"
+                        className="p-1 rounded-full text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition cursor-pointer"
+                        title="Tournament Operations Info"
+                        aria-label="Tournament Operations Info"
+                      >
+                        <Info className="w-3.5 h-3.5" />
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent align="start" className="w-80 p-3 bg-white border border-slate-200 shadow-xl rounded-xl z-50">
+                      <div className="text-xs font-bold text-slate-800 mb-1">Tournament Operations Hub</div>
+                      <p className="text-[11px] text-slate-600 leading-relaxed">
+                        End-to-end tournament lifecycle: Stage planning, automatic qualification, fixture rescheduling with impact check, and staged version publishing.
+                      </p>
+                    </PopoverContent>
+                  </Popover>
+                )}
+              </div>
+              <p className="m-0 mt-0.5 text-xs font-medium text-slate-500 sm:text-sm">
+                {activeTab === "Overview"
+                  ? "Live match scores, upcoming fixtures, stage progress & recent tournament results."
+                  : activeTab === "Config"
+                  ? "Configure tournament formats, dates, venues and match rules."
+                  : activeTab === "Published Schedules"
+                  ? "View published fixtures, filter by stage, and export cleanly."
+                  : activeTab === "Manual"
+                  ? "Custom group pools, interactive team draws, round-robin fixture generator & brackets."
+                  : activeTab === "Stage Manager"
+                  ? "Configure tournament stages, scheduling modes, and stage progression."
+                  : activeTab === "Publication"
+                  ? "Manage stage-wise schedule publication, notifications, and version control."
+                  : activeTab === "Schedule History"
+                  ? "View schedule version history, changes, approvals, and audit trail."
+                  : "Browse community sports fixtures, brackets, squads and results."}
+              </p>
             </div>
           </div>
+
+          <div className="grid shrink-0 grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <button
+              type="button"
+              onClick={() => {
+                setFixtureStatusFilter("All");
+                changeActiveTab("All Events");
+              }}
+              className="min-w-[104px] cursor-pointer rounded-xl border border-slate-200/90 bg-white/95 px-3 py-2.5 text-left transition-all hover:border-indigo-200 hover:bg-white shadow-2xs"
+            >
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Total Matches</div>
+              <div className="mt-0.5 text-xl font-extrabold leading-tight text-indigo-600">{overviewFixtures.length}</div>
+              <div className="mt-0.5 text-[10px] font-medium text-slate-400">View all fixtures</div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setFixtureStatusFilter("LIVE");
+                changeActiveTab("All Events");
+              }}
+              className="min-w-[104px] cursor-pointer rounded-xl border border-slate-200/90 bg-white/95 px-3 py-2.5 text-left transition-all hover:border-red-200 hover:bg-white shadow-2xs"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Live Now</span>
+                {liveCount > 0 && <span className="h-2 w-2 rounded-full bg-red-500 animate-pulse" />}
+              </div>
+              <div className="mt-0.5 text-xl font-extrabold leading-tight text-red-600">{liveCount}</div>
+              <div className="mt-0.5 text-[10px] font-medium text-slate-400">In progress</div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setFixtureStatusFilter("COMPLETED");
+                changeActiveTab("All Events");
+              }}
+              className="min-w-[104px] cursor-pointer rounded-xl border border-slate-200/90 bg-white/95 px-3 py-2.5 text-left transition-all hover:border-emerald-200 hover:bg-white shadow-2xs"
+            >
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Completed</div>
+              <div className="mt-0.5 text-xl font-extrabold leading-tight text-emerald-600">{completedCount}</div>
+              <div className="mt-0.5 text-[10px] font-medium text-slate-400">Final results</div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setFixtureStatusFilter("SCHEDULED");
+                changeActiveTab("All Events");
+              }}
+              className="min-w-[104px] cursor-pointer rounded-xl border border-slate-200/90 bg-white/95 px-3 py-2.5 text-left transition-all hover:border-amber-200 hover:bg-white shadow-2xs"
+            >
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Upcoming</div>
+              <div className="mt-0.5 text-xl font-extrabold leading-tight text-amber-600">{upcomingCount}</div>
+              <div className="mt-0.5 text-[10px] font-medium text-slate-400">Scheduled</div>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Mobile & Tablet Horizontal Sub-Menu Pill Bar (Desktop uses Left Sidebar) */}
+      <div className="space-y-2 lg:hidden">
+        <nav aria-label="Schedule sections" className="flex gap-1.5 overflow-x-auto rounded-2xl border border-slate-200/80 bg-slate-100/80 p-1.5 hide-scrollbar">
+          {mainScheduleTabs.map(({ key, label, icon: TabIcon, badge, badgeTone }) => {
+            const isActive = activeTab === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => changeActiveTab(key)}
+                aria-pressed={isActive}
+                className={`flex min-w-max flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-all cursor-pointer ${
+                  isActive
+                    ? "bg-white text-indigo-700 shadow-sm ring-1 ring-slate-200/70 font-bold"
+                    : "text-slate-600 hover:bg-white/60 hover:text-slate-900"
+                }`}
+              >
+                <TabIcon className={`h-3.5 w-3.5 shrink-0 ${isActive ? "text-indigo-600" : "text-slate-400"}`} />
+                <span>{label}</span>
+                {badge !== undefined && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                      badgeTone === "red"
+                        ? "bg-red-100 text-red-700"
+                        : isActive
+                        ? "bg-indigo-50 text-indigo-700"
+                        : "bg-slate-200/80 text-slate-600"
+                    }`}
+                  >
+                    {badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        {isAdmin && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-100/90 bg-indigo-50/50 px-3 py-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-indigo-700 mr-1">
+                <Sliders className="h-3 w-3" />
+                Operations:
+              </span>
+              {adminScheduleTabs.map(({ key, label, icon: OpIcon }) => {
+                const isActive =
+                  activeTab === key ||
+                  (key === "Config" && activeTab === "Setup Schedule") ||
+                  (key === "Tournament Operations" &&
+                    ["Stage Manager", "Publication", "Schedule History"].includes(activeTab));
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => changeActiveTab(key)}
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-bold transition cursor-pointer ${
+                      isActive
+                        ? "border-indigo-600 bg-indigo-600 text-white shadow-xs"
+                        : "border-indigo-200/80 bg-white text-indigo-700 hover:bg-indigo-100/70"
+                    }`}
+                  >
+                    <OpIcon className="h-3 w-3 shrink-0" />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {["Tournament Operations", "Stage Manager", "Publication", "Schedule History"].includes(activeTab) && (
+              <div className="flex items-center gap-1">
+                {(["Stage Manager", "Publication", "Schedule History"] as Tab[]).map((sub) => (
+                  <button
+                    key={sub}
+                    type="button"
+                    onClick={() => changeActiveTab(sub)}
+                    className={`rounded-lg px-2 py-1 text-[10px] font-bold transition cursor-pointer ${
+                      activeTab === sub
+                        ? "bg-indigo-100 text-indigo-800"
+                        : "text-slate-500 hover:bg-white hover:text-slate-800"
+                    }`}
+                  >
+                    {sub}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* Overview */}
       {activeTab === "Overview" && (
         <div className="space-y-3 sm:space-y-4 animate-fade-in-up text-left">
-          {/* Tournament Sponsors Banner */}
-          <TournamentSponsorBanner
-            sponsors={DEFAULT_TOURNAMENT_SPONSORS}
-            variant="compact"
-          />
-
           {/* Tournament, Sport, Category & Event Selective Search Pickers */}
           {(actualTournaments.length > 0 || sportsEvents.length > 0) && (
             <div className="rounded-2xl border border-slate-200/80 bg-white p-3 sm:p-4 shadow-sm space-y-2.5">
@@ -3010,64 +3341,11 @@ export function SportsSchedule() {
             </div>
           )}
 
-          {/* Quick Metrics */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm flex flex-col justify-between hover:shadow-md transition-all duration-150">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Total matches</span>
-                <div className="p-1 sm:p-1.5 bg-indigo-50 text-indigo-600 rounded-lg">
-                  <CalendarIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                </div>
-              </div>
-              <div className="mt-1 sm:mt-2 flex items-baseline gap-1.5">
-                <span className="text-xl sm:text-2xl font-bold text-slate-800 tracking-tight">{overviewFixtures.length}</span>
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600 font-bold uppercase tracking-wider">Fixtures</span>
-              </div>
-            </div>
-
-            <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm flex flex-col justify-between hover:shadow-md transition-all duration-150">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Live Now</span>
-                <div className="p-1 sm:p-1.5 bg-red-50 text-red-600 rounded-lg">
-                  <Activity className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                </div>
-              </div>
-              <div className="mt-1 sm:mt-2 flex items-baseline gap-1.5">
-                <span className="text-xl sm:text-2xl font-bold text-slate-800 tracking-tight">
-                  {overviewFixtures.filter(f => f.status === "LIVE").length}
-                </span>
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-100 text-red-700 font-bold uppercase tracking-wider animate-pulse">LIVE</span>
-              </div>
-            </div>
-
-            <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm flex flex-col justify-between hover:shadow-md transition-all duration-150">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Completed</span>
-                <div className="p-1 sm:p-1.5 bg-emerald-50 text-emerald-600 rounded-lg">
-                  <Trophy className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                </div>
-              </div>
-              <div className="mt-1 sm:mt-2 flex items-baseline gap-1.5">
-                <span className="text-xl sm:text-2xl font-bold text-slate-800 tracking-tight">
-                  {overviewFixtures.filter(f => f.status === "COMPLETED").length}
-                </span>
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-600 font-bold uppercase tracking-wider">Done</span>
-              </div>
-            </div>
-
-            <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm flex flex-col justify-between hover:shadow-md transition-all duration-150">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Upcoming</span>
-                <div className="p-1 sm:p-1.5 bg-amber-50 text-amber-600 rounded-lg">
-                  <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                </div>
-              </div>
-              <div className="mt-1 sm:mt-2 flex items-baseline gap-1.5">
-                <span className="text-xl sm:text-2xl font-bold text-slate-800 tracking-tight">{overviewFixtures.filter(f => f.status === "SCHEDULED").length}</span>
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-600 font-bold uppercase tracking-wider">Scheduled</span>
-              </div>
-            </div>
-          </div>
+          {/* Tournament Sponsors Banner */}
+          <TournamentSponsorBanner
+            sponsors={DEFAULT_TOURNAMENT_SPONSORS}
+            variant="compact"
+          />
 
           {/* Event Stage Progression (Single Event Stepper OR Multi-Event Stage Tracker) */}
           {eventStageSummaries.length === 1 && overviewProgression.stages.length > 0 ? (
@@ -3193,12 +3471,23 @@ export function SportsSchedule() {
                       const colors = getSportColor(fixture.sport);
                       const stageMeta = getStageMeta(fixture.stageKey || getMatchStage(fixture));
                       return (
-                        <div key={fixture.id} className="p-2 sm:p-4 bg-slate-50 border border-slate-100 rounded-lg sm:rounded-xl flex items-center justify-between active:scale-[0.98] transition-all duration-150">
-                          <div className="flex items-center gap-2 sm:gap-3">
-                            <div className="p-1.5 sm:p-2.5 rounded-lg" style={{ backgroundColor: colors.bg, color: colors.color }}>
+                        <button
+                          key={fixture.id}
+                          type="button"
+                          onClick={() => {
+                            if (fixture.matchId) {
+                              openLiveView(fixture);
+                            } else {
+                              setScoreSummaryFixture(fixture);
+                            }
+                          }}
+                          className="w-full text-left p-2.5 sm:p-4 bg-slate-50 hover:bg-red-50/40 border border-slate-200/70 hover:border-red-200 rounded-xl flex flex-wrap items-center justify-between gap-3 active:scale-[0.99] transition-all duration-150 cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                            <div className="p-1.5 sm:p-2.5 rounded-lg shrink-0" style={{ backgroundColor: colors.bg, color: colors.color }}>
                               <IconComponent className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                             </div>
-                            <div className="text-left">
+                            <div className="text-left min-w-0">
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider m-0">{fixture.sport}</p>
                                 <span className={`inline-flex items-center rounded-full border px-1.5 py-0.2 text-[9px] font-bold ${stageMeta.badgeClass}`}>
@@ -3232,15 +3521,21 @@ export function SportsSchedule() {
                                   <span>{fixture.team2}</span>
                                 </span>
                               </div>
-                              <p className="text-xs text-slate-500 mt-0.5 truncate max-w-[160px] sm:max-w-[220px]">{fixture.venue}</p>
+                              <p className="text-xs text-slate-500 mt-0.5 mb-0 truncate max-w-[200px] sm:max-w-[280px]">{fixture.venue}</p>
                             </div>
                           </div>
-                          <div className="flex items-center gap-1.5 sm:gap-2 bg-white px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg border border-slate-200/60 shadow-sm font-mono text-xs sm:text-sm font-bold text-slate-800">
-                            <span>{fixture.score1 || "0"}</span>
-                            <span className="text-slate-300">-</span>
-                            <span>{fixture.score2 || "0"}</span>
+                          <div className="flex items-center gap-2 ml-auto">
+                            <div className="flex items-center gap-1.5 sm:gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200/70 shadow-2xs font-mono text-xs sm:text-sm font-bold text-slate-800">
+                              <span>{fixture.score1 || "0"}</span>
+                              <span className="text-slate-300">-</span>
+                              <span>{fixture.score2 || "0"}</span>
+                            </div>
+                            <span className="inline-flex items-center gap-1 rounded-lg bg-red-600 px-2.5 py-1.5 text-[11px] font-bold text-white shadow-2xs">
+                              <Activity className="h-3 w-3" />
+                              {fixture.matchId ? "Watch Live" : "Live Score"}
+                            </span>
                           </div>
-                        </div>
+                        </button>
                       );
                     })
                   )}
@@ -3270,7 +3565,16 @@ export function SportsSchedule() {
                       const colors = getSportColor(fixture.sport);
                       const stageMeta = getStageMeta(fixture.stageKey || getMatchStage(fixture));
                       return (
-                        <div key={fixture.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50 p-2.5 sm:p-3.5 transition hover:border-amber-200 hover:bg-amber-50/40">
+                        <button
+                          key={fixture.id}
+                          type="button"
+                          onClick={() => {
+                            setFixtureStatusFilter("SCHEDULED");
+                            setFixtureSearchQuery(fixture.team1 !== "TBD" ? fixture.team1 : fixture.name);
+                            changeActiveTab("All Events");
+                          }}
+                          className="w-full text-left flex items-center justify-between gap-3 rounded-xl border border-slate-200/70 bg-slate-50 p-2.5 sm:p-3.5 transition hover:border-amber-200 hover:bg-amber-50/40 cursor-pointer"
+                        >
                           <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
                             <div className="shrink-0 rounded-lg p-2" style={{ backgroundColor: colors.bg, color: colors.color }}>
                               <IconComponent className="h-4 w-4" />
@@ -3287,11 +3591,11 @@ export function SportsSchedule() {
                               <p className="m-0 mt-0.5 truncate text-[10px] text-slate-500">{fixture.venue}</p>
                             </div>
                           </div>
-                          <div className="shrink-0 rounded-lg border border-amber-100 bg-white px-2 py-1.5 text-right">
-                            <p className="m-0 text-[10px] font-bold text-slate-700">{fixture.date ? safeFormatDate(fixture.date, "d MMM") : "Date TBD"}</p>
+                          <div className="shrink-0 rounded-lg border border-amber-100 bg-white px-2.5 py-1.5 text-right">
+                            <p className="m-0 text-[10px] font-bold text-slate-700">{fixture.date ? safeFormatDate(fixture.date, "EEE, d MMM") : "Date TBD"}</p>
                             <p className="m-0 mt-0.5 text-[10px] font-semibold text-amber-700">{fixture.time || "Time TBD"}</p>
                           </div>
-                        </div>
+                        </button>
                       );
                     })
                   )}
@@ -3355,20 +3659,25 @@ export function SportsSchedule() {
                     overviewFixtures.filter(f => f.status === "COMPLETED").slice(0, 4).map((fixture) => {
                       const IconComponent = getSportIcon(fixture.sport);
                       const colors = getSportColor(fixture.sport);
-                      const cleanScore = (value: string | null | undefined) => {
-                        const score = String(value ?? "").trim();
-                        return !score || /^(nan|undefined|null)$/i.test(score) ? "—" : score;
-                      };
-                      const score1Text = cleanScore(fixture.score1);
-                      const score2Text = cleanScore(fixture.score2);
-                      const comparableScore = (score: string) => /^\d+(?:\.\d+)?(?:\/\d+)?$/.test(score) ? Number(score.split("/")[0]) : null;
-                      const score1 = comparableScore(score1Text);
-                      const score2 = comparableScore(score2Text);
-                      const team1Leads = score1 != null && score2 != null && score1 > score2;
-                      const team2Leads = score1 != null && score2 != null && score2 > score1;
+                      const score1Text = formatRecentResultScore(fixture.score1);
+                      const score2Text = formatRecentResultScore(fixture.score2);
+                      const winnerSide = compareFixtureWinner(fixture);
+                      const team1Leads = winnerSide === "A";
+                      const team2Leads = winnerSide === "B";
                       const stageMeta = getStageMeta(fixture.stageKey || getMatchStage(fixture));
                       return (
-                        <div key={fixture.id} className="text-left space-y-1.5 sm:space-y-2 pb-2.5 sm:pb-3.5 border-b border-slate-100 last:border-b-0 last:pb-0">
+                        <button
+                          key={fixture.id}
+                          type="button"
+                          onClick={() => {
+                            if (fixture.matchId) {
+                              openMatchDetail(fixture);
+                            } else {
+                              setScoreSummaryFixture(fixture);
+                            }
+                          }}
+                          className="w-full text-left space-y-1.5 sm:space-y-2 pb-2.5 sm:pb-3 border-b border-slate-100 last:border-b-0 last:pb-0 hover:bg-slate-50/80 rounded-lg p-1.5 -mx-1.5 transition cursor-pointer"
+                        >
                           <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-400 uppercase tracking-wider">
                             <span className="flex items-center gap-1.5 min-w-0">
                               <IconComponent className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0" style={{ color: colors.color }} />
@@ -3377,7 +3686,7 @@ export function SportsSchedule() {
                                 {formatRoundStageLabel(fixture.roundName, fixture.groupName, fixture.stageKey)}
                               </span>
                             </span>
-                            <span className="shrink-0">{fixture.date}</span>
+                            <span className="shrink-0">{fixture.date ? safeFormatDate(fixture.date, "d MMM") : "Completed"}</span>
                           </div>
                           <div className="space-y-1">
                             <div className="flex items-center justify-between gap-2">
@@ -3391,9 +3700,9 @@ export function SportsSchedule() {
                                   textClassName="text-[7px] font-bold"
                                   roundedClassName="rounded"
                                 />
-                                <span className={`text-xs truncate ${team1Leads ? "font-bold text-slate-800" : "text-slate-600"}`}>{fixture.team1}</span>
+                                <span className={`text-xs truncate ${team1Leads ? "font-bold text-emerald-700" : "text-slate-600"}`}>{fixture.team1}</span>
                               </span>
-                              <span className={`text-xs font-mono font-bold shrink-0 ${team1Leads ? "text-slate-800" : "text-slate-500"}`}>{score1Text}</span>
+                              <span className={`text-xs font-mono font-bold shrink-0 ${team1Leads ? "text-emerald-700" : "text-slate-500"}`}>{score1Text}</span>
                             </div>
                             <div className="flex items-center justify-between gap-2">
                               <span className="inline-flex items-center gap-1.5 min-w-0">
@@ -3406,25 +3715,54 @@ export function SportsSchedule() {
                                   textClassName="text-[7px] font-bold"
                                   roundedClassName="rounded"
                                 />
-                                <span className={`text-xs truncate ${team2Leads ? "font-bold text-slate-800" : "text-slate-600"}`}>{fixture.team2}</span>
+                                <span className={`text-xs truncate ${team2Leads ? "font-bold text-emerald-700" : "text-slate-600"}`}>{fixture.team2}</span>
                               </span>
-                              <span className={`text-xs font-mono font-bold shrink-0 ${team2Leads ? "text-slate-800" : "text-slate-500"}`}>{score2Text}</span>
+                              <span className={`text-xs font-mono font-bold shrink-0 ${team2Leads ? "text-emerald-700" : "text-slate-500"}`}>{score2Text}</span>
                             </div>
                           </div>
-                        </div>
+                          <div className="flex justify-end">
+                            <span className="text-[10px] font-bold text-indigo-600 hover:underline">
+                              {fixture.matchId ? "View Scorecard →" : "View Summary →"}
+                            </span>
+                          </div>
+                        </button>
                       );
                     })
                   )}
                 </div>
               </div>
 
-              {/* Quick Info Box */}
-              <div className="bg-indigo-50/70 rounded-2xl p-4 sm:p-5 border border-indigo-100 text-left space-y-2">
-                <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">Administrative Note</h4>
-                <p className="text-xs text-slate-500 leading-relaxed">
-                  If you are an organizer, use the operations panel (Config, Setup Schedule, Manual) to run automated round robin schedulers or create custom matches. Match results are synchronized live.
-                </p>
-              </div>
+              {/* Quick Info Box (Admin vs Resident) */}
+              {isAdmin ? (
+                <div className="bg-indigo-50/70 rounded-2xl p-4 sm:p-5 border border-indigo-100 text-left space-y-2">
+                  <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider m-0">Organizer Operations</h4>
+                  <p className="text-xs text-slate-600 leading-relaxed m-0">
+                    Use the Operations toolbar above (Operations Hub, Published Schedules, Config, Manual Scheduler) to manage draws, stage rules, and live scoring.
+                  </p>
+                </div>
+              ) : (
+                <div className="bg-indigo-50/70 rounded-2xl p-4 sm:p-5 border border-indigo-100 text-left space-y-2.5">
+                  <h4 className="text-xs font-bold text-indigo-950 uppercase tracking-wider m-0">Player Hub</h4>
+                  <p className="text-xs text-slate-600 leading-relaxed m-0">
+                    Check your personal fixtures, partner confirmations, and court times under My Matches, or browse open registrations.
+                  </p>
+                  <div className="flex flex-wrap gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => changeActiveTab("My Matches")}
+                      className="rounded-lg bg-indigo-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-indigo-700 transition cursor-pointer"
+                    >
+                      Open My Matches
+                    </button>
+                    <Link
+                      to="/sports/tournaments"
+                      className="rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-[11px] font-bold text-indigo-700 hover:bg-indigo-50 transition"
+                    >
+                      Browse Tournaments
+                    </Link>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -3433,26 +3771,30 @@ export function SportsSchedule() {
       {/* My Matches */}
       {activeTab === "My Matches" && (
         <div className="space-y-4 sm:space-y-5 animate-fade-in-up text-left">
-          <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-950 via-indigo-900 to-violet-800 p-4 text-white shadow-lg sm:rounded-3xl sm:px-6 sm:py-4">
-            <div className="pointer-events-none absolute -right-4 -top-8 opacity-10"><Trophy className="h-28 w-28 rotate-12" /></div>
-            <div className="relative flex items-center justify-between gap-3">
-              <div className="flex min-w-0 items-center gap-2 text-sm font-bold text-white sm:text-base">
-                <Calendar className="h-4 w-4 shrink-0 text-indigo-200" />
-                <span className="truncate">Sports calendar</span>
+          <section className="rounded-2xl border border-indigo-100 bg-gradient-to-r from-indigo-50/80 via-white to-slate-50 p-4 shadow-sm sm:px-5 sm:py-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700">
+                  <Calendar className="h-4 w-4" />
+                </div>
+                <div>
+                  <div className="text-sm font-extrabold text-slate-900">Sports Calendar</div>
+                  <div className="text-xs text-slate-500">Your registered events, partners &amp; linked fixtures</div>
+                </div>
               </div>
-              <label className="relative z-10 flex w-[min(62%,16rem)] shrink-0 items-center gap-2 sm:w-64">
-                <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-indigo-100/80 sm:text-xs">My Sports</span>
+              <label className="relative z-10 flex w-full shrink-0 items-center gap-2 sm:w-64">
+                <span className="shrink-0 text-[11px] font-bold uppercase tracking-wider text-slate-500">My Sports</span>
                 <span className="relative block min-w-0 flex-1">
                   <select
                     value={selectedSportFilter}
                     onChange={e => setSelectedSportFilter(e.target.value)}
-                    className="w-full appearance-none rounded-lg border border-white/20 bg-white/10 py-2 pl-2.5 pr-8 text-xs font-semibold text-white outline-none transition focus:border-white/50 focus:ring-2 focus:ring-white/20 sm:min-w-40 sm:text-sm [&>option]:text-slate-900"
+                    className="w-full appearance-none rounded-xl border border-slate-200 bg-white py-2 pl-3 pr-8 text-xs font-semibold text-slate-800 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 sm:text-sm"
                     aria-label="My sports"
                   >
                     <option value="All">All sports</option>
                     {Array.from(new Set(myMatches.map(match => match.sport))).filter(Boolean).sort((a, b) => a.localeCompare(b)).map(sport => <option key={sport} value={sport}>{sport}</option>)}
                   </select>
-                  <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-indigo-100" />
+                  <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 </span>
               </label>
             </div>
@@ -3501,7 +3843,26 @@ export function SportsSchedule() {
                 {myMatches
                   .filter(item => selectedSportFilter === "All" || item.sport === selectedSportFilter)
                   .sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"))
-                  .map(item => <MyMatchCard key={item.id} item={item} />)}
+                  .map(item => (
+                    <MyMatchCard
+                      key={item.id}
+                      item={item}
+                      linkedFixtures={findFixturesForMyEvent(item, fixturesList)}
+                      onInspectFixture={(fixture) => {
+                        if (fixture.status === "LIVE") {
+                          if (fixture.matchId) openLiveView(fixture);
+                          else setScoreSummaryFixture(fixture);
+                        } else if (fixture.status === "COMPLETED") {
+                          if (fixture.matchId) openMatchDetail(fixture);
+                          else setScoreSummaryFixture(fixture);
+                        } else {
+                          setFixtureStatusFilter("SCHEDULED");
+                          setFixtureSearchQuery(fixture.team1 !== "TBD" ? fixture.team1 : fixture.name);
+                          changeActiveTab("All Events");
+                        }
+                      }}
+                    />
+                  ))}
               </div>
             )}
           </section>
@@ -3801,7 +4162,7 @@ export function SportsSchedule() {
 
           {/* Date Strip Navigation */}
           {fixtureDates.length > 1 && (
-            <div className="hidden sm:flex items-center gap-1 overflow-x-auto pb-0.5" style={{ WebkitOverflowScrolling: "touch" }}>
+            <div className="flex items-center gap-1 overflow-x-auto pb-0.5 hide-scrollbar" style={{ WebkitOverflowScrolling: "touch" }}>
               <button
                 onClick={() => setFixtureDateFilter(null)}
                 className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
@@ -3834,9 +4195,9 @@ export function SportsSchedule() {
           )}
 
           {/* Search and Actions Bar */}
-          <div className="bg-white rounded-2xl p-3 sm:p-3.5 border border-slate-100 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div className="flex items-center gap-2 flex-1 max-w-md bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200/50">
-              <Search className="w-4 h-4 text-slate-400" />
+          <div className="bg-white rounded-2xl p-3 sm:p-3.5 border border-slate-200/80 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="flex items-center gap-2 flex-1 max-w-md bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200/80 focus-within:border-indigo-400 focus-within:bg-white transition">
+              <Search className="w-4 h-4 text-slate-400 shrink-0" />
               <input
                 type="text"
                 placeholder="Search teams, venues, match names..."
@@ -3844,6 +4205,16 @@ export function SportsSchedule() {
                 onChange={e => setFixtureSearchQuery(e.target.value)}
                 className="bg-transparent border-none outline-none text-slate-800 placeholder-slate-400 text-sm w-full"
               />
+              {fixtureSearchQuery && (
+                <button
+                  type="button"
+                  aria-label="Clear fixture search"
+                  onClick={() => setFixtureSearchQuery("")}
+                  className="rounded-md p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
             <div className="flex items-center gap-3 flex-wrap">
               {isAdmin && !showFixtureForm && (
@@ -4204,6 +4575,8 @@ export function SportsSchedule() {
                   <select value={scoreResultType} onChange={e => setScoreResultType(e.target.value)}
                     className="w-full border border-slate-200 rounded-xl py-2 px-3 text-sm text-slate-800 outline-none focus:border-indigo-500">
                     <option value="WIN">Win</option>
+                    <option value="WALK_OVER">Walkover</option>
+                    <option value="FORFEIT">Forfeit</option>
                     <option value="TIE">Tie</option>
                     <option value="DRAW">Draw</option>
                     <option value="NO_RESULT">No Result</option>
@@ -4321,8 +4694,8 @@ export function SportsSchedule() {
                   </div>
                 )}
 
-                {/* Winner Selection (only for WIN result) */}
-                {scoreResultType === "WIN" && (
+                {/* Winner Selection (for WIN, WALK_OVER, FORFEIT) */}
+                {["WIN", "WALK_OVER", "FORFEIT"].includes(scoreResultType) && (
                   <div className="mb-4">
                     <label className="block text-xs font-bold text-slate-500 uppercase mb-2">Winner</label>
                     <div className="grid grid-cols-2 gap-2 sm:gap-3">
@@ -5033,39 +5406,37 @@ export function SportsSchedule() {
       {/* Published Tournament Schedules & Stage-Wise Exports (Admin and Sports Admin Only) */}
       {activeTab === "Published Schedules" && (
         isSportsAdminOnly ? (
-          <div className="p-4 sm:p-6 bg-slate-50/70 min-h-[500px] space-y-5">
-            <div className="relative overflow-hidden rounded-2xl border border-indigo-200/70 bg-gradient-to-br from-slate-900 via-indigo-950 to-indigo-900 p-5 sm:p-6 text-white shadow-md">
-              <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-indigo-500/20 blur-2xl" />
-              <div className="pointer-events-none absolute -bottom-16 left-1/3 h-40 w-40 rounded-full bg-violet-500/15 blur-2xl" />
-              <div className="relative flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="space-y-4">
+            <div className="rounded-2xl border border-indigo-100 bg-gradient-to-r from-indigo-50/80 via-white to-slate-50 p-4 sm:p-5 shadow-sm">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div className="flex items-start gap-3.5 min-w-0">
-                  <div className="w-11 h-11 rounded-xl bg-white/10 border border-white/15 backdrop-blur-xs flex items-center justify-center shrink-0">
-                    <Trophy className="w-5 h-5 text-amber-300" />
+                  <div className="w-10 h-10 rounded-xl bg-indigo-100 border border-indigo-200/80 flex items-center justify-center shrink-0">
+                    <Trophy className="w-5 h-5 text-indigo-700" />
                   </div>
                   <div className="min-w-0">
-                    <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-indigo-500/25 border border-indigo-300/25 text-[10px] font-bold uppercase tracking-wider text-indigo-100 mb-1.5">
-                      <Radio className="w-2.5 h-2.5 text-emerald-300" /> Schedule Operations
+                    <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-indigo-100/80 text-[10px] font-extrabold uppercase tracking-wider text-indigo-700 mb-1">
+                      <Radio className="w-2.5 h-2.5 text-emerald-600" /> Schedule Operations
                     </div>
-                    <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-white m-0">
+                    <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 m-0">
                       Published Tournament Schedules &amp; Stage Exports
                     </h2>
-                    <p className="text-xs text-indigo-100/80 mt-1 max-w-2xl leading-relaxed m-0">
+                    <p className="text-xs text-slate-500 mt-1 max-w-2xl leading-relaxed m-0">
                       Manage unscheduled events, inspect fixtures by stage (Group Stage, Quarter-Finals, Semi-Finals, Final), control community feed broadcasts, and export cleanly.
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={() => handleOpenSetupFromPublished()}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-slate-900 bg-white hover:bg-indigo-50 shadow-xs transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 shadow-xs transition-colors cursor-pointer"
                   >
-                    <Calendar className="w-3.5 h-3.5 text-indigo-600" />
+                    <Calendar className="w-3.5 h-3.5" />
                     New Schedule
                   </button>
                   <Link
                     to="/sports/admin?tab=schedule"
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-white/10 hover:bg-white/20 border border-white/20 backdrop-blur-xs transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-indigo-700 bg-white hover:bg-indigo-50 border border-indigo-200 transition-colors"
                   >
                     Open in Admin Hub →
                   </Link>
@@ -5259,15 +5630,18 @@ export function SportsSchedule() {
           teamBName={emergencyModalFixture.team2}
           currentScoreA={emergencyModalFixture.score1}
           currentScoreB={emergencyModalFixture.score2}
+          matchStatus={emergencyModalFixture.status}
+          currentWinnerTeamId={emergencyModalFixture.winnerTeamId}
+          currentWinnerName={emergencyModalFixture.winnerName}
           onSuccess={(resultData) => {
             if (emergencyModalFixture) {
               setFixturesList(prev => prev.map(f => f.id === emergencyModalFixture.id ? {
                 ...f,
                 score1: resultData?.scoreTeamA != null ? String(resultData.scoreTeamA) : f.score1,
                 score2: resultData?.scoreTeamB != null ? String(resultData.scoreTeamB) : f.score2,
-                winnerTeamId: resultData?.winnerTeamId ?? f.winnerTeamId,
-                winnerName: resultData?.winnerName ?? f.winnerName,
-                status: "COMPLETED",
+                winnerTeamId: resultData?.reopened ? undefined : (resultData?.winnerTeamId ?? f.winnerTeamId),
+                winnerName: resultData?.reopened ? undefined : (resultData?.winnerName ?? f.winnerName),
+                status: resultData?.reopened ? "LIVE" : (resultData?.period != null ? f.status : "COMPLETED"),
               } : f));
             }
             setEmergencyModalFixture(null);
@@ -5276,8 +5650,7 @@ export function SportsSchedule() {
           }}
         />
       )}
-        </div>
-      </main>
+      </div>
     </div>
   );
 }

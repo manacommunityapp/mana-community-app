@@ -47,10 +47,20 @@ describe('SportsLayout Navigation Access Control', () => {
 
       expect(isSportsNavItemVisible('Dashboard', userCtx)).toBe(true);
       expect(isSportsNavItemVisible('Schedule', userCtx)).toBe(true);
+      expect(isSportsNavItemVisible('Tournaments', userCtx)).toBe(true);
       expect(isSportsNavItemVisible('Trainers', userCtx)).toBe(true);
       expect(isSportsNavItemVisible('My Teams', userCtx)).toBe(false);
       expect(isSportsNavItemVisible('Fan Picks', userCtx)).toBe(false);
       expect(isSportsNavItemVisible('Dugout', userCtx)).toBe(false);
+
+      const noPermCtx = createMockContext({
+        hasPermission: () => false,
+        hasAnyPermission: () => false,
+        isAdmin: false,
+        isSuperAdmin: false,
+        isSportsAdmin: false,
+      });
+      expect(isSportsNavItemVisible('Tournaments', noPermCtx)).toBe(false);
     });
   });
 

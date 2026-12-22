@@ -5,8 +5,15 @@ import { propagateByeAdvancements } from "../../../utils/sportsValidationUtils";
 import { computeStageProgression } from "../../../utils/sportsStageUtils";
 import { StageProgressionBar } from "./StageProgressionBar";
 
+export interface StandingsEventOption {
+  id: number;
+  name: string;
+  sportType?: string;
+}
+
 interface SportsTournamentStandingsProps {
   configId: number;
+  eventConfigs?: StandingsEventOption[];
   sportType?: string;
   inline?: boolean;
 }
@@ -49,20 +56,37 @@ function formatNRR(nrr: number | undefined | null): string {
   return `${sign}${nrr.toFixed(3)}`;
 }
 
-export function SportsTournamentStandings({ configId, sportType, inline = false }: SportsTournamentStandingsProps) {
+export function SportsTournamentStandings({
+  configId,
+  eventConfigs,
+  sportType,
+  inline = false,
+}: SportsTournamentStandingsProps) {
+  const [selectedConfigId, setSelectedConfigId] = useState<number>(configId);
   const [data, setData] = useState<StandingsEntry[]>([]);
   const [groups, setGroups] = useState<GroupInfo[]>([]);
   const [matches, setMatches] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [category, setCategory] = useState<StandingsCategory>("points_table");
-  const isCricket = sportType?.toLowerCase()?.includes("cricket") ?? true;
+
+  useEffect(() => {
+    setSelectedConfigId(configId);
+  }, [configId]);
+
+  const activeConfig = useMemo(
+    () => eventConfigs?.find((c) => c.id === selectedConfigId),
+    [eventConfigs, selectedConfigId]
+  );
+  const effectiveSportType = activeConfig?.sportType ?? sportType;
+  const isCricket = effectiveSportType?.toLowerCase()?.includes("cricket") ?? true;
 
   // 1. Fetch group schedule, standings & matches for stage progression
   useEffect(() => {
     let active = true;
+    setLoading(true);
     Promise.all([
-      tournamentService.getSchedule(configId).catch(() => null),
-      tournamentService.getMatchesByConfigId(configId).catch(() => []),
+      tournamentService.getSchedule(selectedConfigId).catch(() => null),
+      tournamentService.getMatchesByConfigId(selectedConfigId).catch(() => []),
     ]).then(([schedule, rawMatches]) => {
       if (!active) return;
       const grps: GroupInfo[] = (schedule?.groups || []).map((g: any) => ({
@@ -79,24 +103,24 @@ export function SportsTournamentStandings({ configId, sportType, inline = false 
 
       const hasStandings = grps.some(g => g.standings.length > 0);
       const hasProgression = computeStageProgression(nonDraftMatches).stages.length > 0;
-      if (!hasStandings) {
-        setCategory(hasProgression ? "stage_progression" : (isCricket ? "runs" : "wins"));
-      }
+      setCategory(hasStandings ? "points_table" : (hasProgression ? "stage_progression" : (isCricket ? "runs" : "wins")));
+      setLoading(false);
     });
     return () => { active = false; };
-  }, [configId, isCricket]);
+  }, [selectedConfigId, isCricket]);
 
   const progression = useMemo(() => computeStageProgression(matches), [matches]);
 
   // 2. Fetch individual leaderboard when not in points_table or stage_progression view
   useEffect(() => {
     if (category === "points_table" || category === "stage_progression") {
-      setLoading(false);
       return;
     }
+    let active = true;
     setLoading(true);
-    tournamentService.getLeaderboard(configId, category)
+    tournamentService.getLeaderboard(selectedConfigId, category)
       .then(entries => {
+        if (!active) return;
         setData(entries.map((e: any, i: number) => ({
           rank: i + 1,
           playerId: e.playerId,
@@ -107,9 +131,10 @@ export function SportsTournamentStandings({ configId, sportType, inline = false 
           displayValue: e.displayValue,
         })));
       })
-      .catch(() => setData([]))
-      .finally(() => setLoading(false));
-  }, [configId, category]);
+      .catch(() => { if (active) setData([]); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [selectedConfigId, category]);
 
   const baseCategories: { key: StandingsCategory; label: string }[] = isCricket
     ? [
@@ -130,54 +155,90 @@ export function SportsTournamentStandings({ configId, sportType, inline = false 
     ...baseCategories,
   ];
 
-  const getRankStyle = (rank: number) => {
-    if (rank === 1) return { bg: "rgba(245,158,11,0.12)", color: "#f59e0b", icon: "🥇" };
-    if (rank === 2) return { bg: "rgba(148,163,184,0.12)", color: "#94a3b8", icon: "🥈" };
-    if (rank === 3) return { bg: "rgba(205,127,50,0.12)", color: "#cd7f32", icon: "🥉" };
-    return { bg: "transparent", color: "var(--muted)", icon: "" };
+  const getRankBadgeClass = (rank: number) => {
+    if (rank === 1) return { row: "bg-amber-50/80 border-amber-200", num: "text-amber-700", icon: "🥇" };
+    if (rank === 2) return { row: "bg-slate-100/80 border-slate-200", num: "text-slate-600", icon: "🥈" };
+    if (rank === 3) return { row: "bg-orange-50/70 border-orange-200", num: "text-orange-700", icon: "🥉" };
+    return { row: "bg-white border-slate-100", num: "text-slate-500", icon: "" };
   };
 
   const totalTeamsInStandings = groups.reduce((acc, g) => acc + g.standings.length, 0);
 
   return (
-    <div style={{ padding: inline ? 0 : 16 }}>
-      {/* Header */}
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14 }}>
-        <TrendingUp size={16} style={{ color: "var(--gold)" }} />
-        <span style={{ fontSize: 14, fontWeight: 700 }}>Standings & Leaderboard</span>
-      </div>
+    <div className={inline ? "space-y-3 rounded-xl border border-slate-200/80 bg-white p-3.5 text-left" : "p-4 space-y-3.5 text-left"}>
+      {/* Event Switcher + Category Tabs Row */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-100 pb-2.5">
+        {eventConfigs && eventConfigs.length > 1 ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-bold text-slate-500 mr-0.5">
+              Event:
+            </span>
+            {eventConfigs.map((cfg) => {
+              const isSelected = cfg.id === selectedConfigId;
+              return (
+                <button
+                  key={cfg.id}
+                  type="button"
+                  onClick={() => setSelectedConfigId(cfg.id)}
+                  className={`rounded-full border px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
+                    isSelected
+                      ? "border-indigo-600 bg-indigo-600 text-white shadow-xs"
+                      : "border-slate-200 bg-slate-50 text-slate-600 hover:border-indigo-200 hover:bg-indigo-50/50 hover:text-indigo-700"
+                  }`}
+                >
+                  {cfg.name}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="flex items-center gap-2">
+            <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+              <TrendingUp className="h-3.5 w-3.5" />
+            </span>
+            <span className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
+              Standings &amp; Leaderboard
+            </span>
+          </div>
+        )}
 
-      {/* Category tabs */}
-      <div style={{ display: "flex", gap: 4, marginBottom: 14, flexWrap: "wrap" }}>
-        {categories.map(cat => (
-          <button key={cat.key} onClick={() => setCategory(cat.key)} style={{
-            fontSize: 10, fontWeight: 600, padding: "5px 10px", borderRadius: 6,
-            border: `1px solid ${category === cat.key ? "var(--gold)" : "rgba(148,163,184,0.15)"}`,
-            background: category === cat.key ? "rgba(212,160,23,0.1)" : "transparent",
-            color: category === cat.key ? "var(--gold)" : "var(--muted)", cursor: "pointer",
-          }}>
-            {cat.label}
-          </button>
-        ))}
+        {/* Category tabs */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {categories.map((cat) => {
+            const active = category === cat.key;
+            return (
+              <button
+                key={cat.key}
+                type="button"
+                onClick={() => setCategory(cat.key)}
+                className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
+                  active
+                    ? "border-indigo-300 bg-indigo-50 text-indigo-700 shadow-2xs"
+                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+              >
+                {cat.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Compact Stage Progress Banner */}
       {progression.stages.length > 0 && category !== "stage_progression" && (
-        <div className="mb-3">
-          <StageProgressionBar
-            progression={progression}
-            compact
-            onSelectStage={() => setCategory("stage_progression")}
-          />
-        </div>
+        <StageProgressionBar
+          progression={progression}
+          compact
+          onSelectStage={() => setCategory("stage_progression")}
+        />
       )}
 
       {/* Stage Progression View */}
       {category === "stage_progression" ? (
         progression.stages.length === 0 ? (
-          <div style={{ textAlign: "center", padding: 24, color: "var(--muted)" }}>
-            <Layers size={24} style={{ margin: "0 auto 6px", opacity: 0.25 }} />
-            <div style={{ fontSize: 11, fontWeight: 600 }}>No match stages generated yet</div>
+          <div className="rounded-xl border border-dashed border-slate-200 bg-white p-6 text-center text-slate-500">
+            <Layers className="mx-auto mb-1.5 h-6 w-6 text-slate-300" />
+            <div className="text-xs font-bold text-slate-700">No match stages generated yet</div>
           </div>
         ) : (
           <div className="space-y-3">
@@ -239,101 +300,80 @@ export function SportsTournamentStandings({ configId, sportType, inline = false 
         )
       ) : category === "points_table" ? (
         totalTeamsInStandings === 0 ? (
-          <div style={{ textAlign: "center", padding: 24, color: "var(--muted)" }}>
-            <Trophy size={24} style={{ margin: "0 auto 6px", opacity: 0.25 }} />
-            <div style={{ fontSize: 11, fontWeight: 600 }}>No group points table recorded yet</div>
-            <div style={{ fontSize: 10, marginTop: 2 }}>Standings automatically update as match scores are entered.</div>
+          <div className="rounded-xl border border-dashed border-slate-200 bg-white p-6 text-center text-slate-500">
+            <Trophy className="mx-auto mb-1.5 h-6 w-6 text-slate-300" />
+            <div className="text-xs font-bold text-slate-700">No group points table recorded yet</div>
+            <div className="mt-0.5 text-[11px] text-slate-500">
+              Standings automatically update as match scores are entered.
+            </div>
           </div>
         ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-            {groups.map(group => (
-              <div key={group.groupId} style={{
-                borderRadius: 8,
-                overflow: "hidden",
-                border: "1px solid rgba(148,163,184,0.18)",
-                background: "rgba(255,255,255,0.02)"
-              }}>
+          <div className="space-y-3">
+            {groups.map((group) => (
+              <div
+                key={group.groupId}
+                className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs"
+              >
                 {groups.length > 1 && (
-                  <div style={{
-                    padding: "6px 12px",
-                    background: "rgba(148,163,184,0.08)",
-                    fontWeight: 700,
-                    fontSize: 11,
-                    color: "var(--text)",
-                    borderBottom: "1px solid rgba(148,163,184,0.12)"
-                  }}>
+                  <div className="border-b border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-700">
                     {group.groupName}
                   </div>
                 )}
-                <div style={{ overflowX: "auto" }}>
-                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11 }}>
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse text-xs">
                     <thead>
-                      <tr style={{
-                        background: "rgba(148,163,184,0.05)",
-                        borderBottom: "1px solid rgba(148,163,184,0.12)",
-                        color: "var(--muted)",
-                        textAlign: "center"
-                      }}>
-                        <th style={{ padding: "6px 8px", width: 32 }}>#</th>
-                        <th style={{ padding: "6px 8px", textAlign: "left" }}>Team / Competitor</th>
-                        <th style={{ padding: "6px 6px", width: 28 }} title="Played">P</th>
-                        <th style={{ padding: "6px 6px", width: 28 }} title="Won">W</th>
-                        <th style={{ padding: "6px 6px", width: 28 }} title="Lost">L</th>
-                        <th style={{ padding: "6px 6px", width: 28 }} title="Drawn/Tied">D</th>
-                        <th style={{ padding: "6px 6px", width: 34, fontWeight: 700 }} title="Points">Pts</th>
-                        <th style={{ padding: "6px 8px", width: 56 }} title="Net Run Rate">NRR</th>
+                      <tr className="border-b border-slate-200 bg-slate-50/90 text-center text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        <th className="w-8 px-2.5 py-2">#</th>
+                        <th className="px-2.5 py-2 text-left">Team / Competitor</th>
+                        <th className="w-8 px-1.5 py-2" title="Played">P</th>
+                        <th className="w-8 px-1.5 py-2" title="Won">W</th>
+                        <th className="w-8 px-1.5 py-2" title="Lost">L</th>
+                        <th className="w-8 px-1.5 py-2" title="Drawn/Tied">D</th>
+                        <th className="w-10 px-1.5 py-2 text-indigo-700" title="Points">Pts</th>
+                        <th className="w-16 px-2.5 py-2 text-right" title="Net Run Rate">NRR</th>
                       </tr>
                     </thead>
-                    <tbody>
+                    <tbody className="divide-y divide-slate-100">
                       {group.standings.map((s, idx) => (
-                        <tr key={s.teamId || idx} style={{
-                          borderBottom: idx < group.standings.length - 1 ? "1px solid rgba(148,163,184,0.08)" : "none",
-                          textAlign: "center"
-                        }}>
-                          <td style={{
-                            padding: "6px 8px",
-                            fontWeight: 700,
-                            color: s.position <= 2 ? "var(--gold)" : "var(--muted)"
-                          }}>
+                        <tr
+                          key={s.teamId || idx}
+                          className={`text-center transition-colors ${
+                            s.qualified ? "bg-emerald-50/40" : "hover:bg-slate-50/80"
+                          }`}
+                        >
+                          <td
+                            className={`px-2.5 py-2 font-mono font-bold ${
+                              s.position <= 2 ? "text-indigo-700" : "text-slate-500"
+                            }`}
+                          >
                             {s.position}
                           </td>
-                          <td style={{ padding: "6px 8px", textAlign: "left", fontWeight: 600, color: "var(--text)" }}>
-                            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                          <td className="px-2.5 py-2 text-left font-bold text-slate-900">
+                            <div className="flex items-center gap-1.5">
                               {s.teamColor && (
-                                <span style={{
-                                  width: 8,
-                                  height: 8,
-                                  borderRadius: "50%",
-                                  backgroundColor: s.teamColor,
-                                  display: "inline-block"
-                                }} />
+                                <span
+                                  className="inline-block h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-slate-200"
+                                  style={{ backgroundColor: s.teamColor }}
+                                />
                               )}
-                              <span>{s.teamName}</span>
+                              <span className="truncate">{s.teamName}</span>
                               {s.qualified && (
-                                <span style={{
-                                  fontSize: 9,
-                                  padding: "1px 5px",
-                                  borderRadius: 4,
-                                  background: "rgba(34,197,94,0.15)",
-                                  color: "#16a34a",
-                                  fontWeight: 700
-                                }}>
+                                <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[9px] font-extrabold text-emerald-800">
                                   Q
                                 </span>
                               )}
                             </div>
                           </td>
-                          <td style={{ padding: "6px 6px" }}>{s.played}</td>
-                          <td style={{ padding: "6px 6px", color: "#16a34a", fontWeight: 600 }}>{s.won}</td>
-                          <td style={{ padding: "6px 6px", color: "#ef4444" }}>{s.lost}</td>
-                          <td style={{ padding: "6px 6px", color: "var(--muted)" }}>{s.drawn}</td>
-                          <td style={{ padding: "6px 6px", fontWeight: 700, color: "var(--text)" }}>{s.points}</td>
-                          <td style={{
-                            padding: "6px 8px",
-                            color: (s.netRunRate || 0) >= 0 ? "#16a34a" : "#ef4444",
-                            fontSize: 10,
-                            fontWeight: 600
-                          }}>
+                          <td className="px-1.5 py-2 font-mono text-slate-700">{s.played}</td>
+                          <td className="px-1.5 py-2 font-mono font-bold text-emerald-700">{s.won}</td>
+                          <td className="px-1.5 py-2 font-mono text-rose-600">{s.lost}</td>
+                          <td className="px-1.5 py-2 font-mono text-slate-500">{s.drawn}</td>
+                          <td className="px-1.5 py-2 font-mono font-extrabold text-indigo-700">{s.points}</td>
+                          <td
+                            className={`px-2.5 py-2 text-right font-mono text-[11px] font-bold ${
+                              (s.netRunRate || 0) >= 0 ? "text-emerald-700" : "text-rose-600"
+                            }`}
+                          >
                             {formatNRR(s.netRunRate)}
                           </td>
                         </tr>
@@ -346,42 +386,38 @@ export function SportsTournamentStandings({ configId, sportType, inline = false 
           </div>
         )
       ) : loading ? (
-        <div style={{ textAlign: "center", padding: 30, color: "var(--muted)" }}>
-          <Loader2 size={20} className="animate-spin" style={{ margin: "0 auto 6px" }} />
-          <div style={{ fontSize: 11 }}>Loading standings...</div>
+        <div className="rounded-xl border border-slate-200 bg-white p-6 text-center text-slate-500">
+          <Loader2 className="mx-auto mb-1.5 h-5 w-5 animate-spin text-indigo-600" />
+          <div className="text-xs font-medium">Loading standings...</div>
         </div>
       ) : data.length === 0 ? (
-        <div style={{ textAlign: "center", padding: 30, color: "var(--muted)" }}>
-          <Medal size={24} style={{ margin: "0 auto 6px", opacity: 0.2 }} />
-          <div style={{ fontSize: 11 }}>No standings data available</div>
+        <div className="rounded-xl border border-dashed border-slate-200 bg-white p-6 text-center text-slate-500">
+          <Medal className="mx-auto mb-1.5 h-6 w-6 text-slate-300" />
+          <div className="text-xs font-semibold text-slate-600">No standings data available</div>
         </div>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          {data.slice(0, 15).map(entry => {
-            const rs = getRankStyle(entry.rank);
+        <div className="space-y-1.5">
+          {data.slice(0, 15).map((entry) => {
+            const rs = getRankBadgeClass(entry.rank);
             return (
-              <div key={entry.playerId} style={{
-                display: "flex", alignItems: "center", gap: 10, padding: "8px 10px",
-                borderRadius: 8, background: rs.bg,
-                border: entry.rank <= 3 ? `1px solid ${rs.color}30` : "1px solid transparent",
-              }}>
-                <div style={{
-                  width: 24, fontSize: rs.icon ? 14 : 11, fontWeight: 700, textAlign: "center",
-                  color: rs.color,
-                }}>
+              <div
+                key={entry.playerId}
+                className={`flex items-center gap-3 rounded-xl border px-3 py-2 ${rs.row}`}
+              >
+                <div className={`w-6 text-center font-mono text-xs font-bold ${rs.num}`}>
                   {rs.icon || `#${entry.rank}`}
                 </div>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 12, fontWeight: 600, color: "var(--text)" }}>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-xs font-bold text-slate-900">
                     {entry.playerName}
                   </div>
                   {(entry.flatNo || entry.teamName) && (
-                    <div style={{ fontSize: 9, color: "var(--muted)" }}>
+                    <div className="truncate text-[10px] font-medium text-slate-500">
                       {[entry.flatNo, entry.teamName].filter(Boolean).join(" · ")}
                     </div>
                   )}
                 </div>
-                <div style={{ fontSize: 14, fontWeight: 700, color: "var(--text)" }}>
+                <div className="font-mono text-sm font-extrabold text-indigo-700">
                   {entry.displayValue || entry.value}
                 </div>
               </div>

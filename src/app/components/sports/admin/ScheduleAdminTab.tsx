@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { CalendarIcon, ChevronDown, ChevronRight, Clock, MapPin, RefreshCw, ExternalLink, Download, FileSpreadsheet, FileText, Radio, Layers, Sparkles, X, FastForward, Send, Check, Sliders, Play, CheckCircle2, CalendarClock, Search, Trophy, Users } from "lucide-react";
+import { CalendarIcon, ChevronDown, ChevronRight, Clock, MapPin, RefreshCw, ExternalLink, Download, FileSpreadsheet, FileText, Radio, Layers, Sparkles, X, FastForward, Send, Check, Sliders, Play, CheckCircle2, CalendarClock, Search, Trophy, Users, LayoutGrid, Table2, RotateCcw } from "lucide-react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import { tournamentService, type ConfigInfo, type EventInfo, type FeedVisibilityLevel } from "../../../../services/sports/tournamentService";
@@ -107,6 +107,135 @@ function isRunningConfig(cfg: ConfigInfo): boolean {
   return ph === "RUNNING" || st === "LIVE" || Number(cfg.liveMatches || 0) > 0;
 }
 
+export type PublishedMatchViewMode = "CARDS" | "TABLE";
+export type PublishedMatchGroupBy = "NONE" | "STAGE" | "DATE" | "VENUE";
+
+export interface PublishedMatchGroup<T = MatchRow> {
+  key: string;
+  label: string;
+  badgeClass: string;
+  matches: T[];
+}
+
+const PUBLISHED_STAGE_ORDER: Record<string, number> = {
+  GROUP: 1,
+  ROUND_OF_64: 2,
+  ROUND_OF_32: 3,
+  ROUND_OF_16: 4,
+  QUARTER_FINAL: 5,
+  SEMI_FINAL: 6,
+  THIRD_PLACE: 7,
+  FINAL: 8,
+};
+
+const PUBLISHED_STAGE_META: Record<string, { label: string; badgeClass: string }> = {
+  GROUP: { label: "Group Stage", badgeClass: "bg-slate-100 text-slate-700 border-slate-200" },
+  ROUND_OF_64: { label: "Round of 64", badgeClass: "bg-sky-50 text-sky-700 border-sky-200" },
+  ROUND_OF_32: { label: "Round of 32", badgeClass: "bg-cyan-50 text-cyan-700 border-cyan-200" },
+  ROUND_OF_16: { label: "Pre-Quarter Finals", badgeClass: "bg-teal-50 text-teal-700 border-teal-200" },
+  QUARTER_FINAL: { label: "Quarter Finals", badgeClass: "bg-blue-50 text-blue-700 border-blue-200" },
+  SEMI_FINAL: { label: "Semi Finals", badgeClass: "bg-purple-50 text-purple-700 border-purple-200" },
+  THIRD_PLACE: { label: "Third Place", badgeClass: "bg-orange-50 text-orange-700 border-orange-200" },
+  FINAL: { label: "Grand Final", badgeClass: "bg-amber-50 text-amber-700 border-amber-200" },
+};
+
+/** Resolves a display sport label for a tournament configuration. */
+export function resolveConfigSport(cfg: Pick<ConfigInfo, "sportName" | "tournamentName" | "eventName">): string {
+  return cfg.sportName?.trim() || detectSportName(cfg.tournamentName) || detectSportName(cfg.eventName) || "";
+}
+
+/** Extracts sorted unique sports and tournament formats across all published schedule configs. */
+export function extractScheduleSportsAndFormats(configs: ConfigInfo[]): { sports: string[]; formats: string[] } {
+  const sportsSet = new Set<string>();
+  const formatsSet = new Set<string>();
+  for (const cfg of configs) {
+    const sport = resolveConfigSport(cfg);
+    if (sport) sportsSet.add(sport);
+    const fmt = cfg.tournamentType?.trim();
+    if (fmt) formatsSet.add(fmt);
+  }
+  return {
+    sports: Array.from(sportsSet).sort((a, b) => a.localeCompare(b)),
+    formats: Array.from(formatsSet).sort((a, b) => a.localeCompare(b)),
+  };
+}
+
+/** Groups match rows by stage, calendar date, venue, or returns a single flat group. */
+export function groupPublishedMatches<T extends { scheduledAt?: string | null; venueName?: string | null; courtName?: string | null; round?: string | null; roundName?: string | null; matchNumber?: number | null }>(
+  rows: T[],
+  groupBy: PublishedMatchGroupBy
+): PublishedMatchGroup<T>[] {
+  if (rows.length === 0) return [];
+  if (groupBy === "NONE") {
+    return [
+      {
+        key: "ALL",
+        label: "All Fixtures",
+        badgeClass: "bg-slate-100 text-slate-700 border-slate-200",
+        matches: rows,
+      },
+    ];
+  }
+
+  const buckets = new Map<string, PublishedMatchGroup<T> & { sortOrder: number }>();
+
+  for (const row of rows) {
+    let key = "OTHER";
+    let label = "Other";
+    let badgeClass = "bg-slate-100 text-slate-700 border-slate-200";
+    let sortOrder = 9999;
+
+    if (groupBy === "STAGE") {
+      const stageKey = getMatchStage(row);
+      const meta = PUBLISHED_STAGE_META[stageKey];
+      key = stageKey;
+      label = meta?.label || stageKey.replace(/_/g, " ");
+      badgeClass = meta?.badgeClass || badgeClass;
+      sortOrder = PUBLISHED_STAGE_ORDER[stageKey] ?? 50;
+    } else if (groupBy === "DATE") {
+      const dt = row.scheduledAt ? new Date(row.scheduledAt) : null;
+      if (dt && !Number.isNaN(dt.getTime())) {
+        const y = dt.getFullYear();
+        const m = String(dt.getMonth() + 1).padStart(2, "0");
+        const d = String(dt.getDate()).padStart(2, "0");
+        key = `${y}-${m}-${d}`;
+        label = dt.toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short", year: "numeric" });
+        badgeClass = "bg-indigo-50 text-indigo-700 border-indigo-200";
+        sortOrder = new Date(y, dt.getMonth(), dt.getDate()).getTime();
+      } else {
+        key = "TBD_DATE";
+        label = "Date TBD";
+        badgeClass = "bg-amber-50 text-amber-700 border-amber-200";
+        sortOrder = Number.MAX_SAFE_INTEGER;
+      }
+    } else if (groupBy === "VENUE") {
+      const venue = row.venueName?.trim();
+      if (venue) {
+        key = venue.toLowerCase();
+        label = venue;
+        badgeClass = "bg-emerald-50 text-emerald-700 border-emerald-200";
+        sortOrder = 0;
+      } else {
+        key = "TBD_VENUE";
+        label = "Venue TBD";
+        badgeClass = "bg-slate-100 text-slate-600 border-slate-200";
+        sortOrder = 1;
+      }
+    }
+
+    const existing = buckets.get(key);
+    if (existing) {
+      existing.matches.push(row);
+    } else {
+      buckets.set(key, { key, label, badgeClass, matches: [row], sortOrder });
+    }
+  }
+
+  return Array.from(buckets.values())
+    .sort((a, b) => (a.sortOrder !== b.sortOrder ? a.sortOrder - b.sortOrder : a.label.localeCompare(b.label)))
+    .map(({ sortOrder: _sortOrder, ...group }) => group);
+}
+
 export interface ScheduleAdminTabProps {
   activeEvents?: any[];
   onRefreshEvents?: () => void;
@@ -118,7 +247,12 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
   const [configs, setConfigs] = useState<ConfigInfo[]>([]);
   const [schedulerEvents, setSchedulerEvents] = useState<EventInfo[]>([]);
   const [schedulePhaseFilter, setSchedulePhaseFilter] = useState<string>("ALL");
+  const [sportFilter, setSportFilter] = useState<string>("ALL");
+  const [formatFilter, setFormatFilter] = useState<string>("ALL");
+  const [viewMode, setViewMode] = useState<PublishedMatchViewMode>("CARDS");
+  const [groupBy, setGroupBy] = useState<PublishedMatchGroupBy>("STAGE");
   const [searchQuery, setSearchQuery] = useState("");
+  const autoExpandedDoneRef = useRef(false);
   const [showAwaitingModal, setShowAwaitingModal] = useState(false);
   const [awaitingModalSearch, setAwaitingModalSearch] = useState("");
   const [showRunningStagesModal, setShowRunningStagesModal] = useState(false);
@@ -471,6 +605,21 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
     };
   }, [configs, unscheduledEvents.length]);
 
+  const sportAndFormatOptions = useMemo(() => extractScheduleSportsAndFormats(configs), [configs]);
+
+  const hasActiveScheduleFilters =
+    schedulePhaseFilter !== "ALL" ||
+    sportFilter !== "ALL" ||
+    formatFilter !== "ALL" ||
+    searchQuery.trim() !== "";
+
+  const resetScheduleFilters = () => {
+    setSchedulePhaseFilter("ALL");
+    setSportFilter("ALL");
+    setFormatFilter("ALL");
+    setSearchQuery("");
+  };
+
   const filteredConfigs = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     return configs.filter((cfg) => {
@@ -482,11 +631,17 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
         if (schedulePhaseFilter === "RUNNING" && !isRunningConfig(cfg)) return false;
         if (schedulePhaseFilter === "COMPLETED" && !(ph === "COMPLETED" || st === "COMPLETED")) return false;
       }
+      if (sportFilter !== "ALL" && resolveConfigSport(cfg) !== sportFilter) {
+        return false;
+      }
+      if (formatFilter !== "ALL" && (cfg.tournamentType?.trim() || "") !== formatFilter) {
+        return false;
+      }
       if (query) {
         const haystack = [
           cfg.tournamentName,
           cfg.eventName,
-          cfg.sportName,
+          resolveConfigSport(cfg),
           cfg.tournamentType?.replace(/_/g, " "),
         ]
           .filter(Boolean)
@@ -496,7 +651,7 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
       }
       return true;
     });
-  }, [configs, schedulePhaseFilter, searchQuery]);
+  }, [configs, schedulePhaseFilter, sportFilter, formatFilter, searchQuery]);
 
   // Saved matches have no phone numbers, so they are joined in from the registrations before exporting.
   const openExportModal = async (
@@ -525,6 +680,33 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
     });
   };
 
+  const loadMatchesForConfig = useCallback(async (configId: number) => {
+    setLoadingMatches(configId);
+    try {
+      const data = await tournamentService.getMatchesByConfigId(configId);
+      setMatches(prev => ({ ...prev, [configId]: data }));
+    } catch {
+      showError("Failed to load matches");
+    } finally {
+      setLoadingMatches(null);
+    }
+  }, []);
+
+  // Automatically open the first running/populated tournament so fixtures are immediately visible.
+  useEffect(() => {
+    if (loading || configs.length === 0 || autoExpandedDoneRef.current) return;
+    autoExpandedDoneRef.current = true;
+    const target =
+      configs.find((c) => isRunningConfig(c) && Number(c.totalMatches || 0) > 0) ||
+      configs.find((c) => Number(c.totalMatches || 0) > 0) ||
+      configs[0];
+    if (!target) return;
+    setExpandedId(target.id);
+    if (!matches[target.id]) {
+      void loadMatchesForConfig(target.id);
+    }
+  }, [loading, configs, matches, loadMatchesForConfig]);
+
   const toggleExpand = async (configId: number) => {
     if (expandedId === configId) {
       setExpandedId(null);
@@ -532,17 +714,52 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
     }
     setExpandedId(configId);
     if (!matches[configId]) {
-      setLoadingMatches(configId);
-      try {
-        const data = await tournamentService.getMatchesByConfigId(configId);
-        setMatches(prev => ({ ...prev, [configId]: data }));
-      } catch {
-        showError("Failed to load matches");
-      } finally {
-        setLoadingMatches(null);
-      }
+      await loadMatchesForConfig(configId);
     }
   };
+
+  const handleToggleMatchFeedVisibility = async (cfgId: number, m: MatchRow, displayNum: number) => {
+    try {
+      const next = m.showInFeed === true ? false : true;
+      await tournamentService.setFeedSettings("match", m.id, { showInFeed: next });
+      setMatches(prev => ({
+        ...prev,
+        [cfgId]: (prev[cfgId] || []).map(row => row.id === m.id ? { ...row, showInFeed: next } : row),
+      }));
+      toast.success(`Match #${m.matchNumber || displayNum} live scoreboard set to ${next ? "ON" : "OFF"}`);
+    } catch {
+      showError("Failed to update match live setting");
+    }
+  };
+
+  const handlePublishMatchToFeed = async (cfgId: number, m: MatchRow, displayNum: number) => {
+    setPublishingMatchId(m.id);
+    try {
+      const res = await tournamentService.publishMatchResultToFeed(m.id);
+      if (res.postId) {
+        setMatches(prev => ({
+          ...prev,
+          [cfgId]: (prev[cfgId] || []).map(row => row.id === m.id ? { ...row, feedResultPostId: res.postId, postToFeed: true } : row),
+        }));
+        toast.success(`Match #${m.matchNumber || displayNum} result posted to Community Feed!`);
+      } else {
+        toast.info(res.message || "Match result post handled");
+      }
+    } catch (err: any) {
+      showError(err?.message || "Failed to publish result to feed");
+    } finally {
+      setPublishingMatchId(null);
+    }
+  };
+
+  const getStageBadgeClass = (stage: TournamentStageKey): string =>
+    stage === "FINAL" ? "bg-amber-50 text-amber-700 border-amber-200" :
+    stage === "SEMI_FINAL" ? "bg-purple-50 text-purple-700 border-purple-200" :
+    stage === "QUARTER_FINAL" ? "bg-blue-50 text-blue-700 border-blue-200" :
+    stage === "ROUND_OF_16" ? "bg-teal-50 text-teal-700 border-teal-200" :
+    stage === "ROUND_OF_32" ? "bg-cyan-50 text-cyan-700 border-cyan-200" :
+    stage === "ROUND_OF_64" ? "bg-sky-50 text-sky-700 border-sky-200" :
+    "bg-slate-50 text-slate-600 border-slate-200";
 
   if (loading) {
     return (
@@ -793,82 +1010,169 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
         </div>
       )}
 
-      {/* Filter Tabs + Search + Builder Actions Toolbar */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-3 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {[
-            { key: "ALL", label: "All", count: schedulePhaseStats.total },
-            { key: "DRAFT", label: "Draft Fixtures", count: schedulePhaseStats.draft },
-            { key: "SCHEDULED", label: "Scheduled Ready", count: schedulePhaseStats.scheduled },
-            { key: "RUNNING", label: "Running / Live", count: schedulePhaseStats.running },
-            { key: "COMPLETED", label: "Completed", count: schedulePhaseStats.completed },
-          ].map((tab) => {
-            const active = schedulePhaseFilter === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setSchedulePhaseFilter(tab.key)}
-                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
-                  active
-                    ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
-                    : "bg-slate-50/70 text-slate-600 border-slate-200 hover:bg-indigo-50/60 hover:text-indigo-700"
-                }`}
-              >
-                <span>{tab.label}</span>
-                <span className={`px-1.5 py-0.2 rounded-full text-[10px] tabular-nums ${
-                  active ? "bg-indigo-500/80 text-white" : "bg-white text-slate-500 border border-slate-200/80"
-                }`}>
-                  {tab.count}
-                </span>
-              </button>
-            );
-          })}
+      {/* Filter Tabs + Sport/Format Combinations + Search + Builder Actions Toolbar */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-3 sm:p-3.5 shadow-2xs space-y-2.5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { key: "ALL", label: "All", count: schedulePhaseStats.total },
+              { key: "DRAFT", label: "Draft Fixtures", count: schedulePhaseStats.draft },
+              { key: "SCHEDULED", label: "Scheduled Ready", count: schedulePhaseStats.scheduled },
+              { key: "RUNNING", label: "Running / Live", count: schedulePhaseStats.running },
+              { key: "COMPLETED", label: "Completed", count: schedulePhaseStats.completed },
+            ].map((tab) => {
+              const active = schedulePhaseFilter === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setSchedulePhaseFilter(tab.key)}
+                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                    active
+                      ? "bg-indigo-600 text-white border-indigo-600 shadow-xs"
+                      : "bg-slate-50/70 text-slate-600 border-slate-200 hover:bg-indigo-50/60 hover:text-indigo-700"
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] tabular-nums ${
+                    active ? "bg-indigo-500/80 text-white" : "bg-white text-slate-500 border border-slate-200/80"
+                  }`}>
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 sm:flex-initial sm:w-56">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search tournament or sport..."
+                aria-label="Search published schedules"
+                className="w-full pl-8 pr-7 py-1.5 text-xs bg-slate-50/80 border border-slate-200 rounded-xl text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 focus:bg-white transition-all"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  aria-label="Clear schedule search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+            <Link
+              to="/sports/schedule?tab=setup"
+              onClick={(e) => {
+                if (onOpenScheduleBuilder) {
+                  e.preventDefault();
+                  onOpenScheduleBuilder();
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 transition-colors"
+            >
+              <ExternalLink className="w-3.5 h-3.5" /> Schedule Builder
+            </Link>
+            <button
+              type="button"
+              onClick={fetchConfigs}
+              title="Refresh schedules"
+              aria-label="Refresh schedules"
+              className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-indigo-600 transition-colors cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 sm:flex-initial sm:w-56">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search tournament or sport..."
-              aria-label="Search published schedules"
-              className="w-full pl-8 pr-7 py-1.5 text-xs bg-slate-50/80 border border-slate-200 rounded-xl text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 focus:bg-white transition-all"
-            />
-            {searchQuery && (
+
+        {(sportAndFormatOptions.sports.length > 0 || sportAndFormatOptions.formats.length > 0 || hasActiveScheduleFilters) && (
+          <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {sportAndFormatOptions.sports.length > 0 && (
+                <>
+                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mr-0.5">Sport</span>
+                  <button
+                    type="button"
+                    onClick={() => setSportFilter("ALL")}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                      sportFilter === "ALL"
+                        ? "bg-slate-900 text-white border-slate-900 shadow-2xs"
+                        : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                    }`}
+                  >
+                    All Sports
+                  </button>
+                  {sportAndFormatOptions.sports.map((sport) => {
+                    const active = sportFilter === sport;
+                    return (
+                      <button
+                        key={sport}
+                        type="button"
+                        onClick={() => setSportFilter(active ? "ALL" : sport)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                          active
+                            ? "bg-indigo-600 text-white border-indigo-600 shadow-2xs"
+                            : "bg-white text-slate-600 border-slate-200 hover:border-indigo-300 hover:text-indigo-700"
+                        }`}
+                      >
+                        {sport}
+                      </button>
+                    );
+                  })}
+                </>
+              )}
+
+              {sportAndFormatOptions.formats.length > 1 && (
+                <>
+                  <span className="hidden sm:inline-block h-4 w-px bg-slate-200 mx-1" />
+                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mr-0.5">Format</span>
+                  <button
+                    type="button"
+                    onClick={() => setFormatFilter("ALL")}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                      formatFilter === "ALL"
+                        ? "bg-slate-900 text-white border-slate-900 shadow-2xs"
+                        : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                    }`}
+                  >
+                    All Formats
+                  </button>
+                  {sportAndFormatOptions.formats.map((fmt) => {
+                    const active = formatFilter === fmt;
+                    return (
+                      <button
+                        key={fmt}
+                        type="button"
+                        onClick={() => setFormatFilter(active ? "ALL" : fmt)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer capitalize ${
+                          active
+                            ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs"
+                            : "bg-white text-slate-600 border-slate-200 hover:border-emerald-300 hover:text-emerald-700"
+                        }`}
+                      >
+                        {fmt.replace(/_/g, " ").toLowerCase()}
+                      </button>
+                    );
+                  })}
+                </>
+              )}
+            </div>
+
+            {hasActiveScheduleFilters && (
               <button
                 type="button"
-                onClick={() => setSearchQuery("")}
-                aria-label="Clear schedule search"
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+                onClick={resetScheduleFilters}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-colors cursor-pointer"
               >
-                <X className="w-3 h-3" />
+                <RotateCcw className="w-3 h-3" /> Reset Filters
               </button>
             )}
           </div>
-          <Link
-            to="/sports/schedule?tab=setup"
-            onClick={(e) => {
-              if (onOpenScheduleBuilder) {
-                e.preventDefault();
-                onOpenScheduleBuilder();
-              }
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 transition-colors"
-          >
-            <ExternalLink className="w-3.5 h-3.5" /> Schedule Builder
-          </Link>
-          <button
-            type="button"
-            onClick={fetchConfigs}
-            title="Refresh schedules"
-            aria-label="Refresh schedules"
-            className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-indigo-600 transition-colors cursor-pointer"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-          </button>
-        </div>
+        )}
       </div>
 
       {filteredConfigs.length === 0 && (
@@ -884,10 +1188,7 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
           </div>
           <button
             type="button"
-            onClick={() => {
-              setSchedulePhaseFilter("ALL");
-              setSearchQuery("");
-            }}
+            onClick={resetScheduleFilters}
             className="px-3 py-1.5 rounded-xl text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 transition-colors cursor-pointer"
           >
             Reset Filters
@@ -1121,108 +1422,182 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
                     void openExportModal(cfg, cfgMatches, activeStage, format);
                   };
 
+                  const matchGroups = groupPublishedMatches(displayedMatches, groupBy);
+
                   return (
                     <div className="overflow-x-auto">
-                      {/* Sub-header with Stage Pills and Export actions */}
-                      <div className="px-4 py-2.5 bg-slate-100/70 border-b border-slate-200/70 flex flex-wrap items-center justify-between gap-2">
-                        {/* Stage Filter Pills */}
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mr-1 flex items-center gap-1">
-                            <Layers className="w-3.5 h-3.5 text-indigo-500" /> Stages:
-                          </span>
-                          {stagePills.map(p => {
-                            const isSelected = activeStage === p.key;
-                            return (
+                      {/* Sub-header with Stage Pills, View/Group Combination Controls, and Export actions */}
+                      <div className="px-4 py-3 bg-slate-100/70 border-b border-slate-200/70 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          {/* Stage Filter Pills */}
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mr-1 flex items-center gap-1">
+                              <Layers className="w-3.5 h-3.5 text-indigo-500" /> Stages:
+                            </span>
+                            {stagePills.map(p => {
+                              const isSelected = activeStage === p.key;
+                              return (
+                                <button
+                                  key={p.key}
+                                  type="button"
+                                  onClick={() => setStageFilters(prev => ({ ...prev, [cfg.id]: p.key }))}
+                                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer flex items-center gap-1 border ${
+                                    isSelected
+                                      ? "bg-indigo-600 text-white border-indigo-600 shadow-sm shadow-indigo-100"
+                                      : "bg-white text-slate-600 hover:text-indigo-600 hover:bg-indigo-50/60 border-slate-200"
+                                  }`}
+                                >
+                                  <span>{p.label}</span>
+                                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+                                    isSelected ? "bg-indigo-500/80 text-white" : "bg-slate-100 text-slate-500"
+                                  }`}>
+                                    {p.count}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          {/* View Mode & Grouping Combination Switchers */}
+                          <div className="flex flex-wrap items-center gap-2">
+                            <div className="inline-flex items-center rounded-xl border border-slate-200 bg-white p-0.5 shadow-2xs" role="group" aria-label="Group fixtures by">
+                              <span className="px-2 text-[10px] font-black uppercase tracking-wider text-slate-400">Group</span>
+                              {(
+                                [
+                                  { key: "STAGE", label: "Stage" },
+                                  { key: "DATE", label: "Date" },
+                                  { key: "VENUE", label: "Venue" },
+                                  { key: "NONE", label: "Flat" },
+                                ] as const
+                              ).map((opt) => (
+                                <button
+                                  key={opt.key}
+                                  type="button"
+                                  onClick={() => setGroupBy(opt.key)}
+                                  className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                                    groupBy === opt.key
+                                      ? "bg-indigo-600 text-white shadow-2xs"
+                                      : "text-slate-600 hover:text-indigo-700 hover:bg-slate-50"
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              ))}
+                            </div>
+
+                            <div className="hidden md:inline-flex items-center rounded-xl border border-slate-200 bg-white p-0.5 shadow-2xs" role="group" aria-label="Fixture view layout">
                               <button
-                                key={p.key}
                                 type="button"
-                                onClick={() => setStageFilters(prev => ({ ...prev, [cfg.id]: p.key }))}
-                                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer flex items-center gap-1 border ${
-                                  isSelected
-                                    ? "bg-indigo-600 text-white border-indigo-600 shadow-sm shadow-indigo-100"
-                                    : "bg-white text-slate-600 hover:text-indigo-600 hover:bg-indigo-50/60 border-slate-200"
+                                onClick={() => setViewMode("CARDS")}
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer ${
+                                  viewMode === "CARDS"
+                                    ? "bg-slate-900 text-white shadow-2xs"
+                                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
                                 }`}
                               >
-                                <span>{p.label}</span>
-                                <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${
-                                  isSelected ? "bg-indigo-500/80 text-white" : "bg-slate-100 text-slate-500"
-                                }`}>
-                                  {p.count}
-                                </span>
+                                <LayoutGrid className="w-3 h-3" /> Cards
                               </button>
-                            );
-                          })}
+                              <button
+                                type="button"
+                                onClick={() => setViewMode("TABLE")}
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition-all cursor-pointer ${
+                                  viewMode === "TABLE"
+                                    ? "bg-slate-900 text-white shadow-2xs"
+                                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+                                }`}
+                              >
+                                <Table2 className="w-3 h-3" /> Table
+                              </button>
+                            </div>
+                          </div>
                         </div>
 
-                        {/* Export & Broadcast Toolbar */}
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          {/* Advanced Stage-wise Export Modal Trigger */}
-                          <button
-                            type="button"
-                            onClick={() => void openExportModal(cfg, cfgMatches, activeStage)}
-                            className="px-2.5 py-1 text-[11px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg border border-indigo-200 transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
-                            title="Open stage-wise export modal with options for CSV, Excel, PDF & separate files"
-                          >
-                            <Download className="w-3.5 h-3.5 text-indigo-600" />
-                            <span>Export Stage / All</span>
-                            <Sparkles className="w-3 h-3 text-amber-500" />
-                          </button>
+                        {/* Export, Select-All & Broadcast Toolbar */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/60">
+                          <div className="flex items-center gap-2">
+                            {uncompletedDisplayed.length > 0 && (
+                              <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 cursor-pointer hover:border-indigo-300">
+                                <input
+                                  type="checkbox"
+                                  checked={isAllSelected}
+                                  onChange={() => toggleSelectAll(cfg.id, uncompletedDisplayed.map(m => m.id))}
+                                  className="rounded text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5 cursor-pointer"
+                                />
+                                <span>{isAllSelected ? "Deselect uncompleted" : `Select all uncompleted (${uncompletedDisplayed.length})`}</span>
+                              </label>
+                            )}
+                          </div>
 
-                          {/* Quick Export Current Stage Buttons */}
-                          <button
-                            type="button"
-                            onClick={() => handleExportQuick('csv')}
-                            className="px-2 py-1 text-[11px] font-semibold text-slate-600 hover:text-emerald-700 bg-white hover:bg-emerald-50 rounded-lg border border-slate-200 transition-colors flex items-center gap-1 cursor-pointer"
-                            title={`Download active stage (${displayedMatches.length} matches) as CSV`}
-                          >
-                            <Download className="w-3 h-3" /> CSV
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleExportQuick('excel')}
-                            className="px-2 py-1 text-[11px] font-semibold text-slate-600 hover:text-green-700 bg-white hover:bg-green-50 rounded-lg border border-slate-200 transition-colors flex items-center gap-1 cursor-pointer"
-                            title={`Download active stage (${displayedMatches.length} matches) as Excel (.xls)`}
-                          >
-                            <FileSpreadsheet className="w-3 h-3" /> Excel
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleExportQuick('pdf')}
-                            className="px-2 py-1 text-[11px] font-semibold text-slate-600 hover:text-red-700 bg-white hover:bg-red-50 rounded-lg border border-slate-200 transition-colors flex items-center gap-1 cursor-pointer"
-                            title={`Print active stage (${displayedMatches.length} matches) as PDF`}
-                          >
-                            <FileText className="w-3 h-3" /> PDF
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setBroadcastModalState({
-                              isOpen: true,
-                              id: cfg.eventId || cfg.id,
-                              level: cfg.eventId ? "event" : "tournament",
-                              title: cfg.tournamentName || cfg.eventName || "Tournament Broadcast Settings",
-                            })}
-                            className="px-2.5 py-1 text-[11px] font-bold text-indigo-700 hover:text-indigo-900 bg-white hover:bg-indigo-50 rounded-lg border border-indigo-200 transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
-                            title="Configure Live Now strip scoreboard and Community Feed result posting policy"
-                          >
-                            <Radio className="w-3.5 h-3.5 text-red-500 animate-pulse" />
-                            <span>Broadcast &amp; Feed Policy</span>
-                          </button>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            {/* Advanced Stage-wise Export Modal Trigger */}
+                            <button
+                              type="button"
+                              onClick={() => void openExportModal(cfg, cfgMatches, activeStage)}
+                              className="px-2.5 py-1 text-[11px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg border border-indigo-200 transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+                              title="Open stage-wise export modal with options for CSV, Excel, PDF & separate files"
+                            >
+                              <Download className="w-3.5 h-3.5 text-indigo-600" />
+                              <span>Export Stage / All</span>
+                              <Sparkles className="w-3 h-3 text-amber-500" />
+                            </button>
 
-                          {/* Rain Delay / Batch Reschedule Button */}
-                          <button
-                            type="button"
-                            onClick={() => setBatchRescheduleModalState({
-                              isOpen: true,
-                              configId: cfg.id,
-                              tournamentName: cfg.tournamentName || 'Tournament',
-                              matches: cfgMatches,
-                            })}
-                            className="px-2.5 py-1 text-[11px] font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 rounded-lg border border-amber-300 transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs"
-                            title="Delay remaining matches (e.g. for rain delays) or postpone to a new date"
-                          >
-                            <FastForward className="w-3.5 h-3.5 text-amber-600" />
-                            <span>Rain Delay / Shift Remaining</span>
-                          </button>
+                            <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white overflow-hidden">
+                              <button
+                                type="button"
+                                onClick={() => handleExportQuick('csv')}
+                                className="px-2 py-1 text-[11px] font-semibold text-slate-600 hover:text-emerald-700 hover:bg-emerald-50 transition-colors flex items-center gap-1 cursor-pointer border-r border-slate-200"
+                                title={`Download active stage (${displayedMatches.length} matches) as CSV`}
+                              >
+                                <Download className="w-3 h-3" /> CSV
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleExportQuick('excel')}
+                                className="px-2 py-1 text-[11px] font-semibold text-slate-600 hover:text-green-700 hover:bg-green-50 transition-colors flex items-center gap-1 cursor-pointer border-r border-slate-200"
+                                title={`Download active stage (${displayedMatches.length} matches) as Excel (.xls)`}
+                              >
+                                <FileSpreadsheet className="w-3 h-3" /> Excel
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleExportQuick('pdf')}
+                                className="px-2 py-1 text-[11px] font-semibold text-slate-600 hover:text-red-700 hover:bg-red-50 transition-colors flex items-center gap-1 cursor-pointer"
+                                title={`Print active stage (${displayedMatches.length} matches) as PDF`}
+                              >
+                                <FileText className="w-3 h-3" /> PDF
+                              </button>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => setBroadcastModalState({
+                                isOpen: true,
+                                id: cfg.eventId || cfg.id,
+                                level: cfg.eventId ? "event" : "tournament",
+                                title: cfg.tournamentName || cfg.eventName || "Tournament Broadcast Settings",
+                              })}
+                              className="px-2.5 py-1 text-[11px] font-bold text-indigo-700 hover:text-indigo-900 bg-white hover:bg-indigo-50 rounded-lg border border-indigo-200 transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+                              title="Configure Live Now strip scoreboard and Community Feed result posting policy"
+                            >
+                              <Radio className="w-3.5 h-3.5 text-red-500 animate-pulse" />
+                              <span>Broadcast Policy</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setBatchRescheduleModalState({
+                                isOpen: true,
+                                configId: cfg.id,
+                                tournamentName: cfg.tournamentName || 'Tournament',
+                                matches: cfgMatches,
+                              })}
+                              className="px-2.5 py-1 text-[11px] font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 rounded-lg border border-amber-300 transition-colors flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                              title="Delay remaining matches (e.g. for rain delays) or postpone to a new date"
+                            >
+                              <FastForward className="w-3.5 h-3.5 text-amber-600" />
+                              <span>Rain Delay / Shift</span>
+                            </button>
+                          </div>
                         </div>
                       </div>
 
@@ -1266,7 +1641,7 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
                         </div>
                       )}
 
-                      {/* Matches Table & Mobile Cards */}
+                      {/* Matches Grouped Cards Grid (Default) & Compact Table */}
                       {displayedMatches.length === 0 ? (
                         <div className="py-8 text-center text-xs text-slate-400">
                           No matches in this stage.
@@ -1280,363 +1655,353 @@ export function ScheduleAdminTab({ activeEvents: propActiveEvents, onRefreshEven
                         </div>
                       ) : (
                         <>
-                          {/* Mobile View: Match Cards */}
-                          <div className="block md:hidden divide-y divide-slate-100 p-2 space-y-2">
-                            {displayedMatches.map((m, i) => {
-                              const flatA = m.teamAFlat || m.homeFlat;
-                              const flatB = m.teamBFlat || m.awayFlat;
-                              const stage = getMatchStage(m);
-                              const stageBadge =
-                                stage === 'FINAL' ? 'bg-amber-50 text-amber-700 border-amber-200' :
-                                stage === 'SEMI_FINAL' ? 'bg-purple-50 text-purple-700 border-purple-200' :
-                                stage === 'QUARTER_FINAL' ? 'bg-blue-50 text-blue-700 border-blue-200' :
-                                stage === 'ROUND_OF_16' ? 'bg-teal-50 text-teal-700 border-teal-200' :
-                                stage === 'ROUND_OF_32' ? 'bg-cyan-50 text-cyan-700 border-cyan-200' :
-                                stage === 'ROUND_OF_64' ? 'bg-sky-50 text-sky-700 border-sky-200' :
-                                'bg-slate-50 text-slate-600 border-slate-200';
-
-                              return (
-                                <div key={m.id} className={`rounded-xl p-3 border shadow-2xs space-y-2 ${selectedList.includes(m.id) ? "bg-amber-50/70 border-amber-300" : "bg-white border-slate-100"}`}>
-                                  <div className="flex items-center justify-between text-xs">
-                                    <div className="flex items-center gap-1.5">
-                                      {m.status !== "COMPLETED" && (
-                                        <input
-                                          type="checkbox"
-                                          checked={selectedList.includes(m.id)}
-                                          onChange={() => toggleSelectMatch(cfg.id, m.id)}
-                                          className="rounded text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5 cursor-pointer mr-0.5"
-                                          title="Select for multi-reschedule"
-                                        />
-                                      )}
-                                      <span className="font-mono text-[10px] text-slate-400 font-bold">#{m.matchNumber || i + 1}</span>
-                                      <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold border ${stageBadge}`}>
-                                        {(m.round || m.roundName || "").replace(/_/g, " ")}
+                          {/* Clean Responsive Match Cards (always on mobile, default on desktop when viewMode === 'CARDS') */}
+                          <div className={viewMode === "CARDS" ? "p-3 sm:p-4 space-y-4 bg-slate-50/40" : "block md:hidden p-2.5 space-y-3 bg-slate-50/40"}>
+                            {matchGroups.map((group) => (
+                              <div key={group.key} className="space-y-2.5">
+                                {groupBy !== "NONE" && (
+                                  <div className="flex items-center justify-between px-1">
+                                    <div className="flex items-center gap-2">
+                                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${group.badgeClass}`}>
+                                        {group.label}
+                                      </span>
+                                      <span className="text-[11px] font-semibold text-slate-400">
+                                        {group.matches.length} fixture{group.matches.length !== 1 ? "s" : ""}
                                       </span>
                                     </div>
-                                    {m.status === "SCHEDULED" ? (
-                                      <ScheduledDateTime value={m.scheduledAt} />
-                                    ) : (
-                                      <StatusBadge status={m.status} />
-                                    )}
                                   </div>
+                                )}
+                                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                                  {group.matches.map((m, i) => {
+                                    const flatA = m.teamAFlat || m.homeFlat;
+                                    const flatB = m.teamBFlat || m.awayFlat;
+                                    const stage = getMatchStage(m);
+                                    const stageBadge = getStageBadgeClass(stage);
+                                    const displayNum = m.matchNumber || i + 1;
+                                    const isSelected = selectedList.includes(m.id);
 
-                                  {/* Teams & Score */}
-                                  <div className="bg-slate-50/80 rounded-lg p-2 border border-slate-100/80 space-y-1.5">
-                                    <div className="flex items-center justify-between">
-                                      <div className="min-w-0 pr-2">
-                                        <span className="text-xs font-bold text-slate-800 block truncate">{m.teamAName || "TBD"}</span>
-                                        {flatA && <span className="text-[10px] text-slate-400 block truncate">🏠 {flatA}</span>}
-                                      </div>
-                                      {m.status === "COMPLETED" && m.scoreTeamA != null && (
-                                        <span className="font-mono text-xs font-bold text-slate-800 bg-white px-1.5 py-0.5 rounded border border-slate-200">
-                                          {m.scoreTeamA}
-                                        </span>
-                                      )}
-                                    </div>
-                                    <div className="w-full h-px bg-slate-200/50" />
-                                    <div className="flex items-center justify-between">
-                                      <div className="min-w-0 pr-2">
-                                        <span className="text-xs font-bold text-slate-800 block truncate">{m.teamBName || "TBD"}</span>
-                                        {flatB && <span className="text-[10px] text-slate-400 block truncate">🏠 {flatB}</span>}
-                                      </div>
-                                      {m.status === "COMPLETED" && m.scoreTeamB != null && (
-                                        <span className="font-mono text-xs font-bold text-slate-800 bg-white px-1.5 py-0.5 rounded border border-slate-200">
-                                          {m.scoreTeamB}
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-
-                                  {/* Date, Time, Venue & Feed Toggle */}
-                                  <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1">
-                                    <div className="space-y-0.5 min-w-0">
-                                      {m.status !== "SCHEDULED" && (
-                                        <div className="flex items-center gap-1">
-                                          <Clock className="w-3 h-3 text-indigo-500 shrink-0" />
-                                          <span className="font-medium truncate">{formatDateTime(m.scheduledAt)}</span>
-                                        </div>
-                                      )}
-                                      {m.venueName && (
-                                        <div className="flex items-center gap-1">
-                                          <MapPin className="w-3 h-3 text-rose-500 shrink-0" />
-                                          <span className="truncate">{m.venueName}{m.courtName ? ` · ${m.courtName}` : ""}</span>
-                                        </div>
-                                      )}
-                                    </div>
-                                    <div className="flex items-center gap-1.5 shrink-0">
-                                      {m.status !== "COMPLETED" && (
-                                        <button
-                                          type="button"
-                                          onClick={() => setRulesModalMatch({ id: m.id, name: `Match #${m.matchNumber || i + 1}: ${m.teamAName || 'TBD'} vs ${m.teamBName || 'TBD'}`, sport: cfg.sportName })}
-                                          className="px-2 py-1 rounded-md text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 flex items-center gap-1 transition-colors cursor-pointer"
-                                          title="Configure match scoring rules"
-                                        >
-                                          <Sliders className="w-2.5 h-2.5" />
-                                          <span>Rules</span>
-                                        </button>
-                                      )}
-                                      {m.status !== "COMPLETED" && (
-                                        <button
-                                          type="button"
-                                          onClick={() => openRescheduleModal(m, cfg.id)}
-                                          className="px-2 py-1 rounded-md text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 flex items-center gap-1 transition-colors cursor-pointer"
-                                          title="Reschedule match"
-                                        >
-                                          <CalendarIcon className="w-2.5 h-2.5" />
-                                          <span>Reschedule</span>
-                                        </button>
-                                      )}
-                                      <button
-                                        type="button"
-                                        onClick={async () => {
-                                          try {
-                                            const next = m.showInFeed === true ? false : true;
-                                            await tournamentService.setFeedVisibility("match", m.id, next);
-                                            setMatches(prev => ({
-                                              ...prev,
-                                              [cfg.id]: (prev[cfg.id] || []).map(row => row.id === m.id ? { ...row, showInFeed: next } : row)
-                                            }));
-                                            toast.success(`Match #${m.matchNumber || i + 1} live scoreboard set to ${next ? "ON" : "OFF"}`);
-                                          } catch {
-                                            showError("Failed to update match live setting");
-                                          }
-                                        }}
-                                        className={`px-2 py-1 rounded-md text-[10px] font-bold flex items-center gap-1 border transition-colors cursor-pointer ${
-                                          m.showInFeed === true
-                                            ? "bg-red-50 text-red-600 border-red-200"
-                                            : m.showInFeed === false
-                                            ? "bg-slate-100 text-slate-400 border-slate-200"
-                                            : "bg-indigo-50/70 text-indigo-600 border-indigo-200"
+                                    return (
+                                      <div
+                                        key={m.id}
+                                        className={`rounded-2xl p-3.5 border transition-all flex flex-col justify-between gap-2.5 shadow-2xs hover:shadow-sm ${
+                                          isSelected
+                                            ? "bg-amber-50/70 border-amber-300"
+                                            : "bg-white border-slate-200/80 hover:border-indigo-200"
                                         }`}
-                                        title="Toggle live scoreboard on feed"
                                       >
-                                        <Radio className="w-2.5 h-2.5" />
-                                        <span>Live: {m.showInFeed === true ? "ON" : m.showInFeed === false ? "OFF" : "Auto"}</span>
-                                      </button>
+                                        <div className="flex items-center justify-between gap-2 text-xs">
+                                          <div className="flex items-center gap-1.5 min-w-0">
+                                            {m.status !== "COMPLETED" && (
+                                              <input
+                                                type="checkbox"
+                                                checked={isSelected}
+                                                onChange={() => toggleSelectMatch(cfg.id, m.id)}
+                                                className="rounded text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5 cursor-pointer shrink-0"
+                                                title="Select for multi-reschedule"
+                                              />
+                                            )}
+                                            <span className="font-mono text-[10px] text-slate-400 font-bold shrink-0">#{displayNum}</span>
+                                            <span className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-bold border truncate ${stageBadge}`}>
+                                              {(m.round || m.roundName || "").replace(/_/g, " ") || stage.replace(/_/g, " ")}
+                                            </span>
+                                          </div>
+                                          <div className="shrink-0">
+                                            {m.status === "SCHEDULED" ? (
+                                              <ScheduledDateTime value={m.scheduledAt} />
+                                            ) : (
+                                              <StatusBadge status={m.status} />
+                                            )}
+                                          </div>
+                                        </div>
 
-                                      {m.feedResultPostId ? (
-                                        <span className="px-2 py-1 rounded-md text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200 flex items-center gap-1">
-                                          <Check className="w-2.5 h-2.5 text-purple-600" /> Posted
-                                        </span>
-                                      ) : m.status === "COMPLETED" ? (
-                                        <button
-                                          type="button"
-                                          disabled={publishingMatchId === m.id}
-                                          onClick={async () => {
-                                            try {
-                                              setPublishingMatchId(m.id);
-                                              const res = await tournamentService.publishMatchResultToFeed(m.id);
-                                              setMatches(prev => ({
-                                                ...prev,
-                                                [cfg.id]: (prev[cfg.id] || []).map(row => row.id === m.id ? { ...row, feedResultPostId: res.postId, postToFeed: true } : row)
-                                              }));
-                                              toast.success(`Match #${m.matchNumber || i + 1} result published to Community Feed!`);
-                                            } catch (err: any) {
-                                              toast.error(err?.message || "Failed to publish result to feed");
-                                            } finally {
-                                              setPublishingMatchId(null);
-                                            }
-                                          }}
-                                          className="px-2 py-1 rounded-md text-[10px] font-bold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
-                                          title="Publish official result to community feed"
-                                        >
-                                          <Send className="w-2.5 h-2.5" />
-                                          <span>{publishingMatchId === m.id ? "Posting..." : "Post to Feed"}</span>
-                                        </button>
-                                      ) : null}
-                                    </div>
-                                  </div>
+                                        <div className="bg-slate-50/90 rounded-xl p-2.5 border border-slate-100 space-y-1.5">
+                                          <div className="flex items-center justify-between gap-2">
+                                            <div className="min-w-0">
+                                              <span className="text-xs font-extrabold text-slate-900 block truncate">{m.teamAName || "TBD"}</span>
+                                              {flatA && <span className="text-[10px] text-slate-500 block truncate">🏠 {flatA}</span>}
+                                            </div>
+                                            {m.scoreTeamA != null && m.scoreTeamA !== "" && (
+                                              <span className="font-mono text-xs font-black text-slate-900 bg-white px-2 py-0.5 rounded-md border border-slate-200 shrink-0">
+                                                {m.scoreTeamA}
+                                              </span>
+                                            )}
+                                          </div>
+                                          <div className="w-full h-px bg-slate-200/70" />
+                                          <div className="flex items-center justify-between gap-2">
+                                            <div className="min-w-0">
+                                              <span className="text-xs font-extrabold text-slate-900 block truncate">{m.teamBName || "TBD"}</span>
+                                              {flatB && <span className="text-[10px] text-slate-500 block truncate">🏠 {flatB}</span>}
+                                            </div>
+                                            {m.scoreTeamB != null && m.scoreTeamB !== "" && (
+                                              <span className="font-mono text-xs font-black text-slate-900 bg-white px-2 py-0.5 rounded-md border border-slate-200 shrink-0">
+                                                {m.scoreTeamB}
+                                              </span>
+                                            )}
+                                          </div>
+                                        </div>
+
+                                        <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                                          <div className="min-w-0 flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                                            {m.status !== "SCHEDULED" && (
+                                              <span className="inline-flex items-center gap-1 font-medium text-slate-600 truncate">
+                                                <Clock className="w-3 h-3 text-indigo-500 shrink-0" />
+                                                {formatDateTime(m.scheduledAt)}
+                                              </span>
+                                            )}
+                                            {m.venueName && (
+                                              <span className="inline-flex items-center gap-1 truncate">
+                                                <MapPin className="w-3 h-3 text-rose-500 shrink-0" />
+                                                <span className="truncate">{m.venueName}{m.courtName ? ` · ${m.courtName}` : ""}</span>
+                                              </span>
+                                            )}
+                                          </div>
+                                        </div>
+
+                                        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
+                                          {m.status !== "COMPLETED" && (
+                                            <button
+                                              type="button"
+                                              onClick={() => setRulesModalMatch({ id: m.id, name: `Match #${displayNum}: ${m.teamAName || 'TBD'} vs ${m.teamBName || 'TBD'}`, sport: resolveConfigSport(cfg) || cfg.sportName })}
+                                              className="px-2 py-1 rounded-lg text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 inline-flex items-center gap-1 transition-colors cursor-pointer"
+                                              title="Configure match scoring rules"
+                                            >
+                                              <Sliders className="w-2.5 h-2.5" />
+                                              <span>Rules</span>
+                                            </button>
+                                          )}
+                                          {m.status !== "COMPLETED" && (
+                                            <button
+                                              type="button"
+                                              onClick={() => openRescheduleModal(m, cfg.id)}
+                                              className="px-2 py-1 rounded-lg text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 inline-flex items-center gap-1 transition-colors cursor-pointer"
+                                              title="Reschedule match"
+                                            >
+                                              <CalendarIcon className="w-2.5 h-2.5" />
+                                              <span>Reschedule</span>
+                                            </button>
+                                          )}
+                                          <button
+                                            type="button"
+                                            onClick={() => void handleToggleMatchFeedVisibility(cfg.id, m, displayNum)}
+                                            className={`px-2 py-1 rounded-lg text-[10px] font-bold inline-flex items-center gap-1 border transition-colors cursor-pointer ${
+                                              m.showInFeed === true
+                                                ? "bg-red-50 text-red-600 border-red-200"
+                                                : m.showInFeed === false
+                                                ? "bg-slate-100 text-slate-400 border-slate-200"
+                                                : "bg-indigo-50/70 text-indigo-600 border-indigo-200"
+                                            }`}
+                                            title="Toggle live scoreboard on feed"
+                                          >
+                                            <Radio className="w-2.5 h-2.5" />
+                                            <span>Live: {m.showInFeed === true ? "ON" : m.showInFeed === false ? "OFF" : "Auto"}</span>
+                                          </button>
+
+                                          {m.feedResultPostId ? (
+                                            <span className="px-2 py-1 rounded-lg text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1">
+                                              <Check className="w-2.5 h-2.5 text-emerald-600" /> Posted
+                                            </span>
+                                          ) : m.status === "COMPLETED" ? (
+                                            <button
+                                              type="button"
+                                              disabled={publishingMatchId === m.id}
+                                              onClick={() => void handlePublishMatchToFeed(cfg.id, m, displayNum)}
+                                              className="px-2 py-1 rounded-lg text-[10px] font-bold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 inline-flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
+                                              title="Publish official result to community feed"
+                                            >
+                                              <Send className="w-2.5 h-2.5" />
+                                              <span>{publishingMatchId === m.id ? "Posting..." : "Post to Feed"}</span>
+                                            </button>
+                                          ) : null}
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
                                 </div>
-                              );
-                            })}
+                              </div>
+                            ))}
                           </div>
 
-                          {/* Desktop View: Table */}
-                          <div className="hidden md:block overflow-x-auto">
-                            <table className="w-full text-xs">
-                              <thead>
-                                <tr className="bg-slate-50/95 text-[11px] uppercase tracking-wider text-slate-500 border-b border-slate-200/80">
-                                  <th className="px-3 py-2.5 text-center w-8">
-                                    <input
-                                      type="checkbox"
-                                      checked={isAllSelected}
-                                      onChange={() => toggleSelectAll(cfg.id, uncompletedDisplayed.map(m => m.id))}
-                                      className="rounded text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5 cursor-pointer"
-                                      title={isAllSelected ? "Deselect all uncompleted" : "Select all uncompleted matches"}
-                                    />
-                                  </th>
-                                  <th className="px-4 py-2.5 text-left font-semibold">#</th>
-                                  <th className="px-4 py-2.5 text-left font-semibold">Stage / Round</th>
-                                  <th className="px-4 py-2.5 text-left font-semibold">Match Details</th>
-                                  <th className="px-4 py-2.5 text-left font-semibold">Schedule (Date &amp; Time)</th>
-                                  <th className="px-4 py-2.5 text-left font-semibold">Venue &amp; Court</th>
-                                  <th className="px-4 py-2.5 text-left font-semibold">Score</th>
-                                  <th className="px-4 py-2.5 text-left font-semibold" title="Real-time scoreboard on feed">Live Strip</th>
-                                  <th className="px-4 py-2.5 text-left font-semibold" title="Official result post on feed stream">Feed Post</th>
-                                  <th className="px-4 py-2.5 text-left font-semibold">Status</th>
-                                  <th className="px-4 py-2.5 text-right font-semibold">Actions</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {displayedMatches.map((m, i) => {
-                                  const flatA = m.teamAFlat || m.homeFlat;
-                                  const flatB = m.teamBFlat || m.awayFlat;
-                                  const stage = getMatchStage(m);
-                                  const stageBadge =
-                                    stage === 'FINAL' ? 'bg-amber-50 text-amber-700 border-amber-200' :
-                                    stage === 'SEMI_FINAL' ? 'bg-purple-50 text-purple-700 border-purple-200' :
-                                    stage === 'QUARTER_FINAL' ? 'bg-blue-50 text-blue-700 border-blue-200' :
-                                    stage === 'ROUND_OF_16' ? 'bg-teal-50 text-teal-700 border-teal-200' :
-                                    stage === 'ROUND_OF_32' ? 'bg-cyan-50 text-cyan-700 border-cyan-200' :
-                                    stage === 'ROUND_OF_64' ? 'bg-sky-50 text-sky-700 border-sky-200' :
-                                    'bg-slate-50 text-slate-600 border-slate-200';
+                          {/* Desktop View: Compact Grouped Table (when switched to TABLE mode) */}
+                          {viewMode === "TABLE" && (
+                            <div className="hidden md:block overflow-x-auto">
+                              <table className="w-full text-xs">
+                                <thead>
+                                  <tr className="bg-slate-50/95 text-[11px] uppercase tracking-wider text-slate-500 border-b border-slate-200/80">
+                                    <th className="px-3 py-2.5 text-center w-8">
+                                      <input
+                                        type="checkbox"
+                                        checked={isAllSelected}
+                                        onChange={() => toggleSelectAll(cfg.id, uncompletedDisplayed.map(m => m.id))}
+                                        className="rounded text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5 cursor-pointer"
+                                        title={isAllSelected ? "Deselect all uncompleted" : "Select all uncompleted matches"}
+                                      />
+                                    </th>
+                                    <th className="px-4 py-2.5 text-left font-semibold">#</th>
+                                    <th className="px-4 py-2.5 text-left font-semibold">Stage / Round</th>
+                                    <th className="px-4 py-2.5 text-left font-semibold">Match Details</th>
+                                    <th className="px-4 py-2.5 text-left font-semibold">Schedule (Date &amp; Time)</th>
+                                    <th className="px-4 py-2.5 text-left font-semibold">Venue &amp; Court</th>
+                                    <th className="px-4 py-2.5 text-left font-semibold">Score</th>
+                                    <th className="px-4 py-2.5 text-left font-semibold" title="Real-time scoreboard on feed">Live Strip</th>
+                                    <th className="px-4 py-2.5 text-left font-semibold" title="Official result post on feed stream">Feed Post</th>
+                                    <th className="px-4 py-2.5 text-left font-semibold">Status</th>
+                                    <th className="px-4 py-2.5 text-right font-semibold">Actions</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {matchGroups.flatMap((group) => {
+                                    const headerRow = groupBy !== "NONE" ? (
+                                      <tr key={`grp-${group.key}`} className="bg-slate-100/80 border-b border-slate-200/80">
+                                        <td colSpan={11} className="px-4 py-1.5">
+                                          <div className="flex items-center gap-2">
+                                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${group.badgeClass}`}>
+                                              {group.label}
+                                            </span>
+                                            <span className="text-[10px] font-semibold text-slate-500">
+                                              {group.matches.length} fixture{group.matches.length !== 1 ? "s" : ""}
+                                            </span>
+                                          </div>
+                                        </td>
+                                      </tr>
+                                    ) : null;
 
-                                  return (
-                                    <tr key={m.id} className={`border-b border-slate-100 transition-colors hover:bg-indigo-50/25 ${selectedList.includes(m.id) ? "bg-amber-50/70" : i % 2 === 0 ? "bg-white" : "bg-slate-50/30"}`}>
-                                      <td className="px-3 py-2.5 text-center">
-                                        {m.status !== "COMPLETED" ? (
-                                          <input
-                                            type="checkbox"
-                                            checked={selectedList.includes(m.id)}
-                                            onChange={() => toggleSelectMatch(cfg.id, m.id)}
-                                            className="rounded text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5 cursor-pointer"
-                                            title="Select for multi-reschedule"
-                                          />
-                                        ) : (
-                                          <span className="text-slate-300 text-[10px]">—</span>
-                                        )}
-                                      </td>
-                                      <td className="px-4 py-2.5 text-slate-400 font-mono text-[11px]">{m.matchNumber || i + 1}</td>
-                                      <td className="px-4 py-2.5">
-                                        <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold border ${stageBadge}`}>
-                                          {(m.round || m.roundName || "").replace(/_/g, " ")}
-                                        </span>
-                                      </td>
-                                      <td className="px-4 py-2.5">
-                                        <div className="inline-block">
-                                          <span className="font-semibold text-slate-800">{m.teamAName || "TBD"}</span>
-                                          {flatA && (
-                                            <span className="block text-[10px] text-slate-500 font-medium">
-                                              🏠 Flat: <span className="text-slate-700 font-semibold">{flatA}</span>
+                                    const dataRows = group.matches.map((m, i) => {
+                                      const flatA = m.teamAFlat || m.homeFlat;
+                                      const flatB = m.teamBFlat || m.awayFlat;
+                                      const stage = getMatchStage(m);
+                                      const stageBadge = getStageBadgeClass(stage);
+                                      const displayNum = m.matchNumber || i + 1;
+
+                                      return (
+                                        <tr key={m.id} className={`border-b border-slate-100 transition-colors hover:bg-indigo-50/25 ${selectedList.includes(m.id) ? "bg-amber-50/70" : i % 2 === 0 ? "bg-white" : "bg-slate-50/30"}`}>
+                                          <td className="px-3 py-2.5 text-center">
+                                            {m.status !== "COMPLETED" ? (
+                                              <input
+                                                type="checkbox"
+                                                checked={selectedList.includes(m.id)}
+                                                onChange={() => toggleSelectMatch(cfg.id, m.id)}
+                                                className="rounded text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5 cursor-pointer"
+                                                title="Select for multi-reschedule"
+                                              />
+                                            ) : (
+                                              <span className="text-slate-300 text-[10px]">—</span>
+                                            )}
+                                          </td>
+                                          <td className="px-4 py-2.5 text-slate-400 font-mono text-[11px]">{displayNum}</td>
+                                          <td className="px-4 py-2.5">
+                                            <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold border ${stageBadge}`}>
+                                              {(m.round || m.roundName || "").replace(/_/g, " ")}
                                             </span>
-                                          )}
-                                        </div>
-                                        <span className="mx-2 text-slate-300 font-semibold align-middle">vs</span>
-                                        <div className="inline-block">
-                                          <span className="font-semibold text-slate-800">{m.teamBName || "TBD"}</span>
-                                          {flatB && (
-                                            <span className="block text-[10px] text-slate-500 font-medium">
-                                              🏠 Flat: <span className="text-slate-700 font-semibold">{flatB}</span>
-                                            </span>
-                                          )}
-                                        </div>
-                                      </td>
-                                      <td className="px-4 py-2.5 text-slate-600 whitespace-nowrap">
-                                        <Clock className="w-3 h-3 inline-block mr-1 -mt-0.5 text-indigo-500" />
-                                        <span className="font-medium">{formatDateTime(m.scheduledAt)}</span>
-                                      </td>
-                                      <td className="px-4 py-2.5 text-slate-600 whitespace-nowrap">
-                                        {m.venueName ? (
-                                          <>
-                                            <MapPin className="w-3 h-3 inline-block mr-1 -mt-0.5 text-rose-500" />
-                                            <span className="font-medium">{m.venueName}</span>
-                                            {m.courtName ? <span className="text-slate-400"> · {m.courtName}</span> : ""}
-                                          </>
-                                        ) : (
-                                          <span className="text-slate-400">—</span>
-                                        )}
-                                      </td>
-                                      <td className="px-4 py-2.5 font-mono text-slate-700">
-                                        {m.status === "COMPLETED" && m.scoreTeamA != null ? `${m.scoreTeamA} – ${m.scoreTeamB}` : "—"}
-                                      </td>
-                                      <td className="px-4 py-2.5">
-                                        <button
-                                          type="button"
-                                          onClick={async () => {
-                                            try {
-                                              const next = m.showInFeed === true ? false : true;
-                                              await tournamentService.setFeedSettings("match", m.id, { showInFeed: next });
-                                              setMatches(prev => ({
-                                                ...prev,
-                                                [cfg.id]: (prev[cfg.id] || []).map(row => row.id === m.id ? { ...row, showInFeed: next } : row)
-                                              }));
-                                              toast.success(`Match #${m.matchNumber || i + 1} live scoreboard set to ${next ? "ON" : "OFF"}`);
-                                            } catch {
-                                              showError("Failed to update match live setting");
-                                            }
-                                          }}
-                                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold flex items-center gap-1 border transition-colors cursor-pointer ${
-                                            m.showInFeed === true
-                                              ? "bg-red-50 text-red-600 border-red-200"
-                                              : m.showInFeed === false
-                                              ? "bg-slate-100 text-slate-400 border-slate-200"
-                                              : "bg-indigo-50/70 text-indigo-600 border-indigo-200"
-                                          }`}
-                                          title={m.showInFeed === true ? "Explicitly ON (click to turn OFF)" : m.showInFeed === false ? "Explicitly OFF (click to turn ON)" : "Inherits from Event"}
-                                        >
-                                          <Radio className="w-2.5 h-2.5" />
-                                          <span>{m.showInFeed === true ? "ON" : m.showInFeed === false ? "OFF" : "Auto"}</span>
-                                        </button>
-                                      </td>
-                                      <td className="px-4 py-2.5">
-                                        {m.feedResultPostId ? (
-                                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200" title="Result has been published to Community Feed">
-                                            <Check className="w-2.5 h-2.5" /> Posted
-                                          </span>
-                                        ) : m.status === "COMPLETED" ? (
-                                          <button
-                                            type="button"
-                                            disabled={publishingMatchId === m.id}
-                                            onClick={async () => {
-                                              setPublishingMatchId(m.id);
-                                              try {
-                                                const res = await tournamentService.publishMatchResultToFeed(m.id);
-                                                if (res.postId) {
-                                                  setMatches(prev => ({
-                                                    ...prev,
-                                                    [cfg.id]: (prev[cfg.id] || []).map(row => row.id === m.id ? { ...row, feedResultPostId: res.postId, postToFeed: true } : row)
-                                                  }));
-                                                  toast.success("Match result posted to Community Feed!");
-                                                } else {
-                                                  toast.info(res.message || "Match result post handled");
-                                                }
-                                              } catch {
-                                                showError("Failed to publish result to feed");
-                                              } finally {
-                                                setPublishingMatchId(null);
-                                              }
-                                            }}
-                                            className="px-1.5 py-0.5 rounded text-[10px] font-bold inline-flex items-center gap-1 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 transition-colors cursor-pointer disabled:opacity-50"
-                                            title="Post official result to Community Feed"
-                                          >
-                                            <Send className="w-2.5 h-2.5" />
-                                            <span>{publishingMatchId === m.id ? "Posting..." : "Post to Feed"}</span>
-                                          </button>
-                                        ) : (
-                                          <span className="text-[10px] text-slate-400 font-medium">Stage Policy</span>
-                                        )}
-                                      </td>
-                                      <td className="px-4 py-2.5">
-                                        <StatusBadge status={m.status} />
-                                      </td>
-                                      <td className="px-4 py-2.5 text-right whitespace-nowrap">
-                                        {m.status !== "COMPLETED" && (
-                                          <button
-                                            type="button"
-                                            onClick={() => openRescheduleModal(m, cfg.id)}
-                                            className="px-2 py-1 rounded-md text-[10px] font-bold text-indigo-700 hover:text-indigo-900 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 transition-colors inline-flex items-center gap-1 cursor-pointer"
-                                            title="Reschedule date, time, venue or court"
-                                          >
-                                            <CalendarIcon className="w-3 h-3" /> Reschedule
-                                          </button>
-                                        )}
-                                      </td>
-                                    </tr>
-                                  );
-                                })}
-                              </tbody>
-                            </table>
-                          </div>
+                                          </td>
+                                          <td className="px-4 py-2.5">
+                                            <div className="inline-block">
+                                              <span className="font-semibold text-slate-800">{m.teamAName || "TBD"}</span>
+                                              {flatA && (
+                                                <span className="block text-[10px] text-slate-500 font-medium">
+                                                  🏠 Flat: <span className="text-slate-700 font-semibold">{flatA}</span>
+                                                </span>
+                                              )}
+                                            </div>
+                                            <span className="mx-2 text-slate-300 font-semibold align-middle">vs</span>
+                                            <div className="inline-block">
+                                              <span className="font-semibold text-slate-800">{m.teamBName || "TBD"}</span>
+                                              {flatB && (
+                                                <span className="block text-[10px] text-slate-500 font-medium">
+                                                  🏠 Flat: <span className="text-slate-700 font-semibold">{flatB}</span>
+                                                </span>
+                                              )}
+                                            </div>
+                                          </td>
+                                          <td className="px-4 py-2.5 text-slate-600 whitespace-nowrap">
+                                            <Clock className="w-3 h-3 inline-block mr-1 -mt-0.5 text-indigo-500" />
+                                            <span className="font-medium">{formatDateTime(m.scheduledAt)}</span>
+                                          </td>
+                                          <td className="px-4 py-2.5 text-slate-600 whitespace-nowrap">
+                                            {m.venueName ? (
+                                              <>
+                                                <MapPin className="w-3 h-3 inline-block mr-1 -mt-0.5 text-rose-500" />
+                                                <span className="font-medium">{m.venueName}</span>
+                                                {m.courtName ? <span className="text-slate-400"> · {m.courtName}</span> : ""}
+                                              </>
+                                            ) : (
+                                              <span className="text-slate-400">—</span>
+                                            )}
+                                          </td>
+                                          <td className="px-4 py-2.5 font-mono text-slate-700">
+                                            {m.status === "COMPLETED" && m.scoreTeamA != null ? `${m.scoreTeamA} – ${m.scoreTeamB}` : "—"}
+                                          </td>
+                                          <td className="px-4 py-2.5">
+                                            <button
+                                              type="button"
+                                              onClick={() => void handleToggleMatchFeedVisibility(cfg.id, m, displayNum)}
+                                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold flex items-center gap-1 border transition-colors cursor-pointer ${
+                                                m.showInFeed === true
+                                                  ? "bg-red-50 text-red-600 border-red-200"
+                                                  : m.showInFeed === false
+                                                  ? "bg-slate-100 text-slate-400 border-slate-200"
+                                                  : "bg-indigo-50/70 text-indigo-600 border-indigo-200"
+                                              }`}
+                                              title={m.showInFeed === true ? "Explicitly ON (click to turn OFF)" : m.showInFeed === false ? "Explicitly OFF (click to turn ON)" : "Inherits from Event"}
+                                            >
+                                              <Radio className="w-2.5 h-2.5" />
+                                              <span>{m.showInFeed === true ? "ON" : m.showInFeed === false ? "OFF" : "Auto"}</span>
+                                            </button>
+                                          </td>
+                                          <td className="px-4 py-2.5">
+                                            {m.feedResultPostId ? (
+                                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200" title="Result has been published to Community Feed">
+                                                <Check className="w-2.5 h-2.5" /> Posted
+                                              </span>
+                                            ) : m.status === "COMPLETED" ? (
+                                              <button
+                                                type="button"
+                                                disabled={publishingMatchId === m.id}
+                                                onClick={() => void handlePublishMatchToFeed(cfg.id, m, displayNum)}
+                                                className="px-1.5 py-0.5 rounded text-[10px] font-bold inline-flex items-center gap-1 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 transition-colors cursor-pointer disabled:opacity-50"
+                                                title="Post official result to Community Feed"
+                                              >
+                                                <Send className="w-2.5 h-2.5" />
+                                                <span>{publishingMatchId === m.id ? "Posting..." : "Post to Feed"}</span>
+                                              </button>
+                                            ) : (
+                                              <span className="text-[10px] text-slate-400 font-medium">Stage Policy</span>
+                                            )}
+                                          </td>
+                                          <td className="px-4 py-2.5">
+                                            <StatusBadge status={m.status} />
+                                          </td>
+                                          <td className="px-4 py-2.5 text-right whitespace-nowrap space-x-1">
+                                            {m.status !== "COMPLETED" && (
+                                              <button
+                                                type="button"
+                                                onClick={() => setRulesModalMatch({ id: m.id, name: `Match #${displayNum}: ${m.teamAName || 'TBD'} vs ${m.teamBName || 'TBD'}`, sport: resolveConfigSport(cfg) || cfg.sportName })}
+                                                className="px-2 py-1 rounded-md text-[10px] font-bold text-slate-700 hover:text-indigo-800 bg-slate-100 hover:bg-indigo-50 border border-slate-200 transition-colors inline-flex items-center gap-1 cursor-pointer"
+                                                title="Configure match scoring rules"
+                                              >
+                                                <Sliders className="w-3 h-3" /> Rules
+                                              </button>
+                                            )}
+                                            {m.status !== "COMPLETED" && (
+                                              <button
+                                                type="button"
+                                                onClick={() => openRescheduleModal(m, cfg.id)}
+                                                className="px-2 py-1 rounded-md text-[10px] font-bold text-indigo-700 hover:text-indigo-900 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 transition-colors inline-flex items-center gap-1 cursor-pointer"
+                                                title="Reschedule date, time, venue or court"
+                                              >
+                                                <CalendarIcon className="w-3 h-3" /> Reschedule
+                                              </button>
+                                            )}
+                                          </td>
+                                        </tr>
+                                      );
+                                    });
+
+                                    return headerRow ? [headerRow, ...dataRows] : dataRows;
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
                         </>
                       )}
 

@@ -185,24 +185,32 @@ export const TeamsHubShowcase: React.FC<TeamsHubShowcaseProps> = ({ className = 
   }), [teams]);
 
   return (
-    <div className={`mx-auto w-full max-w-[1600px] rounded-[28px] border border-slate-200/90 bg-slate-100/75 p-2.5 text-left shadow-sm sm:rounded-[32px] sm:p-4 lg:p-5 ${className}`}>
-      <div className="space-y-4 sm:space-y-5">
-      <section className="relative overflow-hidden rounded-2xl border border-indigo-200/70 bg-gradient-to-br from-slate-950 via-indigo-950 to-indigo-800 p-5 text-white shadow-md shadow-indigo-950/10 sm:rounded-3xl sm:p-7">
-        <div className="pointer-events-none absolute -right-12 -top-20 h-56 w-56 rounded-full bg-indigo-400/20 blur-3xl" />
-        <div className="absolute inset-y-0 right-0 hidden w-1/3 bg-gradient-to-l from-white/[0.035] to-transparent lg:block" />
-        <div className="relative flex justify-center">
-          <div className="grid w-full max-w-5xl grid-cols-3 gap-1.5 rounded-2xl border border-white/10 bg-white/[0.08] p-2 shadow-inner sm:gap-2">
+    <div className={`w-full min-w-0 space-y-4 text-left ${className}`}>
+      <section className="rounded-2xl border border-indigo-100/90 bg-gradient-to-r from-indigo-50/90 via-white to-slate-50 p-4 shadow-sm sm:p-5">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700 border border-indigo-200/70">
+              <Shield className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="m-0 text-base font-extrabold text-slate-900 sm:text-lg">Teams &amp; Squad Rosters</h2>
+              <p className="m-0 mt-0.5 text-xs text-slate-500">Browse community teams, captains, squad sizes &amp; auction budgets</p>
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-2.5 sm:gap-3 shrink-0">
             {[
-              { label: 'Teams', value: metrics.teams, icon: Shield },
-              { label: 'Squad players', value: metrics.players, icon: Users },
-              { label: 'Captains named', value: metrics.captains, icon: Crown },
+              { label: 'Teams', value: metrics.teams, icon: Shield, tone: 'text-indigo-600' },
+              { label: 'Squad players', value: metrics.players, icon: Users, tone: 'text-emerald-600' },
+              { label: 'Captains named', value: metrics.captains, icon: Crown, tone: 'text-amber-600' },
             ].map((metric) => {
               const Icon = metric.icon;
               return (
-                <div key={metric.label} className="rounded-xl border border-white/[0.06] bg-white/[0.035] px-2 py-2.5 text-center">
-                  <Icon className="mx-auto mb-1.5 h-4 w-4 text-indigo-200" />
-                  <strong className="block text-xl font-extrabold leading-none">{metric.value}</strong>
-                  <span className="mt-1.5 block text-[9px] font-bold uppercase tracking-wide text-indigo-100/65">{metric.label}</span>
+                <div key={metric.label} className="min-w-[96px] rounded-xl border border-slate-200/90 bg-white px-3 py-2.5 text-left shadow-2xs">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 truncate">{metric.label}</span>
+                    <Icon className={`h-3.5 w-3.5 shrink-0 ${metric.tone}`} />
+                  </div>
+                  <strong className={`mt-1 block text-lg font-extrabold leading-none ${metric.tone}`}>{metric.value}</strong>
                 </div>
               );
             })}
@@ -210,7 +218,7 @@ export const TeamsHubShowcase: React.FC<TeamsHubShowcaseProps> = ({ className = 
         </div>
       </section>
 
-      <section className="rounded-2xl border border-white bg-white p-4 shadow-sm ring-1 ring-slate-200/80 sm:rounded-3xl sm:p-5">
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
           <label className="block w-full lg:max-w-md">
             <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-slate-500">Tournament / season</span>
@@ -350,7 +358,6 @@ export const TeamsHubShowcase: React.FC<TeamsHubShowcaseProps> = ({ className = 
           onClose={() => setEditingLogoTeam(null)}
         />
       )}
-      </div>
     </div>
   );
 };

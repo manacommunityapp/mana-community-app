@@ -22,18 +22,20 @@ import {
   User,
   UserCheck,
   Layers,
+  Search,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format, differenceInDays } from "date-fns";
 import { sportsDashboardService, type DashboardTournamentCard } from "../../../services/sports/sportsDashboardService";
 import { sportsService } from "../../../services/sports/sportsService";
-import { tournamentService } from "../../../services/sports/tournamentService";
+import { tournamentService, type ConfigInfo } from "../../../services/sports/tournamentService";
 import { auctionService } from "../../../services/sports/auctionService";
 import { isTeamSport } from "./utils/sportsConstants";
 import type { SportsEvent, SportsTournament, EventRegistration, AuctionTeam } from "../../../types/api";
 import { useLocation, useNavigate } from "react-router";
 import { useAuth } from "../../../contexts/AuthContext";
-import { SportsTournamentStandings } from "./SportsTournamentStandings";
+import { SportsTournamentStandings, type StandingsEventOption } from "./SportsTournamentStandings";
 import { TournamentDetailsModal } from "./TournamentDetailsModal";
 import { TournamentPlayersPaymentModal } from "./TournamentPlayersPaymentModal";
 import { TournamentPaymentContactsModal } from "./TournamentPaymentContactsModal";
@@ -174,6 +176,121 @@ export function eventMatchesSport(
   return evName.includes(target);
 }
 
+export function tournamentMatchesSearch(
+  t: DashboardTournamentCard,
+  query: string
+): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  if ((t.name || "").toLowerCase().includes(q)) return true;
+  if ((t.communityName || "").toLowerCase().includes(q)) return true;
+  if ((t.venueName || "").toLowerCase().includes(q)) return true;
+  if ((resolveSportName(t) || "").toLowerCase().includes(q)) return true;
+  return (t.events || []).some((ev) => {
+    if ((ev.name || "").toLowerCase().includes(q)) return true;
+    if ((ev.categoryName || "").toLowerCase().includes(q)) return true;
+    if ((ev.venueName || "").toLowerCase().includes(q)) return true;
+    if ((resolveSportName(ev) || "").toLowerCase().includes(q)) return true;
+    return false;
+  });
+}
+
+export function eventMatchesSearch(ev: SportsEvent, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  if ((ev.name || "").toLowerCase().includes(q)) return true;
+  if ((ev.categoryName || "").toLowerCase().includes(q)) return true;
+  if ((ev.venueName || ev.venue?.name || "").toLowerCase().includes(q)) return true;
+  if ((ev.tournament?.name || "").toLowerCase().includes(q)) return true;
+  if ((resolveSportName(ev) || "").toLowerCase().includes(q)) return true;
+  return false;
+}
+
+export function summarizeTournamentVenue(t: DashboardTournamentCard): string | null {
+  if (t.venueName && t.venueName.trim()) return t.venueName.trim();
+  const venues = new Set<string>();
+  for (const ev of t.events || []) {
+    if (ev.venueName && ev.venueName.trim()) {
+      venues.add(ev.venueName.trim());
+    }
+  }
+  if (venues.size === 0) return null;
+  const list = Array.from(venues);
+  return list.length === 1 ? list[0] : `${list[0]} +${list.length - 1} more`;
+}
+
+export function summarizeTournamentSports(t: DashboardTournamentCard): string[] {
+  const seen = new Set<string>();
+  const add = (raw?: string | null) => {
+    if (!raw || !raw.trim()) return;
+    seen.add(raw.trim());
+  };
+  for (const ev of t.events || []) {
+    add(resolveSportName(ev) || ev.sportName);
+  }
+  if (seen.size === 0) {
+    add(resolveSportName(t) || t.sportName);
+  }
+  return Array.from(seen);
+}
+
+export function summarizeTournamentSportCounts(
+  t: DashboardTournamentCard
+): { sport: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const ev of t.events || []) {
+    const sp = resolveSportName(ev) || ev.sportName;
+    if (sp && sp.trim()) {
+      const key = sp.trim();
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+  if (counts.size === 0) {
+    const fallback = resolveSportName(t) || t.sportName;
+    if (fallback && fallback.trim()) {
+      counts.set(fallback.trim(), t.events?.length || 1);
+    }
+  }
+  return Array.from(counts.entries()).map(([sport, count]) => ({ sport, count }));
+}
+
+export function summarizeTournamentCapacity(t: DashboardTournamentCard): {
+  registered: number;
+  maxParticipants: number | null;
+  pct: number | null;
+} {
+  const events = t.events || [];
+  const registered = events.reduce((acc, ev) => acc + (ev.registeredCount ?? 0), 0);
+  const cappedEvents = events.filter((ev) => typeof ev.maxParticipants === "number" && ev.maxParticipants > 0);
+  if (cappedEvents.length === 0) {
+    return { registered, maxParticipants: null, pct: null };
+  }
+  const maxParticipants = cappedEvents.reduce((acc, ev) => acc + (ev.maxParticipants ?? 0), 0);
+  const cappedRegistered = cappedEvents.reduce((acc, ev) => acc + (ev.registeredCount ?? 0), 0);
+  const pct = maxParticipants > 0 ? Math.min(100, Math.round((cappedRegistered / maxParticipants) * 100)) : null;
+  return { registered, maxParticipants, pct };
+}
+
+export function resolveRegistrationPaymentBadge(
+  registrations: EventRegistration[]
+): { status: "PAID" | "PENDING" | "WAIVED"; label: string } | null {
+  if (!registrations || registrations.length === 0) return null;
+  const statuses = registrations
+    .map((r) => String((r as any).paymentStatus || (r as any).feeStatus || "").toUpperCase().trim())
+    .filter(Boolean);
+  if (statuses.length === 0) return null;
+  if (statuses.some((s) => s === "PENDING" || s === "UNPAID" || s === "DUE" || s === "INITIATED")) {
+    return { status: "PENDING", label: "Fee Pending" };
+  }
+  if (statuses.some((s) => s === "PAID" || s === "COMPLETED" || s === "SUCCESS" || s === "VERIFIED")) {
+    return { status: "PAID", label: "Fee Paid" };
+  }
+  if (statuses.some((s) => s === "WAIVED" || s === "FREE")) {
+    return { status: "WAIVED", label: "Fee Waived" };
+  }
+  return null;
+}
+
 type BrowseTab = "open" | "my" | "closed" | "completed";
 
 export function SportsTournamentBrowse() {
@@ -190,8 +307,10 @@ export function SportsTournamentBrowse() {
   const [myRegistrations, setMyRegistrations] = useState<SportsEvent[]>([]);
   const [myEventRegistrations, setMyEventRegistrations] = useState<EventRegistration[]>([]);
   const [myAuctionTeams, setMyAuctionTeams] = useState<AuctionTeam[]>([]);
+  const [allConfigs, setAllConfigs] = useState<ConfigInfo[]>([]);
   const [loading, setLoading] = useState(true);
   const [sportFilter, setSportFilter] = useState<string>("All");
+  const [searchQuery, setSearchQuery] = useState<string>("");
 
   // Selected tournament for details modal
   const [selectedTournament, setSelectedTournament] = useState<DashboardTournamentCard | SportsEvent | null>(null);
@@ -214,7 +333,8 @@ export function SportsTournamentBrowse() {
       sportsService.getMyRegistrations().catch(() => []),
       sportsDashboardService.getMyRegistrations().catch(() => []),
       auctionService.getCaptainRegistration().catch(() => []),
-    ]).then(([open, closed, completed, my, apiRegs, dashRegs, captainTeams]) => {
+      tournamentService.getConfigs().catch(() => []),
+    ]).then(([open, closed, completed, my, apiRegs, dashRegs, captainTeams, configs]) => {
       const nonDraftOpen = open
         .filter(t => String(t.registrationStatus || (t as any).status || "").toUpperCase().trim() !== "DRAFT")
         .map(t => ({
@@ -226,6 +346,7 @@ export function SportsTournamentBrowse() {
       setClosedTournaments(closed);
       setCompletedTournaments(completed);
       setMyRegistrations(my);
+      setAllConfigs(configs || []);
 
       // Merge registrations from sportsService and sportsDashboardService
       const mergedMap = new Map<number | string, any>();
@@ -276,24 +397,43 @@ export function SportsTournamentBrowse() {
   }, [openTournaments, closedTournaments, completedTournaments, myRegistrations]);
 
   const filteredOpen = useMemo(() => {
-    if (sportFilter === "All") return openTournaments;
-    return openTournaments.filter(t => tournamentMatchesSport(t, sportFilter));
-  }, [openTournaments, sportFilter]);
+    return openTournaments.filter(
+      t =>
+        (sportFilter === "All" || tournamentMatchesSport(t, sportFilter)) &&
+        tournamentMatchesSearch(t, searchQuery)
+    );
+  }, [openTournaments, sportFilter, searchQuery]);
 
   const filteredClosed = useMemo(() => {
-    if (sportFilter === "All") return closedTournaments;
-    return closedTournaments.filter(t => tournamentMatchesSport(t, sportFilter));
-  }, [closedTournaments, sportFilter]);
+    return closedTournaments.filter(
+      t =>
+        (sportFilter === "All" || tournamentMatchesSport(t, sportFilter)) &&
+        tournamentMatchesSearch(t, searchQuery)
+    );
+  }, [closedTournaments, sportFilter, searchQuery]);
 
   const filteredCompleted = useMemo(() => {
-    if (sportFilter === "All") return completedTournaments;
-    return completedTournaments.filter(t => tournamentMatchesSport(t, sportFilter));
-  }, [completedTournaments, sportFilter]);
+    return completedTournaments.filter(
+      t =>
+        (sportFilter === "All" || tournamentMatchesSport(t, sportFilter)) &&
+        tournamentMatchesSearch(t, searchQuery)
+    );
+  }, [completedTournaments, sportFilter, searchQuery]);
 
   const myRegistrationsBySport = useMemo(() => {
-    if (sportFilter === "All") return myRegistrations;
-    return myRegistrations.filter(ev => eventMatchesSport(ev, sportFilter));
-  }, [myRegistrations, sportFilter]);
+    return myRegistrations.filter(
+      ev =>
+        (sportFilter === "All" || eventMatchesSport(ev, sportFilter)) &&
+        eventMatchesSearch(ev, searchQuery)
+    );
+  }, [myRegistrations, sportFilter, searchQuery]);
+
+  const totalRegisteredAcrossActive = useMemo(() => {
+    return [...openTournaments, ...closedTournaments].reduce(
+      (sum, t) => sum + (t.events || []).reduce((evSum, ev) => evSum + (ev.registeredCount ?? 0), 0),
+      0
+    );
+  }, [openTournaments, closedTournaments]);
 
   const myCounts = useMemo(() => {
     let openCount = 0;
@@ -339,6 +479,83 @@ export function SportsTournamentBrowse() {
 
   return (
     <div className="w-full min-w-0 space-y-5 text-left sm:space-y-6">
+      {/* Hero Banner & KPI Summary */}
+      <section className="rounded-2xl border border-indigo-100/90 bg-gradient-to-r from-indigo-50/90 via-white to-indigo-50/40 p-4 shadow-sm sm:p-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-start gap-3.5 sm:items-center">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-sm shadow-indigo-500/25">
+              <Trophy className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="m-0 text-lg font-extrabold tracking-tight text-slate-900 sm:text-xl">
+                Sports Tournaments &amp; Leagues
+              </h1>
+              <p className="m-0 mt-0.5 text-xs font-medium text-slate-500 sm:text-sm">
+                Explore community championships, spots &amp; venues, fee contacts, standings &amp; brackets
+              </p>
+            </div>
+          </div>
+
+          <div className="grid shrink-0 grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <button
+              type="button"
+              onClick={() => setActiveTab("open")}
+              className={`min-w-[116px] cursor-pointer rounded-xl border px-3 py-2.5 text-left transition-all ${
+                activeTab === "open"
+                  ? "border-indigo-300 bg-white shadow-sm ring-2 ring-indigo-500/15"
+                  : "border-slate-200/90 bg-white/95 hover:border-indigo-200 hover:bg-white"
+              }`}
+            >
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Open Now</div>
+              <div className="mt-0.5 text-xl font-extrabold leading-tight text-emerald-600">
+                {String(openTournaments.length).padStart(2, "0")}
+              </div>
+              <div className="mt-0.5 text-[10px] font-medium text-slate-400">Accepting entries</div>
+            </button>
+
+            <div className="min-w-[116px] rounded-xl border border-slate-200/90 bg-white/95 px-3 py-2.5 text-left">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Registered</div>
+              <div className="mt-0.5 text-xl font-extrabold leading-tight text-indigo-600">
+                {totalRegisteredAcrossActive}
+              </div>
+              <div className="mt-0.5 text-[10px] font-medium text-slate-400">Across active seasons</div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab("my")}
+              className={`min-w-[116px] cursor-pointer rounded-xl border px-3 py-2.5 text-left transition-all ${
+                activeTab === "my"
+                  ? "border-amber-300 bg-white shadow-sm ring-2 ring-amber-500/15"
+                  : "border-slate-200/90 bg-white/95 hover:border-amber-200 hover:bg-white"
+              }`}
+            >
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">My Entries</div>
+              <div className="mt-0.5 text-xl font-extrabold leading-tight text-amber-600">
+                {String(myRegistrations.length).padStart(2, "0")}
+              </div>
+              <div className="mt-0.5 text-[10px] font-medium text-slate-400">Your registrations</div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab("completed")}
+              className={`min-w-[116px] cursor-pointer rounded-xl border px-3 py-2.5 text-left transition-all ${
+                activeTab === "completed"
+                  ? "border-rose-300 bg-white shadow-sm ring-2 ring-rose-500/15"
+                  : "border-slate-200/90 bg-white/95 hover:border-rose-200 hover:bg-white"
+              }`}
+            >
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Completed</div>
+              <div className="mt-0.5 text-xl font-extrabold leading-tight text-rose-600">
+                {String(completedTournaments.length).padStart(2, "0")}
+              </div>
+              <div className="mt-0.5 text-[10px] font-medium text-slate-400">Final standings ready</div>
+            </button>
+          </div>
+        </div>
+      </section>
+
       {/* Tabs */}
       <div className="flex gap-1.5 overflow-x-auto rounded-2xl border border-slate-200/80 bg-slate-100/80 p-1.5 hide-scrollbar sm:gap-2">
         {tabs.map(tab => {
@@ -369,49 +586,91 @@ export function SportsTournamentBrowse() {
         })}
       </div>
 
-      {/* Sport filter */}
-      {allSports.length > 1 && (
-        <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:px-5">
-          <div>
-            <h2 className="m-0 text-sm font-bold text-slate-900">Browse by sport</h2>
-            <p className="mt-0.5 text-xs text-slate-500">Narrow the tournament list to a sport</p>
+      {/* Search & Sport Filter Bar */}
+      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-sm lg:flex-row lg:items-center lg:justify-between">
+        {allSports.length > 1 ? (
+          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pb-0.5 hide-scrollbar sm:flex-wrap sm:pb-0">
+            <span className="shrink-0 text-xs font-bold text-slate-500">Sport:</span>
+            {allSports.map((sport) => {
+              const selected = sportFilter === sport;
+              return (
+                <button
+                  key={sport}
+                  type="button"
+                  onClick={() => setSportFilter(sport)}
+                  className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all ${
+                    selected
+                      ? "border-indigo-600 bg-indigo-600 text-white shadow-xs"
+                      : "border-slate-200 bg-white text-slate-600 hover:border-indigo-200 hover:bg-indigo-50/50 hover:text-indigo-700"
+                  }`}
+                >
+                  {sport !== "All" && <span>{getSportEmoji(sport)}</span>}
+                  <span>{sport === "All" ? "All Sports" : sport}</span>
+                </button>
+              );
+            })}
           </div>
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <label className="relative block w-full sm:w-64">
-              <span className="sr-only">Filter tournaments by sport</span>
-              <select
-                value={sportFilter}
-                onChange={e => setSportFilter(e.target.value)}
-                className="w-full appearance-none rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-3 pr-10 text-sm font-semibold text-slate-700 outline-none transition hover:border-slate-300 focus:border-indigo-500 focus:bg-white focus:ring-4 focus:ring-indigo-500/10 cursor-pointer"
-              >
-                {allSports.map(sport => <option key={sport} value={sport}>{sport === "All" ? "All sports" : sport}</option>)}
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            </label>
-            {sportFilter !== "All" && (
+        ) : (
+          <div />
+        )}
+
+        <div className="flex w-full shrink-0 items-center gap-2 lg:w-80">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search tournament, venue, category..."
+              aria-label="Search tournaments"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/80 py-2 pl-9 pr-8 text-xs font-medium text-slate-800 placeholder:text-slate-400 outline-none transition focus:border-indigo-500 focus:bg-white focus:ring-4 focus:ring-indigo-500/10 sm:text-sm"
+            />
+            {searchQuery && (
               <button
                 type="button"
-                onClick={() => setSportFilter("All")}
-                className="shrink-0 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition cursor-pointer"
-                title="Reset sport filter"
+                onClick={() => setSearchQuery("")}
+                aria-label="Clear search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 cursor-pointer"
               >
-                Reset
+                <X className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
+          {(sportFilter !== "All" || searchQuery) && (
+            <button
+              type="button"
+              onClick={() => {
+                setSportFilter("All");
+                setSearchQuery("");
+              }}
+              className="shrink-0 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition cursor-pointer"
+              title="Reset filters"
+            >
+              Reset
+            </button>
+          )}
         </div>
-      )}
+      </div>
 
       {/* Open Tournaments List */}
       {activeTab === "open" && (
       <div className="space-y-4">
           {filteredOpen.length === 0 ? (
-            <EmptyState message={sportFilter !== "All" ? `No open tournaments found for ${sportFilter}` : "No tournaments are open for registration right now"} />
+            <EmptyState
+              message={
+                searchQuery
+                  ? `No open tournaments matching "${searchQuery}"`
+                  : sportFilter !== "All"
+                  ? `No open tournaments found for ${sportFilter}`
+                  : "No tournaments are open for registration right now"
+              }
+            />
           ) : (
             filteredOpen.map(t => (
               <TournamentCard
                 key={t.id}
                 tournament={t}
+                allConfigs={allConfigs}
                 onViewDetails={() => handleOpenDetails(t)}
                 onViewSchedule={() => navigate(`/sports/schedule/${t.id}`)}
                 onOpenPayments={() => {
@@ -512,6 +771,7 @@ export function SportsTournamentBrowse() {
                   matchedTournament={matchedTournament}
                   registrations={matchingRegs}
                   auctionTeam={matchingAuctionTeam}
+                  allConfigs={allConfigs}
                   canAdminRegister={isSportsAdminUser}
                   onViewDetails={() => handleOpenDetails(ev)}
                   onViewSchedule={() => { void navigate(`/sports/schedule/${ev.id}`); }}
@@ -532,12 +792,13 @@ export function SportsTournamentBrowse() {
       {activeTab === "closed" && (
         <div className="space-y-4">
           {filteredClosed.length === 0 ? (
-            <EmptyState message={sportFilter !== "All" ? `No closed tournaments found for ${sportFilter}` : "No closed tournaments found"} />
+            <EmptyState message={searchQuery ? `No closed tournaments matching "${searchQuery}"` : sportFilter !== "All" ? `No closed tournaments found for ${sportFilter}` : "No closed tournaments found"} />
           ) : (
             filteredClosed.map(t => (
               <TournamentCard
                 key={t.id}
                 tournament={t}
+                allConfigs={allConfigs}
                 canAdminRegister={isSportsAdminUser}
                 onViewDetails={() => handleOpenDetails(t)}
                 onViewSchedule={() => navigate(`/sports/schedule/${t.id}`)}
@@ -561,13 +822,14 @@ export function SportsTournamentBrowse() {
       {activeTab === "completed" && (
         <div className="space-y-4">
           {filteredCompleted.length === 0 ? (
-            <EmptyState message={sportFilter !== "All" ? `No completed tournaments found for ${sportFilter}` : "No completed tournaments found"} />
+            <EmptyState message={searchQuery ? `No completed tournaments matching "${searchQuery}"` : sportFilter !== "All" ? `No completed tournaments found for ${sportFilter}` : "No completed tournaments found"} />
           ) : (
             filteredCompleted.map(t => (
               <TournamentCard
                 key={t.id}
                 tournament={t}
                 completed
+                allConfigs={allConfigs}
                 canAdminRegister={isSportsAdminUser}
                 onViewDetails={() => handleOpenDetails(t)}
                 onViewSchedule={() => navigate(`/sports/schedule/${t.id}`)}
@@ -640,6 +902,7 @@ interface TournamentCardProps {
   tournament: DashboardTournamentCard;
   completed?: boolean;
   canAdminRegister?: boolean;
+  allConfigs?: ConfigInfo[];
   onViewDetails: () => void;
   onViewSchedule: () => void;
   onOpenPayments?: () => void;
@@ -652,6 +915,7 @@ function TournamentCard({
   tournament,
   completed,
   canAdminRegister: canAdminRegisterProp,
+  allConfigs = [],
   onViewDetails,
   onViewSchedule,
   onOpenPayments,
@@ -662,7 +926,6 @@ function TournamentCard({
   const { isAdmin, isSportsAdmin, isSuperAdmin } = useAuth();
   const canAdminRegister = canAdminRegisterProp ?? Boolean(isAdmin || isSportsAdmin || isSuperAdmin);
   const [showStandings, setShowStandings] = useState(false);
-  const [configIds, setConfigIds] = useState<number[]>([]);
   const [eventStagePills, setEventStagePills] = useState<{ configId: number; eventName: string; progression: StageProgressionSummary }[]>([]);
   const eventCount = tournament.events?.length ?? 0;
 
@@ -675,11 +938,10 @@ function TournamentCard({
   const status = tournament.registrationStatus || (completed ? "COMPLETED" : "REGISTRATION_OPEN");
   const isOpen = status === "OPEN" || status === "REGISTRATION_OPEN";
 
-  // Total registered count across all events
-  const totalRegistered = (tournament.events || []).reduce(
-    (acc, ev) => acc + (ev.registeredCount ?? 0),
-    0
-  );
+  const venueLabel = useMemo(() => summarizeTournamentVenue(tournament), [tournament]);
+  const sportCountPills = useMemo(() => summarizeTournamentSportCounts(tournament), [tournament]);
+  const capacity = useMemo(() => summarizeTournamentCapacity(tournament), [tournament]);
+  const totalRegistered = capacity.registered;
 
   // Total registered sports events count (events that have registered players)
   const registeredEventsCount = (tournament.events || []).filter(
@@ -688,42 +950,45 @@ function TournamentCard({
   const totalEventsCount = tournament.events?.length ?? 0;
   const sportsEventsDisplayCount = registeredEventsCount > 0 ? registeredEventsCount : totalEventsCount;
 
-  useEffect(() => {
-    if ((!showStandings && isOpen) || configIds.length > 0) return;
-    let active = true;
-    tournamentService
-      .getConfigs()
-      .then(async (configs) => {
-        if (!active) return;
-        const matched = configs.filter(c => tournament.events?.some(e => e.id === c.eventId));
-        const ids = matched.map(c => c.id);
-        setConfigIds(ids);
+  const matchedConfigs = useMemo(() => {
+    const eventIds = new Set((tournament.events || []).map((e) => e.id));
+    return allConfigs.filter((c) => eventIds.has(c.eventId));
+  }, [allConfigs, tournament.events]);
 
-        if (!isOpen && matched.length > 0) {
-          const results = await Promise.all(
-            matched.map(async (cfg) => {
-              const matches = await tournamentService.getMatchesByConfigId(cfg.id).catch(() => []);
-              const nonDraft = propagateByeAdvancements(
-                matches.filter((m: any) => String(m?.status || "").toUpperCase() !== "DRAFT")
-              );
-              const progression = computeStageProgression(nonDraft);
-              return {
-                configId: cfg.id,
-                eventName: cfg.eventName || cfg.tournamentName,
-                progression,
-              };
-            })
-          );
-          if (active) {
-            setEventStagePills(results.filter(r => r.progression.stages.length > 0));
-          }
-        }
+  const standingsOptions = useMemo<StandingsEventOption[]>(() => {
+    return matchedConfigs.map((cfg) => {
+      const ev = (tournament.events || []).find((e) => e.id === cfg.eventId);
+      return {
+        id: cfg.id,
+        name: cfg.eventName || ev?.name || cfg.tournamentName,
+        sportType: resolveSportName(ev) || resolveSportName(tournament),
+      };
+    });
+  }, [matchedConfigs, tournament]);
+
+  useEffect(() => {
+    if (isOpen || matchedConfigs.length === 0) return;
+    let active = true;
+    Promise.all(
+      matchedConfigs.map(async (cfg) => {
+        const matches = await tournamentService.getMatchesByConfigId(cfg.id).catch(() => []);
+        const nonDraft = propagateByeAdvancements(
+          matches.filter((m: any) => String(m?.status || "").toUpperCase() !== "DRAFT")
+        );
+        const progression = computeStageProgression(nonDraft);
+        return {
+          configId: cfg.id,
+          eventName: cfg.eventName || cfg.tournamentName,
+          progression,
+        };
       })
-      .catch(() => {
-        if (active) setConfigIds([]);
-      });
+    ).then((results) => {
+      if (active) {
+        setEventStagePills(results.filter((r) => r.progression.stages.length > 0));
+      }
+    });
     return () => { active = false; };
-  }, [showStandings, isOpen, tournament.events, configIds.length]);
+  }, [isOpen, matchedConfigs]);
 
   return (
     <article className="group rounded-2xl border border-slate-200/80 bg-white p-4 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-md sm:p-5">
@@ -747,7 +1012,7 @@ function TournamentCard({
               </h3>
 
               <span
-                className={`rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${
                   completed
                     ? "border-slate-200 bg-slate-100 text-slate-600"
                     : isOpen
@@ -759,17 +1024,20 @@ function TournamentCard({
                     : "border-blue-200 bg-blue-50 text-blue-700"
                 }`}
               >
-                {completed
-                  ? "Completed"
-                  : isOpen
-                  ? "Open for Registration"
-                  : status === "REGISTRATION_CLOSED" || status === "CLOSED"
-                  ? "Registration Closed"
-                  : status === "LIVE" || status === "MATCHES_RUNNING"
-                  ? "Matches Running"
-                  : status === "UPCOMING"
-                  ? "Upcoming"
-                  : status}
+                {isOpen && !completed && <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />}
+                <span>
+                  {completed
+                    ? "Completed"
+                    : isOpen
+                    ? "Open for Registration"
+                    : status === "REGISTRATION_CLOSED" || status === "CLOSED"
+                    ? "Registration Closed"
+                    : status === "LIVE" || status === "MATCHES_RUNNING"
+                    ? "Matches Running"
+                    : status === "UPCOMING"
+                    ? "Upcoming"
+                    : status}
+                </span>
               </span>
 
               {daysLeft !== null && daysLeft >= 0 && isOpen && (
@@ -784,8 +1052,8 @@ function TournamentCard({
               <div className="mt-1 text-xs font-medium text-slate-500">{tournament.communityName}</div>
             )}
 
-            {/* Tournament Meta Badges Row */}
-            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-medium text-slate-600">
+            {/* Tournament Meta Row */}
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-medium text-slate-600">
               {startDate && (
                 <span className="inline-flex items-center gap-1.5 text-slate-600">
                   <Calendar className="w-3.5 h-3.5 text-slate-400" />
@@ -796,70 +1064,95 @@ function TournamentCard({
                 </span>
               )}
 
+              {venueLabel && (
+                <span className="inline-flex items-center gap-1.5 text-slate-600">
+                  <MapPin className="w-3.5 h-3.5 text-rose-500" />
+                  <span className="truncate max-w-[220px]">{venueLabel}</span>
+                </span>
+              )}
+
               {eventCount > 0 && (
                 <span className="inline-flex items-center gap-1.5 text-slate-600">
                   <Award className="w-3.5 h-3.5 text-indigo-500" />
                   <span>{eventCount} {eventCount === 1 ? "Category Group" : "Category Groups"}</span>
                 </span>
               )}
+            </div>
 
-              {/* Registered Players & Sports Events Count Action Button */}
-              {onOpenPayments ? (
-                <div className="inline-flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={onOpenPayments}
-                    onMouseEnter={() => tournamentPaymentService.prefetchTournamentData(tournament)}
-                    onFocus={() => tournamentPaymentService.prefetchTournamentData(tournament)}
-                    className="inline-flex items-center gap-2 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-2xs transition-all hover:border-indigo-300 hover:bg-indigo-50/70 hover:text-indigo-700 hover:shadow-xs active:scale-[0.98] cursor-pointer group/btn"
-                    title={`View ${totalRegistered} registered players across ${sportsEventsDisplayCount} sports events & payment status`}
+            {/* Sport Breakdown & Capacity / Registered Chips */}
+            {(sportCountPills.length > 0 || onOpenPayments || totalRegistered > 0 || capacity.maxParticipants !== null) && (
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                {sportCountPills.slice(0, 4).map(({ sport, count }) => (
+                  <span
+                    key={sport}
+                    className="inline-flex items-center gap-1 rounded-lg border border-indigo-100 bg-indigo-50/80 px-2.5 py-1 text-xs font-semibold text-indigo-700"
                   >
-                    <Users className="w-3.5 h-3.5 text-emerald-500 group-hover/btn:scale-110 transition-transform" />
-                    <span className="font-bold text-slate-900 group-hover/btn:text-indigo-700">
-                      {totalRegistered} Registered
-                    </span>
-                    <span className="text-slate-300 font-normal">/</span>
-                    <span className="text-slate-600 group-hover/btn:text-indigo-600 font-medium">
-                      {sportsEventsDisplayCount} {sportsEventsDisplayCount === 1 ? "Sports Event" : "Sports Events"}
-                    </span>
-                    <ChevronRight className="w-3 h-3 text-slate-400 group-hover/btn:text-indigo-500 group-hover/btn:translate-x-0.5 transition-all" />
-                  </button>
+                    <span>{getSportEmoji(sport)}</span>
+                    <span>{sport}{count > 1 ? ` (${count})` : ""}</span>
+                  </span>
+                ))}
+                {sportCountPills.length > 4 && (
+                  <span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-600">
+                    +{sportCountPills.length - 4} more
+                  </span>
+                )}
 
-                  {totalRegistered > 0 && (
+                {/* Registered / Spots Chip */}
+                {onOpenPayments ? (
+                  <div className="inline-flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={async (e) => {
-                        e.stopPropagation();
-                        try {
-                          toast.info("Preparing tournament export...");
-                          const players = await tournamentPaymentService.loadTournamentPlayers(
-                            tournament,
-                            { forceRefresh: true }
-                          );
-                          exportTournamentPaymentsToExcel(players, tournament.name);
-                          toast.success(`Exported ${players.length} players to Excel`);
-                        } catch {
-                          toast.error("Failed to export tournament details");
-                        }
-                      }}
-                      className="inline-flex items-center justify-center h-8 w-8 rounded-xl border border-slate-200/90 bg-white text-slate-600 hover:text-indigo-600 hover:border-indigo-300 hover:bg-indigo-50/70 shadow-2xs transition-all active:scale-95 cursor-pointer group/btn"
-                      title="Download Excel spreadsheet of registered players & payment details"
+                      onClick={onOpenPayments}
+                      onMouseEnter={() => tournamentPaymentService.prefetchTournamentData(tournament)}
+                      onFocus={() => tournamentPaymentService.prefetchTournamentData(tournament)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/90 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 shadow-2xs transition-all hover:border-indigo-300 hover:bg-indigo-50/70 hover:text-indigo-700 active:scale-[0.98] cursor-pointer group/btn"
+                      title={`View ${totalRegistered} registered players across ${sportsEventsDisplayCount} sports events & payment status`}
                     >
-                      <Download className="w-3.5 h-3.5 text-indigo-500 group-hover/btn:scale-110 transition-transform" />
+                      <Users className="w-3.5 h-3.5 text-emerald-500" />
+                      <span className="font-bold text-slate-900 group-hover/btn:text-indigo-700">
+                        {capacity.maxParticipants !== null
+                          ? `${capacity.registered} / ${capacity.maxParticipants} Spots${capacity.pct !== null ? ` (${capacity.pct}%)` : ""}`
+                          : `${totalRegistered} Registered / ${sportsEventsDisplayCount} ${sportsEventsDisplayCount === 1 ? "Event" : "Events"}`}
+                      </span>
+                      <ChevronRight className="w-3 h-3 text-slate-400 group-hover/btn:text-indigo-500 group-hover/btn:translate-x-0.5 transition-all" />
                     </button>
-                  )}
-                </div>
-              ) : totalRegistered > 0 ? (
-                <span className="inline-flex items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700">
-                  <Users className="w-3.5 h-3.5 text-emerald-500" />
-                  <span className="font-bold text-slate-900">{totalRegistered} Registered</span>
-                  <span className="text-slate-300 font-normal">/</span>
-                  <span className="text-slate-600 font-medium">
-                    {sportsEventsDisplayCount} {sportsEventsDisplayCount === 1 ? "Sports Event" : "Sports Events"}
+
+                    {totalRegistered > 0 && (
+                      <button
+                        type="button"
+                        onClick={async (e) => {
+                          e.stopPropagation();
+                          try {
+                            toast.info("Preparing tournament export...");
+                            const players = await tournamentPaymentService.loadTournamentPlayers(
+                              tournament,
+                              { forceRefresh: true }
+                            );
+                            exportTournamentPaymentsToExcel(players, tournament.name);
+                            toast.success(`Exported ${players.length} players to Excel`);
+                          } catch {
+                            toast.error("Failed to export tournament details");
+                          }
+                        }}
+                        className="inline-flex items-center justify-center h-7 w-7 rounded-lg border border-slate-200/90 bg-white text-slate-600 hover:text-indigo-600 hover:border-indigo-300 hover:bg-indigo-50/70 shadow-2xs transition-all active:scale-95 cursor-pointer"
+                        title="Download Excel spreadsheet of registered players & payment details"
+                      >
+                        <Download className="w-3.5 h-3.5 text-indigo-500" />
+                      </button>
+                    )}
+                  </div>
+                ) : (capacity.maxParticipants !== null || totalRegistered > 0) ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/80 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                    <Users className="w-3.5 h-3.5 text-emerald-500" />
+                    <span className="font-bold text-slate-900">
+                      {capacity.maxParticipants !== null
+                        ? `${capacity.registered} / ${capacity.maxParticipants} Spots${capacity.pct !== null ? ` (${capacity.pct}%)` : ""}`
+                        : `${totalRegistered} Registered / ${sportsEventsDisplayCount} ${sportsEventsDisplayCount === 1 ? "Event" : "Events"}`}
+                    </span>
                   </span>
-                </span>
-              ) : null}
-            </div>
+                ) : null}
+              </div>
+            )}
 
             {eventStagePills.length > 0 && (
               <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
@@ -958,36 +1251,41 @@ function TournamentCard({
       </div>
 
       {/* Standings Toggle */}
-      <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
         <button
           onClick={() => setShowStandings(!showStandings)}
-          className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-semibold transition-all ${
+          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs transition-all ${
             showStandings
-              ? "bg-amber-50 text-amber-800 border-amber-200"
-              : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+              ? "border-indigo-200 bg-indigo-50 text-indigo-700 font-bold shadow-2xs"
+              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 font-semibold"
           }`}
         >
-          <TrendingUp size={12} className={showStandings ? "text-amber-600" : "text-slate-400"} />
-          <span>Tournament Standings</span>
+          <TrendingUp size={13} className={showStandings ? "text-indigo-600" : "text-slate-400"} />
+          <span>Tournament Standings &amp; Stages</span>
           <ChevronDown
-            size={12}
+            size={13}
             className={`transition-transform duration-200 ${showStandings ? "rotate-180" : ""}`}
           />
         </button>
 
         <button
           onClick={onViewSchedule}
-          className="text-xs font-semibold text-slate-500 hover:text-indigo-600 flex items-center gap-1 cursor-pointer"
+          className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1 cursor-pointer"
         >
-          <span>Match Schedule</span>
+          <span>Match Schedule &amp; Brackets</span>
           <ChevronRight size={14} />
         </button>
       </div>
 
       {showStandings && (
         <div className="mt-3 p-3 rounded-xl bg-slate-50 border border-slate-200/80">
-          {configIds.length > 0 ? (
-            <SportsTournamentStandings configId={configIds[0]} inline />
+          {standingsOptions.length > 0 ? (
+            <SportsTournamentStandings
+              configId={standingsOptions[0].id}
+              eventConfigs={standingsOptions}
+              sportType={standingsOptions[0].sportType}
+              inline
+            />
           ) : (
             <div className="text-xs text-slate-500 py-2 text-center font-medium">
               No standings table currently generated for this tournament.
@@ -1007,6 +1305,7 @@ interface MyTournamentCardProps {
   registrations?: EventRegistration[];
   auctionTeam?: AuctionTeam | null;
   canAdminRegister?: boolean;
+  allConfigs?: ConfigInfo[];
   onViewDetails: () => void;
   onViewSchedule: () => void;
   onOpenPayments?: (tournament: DashboardTournamentCard) => void;
@@ -1021,6 +1320,7 @@ function MyTournamentCard({
   registrations = [],
   auctionTeam,
   canAdminRegister: canAdminRegisterProp,
+  allConfigs = [],
   onViewDetails,
   onViewSchedule,
   onOpenPayments,
@@ -1032,7 +1332,7 @@ function MyTournamentCard({
   const canAdminRegister = canAdminRegisterProp ?? Boolean(isAdmin || isSportsAdmin || isSuperAdmin);
   const [showStandings, setShowStandings] = useState(false);
   const [showEntryDetails, setShowEntryDetails] = useState(false);
-  const [configIds, setConfigIds] = useState<number[]>([]);
+  const paymentBadge = useMemo(() => resolveRegistrationPaymentBadge(registrations), [registrations]);
 
   const emoji = getSportEmoji(event.sportName || event.sport?.name);
   const rawStart = event.eventDateStart || matchedTournament?.eventDateStart;
@@ -1256,24 +1556,29 @@ function MyTournamentCard({
     };
   }, [teamInfo, partnerList, isOpenPool, familyPlayerList, user?.fullName]);
 
-  useEffect(() => {
-    if (showStandings && configIds.length === 0) {
-      tournamentService
-        .getConfigs()
-        .then(configs => {
-          const exactConfig = configs.find(c => c.eventId === event.id);
-          if (exactConfig) {
-            setConfigIds([exactConfig.id]);
-          } else {
-            const ids = configs
-              .filter(c => matchedTournament?.events?.some(e => e.id === c.eventId))
-              .map(c => c.id);
-            setConfigIds(ids);
-          }
-        })
-        .catch(() => setConfigIds([]));
+  const standingsOptions = useMemo<StandingsEventOption[]>(() => {
+    const exactConfig = allConfigs.find((c) => c.eventId === event.id);
+    if (exactConfig) {
+      return [
+        {
+          id: exactConfig.id,
+          name: exactConfig.eventName || event.name || exactConfig.tournamentName,
+          sportType: resolveSportName(event),
+        },
+      ];
     }
-  }, [showStandings, event.id, matchedTournament, configIds.length]);
+    const matched = allConfigs.filter((c) =>
+      matchedTournament?.events?.some((e) => e.id === c.eventId)
+    );
+    return matched.map((cfg) => {
+      const ev = matchedTournament?.events?.find((e) => e.id === cfg.eventId);
+      return {
+        id: cfg.id,
+        name: cfg.eventName || ev?.name || cfg.tournamentName,
+        sportType: resolveSportName(ev) || resolveSportName(event),
+      };
+    });
+  }, [allConfigs, event, matchedTournament]);
 
   const parentTournamentName = event.tournament?.name;
   const isPartOfNamedTournament = Boolean(parentTournamentName && parentTournamentName.toLowerCase() !== event.name.toLowerCase());
@@ -1398,6 +1703,22 @@ function MyTournamentCard({
                 <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-700">
                   <Award className="w-3 h-3 text-slate-500" />
                   <span>{categoryBadge}</span>
+                </span>
+              )}
+
+              {/* Fee Payment Status Badge */}
+              {paymentBadge && (
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${
+                    paymentBadge.status === "PAID"
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                      : paymentBadge.status === "PENDING"
+                      ? "border-amber-200 bg-amber-50 text-amber-800"
+                      : "border-slate-200 bg-slate-100 text-slate-700"
+                  }`}
+                >
+                  <CreditCard className="w-3 h-3" />
+                  <span>{paymentBadge.label}</span>
                 </span>
               )}
             </div>
@@ -1725,8 +2046,13 @@ function MyTournamentCard({
       {/* ── Expandable Section: Live Standings ───────────────────────── */}
       {showStandings && (
         <div className="mt-3.5 p-3 rounded-xl bg-slate-50 border border-slate-200/80">
-          {configIds.length > 0 ? (
-            <SportsTournamentStandings configId={configIds[0]} inline />
+          {standingsOptions.length > 0 ? (
+            <SportsTournamentStandings
+              configId={standingsOptions[0].id}
+              eventConfigs={standingsOptions}
+              sportType={standingsOptions[0].sportType}
+              inline
+            />
           ) : (
             <div className="text-xs text-slate-500 py-2.5 text-center font-medium">
               No standings table currently generated for this tournament.
