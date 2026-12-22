@@ -141,6 +141,7 @@ export interface MonthlyBasket {
   targetFamilies?: number;
   enrolledFamilies?: number;
   savings?: number;
+  isSubscribed?: boolean;
 }
 
 export interface FestivalCampaign {
@@ -350,6 +351,40 @@ function mapBackendDeal(d: any): GroupDeal {
     committedQty: currentParticipants,
     targetQty: targetParticipants,
     daysLeft: d.daysLeft ?? Math.max(1, Math.round(((new Date(d.dealEndsAt || d.endDate || Date.now()).getTime()) - Date.now()) / 86400000)),
+  };
+}
+
+function mapBackendMonthlyBasket(basket: any): MonthlyBasket {
+  const items = Array.isArray(basket.items) ? basket.items.map((item: any) => {
+    if (typeof item === "string") return item;
+    return {
+      name: String(item.name || item.title || "Basket item"),
+      qty: String(item.qty ?? item.quantity ?? "1"),
+      price: Number(item.price ?? item.totalPrice ?? 0),
+    };
+  }) : [];
+  const totalPrice = Number(basket.groupPrice ?? basket.totalPrice ?? 0);
+  const regularPrice = Number(basket.mrpTotal ?? basket.regularPrice ?? 0);
+  const subscribers = Number(basket.committedFamilies ?? basket.enrolledFamilies ?? basket.subscribers ?? 0);
+  return {
+    id: String(basket.id),
+    name: basket.name || basket.title || "Community Basket",
+    title: basket.title || basket.name,
+    description: basket.description || basket.tagline || "",
+    items,
+    totalPrice,
+    regularPrice,
+    communityPrice: totalPrice,
+    subscribers,
+    frequency: "MONTHLY",
+    nextDelivery: basket.deliveryDate || "",
+    nextDeliveryDate: basket.deliveryDate,
+    vendor: "Community basket",
+    vendorRating: 0,
+    targetFamilies: Number(basket.targetFamilies ?? 0),
+    enrolledFamilies: Number(basket.enrolledFamilies ?? basket.committedFamilies ?? 0),
+    savings: Number(basket.totalSavings ?? (regularPrice - totalPrice)),
+    isSubscribed: Boolean(basket.isSubscribed),
   };
 }
 
@@ -670,8 +705,14 @@ export const groupBuyingService = {
     return liveDeals.slice(0, 3);
   },
 
-  getMonthlyBaskets(): MonthlyBasket[] {
-    return [];
+  async getMonthlyBaskets(): Promise<MonthlyBasket[]> {
+    const data = await apiClient.get<any[]>("/group-buying/baskets");
+    return Array.isArray(data) ? data.map(mapBackendMonthlyBasket) : [];
+  },
+
+  async joinMonthlyBasket(basketId: string): Promise<MonthlyBasket> {
+    const response = await apiClient.post<any>(`/group-buying/baskets/${encodeURIComponent(basketId)}/join`);
+    return mapBackendMonthlyBasket(response);
   },
 
   getFestivalCampaigns(): FestivalCampaign[] {

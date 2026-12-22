@@ -73,3 +73,50 @@ describe("groupBuyingService festival campaigns", () => {
     ]);
   });
 });
+
+describe("groupBuyingService monthly baskets", () => {
+  beforeEach(() => vi.resetAllMocks());
+
+  it("loads the selected community baskets and maps backend subscription fields", async () => {
+    vi.mocked(apiClient.get).mockResolvedValueOnce([
+      {
+        id: "21",
+        name: "Monthly Pantry",
+        description: "Staple groceries for the month",
+        items: [{ name: "Rice", quantity: "5 kg", price: 400 }, "Oil"],
+        mrpTotal: 1200,
+        groupPrice: 950,
+        committedFamilies: 7,
+        targetFamilies: 20,
+        deliveryDate: "2026-06-25",
+        isSubscribed: true,
+      },
+    ] as never);
+
+    await expect(groupBuyingService.getMonthlyBaskets()).resolves.toEqual([
+      expect.objectContaining({
+        id: "21",
+        name: "Monthly Pantry",
+        items: [{ name: "Rice", qty: "5 kg", price: 400 }, "Oil"],
+        regularPrice: 1200,
+        totalPrice: 950,
+        subscribers: 7,
+        nextDelivery: "2026-06-25",
+        isSubscribed: true,
+      }),
+    ]);
+    expect(apiClient.get).toHaveBeenCalledWith("/group-buying/baskets");
+  });
+
+  it("joins a basket through the community-scoped backend endpoint", async () => {
+    vi.mocked(apiClient.post).mockResolvedValueOnce({ id: 21, name: "Monthly Pantry", groupPrice: 950, isSubscribed: true } as never);
+
+    await expect(groupBuyingService.joinMonthlyBasket("21")).resolves.toMatchObject({
+      id: "21",
+      name: "Monthly Pantry",
+      totalPrice: 950,
+      isSubscribed: true,
+    });
+    expect(apiClient.post).toHaveBeenCalledWith("/group-buying/baskets/21/join");
+  });
+});

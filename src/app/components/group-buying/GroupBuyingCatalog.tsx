@@ -88,7 +88,7 @@ export function GroupBuyingCatalog() {
       groupBuyingService.fetchMyOrders(user?.userId),
       groupBuyingService.fetchDemandBoard(),
       groupBuyingService.fetchCommunitySavings(),
-      groupBuyingService.getMonthlyBaskets(),
+      groupBuyingService.getMonthlyBaskets().catch(() => []),
       groupBuyingService.getFestivalCategories(),
     ]);
     const ba = groupBuyingService.getBuyAgainSuggestions(o, d);
