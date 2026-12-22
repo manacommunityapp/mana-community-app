@@ -3,6 +3,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MatchLiveTabs, ScoreboardHero, CurrentOverStrip } from "./ScoringConsoleSections";
 import {
+  buildDetailInningsFromLiveState,
   calculateProjectedScore,
   calculateOverRuns,
   computeExtraImpact,
@@ -433,5 +434,46 @@ describe("Captain visibility and delivery edit controls", () => {
     expect(overridden.sideA.scoreLine).toBe("95/4 (10.0 ov)");
     expect(overridden.sideB.scoreLine).toBe("96/3 (9.4 ov)");
     expect(overridden.winnerText).toBe("Royals won by 7 wickets");
+
+    const builtFromLive = buildDetailInningsFromLiveState({
+      matchId: 1212,
+      status: "COMPLETED",
+      currentInnings: 2,
+      teamAId: 966,
+      teamBId: 965,
+      teamAName: "Shreyansh Team",
+      teamBName: "Vijay Team",
+      teamAColor: "#6366f1",
+      teamBColor: "#f97316",
+      innings1: {
+        battingTeamId: 965,
+        battingTeamName: "Vijay Team",
+        totalRuns: 76,
+        totalWickets: 2,
+        totalOvers: "7.6",
+        runRate: "9.50",
+        batters: [{ playerId: 1, playerName: "Vijay L", runs: 40, balls: 20, fours: 4, sixes: 2, strikeRate: "200.00", isOut: false }],
+        bowlers: [{ playerId: 2, playerName: "Shreyansh", overs: "4.0", maidens: 0, runs: 32, wickets: 1, economy: "8.00", dots: 6 }],
+        thisOver: [],
+      },
+      innings2: {
+        battingTeamId: 966,
+        battingTeamName: "Shreyansh Team",
+        totalRuns: 29,
+        totalWickets: 5,
+        totalOvers: "7.5",
+        runRate: "3.70",
+        batters: [{ playerId: 2, playerName: "Shreyansh", runs: 15, balls: 18, fours: 1, sixes: 0, strikeRate: "83.33", isOut: true, dismissalText: "bowled" }],
+        bowlers: [{ playerId: 1, playerName: "Vijay L", overs: "4.0", maidens: 1, runs: 12, wickets: 3, economy: "3.00", dots: 12 }],
+        thisOver: [],
+      },
+      recentBalls: [],
+    });
+    expect(builtFromLive).toHaveLength(2);
+    expect(builtFromLive[0].battingTeamName).toBe("Vijay Team");
+    expect(builtFromLive[0].bowlingTeamName).toBe("Shreyansh Team");
+    expect(builtFromLive[0].batting[0].playerName).toBe("Vijay L");
+    expect(builtFromLive[1].batting[0].dismissalType).toBe("bowled");
+    expect(builtFromLive[1].bowling[0].dotBalls).toBe(12);
   });
 });

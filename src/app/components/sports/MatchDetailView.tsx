@@ -6,7 +6,7 @@ import { SportsMatchPhotoGallery } from "./SportsMatchPhotoGallery";
 import { SportsMatchRatings } from "./SportsMatchRatings";
 import { toast } from "sonner";
 import { formatRoundStageLabel, getMatchStage, getStageMeta } from "../../../utils/sportsStageUtils";
-import { describeMatchWinnerBanner } from "./scoring/CricketScoringTypes";
+import { buildDetailInningsFromLiveState, describeMatchWinnerBanner } from "./scoring/CricketScoringTypes";
 import { TeamLogoBadge } from "./teams/TeamLogoBadge";
 
 interface MatchDetailViewProps {
@@ -172,12 +172,33 @@ export function MatchDetailView({ matchId, tournamentName, eventName, onClose }:
   const [recapCopied, setRecapCopied] = useState(false);
 
   useEffect(() => {
+    let active = true;
     setLoading(true);
     setError(null);
-    tournamentService.getMatchDetail(matchId)
-      .then(setDetail)
-      .catch((e) => setError(e?.message || "Failed to load match details"))
-      .finally(() => setLoading(false));
+    tournamentService
+      .getMatchDetail(matchId)
+      .then(async (d) => {
+        if (!active) return d;
+        if ((!d.innings || d.innings.length === 0) && (d.scoreTeamA || d.scoreTeamB || d.status === "LIVE" || d.status === "COMPLETED")) {
+          const live = await tournamentService.getLiveMatchState(matchId).catch(() => null);
+          const fallbackInnings = buildDetailInningsFromLiveState(live);
+          if (fallbackInnings.length > 0 && active) {
+            setDetail({ ...d, innings: fallbackInnings });
+            return d;
+          }
+        }
+        if (active) setDetail(d);
+        return d;
+      })
+      .catch((e) => {
+        if (active) setError(e?.message || "Failed to load match details");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [matchId]);
 
   const handleGenerateRecap = async () => {
