@@ -259,9 +259,9 @@ new apps do not copy components, auth checks or API code.
 ## Current extraction increment
 
 Following the foundation merges into develop, the next portal branches add
-these workflows. They are implemented and locally built; the linked draft PRs
-target develop for review. They do not establish production deployment
-readiness or approve legacy URL redirects.
+these workflows. The linked pull requests in the following table merged into
+develop after successful CI checks. Production deployment and legacy URL
+redirects remain pending.
 
 | Portal | Workflow | Pull request |
 | --- | --- | --- |
@@ -277,10 +277,10 @@ readiness or approve legacy URL redirects.
 | Super Admin | Read-only platform module catalog and selected community stored module configuration | [mana-super-admin#2](https://github.com/manacommunityapp/mana-super-admin/pull/2) |
 
 The sports exam and attendance rollout depends on merging and deploying the
-karate tenant-isolation correction. Karate result recording still needs a
+karate tenant-isolation correction (merged into develop). Karate result recording still needs a
 minimal response projection and separate UI workflow.
 
-Service-provider profile selection is explicit in the portal. The backend correction above closes the fallback to another owned profile for explicitly scoped requests; it must be reviewed and deployed with the portal.
+Service-provider profile selection is explicit in the portal. The backend correction above closes the fallback to another owned profile for explicitly scoped requests; it has merged and must be deployed with the portal.
 
 Household staff self-service remains a separate prerequisite. The current
 staff task API uses domestic-staff record IDs and resident assignment, with no
@@ -288,12 +288,32 @@ verified mapping from the signed-in user to a domestic staff record. Do not
 enable a general staff task update route before that authorization is resolved.
 Housekeeping tasks use the separate community-scoped asset audit dashboard.
 
-Platform module changes need central privileged-action audit coverage before
-exposing toggles. Seller offers and disputes need community and transition
-checks before extraction.
+Seller offers and disputes need community and transition checks before extraction.
 
 Healthcare follow-up scheduling, clinical-note changes and provider-side
-appointment workflows still need their respective contracts. Paid bookings,
-paid event registration and payment retry remain unfinished. Domain and
-deployment configuration, live-workspace smoke checks and the full route-by-route
-migration review are still outstanding.
+appointment workflows still need their respective contracts.
+
+## Audited module settings and hosted payments
+
+| Repository | Implementation | Pull request |
+| --- | --- | --- |
+| Shared backend | Community-scoped module reads and required transactional before/after audit records for configuration mutations | [mana-community-service#481](https://github.com/manacommunityapp/mana-community-service/pull/481) |
+| Super Admin | Selected-community module toggles, explicit confirmation and refreshed configuration | [mana-super-admin#3](https://github.com/manacommunityapp/mana-super-admin/pull/3) |
+| API SDK | Typed unified payment API; private package release 0.1.2 | [mana-api-sdk#2](https://github.com/manacommunityapp/mana-api-sdk/pull/2) |
+| Resident | Server-priced paid facility booking, hosted checkout and payment recovery | [mana-resident-app#3](https://github.com/manacommunityapp/mana-resident-app/pull/3) |
+| Resident | Hosted payment recovery for existing confirmed event reservations with initiated fees | [mana-resident-app#4](https://github.com/manacommunityapp/mana-resident-app/pull/4) |
+| Shared backend | Direct paid event register endpoint rejects mismatched event and registration payment references | [mana-community-service#482](https://github.com/manacommunityapp/mana-community-service/pull/482) |
+
+The first four changes have merged into develop and the SDK release succeeded.
+The event recovery and reference integrity changes are tracked in their linked
+pull requests. Deploy the backend correction before enabling the event recovery
+workflow. Existing paid event reservations use their registration ID. New paid
+event registration still needs a reservation lifecycle, capacity enforcement,
+expiry and late-payment/refund handling; specialised activity and proof-based
+payment workflows have separate rules.
+
+Production activation requires portal deployment targets, TLS domains, gateway
+account settings and allowed checkout domains, sandbox smoke verification,
+workspace access and tenant isolation checks against the deployed backend, and
+completion of the route-by-route migration review. The existing application
+routes remain available through the monolith.
