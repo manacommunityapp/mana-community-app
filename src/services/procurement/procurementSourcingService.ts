@@ -87,7 +87,8 @@ export const procurementSourcingService = {
   createRfq: (payload: unknown) => apiClient.post<ProcurementRfq>(`${BASE}/rfqs`, payload),
   publishRfq: (id: number, supplierIds: number[]) => apiClient.post<ProcurementRfq>(`${BASE}/rfqs/${id}/publish`, { supplierIds }),
   listInvitedSupplierRfqs: () => apiClient.get<ProcurementRfq[]>(`${BASE}/supplier/rfqs`),
-  submitSupplierQuote: (rfqId: number, payload: SupplierQuoteSubmission) => apiClient.post<SupplierQuote>(`${BASE}/rfqs/${rfqId}/quotes`, payload),
+  // Suppliers quote through their own endpoint, which binds the quote to the signed-in supplier.
+  submitSupplierQuote: (rfqId: number, payload: SupplierQuoteSubmission) => apiClient.post<SupplierQuote>(`${BASE}/supplier/rfqs/${rfqId}/quotes`, payload),
   listQuotes: (id: number) => apiClient.get<SupplierQuote[]>(`${BASE}/rfqs/${id}/quotes`),
   awardQuote: (rfqId: number, quoteId: number) => apiClient.post<ProcurementPurchaseOrder>(`${BASE}/rfqs/${rfqId}/award/${quoteId}`),
   listPurchaseOrders: () => apiClient.get<ProcurementPurchaseOrder[]>(`${BASE}/purchase-orders`),
