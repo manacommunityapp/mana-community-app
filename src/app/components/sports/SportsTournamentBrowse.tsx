@@ -832,7 +832,10 @@ function TournamentCard({
                         e.stopPropagation();
                         try {
                           toast.info("Preparing tournament export...");
-                          const players = await tournamentPaymentService.loadTournamentPlayers(tournament);
+                          const players = await tournamentPaymentService.loadTournamentPlayers(
+                            tournament,
+                            { forceRefresh: true }
+                          );
                           exportTournamentPaymentsToExcel(players, tournament.name);
                           toast.success(`Exported ${players.length} players to Excel`);
                         } catch {

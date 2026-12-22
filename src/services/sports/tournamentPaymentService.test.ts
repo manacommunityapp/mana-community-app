@@ -362,5 +362,139 @@ describe("tournamentPaymentService.loadTournamentPlayers & SWR Caching", () => {
     expect(cached).not.toBeNull();
     expect(cached).toHaveLength(2);
   });
+
+  it("unwraps Spring Page payment responses across multiple pages and treats VOIDED as UNPAID", async () => {
+    const pagedTournament = {
+      id: 205,
+      events: [
+        { id: 301, name: "Singles A", sportName: "Badminton" },
+        { id: 302, name: "Doubles B", sportName: "Badminton" },
+      ],
+    };
+
+    const getSpy = vi.spyOn(apiClient, "get").mockImplementation(async (url: string) => {
+      if (url.includes("/all-registrations")) {
+        return [
+          { ...mockBatchRegistrations[0], event: { id: 301 } },
+          { ...mockBatchRegistrations[1], event: { id: 302 } },
+          {
+            id: 3,
+            event: { id: 301 },
+            user: { id: 70, fullName: "Player Seventy", flatNo: "C-70" },
+            playerName: "Player Seventy",
+            flatNumber: "C-70",
+            status: "CONFIRMED",
+          },
+        ] as any;
+      }
+      if (url.includes("/payments?page=0&size=100")) {
+        return {
+          content: [
+            {
+              id: 11,
+              tournamentId: 205,
+              playerKey: "user_50",
+              playerName: "Player Fifty",
+              paymentStatus: "PAID",
+              amount: 500,
+              paymentMode: "UPI",
+              transactionRef: "TXN-050",
+            },
+            {
+              id: 12,
+              tournamentId: 205,
+              playerKey: "user_70",
+              playerName: "Player Seventy",
+              paymentStatus: "VOIDED",
+              amount: 500,
+              paymentMode: "CASH",
+            },
+          ],
+          totalPages: 2,
+          number: 0,
+          size: 100,
+          totalElements: 3,
+        } as any;
+      }
+      if (url.includes("/payments?page=1&size=100")) {
+        return {
+          content: [
+            {
+              id: 13,
+              tournamentId: 205,
+              playerKey: "user_60",
+              playerName: "Partner Sixty",
+              paymentStatus: "PAID",
+              amount: 500,
+              paymentMode: "CASH",
+            },
+          ],
+          totalPages: 2,
+          number: 1,
+          size: 100,
+          totalElements: 3,
+        } as any;
+      }
+      throw new Error(`Unexpected url: ${url}`);
+    });
+
+    const players = await tournamentPaymentService.loadTournamentPlayers(pagedTournament, {
+      forceRefresh: true,
+    });
+
+    expect(getSpy).toHaveBeenCalledWith("/sports/tournaments/205/payments?page=0&size=100");
+    expect(getSpy).toHaveBeenCalledWith("/sports/tournaments/205/payments?page=1&size=100");
+
+    const fifty = players.find((p) => p.playerKey === "user_50")!;
+    const sixty = players.find((p) => p.playerKey === "user_60")!;
+    const seventy = players.find((p) => p.playerKey === "user_70")!;
+
+    expect(fifty.paymentStatus).toBe("PAID");
+    expect(fifty.payment?.amount).toBe(500);
+    expect(sixty.paymentStatus).toBe("PAID");
+    expect(sixty.payment?.paymentMode).toBe("CASH");
+    expect(seventy.paymentStatus).toBe("UNPAID");
+    expect(seventy.payment).toBeUndefined();
+  });
+
+  it("invalidates roster cache when recordPayment or markUnpaid completes", async () => {
+    vi.spyOn(apiClient, "get").mockImplementation(async (url: string) => {
+      if (url.includes("/all-registrations")) return mockBatchRegistrations as any;
+      if (url.includes("/payments")) return { content: [], totalPages: 1 } as any;
+      return [] as any;
+    });
+    const postSpy = vi.spyOn(apiClient, "post").mockImplementation(async (url: string) => {
+      if (url.includes("/mark-paid")) {
+        return {
+          id: 99,
+          tournamentId: 100,
+          playerKey: "user_50",
+          playerName: "Player Fifty",
+          paymentStatus: "PAID",
+          amount: 500,
+          paymentMode: "UPI",
+        } as any;
+      }
+      return undefined as any;
+    });
+
+    await tournamentPaymentService.loadTournamentPlayers(mockTournament);
+    expect(tournamentPaymentService.getCachedPlayers(100)).not.toBeNull();
+
+    await tournamentPaymentService.recordPayment(100, {
+      playerKey: "user_50",
+      playerName: "Player Fifty",
+      amount: 500,
+      paymentMode: "UPI",
+    });
+    expect(tournamentPaymentService.getCachedPlayers(100)).toBeNull();
+
+    await tournamentPaymentService.loadTournamentPlayers(mockTournament);
+    expect(tournamentPaymentService.getCachedPlayers(100)).not.toBeNull();
+
+    await tournamentPaymentService.markUnpaid(100, "user_50");
+    expect(tournamentPaymentService.getCachedPlayers(100)).toBeNull();
+    expect(postSpy).toHaveBeenCalledTimes(2);
+  });
 });
 

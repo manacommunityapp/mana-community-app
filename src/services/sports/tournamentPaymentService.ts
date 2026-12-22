@@ -105,6 +105,42 @@ interface TournamentRosterCacheEntry {
 const tournamentRosterCache = new Map<number, TournamentRosterCacheEntry>();
 const CACHE_TTL_MS = 60_000; // 60 seconds TTL for instant warm loads
 
+type PaginatedPaymentResponse =
+  | TournamentPlayerPayment[]
+  | { content?: TournamentPlayerPayment[]; totalPages?: number; number?: number };
+
+/** Extracts rows and page count from either an array or a Spring Page response. */
+function extractPaymentPage(
+  response: PaginatedPaymentResponse | null | undefined
+): { items: TournamentPlayerPayment[]; totalPages: number } | null {
+  if (Array.isArray(response)) {
+    return { items: response, totalPages: 1 };
+  }
+  if (response && Array.isArray(response.content)) {
+    const totalPages =
+      typeof response.totalPages === "number" && response.totalPages > 0
+        ? response.totalPages
+        : 1;
+    return { items: response.content, totalPages };
+  }
+  return null;
+}
+
+/** Normalizes server payment records so VOIDED/UNPAID rows are treated as unpaid. */
+function resolveActivePayment(payment?: TournamentPlayerPayment): {
+  payment?: TournamentPlayerPayment;
+  paymentStatus: "PAID" | "UNPAID" | "WAIVED";
+} {
+  if (!payment) {
+    return { payment: undefined, paymentStatus: "UNPAID" };
+  }
+  const normalized = String(payment.paymentStatus || "").toUpperCase();
+  if (normalized === "PAID" || normalized === "WAIVED") {
+    return { payment, paymentStatus: normalized };
+  }
+  return { payment: undefined, paymentStatus: "UNPAID" };
+}
+
 export const tournamentPaymentService = {
   /**
    * Retrieve cached tournament players if fresh (younger than 60s)
@@ -149,7 +185,9 @@ export const tournamentPaymentService = {
     options?: { forceRefresh?: boolean }
   ): Promise<UniqueTournamentPlayer[]> {
     const tournamentId = tournament.id;
-    if (!options?.forceRefresh) {
+    if (options?.forceRefresh) {
+      apiClient.clearCache();
+    } else {
       const cached = this.getCachedPlayers(tournamentId);
       if (cached && cached.length > 0) {
         return cached;
@@ -262,20 +300,51 @@ export const tournamentPaymentService = {
   }> {
     const local = getLocalPayments(tournamentId);
     try {
-      const serverPayments = await apiClient.get<TournamentPlayerPayment[]>(
-        `/sports/tournaments/${tournamentId}/payments`
+      const firstResponse = await apiClient.get<PaginatedPaymentResponse>(
+        `/sports/tournaments/${tournamentId}/payments?page=0&size=100`
       );
-      if (Array.isArray(serverPayments)) {
+      const firstPage = extractPaymentPage(firstResponse);
+      if (firstPage) {
+        const allServerPayments = [...firstPage.items];
+        if (firstPage.totalPages > 1) {
+          const remainingResponses = await Promise.all(
+            Array.from({ length: firstPage.totalPages - 1 }, (_, index) =>
+              apiClient.get<PaginatedPaymentResponse>(
+                `/sports/tournaments/${tournamentId}/payments?page=${index + 1}&size=100`
+              )
+            )
+          );
+          remainingResponses.forEach((resp) => {
+            const page = extractPaymentPage(resp);
+            if (page) {
+              allServerPayments.push(...page.items);
+            }
+          });
+        }
+
         const map: Record<string, TournamentPlayerPayment> = { ...local };
-        const serverKeys = new Set(serverPayments.map((payment) => payment.playerKey).filter(Boolean));
-        serverPayments.forEach((p) => {
-          if (p.playerKey) {
-            map[p.playerKey] = p;
+        const serverKeys = new Set(
+          allServerPayments.map((payment) => payment.playerKey).filter(Boolean)
+        );
+        allServerPayments.forEach((p) => {
+          if (!p.playerKey) return;
+          const resolved = resolveActivePayment(p);
+          if (resolved.payment) {
+            map[p.playerKey] = resolved.payment;
+          } else {
+            // Clear VOIDED/UNPAID server records so stale local paid state is not kept
+            delete map[p.playerKey];
           }
         });
         saveLocalPayments(tournamentId, map);
-        const hasLocalOnlyPayments = Object.keys(local).some((playerKey) => !serverKeys.has(playerKey));
-        return { payments: map, source: hasLocalOnlyPayments ? "SERVER_AND_LOCAL" : "SERVER", serverPlayerKeys: [...serverKeys] };
+        const hasLocalOnlyPayments = Object.keys(local).some(
+          (playerKey) => !serverKeys.has(playerKey)
+        );
+        return {
+          payments: map,
+          source: hasLocalOnlyPayments ? "SERVER_AND_LOCAL" : "SERVER",
+          serverPlayerKeys: [...serverKeys],
+        };
       }
     } catch {
       // Backend endpoint might not be deployed yet or offline; fallback to safe local storage
@@ -300,6 +369,8 @@ export const tournamentPaymentService = {
     const localMap = getLocalPayments(tournamentId);
     localMap[saved.playerKey] = saved;
     saveLocalPayments(tournamentId, localMap);
+    this.invalidateRosterCache(tournamentId);
+    apiClient.clearCache();
 
     return saved;
   },
@@ -317,6 +388,8 @@ export const tournamentPaymentService = {
     const localMap = getLocalPayments(tournamentId);
     delete localMap[playerKey];
     saveLocalPayments(tournamentId, localMap);
+    this.invalidateRosterCache(tournamentId);
+    apiClient.clearCache();
   },
 
   /**
@@ -471,7 +544,7 @@ export const tournamentPaymentService = {
           if (!existing.flatNumber && reg.flatNumber) existing.flatNumber = reg.flatNumber;
           if (!existing.relation && reg.relation) existing.relation = reg.relation;
         } else {
-          const payment = paymentsMap[key];
+          const resolved = resolveActivePayment(paymentsMap[key]);
           playerMap.set(key, {
             playerKey: key,
             playerName: reg.playerName || "Participant",
@@ -483,8 +556,8 @@ export const tournamentPaymentService = {
             familyMemberId,
             isPartnerOnly: false,
             registeredEvents: [eventDetail],
-            payment,
-            paymentStatus: payment?.paymentStatus || "UNPAID",
+            payment: resolved.payment,
+            paymentStatus: resolved.paymentStatus,
           });
         }
 
@@ -638,7 +711,7 @@ export const tournamentPaymentService = {
               if (!existingPartner.flatNumber && partnerFlat) existingPartner.flatNumber = partnerFlat;
               if (!existingPartner.relation && partnerRelation) existingPartner.relation = partnerRelation;
             } else {
-              const payment = paymentsMap[partnerKey];
+              const resolvedPartner = resolveActivePayment(paymentsMap[partnerKey]);
               playerMap.set(partnerKey, {
                 playerKey: partnerKey,
                 playerName: partnerName,
@@ -650,8 +723,8 @@ export const tournamentPaymentService = {
                 familyMemberId: partnerFamilyMemberId,
                 isPartnerOnly: true,
                 registeredEvents: [partnerEventDetail],
-                payment,
-                paymentStatus: payment?.paymentStatus || "UNPAID",
+                payment: resolvedPartner.payment,
+                paymentStatus: resolvedPartner.paymentStatus,
               });
             }
           }
