@@ -44,6 +44,8 @@ export const SchoolBusView: React.FC = () => {
   const [routes, setRoutes] = useState<BusRoute[]>([]);
   const [selectedRouteId, setSelectedRouteId] = useState<number>(1);
   const [passengers, setPassengers] = useState<StudentPassenger[]>([]);
+  // The passenger list (children, stops, parents' phones) is for society staff and the bus crew only.
+  const [passengersHidden, setPassengersHidden] = useState(false);
   const [loading, setLoading] = useState(true);
   const [showGeofenceModal, setShowGeofenceModal] = useState(false);
 
@@ -55,6 +57,16 @@ export const SchoolBusView: React.FC = () => {
     pushNotifications: true,
   });
 
+  const loadPassengers = async (routeId: number) => {
+    try {
+      setPassengers(await schoolBusService.getPassengers(routeId));
+      setPassengersHidden(false);
+    } catch {
+      setPassengers([]);
+      setPassengersHidden(true);
+    }
+  };
+
   useEffect(() => {
     const loadData = async () => {
       try {
@@ -62,8 +74,7 @@ export const SchoolBusView: React.FC = () => {
         const rList = await schoolBusService.listRoutes();
         setRoutes(rList);
         if (rList.length > 0) {
-          const pass = await schoolBusService.getPassengers(rList[0].id);
-          setPassengers(pass);
+          await loadPassengers(rList[0].id);
         }
       } finally {
         setLoading(false);
@@ -74,8 +85,7 @@ export const SchoolBusView: React.FC = () => {
 
   const handleSelectRoute = async (routeId: number) => {
     setSelectedRouteId(routeId);
-    const pass = await schoolBusService.getPassengers(routeId);
-    setPassengers(pass);
+    await loadPassengers(routeId);
   };
 
   const activeRoute = routes.find(r => r.id === selectedRouteId) || routes[0];
@@ -253,6 +263,13 @@ export const SchoolBusView: React.FC = () => {
           </Paper>
 
           {/* Student Passenger Manifest */}
+          {passengersHidden ? (
+          <Paper sx={{ borderRadius: '20px', p: 3, border: '1px solid rgba(255,255,255,0.08)' }}>
+            <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.6)' }}>
+              The passenger list is visible to society staff and this bus's driver and attendant. Track your own child from My children.
+            </Typography>
+          </Paper>
+          ) : (
           <Paper sx={{ borderRadius: '20px', overflow: 'hidden', border: '1px solid rgba(255,255,255,0.08)' }}>
             <Box sx={{ p: 2.5, borderBottom: '1px solid rgba(255,255,255,0.06)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <Box>
@@ -312,6 +329,7 @@ export const SchoolBusView: React.FC = () => {
               </TableBody>
             </Table>
           </Paper>
+          )}
         </>
       )}
 
