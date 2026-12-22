@@ -213,3 +213,26 @@ No route in this source trace is marked `ready to extract` until backend
 authorization and tenant behavior are confirmed. Donations, group orders,
 lost-and-found, disputes, vendor storefronts, marketplace moderation/admin,
 flash sales, and full query-tab compatibility remain to be mapped.
+
+## Reviewed resident and operations extraction slices
+
+These source routes have a mapped standalone counterpart for the listed
+workflows. The legacy routes contain additional tabs and variants. Complete
+legacy URL and deployment parity remains pending for the full source route.
+
+| Legacy route | Target portal route | Access review | Backend and remaining scope |
+| --- | --- | --- | --- |
+| /events and /events/schedule | resident /events | EVENTS module; event view permissions; Register Event for the free registration action | GET /events derives the active community in the portal; direct free registration validates event community. New paid registration requires a reservation lifecycle. Specialised events and schedule variants remain in the legacy app. |
+| /events/registration | resident /activities | EVENTS module and event registration/view permission | Personal registration history and existing confirmed reservation payment recovery, using the registration ID and the active community. New registration, specialised activities and manual-payment proof review remain pending. |
+| /bookings and /amenity-access | resident /bookings; operations /amenity-gate | BOOKINGS module and View Resource Booking for resident; operations requires Manage Gate or Manage Resources | Shared facility availability, booking history, paid checkout and resident cancellation. Amenity gate uses backend-checked booking eligibility. Legacy rescheduling and additional resource-management tabs remain pending. |
+| /helpdesk | resident /helpdesk | HELPDESK module, View Tickets, Create Ticket for submission | Resident-owned ticket history and creation use the existing backend; admin/dispatch/reporting tabs need separate mapping. |
+| /guards | operations /guard-roster | GUARDS module, View Guards and Manage Guards for scheduling | GET /guards/shifts/range and POST /guards/shifts scope the caller community. Profiles, SOS, diary, patrol, attendance verification and performance tabs still require extraction. |
+| /parking | operations /parking-sessions | PARKING module, community staff role, View Parking for reads and Manage Parking for arrival/departure | GET /parking/sessions/active/summary, POST /parking/sessions/check-in and POST /parking/sessions/{id}/check-out. The updated backend enforces the active community and permissions, records audit entries and rejects cross-community slots. Slot assignment, resident booking, ANPR, EV and enforcement workflows are separate. |
+| /gate/operations, /visitors and /parcels | operations /visitor-entry, /gate-management, /deliveries, /group-arrivals, /tower-arrivals, /parcels | VISITORS module and Manage Gate for gate operations; parcel staff role with View Visitors or View Admin | Existing community-scoped visitor, group, tower and parcel APIs. Trusted visitor and group invitation administration, legacy filters and all external deep links need parity review. |
+
+Build verification and backend regression checks are tracked in the linked
+pull requests in [the architecture status](./README.md). Keep generated
+inventory review statuses pending for full legacy routes until deployed portal
+URLs, tenant isolation, permission combinations and all remaining tabs have
+been smoke-tested. The first development URL and host delivery plan are in
+[the development deployment guide](../../../deploy/portals/README.md).

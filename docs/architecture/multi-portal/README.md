@@ -304,13 +304,41 @@ appointment workflows still need their respective contracts.
 | Resident | Hosted payment recovery for existing confirmed event reservations with initiated fees | [mana-resident-app#4](https://github.com/manacommunityapp/mana-resident-app/pull/4) |
 | Shared backend | Direct paid event register endpoint rejects mismatched event and registration payment references | [mana-community-service#482](https://github.com/manacommunityapp/mana-community-service/pull/482) |
 
-The first four changes have merged into develop and the SDK release succeeded.
-The event recovery and reference integrity changes are tracked in their linked
-pull requests. Deploy the backend correction before enabling the event recovery
+All six changes in this table have merged into develop, and the SDK release
+succeeded. Deploy the backend correction before enabling the event recovery
 workflow. Existing paid event reservations use their registration ID. New paid
 event registration still needs a reservation lifecycle, capacity enforcement,
 expiry and late-payment/refund handling; specialised activity and proof-based
 payment workflows have separate rules.
+
+## Resident and Operations route access
+
+| Repository | Implementation | Pull request |
+| --- | --- | --- |
+| Resident | Module and permission gates for events, registrations, bookings, facilities and helpdesk; overview calls respect feature access | [mana-resident-app#5](https://github.com/manacommunityapp/mana-resident-app/pull/5) |
+| Operations | Community guard duty roster and authorized shift scheduling | [mana-operations-app#3](https://github.com/manacommunityapp/mana-operations-app/pull/3) |
+| Shared backend | Parking session tenant and staff permission enforcement, required central audit, foreign-slot rejection and check-in retry safety | [mana-community-service#483](https://github.com/manacommunityapp/mana-community-service/pull/483) |
+| Operations | Active parking sessions with confirmed entry and departure; route-level community module and permission checks for existing gate workflows | [mana-operations-app#4](https://github.com/manacommunityapp/mana-operations-app/pull/4) |
+
+The resident, roster, parking backend and UI changes have merged into develop.
+The new parking workflow still requires the backend deployment before it is
+enabled in a live workspace.
+The [route review backlog](./route-review-backlog.md) records the extracted
+resident and operations route boundaries and the remaining compatibility checks.
+
+## Development portal delivery
+
+Each of the eight portal repositories has a tested standalone container image.
+The shared UI kit 0.1.1 is published privately and its date, notification and
+profile components are consumed by all eight portals. Each portal now
+publishes `develop` and commit-tagged images privately to GHCR. The main
+repository Lightsail deployment path is prepared on the current branch.
+
+The [development deployment guide](../../../deploy/portals/README.md) defines
+the eight `*.dev.manacommunityhub.com` URLs, loopback container ports, shared
+development API upstream and deployment preconditions. The current host only
+has a certificate for `dev.manacommunityhub.com`; separate portal TLS
+certificates and DNS records are still required before first rollout.
 
 Production activation requires portal deployment targets, TLS domains, gateway
 account settings and allowed checkout domains, sandbox smoke verification,
