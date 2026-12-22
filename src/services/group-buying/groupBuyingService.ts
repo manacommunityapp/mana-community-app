@@ -1,7 +1,7 @@
 import { apiClient } from "../common/apiClient";
 
 export type DealStatus = "ACTIVE" | "FUNDED" | "FULFILLED" | "CANCELLED";
-export type OrderStatus = "CONFIRMED" | "PROCESSING" | "READY" | "DELIVERED" | "CANCELLED";
+export type OrderStatus = "PENDING_PAYMENT" | "CONFIRMED" | "PROCESSING" | "READY" | "READY_FOR_PICKUP" | "PICKED_UP" | "DELIVERED" | "CANCELLED" | "REFUNDED";
 export type DisputeStatus = "OPEN" | "UNDER_REVIEW" | "RESOLVED" | "ESCALATED";
 export type FulfillmentType = "PICKUP" | "DELIVERY";
 export type PaymentMethod = "UPI" | "ESCROW" | "CARD" | "WALLET";
@@ -64,12 +64,16 @@ export interface GroupOrder {
   status: OrderStatus;
   orderedAt: string;
   qrCode: string;
+  pickupDate?: string;
   fulfillment: FulfillmentType;
   paymentMethod: PaymentMethod;
   pickupPoint?: string;
   deliveryAddress?: string;
   vendorName?: string;
   reviewed?: boolean;
+  collectorName?: string;
+  collectorRelation?: string;
+  collectorPin?: string;
 }
 
 export interface DemandItem {
@@ -226,7 +230,7 @@ export interface PickupPass {
   quantity: number;
   pickupPoint: string;
   pickupDate: string;
-  authorizedCollectors: { name: string; phone: string }[];
+  authorizedCollectors: { name: string; relation?: string; pin?: string }[];
   status: "PENDING" | "COLLECTED" | "EXPIRED";
 }
 
@@ -388,6 +392,31 @@ function mapBackendMonthlyBasket(basket: any): MonthlyBasket {
   };
 }
 
+function mapBackendGroupOrder(order: any): GroupOrder {
+  return {
+    id: String(order.orderNumber || order.id),
+    commerceOrderId: order.commerceOrderId,
+    orderNumber: order.orderNumber,
+    dealId: String(order.dealId || ""),
+    dealTitle: order.dealTitle || "Group Order",
+    quantity: Number(order.quantity || order.qty || 1),
+    pricePerUnit: Number(order.unitPrice ?? order.pricePerUnit ?? 0),
+    totalAmount: Number(order.totalAmount ?? order.total ?? 0),
+    status: (order.status || "CONFIRMED") as OrderStatus,
+    orderedAt: order.createdAt || new Date().toISOString(),
+    qrCode: String(order.qrToken || order.qrCode || ""),
+    pickupDate: order.pickupDate,
+    fulfillment: (order.fulfillmentType || "PICKUP") as FulfillmentType,
+    paymentMethod: (order.paymentMethod || order.paymentType || "UPI") as PaymentMethod,
+    pickupPoint: order.pickupPoint,
+    vendorName: order.vendorName,
+    reviewed: order.reviewed,
+    collectorName: order.collectorName,
+    collectorRelation: order.collectorRelation,
+    collectorPin: order.collectorPin,
+  };
+}
+
 function mapBackendDemand(d: any): DemandItem {
   return {
     id: String(d.id),
@@ -528,7 +557,7 @@ export const groupBuyingService = {
       totalAmount: resp.totalAmount || (price * quantity),
       status: (resp.status || "PENDING_PAYMENT") as OrderStatus,
       orderedAt: resp.createdAt || new Date().toISOString(),
-      qrCode: resp.qrToken || resp.qrCode || `QR-${dealId.toUpperCase()}-${Date.now()}`,
+      qrCode: resp.qrToken || resp.qrCode || "",
       fulfillment,
       paymentMethod,
       pickupPoint: pickupPoint || deal?.pickupPoints[0] || "Clubhouse",
@@ -572,23 +601,7 @@ export const groupBuyingService = {
     try {
       const data = await apiClient.get<any[]>("/group-buying/my-orders");
       if (Array.isArray(data) && data.length > 0) {
-        return data.map((o: any) => ({
-          id: String(o.orderNumber || o.id),
-          orderNumber: o.orderNumber,
-          dealId: String(o.dealId || ""),
-          dealTitle: o.dealTitle || "Group Order",
-          quantity: Number(o.quantity || 1),
-          pricePerUnit: Number(o.pricePerUnit || 0),
-          totalAmount: Number(o.totalAmount || 0),
-          status: (o.status || "CONFIRMED") as OrderStatus,
-          orderedAt: o.createdAt || new Date().toISOString(),
-          qrCode: o.qrCode || `QR-${o.id}`,
-          fulfillment: (o.fulfillmentType || "PICKUP") as FulfillmentType,
-          paymentMethod: (o.paymentType || "UPI") as PaymentMethod,
-          pickupPoint: o.pickupPoint,
-          vendorName: o.vendorName,
-          reviewed: o.reviewed,
-        }));
+        return data.map(mapBackendGroupOrder);
       }
     } catch {}
     return this.getMyOrders(userId);
@@ -828,34 +841,35 @@ export const groupBuyingService = {
     return liveSavings;
   },
 
-  getPickupPass(orderId: string): PickupPass | undefined {
-    const order = loadOrders().find(o => o.id === orderId);
+  async fetchPickupPass(orderId: string): Promise<PickupPass | undefined> {
+    const orders = await apiClient.get<any[]>("/group-buying/my-orders");
+    const rawOrder = Array.isArray(orders) ? orders.find((order) => String(order.orderNumber || order.id) === orderId) : undefined;
+    const order = rawOrder ? mapBackendGroupOrder(rawOrder) : undefined;
     if (!order) return undefined;
     return {
       orderId: order.id,
       qrCode: order.qrCode,
       dealTitle: order.dealTitle,
       quantity: order.quantity,
-      pickupPoint: order.pickupPoint || "Clubhouse",
-      pickupDate: new Date(Date.now() + 3 * 86400000).toISOString(),
-      authorizedCollectors: [],
-      status: order.status === "DELIVERED" ? "COLLECTED" : "PENDING",
+      pickupPoint: order.pickupPoint || "Pickup point to be confirmed",
+      pickupDate: order.pickupDate || "",
+      authorizedCollectors: order.collectorName ? [{ name: order.collectorName, relation: order.collectorRelation, pin: order.collectorPin }] : [],
+      status: order.status === "DELIVERED" || order.status === "PICKED_UP" ? "COLLECTED" : "PENDING",
     };
   },
 
-  verifyPickupToken(token: string): { valid: boolean; orderDetails?: GroupOrder } {
-    const orders = loadOrders();
-    const order = orders.find(o => o.qrCode === token);
-    return { valid: !!order, orderDetails: order };
+  async authorizePickupCollector(orderId: string, name: string, relation?: string): Promise<PickupPass["authorizedCollectors"][number]> {
+    const result = await apiClient.post<any>(`/group-buying/orders/${encodeURIComponent(orderId)}/authorize-collector`, { name, relation });
+    return { name: result.collectorName || name, relation: result.collectorRelation || relation, pin: result.collectorPin || result.pin };
   },
 
-  confirmHandover(orderId: string): void {
-    const orders = loadOrders();
-    const idx = orders.findIndex(o => o.id === orderId);
-    if (idx >= 0) {
-      orders[idx].status = "DELIVERED";
-      saveOrders(orders);
-    }
+  async verifyPickupToken(token: string, collectorPin?: string): Promise<{ valid: boolean; message?: string; orderDetails?: GroupOrder }> {
+    const result = await apiClient.post<any>("/group-buying/orders/verify-pickup", { qrToken: token, collectorPin });
+    return {
+      valid: Boolean(result.valid),
+      message: result.message,
+      orderDetails: result.order ? mapBackendGroupOrder(result.order) : undefined,
+    };
   },
 
   submitReview(review: OrderReview): void {

@@ -120,3 +120,55 @@ describe("groupBuyingService monthly baskets", () => {
     expect(apiClient.post).toHaveBeenCalledWith("/group-buying/baskets/21/join");
   });
 });
+
+describe("groupBuyingService pickup pass", () => {
+  beforeEach(() => vi.resetAllMocks());
+
+  it("loads a pickup token and collector authorization from the signed-in user's backend orders", async () => {
+    vi.mocked(apiClient.get).mockResolvedValueOnce([
+      {
+        id: 41,
+        orderNumber: "GB-41",
+        dealId: 8,
+        dealTitle: "Rice bundle",
+        quantity: 2,
+        unitPrice: 400,
+        totalAmount: 800,
+        status: "READY_FOR_PICKUP",
+        qrToken: "secure-token-41",
+        pickupPoint: "Clubhouse desk",
+        pickupDate: "2026-06-25T10:00:00",
+        collectorName: "Asha",
+        collectorRelation: "Sister",
+        collectorPin: "4821",
+      },
+    ] as never);
+
+    await expect(groupBuyingService.fetchPickupPass("GB-41")).resolves.toEqual({
+      orderId: "GB-41",
+      qrCode: "secure-token-41",
+      dealTitle: "Rice bundle",
+      quantity: 2,
+      pickupPoint: "Clubhouse desk",
+      pickupDate: "2026-06-25T10:00:00",
+      authorizedCollectors: [{ name: "Asha", relation: "Sister", pin: "4821" }],
+      status: "PENDING",
+    });
+    expect(apiClient.get).toHaveBeenCalledWith("/group-buying/my-orders");
+  });
+
+  it("authorizes a collector and verifies pickup through backend endpoints", async () => {
+    vi.mocked(apiClient.post)
+      .mockResolvedValueOnce({ orderNumber: "GB-41", collectorName: "Asha", collectorRelation: "Sister", collectorPin: "4821" } as never)
+      .mockResolvedValueOnce({ valid: true, message: "Pickup verified", order: { id: 41, orderNumber: "GB-41", status: "PICKED_UP", qrToken: "secure-token-41" } } as never);
+
+    await expect(groupBuyingService.authorizePickupCollector("GB-41", "Asha", "Sister")).resolves.toEqual({ name: "Asha", relation: "Sister", pin: "4821" });
+    await expect(groupBuyingService.verifyPickupToken("secure-token-41", "4821")).resolves.toMatchObject({
+      valid: true,
+      message: "Pickup verified",
+      orderDetails: { id: "GB-41", status: "PICKED_UP" },
+    });
+    expect(apiClient.post).toHaveBeenNthCalledWith(1, "/group-buying/orders/GB-41/authorize-collector", { name: "Asha", relation: "Sister" });
+    expect(apiClient.post).toHaveBeenNthCalledWith(2, "/group-buying/orders/verify-pickup", { qrToken: "secure-token-41", collectorPin: "4821" });
+  });
+});

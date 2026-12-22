@@ -8,11 +8,15 @@ import { groupBuyingService, type GroupOrder } from "../../../services/group-buy
 import { useAuth } from "../../../contexts/AuthContext";
 
 const STATUS_COLORS: Record<string, { bg: string; text: string }> = {
+  PENDING_PAYMENT: { bg: "rgba(245,158,11,0.1)", text: "#f59e0b" },
   CONFIRMED: { bg: "rgba(59,130,246,0.1)", text: "#3b82f6" },
   PROCESSING: { bg: "rgba(245,158,11,0.1)", text: "#f59e0b" },
   READY: { bg: "rgba(139,92,246,0.1)", text: "#8b5cf6" },
+  READY_FOR_PICKUP: { bg: "rgba(139,92,246,0.1)", text: "#8b5cf6" },
+  PICKED_UP: { bg: "rgba(16,185,129,0.1)", text: "#10b981" },
   DELIVERED: { bg: "rgba(16,185,129,0.1)", text: "#10b981" },
   CANCELLED: { bg: "rgba(239,68,68,0.1)", text: "#ef4444" },
+  REFUNDED: { bg: "rgba(148,163,184,0.1)", text: "#64748b" },
 };
 
 export function MyOrders() {
