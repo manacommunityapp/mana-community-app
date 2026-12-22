@@ -45,6 +45,11 @@ lowercase portal commit SHA. It first verifies all private images are readable,
 then checks certificates, Nginx and Docker before it replaces any running
 containers. It uses the existing development API and does not change production.
 
+The first rollout preflight on 2026-12-22 stopped at private GHCR image access
+before it uploaded anything to the host. Grant `mana-community-app` read access
+to all eight portal packages, then update the release manifest to retry. The
+eight portal hostnames still need DNS records and matching TLS certificates.
+
 When DNS, TLS and GHCR repository access are ready, add or update this manifest
 to request a controlled rollout:
 
