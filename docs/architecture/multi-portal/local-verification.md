@@ -64,6 +64,8 @@ and persisted the acknowledged state in History.
 Operations has eight passing handover contract tests; Provider has five passing
 pagination contract tests. Backend `GuardShiftAndHandoverTest`,
 `PlatformDirectoryContractTest` and `OfficeParcelDeskTest` passed: eleven tests.
+The local shared-package suite passed 36 tests across six files, and all five
+package TypeScript checks passed.
 
 ## Changes delivered
 
@@ -92,6 +94,12 @@ pagination contract tests. Backend `GuardShiftAndHandoverTest`,
 - Extend populated workflow coverage beyond these selected paths: financial
   provider transactions, clinical workflows, notification delivery and broader
   record-level writes were not tested by this dataset.
+- Finish the shared healthcare gate rollout. The standalone SDK now matches
+  `HealthRecordAccess.OFFICE` and its focused test/typecheck pass, but [PR #3](https://github.com/manacommunityapp/mana-auth-sdk/pull/3)
+  remains open, the package has not been published, and portal lockfiles still
+  resolve the released version. Doctor-only and
+  hospital-admin access remain intentionally unverified and unsupported. See
+  [route-review-backlog.md](./route-review-backlog.md).
 - Complete hosting/TLS, cross-domain cookies, registry access and deployment
   checks before cutover. Local tests do not establish readiness to redirect
   existing users to the new portals.

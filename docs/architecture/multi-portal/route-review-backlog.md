@@ -191,20 +191,56 @@ registration and shows existing registrations; paid sign-up remains out of
 scope. Keep the route pending until the role decision, live API check, and
 payment behavior are recorded.
 
-### Operations shift handover (backend ownership enforced; extraction review open)
+### Healthcare office access (client/backend role alignment; implementation in review)
 
-The guard handover service scopes list methods to the caller's community,
-assigns newly created records to the caller's community, and rejects
-acknowledgment when the handover and caller community IDs do not match. The
-tenant check is recorded in develop commit `3d4b0ab0`. A local backend change
-also requires the existing `CommunityStaff` role set for handover reads,
-creation, and acknowledgment. Focused tests pass for member denial,
-cross-community denial, and no mutation after denial (4 handover tests passed).
-The Operations portal still needs to send required acknowledgments for
-unresolved items before this mutation can be exposed. The generic
-`StaffTaskController` also has no staff-scoped list/status flow; its `/my`
-method returns resident-assigned tasks. This is not sufficient to enable the
-proposed Operations Staff Tasks workspace.
+The currently extracted office endpoints for diagnostics, referrals, no-show
+review, provider credentials, follow-ups, and doctor utilization use backend
+`HealthRecordAccess.OFFICE`, which accepts `SUPER_ADMIN`, `ADMIN`,
+`SOCIETY_ADMIN`, or `COMMUNITY_ADMIN`. The backend derives the caller's
+community for office list requests and checks record ownership on writes.
+Previously, the shared client rule also admitted `DOCTOR`, `HOSPITAL_ADMIN`,
+`HEALTHCARE_ADMIN`, and two healthcare permission strings, even though those
+grants were not accepted by the office APIs.
+
+The shared auth SDK change is in draft [PR #3](https://github.com/manacommunityapp/mana-auth-sdk/pull/3),
+branch `codex/healthcare-office-authz`: it limits regular access to backend
+office roles, requires a selected community and the `HEALTH` module, and has a
+focused test for allowed and denied role/scope combinations (14 tests passed;
+package typecheck passed). It is not yet merged or published, so independently
+deployed portals that use the released SDK still need the updated package
+before the client and backend gates match. Keep patient-facing workflows
+separate. Add doctor or hospital access only after a backend authorization
+contract and community/record scope have been implemented and verified.
+
+### Operations shift handover (workflow and API boundary checked; cutover review open)
+
+The source app has two aliases, `/guard/handover` and `/security/handover`, for
+`GuardShiftHandover`; the inventory detects sign-in but no explicit route-level
+permission guard. The extracted Operations page is `/handovers`. Its workspace
+gate requires a selected community, the Visitors module, `Manage Gate`, and an
+authorized community staff role. Its API uses `GET /guard/handovers/today`,
+`GET /guard/handovers/history`, `POST /guard/handovers`, and
+`POST /guard/handovers/{id}/acknowledge`.
+
+On the backend, list and create operations derive community ownership from the
+signed-in user, and acknowledgment rejects a handover from another community.
+`CommunityStaff` is required on reads, creation, and acknowledgment. The service
+uses transactions for writes and reads, and repository queries fetch handover
+items with the parent record. This fixed an observed HTTP 500 when validating an
+incomplete receipt and when returning item details after the read transaction.
+Backend PR #493 is merged into `develop` (merge commit `935bce96`). The focused
+backend suites passed 11 tests; isolated two-community checks passed 16/16,
+including incomplete-receipt rejection, full receipt, and item reads in Today
+and History. Browser checks verified the action stays disabled until every
+unresolved item is selected and the acknowledged result appears in History.
+
+The extracted workflow is locally verified, but route cutover is still pending:
+map both source aliases and their query/history behavior to a portal host,
+confirm any external links, and deploy the backend transaction and staff-role
+changes before rollout. The generic `StaffTaskController` still has no verified
+staff-scoped list/status contract; its `/my` method returns resident-assigned
+tasks. Keep Operations Staff Tasks disabled until signed-in staff identity and
+community scope are enforced by the backend.
 
 ### Super Admin audit API trace (backend boundary confirmed)
 
