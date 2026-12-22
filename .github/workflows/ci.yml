@@ -41,6 +41,12 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=4096
         run: npm run lint -- --quiet
 
+      - name: Validate portal deployment script
+        run: bash -n deploy/portals/deploy-on-host.sh
+
+      - name: Validate portal compose configuration
+        run: docker compose --file deploy/portals/docker-compose.dev.yml config --quiet
+
   test-and-build:
     name: Unit Tests, Build & Bundle Budget
     runs-on: ubuntu-latest
