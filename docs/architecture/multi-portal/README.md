@@ -256,6 +256,8 @@ new apps do not copy components, auth checks or API code.
 - The 667-row route inventory is still an unreviewed candidate map. See
   `route-review-backlog.md` for the ordered review queue; no source route is
   approved for migration by the automated inventory alone.
+- The requested reference-product comparison is in
+  [reference-product-coverage-audit.md](./reference-product-coverage-audit.md).
 
 ## Next steps
 
