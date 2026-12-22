@@ -114,9 +114,9 @@ changes flow through backend APIs/events only.
 | 3 | Extract `mana-community-admin` | **Partial** — login/community gate, member directory, upcoming events, facilities directory, complaint details/comments/working-status updates, finance summary, and income/expenditure report |
 | 4 | Create `mana-super-admin` | **Partial** — shared login/session, super-admin-only workspace gate, protected community/organisation/user directories, and read-only permissions matrix; mutations and other platform workflows remain |
 | 5 | Extract `mana-vendor-portal` | **Partial** — shared login/session, store, products, inventory, orders, customers and settlement screens |
-| 6 | Extract & publish `mana-ui-kit` (shared packages started early) | **Foundation published** — five shared packages are private and versioned; current local versions are API SDK `0.1.4`, UI Kit `0.1.1`, and Auth SDK, Types and Config `0.1.0` |
+| 6 | Extract & publish `mana-ui-kit` (shared packages started early) | **Foundation published** — API SDK `0.1.4`, UI Kit `0.1.1`, Auth SDK `0.1.0`, Types `0.1.0`, and Config `0.1.0` are released; Auth SDK `0.1.1` is merged and tagged, but package publication is not yet verified |
 | 7 | Build `mana-sports-portal` | **Partial** — shared login/session, sports access gate, community tournament, trainer and session directories, platform coaching directories, karate attendance and community trainer reviews |
-| 8 | Build `mana-healthcare-portal` | **Partial** — shared login/session and healthcare access gate; diagnostics SLA, doctor utilization, referrals, no-show review and provider credential verification wired to office-scoped APIs |
+| 8 | Build `mana-healthcare-portal` | **Partial** — shared login/session and restricted office access; diagnostics, utilization, referrals, no-show review, provider credentials and follow-ups. Source caregiver-consent, diagnostics-order, telehealth and resident-health workflows remain under route review |
 | 9 | Build `mana-service-provider-portal` | **Partial** — shared login/session, provider service offerings, assigned requests and work orders |
 | 10 | Build `mana-operations-app` | **Partial** — visitor/gate workflows, parcels, arrivals, material and utility registers, housekeeping, guard roster, parking and multi-item shift handovers with searchable history are merged; staff tasks remain disabled |
 
@@ -256,6 +256,8 @@ new apps do not copy components, auth checks or API code.
 - The 667-row route inventory is still an unreviewed candidate map. See
   `route-review-backlog.md` for the ordered review queue; no source route is
   approved for migration by the automated inventory alone.
+- The requested reference-product comparison is in
+  [reference-product-coverage-audit.md](./reference-product-coverage-audit.md).
 
 ## Next steps
 
@@ -287,9 +289,9 @@ Authenticated local API/browser tests now verify full receipt and saved History.
 The history API is currently unpaginated, so filtering applies to returned
 records. See the Operations repository README for its contract and limits.
 
-1. Review and merge the healthcare office access alignment in standalone
-   [`mana-auth-sdk` PR #3](https://github.com/manacommunityapp/mana-auth-sdk/pull/3),
-   publish version `0.1.1`, then update portal lockfiles to consume it. It
+1. Verify the `mana-auth-sdk` `v0.1.1` publish workflow and registry package,
+   then update all eight portal package manifests and lockfiles to consume it.
+   The current local portal lockfiles still pin `0.1.0`. The change
    matches the current backend office roles and
    requires a selected community and HEALTH module. Keep doctor/hospital access
    pending until backend authorization and tenant scope support it; see the

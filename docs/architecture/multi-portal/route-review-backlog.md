@@ -191,7 +191,7 @@ registration and shows existing registrations; paid sign-up remains out of
 scope. Keep the route pending until the role decision, live API check, and
 payment behavior are recorded.
 
-### Healthcare office access (client/backend role alignment; implementation in review)
+### Healthcare office access (client/backend role aligned; package rollout pending)
 
 The currently extracted office endpoints for diagnostics, referrals, no-show
 review, provider credentials, follow-ups, and doctor utilization use backend
@@ -202,15 +202,30 @@ Previously, the shared client rule also admitted `DOCTOR`, `HOSPITAL_ADMIN`,
 `HEALTHCARE_ADMIN`, and two healthcare permission strings, even though those
 grants were not accepted by the office APIs.
 
-The shared auth SDK change is in draft [PR #3](https://github.com/manacommunityapp/mana-auth-sdk/pull/3),
-branch `codex/healthcare-office-authz`: it limits regular access to backend
-office roles, requires a selected community and the `HEALTH` module, and has a
-focused test for allowed and denied role/scope combinations (14 tests passed;
-package typecheck passed). It is not yet merged or published, so independently
-deployed portals that use the released SDK still need the updated package
-before the client and backend gates match. Keep patient-facing workflows
-separate. Add doctor or hospital access only after a backend authorization
-contract and community/record scope have been implemented and verified.
+The shared auth SDK change is merged to `develop` at `2a116d5`. It limits
+regular access to backend office roles, requires a selected community and the
+`HEALTH` module, and its full package suite passed (50 tests; typecheck passed).
+The source package is `0.1.1` and its `v0.1.1` release tag has been pushed;
+publication is not yet verified because the GitHub workflow API and private
+registry are unavailable from this environment. All eight portal lockfiles
+still pin `0.1.0`. Verify the release, then update/rebuild the portals before
+rollout. Keep patient-facing workflows separate. Add doctor or hospital access
+only after a backend authorization contract and community/record scope have
+been implemented and verified.
+
+#### Healthcare route parity slice (source reviewed; extraction incomplete)
+
+| Source path | Source component and access | Current extracted coverage | Remaining decision/check |
+| --- | --- | --- | --- |
+| `/healthcare` | `src/app/components/healthcare/HealthcareHub.tsx`; `adminOnly` plus `HEALTH_RECORDS` consent | Office no-shows, credentials, follow-ups, referrals and diagnostics have equivalents in the standalone portal | The source also has caregiver consent; confirm its office/resident roles and consent API before extraction. The source uses in-page tabs without a URL parameter. |
+| `/healthcare-ops` | `src/app/components/healthcare-ops/HealthcareHub.tsx`; `adminOnly` | No-shows, provider credentials, follow-ups, referrals and diagnostics are represented by extracted office screens | Source additionally has slot utilization and diagnostics order management; verify endpoint/response parity with the extracted utilization and diagnostics calls. It also has caregiver consent. |
+| `/healthcare/video-room`, `/health/video-room`, `/healthcare/video-room/:appointmentId` | `TelehealthVideoRoom`; authenticated and `HEALTH_RECORDS` consent | Not extracted | Confirm appointment membership, participant identity, room-token authorization, consent and old URL/deep-link behavior before exposing a portal route. |
+| `/health`, `/health/:tab`, `/health-dashboard` | Resident health portal/dashboard and a tab redirect; `HEALTH` module and consent on the page routes | Not extracted | Treat these as resident health workflows, separate from office operations. Resolve redirect targets, patient ownership, health-record consent and API scope before assigning them to the Resident portal. |
+
+These source routes overlap in office features but are not interchangeable.
+The standalone Healthcare portal currently covers a restricted office slice;
+it does not establish parity for caregiver consent, telehealth, resident health
+records, or every source diagnostics/utilization behavior.
 
 ### Operations shift handover (workflow and API boundary checked; cutover review open)
 
