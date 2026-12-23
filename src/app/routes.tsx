@@ -85,6 +85,8 @@ const SmartDevicesPage = lazyRoute(() => import("./components/ops/SmartDevicesPa
 const CommunityWalletPage = lazyRoute(() => import("./components/finance/CommunityWalletPage"));
 const IoTSensorDashboard = lazyRoute(() => import("./components/iot/IoTSensorDashboard"));
 const ReputationPage = lazyRoute(() => import("./components/profile/ReputationPage"));
+const AnalyticsHub = lazyRoute(() => import("./components/analytics/AnalyticsHub"));
+const AnalyticsModulePage = lazyRoute(() => import("./components/analytics/AnalyticsModulePage"));
 const InsightsDashboard = lazyRoute(() => import("./components/community-ops/InsightsDashboard"));
 const PlatformOpsDashboard = lazyRoute(() => import("./components/platform/PlatformOpsDashboard"));
 const ResidentDashboard = lazyRoute(() => import("./components/resident/ResidentDashboard"));
@@ -1052,6 +1054,10 @@ export const router = createBrowserRouter([
       { path: "finance/wallet", element: <PermissionGuard anyModules={["PAYMENTS", "FINANCE_MGMT"]}><CommunityWalletPage /></PermissionGuard> },
       { path: "ops/iot", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="COMMUNITY_MGMT"><IoTSensorDashboard /></PermissionGuard> },
       { path: "profile/reputation", element: <PermissionGuard requiredModule="COMMUNITY_FEED"><ReputationPage /></PermissionGuard> },
+      // Which modules and pages a person may open is decided by the server.
+      { path: "analytics", element: <PermissionGuard><AnalyticsHub /></PermissionGuard> },
+      { path: "analytics/:module", element: <PermissionGuard><AnalyticsModulePage /></PermissionGuard> },
+      { path: "analytics/:module/:page", element: <PermissionGuard><AnalyticsModulePage /></PermissionGuard> },
       { path: "ops/insights", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="COMMUNITY_MGMT"><InsightsDashboard /></PermissionGuard> },
       { path: "platform/ops", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="COMMUNITY_MGMT"><PlatformOpsDashboard /></PermissionGuard> },
       { path: "ops/community-manager", element: <PermissionGuard permission={VIEW_ADMIN} requiredModule="COMMUNITY_MGMT"><CommunityManagerDashboard /></PermissionGuard> },

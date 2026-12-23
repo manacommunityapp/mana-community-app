@@ -1508,6 +1508,23 @@ export const MENU_SECTIONS: MenuSectionDef[] = [
     title: "Portals & Operations",
     items: [
       {
+        id: "enterprise-portals.analytics",
+        label: "Analytics",
+        desc: "Figures and trends for every module",
+        icon: BarChart3,
+        to: "/analytics",
+        keywords: "analytics dashboard kpi trends reports insights statistics",
+        category: "Portals & Operations",
+        color: "text-indigo-600",
+        bg: "bg-indigo-50",
+        workspaces: ["operations"],
+        showInSidebar: true,
+        access: {
+          anyPermissions: [VIEW_ADMIN],
+          allowAnyAdminFallback: true,
+        },
+      },
+      {
         id: "enterprise.hrm",
         label: "Workforce HRM",
         desc: "Employees, attendance, shifts, payroll & leave desk",
