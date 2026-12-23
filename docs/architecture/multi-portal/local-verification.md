@@ -95,9 +95,13 @@ package TypeScript checks passed.
   provider transactions, clinical workflows, notification delivery and broader
   record-level writes were not tested by this dataset.
 - Finish the shared healthcare gate rollout. The standalone SDK fix is merged
-  into `develop` and all 50 auth SDK tests plus typecheck pass. Package `0.1.1`
-  has a pushed `v0.1.1` tag, but publication is unverified; all eight portal
-  lockfiles still resolve `0.1.0`.
+  into `develop`, and package `0.1.1` was published on 22 December 2026. All
+  eight portal lockfiles on `develop` still resolve `0.1.0`. On 23 December the
+  `claude/auth-sdk-0.1.1` branches passed a frozen install and build in every
+  portal, using packages checked against the published checksums (Config was
+  compiled locally). With a community admin account, the Healthcare build using
+  `0.1.0` was refused and the one using `0.1.1` opened, and its four pages
+  rendered saved records. A resident account was still refused.
   Doctor-only and hospital-admin access remain intentionally unverified and
   unsupported. See
   [route-review-backlog.md](./route-review-backlog.md).

@@ -96,7 +96,7 @@ npx playwright test -c playwright.live.config.ts e2e/live/group-buying-demand.sp
 
 ## Per-user vote contract
 
-Migration `V745__group_buy_demand_vote_uniqueness.sql` stores one row for each
+Migration `V747__group_buy_demand_vote_uniqueness.sql` stores one row for each
 demand and user pair. The database primary key makes repeated submissions
 idempotent. A demand row lock serializes vote changes with other votes and
 offer acceptance. Only a newly inserted vote increments both displayed counts.
@@ -113,8 +113,27 @@ Focused unit tests cover repeated submissions, counter changes, viewer-specific
 state, creator votes, closed requests, and community isolation. Browser
 contract tests cover persisted vote state and historical counts. The live
 isolated PostgreSQL test additionally checks simultaneous requests, repeat
-submissions, wrong-community access, and database uniqueness. Full local Maven
-verification and deployment checks remain broader backend tasks.
+submissions, wrong-community access, and database uniqueness.
+
+### Verified against a real server on 23 December 2026
+
+Backend `03fe1516`, packaged with Maven and run against a separate PostgreSQL
+database that still had the schema from before votes were recorded:
+
+- `V747` applied to existing demands (totals 7, 1, 0, 3 and a closed 5): totals
+  were kept, the creator became the one recorded voter, and the rest moved to
+  `legacy_upvotes_count`. A total of 0 becomes 1, for the creator.
+- 16 simultaneous votes from one user all succeeded and counted once.
+- 16 users voting twice each at the same moment counted 16, three times out of
+  three.
+- Votes sent while an offer was being accepted: every accepted vote was counted,
+  later ones were refused, and one deal was created, five times out of five.
+- Six simultaneous acceptances of one offer created one deal; five got 409.
+- Votes from another community got 403, and closed demands got 409.
+- Every total equalled its historical count plus its recorded votes afterwards.
+
+These checks used the API. The browser case above was not rerun. Backend CI and
+the development deployment, which runs the migration, passed for the same commit.
 
 The backend also includes static reliability metrics; this UI omits them until
 there is a verified data contract. The wider selected-community acceptance
