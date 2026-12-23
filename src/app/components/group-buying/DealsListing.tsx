@@ -74,7 +74,7 @@ export function DealsListing() {
                 <div style={{ padding: "12px 14px 14px" }}>
                   <div style={{ fontSize: 14, fontWeight: 700, color: "var(--text)", marginBottom: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{deal.title}</div>
                   <div style={{ fontSize: 10, color: "var(--muted)", marginBottom: 10, display: "flex", alignItems: "center", gap: 6 }}>
-                    {deal.vendor} <Star size={8} style={{ color: "#f59e0b", fill: "#f59e0b" }} /> {deal.vendorRating}
+                    {deal.vendor} {deal.vendorRating !== undefined && <><Star size={8} style={{ color: "#f59e0b", fill: "#f59e0b" }} /> {deal.vendorRating}</>}
                   </div>
 
                   <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginBottom: 8 }}>

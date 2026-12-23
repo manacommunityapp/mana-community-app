@@ -56,7 +56,7 @@ export function DealDetail() {
       <h1 style={{ fontSize: 22, fontWeight: 800, color: "var(--text)", margin: "0 0 6px" }}>{deal.title}</h1>
       <button onClick={() => navigate(`/group-buying/vendor/${deal.vendorId}`)} style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: "none", cursor: "pointer", padding: 0, marginBottom: 14 }}>
         <span style={{ fontSize: 13, fontWeight: 600, color: "var(--muted)" }}>by {deal.vendor}</span>
-        <span style={{ display: "flex", alignItems: "center", gap: 2, fontSize: 12, color: "#f59e0b" }}><Star size={12} style={{ fill: "#f59e0b" }} /> {deal.vendorRating}</span>
+        {deal.vendorRating !== undefined && <span style={{ display: "flex", alignItems: "center", gap: 2, fontSize: 12, color: "#f59e0b" }}><Star size={12} style={{ fill: "#f59e0b" }} /> {deal.vendorRating}</span>}
         <ChevronRight size={12} style={{ color: "var(--muted)" }} />
       </button>
 

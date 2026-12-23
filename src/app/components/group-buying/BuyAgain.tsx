@@ -6,8 +6,20 @@ import { groupBuyingService } from "../../../services/group-buying/groupBuyingSe
 export function BuyAgain() {
   const navigate = useNavigate();
   const [items, setItems] = useState<ReturnType<typeof groupBuyingService.getBuyAgainSuggestions>>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  useEffect(() => { setItems(groupBuyingService.getBuyAgainSuggestions()); }, []);
+  useEffect(() => {
+    let active = true;
+    void Promise.all([groupBuyingService.fetchMyOrders(), groupBuyingService.fetchDeals()]).then(([orders, deals]) => {
+      if (active) setItems(groupBuyingService.getBuyAgainSuggestions(orders, deals));
+    }).catch(() => {
+      if (active) setError("Could not load your order history. Please refresh and try again.");
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, []);
 
   return (
     <div style={{ maxWidth: 900, margin: "0 auto", padding: "24px 16px" }}>
@@ -28,7 +40,7 @@ export function BuyAgain() {
         {items.map(item => {
           const currentPrice = item.currentPrice ?? item.lastPrice;
           const priceDrop = item.lastPrice - currentPrice;
-          const dropPct = Math.round((priceDrop / item.lastPrice) * 100);
+          const dropPct = item.lastPrice > 0 ? Math.round((priceDrop / item.lastPrice) * 100) : 0;
           return (
             <div key={item.dealId} style={{ padding: 18, borderRadius: 14, background: "var(--card)", border: "1px solid rgba(148,163,184,0.1)", display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
               <div style={{ width: 52, height: 52, borderRadius: 10, background: "rgba(6,182,212,0.08)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
@@ -51,7 +63,7 @@ export function BuyAgain() {
                     <TrendingDown size={10} /> ₹{priceDrop} cheaper ({dropPct}% off)
                   </div>
                 )}
-                <button onClick={() => navigate(`/group-buying/deals`)} style={{ padding: "6px 16px", borderRadius: 8, background: "#06b6d4", color: "#fff", border: "none", cursor: "pointer", fontSize: 11, fontWeight: 700 }}>
+                <button onClick={() => navigate(`/group-buying/deal/${item.dealId}`)} style={{ padding: "6px 16px", borderRadius: 8, background: "#06b6d4", color: "#fff", border: "none", cursor: "pointer", fontSize: 11, fontWeight: 700 }}>
                   Reorder
                 </button>
               </div>
@@ -59,6 +71,15 @@ export function BuyAgain() {
           );
         })}
       </div>
+      {loading && <p role="status">Loading previous purchases…</p>}
+      {error && <p role="alert">{error}</p>}
+      {!loading && !error && items.length === 0 && (
+        <div style={{ padding: 28, borderRadius: 14, background: "var(--card)", border: "1px solid rgba(148,163,184,0.1)", textAlign: "center" }}>
+          <p style={{ color: "var(--text)", fontWeight: 700, margin: "0 0 6px" }}>No previous group purchases are available to reorder</p>
+          <p style={{ color: "var(--muted)", fontSize: 12, margin: "0 0 14px" }}>Active deals you have ordered before will appear here.</p>
+          <button onClick={() => navigate("/group-buying/deals")} style={{ padding: "8px 16px", borderRadius: 8, background: "#06b6d4", color: "#fff", border: "none", cursor: "pointer", fontSize: 12, fontWeight: 700 }}>Browse deals</button>
+        </div>
+      )}
     </div>
   );
 }

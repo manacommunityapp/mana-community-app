@@ -1,8 +1,8 @@
 import { apiClient } from "../common/apiClient";
 
 export type DealStatus = "ACTIVE" | "FUNDED" | "FULFILLED" | "CANCELLED";
-export type OrderStatus = "CONFIRMED" | "PROCESSING" | "READY" | "DELIVERED" | "CANCELLED";
-export type DisputeStatus = "OPEN" | "UNDER_REVIEW" | "RESOLVED" | "ESCALATED";
+export type OrderStatus = "PENDING_PAYMENT" | "CONFIRMED" | "PROCESSING" | "PREPARING" | "OUT_FOR_DELIVERY" | "READY" | "READY_FOR_PICKUP" | "PICKED_UP" | "DELIVERED" | "CANCELLED" | "REFUNDED" | "DISPUTED";
+export type DisputeStatus = "SUBMITTED" | "OPEN" | "UNDER_REVIEW" | "RESOLVED" | "ESCALATED" | "REJECTED";
 export type FulfillmentType = "PICKUP" | "DELIVERY";
 export type PaymentMethod = "UPI" | "ESCROW" | "CARD" | "WALLET";
 
@@ -26,7 +26,7 @@ export interface GroupDeal {
   tiers: PriceTier[];
   vendor: string;
   vendorId: string;
-  vendorRating: number;
+  vendorRating?: number;
   vendorVerified?: boolean;
   endDate: string;
   dealEndsAt?: string;
@@ -64,12 +64,16 @@ export interface GroupOrder {
   status: OrderStatus;
   orderedAt: string;
   qrCode: string;
+  pickupDate?: string;
   fulfillment: FulfillmentType;
   paymentMethod: PaymentMethod;
   pickupPoint?: string;
   deliveryAddress?: string;
   vendorName?: string;
   reviewed?: boolean;
+  collectorName?: string;
+  collectorRelation?: string;
+  collectorPin?: string;
 }
 
 export interface DemandItem {
@@ -104,17 +108,8 @@ export interface VendorProfile {
   id: string;
   name: string;
   category: string;
-  rating: number;
-  totalOrders: number;
-  onTimeRate: number;
-  qualityScore: number;
-  responseTime: string;
-  verified: boolean;
-  gstVerified: boolean;
-  fssaiVerified: boolean;
-  since: string;
-  badges: string[];
-  products: { name: string; price: number; unit: string }[];
+  rating?: number;
+  products: { dealId: string; name: string; price: number }[];
 }
 
 export interface MonthlyBasketItem {
@@ -141,6 +136,7 @@ export interface MonthlyBasket {
   targetFamilies?: number;
   enrolledFamilies?: number;
   savings?: number;
+  isSubscribed?: boolean;
 }
 
 export interface FestivalCampaign {
@@ -199,23 +195,37 @@ export interface CommunitySavings {
 }
 
 export interface OrderReview {
+  id: string;
   orderId: string;
-  dealRating: number;
-  vendorRating: number;
-  tags: string[];
+  dealId: string;
+  productRating: number;
+  deliveryRating: number;
   comment: string;
   createdAt: string;
+}
+
+export type OrderReviewRequest = Pick<OrderReview, "orderId" | "dealId" | "productRating" | "deliveryRating" | "comment">;
+export type DisputeResolution = "REFUND" | "REPLACEMENT" | "EXCHANGE" | "REPAIR" | "OTHER";
+
+export interface OrderDisputeRequest {
+  orderId: string;
+  dealId: string;
+  reason: string;
+  description: string;
+  requestedResolution: DisputeResolution;
 }
 
 export interface OrderDispute {
   id: string;
   orderId: string;
-  category: "QUALITY" | "QUANTITY" | "WRONG_ITEM" | "DELAYED" | "NOT_RECEIVED";
+  dealId: string;
+  dealTitle?: string;
+  reason: string;
   description: string;
   status: DisputeStatus;
-  resolution?: string;
+  requestedResolution?: DisputeResolution;
+  vendorResponse?: string;
   createdAt: string;
-  escrowProtected: boolean;
 }
 
 export interface PickupPass {
@@ -225,7 +235,7 @@ export interface PickupPass {
   quantity: number;
   pickupPoint: string;
   pickupDate: string;
-  authorizedCollectors: { name: string; phone: string }[];
+  authorizedCollectors: { name: string; relation?: string; pin?: string }[];
   status: "PENDING" | "COLLECTED" | "EXPIRED";
 }
 
@@ -251,46 +261,6 @@ let liveSavings: CommunitySavings = {
   topCategories: [],
 };
 let liveBuyingGroups: BuyingGroup[] = [];
-
-const ORDERS_KEY = "mana_group_orders";
-const REVIEWS_KEY = "mana_group_reviews";
-const DISPUTES_KEY = "mana_group_disputes";
-
-function loadOrders(): GroupOrder[] {
-  try {
-    const raw = localStorage.getItem(ORDERS_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch {}
-  return [];
-}
-
-function saveOrders(orders: GroupOrder[]) {
-  try { localStorage.setItem(ORDERS_KEY, JSON.stringify(orders)); } catch {}
-}
-
-function loadReviews(): OrderReview[] {
-  try {
-    const raw = localStorage.getItem(REVIEWS_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch {}
-  return [];
-}
-
-function saveReviews(reviews: OrderReview[]) {
-  try { localStorage.setItem(REVIEWS_KEY, JSON.stringify(reviews)); } catch {}
-}
-
-function loadDisputes(): OrderDispute[] {
-  try {
-    const raw = localStorage.getItem(DISPUTES_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch {}
-  return [];
-}
-
-function saveDisputes(disputes: OrderDispute[]) {
-  try { localStorage.setItem(DISPUTES_KEY, JSON.stringify(disputes)); } catch {}
-}
 
 function getCurrentTierPrice(deal: GroupDeal): number {
   if (!deal.tiers || deal.tiers.length === 0) return deal.currentTierPrice || 0;
@@ -329,7 +299,7 @@ function mapBackendDeal(d: any): GroupDeal {
     tiers,
     vendor: d.vendor || d.vendorName || "Community Vendor",
     vendorId: d.vendorId ? String(d.vendorId) : "v-1",
-    vendorRating: Number(d.vendorRating ?? 4.5),
+    vendorRating: d.vendorRating === null || d.vendorRating === undefined ? undefined : Number(d.vendorRating),
     vendorVerified: d.vendorVerified ?? false,
     endDate: d.dealEndsAt || d.endDate || new Date(Date.now() + 7 * 86400000).toISOString(),
     status: (d.dealStatus || d.status || "ACTIVE") as DealStatus,
@@ -350,6 +320,65 @@ function mapBackendDeal(d: any): GroupDeal {
     committedQty: currentParticipants,
     targetQty: targetParticipants,
     daysLeft: d.daysLeft ?? Math.max(1, Math.round(((new Date(d.dealEndsAt || d.endDate || Date.now()).getTime()) - Date.now()) / 86400000)),
+  };
+}
+
+function mapBackendMonthlyBasket(basket: any): MonthlyBasket {
+  const items = Array.isArray(basket.items) ? basket.items.map((item: any) => {
+    if (typeof item === "string") return item;
+    return {
+      name: String(item.name || item.title || "Basket item"),
+      qty: String(item.qty ?? item.quantity ?? "1"),
+      price: Number(item.price ?? item.totalPrice ?? 0),
+    };
+  }) : [];
+  const totalPrice = Number(basket.groupPrice ?? basket.totalPrice ?? 0);
+  const regularPrice = Number(basket.mrpTotal ?? basket.regularPrice ?? 0);
+  const subscribers = Number(basket.committedFamilies ?? basket.enrolledFamilies ?? basket.subscribers ?? 0);
+  return {
+    id: String(basket.id),
+    name: basket.name || basket.title || "Community Basket",
+    title: basket.title || basket.name,
+    description: basket.description || basket.tagline || "",
+    items,
+    totalPrice,
+    regularPrice,
+    communityPrice: totalPrice,
+    subscribers,
+    frequency: "MONTHLY",
+    nextDelivery: basket.deliveryDate || "",
+    nextDeliveryDate: basket.deliveryDate,
+    vendor: "Community basket",
+    vendorRating: 0,
+    targetFamilies: Number(basket.targetFamilies ?? 0),
+    enrolledFamilies: Number(basket.enrolledFamilies ?? basket.committedFamilies ?? 0),
+    savings: Number(basket.totalSavings ?? (regularPrice - totalPrice)),
+    isSubscribed: Boolean(basket.isSubscribed),
+  };
+}
+
+function mapBackendGroupOrder(order: any): GroupOrder {
+  return {
+    id: String(order.orderNumber || order.id),
+    commerceOrderId: order.commerceOrderId,
+    orderNumber: order.orderNumber,
+    dealId: String(order.dealId || ""),
+    dealTitle: order.dealTitle || "Group Order",
+    quantity: Number(order.quantity || order.qty || 1),
+    pricePerUnit: Number(order.unitPrice ?? order.pricePerUnit ?? 0),
+    totalAmount: Number(order.totalAmount ?? order.total ?? 0),
+    status: (order.status || "CONFIRMED") as OrderStatus,
+    orderedAt: order.createdAt || new Date().toISOString(),
+    qrCode: String(order.qrToken || order.qrCode || ""),
+    pickupDate: order.pickupDate,
+    fulfillment: (order.fulfillmentType || "PICKUP") as FulfillmentType,
+    paymentMethod: (order.paymentMethod || order.paymentType || "UPI") as PaymentMethod,
+    pickupPoint: order.pickupPoint,
+    vendorName: order.vendorName,
+    reviewed: order.reviewed,
+    collectorName: order.collectorName,
+    collectorRelation: order.collectorRelation,
+    collectorPin: order.collectorPin,
   };
 }
 
@@ -493,15 +522,13 @@ export const groupBuyingService = {
       totalAmount: resp.totalAmount || (price * quantity),
       status: (resp.status || "PENDING_PAYMENT") as OrderStatus,
       orderedAt: resp.createdAt || new Date().toISOString(),
-      qrCode: resp.qrToken || resp.qrCode || `QR-${dealId.toUpperCase()}-${Date.now()}`,
+      qrCode: resp.qrToken || resp.qrCode || "",
       fulfillment,
       paymentMethod,
       pickupPoint: pickupPoint || deal?.pickupPoints[0] || "Clubhouse",
       deliveryAddress,
       vendorName: deal?.vendor || "Community Vendor",
     };
-    const orders = loadOrders();
-    saveOrders([order, ...orders]);
     return order;
   },
 
@@ -533,34 +560,15 @@ export const groupBuyingService = {
     return mapped;
   },
 
-  async fetchMyOrders(userId?: string): Promise<GroupOrder[]> {
-    try {
-      const data = await apiClient.get<any[]>("/group-buying/my-orders");
-      if (Array.isArray(data) && data.length > 0) {
-        return data.map((o: any) => ({
-          id: String(o.orderNumber || o.id),
-          orderNumber: o.orderNumber,
-          dealId: String(o.dealId || ""),
-          dealTitle: o.dealTitle || "Group Order",
-          quantity: Number(o.quantity || 1),
-          pricePerUnit: Number(o.pricePerUnit || 0),
-          totalAmount: Number(o.totalAmount || 0),
-          status: (o.status || "CONFIRMED") as OrderStatus,
-          orderedAt: o.createdAt || new Date().toISOString(),
-          qrCode: o.qrCode || `QR-${o.id}`,
-          fulfillment: (o.fulfillmentType || "PICKUP") as FulfillmentType,
-          paymentMethod: (o.paymentType || "UPI") as PaymentMethod,
-          pickupPoint: o.pickupPoint,
-          vendorName: o.vendorName,
-          reviewed: o.reviewed,
-        }));
-      }
-    } catch {}
-    return this.getMyOrders(userId);
+  async fetchMyOrders(_userId?: string): Promise<GroupOrder[]> {
+    const data = await apiClient.get<Parameters<typeof mapBackendGroupOrder>[0][]>("/group-buying/my-orders", { bypassCache: true });
+    if (!Array.isArray(data)) throw new Error("Invalid group order response. Please try again.");
+    return data.map(mapBackendGroupOrder);
   },
 
-  getMyOrders(_userId?: string): GroupOrder[] {
-    return loadOrders();
+  async fetchMyOrder(orderId: string): Promise<GroupOrder | undefined> {
+    const orders = await this.fetchMyOrders();
+    return orders.find((order) => order.id === orderId || order.orderNumber === orderId);
   },
 
   async fetchDemandBoard(): Promise<DemandItem[]> {
@@ -621,8 +629,22 @@ export const groupBuyingService = {
     return deal;
   },
 
-  getVendorProfile(_id: string): VendorProfile | undefined {
-    return undefined;
+  getVendorProfile(id: string): VendorProfile | undefined {
+    const deals = liveDeals.filter((deal) => deal.vendorId === id && deal.status === "ACTIVE");
+    if (deals.length === 0) return undefined;
+    const ratings = deals.map((deal) => deal.vendorRating).filter((rating): rating is number => rating !== undefined && Number.isFinite(rating) && rating > 0);
+    const categories = [...new Set(deals.map((deal) => deal.category).filter(Boolean))];
+    return {
+      id,
+      name: deals[0].vendor,
+      category: categories.join(" · ") || "Community vendor",
+      rating: ratings.length > 0 ? ratings.reduce((sum, rating) => sum + rating, 0) / ratings.length : undefined,
+      products: deals.map((deal) => ({
+        dealId: deal.id,
+        name: deal.title,
+        price: getCurrentTierPrice(deal),
+      })),
+    };
   },
 
   async createDemand(demand: Partial<DemandItem>): Promise<DemandItem> {
@@ -670,8 +692,14 @@ export const groupBuyingService = {
     return liveDeals.slice(0, 3);
   },
 
-  getMonthlyBaskets(): MonthlyBasket[] {
-    return [];
+  async getMonthlyBaskets(): Promise<MonthlyBasket[]> {
+    const data = await apiClient.get<any[]>("/group-buying/baskets");
+    return Array.isArray(data) ? data.map(mapBackendMonthlyBasket) : [];
+  },
+
+  async joinMonthlyBasket(basketId: string): Promise<MonthlyBasket> {
+    const response = await apiClient.post<any>(`/group-buying/baskets/${encodeURIComponent(basketId)}/join`);
+    return mapBackendMonthlyBasket(response);
   },
 
   getFestivalCampaigns(): FestivalCampaign[] {
@@ -703,8 +731,34 @@ export const groupBuyingService = {
     });
   },
 
-  getBuyAgainSuggestions(): BuyAgainItem[] {
-    return [];
+  getBuyAgainSuggestions(orders: GroupOrder[] = [], deals: GroupDeal[] = liveDeals): BuyAgainItem[] {
+    const mostRecentOrderByDeal = new Map<string, GroupOrder>();
+    for (const order of orders) {
+      if (!order.dealId || order.status === "CANCELLED") continue;
+      const previous = mostRecentOrderByDeal.get(order.dealId);
+      if (!previous || Date.parse(order.orderedAt) > Date.parse(previous.orderedAt)) {
+        mostRecentOrderByDeal.set(order.dealId, order);
+      }
+    }
+
+    return [...mostRecentOrderByDeal.values()].flatMap((order) => {
+      const deal = deals.find((candidate) => candidate.id === order.dealId && candidate.status === "ACTIVE");
+      const lastPrice = Number(order.pricePerUnit);
+      if (!deal || !Number.isFinite(lastPrice) || lastPrice <= 0) return [];
+      const currentPrice = getCurrentTierPrice(deal);
+      if (!Number.isFinite(currentPrice) || currentPrice <= 0) return [];
+      return [{
+        dealId: deal.id,
+        title: deal.title,
+        category: deal.category,
+        lastPurchasedAt: order.orderedAt,
+        lastOrderDate: order.orderedAt,
+        vendor: deal.vendor,
+        lastPrice,
+        currentPrice,
+        isAvailable: true,
+      }];
+    }).sort((a, b) => Date.parse(b.lastOrderDate || "") - Date.parse(a.lastOrderDate || ""));
   },
 
   async fetchBuyingGroups(): Promise<BuyingGroup[]> {
@@ -761,65 +815,63 @@ export const groupBuyingService = {
     return liveSavings;
   },
 
-  getPickupPass(orderId: string): PickupPass | undefined {
-    const order = loadOrders().find(o => o.id === orderId);
+  async fetchPickupPass(orderId: string): Promise<PickupPass | undefined> {
+    const orders = await apiClient.get<any[]>("/group-buying/my-orders");
+    const rawOrder = Array.isArray(orders) ? orders.find((order) => String(order.orderNumber || order.id) === orderId) : undefined;
+    const order = rawOrder ? mapBackendGroupOrder(rawOrder) : undefined;
     if (!order) return undefined;
     return {
       orderId: order.id,
       qrCode: order.qrCode,
       dealTitle: order.dealTitle,
       quantity: order.quantity,
-      pickupPoint: order.pickupPoint || "Clubhouse",
-      pickupDate: new Date(Date.now() + 3 * 86400000).toISOString(),
-      authorizedCollectors: [],
-      status: order.status === "DELIVERED" ? "COLLECTED" : "PENDING",
+      pickupPoint: order.pickupPoint || "Pickup point to be confirmed",
+      pickupDate: order.pickupDate || "",
+      authorizedCollectors: order.collectorName ? [{ name: order.collectorName, relation: order.collectorRelation, pin: order.collectorPin }] : [],
+      status: order.status === "DELIVERED" || order.status === "PICKED_UP" ? "COLLECTED" : "PENDING",
     };
   },
 
-  verifyPickupToken(token: string): { valid: boolean; orderDetails?: GroupOrder } {
-    const orders = loadOrders();
-    const order = orders.find(o => o.qrCode === token);
-    return { valid: !!order, orderDetails: order };
+  async authorizePickupCollector(orderId: string, name: string, relation?: string): Promise<PickupPass["authorizedCollectors"][number]> {
+    const result = await apiClient.post<any>(`/group-buying/orders/${encodeURIComponent(orderId)}/authorize-collector`, { name, relation });
+    return { name: result.collectorName || name, relation: result.collectorRelation || relation, pin: result.collectorPin || result.pin };
   },
 
-  confirmHandover(orderId: string): void {
-    const orders = loadOrders();
-    const idx = orders.findIndex(o => o.id === orderId);
-    if (idx >= 0) {
-      orders[idx].status = "DELIVERED";
-      saveOrders(orders);
-    }
-  },
-
-  submitReview(review: OrderReview): void {
-    const reviews = loadReviews();
-    saveReviews([...reviews, review]);
-    const orders = loadOrders();
-    const idx = orders.findIndex(o => o.id === review.orderId);
-    if (idx >= 0) {
-      orders[idx].reviewed = true;
-      saveOrders(orders);
-    }
-  },
-
-  getReviews(): OrderReview[] {
-    return loadReviews();
-  },
-
-  raiseDispute(dispute: Omit<OrderDispute, "id" | "status" | "createdAt">): OrderDispute {
-    const full: OrderDispute = {
-      ...dispute,
-      id: `disp-${Date.now()}`,
-      status: "OPEN",
-      createdAt: new Date().toISOString(),
+  async verifyPickupToken(token: string, collectorPin?: string): Promise<{ valid: boolean; message?: string; orderDetails?: GroupOrder }> {
+    const result = await apiClient.post<any>("/group-buying/orders/verify-pickup", { qrToken: token, collectorPin });
+    return {
+      valid: Boolean(result.valid),
+      message: result.message,
+      orderDetails: result.order ? mapBackendGroupOrder(result.order) : undefined,
     };
-    const disputes = loadDisputes();
-    saveDisputes([...disputes, full]);
-    return full;
   },
 
-  getDisputes(): OrderDispute[] {
-    return loadDisputes();
+  async submitReview(review: OrderReviewRequest): Promise<OrderReview> {
+    const response = await apiClient.post<OrderReview>("/group-buying/reviews", review);
+    if (!response?.id || response.orderId !== review.orderId || response.dealId !== review.dealId) {
+      throw new Error("The server did not confirm this review. Reload the order before trying again.");
+    }
+    return response;
+  },
+
+  async fetchDealReviews(dealId: string): Promise<OrderReview[]> {
+    const reviews = await apiClient.get<OrderReview[]>(`/group-buying/reviews/deal/${encodeURIComponent(dealId)}`, { bypassCache: true });
+    if (!Array.isArray(reviews)) throw new Error("Could not load reviews. Please try again.");
+    return reviews;
+  },
+
+  async raiseDispute(dispute: OrderDisputeRequest): Promise<OrderDispute> {
+    const response = await apiClient.post<OrderDispute>("/group-buying/disputes", dispute);
+    if (!response?.id || response.orderId !== dispute.orderId || response.dealId !== dispute.dealId || !response.status) {
+      throw new Error("The server did not confirm this dispute. Check your order history before trying again.");
+    }
+    return response;
+  },
+
+  async fetchMyDisputes(): Promise<OrderDispute[]> {
+    const disputes = await apiClient.get<OrderDispute[]>("/group-buying/disputes", { bypassCache: true });
+    if (!Array.isArray(disputes)) throw new Error("Could not load disputes. Please try again.");
+    return disputes;
   },
 
   askCommunityAI(query: string): AIDemandMatch {

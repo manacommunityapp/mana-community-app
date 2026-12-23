@@ -1,24 +1,24 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { ArrowLeft, ScanLine, CheckCircle2, XCircle, Package, MapPin, Clock } from "lucide-react";
+import { ArrowLeft, ScanLine, CheckCircle2, XCircle } from "lucide-react";
 import { groupBuyingService, type GroupOrder } from "../../../services/group-buying/groupBuyingService";
 
 export function PickupScanner() {
   const navigate = useNavigate();
   const [token, setToken] = useState("");
-  const [result, setResult] = useState<{ valid: boolean; orderDetails?: GroupOrder } | null>(null);
-  const [handoverDone, setHandoverDone] = useState(false);
+  const [collectorPin, setCollectorPin] = useState("");
+  const [result, setResult] = useState<{ valid: boolean; message?: string; orderDetails?: GroupOrder } | null>(null);
+  const [verifying, setVerifying] = useState(false);
 
-  const handleVerify = () => {
+  const handleVerify = async () => {
     if (!token.trim()) return;
-    setResult(groupBuyingService.verifyPickupToken(token));
-    setHandoverDone(false);
-  };
-
-  const handleConfirmHandover = () => {
-    if (result?.orderDetails) {
-      groupBuyingService.confirmHandover(result.orderDetails.id);
-      setHandoverDone(true);
+    setVerifying(true);
+    try {
+      setResult(await groupBuyingService.verifyPickupToken(token.trim(), collectorPin.trim() || undefined));
+    } catch {
+      setResult({ valid: false, message: "Pickup verification failed. Check the code and staff access, then try again." });
+    } finally {
+      setVerifying(false);
     }
   };
 
@@ -42,10 +42,13 @@ export function PickupScanner() {
         <input value={token} onChange={e => setToken(e.target.value)} onKeyDown={e => e.key === "Enter" && handleVerify()}
           placeholder="Enter or scan QR token..."
           style={{ flex: 1, padding: "12px 14px", borderRadius: 10, border: "1px solid rgba(148,163,184,0.15)", background: "var(--card)", color: "var(--text)", fontSize: 13, fontFamily: "monospace", boxSizing: "border-box" }} />
-        <button onClick={handleVerify} style={{ padding: "12px 20px", borderRadius: 10, background: "#3b82f6", color: "#fff", border: "none", cursor: "pointer", fontSize: 12, fontWeight: 700, display: "flex", alignItems: "center", gap: 4 }}>
-          <ScanLine size={14} /> Verify
+        <button disabled={verifying} onClick={() => void handleVerify()} style={{ padding: "12px 20px", borderRadius: 10, background: "#3b82f6", color: "#fff", border: "none", cursor: verifying ? "wait" : "pointer", fontSize: 12, fontWeight: 700, display: "flex", alignItems: "center", gap: 4 }}>
+          <ScanLine size={14} /> {verifying ? "Verifying…" : "Verify"}
         </button>
       </div>
+      <input value={collectorPin} onChange={e => setCollectorPin(e.target.value)} onKeyDown={e => e.key === "Enter" && void handleVerify()}
+        inputMode="numeric" placeholder="Collector PIN (if authorized)"
+        style={{ width: "100%", boxSizing: "border-box", padding: "10px 14px", marginTop: -14, marginBottom: 22, borderRadius: 10, border: "1px solid rgba(148,163,184,0.15)", background: "var(--card)", color: "var(--text)", fontSize: 13 }} />
 
       {/* Result */}
       {result && (
@@ -75,24 +78,18 @@ export function PickupScanner() {
                 </div>
               </div>
 
-              {handoverDone ? (
-                <div style={{ marginTop: 20, padding: 16, borderRadius: 10, background: "rgba(16,185,129,0.06)", textAlign: "center" }}>
-                  <CheckCircle2 size={28} style={{ color: "#10b981", marginBottom: 6 }} />
-                  <div style={{ fontSize: 14, fontWeight: 700, color: "#10b981" }}>Handover Confirmed</div>
-                  <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 4 }}>Order marked as delivered.</div>
-                </div>
-              ) : (
-                <button onClick={handleConfirmHandover} style={{ marginTop: 20, width: "100%", padding: "12px 20px", borderRadius: 10, background: "#10b981", color: "#fff", border: "none", cursor: "pointer", fontSize: 14, fontWeight: 800 }}>
-                  Confirm Handover
-                </button>
-              )}
+              <div style={{ marginTop: 20, padding: 16, borderRadius: 10, background: "rgba(16,185,129,0.06)", textAlign: "center" }}>
+                <CheckCircle2 size={28} style={{ color: "#10b981", marginBottom: 6 }} />
+                <div style={{ fontSize: 14, fontWeight: 700, color: "#10b981" }}>Pickup verified and recorded</div>
+                <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 4 }}>{result.message || "The backend marked this order as picked up."}</div>
+              </div>
             </>
           ) : (
             <div style={{ display: "flex", alignItems: "center", gap: 8, padding: 12 }}>
               <XCircle size={24} style={{ color: "#ef4444" }} />
               <div>
                 <div style={{ fontSize: 16, fontWeight: 800, color: "#ef4444" }}>Invalid Token</div>
-                <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>No matching order found. Please verify the code.</div>
+                <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>{result.message || "No matching order found. Please verify the code."}</div>
               </div>
             </div>
           )}

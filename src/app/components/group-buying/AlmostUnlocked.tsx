@@ -46,7 +46,7 @@ export function AlmostUnlocked() {
                   <div style={{ fontSize: 15, fontWeight: 700, color: "var(--text)", marginBottom: 4 }}>{deal.title}</div>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11, color: "var(--muted)", marginBottom: 8 }}>
                     <span>{deal.vendor}</span>
-                    <span style={{ display: "flex", alignItems: "center", gap: 2, color: "#f59e0b" }}><Star size={10} style={{ fill: "#f59e0b" }} />{deal.vendorRating}</span>
+                    {deal.vendorRating !== undefined && <span style={{ display: "flex", alignItems: "center", gap: 2, color: "#f59e0b" }}><Star size={10} style={{ fill: "#f59e0b" }} />{deal.vendorRating}</span>}
                   </div>
                   <div style={{ height: 6, borderRadius: 3, background: "rgba(148,163,184,0.1)", marginBottom: 6 }}>
                     <div style={{ height: 6, borderRadius: 3, background: "#f59e0b", width: `${pct}%` }} />
