@@ -5,23 +5,37 @@ import {
   CheckCircle2, Shield, Truck, Package,
 } from "lucide-react";
 import { groupBuyingService, type GroupDeal } from "../../../services/group-buying/groupBuyingService";
+import { useAuth } from "../../../contexts/AuthContext";
+import { groupBuyingError } from "./useGroupOrder";
 
 export function DealDetail() {
   const { dealId } = useParams<{ dealId: string }>();
   const navigate = useNavigate();
-  const [deal, setDeal] = useState<GroupDeal | null>(null);
+  const { user } = useAuth();
+  const [revision, setRevision] = useState(0);
+  const scope = `${user?.userId}:${user?.communityId}:${dealId}:${revision}`;
+  const [result, setResult] = useState<{ scope: string; deal?: GroupDeal; error?: string }>();
 
   useEffect(() => {
-    if (dealId) {
-      const d = groupBuyingService.getDealById(dealId);
-      if (d) setDeal(d);
-    }
-  }, [dealId]);
+    let active = true;
+    if (!dealId) return;
+    void groupBuyingService.fetchDealById(dealId).then((deal) => {
+      if (active) setResult({ scope, deal });
+    }).catch((error: unknown) => {
+      if (active) setResult({ scope, error: groupBuyingError(error, "Could not load this deal. Please try again.") });
+    });
+    return () => { active = false; };
+  }, [dealId, scope]);
+
+  const deal = result?.scope === scope ? result.deal : undefined;
+  const error = result?.scope === scope ? result.error : undefined;
+  if (dealId && result?.scope !== scope) return <p role="status" style={{ padding: 32 }}>Loading deal…</p>;
 
   if (!deal) return (
     <div style={{ maxWidth: 800, margin: "0 auto", padding: "40px 16px", textAlign: "center" }}>
       <Package size={48} style={{ color: "var(--muted)", marginBottom: 12 }} />
-      <div style={{ fontSize: 16, fontWeight: 700, color: "var(--text)" }}>Deal not found</div>
+      <div role={error ? "alert" : undefined} style={{ fontSize: 16, fontWeight: 700, color: "var(--text)" }}>{error || "Deal not found"}</div>
+      {error && <button onClick={() => setRevision((value) => value + 1)}>Try again</button>}
       <button onClick={() => navigate("/group-buying")} style={{ marginTop: 12, padding: "8px 20px", borderRadius: 8, background: "var(--gold)", color: "#000", border: "none", cursor: "pointer", fontWeight: 700, fontSize: 12 }}>Back to Hub</button>
     </div>
   );

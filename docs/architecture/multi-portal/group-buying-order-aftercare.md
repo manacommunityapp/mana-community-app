@@ -92,7 +92,7 @@ The automated CI browser command includes only the simulated group-buying suite.
 
 ## Delivery status
 
-The later Buy Again, monthly basket, pickup and vendor increments plus this
-order-aftercare change are on `codex/group-buying-order-aftercare`. The earlier
-festival-only PR #582 merged before those later commits. These later workflows
-are proposed separately against develop and still require review and deployment.
+The Buy Again, monthly basket, pickup, vendor and order-aftercare changes merged
+into develop through [PR #585](https://github.com/manacommunityapp/mana-community-app/pull/585).
+They follow the earlier festival-only PR #582. Hosting rollout and the wider
+portal extraction remain separate work.

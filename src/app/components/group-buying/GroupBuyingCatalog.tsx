@@ -49,6 +49,7 @@ import type {
   FestivalCategory
 } from '../../../services/group-buying/groupBuyingService';
 import { useAuth } from '../../../contexts/AuthContext';
+import { groupBuyingError } from './useGroupOrder';
 
 export function GroupBuyingCatalog() {
   const { user } = useAuth();
@@ -56,6 +57,8 @@ export function GroupBuyingCatalog() {
   const [myOrders, setMyOrders] = useState<GroupOrder[]>([]);
   const [orderError, setOrderError] = useState<string | null>(null);
   const [demandBoard, setDemandBoard] = useState<DemandItem[]>([]);
+  const [demandError, setDemandError] = useState<string | null>(null);
+  const [demandBusy, setDemandBusy] = useState<string | null>(null);
   const [savings, setSavings] = useState<CommunitySavings | null>(null);
   const [buyAgainList, setBuyAgainList] = useState<BuyAgainItem[]>([]);
   const [monthlyBaskets, setMonthlyBaskets] = useState<MonthlyBasket[]>([]);
@@ -87,7 +90,7 @@ export function GroupBuyingCatalog() {
     const [d, o, dem, s, mb, fest] = await Promise.all([
       groupBuyingService.fetchDeals(),
       groupBuyingService.fetchMyOrders(user?.userId).then((orders) => ({ orders, error: null })).catch(() => ({ orders: [] as GroupOrder[], error: "Could not load your order history. Please try again." })),
-      groupBuyingService.fetchDemandBoard(),
+      groupBuyingService.fetchDemandBoard().then((items) => ({ items, error: null })).catch(() => ({ items: [] as DemandItem[], error: 'Could not load community requests. Please try again.' })),
       groupBuyingService.fetchCommunitySavings(),
       groupBuyingService.getMonthlyBaskets().catch(() => []),
       groupBuyingService.getFestivalCategories(),
@@ -96,7 +99,8 @@ export function GroupBuyingCatalog() {
     setDeals(d);
     setMyOrders(o.orders);
     setOrderError(o.error);
-    setDemandBoard(dem);
+    setDemandBoard(dem.items);
+    setDemandError(dem.error);
     setSavings(s);
     setBuyAgainList(ba);
     setMonthlyBaskets(mb);
@@ -119,16 +123,17 @@ export function GroupBuyingCatalog() {
 
   const handleCreateDemand = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!demandTitle) return;
-
+    if (!demandTitle.trim() || demandBusy) return;
+    setDemandBusy('create');
+    setDemandError(null);
+    try {
     await groupBuyingService.createDemand({
-      title: demandTitle,
+      title: demandTitle.trim(),
       description: demandDescription,
       category: demandCategory,
       expectedQty: parseInt(demandExpectedQty) || 1,
       preferredPriceMin: parseFloat(demandPriceMin) || undefined,
       preferredPriceMax: parseFloat(demandPriceMax) || undefined,
-      requestedBy: user?.fullName || 'Resident',
     });
 
     setIsRequestModalOpen(false);
@@ -138,13 +143,27 @@ export function GroupBuyingCatalog() {
     setDemandPriceMin('');
     setDemandPriceMax('');
     await loadData();
+    } catch (failure: unknown) {
+      setDemandError(groupBuyingError(failure, 'Could not save this request. Please try again.'));
+    } finally {
+      setDemandBusy(null);
+    }
   };
 
   const handleUpvote = async (demandId: string) => {
-    await groupBuyingService.upvoteDemand(demandId);
-    setDemandBoard(prev =>
-      prev.map(d => (d.id === demandId ? { ...d, upvotes: d.upvotes + 1, hasUpvoted: true } : d))
-    );
+    if (demandBusy) return;
+    setDemandBusy(demandId);
+    setDemandError(null);
+    let recorded = false;
+    try {
+      await groupBuyingService.upvoteDemand(demandId);
+      recorded = true;
+      setDemandBoard(await groupBuyingService.fetchDemandBoard());
+    } catch (failure: unknown) {
+      setDemandError(recorded ? 'Your interest was recorded, but the totals could not be refreshed. Reload the board before trying again.' : groupBuyingError(failure, 'Could not record your interest. Please try again.'));
+    } finally {
+      setDemandBusy(null);
+    }
   };
 
   const categories = ['All', ...Array.from(new Set(deals.map(d => d.category)))];
@@ -154,6 +173,7 @@ export function GroupBuyingCatalog() {
 
   return (
     <div className="space-y-8 pb-16">
+      {demandError && !isRequestModalOpen && <div role="alert" className="rounded-xl border border-red-200 p-4 text-red-700">{demandError} <button onClick={() => void loadData()}>Try again</button></div>}
       {orderError && <div role="alert" className="rounded-xl border border-red-200 p-4 text-red-700">{orderError} <button onClick={() => void loadData()}>Try again</button></div>}
       {/* ── Top Hero & Community Savings Banner ── */}
       {savings && (
@@ -703,7 +723,7 @@ export function GroupBuyingCatalog() {
                 <CardHeader className="pb-2">
                   <div className="flex justify-between items-center">
                     <Badge variant="outline" className="text-[10px] font-bold">{dem.category}</Badge>
-                    <span className="text-xs text-slate-400">By {dem.requestedBy}</span>
+                    {dem.requestedBy && <span className="text-xs text-slate-400">By {dem.requestedBy}</span>}
                   </div>
                   <CardTitle className="text-base font-bold text-slate-900 mt-2">{dem.title}</CardTitle>
                   <CardDescription className="text-xs">{dem.description}</CardDescription>
@@ -717,6 +737,7 @@ export function GroupBuyingCatalog() {
                 <CardFooter className="pt-0">
                   <Button
                     onClick={() => handleUpvote(dem.id)}
+                    disabled={!!demandBusy || !!demandError || dem.status !== 'OPEN' || dem.hasUpvoted}
                     variant={dem.hasUpvoted ? "outline" : "default"}
                     className={"w-full text-xs font-bold rounded-xl " + (dem.hasUpvoted ? "text-purple-600 border-purple-200" : "bg-purple-600 hover:bg-purple-700 text-white")}
                   >
@@ -857,10 +878,11 @@ export function GroupBuyingCatalog() {
           <DialogHeader>
             <DialogTitle className="text-lg font-black text-slate-900">Propose a Group Buy Demand</DialogTitle>
             <DialogDescription className="text-xs text-slate-500">
-              Gather 25+ interested neighbours to invite bulk supplier quotations.
+              Gather interested neighbours to invite bulk supplier quotations.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreateDemand} className="space-y-3 text-xs">
+            {demandError && <p role="alert" className="text-red-700">{demandError}</p>}
             <div>
               <label className="block font-bold text-slate-700 mb-1">Product Title *</label>
               <Input
@@ -895,9 +917,9 @@ export function GroupBuyingCatalog() {
               />
             </div>
             <DialogFooter className="pt-2">
-              <Button type="button" variant="outline" onClick={() => setIsRequestModalOpen(false)} className="rounded-xl text-xs">Cancel</Button>
-              <Button type="submit" className="bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold">
-                Publish Demand
+              <Button type="button" disabled={!!demandBusy} variant="outline" onClick={() => setIsRequestModalOpen(false)} className="rounded-xl text-xs">Cancel</Button>
+              <Button type="submit" disabled={!!demandBusy} className="bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold">
+                {demandBusy === 'create' ? 'Saving…' : 'Publish Demand'}
               </Button>
             </DialogFooter>
           </form>

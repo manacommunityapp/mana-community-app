@@ -81,13 +81,13 @@ export interface DemandItem {
   title: string;
   description: string;
   category: string;
-  requestedBy: string;
+  requestedBy?: string;
   upvotes: number;
   targetUpvotes?: number;
   hasUpvoted?: boolean;
-  createdAt: string;
+  createdAt?: string;
   vendorOffers?: VendorOffer[];
-  status?: "OPEN" | "MATCHED" | "CONVERTED";
+  status?: "OPEN" | "VENDOR_OFFERED" | "APPROVED" | "LIVE" | "FULFILLED";
   expectedQty?: number;
   preferredPriceMin?: number;
   preferredPriceMax?: number;
@@ -95,13 +95,33 @@ export interface DemandItem {
 }
 
 export interface VendorOffer {
+  id: string;
   vendorId: string;
   vendorName: string;
   price: number;
   moq: number;
-  rating: number;
-  deliveryDays: number;
-  score: number;
+  rating?: number;
+  deliveryDate?: string;
+  terms?: string;
+}
+
+interface BackendDemand {
+  id: string | number;
+  title: string;
+  description?: string;
+  category: string;
+  requestedBy?: string;
+  upvotes?: number;
+  interestedResidents?: number;
+  targetUpvotes?: number;
+  hasUpvoted?: boolean;
+  createdAt?: string;
+  expectedQty?: number;
+  preferredPriceMin?: number;
+  preferredPriceMax?: number;
+  preferredBrand?: string;
+  status?: DemandItem["status"];
+  vendorOffers?: { id: string | number; vendorId: string; vendorName: string; offeredPrice: number; minimumQty: number; vendorRating?: number | null; deliveryDate?: string; terms?: string }[];
 }
 
 export interface VendorProfile {
@@ -247,7 +267,6 @@ export interface AIDemandMatch {
 
 // ── In-Memory Live State (Defaults empty) ──
 let liveDeals: GroupDeal[] = [];
-let liveDemands: DemandItem[] = [];
 let liveSavings: CommunitySavings = {
   totalSaved: 0,
   totalSavedThisMonth: 0,
@@ -382,31 +401,32 @@ function mapBackendGroupOrder(order: any): GroupOrder {
   };
 }
 
-function mapBackendDemand(d: any): DemandItem {
+function mapBackendDemand(d: BackendDemand): DemandItem {
   return {
     id: String(d.id),
     title: d.title || "",
     description: d.description || "",
     category: d.category || "Groceries",
-    requestedBy: d.requestedBy || "Resident",
+    requestedBy: d.requestedBy,
     upvotes: Number(d.upvotes ?? d.interestedResidents ?? 0),
-    targetUpvotes: Number(d.targetUpvotes ?? 25),
+    targetUpvotes: d.targetUpvotes === undefined ? undefined : Number(d.targetUpvotes),
     hasUpvoted: Boolean(d.hasUpvoted),
-    createdAt: d.createdAt || new Date().toISOString(),
+    createdAt: d.createdAt,
     expectedQty: Number(d.expectedQty ?? 1),
-    preferredPriceMin: d.preferredPriceMin ? Number(d.preferredPriceMin) : undefined,
-    preferredPriceMax: d.preferredPriceMax ? Number(d.preferredPriceMax) : undefined,
+    preferredPriceMin: d.preferredPriceMin == null ? undefined : Number(d.preferredPriceMin),
+    preferredPriceMax: d.preferredPriceMax == null ? undefined : Number(d.preferredPriceMax),
     preferredBrand: d.preferredBrand,
     status: d.status || "OPEN",
     vendorOffers: Array.isArray(d.vendorOffers)
-      ? d.vendorOffers.map((o: any) => ({
+      ? d.vendorOffers.map((o) => ({
+          id: String(o.id),
           vendorId: String(o.vendorId),
           vendorName: o.vendorName || "Vendor",
-          price: Number(o.price ?? 0),
-          moq: Number(o.moq ?? 1),
-          rating: Number(o.rating ?? 4.5),
-          deliveryDays: Number(o.deliveryDays ?? 3),
-          score: Number(o.score ?? 80),
+          price: Number(o.offeredPrice),
+          moq: Number(o.minimumQty),
+          rating: o.vendorRating == null ? undefined : Number(o.vendorRating),
+          deliveryDate: o.deliveryDate,
+          terms: o.terms,
         }))
       : [],
   };
@@ -455,7 +475,6 @@ export const groupBuyingService = {
   },
 
   async fetchDealById(id: string): Promise<GroupDeal | undefined> {
-    try {
       const d = await apiClient.get<any>(`/group-buying/deals/${id}`);
       if (d) {
         const mapped = mapBackendDeal(d);
@@ -464,8 +483,7 @@ export const groupBuyingService = {
         else liveDeals.push(mapped);
         return mapped;
       }
-    } catch {}
-    return this.getDealById(id);
+    return undefined;
   },
 
   getDealById(id: string): GroupDeal | undefined {
@@ -572,59 +590,23 @@ export const groupBuyingService = {
   },
 
   async fetchDemandBoard(): Promise<DemandItem[]> {
-    try {
-      const data = await apiClient.get<any[]>("/group-buying/demand");
-      if (Array.isArray(data)) {
-        liveDemands = data.map(mapBackendDemand);
-      }
-    } catch {}
-    return this.getDemandBoard();
+    const data = await apiClient.get<BackendDemand[]>("/group-buying/demand", { bypassCache: true });
+    if (!Array.isArray(data)) throw new Error("Could not load community requests. Please try again.");
+    return data.map(mapBackendDemand);
   },
 
-  getDemandBoard(): DemandItem[] {
-    return liveDemands;
-  },
-
-  getDemandById(id: string): DemandItem | undefined {
-    return liveDemands.find(d => d.id === id);
+  async fetchDemandById(id: string): Promise<DemandItem | undefined> {
+    return (await this.fetchDemandBoard()).find((demand) => demand.id === id);
   },
 
   async upvoteDemand(id: string): Promise<void> {
-    const item = liveDemands.find(d => d.id === id);
-    if (item) {
-      item.upvotes += 1;
-      item.hasUpvoted = true;
-    }
-    try {
-      await apiClient.post(`/group-buying/demand/${id}/upvote`);
-    } catch {}
+    await apiClient.post(`/group-buying/demand/${encodeURIComponent(id)}/upvote`);
   },
 
-  async acceptVendorOffer(demandId: string, vendorId: string): Promise<GroupDeal | undefined> {
-    const demand = liveDemands.find(d => d.id === demandId);
-    const offer = demand?.vendorOffers?.find(v => v.vendorId === vendorId);
-    if (!demand || !offer) return undefined;
-    demand.status = "CONVERTED";
-    try {
-      await apiClient.post(`/group-buying/demand/${demandId}/offers/${vendorId}/accept`);
-    } catch {}
-    const deal: GroupDeal = {
-      id: `deal-${Date.now()}`,
-      title: demand.title,
-      category: demand.category,
-      description: demand.description,
-      imagePlaceholderColor: "#10b981",
-      currentParticipants: demand.upvotes,
-      targetParticipants: offer.moq,
-      tiers: [{ minQty: 1, maxQty: null, pricePerUnit: offer.price, label: "Group" }],
-      vendor: offer.vendorName,
-      vendorId: offer.vendorId,
-      vendorRating: offer.rating,
-      endDate: new Date(Date.now() + 14 * 86400000).toISOString(),
-      status: "ACTIVE",
-      deliveryDate: new Date(Date.now() + (14 + offer.deliveryDays) * 86400000).toISOString(),
-      pickupPoints: ["Clubhouse", "Tower A Lobby"],
-    };
+  async acceptVendorOffer(demandId: string, offerId: string): Promise<GroupDeal> {
+    const response = await apiClient.post<Parameters<typeof mapBackendDeal>[0]>(`/group-buying/demand/${encodeURIComponent(demandId)}/offers/${encodeURIComponent(offerId)}/accept`);
+    if (!response?.id) throw new Error("The server did not confirm a new deal. Reload the request before trying again.");
+    const deal = mapBackendDeal(response);
     liveDeals.unshift(deal);
     return deal;
   },
@@ -648,8 +630,7 @@ export const groupBuyingService = {
   },
 
   async createDemand(demand: Partial<DemandItem>): Promise<DemandItem> {
-    try {
-      const resp = await apiClient.post<any>("/group-buying/demand", {
+      const resp = await apiClient.post<BackendDemand>("/group-buying/demand", {
         title: demand.title,
         description: demand.description,
         category: demand.category,
@@ -658,30 +639,8 @@ export const groupBuyingService = {
         preferredPriceMax: demand.preferredPriceMax,
         preferredBrand: demand.preferredBrand,
       });
-      if (resp) {
-        const mapped = mapBackendDemand(resp);
-        liveDemands.unshift(mapped);
-        return mapped;
-      }
-    } catch {}
-
-    const item: DemandItem = {
-      id: `d-${Date.now()}`,
-      title: demand.title || "",
-      description: demand.description || "",
-      category: demand.category || "Groceries",
-      requestedBy: demand.requestedBy || "Resident",
-      upvotes: 1,
-      targetUpvotes: 25,
-      hasUpvoted: false,
-      createdAt: new Date().toISOString(),
-      expectedQty: demand.expectedQty || 1,
-      preferredPriceMin: demand.preferredPriceMin,
-      preferredPriceMax: demand.preferredPriceMax,
-      status: "OPEN",
-    };
-    liveDemands.unshift(item);
-    return item;
+      if (!resp?.id) throw new Error("The server did not confirm this request. Reload the board before trying again.");
+      return mapBackendDemand(resp);
   },
 
   getFestivalCategories(): FestivalCategory[] {
