@@ -2087,31 +2087,6 @@ export interface NoticeEmergencySanitizeResponse {
   auditTimestamp: string;
 }
 
-export interface DpdpConsentAuditRequest {
-  residentId?: string;
-  residentName?: string;
-  flatNumber?: string;
-  consentCategories?: Array<{
-    category: 'BIOMETRIC_ANPR' | 'FACIAL_RECOGNITION' | 'CHILD_SPORTS_PROFILE' | 'VISITOR_LOGGING' | 'WHATSAPP_BROADCAST';
-    consentGrantedDate: string;
-    consentExpiryDate?: string;
-    purposeExplicitlyStated: boolean;
-  }>;
-}
-
-export interface DpdpConsentAuditResponse {
-  status?: 'success' | 'fallback' | 'error';
-  dpdpComplianceRating: 'COMPLIANT' | 'NEEDS_RECONSENT' | 'HIGH_PENALTY_EXPOSURE';
-  consentHealthScore: number;
-  expiringConsentsCount: number;
-  minorDataConsentsVerified: boolean;
-  purposeLimitationBreachesDetected: boolean;
-  actionableFindings: string[];
-  recommendedNoticeWorkflow: string;
-  statutoryClauseReferenced: string;
-  auditTimestamp: string;
-}
-
 export interface CctvRedactionAuditRequest {
   requestId?: string;
   requestType?: 'RIGHT_TO_ERASURE' | 'RIGHT_TO_ACCESS' | 'ACCIDENT_DISPUTE_REVIEW';
@@ -7020,41 +6995,6 @@ export const automationService = {
         ],
         expectedResolutionEtaMinutes: 45,
         escalationHelpline: '+91-98800-MANA-SOS',
-        auditTimestamp: new Date().toISOString()
-      };
-    }
-  },
-
-  /**
-   * Phase 4: DPDP Act 2023 Resident Data Consent & Purpose Sentinel (POST /webhook/privacy-dpdp-consent-auditor)
-   */
-  auditDpdpConsent: async (req: DpdpConsentAuditRequest): Promise<DpdpConsentAuditResponse> => {
-    try {
-      const res = await fetch(`${AUTOMATION_WEBHOOK_BASE}/privacy-dpdp-consent-auditor`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(req),
-        signal: AbortSignal.timeout(6000),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        return { status: 'success', ...data };
-      }
-      throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        dpdpComplianceRating: 'COMPLIANT',
-        consentHealthScore: 94,
-        expiringConsentsCount: 2,
-        minorDataConsentsVerified: true,
-        purposeLimitationBreachesDetected: false,
-        actionableFindings: [
-          'Biometric gate access consent for tenant in Flat B-302 is due for 1-year renewal in 14 days',
-          'Under-18 parental sports consent verified for clubhouse coaching rosters'
-        ],
-        recommendedNoticeWorkflow: 'DISPATCH_INAPP_RECONSENT_BANNER',
-        statutoryClauseReferenced: 'Digital Personal Data Protection Act 2023, Section 6(1) - Notice & Lawful Consent',
         auditTimestamp: new Date().toISOString()
       };
     }
