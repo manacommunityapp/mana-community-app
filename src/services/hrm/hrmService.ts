@@ -48,6 +48,10 @@ import type {
   SalaryStructure,
   PayrollRun,
   Payslip,
+  StatutoryProfile,
+  StatutoryProfileUpdate,
+  TaxDeclaration,
+  PayrollSettings,
   ExpenseClaim,
   ExpenseItem,
   TravelRequest,
@@ -493,6 +497,36 @@ export const hrmService = {
   },
   async getMyPayslips(orgId: number): Promise<Payslip[]> {
     return apiClient.get(`${BASE}/payroll/my-payslips?orgId=${orgId}`);
+  },
+  /** PDF of one payslip: the caller's own published payslip, or any payslip for HR. */
+  async downloadPayslipPdf(orgId: number, payslipId: number): Promise<Blob> {
+    return apiClient.getBlob(`${BASE}/payroll/payslips/${payslipId}/pdf?orgId=${orgId}`);
+  },
+  /** Bulk-NEFT bank advice CSV for an APPROVED or PAID run (HR only). */
+  async downloadBankAdvice(orgId: number, runId: number): Promise<Blob> {
+    return apiClient.getBlob(`${BASE}/payroll/organizations/${orgId}/runs/${runId}/bank-advice`);
+  },
+  async getStatutoryProfile(orgId: number, employeeId: number): Promise<StatutoryProfile> {
+    return apiClient.get(`${BASE}/payroll/organizations/${orgId}/employees/${employeeId}/statutory-profile`);
+  },
+  async updateStatutoryProfile(orgId: number, employeeId: number, data: StatutoryProfileUpdate): Promise<StatutoryProfile> {
+    return apiClient.put(`${BASE}/payroll/organizations/${orgId}/employees/${employeeId}/statutory-profile`, data);
+  },
+  async getMyStatutoryProfile(orgId: number): Promise<StatutoryProfile> {
+    return apiClient.get(`${BASE}/payroll/my-statutory-profile?orgId=${orgId}`);
+  },
+  async getMyTaxDeclaration(orgId: number, financialYear?: string): Promise<TaxDeclaration> {
+    const fy = financialYear ? `&financialYear=${encodeURIComponent(financialYear)}` : "";
+    return apiClient.get(`${BASE}/payroll/my-tax-declaration?orgId=${orgId}${fy}`);
+  },
+  async saveMyTaxDeclaration(orgId: number, data: Partial<TaxDeclaration>): Promise<TaxDeclaration> {
+    return apiClient.put(`${BASE}/payroll/my-tax-declaration?orgId=${orgId}`, data);
+  },
+  async getPayrollSettings(orgId: number): Promise<PayrollSettings> {
+    return apiClient.get(`${BASE}/payroll/organizations/${orgId}/settings`);
+  },
+  async updatePayrollSettings(orgId: number, data: Partial<Omit<PayrollSettings, "organizationId">>): Promise<PayrollSettings> {
+    return apiClient.put(`${BASE}/payroll/organizations/${orgId}/settings`, data);
   },
   async setSalaryStructure(orgId: number, employeeId: number, data: Partial<SalaryStructure>): Promise<SalaryStructure> {
     return apiClient.post(`${BASE}/payroll/organizations/${orgId}/employees/${employeeId}/salary-structure`, data);

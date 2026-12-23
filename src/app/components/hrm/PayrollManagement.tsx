@@ -2,6 +2,10 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { hrmService } from "../../../services/hrm/hrmService";
 import type { PayrollRun, Payslip } from "../../../types/hrm";
+import { saveBlob, summariseBankAdvice } from "../../../utils/payrollFiles";
+import { showError, showSuccess, showWarning } from "../../../utils/ToastUtils";
+import TaxDeclarationForm from "./TaxDeclarationForm";
+import PayrollSettingsPanel from "./PayrollSettingsPanel";
 
 interface Props {
   orgId: number;
@@ -14,7 +18,9 @@ export default function PayrollManagement({ orgId, isHrAdmin }: Props) {
   const [createMonth, setCreateMonth] = useState(new Date().getMonth() + 1);
   const [createYear, setCreateYear] = useState(new Date().getFullYear());
   const [showPayslips, setShowPayslips] = useState(false);
-  const [activeTab, setActiveTab] = useState<"runs" | "my-payslips">("runs");
+  const [activeTab, setActiveTab] = useState<"runs" | "my-payslips" | "tax" | "settings">("runs");
+  const [downloading, setDownloading] = useState<string | null>(null);
+  const [bankAdviceNote, setBankAdviceNote] = useState<{ runId: number; ready: number; missing: number } | null>(null);
 
   const { data: runs = [], isLoading } = useQuery({
     queryKey: ["payroll-runs", orgId],
@@ -56,6 +62,38 @@ export default function PayrollManagement({ orgId, isHrAdmin }: Props) {
 
   const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 
+  const downloadPayslip = async (ps: Payslip) => {
+    setDownloading(`slip-${ps.id}`);
+    try {
+      const blob = await hrmService.downloadPayslipPdf(orgId, ps.id);
+      const period = ps.payrollRun ? `${ps.payrollRun.payrollYear}-${String(ps.payrollRun.payrollMonth).padStart(2, "0")}` : String(ps.id);
+      saveBlob(blob, `payslip-${ps.employee?.employeeCode ?? ps.employee?.id ?? ps.id}-${period}.pdf`);
+    } catch (e) {
+      showError((e as Error).message || "Could not download the payslip");
+    } finally {
+      setDownloading(null);
+    }
+  };
+
+  const downloadBankAdvice = async (run: PayrollRun) => {
+    setDownloading(`bank-${run.id}`);
+    try {
+      const blob = await hrmService.downloadBankAdvice(orgId, run.id);
+      const summary = summariseBankAdvice(await blob.text());
+      saveBlob(blob, `bank-advice-${run.payrollYear}-${String(run.payrollMonth).padStart(2, "0")}.csv`);
+      setBankAdviceNote({ runId: run.id, ...summary });
+      if (summary.missing > 0) {
+        showWarning(`${summary.missing} employee(s) have no bank details and must not be paid from this file.`);
+      } else {
+        showSuccess(`Bank advice ready for ${summary.ready} employee(s).`);
+      }
+    } catch (e) {
+      showError((e as Error).message || "Could not download the bank advice");
+    } finally {
+      setDownloading(null);
+    }
+  };
+
   const statusColor: Record<string, string> = {
     DRAFT: "bg-gray-100 text-gray-700",
     PROCESSED: "bg-blue-100 text-blue-700",
@@ -73,6 +111,16 @@ export default function PayrollManagement({ orgId, isHrAdmin }: Props) {
         <div className="text-right">
           <div className="text-lg font-bold text-green-600">₹{ps.netSalary.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</div>
           <div className="text-xs text-gray-500">Net Pay</div>
+          {(isHrAdmin || ps.isPublished) && (
+            <button
+              type="button"
+              onClick={() => downloadPayslip(ps)}
+              disabled={downloading === `slip-${ps.id}`}
+              className="mt-1 text-xs text-blue-600 underline min-h-[32px] disabled:opacity-50"
+            >
+              {downloading === `slip-${ps.id}` ? "Preparing…" : "Download PDF"}
+            </button>
+          )}
         </div>
       </div>
       <div className="grid grid-cols-3 gap-2 text-sm">
@@ -100,6 +148,13 @@ export default function PayrollManagement({ orgId, isHrAdmin }: Props) {
           <span className="text-gray-500">Professional Tax:</span><span>₹{ps.professionalTax.toFixed(0)}</span>
           <span className="text-gray-500">TDS:</span><span>₹{ps.tds.toFixed(0)}</span>
         </div>
+        {ps.tdsBasis === "COMPUTED" && ps.projectedAnnualTax != null && (
+          <p className="mt-2 text-xs text-gray-500">
+            TDS worked out under the {ps.taxRegime === "OLD" ? "old" : "new"} regime from a projected taxable income of
+            ₹{Number(ps.projectedAnnualTaxable ?? 0).toLocaleString('en-IN')} and tax of ₹{Number(ps.projectedAnnualTax).toLocaleString('en-IN')} for the year.
+          </p>
+        )}
+        {ps.tdsBasis === "MANUAL" && <p className="mt-2 text-xs text-gray-500">TDS is the amount set in the salary structure.</p>}
       </details>
     </div>
   );
@@ -113,7 +168,18 @@ export default function PayrollManagement({ orgId, isHrAdmin }: Props) {
         <button onClick={() => setActiveTab("my-payslips")} className={`px-4 py-2 rounded-t text-sm font-medium ${activeTab === "my-payslips" ? "bg-white border border-b-white text-blue-600" : "text-gray-500"}`}>
           My Payslips
         </button>
+        <button onClick={() => setActiveTab("tax")} className={`px-4 py-2 rounded-t text-sm font-medium ${activeTab === "tax" ? "bg-white border border-b-white text-blue-600" : "text-gray-500"}`}>
+          My Tax Declaration
+        </button>
+        {isHrAdmin && (
+          <button onClick={() => setActiveTab("settings")} className={`px-4 py-2 rounded-t text-sm font-medium ${activeTab === "settings" ? "bg-white border border-b-white text-blue-600" : "text-gray-500"}`}>
+            Settings
+          </button>
+        )}
       </div>
+
+      {activeTab === "tax" && <TaxDeclarationForm orgId={orgId} />}
+      {activeTab === "settings" && isHrAdmin && <PayrollSettingsPanel orgId={orgId} />}
 
       {activeTab === "my-payslips" && (
         <div className="space-y-4">
@@ -180,7 +246,22 @@ export default function PayrollManagement({ orgId, isHrAdmin }: Props) {
                       <button onClick={() => publishMutation.mutate(run.id)} disabled={publishMutation.isPending} className="bg-green-500 text-white px-3 py-1 rounded text-xs disabled:opacity-50">Publish Payslips</button>
                     )}
                     <button onClick={() => { setSelectedRun(run); setShowPayslips(true); }} className="border border-gray-300 px-3 py-1 rounded text-xs">View Payslips</button>
+                    {(run.status === "APPROVED" || run.status === "PAID") && (
+                      <button
+                        onClick={() => downloadBankAdvice(run)}
+                        disabled={downloading === `bank-${run.id}`}
+                        className="border border-blue-300 text-blue-700 px-3 py-1 rounded text-xs disabled:opacity-50"
+                      >
+                        {downloading === `bank-${run.id}` ? "Preparing…" : "Bank advice (CSV)"}
+                      </button>
+                    )}
                   </div>
+                  {bankAdviceNote?.runId === run.id && (
+                    <p className={`mt-2 text-xs ${bankAdviceNote.missing > 0 ? "text-amber-700" : "text-green-700"}`}>
+                      {bankAdviceNote.ready} ready to pay
+                      {bankAdviceNote.missing > 0 && `; ${bankAdviceNote.missing} marked MISSING_BANK_DETAILS. Add their bank details in the employee's Statutory & bank tab, then download again.`}
+                    </p>
+                  )}
                 </div>
               ))}
             </div>

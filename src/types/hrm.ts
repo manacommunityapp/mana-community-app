@@ -618,6 +618,66 @@ export interface Payslip {
   isPublished: boolean;
   publishedAt?: string;
   createdAt: string;
+  reimbursementsPaid?: number;
+  /** Wage PF was calculated on (basic + DA, capped when the organisation restricts to the ceiling). */
+  pfWage?: number;
+  taxRegime?: TaxRegime;
+  projectedAnnualTaxable?: number | null;
+  projectedAnnualTax?: number | null;
+  /** MANUAL (typed in the salary structure), COMPUTED (from tax slabs) or NONE. */
+  tdsBasis?: 'MANUAL' | 'COMPUTED' | 'NONE';
+  /** SLAB (state slabs) or MANUAL (salary structure). */
+  ptBasis?: 'SLAB' | 'MANUAL' | 'NONE';
+}
+
+// ── Statutory payroll ──
+export type TaxRegime = 'NEW' | 'OLD';
+export type StatutoryGender = 'MALE' | 'FEMALE' | 'OTHER';
+
+/** As returned by the server: PAN and bank account are masked to their last four characters. */
+export interface StatutoryProfile {
+  employeeId: number;
+  gender?: StatutoryGender | null;
+  workStateCode?: string | null;
+  taxRegime: TaxRegime;
+  pfApplicable: boolean;
+  panMasked: string;
+  uanNumber?: string | null;
+  esicNumber?: string | null;
+  bankAccountName?: string | null;
+  bankAccountMasked: string;
+  bankIfsc?: string | null;
+  bankDetailsComplete: boolean;
+}
+
+/** Fields left undefined are not changed; an empty string clears a text field. */
+export interface StatutoryProfileUpdate {
+  gender?: StatutoryGender | '';
+  workStateCode?: string;
+  taxRegime?: TaxRegime;
+  pfApplicable?: boolean;
+  panNumber?: string;
+  uanNumber?: string;
+  esicNumber?: string;
+  bankAccountName?: string;
+  bankAccountNumber?: string;
+  bankIfsc?: string;
+}
+
+export interface TaxDeclaration {
+  financialYear: string;
+  taxRegime: TaxRegime;
+  section80c?: number | null;
+  section80d?: number | null;
+  hraExemption?: number | null;
+  homeLoanInterest?: number | null;
+  otherDeductions?: number | null;
+}
+
+export interface PayrollSettings {
+  organizationId: number;
+  payrollStateCode?: string | null;
+  pfRestrictToWageCeiling: boolean;
 }
 
 // ── Expenses ──
