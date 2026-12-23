@@ -1,9 +1,67 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../common/apiClient", () => ({ apiClient: { get: vi.fn(), post: vi.fn() } }));
 
 import { apiClient } from "../common/apiClient";
 import { groupBuyingService } from "./groupBuyingService";
+
+describe("server-backed order history, reviews and disputes", () => {
+  const review = { orderId: "GB-41", dealId: "8", productRating: 4, deliveryRating: 3, comment: "Fresh rice" };
+  const dispute = { orderId: "GB-41", dealId: "8", reason: "Quantity Mismatch", description: "One bag was missing", requestedResolution: "REPLACEMENT" as const };
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubGlobal("localStorage", { getItem: vi.fn(() => JSON.stringify([{ id: "other-account-order" }])), setItem: vi.fn() });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("uses an empty server order list instead of another account's stale browser data", async () => {
+    vi.mocked(apiClient.get).mockResolvedValueOnce([]);
+    await expect(groupBuyingService.fetchMyOrders()).resolves.toEqual([]);
+    expect(localStorage.getItem).not.toHaveBeenCalled();
+    expect(apiClient.get).toHaveBeenCalledWith("/group-buying/my-orders", { bypassCache: true });
+  });
+
+  it("preserves server order fields needed by reviews and pickup without generating a token", async () => {
+    vi.mocked(apiClient.get).mockResolvedValueOnce([{ id: 41, orderNumber: "GB-41", dealId: 8, dealTitle: "Rice bundle", unitPrice: "400.50", totalAmount: "801.00", quantity: 2, status: "PICKED_UP", paymentMethod: "CARD" }]);
+    await expect(groupBuyingService.fetchMyOrder("GB-41")).resolves.toMatchObject({ id: "GB-41", orderNumber: "GB-41", dealId: "8", pricePerUnit: 400.5, totalAmount: 801, status: "PICKED_UP", paymentMethod: "CARD", qrCode: "" });
+  });
+
+  it("propagates order and dispute read failures instead of showing an empty or cached history", async () => {
+    vi.mocked(apiClient.get).mockRejectedValue(new Error("History unavailable"));
+    await expect(groupBuyingService.fetchMyOrders()).rejects.toThrow("History unavailable");
+    await expect(groupBuyingService.fetchMyDisputes()).rejects.toThrow("History unavailable");
+    expect(localStorage.getItem).not.toHaveBeenCalled();
+  });
+
+  it("sends order and deal references and waits for confirmed review and dispute responses", async () => {
+    vi.mocked(apiClient.post)
+      .mockResolvedValueOnce({ ...review, id: "review-1", createdAt: "2026-06-25" })
+      .mockResolvedValueOnce({ ...dispute, id: "DISP-1", status: "SUBMITTED", createdAt: "2026-06-25" });
+    await expect(groupBuyingService.submitReview(review)).resolves.toMatchObject({ id: "review-1" });
+    await expect(groupBuyingService.raiseDispute(dispute)).resolves.toMatchObject({ id: "DISP-1", status: "SUBMITTED" });
+    expect(apiClient.post).toHaveBeenNthCalledWith(1, "/group-buying/reviews", review);
+    expect(apiClient.post).toHaveBeenNthCalledWith(2, "/group-buying/disputes", dispute);
+    expect(localStorage.setItem).not.toHaveBeenCalled();
+  });
+
+  it("does not report rejected or unconfirmed submissions as saved", async () => {
+    vi.mocked(apiClient.post).mockRejectedValueOnce(new Error("This order already has a review."));
+    await expect(groupBuyingService.submitReview(review)).rejects.toThrow("already has a review");
+    vi.mocked(apiClient.post).mockRejectedValueOnce(new Error("Order belongs to a different account."));
+    await expect(groupBuyingService.raiseDispute(dispute)).rejects.toThrow("different account");
+    vi.mocked(apiClient.post).mockResolvedValue({ success: true });
+    await expect(groupBuyingService.submitReview(review)).rejects.toThrow("did not confirm");
+    await expect(groupBuyingService.raiseDispute(dispute)).rejects.toThrow("did not confirm");
+    expect(localStorage.setItem).not.toHaveBeenCalled();
+  });
+
+  it("reads persisted dispute status and vendor replies from the backend", async () => {
+    const saved = { ...dispute, id: "DISP-1", status: "UNDER_REVIEW", vendorResponse: "We will replace the missing bag.", createdAt: "2026-06-25" };
+    vi.mocked(apiClient.get).mockResolvedValueOnce([saved]);
+    await expect(groupBuyingService.fetchMyDisputes()).resolves.toEqual([saved]);
+    expect(apiClient.get).toHaveBeenCalledWith("/group-buying/disputes", { bypassCache: true });
+  });
+});
 
 describe("groupBuyingService festival campaigns", () => {
   beforeEach(() => vi.resetAllMocks());

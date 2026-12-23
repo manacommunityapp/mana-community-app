@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { ArrowLeft, CalendarHeart, Star, Users, Clock, CheckCircle2, ShoppingCart } from "lucide-react";
 import { groupBuyingService, type MonthlyBasket } from "../../../services/group-buying/groupBuyingService";

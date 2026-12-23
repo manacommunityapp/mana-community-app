@@ -401,3 +401,14 @@ account settings and allowed checkout domains, sandbox smoke verification,
 workspace access and tenant isolation checks against the deployed backend, and
 completion of the route-by-route migration review. The existing application
 routes remain available through the monolith.
+
+## Group-buying order aftercare
+
+The source app's order history, reviews and disputes now use the shared backend
+on `codex/group-buying-order-aftercare`. The increment includes server-confirmed
+submissions, existing review display, saved dispute tracking and local browser
+coverage. The [aftercare implementation record](./group-buying-order-aftercare.md)
+documents contracts and test limits. The local seeded admin account has no group
+orders, so successful saves against a real completed test order remain pending.
+The festival-only PR #582 merged earlier; the subsequent group-buying increments
+are proposed separately against develop on the branch above.

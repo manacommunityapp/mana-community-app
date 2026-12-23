@@ -1,8 +1,8 @@
 import { apiClient } from "../common/apiClient";
 
 export type DealStatus = "ACTIVE" | "FUNDED" | "FULFILLED" | "CANCELLED";
-export type OrderStatus = "PENDING_PAYMENT" | "CONFIRMED" | "PROCESSING" | "READY" | "READY_FOR_PICKUP" | "PICKED_UP" | "DELIVERED" | "CANCELLED" | "REFUNDED";
-export type DisputeStatus = "OPEN" | "UNDER_REVIEW" | "RESOLVED" | "ESCALATED";
+export type OrderStatus = "PENDING_PAYMENT" | "CONFIRMED" | "PROCESSING" | "PREPARING" | "OUT_FOR_DELIVERY" | "READY" | "READY_FOR_PICKUP" | "PICKED_UP" | "DELIVERED" | "CANCELLED" | "REFUNDED" | "DISPUTED";
+export type DisputeStatus = "SUBMITTED" | "OPEN" | "UNDER_REVIEW" | "RESOLVED" | "ESCALATED" | "REJECTED";
 export type FulfillmentType = "PICKUP" | "DELIVERY";
 export type PaymentMethod = "UPI" | "ESCROW" | "CARD" | "WALLET";
 
@@ -195,23 +195,37 @@ export interface CommunitySavings {
 }
 
 export interface OrderReview {
+  id: string;
   orderId: string;
-  dealRating: number;
-  vendorRating: number;
-  tags: string[];
+  dealId: string;
+  productRating: number;
+  deliveryRating: number;
   comment: string;
   createdAt: string;
+}
+
+export type OrderReviewRequest = Pick<OrderReview, "orderId" | "dealId" | "productRating" | "deliveryRating" | "comment">;
+export type DisputeResolution = "REFUND" | "REPLACEMENT" | "EXCHANGE" | "REPAIR" | "OTHER";
+
+export interface OrderDisputeRequest {
+  orderId: string;
+  dealId: string;
+  reason: string;
+  description: string;
+  requestedResolution: DisputeResolution;
 }
 
 export interface OrderDispute {
   id: string;
   orderId: string;
-  category: "QUALITY" | "QUANTITY" | "WRONG_ITEM" | "DELAYED" | "NOT_RECEIVED";
+  dealId: string;
+  dealTitle?: string;
+  reason: string;
   description: string;
   status: DisputeStatus;
-  resolution?: string;
+  requestedResolution?: DisputeResolution;
+  vendorResponse?: string;
   createdAt: string;
-  escrowProtected: boolean;
 }
 
 export interface PickupPass {
@@ -247,46 +261,6 @@ let liveSavings: CommunitySavings = {
   topCategories: [],
 };
 let liveBuyingGroups: BuyingGroup[] = [];
-
-const ORDERS_KEY = "mana_group_orders";
-const REVIEWS_KEY = "mana_group_reviews";
-const DISPUTES_KEY = "mana_group_disputes";
-
-function loadOrders(): GroupOrder[] {
-  try {
-    const raw = localStorage.getItem(ORDERS_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch {}
-  return [];
-}
-
-function saveOrders(orders: GroupOrder[]) {
-  try { localStorage.setItem(ORDERS_KEY, JSON.stringify(orders)); } catch {}
-}
-
-function loadReviews(): OrderReview[] {
-  try {
-    const raw = localStorage.getItem(REVIEWS_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch {}
-  return [];
-}
-
-function saveReviews(reviews: OrderReview[]) {
-  try { localStorage.setItem(REVIEWS_KEY, JSON.stringify(reviews)); } catch {}
-}
-
-function loadDisputes(): OrderDispute[] {
-  try {
-    const raw = localStorage.getItem(DISPUTES_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch {}
-  return [];
-}
-
-function saveDisputes(disputes: OrderDispute[]) {
-  try { localStorage.setItem(DISPUTES_KEY, JSON.stringify(disputes)); } catch {}
-}
 
 function getCurrentTierPrice(deal: GroupDeal): number {
   if (!deal.tiers || deal.tiers.length === 0) return deal.currentTierPrice || 0;
@@ -555,8 +529,6 @@ export const groupBuyingService = {
       deliveryAddress,
       vendorName: deal?.vendor || "Community Vendor",
     };
-    const orders = loadOrders();
-    saveOrders([order, ...orders]);
     return order;
   },
 
@@ -588,18 +560,15 @@ export const groupBuyingService = {
     return mapped;
   },
 
-  async fetchMyOrders(userId?: string): Promise<GroupOrder[]> {
-    try {
-      const data = await apiClient.get<any[]>("/group-buying/my-orders");
-      if (Array.isArray(data) && data.length > 0) {
-        return data.map(mapBackendGroupOrder);
-      }
-    } catch {}
-    return this.getMyOrders(userId);
+  async fetchMyOrders(_userId?: string): Promise<GroupOrder[]> {
+    const data = await apiClient.get<Parameters<typeof mapBackendGroupOrder>[0][]>("/group-buying/my-orders", { bypassCache: true });
+    if (!Array.isArray(data)) throw new Error("Invalid group order response. Please try again.");
+    return data.map(mapBackendGroupOrder);
   },
 
-  getMyOrders(_userId?: string): GroupOrder[] {
-    return loadOrders();
+  async fetchMyOrder(orderId: string): Promise<GroupOrder | undefined> {
+    const orders = await this.fetchMyOrders();
+    return orders.find((order) => order.id === orderId || order.orderNumber === orderId);
   },
 
   async fetchDemandBoard(): Promise<DemandItem[]> {
@@ -663,7 +632,7 @@ export const groupBuyingService = {
   getVendorProfile(id: string): VendorProfile | undefined {
     const deals = liveDeals.filter((deal) => deal.vendorId === id && deal.status === "ACTIVE");
     if (deals.length === 0) return undefined;
-    const ratings = deals.map((deal) => deal.vendorRating).filter((rating) => rating > 0);
+    const ratings = deals.map((deal) => deal.vendorRating).filter((rating): rating is number => rating !== undefined && Number.isFinite(rating) && rating > 0);
     const categories = [...new Set(deals.map((deal) => deal.category).filter(Boolean))];
     return {
       id,
@@ -762,7 +731,7 @@ export const groupBuyingService = {
     });
   },
 
-  getBuyAgainSuggestions(orders: GroupOrder[] = this.getMyOrders(), deals: GroupDeal[] = liveDeals): BuyAgainItem[] {
+  getBuyAgainSuggestions(orders: GroupOrder[] = [], deals: GroupDeal[] = liveDeals): BuyAgainItem[] {
     const mostRecentOrderByDeal = new Map<string, GroupOrder>();
     for (const order of orders) {
       if (!order.dealId || order.status === "CANCELLED") continue;
@@ -877,35 +846,32 @@ export const groupBuyingService = {
     };
   },
 
-  submitReview(review: OrderReview): void {
-    const reviews = loadReviews();
-    saveReviews([...reviews, review]);
-    const orders = loadOrders();
-    const idx = orders.findIndex(o => o.id === review.orderId);
-    if (idx >= 0) {
-      orders[idx].reviewed = true;
-      saveOrders(orders);
+  async submitReview(review: OrderReviewRequest): Promise<OrderReview> {
+    const response = await apiClient.post<OrderReview>("/group-buying/reviews", review);
+    if (!response?.id || response.orderId !== review.orderId || response.dealId !== review.dealId) {
+      throw new Error("The server did not confirm this review. Reload the order before trying again.");
     }
+    return response;
   },
 
-  getReviews(): OrderReview[] {
-    return loadReviews();
+  async fetchDealReviews(dealId: string): Promise<OrderReview[]> {
+    const reviews = await apiClient.get<OrderReview[]>(`/group-buying/reviews/deal/${encodeURIComponent(dealId)}`, { bypassCache: true });
+    if (!Array.isArray(reviews)) throw new Error("Could not load reviews. Please try again.");
+    return reviews;
   },
 
-  raiseDispute(dispute: Omit<OrderDispute, "id" | "status" | "createdAt">): OrderDispute {
-    const full: OrderDispute = {
-      ...dispute,
-      id: `disp-${Date.now()}`,
-      status: "OPEN",
-      createdAt: new Date().toISOString(),
-    };
-    const disputes = loadDisputes();
-    saveDisputes([...disputes, full]);
-    return full;
+  async raiseDispute(dispute: OrderDisputeRequest): Promise<OrderDispute> {
+    const response = await apiClient.post<OrderDispute>("/group-buying/disputes", dispute);
+    if (!response?.id || response.orderId !== dispute.orderId || response.dealId !== dispute.dealId || !response.status) {
+      throw new Error("The server did not confirm this dispute. Check your order history before trying again.");
+    }
+    return response;
   },
 
-  getDisputes(): OrderDispute[] {
-    return loadDisputes();
+  async fetchMyDisputes(): Promise<OrderDispute[]> {
+    const disputes = await apiClient.get<OrderDispute[]>("/group-buying/disputes", { bypassCache: true });
+    if (!Array.isArray(disputes)) throw new Error("Could not load disputes. Please try again.");
+    return disputes;
   },
 
   askCommunityAI(query: string): AIDemandMatch {

@@ -6,11 +6,17 @@ import { groupBuyingService } from "../../../services/group-buying/groupBuyingSe
 export function BuyAgain() {
   const navigate = useNavigate();
   const [items, setItems] = useState<ReturnType<typeof groupBuyingService.getBuyAgainSuggestions>>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
     void Promise.all([groupBuyingService.fetchMyOrders(), groupBuyingService.fetchDeals()]).then(([orders, deals]) => {
       if (active) setItems(groupBuyingService.getBuyAgainSuggestions(orders, deals));
+    }).catch(() => {
+      if (active) setError("Could not load your order history. Please refresh and try again.");
+    }).finally(() => {
+      if (active) setLoading(false);
     });
     return () => { active = false; };
   }, []);
@@ -65,7 +71,9 @@ export function BuyAgain() {
           );
         })}
       </div>
-      {items.length === 0 && (
+      {loading && <p role="status">Loading previous purchases…</p>}
+      {error && <p role="alert">{error}</p>}
+      {!loading && !error && items.length === 0 && (
         <div style={{ padding: 28, borderRadius: 14, background: "var(--card)", border: "1px solid rgba(148,163,184,0.1)", textAlign: "center" }}>
           <p style={{ color: "var(--text)", fontWeight: 700, margin: "0 0 6px" }}>No previous group purchases are available to reorder</p>
           <p style={{ color: "var(--muted)", fontSize: 12, margin: "0 0 14px" }}>Active deals you have ordered before will appear here.</p>

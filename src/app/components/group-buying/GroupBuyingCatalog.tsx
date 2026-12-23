@@ -54,6 +54,7 @@ export function GroupBuyingCatalog() {
   const { user } = useAuth();
   const [deals, setDeals] = useState<GroupDeal[]>([]);
   const [myOrders, setMyOrders] = useState<GroupOrder[]>([]);
+  const [orderError, setOrderError] = useState<string | null>(null);
   const [demandBoard, setDemandBoard] = useState<DemandItem[]>([]);
   const [savings, setSavings] = useState<CommunitySavings | null>(null);
   const [buyAgainList, setBuyAgainList] = useState<BuyAgainItem[]>([]);
@@ -85,15 +86,16 @@ export function GroupBuyingCatalog() {
   const loadData = async () => {
     const [d, o, dem, s, mb, fest] = await Promise.all([
       groupBuyingService.fetchDeals(),
-      groupBuyingService.fetchMyOrders(user?.userId),
+      groupBuyingService.fetchMyOrders(user?.userId).then((orders) => ({ orders, error: null })).catch(() => ({ orders: [] as GroupOrder[], error: "Could not load your order history. Please try again." })),
       groupBuyingService.fetchDemandBoard(),
       groupBuyingService.fetchCommunitySavings(),
       groupBuyingService.getMonthlyBaskets().catch(() => []),
       groupBuyingService.getFestivalCategories(),
     ]);
-    const ba = groupBuyingService.getBuyAgainSuggestions(o, d);
+    const ba = groupBuyingService.getBuyAgainSuggestions(o.orders, d);
     setDeals(d);
-    setMyOrders(o);
+    setMyOrders(o.orders);
+    setOrderError(o.error);
     setDemandBoard(dem);
     setSavings(s);
     setBuyAgainList(ba);
@@ -152,6 +154,7 @@ export function GroupBuyingCatalog() {
 
   return (
     <div className="space-y-8 pb-16">
+      {orderError && <div role="alert" className="rounded-xl border border-red-200 p-4 text-red-700">{orderError} <button onClick={() => void loadData()}>Try again</button></div>}
       {/* ── Top Hero & Community Savings Banner ── */}
       {savings && (
         <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-purple-700 via-indigo-700 to-violet-800 p-6 text-white shadow-xl sm:p-8">
