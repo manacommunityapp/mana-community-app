@@ -64,6 +64,10 @@ export interface VehicleCareBookingResponse {
   baseAmount: number;
   addonAmount: number;
   totalAmount: number;
+  /** What the resident still has to pay; 0 for a plan wash or a paid booking. */
+  amountDue?: number;
+  /** Set when the wash uses a credit from the resident's plan. */
+  planId?: number | null;
   addons: VehicleServiceAddonResponse[];
   locationNotes: string;
   etaMinutes?: number;
@@ -122,6 +126,8 @@ export interface PageResponse<T> {
   size: number;
   number: number;
 }
+
+export type VendorJobFilter = "open" | "active" | "history";
 
 export const vehicleCareService = {
   // Catalog
@@ -182,10 +188,20 @@ export const vehicleCareService = {
   },
 
   // Vendor / Technician
-  async getVendorJobs(filter = "active"): Promise<VehicleCareBookingResponse[]> {
+  /**
+   * open: paid jobs nobody has taken yet in the societies the technician serves;
+   * active: jobs the technician has taken; history: their completed, cancelled and no-show jobs.
+   */
+  async getVendorJobs(filter: VendorJobFilter = "active"): Promise<VehicleCareBookingResponse[]> {
     return apiClient.get<VehicleCareBookingResponse[]>(`/vehicle-care/vendor/jobs?filter=${filter}`);
   },
 
+  /** Take an open job. Fails if another technician took it first. */
+  async acceptJob(bookingId: number): Promise<VehicleCareBookingResponse> {
+    return apiClient.post<VehicleCareBookingResponse>(`/vehicle-care/vendor/jobs/${bookingId}/accept`, {});
+  },
+
+  /** Move a taken job forward; CONFIRMED gives it back to the open queue. */
   async updateJobStatus(bookingId: number, status: string): Promise<VehicleCareBookingResponse> {
     return apiClient.patch<VehicleCareBookingResponse>(`/vehicle-care/vendor/jobs/${bookingId}/status?status=${status}`);
   },
