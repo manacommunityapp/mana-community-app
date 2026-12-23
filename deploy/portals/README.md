@@ -1,74 +1,62 @@
 # Development portal deployment
 
-The eight portal images are published privately to GHCR from each portal's
-`develop` branch. `deploy-portals-dev.yml` in the main frontend repository
-pulls a selected tag on the existing development Lightsail host and updates
-the eight loopback-only container ports together.
+The eight portals are static files. The development Lightsail host serves them with the nginx it
+already runs, and passes `/api` and `/ws` to the development backend on `127.0.0.1:8082`. The
+browser talks only to the portal's own hostname, so requests and session cookies stay same-origin.
 
-## URLs
+| Portal | Development URL |
+| --- | --- |
+| Resident | `https://resident.dev.manacommunityhub.com` |
+| Community admin | `https://community-admin.dev.manacommunityhub.com` |
+| Vendor | `https://vendor.dev.manacommunityhub.com` |
+| Sports | `https://sports.dev.manacommunityhub.com` |
+| Healthcare | `https://health.dev.manacommunityhub.com` |
+| Service provider | `https://partners.dev.manacommunityhub.com` |
+| Operations | `https://ops.dev.manacommunityhub.com` |
+| Super admin | `https://platform.dev.manacommunityhub.com` |
 
-| Portal | Development URL | Host port |
-| --- | --- | ---: |
-| Resident | `https://resident.dev.manacommunityhub.com` | 18101 |
-| Community admin | `https://community-admin.dev.manacommunityhub.com` | 18102 |
-| Vendor | `https://vendor.dev.manacommunityhub.com` | 18103 |
-| Sports | `https://sports.dev.manacommunityhub.com` | 18104 |
-| Healthcare | `https://health.dev.manacommunityhub.com` | 18105 |
-| Service provider | `https://partners.dev.manacommunityhub.com` | 18106 |
-| Operations | `https://ops.dev.manacommunityhub.com` | 18107 |
-| Super admin | `https://platform.dev.manacommunityhub.com` | 18108 |
+## Before the first deployment
 
-Each portal proxies `/api` and `/ws` to the existing `https://dev.manacommunityhub.com`
-development API host. The browser talks to its own portal hostname, so API
-requests and session cookies remain same-origin from the portal's perspective.
+1. **DNS.** Add one A record, `*.dev.manacommunityhub.com`, pointing to the address of
+   `dev.manacommunityhub.com` (`65.2.128.25` on 23 December 2026). Eight separate records work too.
+2. **Package access.** For each of the eight portal container packages on GitHub: Package settings →
+   Manage Actions access → Add repository → `mana-community-app`, role Read.
 
-## Host prerequisites
+The certificate is requested during the first deployment, with the certbot account the host already
+has. Docker is not needed on the host.
 
-Before dispatching the deployment workflow:
+## Deploying
 
-1. Add eight DNS A records for the hostnames above, pointing to the existing
-   Lightsail static IP. The tracked host snapshot currently records
-   `65.2.128.25`; confirm that the Lightsail static IP has not changed.
-2. Issue a Let's Encrypt certificate for each hostname. The tracked Nginx
-   configuration for the current dev host has a certificate only for
-   `dev.manacommunityhub.com`.
-3. Confirm Docker Engine and the Compose plugin are installed on the host.
-4. Grant the `mana-community-app` repository read access to each of the eight
-   private GHCR container packages. The deployment workflow uses its scoped
-   `GITHUB_TOKEN`; it does not store a registry password on the host.
-5. Keep the existing repository secrets `DEV_LIGHTSAIL_HOST` and
-   `DEV_LIGHTSAIL_SSH_KEY` available in `mana-community-app`.
+Change `release-manifest.json` on `develop`. Each value is `develop` or the full commit SHA of a
+portal build. `deploy-portals-dev.yml` then:
 
-The deployment workflow reads `release-manifest.json` from the develop branch
-and runs only when that file changes. Each value is either `develop` or a full
-lowercase portal commit SHA. It first verifies all private images are readable,
-then checks certificates, Nginx and Docker before it replaces any running
-containers. It uses the existing development API and does not change production.
+1. checks DNS and package access, and lists everything that is missing before it touches the host;
+2. takes the built files out of each portal's image;
+3. runs `deploy-on-host.sh` on the host, which publishes all eight together, checks each portal and
+   its API route through nginx, and puts everything back if a step fails;
+4. checks the public addresses.
 
-The first rollout preflight on 2026-12-22 stopped at private GHCR image access
-before it uploaded anything to the host. Grant `mana-community-app` read access
-to all eight portal packages, then update the release manifest to retry. The
-eight portal hostnames still need DNS records and matching TLS certificates.
-
-When DNS, TLS and GHCR repository access are ready, add or update this manifest
-to request a controlled rollout:
-
-```json
-{
-  "resident": "develop",
-  "community-admin": "develop",
-  "vendor": "develop",
-  "sports": "develop",
-  "healthcare": "develop",
-  "service-provider": "develop",
-  "operations": "develop",
-  "super-admin": "develop"
-}
-```
+It can also be started by hand from the Actions tab once the workflow is on the default branch.
 
 ## Rollback
 
-Dispatch the deployment workflow again with each portal's prior immutable
-image tag (the full commit SHA published by that portal repository). Mutable
-`develop` tags are convenient for the first rollout; use commit tags for
-repeatable promotion and rollback.
+Set the portals to earlier commit SHAs in `release-manifest.json`. In an emergency, on the host:
+
+```sh
+ls /var/www/mana-portals-dev/vendor/releases
+sudo ln -sfn /var/www/mana-portals-dev/vendor/releases/<release> /var/www/mana-portals-dev/vendor/current
+```
+
+The host keeps the last three releases.
+
+## Why not eight containers
+
+The host has 2 GB of memory and already swaps while the backend starts. The files take about 3 MB
+and need no process of their own. The earlier container plan also sent API calls to
+`https://dev.manacommunityhub.com` while keeping the portal's hostname, which nginx would have
+answered with the portal again, in a loop.
+
+## Testing a change
+
+`test/run.sh` runs the real script and nginx files in a container: first deployment, update, failed
+deployment, and the routes, headers and limits. CI runs it on every pull request.

@@ -1,62 +1,122 @@
 #!/usr/bin/env bash
+# Publishes the eight development portals on the host's own nginx. Run as root from the unpacked
+# bundle, which holds this script, the two nginx files and sites/<portal>/ for each portal.
+#
+# The first run also requests one certificate for all eight names. If anything fails, the portals
+# and the nginx files go back to what they were.
 set -euo pipefail
 
-if [[ -z "${GHCR_TOKEN:-}" ]]; then
-  echo "GHCR_TOKEN is required for this deployment." >&2
-  exit 2
-fi
+bundle="$(cd "$(dirname "$0")" && pwd)"
+web_root=/var/www/mana-portals-dev
+acme_root=/var/www/letsencrypt
+cert_name=mana-portals-dev
+cert_dir=/etc/letsencrypt/live/$cert_name
+available=/etc/nginx/sites-available
+enabled=/etc/nginx/sites-enabled
+release="$(date -u +%Y%m%d%H%M%S)"
+keep_releases=3
 
-compose_file="/opt/mana-portals-dev/docker-compose.dev.yml"
-image_tags_file="/opt/mana-portals-dev/portal-image-tags.env"
-nginx_source="/opt/mana-portals-dev/mana-portals-dev.conf"
-nginx_target="/etc/nginx/sites-available/mana-portals-dev"
-portal_hosts=(
-  resident.dev.manacommunityhub.com
-  community-admin.dev.manacommunityhub.com
-  vendor.dev.manacommunityhub.com
-  sports.dev.manacommunityhub.com
-  health.dev.manacommunityhub.com
-  partners.dev.manacommunityhub.com
-  ops.dev.manacommunityhub.com
-  platform.dev.manacommunityhub.com
+declare -A hosts=(
+  [resident]=resident.dev.manacommunityhub.com
+  [community-admin]=community-admin.dev.manacommunityhub.com
+  [vendor]=vendor.dev.manacommunityhub.com
+  [sports]=sports.dev.manacommunityhub.com
+  [healthcare]=health.dev.manacommunityhub.com
+  [service-provider]=partners.dev.manacommunityhub.com
+  [operations]=ops.dev.manacommunityhub.com
+  [super-admin]=platform.dev.manacommunityhub.com
 )
 
-for host in "${portal_hosts[@]}"; do
-  if [[ ! -s "/etc/letsencrypt/live/${host}/fullchain.pem" || ! -s "/etc/letsencrypt/live/${host}/privkey.pem" ]]; then
-    echo "TLS certificate missing for ${host}; no containers or Nginx routes were changed." >&2
-    exit 3
-  fi
-done
-
-if [[ ! -s "$image_tags_file" ]]; then
-  echo "Per-portal image tag manifest is missing." >&2
-  exit 2
-fi
-set -a
-source "$image_tags_file"
-set +a
-for tag in "${RESIDENT_IMAGE_TAG:-}" "${COMMUNITY_ADMIN_IMAGE_TAG:-}" "${VENDOR_IMAGE_TAG:-}" "${SPORTS_IMAGE_TAG:-}" "${HEALTHCARE_IMAGE_TAG:-}" "${SERVICE_PROVIDER_IMAGE_TAG:-}" "${OPERATIONS_IMAGE_TAG:-}" "${SUPER_ADMIN_IMAGE_TAG:-}"; do
-  if [[ ! "$tag" =~ ^(develop|[a-f0-9]{40})$ ]]; then
-    echo "Each portal image tag must be develop or a full lowercase commit SHA." >&2
+for portal in "${!hosts[@]}"; do
+  if [[ ! -s "$bundle/sites/$portal/index.html" ]] || ! grep -q "\"portal\": *\"$portal\"" "$bundle/sites/$portal/version.json"; then
+    echo "The bundle has no valid build for $portal. Nothing was changed." >&2
     exit 2
   fi
 done
 
-docker compose version >/dev/null
-sudo test -s "$nginx_source"
-sudo install -m 0644 "$nginx_source" "$nginx_target"
-sudo ln -sfn "$nginx_target" /etc/nginx/sites-enabled/mana-portals-dev
-sudo nginx -t
+backup="$(mktemp -d)"
+declare -A previous=()
+finished=0
 
-printf '%s' "$GHCR_TOKEN" | sudo docker login ghcr.io --username "${GHCR_USER:-github-actions}" --password-stdin >/dev/null
-sudo --preserve-env=RESIDENT_IMAGE_TAG,COMMUNITY_ADMIN_IMAGE_TAG,VENDOR_IMAGE_TAG,SPORTS_IMAGE_TAG,HEALTHCARE_IMAGE_TAG,SERVICE_PROVIDER_IMAGE_TAG,OPERATIONS_IMAGE_TAG,SUPER_ADMIN_IMAGE_TAG docker compose -f "$compose_file" pull
-sudo --preserve-env=RESIDENT_IMAGE_TAG,COMMUNITY_ADMIN_IMAGE_TAG,VENDOR_IMAGE_TAG,SPORTS_IMAGE_TAG,HEALTHCARE_IMAGE_TAG,SERVICE_PROVIDER_IMAGE_TAG,OPERATIONS_IMAGE_TAG,SUPER_ADMIN_IMAGE_TAG docker compose -f "$compose_file" up -d --remove-orphans
-sudo nginx -t
-sudo systemctl reload nginx
-sudo docker logout ghcr.io >/dev/null || true
+undo() {
+  status=$?
+  if [[ $finished -eq 0 ]]; then
+    echo "Deployment failed. Restoring the previous portals and nginx files." >&2
+    for portal in "${!previous[@]}"; do
+      if [[ -n "${previous[$portal]}" ]]; then
+        ln -sfn "${previous[$portal]}" "$web_root/$portal/current"
+      else
+        rm -f "$web_root/$portal/current"
+      fi
+      rm -rf "${web_root:?}/$portal/releases/$release"
+    done
+    for file in mana-portals-dev mana-portals-dev-http; do
+      if [[ -f "$backup/$file" ]]; then
+        cp "$backup/$file" "$available/$file"
+      else
+        rm -f "$enabled/$file" "$available/$file"
+      fi
+    done
+    nginx -t && systemctl reload nginx
+  fi
+  rm -rf "$backup"
+  exit "$status"
+}
+trap undo EXIT
 
-for port in 18101 18102 18103 18104 18105 18106 18107 18108; do
-  sudo curl --fail --silent --show-error --retry 5 --retry-delay 2 "http://127.0.0.1:${port}/version.json" >/dev/null
+install_site() {
+  install -m 0644 "$bundle/$1.conf" "$available/$1"
+  ln -sfn "$available/$1" "$enabled/$1"
+  nginx -t
+  systemctl reload nginx
+}
+
+for file in mana-portals-dev mana-portals-dev-http; do
+  if [[ -f "$available/$file" ]]; then cp "$available/$file" "$backup/$file"; fi
 done
 
-echo "All eight development portal containers are healthy on their selected image tags."
+mkdir -p "$acme_root"
+install_site mana-portals-dev-http
+
+if [[ ! -s "$cert_dir/fullchain.pem" ]]; then
+  domains=()
+  for host in "${hosts[@]}"; do domains+=(-d "$host"); done
+  certbot certonly --webroot -w "$acme_root" --cert-name "$cert_name" "${domains[@]}" \
+    --non-interactive --deploy-hook "systemctl reload nginx"
+fi
+
+for portal in "${!hosts[@]}"; do
+  target="$web_root/$portal/releases/$release"
+  previous[$portal]="$(readlink "$web_root/$portal/current" || true)"
+  mkdir -p "$target"
+  cp -r "$bundle/sites/$portal/." "$target/"
+  # Pages opened before this release still ask for the files they were built with.
+  if [[ -d "${previous[$portal]}/assets" ]]; then
+    cp -rnp "${previous[$portal]}/assets/." "$target/assets/" || true
+    find "$target/assets" -type f -mtime +14 -delete
+  fi
+  chown -R www-data:www-data "$web_root/$portal"
+  ln -sfn "$target" "$web_root/$portal/current"
+done
+
+install_site mana-portals-dev
+
+# Through nginx, as a browser would: the right portal, and an API call that reaches the backend.
+for portal in "${!hosts[@]}"; do
+  host="${hosts[$portal]}"
+  check=(curl --fail --silent --show-error --max-time 20 --retry 3 --retry-delay 2 --resolve "$host:443:127.0.0.1")
+  if ! "${check[@]}" "https://$host/version.json" | grep -q "\"portal\": *\"$portal\""; then
+    echo "$host does not serve the $portal portal." >&2
+    exit 4
+  fi
+  if ! "${check[@]}" "https://$host/api/auth/login" >/dev/null; then
+    echo "$host does not reach the development backend." >&2
+    exit 4
+  fi
+done
+
+finished=1
+for portal in "${!hosts[@]}"; do
+  find "$web_root/$portal/releases" -mindepth 1 -maxdepth 1 -type d | sort -r | tail -n +$((keep_releases + 1)) | xargs -r rm -rf
+done
+echo "All eight development portals are live as release $release."

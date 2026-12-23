@@ -36,11 +36,10 @@
 
 Portal metadata is centralised in `packages/mana-types/src/portal.ts`
 (`PORTAL_IDS`, `PORTALS`, `PORTAL_LIST`) so apps, docs and tooling agree on ids,
-repository names and host keys. The eight portal development DNS names and
-records are not specified in the checked-in deployment docs. The
-existing [Lightsail nginx guide](../../../deploy/nginx/README-dev-nginx.md)
-covers only the shared `dev.manacommunityhub.com` host; separate portal hosts,
-TLS and production domains remain deployment work. `api.<domain>` fronts the
+repository names and host keys. The eight development addresses, and what
+is needed before the first deployment, are in the
+[portal deployment guide](../../../deploy/portals/README.md). Production domains
+remain deployment work. `api.<domain>` fronts the
 shared backend. Host keys are only the first DNS label.
 
 ### Shared frontend packages
@@ -297,8 +296,9 @@ records. See the Operations repository README for its contract and limits.
    requires a selected community and HEALTH module. Keep doctor/hospital access
    pending until backend authorization and tenant scope support it; see the
    healthcare item in `route-review-backlog.md`.
-2. Configure each portal's deployment target, TLS host, and shared API routing
-   using its deployment template and successful CI artifact.
+2. Add the development DNS record and package access described in the
+   [portal deployment guide](../../../deploy/portals/README.md), then run the
+   first development deployment. Choose production hosts after that.
 3. Continue extracting `mana-resident-app` route-by-route using
    `portal-extraction-map.md`; review URL routing and deployment before
    redirecting existing users.
