@@ -26,12 +26,12 @@ cat > /etc/nginx/sites-enabled/default <<'N'
 server { listen 443 ssl; listen [::]:443 ssl ipv6only=on; server_name dev.manacommunityhub.com; root /var/www/dev; ssl_certificate /etc/letsencrypt/live/dev/fullchain.pem; ssl_certificate_key /etc/letsencrypt/live/dev/privkey.pem; }
 server { listen 80 default_server; listen [::]:80 default_server; server_name dev.manacommunityhub.com; return 404; }
 N
-big="$(head -c 5000 /dev/zero | tr '\0' x)"
+big="$(head -c 2500 /dev/zero | tr '\0' x)"
 cat > /etc/nginx/conf.d/backend.conf <<N
 server {
   listen 127.0.0.1:8082; client_max_body_size 40m;
   location = /api/auth/login { return 200 "host=\$http_host proto=\$http_x_forwarded_proto"; }
-  location = /api/admin-login { add_header Set-Cookie "a=$big"; add_header Set-Cookie "b=$big"; return 200 signed-in; }
+  location = /api/admin-login { add_header Set-Cookie "a=$big"; add_header Set-Cookie "b=$big"; add_header Set-Cookie "c=$big"; add_header Set-Cookie "d=$big"; return 200 signed-in; }
   location = /api/upload { return 200 stored; }
   location /ws { return 200 "upgrade=\$http_upgrade connection=\$http_connection"; }
 }
