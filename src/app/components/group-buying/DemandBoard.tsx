@@ -23,7 +23,7 @@ export function DemandBoard() {
     setNotice(null);
     try {
       await groupBuyingService.upvoteDemand(id);
-      setNotice("Your interest was recorded. Refreshing the totals…");
+      setNotice("Your interest was recorded.");
       reload();
     } catch (failure: unknown) {
       setError(groupBuyingError(failure, "Could not record your interest. Please try again."));
@@ -82,7 +82,7 @@ export function DemandBoard() {
         <div style={{ background: "var(--card)", borderRadius: 14, border: "1px solid rgba(168,85,247,0.2)", padding: 20, marginBottom: 20 }}>
           <div style={{ fontSize: 14, fontWeight: 700, color: "var(--text)", marginBottom: 12 }}>Request a Group Deal</div>
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <input aria-label="Product name" disabled={!!busy} maxLength={200} value={title} onChange={e => setTitle(e.target.value)} placeholder="Product name" style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid rgba(148,163,184,0.15)", background: "transparent", color: "var(--text)", fontSize: 12 }} />
+            <input aria-label="Product name" disabled={!!busy} maxLength={150} value={title} onChange={e => setTitle(e.target.value)} placeholder="Product name" style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid rgba(148,163,184,0.15)", background: "transparent", color: "var(--text)", fontSize: 12 }} />
             <input aria-label="Category" disabled={!!busy} maxLength={80} value={category} onChange={e => setCategory(e.target.value)} placeholder="Category" style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid rgba(148,163,184,0.15)", background: "transparent", color: "var(--text)", fontSize: 12 }} />
             <textarea aria-label="Request description" disabled={!!busy} value={description} onChange={e => setDescription(e.target.value)} placeholder="Description" rows={2} style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid rgba(148,163,184,0.15)", background: "transparent", color: "var(--text)", fontSize: 12, resize: "vertical" }} />
             <div style={{ display: "flex", gap: 8 }}>
@@ -104,7 +104,7 @@ export function DemandBoard() {
           const sc = STATUS_COLORS[item.status || "OPEN"] || STATUS_COLORS.OPEN;
           return (
             <div key={item.id} style={{ padding: 18, borderRadius: 14, background: "var(--card)", border: "1px solid rgba(148,163,184,0.1)", display: "flex", alignItems: "center", gap: 14 }}>
-              <button aria-label={`Upvote ${item.title}`} disabled={!!busy || loading || item.status !== "OPEN" || item.hasUpvoted} onClick={() => void handleUpvote(item.id)} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, padding: "8px 10px", borderRadius: 10, border: "1px solid rgba(168,85,247,0.15)", background: "rgba(168,85,247,0.04)", cursor: "pointer", flexShrink: 0 }}>
+              <button aria-label={`Upvote ${item.title}`} aria-pressed={!!item.hasUpvoted} disabled={!!busy || loading || item.status !== "OPEN" || item.hasUpvoted} onClick={() => void handleUpvote(item.id)} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, padding: "8px 10px", borderRadius: 10, border: "1px solid rgba(168,85,247,0.15)", background: "rgba(168,85,247,0.04)", cursor: "pointer", flexShrink: 0 }}>
                 <ThumbsUp size={16} style={{ color: "#a855f7" }} />
                 <span style={{ fontSize: 12, fontWeight: 800, color: "#a855f7" }}>{item.upvotes}</span>
               </button>
@@ -115,6 +115,8 @@ export function DemandBoard() {
                 </div>
                 <div style={{ fontSize: 14, fontWeight: 700, color: "var(--text)", marginBottom: 2 }}>{item.title}</div>
                 <div style={{ fontSize: 11, color: "var(--muted)" }}>{item.description}</div>
+                {item.hasUpvoted && <span style={{ fontSize: 11, color: "#a855f7" }}>Voted</span>}
+                {!!item.legacyUpvotes && <p style={{ fontSize: 11, color: "var(--muted)" }}>Includes {item.legacyUpvotes} historical interests</p>}
                 <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 10, color: "var(--muted)", marginTop: 6 }}>
                   {item.requestedBy && <span>{item.requestedBy}</span>}
                   {item.createdAt && <span style={{ display: "flex", alignItems: "center", gap: 3 }}><Clock size={9} />{new Date(item.createdAt).toLocaleDateString()}</span>}

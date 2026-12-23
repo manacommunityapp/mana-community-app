@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { injectAuth, mockAuthRoutes, MOCK_USER_WITH_PROFILE } from "../fixtures/auth";
 
-const demand = { id: "31", title: "Community rice request", category: "Groceries", description: "Shared rice request", upvotes: 3, status: "OPEN", vendorOffers: [{ id: "77", vendorId: "VND-4", vendorName: "Local vendor", offeredPrice: 275, minimumQty: 2, vendorRating: null, terms: "Collect at the desk" }] };
+const demand = { id: "31", title: "Community rice request", category: "Groceries", description: "Shared rice request", upvotes: 3, hasUpvoted: false, legacyUpvotes: 0, status: "OPEN", vendorOffers: [{ id: "77", vendorId: "VND-4", vendorName: "Local vendor", offeredPrice: 275, minimumQty: 2, vendorRating: null, terms: "Collect at the desk" }] };
 
 async function setup(page: Page) {
   const user = { ...MOCK_USER_WITH_PROFILE, roles: ["MEMBER"], role: "MEMBER", enabledModules: ["GROUP_BUYING"], permissions: ["View Group Buying"] };
@@ -25,13 +25,14 @@ async function setup(page: Page) {
     } else if (path.endsWith("/demand") && method === "POST") {
       if (backend.createGate) await backend.createGate;
       if (backend.createError) { await route.fulfill({ status: 400, json: { message: backend.createError } }); return; }
-      const created = { ...route.request().postDataJSON(), id: "51", upvotes: 1, status: "OPEN", vendorOffers: [] };
+      const created = { ...route.request().postDataJSON(), id: "51", upvotes: 1, hasUpvoted: true, status: "OPEN", vendorOffers: [] };
       backend.demands.push(created);
       await route.fulfill({ json: created });
     } else if (path.endsWith("/upvote")) {
       if (backend.voteGate) await backend.voteGate;
       if (backend.voteError) { await route.fulfill({ status: 400, json: { message: backend.voteError } }); return; }
-      backend.demands[0].upvotes += 1;
+      if (!backend.demands[0].hasUpvoted) backend.demands[0].upvotes += 1;
+      backend.demands[0].hasUpvoted = true;
       await route.fulfill({ status: 204 });
     } else if (path.endsWith("/accept")) {
       backend.acceptedPath = path;
@@ -101,8 +102,12 @@ test("vote rejection keeps the total and successful votes refresh the server cou
   await expect(vote).toHaveText("3");
   release();
   await expect(vote).toHaveText("4");
+  await expect(vote).toHaveAttribute("aria-pressed", "true");
+  await expect(vote).toBeDisabled();
   await page.reload();
   await expect(vote).toHaveText("4");
+  await expect(vote).toHaveAttribute("aria-pressed", "true");
+  await expect(vote).toBeDisabled();
 });
 
 test("direct offer links use the offer ID and navigate only after backend acceptance", async ({ page }) => {
@@ -138,4 +143,20 @@ test("closed demands disable voting and offer acceptance", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Upvote Community rice request", exact: true })).toBeDisabled();
   await page.goto("/group-buying/demand/31");
   await expect(page.getByRole("button", { name: "Accept offer 77 from Local vendor", exact: true })).toBeDisabled();
+});
+
+test("saved votes and historical totals remain visible after loading a new page", async ({ page }) => {
+  const backend = await setup(page);
+  backend.demands[0].hasUpvoted = true;
+  backend.demands[0].legacyUpvotes = 2;
+  await page.goto("/group-buying/demand-board");
+  const vote = page.getByRole("button", { name: "Upvote Community rice request", exact: true });
+  await expect(vote).toBeDisabled();
+  await expect(vote).toHaveAttribute("aria-pressed", "true");
+  await expect(vote).toHaveText("3");
+  await expect(page.getByText("Voted", { exact: true })).toBeVisible();
+  await expect(page.getByText("Includes 2 historical interests", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(vote).toBeDisabled();
+  await expect(vote).toHaveText("3");
 });

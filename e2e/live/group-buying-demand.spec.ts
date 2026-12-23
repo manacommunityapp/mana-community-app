@@ -30,17 +30,24 @@ test("isolated resident request, vote, vendor offer and acceptance persist throu
   await page.getByRole("button", { name: "Post Request", exact: true }).click();
   const createdResponse = await createPromise;
   expect(createdResponse.status()).toBe(200);
-  const created = unwrap(await createdResponse.json()) as { id: string; upvotes: number };
+  const created = unwrap(await createdResponse.json()) as { id: string; upvotes: number; hasUpvoted: boolean };
   expect(created.id).toBeTruthy();
+  expect(created.upvotes).toBe(1);
+  expect(created.hasUpvoted).toBe(true);
   await expect(page.getByText(title, { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByText(title, { exact: true })).toBeVisible();
   const vote = page.getByRole("button", { name: `Upvote ${title}`, exact: true });
-  const previousTotal = Number(await vote.textContent());
-  await vote.click();
-  await expect(vote).toHaveText(String(previousTotal + 1));
+  await expect(vote).toHaveText("1");
+  await expect(vote).toBeDisabled();
+  await expect(vote).toHaveAttribute("aria-pressed", "true");
+  const ownerCsrf = (await page.context().cookies()).find(cookie => cookie.name === "XSRF-TOKEN");
+  const ownerHeaders = { "X-Platform": "web", ...(ownerCsrf ? { "X-XSRF-TOKEN": decodeURIComponent(ownerCsrf.value) } : {}) };
+  for (let attempt = 0; attempt < 3; attempt++) {
+    expect((await page.request.post(`/api/group-buying/demand/${created.id}/upvote`, { headers: ownerHeaders })).status()).toBe(200);
+  }
   await page.reload();
-  await expect(vote).toHaveText(String(previousTotal + 1));
+  await expect(vote).toHaveText("1");
 
   const vendorContext = await browser.newContext({ baseURL: process.env.E2E_LIVE_URL });
   try {
@@ -48,6 +55,38 @@ test("isolated resident request, vote, vendor offer and acceptance persist throu
     await signIn(vendorPage, vendorEmail!, password!);
     const csrf = (await vendorContext.cookies()).find((cookie) => cookie.name === "XSRF-TOKEN");
     const headers = { "X-Platform": "web", ...(csrf ? { "X-XSRF-TOKEN": decodeURIComponent(csrf.value) } : {}) };
+    await vendorPage.goto("/group-buying/demand-board");
+    const vendorVote = vendorPage.getByRole("button", { name: `Upvote ${title}`, exact: true });
+    await expect(vendorVote).toBeEnabled();
+    await expect(vendorVote).toHaveAttribute("aria-pressed", "false");
+    const concurrent = await Promise.all(Array.from({ length: 8 }, () => vendorPage.request.post(`/api/group-buying/demand/${created.id}/upvote`, { headers })));
+    expect(concurrent.map(response => response.status())).toEqual(Array(8).fill(200));
+    await vendorPage.reload();
+    await expect(vendorVote).toHaveText("2");
+    await expect(vendorVote).toBeDisabled();
+    await expect(vendorVote).toHaveAttribute("aria-pressed", "true");
+    await page.reload();
+    await expect(vote).toHaveText("2");
+    await expect(vote).toBeDisabled();
+
+    const otherContext = await browser.newContext({ baseURL: process.env.E2E_LIVE_URL });
+    try {
+      const otherPage = await otherContext.newPage();
+      await signIn(otherPage, `other-${email}`, password!);
+      const otherCsrf = (await otherContext.cookies()).find(cookie => cookie.name === "XSRF-TOKEN");
+      const otherHeaders = { "X-Platform": "web", ...(otherCsrf ? { "X-XSRF-TOKEN": decodeURIComponent(otherCsrf.value) } : {}) };
+      expect((await otherPage.request.post(`/api/group-buying/demand/${created.id}/upvote`, { headers: otherHeaders })).status()).toBe(403);
+      const otherBoard = unwrap(await (await otherPage.request.get("/api/group-buying/demand")).json()) as { id: string }[];
+      expect(otherBoard.some(item => item.id === created.id)).toBe(false);
+    } finally { await otherContext.close(); }
+
+    const independent = await vendorPage.request.post("/api/group-buying/demand", { headers, data: { title: `${title} independent`, category: "Groceries" } });
+    expect(independent.status()).toBe(200);
+    const independentDemand = unwrap(await independent.json()) as { id: string; upvotes: number; hasUpvoted: boolean };
+    expect(independentDemand.upvotes).toBe(1);
+    expect(independentDemand.hasUpvoted).toBe(true);
+    const ownerBoard = unwrap(await (await page.request.get("/api/group-buying/demand")).json()) as { id: string; hasUpvoted: boolean }[];
+    expect(ownerBoard.find(item => item.id === independentDemand.id)?.hasUpvoted).toBe(false);
     const offerResponse = await vendorPage.request.post(`/api/group-buying/demand/${created.id}/offers`, { headers, data: { offeredPrice: 275, minimumQty: 2, terms: "LOCAL QA collection only; no payment." } });
     expect(offerResponse.status()).toBe(200);
     const offer = unwrap(await offerResponse.json()) as { id: string; vendorId: string };
@@ -68,6 +107,9 @@ test("isolated resident request, vote, vendor offer and acceptance persist throu
     await page.goto(`/group-buying/demand/${created.id}`);
     await expect(page.getByText("Groceries · FULFILLED", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: `Accept offer ${offer.id} from Local QA Demand Vendor`, exact: true })).toBeDisabled();
+    expect((await vendorPage.request.post(`/api/group-buying/demand/${created.id}/upvote`, { headers })).status()).toBeGreaterThanOrEqual(400);
+    const closedBoard = unwrap(await (await page.request.get("/api/group-buying/demand")).json()) as { id: string; upvotes: number }[];
+    expect(closedBoard.find(item => item.id === created.id)?.upvotes).toBe(2);
     console.log(`Real isolated demand workflow: request ${created.id}, offer ${offer.id}, deal ${deal.id}; create/vote/accept and reload checks passed.`);
   } finally {
     await vendorContext.close();

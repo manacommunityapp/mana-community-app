@@ -94,12 +94,29 @@ For the live case, start the UI against the corrected isolated backend, set
 npx playwright test -c playwright.live.config.ts e2e/live/group-buying-demand.spec.ts
 ```
 
-## Remaining contract work
+## Per-user vote contract
 
-The backend currently returns `hasUpvoted=false` without storing per-user vote
-history. These changes do not establish one vote per user or prevent duplicate
-votes after a new request/page load. That needs a backend uniqueness contract.
+Migration `V745__group_buy_demand_vote_uniqueness.sql` stores one row for each
+demand and user pair. The database primary key makes repeated submissions
+idempotent. A demand row lock serializes vote changes with other votes and
+offer acceptance. Only a newly inserted vote increments both displayed counts.
+The authenticated user's vote IDs are loaded once for the selected community,
+and the response sets `hasUpvoted` from that data. The request creator is
+recorded as the initial voter when the demand is created.
+
+Existing anonymous counts are retained in `legacy_upvotes_count` and returned
+as `legacyUpvotes`. Their voter identities cannot be reconstructed, so the
+unique-vote guarantee applies to votes recorded in the ledger. The UI labels
+the retained count as historical interests.
+
+Focused unit tests cover repeated submissions, counter changes, viewer-specific
+state, creator votes, closed requests, and community isolation. Browser
+contract tests cover persisted vote state and historical counts. The live
+isolated PostgreSQL test additionally checks simultaneous requests, repeat
+submissions, wrong-community access, and database uniqueness. Full local Maven
+verification and deployment checks remain broader backend tasks.
+
 The backend also includes static reliability metrics; this UI omits them until
-there is a verified data contract for those values.
-The wider selected-community acceptance policy, offer lifecycle and standalone
-portal extraction still require their respective route and API reviews.
+there is a verified data contract. The wider selected-community acceptance
+policy, offer lifecycle and standalone portal extraction still require their
+respective route and API reviews.

@@ -85,6 +85,7 @@ export interface DemandItem {
   upvotes: number;
   targetUpvotes?: number;
   hasUpvoted?: boolean;
+  legacyUpvotes?: number;
   createdAt?: string;
   vendorOffers?: VendorOffer[];
   status?: "OPEN" | "VENDOR_OFFERED" | "APPROVED" | "LIVE" | "FULFILLED";
@@ -115,6 +116,7 @@ interface BackendDemand {
   interestedResidents?: number;
   targetUpvotes?: number;
   hasUpvoted?: boolean;
+  legacyUpvotes?: number;
   createdAt?: string;
   expectedQty?: number;
   preferredPriceMin?: number;
@@ -411,6 +413,7 @@ function mapBackendDemand(d: BackendDemand): DemandItem {
     upvotes: Number(d.upvotes ?? d.interestedResidents ?? 0),
     targetUpvotes: d.targetUpvotes === undefined ? undefined : Number(d.targetUpvotes),
     hasUpvoted: Boolean(d.hasUpvoted),
+    legacyUpvotes: Number(d.legacyUpvotes ?? 0),
     createdAt: d.createdAt,
     expectedQty: Number(d.expectedQty ?? 1),
     preferredPriceMin: d.preferredPriceMin == null ? undefined : Number(d.preferredPriceMin),
