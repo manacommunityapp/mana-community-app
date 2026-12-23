@@ -1,10 +1,10 @@
 {
-  "resident": "develop",
-  "community-admin": "develop",
-  "vendor": "develop",
-  "sports": "develop",
-  "healthcare": "develop",
-  "service-provider": "develop",
-  "operations": "develop",
-  "super-admin": "develop"
+  "resident": "8a43a015d25e18e38dd213b9cbc14e78a4860465",
+  "community-admin": "ecc5fd22d4bac7fec29deca7d0c5b70020cad1e5",
+  "vendor": "14c73148d80c2cd955454a84160178de191dad5b",
+  "sports": "30d739de1d7b506a9e39fc09dc221eebcd3d1b01",
+  "healthcare": "0b56ad588f5aefc4e24a5035e2016d0f92000364",
+  "service-provider": "8c2f10b8a50b319a1269b8d8ba52ebf7ceb697fc",
+  "operations": "b1bc1da81fff3b480cb2625db670aca88c8182d4",
+  "super-admin": "66f7c78c10ea1f9fc4de4cabaecf72aee023c57d"
 }
