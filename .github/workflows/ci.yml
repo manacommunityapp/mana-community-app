@@ -44,7 +44,15 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=4096
         run: npm run lint -- --quiet
 
-      - name: Test the portal deployment
+  portal-deployment:
+    name: Portal Deployment
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Deploy to a stand-in host
         run: bash deploy/portals/test/run.sh
 
   test-and-build:
