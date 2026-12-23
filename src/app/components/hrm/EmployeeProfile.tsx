@@ -28,6 +28,7 @@ import { hrmService } from "../../../services/hrm/hrmService";
 import { showError } from "../../../utils/ToastUtils";
 import type { HrEmployee, AttendanceRecord, LeaveBalance, LeaveRequest, HrEmployeeDocument, EmploymentHistory, OnboardingTask, OffboardingTask } from "../../../types/hrm";
 import { format, startOfMonth } from "date-fns";
+import StatutoryProfileForm from "./StatutoryProfileForm";
 
 function InfoRow({ label, value, icon: Icon }: { label: string; value?: string | null; icon?: React.ElementType }) {
   return (
@@ -215,7 +216,12 @@ export function EmployeeProfile() {
           <TabsTrigger value="history" onClick={loadHistory}>History</TabsTrigger>
           <TabsTrigger value="onboarding" onClick={loadOnboarding}>Onboarding</TabsTrigger>
           <TabsTrigger value="offboarding" onClick={loadOffboarding}>Offboarding</TabsTrigger>
+          <TabsTrigger value="statutory">Statutory &amp; bank</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="statutory" className="mt-4">
+          {orgId && employeeId ? <StatutoryProfileForm orgId={orgId} employeeId={Number(employeeId)} /> : null}
+        </TabsContent>
 
         <TabsContent value="overview" className="mt-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
