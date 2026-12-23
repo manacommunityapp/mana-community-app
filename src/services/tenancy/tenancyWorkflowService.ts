@@ -78,13 +78,14 @@ export interface TenantDocument {
   tenantRecordId: number;
   documentType: DocumentType;
   originalFileName: string;
-  encryptedStoragePath: string;
-  watermarkedPreviewPath: string;
-  encryptionKeyRef: string;
+  /** Not used: documents are reviewed by the committee, nothing is read or encrypted automatically. */
+  encryptedStoragePath?: string | null;
+  watermarkedPreviewPath?: string | null;
+  encryptionKeyRef?: string | null;
   verificationStatus: VerificationStatus;
-  ocrExtractedData: string;
-  ocrConfidenceScore: number;
-  ocrProcessedAt: string;
+  ocrExtractedData?: string | null;
+  ocrConfidenceScore?: number;
+  ocrProcessedAt?: string | null;
   verifierRemarks: string;
   verifiedBy: string;
   verifiedAt: string;
@@ -182,10 +183,12 @@ export const getSagaSummary = (communityId?: number) => {
 };
 
 // Documents
-export const uploadDocument = (tenantRecordId: number, documentType: DocumentType, fileName: string) =>
-  apiClient.post<TenantDocument>(`${API_BASE}/documents/upload`, { tenantRecordId, documentType, fileName });
-export const reviewDocument = (documentId: number, approved: boolean, remarks: string, reviewerName: string) =>
-  apiClient.post<TenantDocument>(`${API_BASE}/documents/review/${documentId}`, { approved, remarks, reviewerName });
+/** validUntil: the expiry printed on the document (YYYY-MM-DD), if any. */
+export const uploadDocument = (tenantRecordId: number, documentType: DocumentType, fileName: string, validUntil?: string) =>
+  apiClient.post<TenantDocument>(`${API_BASE}/documents/upload`, { tenantRecordId, documentType, fileName, validUntil });
+/** The server records the signed-in reviewer; validUntil is the date printed on the document, if any. */
+export const reviewDocument = (documentId: number, approved: boolean, remarks: string, validUntil?: string) =>
+  apiClient.post<TenantDocument>(`${API_BASE}/documents/review/${documentId}`, { approved, remarks, validUntil });
 export const getDocumentPipeline = () => apiClient.get<DocumentPipelineSummary>(`${API_BASE}/documents/pipeline`);
 export const getExpiryAlerts = () => apiClient.get<ExpiryAlert[]>(`${API_BASE}/documents/expiry-alerts`);
 

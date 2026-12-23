@@ -283,19 +283,18 @@ const DocumentPanel: React.FC = () => {
 
   useEffect(() => { api.getDocumentPipeline().then(setPipeline).catch(() => {}); }, []);
 
+  const [validUntil, setValidUntil] = useState<Record<number, string>>({});
+  const [reviewError, setReviewError] = useState<string | null>(null);
+
   const handleReview = async (docId: number, approved: boolean) => {
+    setReviewError(null);
     try {
-      await api.reviewDocument(docId, approved, approved ? 'Verified and approved' : 'Document unclear', 'MC Secretary');
+      await api.reviewDocument(docId, approved, approved ? 'Verified and approved' : 'Document unclear', validUntil[docId] || undefined);
       const updated = await api.getDocumentPipeline();
       setPipeline(updated);
-    } catch {
-      setPipeline(prev => ({
-        ...prev,
-        documents: prev.documents.map(d =>
-          d.id === docId ? { ...d, verificationStatus: approved ? 'APPROVED' : 'REJECTED', verifiedBy: 'MC Secretary', verifierRemarks: approved ? 'Verified' : 'Rejected' } : d
-        ),
-        pendingMcReview: Math.max(0, prev.pendingMcReview - 1),
-      }));
+    } catch (e: any) {
+      // Never show a review as done when the server did not record it.
+      setReviewError(e?.response?.data?.message || 'The review was not saved. Please try again.');
     }
   };
 
@@ -306,7 +305,7 @@ const DocumentPanel: React.FC = () => {
       {/* Pipeline Stats */}
       <div className="grid grid-cols-4 gap-3">
         {[
-          { label: 'OCR Confidence', value: `${(pipeline.avgOcrConfidence * 100).toFixed(0)}%`, color: 'text-blue-600' },
+          { label: 'Expiring in 30 days', value: pipeline.expiryAlerts.length, color: 'text-blue-600' },
           { label: 'Pending Review', value: pipeline.pendingMcReview, color: 'text-yellow-600' },
           { label: 'Expiry Alerts', value: pipeline.expiryAlerts.length, color: 'text-red-600' },
           { label: 'Total Docs', value: pipeline.documents.length, color: 'text-gray-600' },
@@ -342,6 +341,7 @@ const DocumentPanel: React.FC = () => {
       {pendingDocs.length > 0 && (
         <div className="bg-white rounded-lg border p-4">
           <h3 className="font-semibold text-sm mb-3 flex items-center gap-2"><Eye className="w-4 h-4" /> MC Review Queue ({pendingDocs.length})</h3>
+          {reviewError && <div className="mb-2 text-xs text-red-700 bg-red-50 border border-red-200 rounded p-2">{reviewError}</div>}
           <div className="space-y-2">
             {pendingDocs.map(doc => (
               <div key={doc.id} className="border rounded-lg p-3">
@@ -350,15 +350,20 @@ const DocumentPanel: React.FC = () => {
                     <span className="text-sm font-medium">{doc.documentType.replace(/_/g, ' ')}</span>
                     <span className="text-xs text-gray-500 ml-2">{doc.originalFileName}</span>
                   </div>
-                  <span className="text-xs bg-blue-50 text-blue-700 px-2 py-0.5 rounded">
-                    OCR: {(doc.ocrConfidenceScore * 100).toFixed(0)}%
-                  </span>
+                  <span className="text-xs bg-blue-50 text-blue-700 px-2 py-0.5 rounded">Check the document before approving</span>
                 </div>
-                <div className="bg-gray-50 rounded p-2 text-xs font-mono mb-2">{doc.ocrExtractedData}</div>
-                <div className="flex items-center gap-2 text-xs text-gray-500 mb-2">
-                  <Shield className="w-3 h-3" /> PII encrypted: {doc.encryptionKeyRef}
+                <div className="flex items-center gap-2 text-xs text-gray-600 mb-2">
+                  {doc.documentExpiryDate ? <>Valid until {doc.documentExpiryDate}</> : <>No expiry recorded</>}
                   <span className="mx-1">·</span>
-                  <FileCheck className="w-3 h-3" /> Watermark: {doc.watermarkedPreviewPath}
+                  <label className="flex items-center gap-1">
+                    Valid until (as printed)
+                    <input
+                      type="date"
+                      className="border rounded px-1 py-0.5"
+                      value={validUntil[doc.id] ?? ''}
+                      onChange={e => setValidUntil(v => ({ ...v, [doc.id]: e.target.value }))}
+                    />
+                  </label>
                 </div>
                 <div className="flex gap-2">
                   <button onClick={() => handleReview(doc.id, true)} className="px-3 py-1 bg-green-600 text-white text-xs rounded hover:bg-green-700 flex items-center gap-1">
