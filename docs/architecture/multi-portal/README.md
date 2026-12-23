@@ -411,5 +411,18 @@ coverage. The [aftercare implementation record](./group-buying-order-aftercare.m
 documents contracts and test limits. A dedicated test account and synthetic
 completed order now verify real review/dispute saves and reloads against the
 isolated local backend, including rejection of a duplicate review.
-The festival-only PR #582 merged earlier; the subsequent group-buying increments
-are proposed separately against develop on the branch above.
+The festival-only PR #582 and the subsequent aftercare
+[PR #585](https://github.com/manacommunityapp/mana-community-app/pull/585) have
+merged into develop.
+
+## Group-buying demand workflow
+
+The next increment on `codex/group-buying-demand-board` connects request
+creation, interest recording and offer acceptance to the backend and supports
+direct request/deal links. The [demand workflow record](./group-buying-demand-board.md)
+documents the API fields, local fixtures and remaining vote-history contract.
+Real testing exposed backend session and offer-identity defects. The read fix
+merged through [service PR #497](https://github.com/manacommunityapp/mana-community-service/pull/497);
+the identity fix is in [service PR #498](https://github.com/manacommunityapp/mana-community-service/pull/498).
+Both must accompany the frontend rollout. The full resident/vendor workflow
+now passes against the corrected isolated backend.

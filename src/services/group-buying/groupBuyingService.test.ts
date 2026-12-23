@@ -5,6 +5,41 @@ vi.mock("../common/apiClient", () => ({ apiClient: { get: vi.fn(), post: vi.fn()
 import { apiClient } from "../common/apiClient";
 import { groupBuyingService } from "./groupBuyingService";
 
+describe("backend demand board contracts", () => {
+  beforeEach(() => vi.resetAllMocks());
+
+  it("maps offer IDs and prices without fabricating identity, ratings, dates or scores", async () => {
+    vi.mocked(apiClient.get).mockResolvedValueOnce([{ id: "31", title: "Rice", category: "Groceries", upvotes: 3, status: "OPEN", vendorOffers: [{ id: "77", vendorId: "VND-4", vendorName: "Local vendor", offeredPrice: "275", minimumQty: 2, vendorRating: null, terms: "Collect at the desk" }] }]);
+    const [demand] = await groupBuyingService.fetchDemandBoard();
+    expect(demand.vendorOffers).toEqual([{ id: "77", vendorId: "VND-4", vendorName: "Local vendor", price: 275, moq: 2, rating: undefined, deliveryDate: undefined, terms: "Collect at the desk" }]);
+    expect(demand.createdAt).toBeUndefined();
+    expect(demand.requestedBy).toBeUndefined();
+  });
+
+  it("propagates list, creation, vote and acceptance failures without synthetic results", async () => {
+    vi.mocked(apiClient.get).mockRejectedValue(new Error("Read rejected"));
+    vi.mocked(apiClient.post).mockRejectedValue(new Error("Write rejected"));
+    await expect(groupBuyingService.fetchDemandBoard()).rejects.toThrow("Read rejected");
+    await expect(groupBuyingService.createDemand({ title: "Rice", category: "Groceries" })).rejects.toThrow("Write rejected");
+    await expect(groupBuyingService.upvoteDemand("31")).rejects.toThrow("Write rejected");
+    await expect(groupBuyingService.acceptVendorOffer("31", "77")).rejects.toThrow("Write rejected");
+  });
+
+  it("accepts the offer reference rather than its vendor reference and uses the returned deal ID", async () => {
+    vi.mocked(apiClient.post).mockResolvedValueOnce({ id: "901", title: "Server-created rice deal", currentPrice: 275, vendorId: "VND-4", dealStatus: "OPEN" });
+    await expect(groupBuyingService.acceptVendorOffer("31", "77")).resolves.toMatchObject({ id: "901", title: "Server-created rice deal" });
+    expect(apiClient.post).toHaveBeenCalledWith("/group-buying/demand/31/offers/77/accept");
+  });
+
+  it("rejects unconfirmed create and accept responses and respects an empty board", async () => {
+    vi.mocked(apiClient.get).mockResolvedValueOnce([]);
+    await expect(groupBuyingService.fetchDemandBoard()).resolves.toEqual([]);
+    vi.mocked(apiClient.post).mockResolvedValue({ success: true });
+    await expect(groupBuyingService.createDemand({ title: "Rice", category: "Groceries" })).rejects.toThrow("did not confirm");
+    await expect(groupBuyingService.acceptVendorOffer("31", "77")).rejects.toThrow("did not confirm");
+  });
+});
+
 describe("server-backed order history, reviews and disputes", () => {
   const review = { orderId: "GB-41", dealId: "8", productRating: 4, deliveryRating: 3, comment: "Fresh rice" };
   const dispute = { orderId: "GB-41", dealId: "8", reason: "Quantity Mismatch", description: "One bag was missing", requestedResolution: "REPLACEMENT" as const };
