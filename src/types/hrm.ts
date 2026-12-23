@@ -591,6 +591,13 @@ export interface PayrollRun {
   processedAt?: string;
   approvedAt?: string;
   createdAt: string;
+  /** Employee who processed the run; someone else has to approve it when the organisation has another HR approver. */
+  processedBy?: number;
+  approvedBy?: number;
+  /** The processor approved their own run because nobody else could. */
+  selfApproved?: boolean;
+  /** NOT_APPLICABLE (not the society's own staff), WAITING, POSTED, or PENDING (approved, not yet in the books). */
+  ledgerStatus?: 'NOT_APPLICABLE' | 'WAITING' | 'POSTED' | 'PENDING';
 }
 
 export interface Payslip {
