@@ -80,10 +80,16 @@ export interface OfflineOrderQueueItem {
 
 export interface OfflineSyncResult {
   totalSubmitted: number;
+  /** Charged to the flat's tab. */
   syncedCount: number;
   deduplicatedCount: number;
+  /** Same as heldForReviewCount; kept for older servers. */
   overrunFreezeCount: number;
   orders: PosOrder[];
+  /** Recorded but not charged (over the offline cap or credit, or a frozen tab) until an admin approves. */
+  heldForReviewCount?: number;
+  /** Refused outright, e.g. a flat that is not in this society. */
+  rejected?: { clientTxUuid: string | null; reason: string }[];
 }
 
 export interface PosDailyBatch {
