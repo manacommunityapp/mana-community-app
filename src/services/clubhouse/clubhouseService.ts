@@ -119,6 +119,11 @@ export async function syncOfflinePosOrders(
   return result;
 }
 
+/** Approve (charge now) or void an offline order the server held for review. Admins and managers only. */
+export async function reviewHeldPosOrder(orderId: string, approve: boolean, note?: string): Promise<PosOrder> {
+  return apiClient.post<PosOrder>(`/clubhouse/pos/orders/${orderId}/review`, { approve, note });
+}
+
 export async function listPosOrders(societyId: number): Promise<PosOrder[]> {
   return apiClient.get<PosOrder[]>('/clubhouse/pos/orders', { params: { societyId } });
 }

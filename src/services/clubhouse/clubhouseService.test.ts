@@ -4,6 +4,7 @@ import {
   enqueueOfflinePosOrder,
   loadOfflinePosOutbox,
   quoteGuestPasses,
+  reviewHeldPosOrder,
   syncOfflinePosOrders,
   validateTurnstileScan,
 } from './clubhouseService';
@@ -139,5 +140,27 @@ describe('Clubhouse POS, Offline Outbox & Pool Guest Pass Service', () => {
       qrToken: 'v1.abc.sig',
     });
     expect(scan.accessGranted).toBe(true);
+  });
+  it('reviews held offline orders and passes through held and refused counts', async () => {
+    vi.mocked(apiClient.post).mockResolvedValueOnce({ orderId: 'ord-9', status: 'CAPTURED', totalPaise: 200000 });
+    const order = await reviewHeldPosOrder('ord-9', true, 'Resident confirmed');
+    expect(apiClient.post).toHaveBeenLastCalledWith('/clubhouse/pos/orders/ord-9/review', {
+      approve: true,
+      note: 'Resident confirmed',
+    });
+    expect(order.status).toBe('CAPTURED');
+
+    vi.mocked(apiClient.post).mockResolvedValueOnce({
+      totalSubmitted: 2,
+      syncedCount: 0,
+      deduplicatedCount: 0,
+      overrunFreezeCount: 1,
+      heldForReviewCount: 1,
+      rejected: [{ clientTxUuid: 'tx-2', reason: 'That flat is not in this society' }],
+      orders: [],
+    });
+    const synced = await syncOfflinePosOrders(1, []);
+    expect(synced.heldForReviewCount).toBe(1);
+    expect(synced.rejected?.[0].reason).toBe('That flat is not in this society');
   });
 });

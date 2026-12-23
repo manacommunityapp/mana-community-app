@@ -31,6 +31,7 @@ import {
   listGuestPasses,
   listPendingChallenges,
   listPosOrders,
+  reviewHeldPosOrder,
   loadOfflinePosOutbox,
   quoteGuestPasses,
   reconcileDailyBatch,
@@ -171,12 +172,32 @@ export function ClubhouseConsolePage(): React.ReactElement {
     try {
       const res = await syncOfflinePosOrders(SOCIETY_ID, outbox);
       setOutbox([]);
+      const held = res.heldForReviewCount ?? res.overrunFreezeCount;
+      const rejected = res.rejected ?? [];
       toast.success(
-        `Synced ${res.syncedCount} offline orders (${res.overrunFreezeCount} overrun freezes, ${res.deduplicatedCount} deduped)`,
+        `Charged ${res.syncedCount} offline orders` +
+          (held ? `, ${held} held for review` : '') +
+          (res.deduplicatedCount ? `, ${res.deduplicatedCount} already synced` : ''),
       );
+      if (rejected.length > 0) {
+        toast.error(
+          `${rejected.length} order(s) refused: ` +
+            rejected.map((r) => `${r.clientTxUuid ?? 'order'} (${r.reason})`).join('; '),
+        );
+      }
       await loadAll();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Offline sync failed');
+    }
+  };
+
+  const handleReviewHeldOrder = async (orderId: string, approve: boolean): Promise<void> => {
+    try {
+      const order = await reviewHeldPosOrder(orderId, approve);
+      toast.success(approve ? `Charged ${formatRupees(order.totalPaise)} to ${order.unitCode}` : 'Order voided; nothing charged');
+      await loadAll();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not review the order');
     }
   };
 
@@ -384,7 +405,21 @@ export function ClubhouseConsolePage(): React.ReactElement {
                     <TableCell>{formatRupees(o.totalPaise)}</TableCell>
                     <TableCell>{o.authMethod} / {o.settlementMode}</TableCell>
                     <TableCell>
-                      <Chip size="small" label={o.offlineOverrun ? 'OVERRUN_FREEZE' : o.status} color={o.offlineOverrun ? 'error' : 'default'} />
+                      <Chip
+                        size="small"
+                        label={o.status === 'HELD_FOR_REVIEW' ? 'Held for review' : o.status}
+                        color={o.status === 'HELD_FOR_REVIEW' ? 'warning' : o.status === 'VOIDED' ? 'default' : o.offlineOverrun ? 'error' : 'default'}
+                      />
+                      {o.status === 'HELD_FOR_REVIEW' && (
+                        <span style={{ display: 'inline-flex', gap: 6, marginLeft: 8 }}>
+                          <Button size="small" variant="contained" onClick={() => handleReviewHeldOrder(o.orderId, true)}>
+                            Approve
+                          </Button>
+                          <Button size="small" variant="outlined" color="inherit" onClick={() => handleReviewHeldOrder(o.orderId, false)}>
+                            Void
+                          </Button>
+                        </span>
+                      )}
                     </TableCell>
                     <TableCell sx={{ fontFamily: 'monospace' }}>{o.hashChainDigest.slice(0, 12)}…</TableCell>
                   </TableRow>
