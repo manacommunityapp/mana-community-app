@@ -169,6 +169,7 @@ export interface MatchResultRequestData {
   oversTeamB?: number;
   tossWinnerTeamId?: number | null;
   tossDecision?: string;
+  preserveDownstream?: boolean;
 }
 
 export type TossDecision = "BAT" | "BOWL" | "KICKOFF" | "DEFEND" | "RAID" | "SERVE" | "RECEIVE" | "GO_FIRST" | "GO_SECOND";
@@ -200,6 +201,7 @@ export interface MatchResultDetailRequestData {
   oversTeamA?: number;
   oversTeamB?: number;
   innings?: InningsRequestData[];
+  preserveDownstream?: boolean;
 }
 
 export interface InningsRequestData {
@@ -816,8 +818,16 @@ export const tournamentService = {
     return apiClient.put<any>(`/tournament/match/${matchId}/reschedule`, data);
   },
 
-  /** PUT /api/tournament/match/{matchId}/participants - Update an unstarted QF/SF pairing. */
-  async updateKnockoutMatchParticipants(matchId: number, data: { teamAId: number; teamBId: number; scheduledAt: string }): Promise<any> {
+  /** PUT /api/tournament/match/{matchId}/participants - Assign or update participants on any pre-score or pre-finish match. */
+  async updateKnockoutMatchParticipants(
+    matchId: number,
+    data: {
+      teamAId?: number | null;
+      teamBId?: number | null;
+      scheduledAt?: string | null;
+      allowDuplicateInRound?: boolean;
+    }
+  ): Promise<any> {
     invalidateMatchesCache();
     return apiClient.put<any>(`/tournament/match/${matchId}/participants`, data);
   },

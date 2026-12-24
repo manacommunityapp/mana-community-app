@@ -1608,6 +1608,21 @@ export function LiveMatchesStrip() {
           initialTossDecision={scoreSetupToss?.decision}
           isStarting={startingMatchId === scoreSetupMatch.matchId}
           onConfirmStart={handleConfirmScoreSetup}
+          onTeamsUpdated={(updated) => {
+            setScoreSetupMatch((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    teamAId: updated.teamAId ?? prev.teamAId,
+                    teamBId: updated.teamBId ?? prev.teamBId,
+                    teamAName: updated.teamAName,
+                    teamBName: updated.teamBName,
+                    teamAFlat: updated.teamAFlat ?? prev.teamAFlat,
+                    teamBFlat: updated.teamBFlat ?? prev.teamBFlat,
+                  }
+                : prev
+            );
+          }}
           onOpenRulesModal={() => setShowScoreRules(true)}
         />,
         document.body
