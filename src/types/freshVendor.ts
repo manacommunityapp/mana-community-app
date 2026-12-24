@@ -337,6 +337,8 @@ export interface ProductRecallDto {
 export interface InitiateRecallRequest {
   vendorProductId: number;
   batchId?: number;
+  /** The number printed on the pack; use instead of batchId. */
+  batchNumber?: string;
   severity: RecallSeverity;
   reason: string;
   detailedRootCause?: string;

@@ -43,7 +43,7 @@ export function FreshFulfilmentOrderDesk() {
   // Recall Modal states
   const [showRecallModal, setShowRecallModal] = useState(false);
   const [recallProductId, setRecallProductId] = useState<number | ''>('');
-  const [recallBatchId, setRecallBatchId] = useState<number | ''>('');
+  const [recallBatchNumber, setRecallBatchNumber] = useState('');
   const [recallSeverity, setRecallSeverity] = useState<'CRITICAL' | 'MAJOR' | 'MINOR'>('MAJOR');
   const [recallReason, setRecallReason] = useState('');
   const [recallRootCause, setRecallRootCause] = useState('');
@@ -185,7 +185,7 @@ export function FreshFulfilmentOrderDesk() {
       setSubmittingRecall(true);
       const payload: InitiateRecallRequest = {
         vendorProductId: Number(recallProductId),
-        batchId: recallBatchId ? Number(recallBatchId) : undefined,
+        batchNumber: recallBatchNumber.trim() || undefined,
         severity: recallSeverity,
         reason: recallReason,
         detailedRootCause: recallRootCause,
@@ -215,7 +215,7 @@ export function FreshFulfilmentOrderDesk() {
 
   const resetRecallForm = () => {
     setRecallProductId('');
-    setRecallBatchId('');
+    setRecallBatchNumber('');
     setRecallSeverity('MAJOR');
     setRecallReason('');
     setRecallRootCause('');
@@ -746,12 +746,14 @@ export function FreshFulfilmentOrderDesk() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Batch ID (Optional)</label>
+                  <label htmlFor="recall-batch-number" className="block text-xs font-bold text-slate-700 mb-1">Batch Number (Optional)</label>
                   <input
-                    type="number"
-                    placeholder="e.g. 40"
-                    value={recallBatchId}
-                    onChange={e => setRecallBatchId(e.target.value ? Number(e.target.value) : '')}
+                    id="recall-batch-number"
+                    type="text"
+                    maxLength={80}
+                    placeholder="As printed on the pack"
+                    value={recallBatchNumber}
+                    onChange={e => setRecallBatchNumber(e.target.value)}
                     aria-describedby="recall-batch-help"
                     className="w-full text-xs font-mono border border-slate-300 rounded-xl px-3 py-2 focus:ring-2 focus:ring-rose-500 outline-none"
                   />

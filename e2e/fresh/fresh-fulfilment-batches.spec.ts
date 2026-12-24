@@ -79,7 +79,24 @@ test("shows alert and refund progress on a recall", async ({ page }) => {
   await page.getByRole("button", { name: "Emergency Recall", exact: true }).click();
   await expect(page.getByText("everyone who ordered this product recently is warned, but nobody is refunded")).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("recall-dialog.png") });
-  await page.getByRole("button", { name: "Cancel" }).click();
+  let sent: Record<string, unknown> = {};
+  await page.route("**/v1/fresh/recalls/initiate", (route) => {
+    sent = route.request().postDataJSON();
+    return sent.batchNumber === "R1"
+      ? route.fulfill({ status: 200, json: current })
+      : route.fulfill({ status: 404, json: { status: 404, message: "No batch with the number TYPO was found" } });
+  });
+  const batch = page.getByLabel("Batch Number (Optional)");
+  await page.getByPlaceholder("e.g. 1001").fill("9");
+  await page.getByPlaceholder(/Chiller compressor/).fill("glass");
+  await batch.fill("TYPO");
+  await page.getByRole("button", { name: "Execute Emergency Recall" }).click();
+  await expect.poll(() => dialogs.splice(0)).toEqual(["No batch with the number TYPO was found"]);
+  await batch.fill(" R1 ");
+  await page.getByRole("button", { name: "Execute Emergency Recall" }).click();
+  await expect(batch).toHaveCount(0);
+  expect(sent).toMatchObject({ vendorProductId: 9, batchNumber: "R1" });
+  expect(sent).not.toHaveProperty("batchId");
   await page.getByRole("button", { name: /Product Recalls & Food Safety/ }).click();
   await expect(page.getByText("Alerts sent: 3 of 5")).toBeVisible();
   await expect(page.getByText("Refunds still owed: 2")).toBeVisible();
