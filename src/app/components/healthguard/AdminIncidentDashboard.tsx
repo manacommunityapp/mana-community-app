@@ -20,6 +20,9 @@ interface IncidentRow {
   triggeredAt: string;
   acknowledgedAt: string;
   resolvedAt: string;
+  residentName?: string;
+  residentPhone?: string;
+  residentFlat?: string;
 }
 
 const SEVERITY_COLOR: Record<string, string> = {
@@ -47,12 +50,15 @@ export default function AdminIncidentDashboard() {
   const [incidents, setIncidents] = useState<IncidentRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionId, setActionId] = useState<number | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [actionFailed, setActionFailed] = useState(false);
 
   const load = () => {
     setLoading(true);
+    setLoadFailed(false);
     apiClient.get<IncidentRow[]>("/api/healthguard/admin/incidents")
       .then(r => setIncidents(Array.isArray(r) ? r : ((r as any)?.data ?? [])))
-      .catch(() => setIncidents([]))
+      .catch(() => setLoadFailed(true))
       .finally(() => setLoading(false));
   };
 
@@ -60,9 +66,12 @@ export default function AdminIncidentDashboard() {
 
   const act = async (id: number, action: "acknowledge" | "resolve" | "escalate") => {
     setActionId(id);
+    setActionFailed(false);
     try {
       await apiClient.put(`/api/healthguard/incidents/${id}/${action}`, {});
       load();
+    } catch {
+      setActionFailed(true);
     } finally {
       setActionId(null);
     }
@@ -80,7 +89,7 @@ export default function AdminIncidentDashboard() {
           </div>
           <div>
             <h1 className="text-2xl font-bold">Emergency Incident Dashboard</h1>
-            <p className="text-sm text-muted-foreground">Admin view — all active community incidents</p>
+            <p className="text-sm text-muted-foreground">Open health SOS alerts in your society</p>
           </div>
         </div>
         <Button variant="outline" size="sm" onClick={load} disabled={loading}>
@@ -129,9 +138,20 @@ export default function AdminIncidentDashboard() {
         </Card>
       </div>
 
+      {loadFailed && (
+        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          Could not load incidents. Someone may need help and not be shown here. Refresh to try again.
+        </div>
+      )}
+      {actionFailed && (
+        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          That did not go through. Try again.
+        </div>
+      )}
+
       {loading ? (
         <div className="text-center py-12 text-muted-foreground">Loading incidents...</div>
-      ) : incidents.length === 0 ? (
+      ) : loadFailed && incidents.length === 0 ? null : incidents.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center">
             <CheckCircle2 className="w-10 h-10 text-green-500 mx-auto mb-3" />
@@ -148,20 +168,23 @@ export default function AdminIncidentDashboard() {
                     {STATUS_ICON[inc.status] ?? STATUS_ICON.RESOLVED}
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-semibold text-sm">User #{inc.userId}</span>
+                        <span className="font-semibold text-sm">{inc.residentName || `User #${inc.userId}`}{inc.residentFlat ? ` · ${inc.residentFlat}` : ''}</span>
                         <Badge className={`text-xs ${SEVERITY_COLOR[inc.severity] ?? "bg-gray-100 text-gray-600"}`}>
                           {SEVERITY_LABEL[inc.severity] ?? inc.severity}
                         </Badge>
                         <Badge variant="outline" className="text-xs">{inc.status}</Badge>
                       </div>
-                      {inc.description && <p className="text-sm text-muted-foreground mt-1 truncate">{inc.description}</p>}
+                      {inc.description && <p className="text-sm text-muted-foreground mt-1">{inc.description}</p>}
+                      {inc.residentPhone && (
+                        <a href={`tel:${inc.residentPhone}`} className="text-sm font-semibold text-blue-700 underline">Call {inc.residentPhone}</a>
+                      )}
                       {inc.locationAddress && (
                         <p className="text-xs text-muted-foreground mt-0.5">📍 {inc.locationAddress}</p>
                       )}
                       <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground">
                         <span>{new Date(inc.triggeredAt).toLocaleString("en-IN")}</span>
                         <span className="flex items-center gap-1">
-                          <Users className="w-3 h-3" />{inc.alertsSent} alerted
+                          <Users className="w-3 h-3" />{inc.alertsSent} emergency contacts
                         </span>
                       </div>
                     </div>
