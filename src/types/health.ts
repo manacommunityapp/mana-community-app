@@ -140,3 +140,23 @@ export interface HealthAllowance {
   usedAllowance: number;
   remainingAllowance: number;
 }
+
+export interface MedicineOrder {
+  orderUuid: string;
+  items: { medicineName: string; quantity: number }[];
+  deliverySlot?: string | null;
+  status: "PLACED" | "PROCESSING" | "DISPATCHED" | "DELIVERED" | "CANCELLED";
+  placedAt?: string | null;
+}
+
+export type WardType = "GENERAL" | "SEMI_PRIVATE" | "PRIVATE" | "ICU";
+
+export interface AdmissionRequest {
+  admissionUuid: string;
+  patientName: string;
+  hospitalName: string;
+  department?: string | null;
+  wardType: WardType;
+  status: "REQUESTED" | "CONFIRMED" | "ADMITTED" | "DISCHARGED" | "CANCELLED";
+  expectedAdmissionDate?: string | null;
+}

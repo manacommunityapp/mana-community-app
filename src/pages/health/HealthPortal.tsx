@@ -4,6 +4,7 @@ import { Button } from "../../app/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../app/components/ui/tabs";
 import { CRISIS_HELPLINES } from "../../constants/crisisHelplines";
 import { AppointmentsSection, DoctorsSection, FamilySection, RecordsSection } from "./CareSections";
+import { AdmissionsSection, MedicinesSection } from "./RequestSections";
 import { AllowanceSection, CampsSection, HomecareSection, LabsSection } from "./ServiceSections";
 
 const TABS = [
@@ -13,6 +14,8 @@ const TABS = [
   { id: "records", label: "Records", Panel: RecordsSection },
   { id: "labs", label: "Lab tests", Panel: LabsSection },
   { id: "homecare", label: "Home care", Panel: HomecareSection },
+  { id: "medicines", label: "Medicines", Panel: MedicinesSection },
+  { id: "admissions", label: "Hospital admission", Panel: AdmissionsSection },
   { id: "camps", label: "Camps", Panel: CampsSection },
   { id: "allowance", label: "Allowance", Panel: AllowanceSection },
 ] as const;

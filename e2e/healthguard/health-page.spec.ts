@@ -64,3 +64,38 @@ test("the old dashboard and video room links open the real page", async ({ page 
   await page.goto("/health-dashboard");
   await expect(page.getByText("Your society has not added any doctors yet.")).toBeVisible();
 });
+
+test("a medicine request goes to the society office and is not called an order", async ({ page }) => {
+  const go = await openHealth(page, "/health?tab=medicines");
+  let sent: unknown;
+  await page.route("**/api/health/pharmacy/orders/my", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/health/pharmacy/orders", (route) => {
+    sent = route.request().postDataJSON();
+    return route.fulfill({ json: { orderUuid: "o-1", items: [], status: "PLACED" } });
+  });
+  await go();
+
+  await page.getByLabel("Medicine 1").fill("Paracetamol 500");
+  await page.getByLabel("Quantity").fill("2");
+  await page.getByLabel("Deliver to").fill("Tower A, 402");
+  await page.getByRole("button", { name: "Send to society office" }).click();
+
+  await expect(page.getByText("Nothing has been ordered or charged yet.", { exact: false })).toBeVisible();
+  expect(sent).toEqual({ items: [{ medicineName: "Paracetamol 500", quantity: 2 }], deliverySlot: "Any time", deliveryAddress: "Tower A, 402" });
+});
+
+test("an admission request that reached nobody is shown as not sent", async ({ page }) => {
+  const go = await openHealth(page, "/health?tab=admissions");
+  await page.route("**/api/health/ipd/my", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/health/ipd/book", (route) =>
+    route.fulfill({ status: 409, json: { message: "Your request was not sent because your society has no admin in the app to receive it." } }));
+  await go();
+
+  await page.getByLabel("Patient name").fill("Ravi");
+  await page.getByLabel("Hospital", { exact: true }).fill("City Hospital");
+  await page.getByLabel("Contact phone").fill("9000000001");
+  await page.getByRole("button", { name: "Send to society office" }).click();
+
+  await expect(page.getByRole("alert")).toContainText("was not sent");
+  await expect(page.getByText("no bed is reserved", { exact: false })).toHaveCount(0);
+});

@@ -1,8 +1,8 @@
 import { apiClient } from "./common/apiClient";
 import type {
-  Appointment, AppointmentStatus, CampRegistration, ConsultationMode, Doctor, DoctorSlot, FamilyMember,
+  AdmissionRequest, Appointment, AppointmentStatus, CampRegistration, ConsultationMode, Doctor, DoctorSlot, FamilyMember,
   HealthAllowance, HealthCamp, HomecareBooking, HomecareProvider, LabBooking, LabPackage, MedicalRecord,
-  NewFamilyMember,
+  MedicineOrder, NewFamilyMember, WardType,
 } from "../types/health";
 
 const BASE = "/api/health";
@@ -44,6 +44,15 @@ export const HOMECARE_SHIFTS = ["Per Visit", "8 Hours", "12 Hours", "24 Hours"] 
 /** The server charges the hourly rate for a visit and the day rate for any longer shift. */
 export const homecareFee = (provider: HomecareProvider, shift: string) =>
   /visit|hourly/i.test(shift) ? provider.hourlyRate : provider.dailyRate;
+
+/** A new request has only reached the society's admins: no pharmacy or hospital has answered. */
+export const MEDICINE_STATUS: Record<MedicineOrder["status"], string> = {
+  PLACED: "Sent to society office", PROCESSING: "Being arranged", DISPATCHED: "On the way", DELIVERED: "Delivered", CANCELLED: "Cancelled",
+};
+
+export const ADMISSION_STATUS: Record<AdmissionRequest["status"], string> = {
+  REQUESTED: "Sent to society office", CONFIRMED: "Confirmed", ADMITTED: "Admitted", DISCHARGED: "Discharged", CANCELLED: "Cancelled",
+};
 
 const list = async <T>(path: string): Promise<T[]> => {
   const data = await apiClient.get<T[]>(`${BASE}${path}`);
@@ -105,6 +114,21 @@ export const healthService = {
     providerId: string; patientName: string; serviceType: string; shiftType: string;
     serviceDate: string; startTime: string; address: string; notes?: string;
   }) => apiClient.post<HomecareBooking>(`${BASE}/homecare/bookings`, request),
+
+  getMedicineOrders: () => list<MedicineOrder>("/pharmacy/orders/my"),
+
+  /** Asks the society's admins for medicines. The server refuses it when there is nobody to tell. */
+  requestMedicines: (request: {
+    items: { medicineName: string; quantity: number }[]; deliverySlot: string; deliveryAddress: string;
+  }) => apiClient.post<MedicineOrder>(`${BASE}/pharmacy/orders`, request),
+
+  getAdmissions: () => list<AdmissionRequest>("/ipd/my"),
+
+  /** Asks the society's admins for help with a hospital admission. It does not reserve a bed. */
+  requestAdmission: (request: {
+    patientName: string; hospitalName: string; department?: string; wardPreference: WardType;
+    expectedAdmissionDate?: string; contactPhone: string;
+  }) => apiClient.post<AdmissionRequest>(`${BASE}/ipd/book`, request),
 
   async getAllowance(): Promise<HealthAllowance> {
     const data = await apiClient.get<Partial<HealthAllowance> | null>(`${BASE}/benefits/summary`);
