@@ -361,6 +361,13 @@ export function isExplicitTime(timeStr?: string | null, dateTimeIso?: string | n
  * Checks if a participant or team name represents a placeholder, TBD, or feeder reference
  * (e.g., "Winner of Match 1", "Match 1 Winner", "TBD", "TBA", "BYE", "—", "").
  */
+export interface AssignableTeamOption {
+  id: number;
+  name: string;
+  flat?: string;
+  players?: Array<{ id: number; name: string }>;
+}
+
 export function isPlaceholderOrTbd(name?: string | null): boolean {
   if (!name) return true;
   const trimmed = name.trim();
@@ -368,8 +375,51 @@ export function isPlaceholderOrTbd(name?: string | null): boolean {
   const upper = trimmed.toUpperCase();
   if (upper === "TBD" || upper === "TBA" || upper === "BYE" || upper === "AUTO_ADVANCED") return true;
   if (/^(?:winner|loser)\s+of\b/i.test(trimmed)) return true;
-  if (/\b(?:winner|loser)\b/i.test(trimmed) && /(?:match|qf|sf|r\d+|round|seed)/i.test(trimmed)) return true;
+  if (/\((?:winner|loser)\)\s*$/i.test(trimmed)) return true;
+  if (/\b(?:winner|loser)\b/i.test(trimmed) && /(?:match|qf|sf|r\d+|round|seed|semi|quarter|final|group)/i.test(trimmed)) {
+    return true;
+  }
+  if (/^(?:top\s+\d+|group\s+[a-z0-9]+\s*(?:#\d+|winner|runner[- ]?up)|loser\s+sf\b)/i.test(trimmed)) return true;
   return false;
+}
+
+/**
+ * Normalizes and deduplicates real competing teams/players for match assignment dropdowns,
+ * excluding synthetic bracket placeholders ("Semi-Final 1 (Winner)", "TBD", "BYE").
+ */
+export function extractAssignableTeams(
+  ...sources: Array<Array<Record<string, any>> | null | undefined>
+): AssignableTeamOption[] {
+  const byId = new Map<number, AssignableTeamOption>();
+  for (const list of sources) {
+    if (!Array.isArray(list)) continue;
+    for (const item of list) {
+      const id = Number(item?.id ?? item?.teamId ?? item?.homeId ?? item?.awayId);
+      const name = String(
+        item?.name ?? item?.teamName ?? item?.homeName ?? item?.awayName ?? item?.fullName ?? ""
+      ).trim();
+      if (!Number.isFinite(id) || id <= 0 || !name || isPlaceholderOrTbd(name)) continue;
+      const flat = String(item?.flat ?? item?.teamFlat ?? item?.homeFlat ?? item?.awayFlat ?? "").trim() || undefined;
+      const rawPlayers = Array.isArray(item?.players) ? item.players : undefined;
+      const existing = byId.get(id);
+      if (!existing || (!existing.players?.length && rawPlayers?.length)) {
+        byId.set(id, {
+          id,
+          name,
+          flat: flat ?? existing?.flat,
+          players: rawPlayers
+            ? rawPlayers
+                .map((p: any) => ({
+                  id: Number(p?.id ?? p?.playerId),
+                  name: String(p?.playerName ?? p?.name ?? "").trim(),
+                }))
+                .filter((p) => Number.isFinite(p.id) && p.id > 0 && p.name)
+            : existing?.players,
+        });
+      }
+    }
+  }
+  return Array.from(byId.values()).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /**

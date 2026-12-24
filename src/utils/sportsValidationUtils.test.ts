@@ -13,6 +13,7 @@ import {
   isByeMatch,
   isExplicitTime,
   isPlaceholderOrTbd,
+  extractAssignableTeams,
   propagateByeAdvancements,
   propagateMatchAdvancements,
 } from "./sportsValidationUtils";
@@ -784,6 +785,33 @@ describe("sportsValidationUtils Test Suite", () => {
       const qf = result.find(m => m.id === 3);
       expect(qf).toBeDefined();
       expect(qf?.teamAName).toBe("Champion");
+    });
+
+    it("detects knockout/group placeholders cleanly and filters them from assignable teams", () => {
+      expect(isPlaceholderOrTbd("Semi-Final 1 (Winner)")).toBe(true);
+      expect(isPlaceholderOrTbd("Quarter Final 2 (Winner)")).toBe(true);
+      expect(isPlaceholderOrTbd("Winner of Match 4")).toBe(true);
+      expect(isPlaceholderOrTbd("Top 1")).toBe(true);
+      expect(isPlaceholderOrTbd("Group A #1")).toBe(true);
+      expect(isPlaceholderOrTbd("Loser SF 1")).toBe(true);
+      expect(isPlaceholderOrTbd("Ananya")).toBe(false);
+
+      const assignable = extractAssignableTeams(
+        [
+          { id: 443, teamName: "Quarter Final 2 (Winner)" },
+          { id: 446, teamName: "Semi-Final 1 (Winner)" },
+          { id: 448, teamName: "BYE" },
+          { id: 102, teamName: "Diya", flat: "Block B, Flat 204", players: [{ id: 11, playerName: "Diya" }] },
+        ],
+        [
+          { id: 101, name: "Ananya", flat: "Block A, Flat 101" },
+          { id: 102, name: "Diya" },
+        ]
+      );
+
+      expect(assignable.map((t) => t.name)).toEqual(["Ananya", "Diya"]);
+      expect(assignable.find((t) => t.id === 102)?.players).toEqual([{ id: 11, name: "Diya" }]);
+      expect(assignable.find((t) => t.id === 102)?.flat).toBe("Block B, Flat 204");
     });
   });
 });
