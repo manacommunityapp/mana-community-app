@@ -1,15 +1,15 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Link } from "react-router";
 import {
   Radio, Square, Plus, Trash2, Mic, Camera,
-  Users, ChevronRight, Eye, Settings,
+  Eye, Settings,
   CheckCircle, Loader2,
 } from "lucide-react";
 import {
   sportsStreamingService,
-  makeDefaultStream,
   type MatchStream,
 } from "../../../services/sports/sportsStreamingService";
+import { useMatchStream } from "./useMatchStream";
 
 interface Props {
   matchId: number;
@@ -19,7 +19,8 @@ interface Props {
 type Panel = "overview" | "cameras" | "commentary";
 
 export function SportsStreamControl({ matchId, matchTitle }: Props) {
-  const [stream, setStream] = useState<MatchStream>(() => makeDefaultStream(matchId));
+  const { stream, setStream, loaded, failed, refresh } = useMatchStream(matchId);
+  const [error, setError] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>("overview");
   const [starting, setStarting] = useState(false);
   const [stopping, setStopping] = useState(false);
@@ -33,31 +34,29 @@ export function SportsStreamControl({ matchId, matchTitle }: Props) {
   const [commentary, setCommentary] = useState("");
 
   // Stream title
-  const [title, setTitle] = useState(stream.title);
+  const [editedTitle, setTitle] = useState<string | null>(null);
+  const title = editedTitle ?? stream.title;
 
-  useEffect(() => {
-    // Initial load
-    sportsStreamingService.getStream(matchId).then((s) => { setStream(s); setTitle(s.title); }).catch(() => {});
-
-    const id = setInterval(() => {
-      sportsStreamingService.getStream(matchId).then(setStream).catch(() => {});
-    }, 5000);
-    return () => clearInterval(id);
-  }, [matchId]);
+  async function run(action: () => Promise<MatchStream>): Promise<boolean> {
+    setError(null);
+    try {
+      setStream(await action());
+      return true;
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : "That did not work. Please try again.");
+      return false;
+    }
+  }
 
   async function goLive() {
     setStarting(true);
-    try {
-      setStream(await sportsStreamingService.startStream(matchId, title));
-    } catch {}
+    await run(() => sportsStreamingService.startStream(matchId, title.trim()));
     setStarting(false);
   }
 
   async function endStream() {
     setStopping(true);
-    try {
-      setStream(await sportsStreamingService.endStream(matchId));
-    } catch {}
+    await run(() => sportsStreamingService.endStream(matchId));
     setStopping(false);
   }
 
@@ -65,11 +64,8 @@ export function SportsStreamControl({ matchId, matchTitle }: Props) {
     if (!camLabel.trim()) { setCamError("Camera label required"); return; }
     if (!camUrl.trim())   { setCamError("Stream URL required"); return; }
     const url = camUrl.trim();
-    const isYt = /youtube\.com|youtu\.be/.test(url);
-    const isTwitch = /twitch\.tv/.test(url);
-    const isHttp = /^https?:\/\//.test(url);
-    if (!isYt && !isTwitch && !isHttp) {
-      setCamError("Enter a YouTube, Twitch, or direct HTTPS URL");
+    if (!/^https:\/\/([a-z-]+\.)?(youtube\.com|youtube-nocookie\.com|youtu\.be|twitch\.tv)\//i.test(url)) {
+      setCamError("Paste a YouTube video or live link, or a Twitch channel link");
       return;
     }
     setCamError(null);
@@ -83,23 +79,33 @@ export function SportsStreamControl({ matchId, matchTitle }: Props) {
   }
 
   async function removeCamera(id: string) {
-    try {
-      setStream(await sportsStreamingService.removeCamera(matchId, id));
-    } catch {}
+    await run(() => sportsStreamingService.removeCamera(matchId, id));
+  }
+
+  async function showCamera(id: string) {
+    await run(() => sportsStreamingService.switchCamera(matchId, id));
   }
 
   async function postCommentary() {
     if (!commentary.trim()) return;
-    const text = commentary.trim();
-    setCommentary("");
-    try {
-      setStream(await sportsStreamingService.postMessage(matchId, text, "Commentator", true));
-    } catch {}
+    if (await run(() => sportsStreamingService.postMessage(matchId, commentary.trim(), true))) setCommentary("");
   }
 
-  function saveTitle() {
-    // Title is saved on next goLive or re-link; no dedicated endpoint
-    void title;
+  if (!loaded) {
+    return (
+      <div className="max-w-2xl mx-auto px-2 py-10 text-center space-y-3">
+        {failed ? (
+          <>
+            <p role="alert" className="text-sm font-bold text-slate-900 dark:text-white">Could not load the stream</p>
+            <button type="button" onClick={() => void refresh()} className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-bold cursor-pointer">
+              Try again
+            </button>
+          </>
+        ) : (
+          <p className="text-sm text-slate-500">Loading the stream…</p>
+        )}
+      </div>
+    );
   }
 
   const isLive = stream.status === "LIVE";
@@ -134,16 +140,18 @@ export function SportsStreamControl({ matchId, matchTitle }: Props) {
         )}
       </div>
 
+      {error && (
+        <p role="alert" className="px-3 py-2 rounded-xl bg-red-50 dark:bg-red-950/30 text-xs text-red-700 dark:text-red-400">{error}</p>
+      )}
+
       {/* Stats row */}
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 gap-3">
         <Stat label="Status" value={stream.status} accent={isLive ? "text-red-500" : "text-slate-400"} />
-        <Stat label="Viewers" value={isLive ? String(stream.viewerCount || 1) : "—"} />
         <Stat label="Cameras" value={String(stream.cameras.length)} />
       </div>
 
       {/* Go live / End stream */}
-      {!isEnded && (
-        <div className="flex gap-3">
+      <div className="flex gap-3">
           {!isLive ? (
             <button
               type="button"
@@ -152,7 +160,7 @@ export function SportsStreamControl({ matchId, matchTitle }: Props) {
               className="flex-1 flex items-center justify-center gap-2 py-3 rounded-2xl bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white font-black text-sm cursor-pointer disabled:cursor-default transition"
             >
               {starting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Radio className="w-4 h-4" />}
-              {starting ? "Starting…" : "Go Live"}
+              {starting ? "Starting…" : isEnded ? "Go Live Again" : "Go Live"}
             </button>
           ) : (
             <button
@@ -174,13 +182,12 @@ export function SportsStreamControl({ matchId, matchTitle }: Props) {
               <Eye className="w-4 h-4" /> Preview
             </Link>
           )}
-        </div>
-      )}
+      </div>
 
       {stream.cameras.length === 0 && !isLive && (
         <div className="flex items-center gap-2 px-3 py-2 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl text-xs text-amber-700 dark:text-amber-400">
           <Camera className="w-3.5 h-3.5 flex-shrink-0" />
-          Add at least one camera feed before going live.
+          Start your broadcast in YouTube or Twitch, then add its link under Cameras.
         </div>
       )}
 
@@ -215,17 +222,14 @@ export function SportsStreamControl({ matchId, matchTitle }: Props) {
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
+                disabled={isLive}
+                maxLength={300}
+                aria-label="Stream title"
                 className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
                 placeholder="e.g. Whitefield Warriors vs Sarjapur Strikers"
               />
-              <button
-                type="button"
-                onClick={saveTitle}
-                className="flex-shrink-0 px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold cursor-pointer hover:bg-indigo-700 transition"
-              >
-                Save
-              </button>
             </div>
+            <p className="text-xs text-slate-500">{isLive ? "The title is set when you go live." : "Viewers see this once you go live."}</p>
           </div>
 
           {isLive && (
@@ -280,11 +284,16 @@ export function SportsStreamControl({ matchId, matchTitle }: Props) {
                 <p className="text-sm font-bold text-slate-900 dark:text-white">{cam.label}</p>
                 <p className="text-[10px] text-slate-400 truncate">{cam.platform} · {cam.url}</p>
               </div>
-              {cam.id === stream.activeCameraId && (
-                <span className="text-[10px] font-black text-indigo-600 dark:text-indigo-400 bg-indigo-100 dark:bg-indigo-900 px-1.5 py-0.5 rounded-md">Active</span>
+              {cam.id === stream.activeCameraId ? (
+                <span className="text-[10px] font-black text-indigo-600 dark:text-indigo-400 bg-indigo-100 dark:bg-indigo-900 px-1.5 py-0.5 rounded-md">Showing</span>
+              ) : (
+                <button type="button" onClick={() => showCamera(cam.id)} className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer">
+                  Show
+                </button>
               )}
               <button
                 type="button"
+                aria-label={`Remove ${cam.label}`}
                 onClick={() => removeCamera(cam.id)}
                 className="text-slate-400 hover:text-red-500 transition cursor-pointer"
               >
@@ -310,14 +319,13 @@ export function SportsStreamControl({ matchId, matchTitle }: Props) {
               type="url"
               value={camUrl}
               onChange={(e) => setCamUrl(e.target.value)}
-              placeholder="YouTube / Twitch / HTTPS stream URL"
+              placeholder="YouTube or Twitch link"
               className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
             {camError && <p className="text-xs text-red-500">{camError}</p>}
             <div className="text-[10px] text-slate-400 space-y-0.5">
-              <p>• YouTube: paste the watch URL (youtube.com/watch?v=…)</p>
+              <p>• YouTube: paste the video or live link (youtube.com/watch?v=… or youtube.com/live/…)</p>
               <p>• Twitch: paste your channel URL (twitch.tv/yourchannel)</p>
-              <p>• Custom: any public HTTPS stream embed URL</p>
             </div>
             <button
               type="button"

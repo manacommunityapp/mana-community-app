@@ -1,4 +1,5 @@
 import { apiClient } from "../common/apiClient";
+import { stompClient } from "../chat/stompClient";
 
 export type StreamPlatform = "YOUTUBE" | "TWITCH" | "CUSTOM";
 export type StreamStatus = "OFFLINE" | "LIVE" | "ENDED";
@@ -25,7 +26,6 @@ export interface MatchStream {
   cameras: StreamCamera[];
   activeCameraId: string | null;
   chatMessages: StreamChatMessage[];
-  viewerCount: number;
   startedAt: number | null;
   endedAt: number | null;
   title: string;
@@ -52,19 +52,48 @@ interface BackendMessage {
 interface BackendStreamResponse {
   matchId: number;
   status: StreamStatus;
-  title?: string;
-  startedAt?: string;
-  endedAt?: string;
+  title?: string | null;
+  startedAt?: string | null;
+  endedAt?: string | null;
   cameras: BackendCamera[];
-  messages: BackendMessage[];
+  /** Left out of live state updates, which carry everything but the chat. */
+  messages: BackendMessage[] | null;
+}
+
+export type StreamUpdate =
+  | { type: "STATE"; stream: BackendStreamResponse }
+  | { type: "MESSAGE"; message: BackendMessage };
+
+const MAX_MESSAGES = 100;
+
+/** Twitch plays only when told which site frames it. */
+export function playerUrl(embedUrl: string, siteHost: string): string {
+  if (!embedUrl.startsWith("https://player.twitch.tv/")) return embedUrl;
+  const url = new URL(embedUrl);
+  url.searchParams.set("parent", siteHost);
+  return url.toString();
+}
+
+const mapMessage = (m: BackendMessage): StreamChatMessage => ({
+  id: String(m.id),
+  authorName: m.authorName,
+  text: m.text,
+  ts: new Date(m.postedAt).getTime(),
+  isCommentary: m.commentary,
+});
+
+export function applyStreamUpdate(current: MatchStream, update: StreamUpdate): MatchStream {
+  if (update.type === "STATE") {
+    return { ...mapToMatchStream(update.stream), chatMessages: current.chatMessages };
+  }
+  const message = mapMessage(update.message);
+  if (current.chatMessages.some((m) => m.id === message.id)) return current;
+  return { ...current, chatMessages: [...current.chatMessages, message].slice(-MAX_MESSAGES) };
 }
 
 function mapToMatchStream(r: BackendStreamResponse): MatchStream {
   const activeCam = r.cameras.find((c) => c.active);
   const startedMs = r.startedAt ? new Date(r.startedAt).getTime() : null;
-  const viewerCount = r.status === "LIVE"
-    ? Math.max(1, Math.round((startedMs ? Math.min((Date.now() - startedMs) / 2000, 40) : 1) + Math.random() * 5))
-    : 0;
   return {
     matchId: r.matchId,
     status: r.status,
@@ -74,17 +103,10 @@ function mapToMatchStream(r: BackendStreamResponse): MatchStream {
       label: c.label,
       url: c.url,
       platform: c.platform,
-      embedUrl: c.embedUrl,
+      embedUrl: playerUrl(c.embedUrl, window.location.hostname),
     })),
     activeCameraId: activeCam ? String(activeCam.id) : (r.cameras[0] ? String(r.cameras[0].id) : null),
-    chatMessages: r.messages.map((m) => ({
-      id: String(m.id),
-      authorName: m.authorName,
-      text: m.text,
-      ts: new Date(m.postedAt).getTime(),
-      isCommentary: m.commentary,
-    })),
-    viewerCount,
+    chatMessages: (r.messages ?? []).map(mapMessage),
     startedAt: startedMs,
     endedAt: r.endedAt ? new Date(r.endedAt).getTime() : null,
   };
@@ -97,7 +119,6 @@ export function makeDefaultStream(matchId: number): MatchStream {
     cameras: [],
     activeCameraId: null,
     chatMessages: [],
-    viewerCount: 0,
     startedAt: null,
     endedAt: null,
     title: `Match #${matchId} Live Stream`,
@@ -106,12 +127,7 @@ export function makeDefaultStream(matchId: number): MatchStream {
 
 class SportsStreamingService {
   async getStream(matchId: number): Promise<MatchStream> {
-    try {
-      const r = await apiClient.get<BackendStreamResponse>(`/sports/matches/${matchId}/stream`);
-      return mapToMatchStream(r);
-    } catch {
-      return makeDefaultStream(matchId);
-    }
+    return mapToMatchStream(await apiClient.get<BackendStreamResponse>(`/sports/matches/${matchId}/stream`));
   }
 
   async startStream(matchId: number, title?: string): Promise<MatchStream> {
@@ -144,7 +160,7 @@ class SportsStreamingService {
     return mapToMatchStream(r);
   }
 
-  async postMessage(matchId: number, text: string, _authorName: string, isCommentary = false): Promise<MatchStream> {
+  async postMessage(matchId: number, text: string, isCommentary = false): Promise<MatchStream> {
     const r = await apiClient.post<BackendStreamResponse>(`/sports/matches/${matchId}/stream/chat`, {
       text,
       commentary: isCommentary,
@@ -152,8 +168,9 @@ class SportsStreamingService {
     return mapToMatchStream(r);
   }
 
-  async refreshViewerCount(matchId: number): Promise<MatchStream> {
-    return this.getStream(matchId);
+  /** Calls back on every change while the live connection is up. Returns an unsubscribe function. */
+  subscribe(matchId: number, onUpdate: (update: StreamUpdate) => void): () => void {
+    return stompClient.subscribe(`/topic/match/${matchId}/stream`, (body) => onUpdate(body as StreamUpdate));
   }
 }
 
