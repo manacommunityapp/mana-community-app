@@ -361,6 +361,17 @@ export function isExplicitTime(timeStr?: string | null, dateTimeIso?: string | n
  * Checks if a participant or team name represents a placeholder, TBD, or feeder reference
  * (e.g., "Winner of Match 1", "Match 1 Winner", "TBD", "TBA", "BYE", "—", "").
  */
+export interface AssignableTeamOption {
+  id: number;
+  name: string;
+  flat?: string;
+  group?: string;
+  groupRank?: number;
+  groupPoints?: number;
+  groupPlayed?: number;
+  players?: Array<{ id: number; name: string }>;
+}
+
 export function isPlaceholderOrTbd(name?: string | null): boolean {
   if (!name) return true;
   const trimmed = name.trim();
@@ -368,8 +379,120 @@ export function isPlaceholderOrTbd(name?: string | null): boolean {
   const upper = trimmed.toUpperCase();
   if (upper === "TBD" || upper === "TBA" || upper === "BYE" || upper === "AUTO_ADVANCED") return true;
   if (/^(?:winner|loser)\s+of\b/i.test(trimmed)) return true;
-  if (/\b(?:winner|loser)\b/i.test(trimmed) && /(?:match|qf|sf|r\d+|round|seed)/i.test(trimmed)) return true;
+  if (/\((?:winner|loser)\)\s*$/i.test(trimmed)) return true;
+  if (/\b(?:winner|loser)\b/i.test(trimmed) && /(?:match|qf|sf|r\d+|round|seed|semi|quarter|final|group)/i.test(trimmed)) {
+    return true;
+  }
+  if (/^(?:top\s+\d+|group\s+[a-z0-9]+\s*(?:#\d+|winner|runner[- ]?up)|loser\s+sf\b)/i.test(trimmed)) return true;
   return false;
+}
+
+/**
+ * Normalizes and deduplicates real competing teams/players for match assignment dropdowns,
+ * excluding synthetic bracket placeholders ("Semi-Final 1 (Winner)", "TBD", "BYE").
+ */
+export function extractAssignableTeams(
+  ...sources: Array<Array<Record<string, any>> | null | undefined>
+): AssignableTeamOption[] {
+  const byId = new Map<number, AssignableTeamOption>();
+  for (const list of sources) {
+    if (!Array.isArray(list)) continue;
+    for (const item of list) {
+      const id = Number(item?.id ?? item?.teamId ?? item?.homeId ?? item?.awayId);
+      const name = String(
+        item?.name ?? item?.teamName ?? item?.homeName ?? item?.awayName ?? item?.fullName ?? ""
+      ).trim();
+      if (!Number.isFinite(id) || id <= 0 || !name || isPlaceholderOrTbd(name)) continue;
+      const flat = String(item?.flat ?? item?.teamFlat ?? item?.homeFlat ?? item?.awayFlat ?? "").trim() || undefined;
+      const rawGroup = String(item?.group ?? "").trim();
+      const group = rawGroup && rawGroup.toUpperCase() !== "UNASSIGNED" ? rawGroup : undefined;
+      const groupRank = typeof item?.groupRank === "number" && item.groupRank > 0 ? item.groupRank : undefined;
+      const groupPoints = typeof item?.groupPoints === "number" ? item.groupPoints : undefined;
+      const groupPlayed = typeof item?.groupPlayed === "number" ? item.groupPlayed : undefined;
+      const rawPlayers = Array.isArray(item?.players) ? item.players : undefined;
+      const existing = byId.get(id);
+      if (!existing || (!existing.players?.length && rawPlayers?.length) || (existing.groupRank == null && groupRank != null)) {
+        byId.set(id, {
+          id,
+          name,
+          flat: flat ?? existing?.flat,
+          group: group ?? existing?.group,
+          groupRank: groupRank ?? existing?.groupRank,
+          groupPoints: groupPoints ?? existing?.groupPoints,
+          groupPlayed: groupPlayed ?? existing?.groupPlayed,
+          players: rawPlayers
+            ? rawPlayers
+                .map((p: any) => ({
+                  id: Number(p?.id ?? p?.playerId),
+                  name: String(p?.playerName ?? p?.name ?? "").trim(),
+                }))
+                .filter((p) => Number.isFinite(p.id) && p.id > 0 && p.name)
+            : existing?.players,
+        });
+      }
+    }
+  }
+  return Array.from(byId.values()).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * Formats an assignable participant option with flat and optional group standings rank/points.
+ */
+export function formatAssignableTeamLabel(team: AssignableTeamOption): string {
+  const parts: string[] = [team.name];
+  if (team.flat) parts.push(team.flat);
+  if (team.group && team.groupRank != null) {
+    const ptsText = team.groupPoints != null ? ` (${team.groupPoints} pts)` : "";
+    parts.push(`${team.group} #${team.groupRank}${ptsText}`);
+  } else if (team.group) {
+    parts.push(team.group);
+  }
+  return parts.join(" · ");
+}
+
+/**
+ * Infers winner side from paper scorecard score text across set-based ("21-15, 21-12"),
+ * cricket ("142/4" vs "128/8"), and scalar numeric ("15" vs "10") formats.
+ */
+export function inferPaperWinnerSide(scoreA?: string | null, scoreB?: string | null): "A" | "B" | null {
+  const a = String(scoreA ?? "").trim();
+  const b = String(scoreB ?? "").trim();
+  if (!a || !b) return null;
+
+  // 1) Set-based score string on Side A / Side B (e.g. "21-15, 21-12" or "11-5 / 11-7")
+  const parseSetPairs = (raw: string): Array<[number, number]> | null => {
+    const tokens = raw.split(/[,/|]+/).map((s) => s.trim()).filter(Boolean);
+    if (tokens.length === 0) return null;
+    const pairs: Array<[number, number]> = [];
+    for (const token of tokens) {
+      const m = token.match(/^(\d+)\s*[-:]\s*(\d+)$/);
+      if (!m) return null;
+      pairs.push([Number(m[1]), Number(m[2])]);
+    }
+    return pairs;
+  };
+  const setsA = parseSetPairs(a);
+  if (setsA) {
+    let wonA = 0;
+    let wonB = 0;
+    for (const [pA, pB] of setsA) {
+      if (pA > pB) wonA++;
+      else if (pB > pA) wonB++;
+    }
+    if (wonA !== wonB) return wonA > wonB ? "A" : "B";
+  }
+
+  // 2) Cricket summary ("142/4 (18.2)" or "142/4") or plain scalar numbers ("15" vs "10")
+  const extractPrimaryNumber = (raw: string): number | null => {
+    const m = raw.match(/^(\d+(?:\.\d+)?)(?:\s*\/\s*\d+)?(?:\s*\(.*\))?$/);
+    return m ? Number(m[1]) : null;
+  };
+  const numA = extractPrimaryNumber(a);
+  const numB = extractPrimaryNumber(b);
+  if (numA != null && numB != null && numA !== numB) {
+    return numA > numB ? "A" : "B";
+  }
+  return null;
 }
 
 /**

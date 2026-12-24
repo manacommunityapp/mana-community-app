@@ -7,9 +7,12 @@ import {
 import * as api from '../../../services/tenancy/tenancyWorkflowService';
 import type {
   TenantRecord, MoveOutSaga, SagaSummary, DocumentPipelineSummary,
-  SlotScheduleSummary, TenantDocument, MoveSlot, StepStatus
+  SlotScheduleSummary, TenantDocument, MoveSlot, StepStatus, DocumentType
 } from '../../../services/tenancy/tenancyWorkflowService';
 import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
+import { mediaService } from "../../../services/files/mediaService";
+import apiClient from "../../../services/apiClient";
+import { useAuth } from "../../../contexts/AuthContext";
 
 // === Demo Fallback Data ===
 const DEMO_TENANTS: TenantRecord[] = [
@@ -286,6 +289,47 @@ const DocumentPanel: React.FC = () => {
   const [validUntil, setValidUntil] = useState<Record<number, string>>({});
   const [reviewError, setReviewError] = useState<string | null>(null);
 
+  // Upload: the actual file goes to the society's media library first, then the document points at it.
+  const { user } = useAuth();
+  const [uploadTenants, setUploadTenants] = useState<TenantRecord[]>([]);
+  const [upTenant, setUpTenant] = useState<number | ''>('');
+  const [upType, setUpType] = useState<DocumentType>('AADHAAR');
+  const [upFile, setUpFile] = useState<File | null>(null);
+  const [upValidUntil, setUpValidUntil] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const [uploadMessage, setUploadMessage] = useState<string | null>(null);
+
+  useEffect(() => { api.getAllTenants().then(setUploadTenants).catch(() => setUploadTenants([])); }, []);
+
+  const handleUpload = async () => {
+    if (!upTenant || !upFile || !user?.communityId) return;
+    setUploading(true);
+    setUploadMessage(null);
+    try {
+      const media = await mediaService.upload(upFile, {
+        module: 'DOCUMENT', moduleId: `tenant-${upTenant}`, communityId: Number(user.communityId), subContext: upType,
+      });
+      await api.uploadDocument(Number(upTenant), upType, upFile.name, media.id, upValidUntil || undefined);
+      setUpFile(null);
+      setUpValidUntil('');
+      setUploadMessage('Uploaded. It is now waiting for committee review.');
+      setPipeline(await api.getDocumentPipeline());
+    } catch (e: any) {
+      setUploadMessage(e?.response?.data?.message || e?.message || 'The document was not uploaded. Please try again.');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const openFile = async (mediaId: string) => {
+    try {
+      const blob = await apiClient.getBlob(`/media/${mediaId}/download`);
+      window.open(URL.createObjectURL(blob), '_blank', 'noopener');
+    } catch {
+      setReviewError('The file could not be opened.');
+    }
+  };
+
   const handleReview = async (docId: number, approved: boolean) => {
     setReviewError(null);
     try {
@@ -317,11 +361,47 @@ const DocumentPanel: React.FC = () => {
         ))}
       </div>
 
+      {/* Upload a tenant document */}
+      <div className="bg-white rounded-lg border p-4">
+        <h3 className="font-semibold text-sm mb-3 flex items-center gap-2"><FileText className="w-4 h-4" /> Upload a tenant document</h3>
+        <div className="grid grid-cols-1 md:grid-cols-5 gap-2 items-end text-xs">
+          <label className="flex flex-col gap-1">Tenant
+            <select className="border rounded px-2 py-1" value={upTenant} onChange={e => setUpTenant(e.target.value ? Number(e.target.value) : '')}>
+              <option value="">Choose…</option>
+              {uploadTenants.map(t => <option key={t.id} value={t.id}>{t.tenantName} · {t.towerName ? `${t.towerName}-` : ''}{t.flatNumber}</option>)}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1">Document
+            <select className="border rounded px-2 py-1" value={upType} onChange={e => setUpType(e.target.value as DocumentType)}>
+              <option value="AADHAAR">Aadhaar</option>
+              <option value="RENTAL_AGREEMENT">Rental agreement</option>
+              <option value="POLICE_VERIFICATION">Police verification</option>
+              <option value="PAN_CARD">PAN card</option>
+            </select>
+          </label>
+          <label className="flex flex-col gap-1">File (PDF, JPG or PNG, up to 10 MB)
+            <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={e => setUpFile(e.target.files?.[0] ?? null)} />
+          </label>
+          <label className="flex flex-col gap-1">Valid until (if printed)
+            <input type="date" className="border rounded px-2 py-1" value={upValidUntil} onChange={e => setUpValidUntil(e.target.value)} />
+          </label>
+          <button
+            onClick={handleUpload}
+            disabled={!upTenant || !upFile || uploading}
+            className="px-3 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50"
+          >
+            {uploading ? 'Uploading…' : 'Upload'}
+          </button>
+        </div>
+        {upFile && upFile.size > 10 * 1024 * 1024 && <div className="mt-2 text-xs text-red-700">That file is over 10 MB.</div>}
+        {uploadMessage && <div className="mt-2 text-xs text-gray-700">{uploadMessage}</div>}
+      </div>
+
       {/* Document Pipeline Visualization */}
       <div className="bg-white rounded-lg border p-4">
-        <h3 className="font-semibold text-sm mb-3 flex items-center gap-2"><FileText className="w-4 h-4" /> OCR + Verification Pipeline</h3>
+        <h3 className="font-semibold text-sm mb-3 flex items-center gap-2"><FileText className="w-4 h-4" /> Verification Pipeline</h3>
         <div className="flex items-center gap-2 overflow-x-auto pb-2">
-          {['UPLOADED', 'OCR_QUEUED', 'OCR_COMPLETE', 'PII_ENCRYPTED', 'WATERMARK_GENERATED', 'MC_REVIEW_PENDING', 'APPROVED'].map((stage, i, arr) => (
+          {['MC_REVIEW_PENDING', 'APPROVED', 'REJECTED'].map((stage, i, arr) => (
             <React.Fragment key={stage}>
               <div className="flex-shrink-0 text-center">
                 <div className={`w-16 h-16 rounded-full flex items-center justify-center text-lg font-bold ${
@@ -350,7 +430,9 @@ const DocumentPanel: React.FC = () => {
                     <span className="text-sm font-medium">{doc.documentType.replace(/_/g, ' ')}</span>
                     <span className="text-xs text-gray-500 ml-2">{doc.originalFileName}</span>
                   </div>
-                  <span className="text-xs bg-blue-50 text-blue-700 px-2 py-0.5 rounded">Check the document before approving</span>
+                  {doc.mediaId
+                    ? <button onClick={() => openFile(doc.mediaId as string)} className="text-xs bg-blue-50 text-blue-700 px-2 py-0.5 rounded hover:bg-blue-100">View file</button>
+                    : <span className="text-xs bg-amber-50 text-amber-700 px-2 py-0.5 rounded">No file attached: ask for it before approving</span>}
                 </div>
                 <div className="flex items-center gap-2 text-xs text-gray-600 mb-2">
                   {doc.documentExpiryDate ? <>Valid until {doc.documentExpiryDate}</> : <>No expiry recorded</>}

@@ -13,6 +13,9 @@ import {
   isByeMatch,
   isExplicitTime,
   isPlaceholderOrTbd,
+  extractAssignableTeams,
+  formatAssignableTeamLabel,
+  inferPaperWinnerSide,
   propagateByeAdvancements,
   propagateMatchAdvancements,
 } from "./sportsValidationUtils";
@@ -784,6 +787,60 @@ describe("sportsValidationUtils Test Suite", () => {
       const qf = result.find(m => m.id === 3);
       expect(qf).toBeDefined();
       expect(qf?.teamAName).toBe("Champion");
+    });
+
+    it("detects knockout/group placeholders cleanly and filters them from assignable teams", () => {
+      expect(isPlaceholderOrTbd("Semi-Final 1 (Winner)")).toBe(true);
+      expect(isPlaceholderOrTbd("Quarter Final 2 (Winner)")).toBe(true);
+      expect(isPlaceholderOrTbd("Winner of Match 4")).toBe(true);
+      expect(isPlaceholderOrTbd("Top 1")).toBe(true);
+      expect(isPlaceholderOrTbd("Group A #1")).toBe(true);
+      expect(isPlaceholderOrTbd("Loser SF 1")).toBe(true);
+      expect(isPlaceholderOrTbd("Ananya")).toBe(false);
+
+      const assignable = extractAssignableTeams(
+        [
+          { id: 443, teamName: "Quarter Final 2 (Winner)" },
+          { id: 446, teamName: "Semi-Final 1 (Winner)" },
+          { id: 448, teamName: "BYE" },
+          { id: 102, teamName: "Diya", flat: "Block B, Flat 204", players: [{ id: 11, playerName: "Diya" }] },
+        ],
+        [
+          { id: 101, name: "Ananya", flat: "Block A, Flat 101" },
+          { id: 102, name: "Diya" },
+        ]
+      );
+
+      expect(assignable.map((t) => t.name)).toEqual(["Ananya", "Diya"]);
+      expect(assignable.find((t) => t.id === 102)?.players).toEqual([{ id: 11, name: "Diya" }]);
+      expect(assignable.find((t) => t.id === 102)?.flat).toBe("Block B, Flat 204");
+    });
+
+    it("formats group rank/points hints and infers paper scorecard winners", () => {
+      const enriched = extractAssignableTeams([
+        {
+          id: 201,
+          teamName: "Rising Stars",
+          flat: "Block A, 102",
+          group: "Group A",
+          groupRank: 1,
+          groupPoints: 6,
+        },
+        {
+          id: 202,
+          teamName: "Unassigned Team",
+          group: "UNASSIGNED",
+        },
+      ]);
+
+      expect(formatAssignableTeamLabel(enriched[0])).toBe("Rising Stars · Block A, 102 · Group A #1 (6 pts)");
+      expect(formatAssignableTeamLabel(enriched[1])).toBe("Unassigned Team");
+
+      expect(inferPaperWinnerSide("21-15, 21-12", "15-21, 12-21")).toBe("A");
+      expect(inferPaperWinnerSide("11-9, 7-11, 8-11", "9-11, 11-7, 11-8")).toBe("B");
+      expect(inferPaperWinnerSide("142/4 (18.2)", "128/8 (20.0)")).toBe("A");
+      expect(inferPaperWinnerSide("15", "21")).toBe("B");
+      expect(inferPaperWinnerSide("21", "21")).toBeNull();
     });
   });
 });

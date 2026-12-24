@@ -5,6 +5,7 @@ import {
   loadOfflinePosOutbox,
   quoteGuestPasses,
   reviewHeldPosOrder,
+  searchCounterFlats,
   syncOfflinePosOrders,
   validateTurnstileScan,
 } from './clubhouseService';
@@ -162,5 +163,16 @@ describe('Clubhouse POS, Offline Outbox & Pool Guest Pass Service', () => {
     const synced = await syncOfflinePosOrders(1, []);
     expect(synced.heldForReviewCount).toBe(1);
     expect(synced.rejected?.[0].reason).toBe('That flat is not in this society');
+  });
+
+  it('finds the flats to bill from the society directory, one entry per flat', async () => {
+    vi.mocked(apiClient.get).mockResolvedValueOnce([
+      { flatId: 7, name: 'Asha', block: 'B', flatNumber: '302' },
+      { flatId: 7, name: 'Ravi', block: 'B', flatNumber: '302' },
+      { name: 'No flat id' },
+    ]);
+    const flats = await searchCounterFlats('302');
+    expect(apiClient.get).toHaveBeenCalledWith('/community/directory/residents', { params: { search: '302' } });
+    expect(flats).toEqual([{ flatId: 7, label: 'B - 302', residentName: 'Asha' }]);
   });
 });

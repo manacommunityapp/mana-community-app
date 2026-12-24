@@ -78,6 +78,8 @@ export interface TenantDocument {
   tenantRecordId: number;
   documentType: DocumentType;
   originalFileName: string;
+  /** The uploaded file in the media library; reviewers open it with GET /media/{id}/download. */
+  mediaId?: string | null;
   /** Not used: documents are reviewed by the committee, nothing is read or encrypted automatically. */
   encryptedStoragePath?: string | null;
   watermarkedPreviewPath?: string | null;
@@ -184,8 +186,8 @@ export const getSagaSummary = (communityId?: number) => {
 
 // Documents
 /** validUntil: the expiry printed on the document (YYYY-MM-DD), if any. */
-export const uploadDocument = (tenantRecordId: number, documentType: DocumentType, fileName: string, validUntil?: string) =>
-  apiClient.post<TenantDocument>(`${API_BASE}/documents/upload`, { tenantRecordId, documentType, fileName, validUntil });
+export const uploadDocument = (tenantRecordId: number, documentType: DocumentType, fileName: string, mediaId: string, validUntil?: string) =>
+  apiClient.post<TenantDocument>(`${API_BASE}/documents/upload`, { tenantRecordId, documentType, fileName, mediaId, validUntil });
 /** The server records the signed-in reviewer; validUntil is the date printed on the document, if any. */
 export const reviewDocument = (documentId: number, approved: boolean, remarks: string, validUntil?: string) =>
   apiClient.post<TenantDocument>(`${API_BASE}/documents/review/${documentId}`, { approved, remarks, validUntil });

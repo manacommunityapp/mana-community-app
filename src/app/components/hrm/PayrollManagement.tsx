@@ -43,21 +43,25 @@ export default function PayrollManagement({ orgId, isHrAdmin }: Props) {
   const createMutation = useMutation({
     mutationFn: () => hrmService.createPayrollRun(orgId, createMonth, createYear),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["payroll-runs", orgId] }),
+    onError: (e) => showError((e as Error).message || "Could not create the payroll run"),
   });
 
   const processMutation = useMutation({
     mutationFn: (runId: number) => hrmService.processPayrollRun(orgId, runId),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["payroll-runs", orgId] }),
+    onError: (e) => showError((e as Error).message || "Could not process the payroll run"),
   });
 
   const approveMutation = useMutation({
     mutationFn: (runId: number) => hrmService.approvePayrollRun(orgId, runId),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["payroll-runs", orgId] }),
+    onError: (e) => showError((e as Error).message || "Could not approve the payroll run"),
   });
 
   const publishMutation = useMutation({
     mutationFn: (runId: number) => hrmService.publishPayslips(orgId, runId),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["payroll-runs", orgId] }),
+    onError: (e) => showError((e as Error).message || "Could not publish payslips"),
   });
 
   const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
@@ -219,7 +223,19 @@ export default function PayrollManagement({ orgId, isHrAdmin }: Props) {
                       <div className="font-medium">{months[run.payrollMonth - 1]} {run.payrollYear}</div>
                       <div className="text-sm text-gray-500">{run.employeeCount} employees</div>
                     </div>
-                    <span className={`text-xs px-2 py-1 rounded-full font-medium ${statusColor[run.status]}`}>{run.status}</span>
+                    <div className="flex flex-col items-end gap-1">
+                      <span className={`text-xs px-2 py-1 rounded-full font-medium ${statusColor[run.status]}`}>{run.status}</span>
+                      {run.selfApproved && (
+                        <span className="text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-800" title="Processed and approved by the same person because the organisation has no other HR approver">
+                          Self-approved
+                        </span>
+                      )}
+                      {run.ledgerStatus && run.ledgerStatus !== "NOT_APPLICABLE" && run.ledgerStatus !== "WAITING" && (
+                        <span className={`text-xs ${run.ledgerStatus === "POSTED" ? "text-green-700" : "text-amber-700"}`}>
+                          {run.ledgerStatus === "POSTED" ? "In the society's books" : "Not in the books yet"}
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <div className="grid grid-cols-3 gap-2 mt-3 text-sm">
                     <div className="text-center">
@@ -240,7 +256,7 @@ export default function PayrollManagement({ orgId, isHrAdmin }: Props) {
                       <button onClick={() => processMutation.mutate(run.id)} disabled={processMutation.isPending} className="bg-blue-500 text-white px-3 py-1 rounded text-xs disabled:opacity-50">Process</button>
                     )}
                     {run.status === "PROCESSED" && (
-                      <button onClick={() => approveMutation.mutate(run.id)} disabled={approveMutation.isPending} className="bg-yellow-500 text-white px-3 py-1 rounded text-xs disabled:opacity-50">Approve</button>
+                      <button title="Someone other than the person who processed the run approves it, unless nobody else holds an HR admin or manager role" onClick={() => approveMutation.mutate(run.id)} disabled={approveMutation.isPending} className="bg-yellow-500 text-white px-3 py-1 rounded text-xs disabled:opacity-50">Approve</button>
                     )}
                     {run.status === "APPROVED" && (
                       <button onClick={() => publishMutation.mutate(run.id)} disabled={publishMutation.isPending} className="bg-green-500 text-white px-3 py-1 rounded text-xs disabled:opacity-50">Publish Payslips</button>

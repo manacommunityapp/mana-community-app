@@ -36,9 +36,12 @@ import {
   quoteGuestPasses,
   reconcileDailyBatch,
   resolvePushChallenge,
+  searchCounterFlats,
   syncOfflinePosOrders,
   validateTurnstileScan,
 } from '../../services/clubhouse/clubhouseService';
+import type { CounterFlat } from '../../services/clubhouse/clubhouseService';
+import { useTenantContext } from '../../contexts/TenantContext';
 import type {
   FlatTabAccount,
   GuestAccessPass,
@@ -52,21 +55,28 @@ import type {
   TurnstileValidateResponse,
 } from '../../types/clubhouse';
 
-const SOCIETY_ID = 1;
-const FLAT_ID = 1204;
-const UNIT_CODE = 'Tower A - 1204';
-const TERMINAL_ID = 'CAFE-POS-1';
+const TERMINAL_KEY = 'mana_clubhouse_terminal_id';
 
 export function ClubhouseConsolePage(): React.ReactElement {
   const [tab, setTab] = useState(0);
+  const { communityId } = useTenantContext();
+  const SOCIETY_ID = communityId;
+
+  // The flat being billed: picked from the society's residents, never assumed.
+  const [flat, setFlat] = useState<CounterFlat | null>(null);
+  const [flatSearch, setFlatSearch] = useState('');
+  const [flatResults, setFlatResults] = useState<CounterFlat[]>([]);
+  const FLAT_ID = flat?.flatId ?? null;
+  const UNIT_CODE = flat?.label ?? '';
+  const [TERMINAL_ID, setTerminalId] = useState(() => localStorage.getItem(TERMINAL_KEY) || 'CAFE-POS-1');
 
   // Café POS state
   const [account, setAccount] = useState<FlatTabAccount | null>(null);
-  const [itemsSummary, setItemsSummary] = useState('Flat White x2 + Croissant');
-  const [subtotalRupees, setSubtotalRupees] = useState('420');
+  const [itemsSummary, setItemsSummary] = useState('');
+  const [subtotalRupees, setSubtotalRupees] = useState('');
   const [settlementMode, setSettlementMode] = useState<SettlementMode>('FLAT_TAB');
   const [authMethod, setAuthMethod] = useState<PosAuthMethod>('PUSH_CHALLENGE');
-  const [pin, setPin] = useState('4829');
+  const [pin, setPin] = useState('');
   const [offlineDeadZone, setOfflineDeadZone] = useState(false);
   const [outbox, setOutbox] = useState<OfflineOrderQueueItem[]>(() => loadOfflinePosOutbox());
   const [challenges, setChallenges] = useState<PosTabChallenge[]>([]);
@@ -75,37 +85,70 @@ export function ClubhouseConsolePage(): React.ReactElement {
 
   // Pool Guest Pass state
   const [visitDate, setVisitDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [guestNamesText, setGuestNamesText] = useState('Anita Rao, Vikram Mehta, Kabir Sen');
+  const [guestNamesText, setGuestNamesText] = useState('');
   const [quote, setQuote] = useState<GuestPassQuote | null>(null);
   const [passes, setPasses] = useState<GuestAccessPass[]>([]);
   const [qrInput, setQrInput] = useState('');
   const [scanResult, setScanResult] = useState<TurnstileValidateResponse | null>(null);
 
   const loadAll = useCallback(async (): Promise<void> => {
-    try {
-      const [acc, chs, ords, bts, pss] = await Promise.all([
-        getFlatTabAccount(SOCIETY_ID, FLAT_ID, UNIT_CODE),
-        listPendingChallenges(SOCIETY_ID, FLAT_ID),
-        listPosOrders(SOCIETY_ID),
-        listDailyBatches(SOCIETY_ID),
-        listGuestPasses(SOCIETY_ID, FLAT_ID),
-      ]);
-      setAccount(acc);
-      setChallenges(chs);
-      setOrders(ords);
-      setBatches(bts);
-      setPasses(pss);
-    } catch {
-      // Backend optional in offline preview
+    if (!SOCIETY_ID) return;
+    const [ords, bts] = await Promise.allSettled([listPosOrders(SOCIETY_ID), listDailyBatches(SOCIETY_ID)]);
+    if (ords.status === 'fulfilled') setOrders(ords.value);
+    if (bts.status === 'fulfilled') setBatches(bts.value);
+    if (ords.status === 'rejected' || bts.status === 'rejected') toast.error('Could not load the counter orders. Check your connection.');
+    if (!FLAT_ID) {
+      setAccount(null);
+      setChallenges([]);
+      setPasses([]);
+      return;
     }
-  }, []);
+    const [acc, chs, pss] = await Promise.allSettled([
+      getFlatTabAccount(SOCIETY_ID, FLAT_ID, UNIT_CODE),
+      listPendingChallenges(SOCIETY_ID, FLAT_ID),
+      listGuestPasses(SOCIETY_ID, FLAT_ID),
+    ]);
+    setAccount(acc.status === 'fulfilled' ? acc.value : null);
+    setChallenges(chs.status === 'fulfilled' ? chs.value : []);
+    setPasses(pss.status === 'fulfilled' ? pss.value : []);
+    if (acc.status === 'rejected') toast.error(`Could not load the tab for ${UNIT_CODE}.`);
+  }, [SOCIETY_ID, FLAT_ID, UNIT_CODE]);
+
+  const handleFindFlat = async (): Promise<void> => {
+    if (!flatSearch.trim()) return;
+    try {
+      const found = await searchCounterFlats(flatSearch.trim());
+      setFlatResults(found);
+      if (found.length === 0) toast.info('No resident or flat matches that search.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not search the residents');
+    }
+  };
+
+  const needFlat = (): boolean => {
+    if (!SOCIETY_ID) {
+      toast.error('Your account is not linked to a society.');
+      return true;
+    }
+    if (!FLAT_ID) {
+      toast.error('Pick the flat to bill first.');
+      return true;
+    }
+    return false;
+  };
 
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
 
   const handleChargeOrder = async (): Promise<void> => {
-    const subtotalPaise = Math.max(100, Math.round(Number(subtotalRupees || '0') * 100));
+    if (needFlat() || !SOCIETY_ID || !FLAT_ID) return;
+    const subtotal = Number(subtotalRupees);
+    if (!itemsSummary.trim() || !Number.isFinite(subtotal) || subtotal <= 0) {
+      toast.error('Enter the items and the amount.');
+      return;
+    }
+    const subtotalPaise = Math.round(subtotal * 100);
     const gstPaise = Math.round(subtotalPaise * 0.05);
     const txUuid = `pos-${Date.now()}`;
 
@@ -124,11 +167,11 @@ export function ClubhouseConsolePage(): React.ReactElement {
             authMethod: 'OFFLINE_QR',
             orderedAt: new Date().toISOString(),
           },
-          account?.availableCreditPaise ?? 1_000_000,
+          account?.availableCreditPaise ?? 0,
           account?.offlineFloorCapPaise ?? 150_000,
         );
         setOutbox(updated);
-        toast.info('Offline dead-zone mode: ticket queued in encrypted SQLite outbox');
+        toast.info('No network: the order is saved on this counter. Sync it when the connection is back.');
       } catch (err) {
         toast.error(err instanceof Error ? err.message : 'Offline limit check failed');
       }
@@ -159,7 +202,7 @@ export function ClubhouseConsolePage(): React.ReactElement {
 
   const handleResolveChallenge = async (challengeId: string, approve: boolean): Promise<void> => {
     try {
-      const res = await resolvePushChallenge(challengeId, 'Resident (A-1204)', approve);
+      const res = await resolvePushChallenge(challengeId, UNIT_CODE, approve);
       toast.success(`Challenge ${res.outcome}`);
       await loadAll();
     } catch (err) {
@@ -168,7 +211,7 @@ export function ClubhouseConsolePage(): React.ReactElement {
   };
 
   const handleSyncOfflineQueue = async (): Promise<void> => {
-    if (outbox.length === 0) return;
+    if (outbox.length === 0 || !SOCIETY_ID) return;
     try {
       const res = await syncOfflinePosOrders(SOCIETY_ID, outbox);
       setOutbox([]);
@@ -202,6 +245,7 @@ export function ClubhouseConsolePage(): React.ReactElement {
   };
 
   const handleReconcileBatch = async (): Promise<void> => {
+    if (!SOCIETY_ID) return;
     try {
       const batch = await reconcileDailyBatch(SOCIETY_ID, TERMINAL_ID, new Date().toISOString().slice(0, 10));
       toast.success(`ERP Batch ${batch.erpVoucherRef} (${batch.erpStatus})`);
@@ -217,6 +261,7 @@ export function ClubhouseConsolePage(): React.ReactElement {
     .filter(Boolean);
 
   const handlePreviewQuote = async (): Promise<void> => {
+    if (needFlat() || !SOCIETY_ID || !FLAT_ID) return;
     try {
       const q = await quoteGuestPasses({
         societyId: SOCIETY_ID,
@@ -232,6 +277,11 @@ export function ClubhouseConsolePage(): React.ReactElement {
   };
 
   const handleIssuePasses = async (): Promise<void> => {
+    if (needFlat() || !SOCIETY_ID || !FLAT_ID) return;
+    if (parsedGuests.length === 0) {
+      toast.error('Enter the guest names.');
+      return;
+    }
     try {
       const issued = await issueGuestPasses({
         societyId: SOCIETY_ID,
@@ -254,6 +304,7 @@ export function ClubhouseConsolePage(): React.ReactElement {
   };
 
   const handleTurnstileScan = async (): Promise<void> => {
+    if (!SOCIETY_ID) return;
     try {
       const res = await validateTurnstileScan({
         societyId: SOCIETY_ID,
@@ -279,9 +330,41 @@ export function ClubhouseConsolePage(): React.ReactElement {
         Clubhouse Café POS, Flat-Tab Settlement &amp; Pool Guest Passes
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-        Offline-resilient billing for {UNIT_CODE}, 2FA PIN/Push tab holds, EOD ERP Z-Report reconciliation,
-        2-free/month guest quotas, and dynamic turnstile QR access.
+        Bill a flat's clubhouse tab with the resident's PIN or app approval, issue pool guest passes and close the day.
       </Typography>
+
+      {!SOCIETY_ID ? (
+        <Alert severity="warning" sx={{ mb: 2 }}>Your account is not linked to a society, so the counter cannot bill anyone.</Alert>
+      ) : (
+        <Paper sx={{ p: 2, mb: 3, display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center' }}>
+          <TextField
+            label="Find resident or flat"
+            value={flatSearch}
+            onChange={(e) => setFlatSearch(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') void handleFindFlat(); }}
+            size="small"
+          />
+          <Button variant="outlined" onClick={() => void handleFindFlat()}>Find</Button>
+          {flatResults.map((f) => (
+            <Chip
+              key={f.flatId}
+              label={`${f.label}${f.residentName ? ` · ${f.residentName}` : ''}`}
+              color={f.flatId === FLAT_ID ? 'primary' : 'default'}
+              onClick={() => { setFlat(f); setFlatResults([]); }}
+            />
+          ))}
+          <Typography variant="body2" sx={{ ml: 'auto' }}>
+            {flat ? `Billing: ${flat.label}` : 'No flat picked'}
+          </Typography>
+          <TextField
+            label="Counter ID"
+            value={TERMINAL_ID}
+            onChange={(e) => { setTerminalId(e.target.value); localStorage.setItem(TERMINAL_KEY, e.target.value); }}
+            size="small"
+            sx={{ width: 140 }}
+          />
+        </Paper>
+      )}
 
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 3 }}>
         <Tab label="Café POS & EOD Batch Reconciliation" />
@@ -292,16 +375,16 @@ export function ClubhouseConsolePage(): React.ReactElement {
         <Box sx={{ display: 'grid', gap: 3 }}>
           <Paper sx={{ p: 2.5 }}>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center', mb: 2 }}>
-              <Chip label={account?.unitCode ?? UNIT_CODE} color="primary" />
+              <Chip label={account?.unitCode ?? (UNIT_CODE || 'No flat picked')} color="primary" />
               <Chip
-                label={`Available Credit: ${account ? formatRupees(account.availableCreditPaise) : '₹10,000.00'}`}
+                label={`Available Credit: ${account ? formatRupees(account.availableCreditPaise) : '—'}`}
                 color={account?.overdueFrozen ? 'error' : 'success'}
               />
               <Chip label={`Unbilled Tab: ${account ? formatRupees(account.unbilledTabPaise) : '₹0.00'}`} />
               <Chip label={`Active 90s Holds: ${account ? formatRupees(account.activeHoldsPaise) : '₹0.00'}`} />
               <FormControlLabel
                 control={<Switch checked={offlineDeadZone} onChange={(e) => setOfflineDeadZone(e.target.checked)} />}
-                label="Simulate Basement Wi-Fi Dead Zone"
+                label="No network at the counter (save orders to sync later)"
               />
             </Box>
 

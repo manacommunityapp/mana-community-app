@@ -1,65 +1,47 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router";
 import {
-  Radio, Users, Share2, Maximize2, Camera, MessageSquare,
+  Radio, Share2, Maximize2, Camera, MessageSquare,
   ChevronRight, ArrowLeft, Tv, AlertCircle,
 } from "lucide-react";
 import {
   sportsStreamingService,
-  makeDefaultStream,
-  type MatchStream,
   type StreamChatMessage,
 } from "../../../services/sports/sportsStreamingService";
+import { useMatchStream } from "./useMatchStream";
 
 interface Props {
   matchId: number;
   matchTitle?: string;
 }
 
-const VIEWER_NAME = "You";
-
 export function SportsLiveStream({ matchId, matchTitle }: Props) {
   const navigate = useNavigate();
-  const [stream, setStream] = useState<MatchStream>(() => makeDefaultStream(matchId));
+  const { stream, setStream, loaded, failed, refresh } = useMatchStream(matchId);
+  const [chosenCameraId, setChosenCameraId] = useState<string | null>(null);
+  const [chatError, setChatError] = useState(false);
   const [chatInput, setChatInput] = useState("");
   const [showChat, setShowChat] = useState(true);
   const [copied, setCopied] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const activeCamera = stream.cameras.find((c) => c.id === stream.activeCameraId) ?? stream.cameras[0];
-
-  useEffect(() => {
-    // Initial load
-    sportsStreamingService.getStream(matchId).then(setStream).catch(() => {});
-
-    // Poll every 5s for live messages + viewer count
-    pollRef.current = setInterval(() => {
-      sportsStreamingService.getStream(matchId).then(setStream).catch(() => {});
-    }, 5000);
-    return () => {
-      if (pollRef.current) clearInterval(pollRef.current);
-    };
-  }, [matchId]);
+  const activeCamera = stream.cameras.find((c) => c.id === chosenCameraId)
+    ?? stream.cameras.find((c) => c.id === stream.activeCameraId) ?? stream.cameras[0];
+  const lastMessageId = stream.chatMessages[stream.chatMessages.length - 1]?.id;
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [stream.chatMessages.length]);
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [lastMessageId]);
 
   async function sendChat() {
     if (!chatInput.trim()) return;
-    const text = chatInput.trim();
-    setChatInput("");
+    setChatError(false);
     try {
-      const updated = await sportsStreamingService.postMessage(matchId, text, VIEWER_NAME);
-      setStream(updated);
-    } catch {}
-  }
-
-  async function switchCamera(id: string) {
-    try {
-      setStream(await sportsStreamingService.switchCamera(matchId, id));
-    } catch {}
+      setStream(await sportsStreamingService.postMessage(matchId, chatInput.trim()));
+      setChatInput("");
+    } catch {
+      setChatError(true);
+    }
   }
 
   function copyLink() {
@@ -70,6 +52,27 @@ export function SportsLiveStream({ matchId, matchTitle }: Props) {
     }).catch(() => {});
   }
 
+  if (!loaded) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4 text-center px-4">
+        {failed ? (
+          <>
+            <p role="alert" className="font-black text-slate-900 dark:text-white text-lg">Could not load the stream</p>
+            <button
+              type="button"
+              onClick={() => void refresh()}
+              className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-bold cursor-pointer"
+            >
+              Try again
+            </button>
+          </>
+        ) : (
+          <p className="text-sm text-slate-500">Loading the stream…</p>
+        )}
+      </div>
+    );
+  }
+
   if (stream.status === "OFFLINE") {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4 text-center px-4">
@@ -78,7 +81,7 @@ export function SportsLiveStream({ matchId, matchTitle }: Props) {
         </div>
         <div>
           <p className="font-black text-slate-900 dark:text-white text-lg">Stream not started yet</p>
-          <p className="text-sm text-slate-500 mt-1">The organiser hasn't gone live for this match.</p>
+          <p className="text-sm text-slate-500 mt-1">The organiser hasn't gone live yet. This page updates by itself.</p>
         </div>
         <button
           type="button"
@@ -126,9 +129,6 @@ export function SportsLiveStream({ matchId, matchTitle }: Props) {
           <span className="flex items-center gap-1 px-2 py-0.5 bg-red-600 rounded-full text-white text-[10px] font-black uppercase tracking-wide">
             <Radio className="w-2.5 h-2.5" /> Live
           </span>
-          <span className="flex items-center gap-1 text-white/70 text-xs">
-            <Users className="w-3.5 h-3.5" /> {stream.viewerCount || 1}
-          </span>
           <button type="button" onClick={copyLink} className="text-white/70 hover:text-white cursor-pointer">
             <Share2 className="w-4 h-4" />
           </button>
@@ -149,9 +149,9 @@ export function SportsLiveStream({ matchId, matchTitle }: Props) {
                 <button
                   key={cam.id}
                   type="button"
-                  onClick={() => switchCamera(cam.id)}
+                  onClick={() => setChosenCameraId(cam.id)}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer transition ${
-                    cam.id === stream.activeCameraId
+                    cam.id === activeCamera?.id
                       ? "bg-indigo-600 text-white"
                       : "bg-white/10 text-white/70 hover:bg-white/20"
                   }`}
@@ -171,14 +171,15 @@ export function SportsLiveStream({ matchId, matchTitle }: Props) {
                 src={activeCamera.embedUrl}
                 className="absolute inset-0 w-full h-full"
                 style={{ minHeight: "240px" }}
-                allow="autoplay; fullscreen; picture-in-picture"
+                allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+                referrerPolicy="strict-origin-when-cross-origin"
                 allowFullScreen
                 title={activeCamera.label}
               />
             ) : (
               <div className="absolute inset-0 flex flex-col items-center justify-center text-white/50 gap-3">
                 <Maximize2 className="w-10 h-10" />
-                <p className="text-sm">No camera feed added yet</p>
+                <p className="text-sm">No video added yet</p>
               </div>
             )}
           </div>
@@ -213,6 +214,9 @@ export function SportsLiveStream({ matchId, matchTitle }: Props) {
               <div ref={chatEndRef} />
             </div>
 
+            {chatError && (
+              <p role="alert" className="px-3 pt-2 text-xs text-red-400">Message not sent. Please try again.</p>
+            )}
             {/* Input */}
             <div className="flex items-center gap-2 px-3 py-2 border-t border-slate-800">
               <input
@@ -220,7 +224,7 @@ export function SportsLiveStream({ matchId, matchTitle }: Props) {
                 value={chatInput}
                 onChange={(e) => setChatInput(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && sendChat()}
-                maxLength={200}
+                maxLength={500}
                 placeholder="Type a message…"
                 className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-slate-800 text-white text-xs placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
               />
