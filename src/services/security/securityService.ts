@@ -300,32 +300,32 @@ export const guardDiaryService = {
 
 // ── Staff Access Rules ───────────────────────────────────────────────────────
 
+export const WEEKDAYS = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"] as const;
+export type Weekday = (typeof WEEKDAYS)[number];
+
+/** Gate hours for one day of the week. A day without a rule has no time limit. */
 export interface StaffAccessRule {
   id: number;
   staffId: number;
-  staffName: string | null;
+  dayOfWeek: Weekday;
   allowedFrom: string;
   allowedUntil: string;
-  daysAllowed: string[] | null;
-  gateAccess: string | null;
-  notes: string | null;
   createdAt: string;
 }
 
-export interface CreateStaffAccessRuleRequest {
+export interface SetStaffAccessRuleRequest {
   staffId: number;
+  dayOfWeek: Weekday;
   allowedFrom: string;
   allowedUntil: string;
-  daysAllowed?: string[];
-  gateAccess?: string;
-  notes?: string;
 }
 
 export const staffAccessRuleService = {
   async getRules(staffId: number): Promise<StaffAccessRule[]> {
     return apiClient.get<StaffAccessRule[]>(`/staff/access-rules/${staffId}`);
   },
-  async addRule(data: CreateStaffAccessRuleRequest): Promise<StaffAccessRule> {
+  /** Replaces the staff member's existing rule for that day, if there is one. */
+  async setRule(data: SetStaffAccessRuleRequest): Promise<StaffAccessRule> {
     return apiClient.post<StaffAccessRule>("/staff/access-rules", data);
   },
   async deleteRule(id: number): Promise<void> {
