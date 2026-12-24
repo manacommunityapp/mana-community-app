@@ -110,6 +110,10 @@ export const freshVendorService = {
     return apiClient.post<import('../types/freshVendor').FulfilmentGroupDto>(`/v1/fresh/fulfilment/groups/${groupId}/status`, { status, trackingReference });
   },
 
+  recordFulfilmentItemBatch: async (itemId: number, batchNumber: string): Promise<import('../types/freshVendor').FulfilmentItemDto> => {
+    return apiClient.post<import('../types/freshVendor').FulfilmentItemDto>(`/v1/fresh/fulfilment/items/${itemId}/batch`, { batchNumber });
+  },
+
   verifyFulfilmentHandover: async (groupId: number, otp: string, qrCodeToken?: string): Promise<import('../types/freshVendor').FulfilmentGroupDto> => {
     return apiClient.post<import('../types/freshVendor').FulfilmentGroupDto>(`/v1/fresh/fulfilment/groups/${groupId}/verify-handover`, { otp, qrCodeToken });
   },

@@ -9,6 +9,7 @@ import type {
   FulfilmentGroupDto, FulfilmentItemDto, WeightAdjustmentDto,
   ProductRecallDto, InitiateRecallRequest
 } from '../../../../types/freshVendor';
+import { batchErrorMessage, canProcessRefunds, canRecordBatch, refundResultMessage } from './freshRecallUtils';
 
 export function FreshFulfilmentOrderDesk() {
   const [activeTab, setActiveTab] = useState<'FULFILMENT' | 'RECALLS' | 'DELIVERY_LIFECYCLE'>('FULFILMENT');
@@ -33,10 +34,16 @@ export function FreshFulfilmentOrderDesk() {
   const [weightReason, setWeightReason] = useState('');
   const [submittingWeight, setSubmittingWeight] = useState(false);
 
+  // Batch entry on one item at a time
+  const [batchItemId, setBatchItemId] = useState<number | null>(null);
+  const [batchNumber, setBatchNumber] = useState('');
+  const [batchError, setBatchError] = useState('');
+  const [savingBatch, setSavingBatch] = useState(false);
+
   // Recall Modal states
   const [showRecallModal, setShowRecallModal] = useState(false);
   const [recallProductId, setRecallProductId] = useState<number | ''>('');
-  const [recallBatchId, setRecallBatchId] = useState<number | ''>('');
+  const [recallBatchNumber, setRecallBatchNumber] = useState('');
   const [recallSeverity, setRecallSeverity] = useState<'CRITICAL' | 'MAJOR' | 'MINOR'>('MAJOR');
   const [recallReason, setRecallReason] = useState('');
   const [recallRootCause, setRecallRootCause] = useState('');
@@ -144,6 +151,32 @@ export function FreshFulfilmentOrderDesk() {
     }
   };
 
+  const openBatchEntry = (item: FulfilmentItemDto) => {
+    setBatchItemId(item.id);
+    setBatchNumber(item.batchNumber || '');
+    setBatchError('');
+  };
+
+  const handleBatchSubmit = async (e: React.FormEvent, itemId: number) => {
+    e.preventDefault();
+    const entered = batchNumber.trim();
+    if (!entered) return;
+    try {
+      setSavingBatch(true);
+      setBatchError('');
+      const saved = await freshVendorService.recordFulfilmentItemBatch(itemId, entered);
+      setGroups(current => current.map(grp => ({
+        ...grp,
+        items: grp.items.map(item => (item.id === itemId ? { ...item, ...saved } : item)),
+      })));
+      setBatchItemId(null);
+    } catch (err) {
+      setBatchError(batchErrorMessage(err, entered));
+    } finally {
+      setSavingBatch(false);
+    }
+  };
+
   const handleInitiateRecallSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!recallProductId || !recallReason) return;
@@ -152,7 +185,7 @@ export function FreshFulfilmentOrderDesk() {
       setSubmittingRecall(true);
       const payload: InitiateRecallRequest = {
         vendorProductId: Number(recallProductId),
-        batchId: recallBatchId ? Number(recallBatchId) : undefined,
+        batchNumber: recallBatchNumber.trim() || undefined,
         severity: recallSeverity,
         reason: recallReason,
         detailedRootCause: recallRootCause,
@@ -172,9 +205,9 @@ export function FreshFulfilmentOrderDesk() {
 
   const handleProcessRefunds = async (recallId: number) => {
     try {
-      await freshVendorService.processRecallRefunds(recallId);
+      const recall = await freshVendorService.processRecallRefunds(recallId);
       await loadRecalls();
-      alert('All customer refunds and food safety notifications processed successfully!');
+      alert(refundResultMessage(recall));
     } catch (err: any) {
       alert(err.message || 'Failed to process recall refunds');
     }
@@ -182,7 +215,7 @@ export function FreshFulfilmentOrderDesk() {
 
   const resetRecallForm = () => {
     setRecallProductId('');
-    setRecallBatchId('');
+    setRecallBatchNumber('');
     setRecallSeverity('MAJOR');
     setRecallReason('');
     setRecallRootCause('');
@@ -339,7 +372,7 @@ export function FreshFulfilmentOrderDesk() {
                       <KeyRound className="w-4 h-4 text-amber-600" />
                       <div>
                         <div className="text-[10px] font-bold text-slate-400 uppercase">Doorstep OTP</div>
-                        <div className="font-mono font-black text-slate-900">{grp.handoverOtp}</div>
+                        <div className="font-mono font-black text-slate-900">{grp.handoverOtp || 'Ask the buyer'}</div>
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
@@ -347,7 +380,7 @@ export function FreshFulfilmentOrderDesk() {
                       <div>
                         <div className="text-[10px] font-bold text-slate-400 uppercase">QR Token</div>
                         <div className="font-mono text-[10px] truncate max-w-[120px] font-semibold text-slate-700">
-                          {grp.qrCodeToken}
+                          {grp.qrCodeToken || 'Scan from the buyer'}
                         </div>
                       </div>
                     </div>
@@ -360,8 +393,8 @@ export function FreshFulfilmentOrderDesk() {
                     </div>
                     <div className="divide-y divide-slate-100">
                       {grp.items.map(item => (
-                        <div key={item.id} className="py-2 flex items-center justify-between text-xs">
-                          <div>
+                        <div key={item.id} className="py-2 flex items-start justify-between gap-3 text-xs">
+                          <div className="min-w-0 text-left">
                             <div className="font-bold text-slate-800">{item.productName}</div>
                             <div className="text-[11px] text-slate-500">
                               Qty: {item.requestedQuantity} {item.unitOfMeasure} @ ₹{item.unitPrice.toFixed(2)}
@@ -371,6 +404,60 @@ export function FreshFulfilmentOrderDesk() {
                                 </span>
                               )}
                             </div>
+                            {batchItemId === item.id ? (
+                              <form onSubmit={e => handleBatchSubmit(e, item.id)} className="mt-1.5">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <input
+                                    type="text"
+                                    autoFocus
+                                    required
+                                    maxLength={80}
+                                    aria-label={`Batch number for ${item.productName || 'item'}`}
+                                    aria-invalid={batchError ? true : undefined}
+                                    placeholder="Batch number on the pack"
+                                    value={batchNumber}
+                                    onChange={e => setBatchNumber(e.target.value)}
+                                    className="w-44 text-xs font-mono border border-slate-300 rounded-lg px-2 py-1 outline-none focus:ring-2 focus:ring-indigo-500"
+                                  />
+                                  <button
+                                    type="submit"
+                                    disabled={savingBatch || !batchNumber.trim()}
+                                    className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-bold transition disabled:opacity-50"
+                                  >
+                                    {savingBatch ? 'Saving...' : 'Save'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={savingBatch}
+                                    onClick={() => setBatchItemId(null)}
+                                    className="px-1 py-1 text-[11px] font-bold text-slate-600 hover:text-slate-800"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                                {batchError && (
+                                  <p role="alert" className="text-[11px] font-medium text-rose-700 mt-1 m-0">{batchError}</p>
+                                )}
+                              </form>
+                            ) : (
+                              <div className="mt-1 flex items-center gap-2 text-[11px]">
+                                {item.batchNumber ? (
+                                  <span className="text-slate-600">Batch: <span className="font-mono font-bold text-slate-800">{item.batchNumber}</span></span>
+                                ) : (
+                                  <span className="text-amber-700 font-medium">No batch recorded</span>
+                                )}
+                                {canRecordBatch(grp.status) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openBatchEntry(item)}
+                                    aria-label={`${item.batchNumber ? 'Change' : 'Record'} batch for ${item.productName || 'item'}`}
+                                    className="font-bold text-indigo-600 hover:text-indigo-800 underline"
+                                  >
+                                    {item.batchNumber ? 'Change' : 'Record batch'}
+                                  </button>
+                                )}
+                              </div>
+                            )}
                           </div>
                           <div className="flex items-center gap-2">
                             <span className="font-mono font-bold text-slate-900">
@@ -443,9 +530,17 @@ export function FreshFulfilmentOrderDesk() {
                         <div className="text-[11px] font-semibold text-slate-500 uppercase">
                           {r.affectedOrdersCount} Orders / {r.affectedCustomersCount} Residents
                         </div>
+                        {r.alertsQueued !== undefined && (
+                          <div className={`text-[11px] font-semibold ${(r.alertsSent ?? 0) < r.alertsQueued ? 'text-amber-700' : 'text-slate-500'}`}>
+                            Alerts sent: {r.alertsSent ?? 0} of {r.alertsQueued}
+                          </div>
+                        )}
+                        {(r.refundsPending ?? 0) > 0 && (
+                          <div className="text-[11px] font-semibold text-rose-700">Refunds still owed: {r.refundsPending}</div>
+                        )}
                       </div>
 
-                      {r.status === 'INITIATED' && (
+                      {canProcessRefunds(r) && (
                         <button
                           onClick={() => handleProcessRefunds(r.id)}
                           className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-md transition"
@@ -634,7 +729,7 @@ export function FreshFulfilmentOrderDesk() {
               <AlertOctagon className="w-5 h-5 text-rose-600" /> Initiate Emergency Product Recall
             </h3>
             <p className="text-xs text-slate-500 mb-4">
-              Instantly quarantines stock batches, blocks doorstep scanner delivery, and computes customer refunds.
+              Instantly quarantines stock batches, blocks doorstep scanner delivery, computes customer refunds, and alerts affected buyers.
             </p>
 
             <form onSubmit={handleInitiateRecallSubmit} className="space-y-4">
@@ -651,15 +746,21 @@ export function FreshFulfilmentOrderDesk() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Batch ID (Optional)</label>
+                  <label htmlFor="recall-batch-number" className="block text-xs font-bold text-slate-700 mb-1">Batch Number (Optional)</label>
                   <input
-                    type="number"
-                    placeholder="e.g. 40"
-                    value={recallBatchId}
-                    onChange={e => setRecallBatchId(e.target.value ? Number(e.target.value) : '')}
+                    id="recall-batch-number"
+                    type="text"
+                    maxLength={80}
+                    placeholder="As printed on the pack"
+                    value={recallBatchNumber}
+                    onChange={e => setRecallBatchNumber(e.target.value)}
+                    aria-describedby="recall-batch-help"
                     className="w-full text-xs font-mono border border-slate-300 rounded-xl px-3 py-2 focus:ring-2 focus:ring-rose-500 outline-none"
                   />
                 </div>
+                <p id="recall-batch-help" className="col-span-2 text-[11px] text-slate-600 m-0">
+                  Without a batch, everyone who ordered this product recently is warned, but nobody is refunded.
+                </p>
               </div>
 
               <div>
