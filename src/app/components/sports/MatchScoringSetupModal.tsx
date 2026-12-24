@@ -24,6 +24,7 @@ import {
 import { toast } from "sonner";
 import {
   extractAssignableTeams,
+  formatAssignableTeamLabel,
   isPlaceholderOrTbd,
   type AssignableTeamOption,
 } from "../../../utils/sportsValidationUtils";
@@ -723,7 +724,7 @@ export function MatchScoringSetupModal({
                             <option value="">Keep current ({match.teamAName})</option>
                             {availableTeams.map((team) => (
                               <option key={team.id} value={team.id}>
-                                {team.name}{team.flat ? ` · ${team.flat}` : ""}
+                                {formatAssignableTeamLabel(team)}
                               </option>
                             ))}
                           </select>
@@ -738,7 +739,7 @@ export function MatchScoringSetupModal({
                             <option value="">Keep current ({match.teamBName})</option>
                             {availableTeams.map((team) => (
                               <option key={team.id} value={team.id}>
-                                {team.name}{team.flat ? ` · ${team.flat}` : ""}
+                                {formatAssignableTeamLabel(team)}
                               </option>
                             ))}
                           </select>
