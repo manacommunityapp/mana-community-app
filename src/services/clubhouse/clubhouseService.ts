@@ -59,10 +59,36 @@ export function clearOfflinePosOutbox(): void {
   }
 }
 
+export interface CounterFlat {
+  flatId: number;
+  label: string;
+  residentName: string;
+}
+
+/** Residents of the signed-in society matching a name or flat number, as flats the counter can bill. */
+export async function searchCounterFlats(search: string): Promise<CounterFlat[]> {
+  const rows = await apiClient.get<Array<{ flatId?: number; name?: string; flatNumber?: string; block?: string }>>(
+    '/community/directory/residents',
+    { params: { search } },
+  );
+  const seen = new Set<number>();
+  const out: CounterFlat[] = [];
+  for (const r of Array.isArray(rows) ? rows : []) {
+    if (typeof r.flatId !== 'number' || seen.has(r.flatId)) continue;
+    seen.add(r.flatId);
+    out.push({
+      flatId: r.flatId,
+      label: [r.block, r.flatNumber].filter(Boolean).join(' - '),
+      residentName: r.name ?? '',
+    });
+  }
+  return out;
+}
+
 export async function getFlatTabAccount(
   societyId: number,
   flatId: number,
-  unitCode = 'Tower A - 1204',
+  unitCode?: string,
 ): Promise<FlatTabAccount> {
   return apiClient.get<FlatTabAccount>('/clubhouse/pos/account', {
     params: { societyId, flatId, unitCode },
