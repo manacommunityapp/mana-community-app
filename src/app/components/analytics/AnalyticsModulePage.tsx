@@ -39,7 +39,7 @@ export default function AnalyticsModulePage() {
   if (!page) return <Navigate to={{ pathname: `/analytics/${module.key}/${module.pages[0].key}`, search: search.toString() }} replace />;
 
   return (
-    <div className="max-w-7xl mx-auto p-4 sm:p-6 space-y-6">
+    <div className="max-w-7xl mx-auto p-4 sm:p-6 space-y-6 text-left">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-3">
           <Link to="/analytics" aria-label="All analytics" className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">

@@ -21,7 +21,7 @@ export default function AnalyticsHub() {
   for (const module of data ?? []) groups.set(module.group, [...(groups.get(module.group) ?? []), module]);
 
   return (
-    <div className="max-w-7xl mx-auto p-4 sm:p-6 space-y-6">
+    <div className="max-w-7xl mx-auto p-4 sm:p-6 space-y-6 text-left">
       <div>
         <h1 className="text-xl font-bold">Analytics</h1>
         <p className="text-sm text-muted-foreground">Figures for each part of your community</p>
