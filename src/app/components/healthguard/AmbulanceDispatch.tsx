@@ -62,15 +62,16 @@ export default function AmbulanceDispatch() {
   const navigate = useNavigate();
   const [bookings, setBookings] = useState<BookingRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [actionId, setActionId] = useState<number | null>(null);
+  const [updateFailed, setUpdateFailed] = useState(false);
 
   const load = () => {
     setLoading(true);
-    // Fetch all active ambulance bookings — reuse the admin pattern
+    setLoadFailed(false);
     apiClient.get<BookingRow[]>("/api/healthguard/ambulance/all")
-      .catch(() => apiClient.get<BookingRow[]>("/api/healthguard/ambulance"))
       .then(r => setBookings(Array.isArray(r) ? r : ((r as any)?.data ?? [])))
-      .catch(() => setBookings([]))
+      .catch(() => setLoadFailed(true))
       .finally(() => setLoading(false));
   };
 
@@ -78,9 +79,12 @@ export default function AmbulanceDispatch() {
 
   const advance = async (id: number, status: AmbulanceStatus) => {
     setActionId(id);
+    setUpdateFailed(false);
     try {
       await apiClient.put(`/api/healthguard/admin/ambulance/${id}/status`, { status });
       load();
+    } catch {
+      setUpdateFailed(true);
     } finally {
       setActionId(null);
     }
@@ -89,9 +93,12 @@ export default function AmbulanceDispatch() {
   const cancel = async (id: number) => {
     if (!window.confirm("Cancel this ambulance booking?")) return;
     setActionId(id);
+    setUpdateFailed(false);
     try {
       await apiClient.put(`/api/healthguard/admin/ambulance/${id}/status`, { status: 'CANCELLED' });
       load();
+    } catch {
+      setUpdateFailed(true);
     } finally {
       setActionId(null);
     }
@@ -114,7 +121,7 @@ export default function AmbulanceDispatch() {
             </div>
             <div>
               <h1 className="text-xl font-bold">Ambulance Dispatch</h1>
-              <p className="text-xs text-muted-foreground">Admin — manage active ambulance bookings</p>
+              <p className="text-xs text-muted-foreground">Requests from your society. The app does not call an ambulance: phone 108, then update the status here.</p>
             </div>
           </div>
         </div>
@@ -141,14 +148,26 @@ export default function AmbulanceDispatch() {
         <Card>
           <CardContent className="pt-4 pb-4">
             <p className="text-2xl font-bold text-green-600">{bookings.filter(b => b.status === 'COMPLETED').length}</p>
-            <p className="text-xs text-muted-foreground mt-1">Completed Today</p>
+            <p className="text-xs text-muted-foreground mt-1">Completed</p>
           </CardContent>
         </Card>
       </div>
 
+      {loadFailed && (
+        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          Could not load ambulance requests. There may be requests waiting that you can't see here. Refresh to try again.
+        </div>
+      )}
+
+      {updateFailed && (
+        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          The status was not updated. Try again.
+        </div>
+      )}
+
       {loading ? (
         <div className="text-center py-12 text-muted-foreground">Loading bookings...</div>
-      ) : (
+      ) : loadFailed && bookings.length === 0 ? null : (
         <>
           {/* Active bookings */}
           <div>

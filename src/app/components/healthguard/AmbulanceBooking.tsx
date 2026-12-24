@@ -4,6 +4,7 @@ import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Ambulance, MapPin, User, Phone, Clock, CheckCircle2, X } from "lucide-react";
 import { healthGuardService } from "../../../services/healthguard/healthGuardService";
+import { ApiError } from "../../../services/common/apiTypes";
 
 type BookingStatus = "REQUESTED" | "CONFIRMED" | "DISPATCHED" | "ARRIVED" | "COMPLETED" | "CANCELLED";
 
@@ -43,6 +44,7 @@ export default function AmbulanceBookingScreen() {
   const [history, setHistory] = useState<AmbulanceBookingData[]>([]);
   const [loading, setLoading] = useState(true);
   const [booking, setBooking] = useState(false);
+  const [bookError, setBookError] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({
     pickupAddress: "",
@@ -67,11 +69,14 @@ export default function AmbulanceBookingScreen() {
   const handleBook = async () => {
     if (!form.pickupAddress.trim()) return;
     setBooking(true);
+    setBookError(null);
     try {
       const r: any = await healthGuardService.bookAmbulance(form);
       setActiveBooking(r?.data || r);
       setShowForm(false);
       setForm({ pickupAddress: "", destinationAddress: "", patientName: "", patientPhone: "", emergencyDescription: "" });
+    } catch (err) {
+      setBookError(err instanceof ApiError && err.message ? err.message : "Your request was not sent, so nobody was alerted.");
     } finally {
       setBooking(false);
     }
@@ -139,6 +144,13 @@ export default function AmbulanceBookingScreen() {
               </div>
             )}
 
+            {activeBooking.status === "REQUESTED" && (
+              <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                No ambulance has been called yet. Your society's security and admins have your request.{" "}
+                <a href="tel:108" className="font-semibold underline">Call 108 now</a>.
+              </p>
+            )}
+
             <div className="space-y-2 text-sm">
               {activeBooking.pickupAddress && (
                 <div className="flex gap-2"><MapPin className="w-4 h-4 text-muted-foreground mt-0.5 shrink-0" /><span>{activeBooking.pickupAddress}</span></div>
@@ -175,6 +187,12 @@ export default function AmbulanceBookingScreen() {
                 <CardTitle>Book Ambulance</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
+                {bookError && (
+                  <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                    {bookError}{" "}
+                    <a href="tel:108" className="font-semibold underline">Call 108 now</a>.
+                  </p>
+                )}
                 <div>
                   <label className="text-sm font-medium block mb-1">Pickup Address *</label>
                   <textarea

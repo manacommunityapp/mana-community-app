@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import { healthGuardService } from '../../../services/healthguard/healthGuardService';
+import { sosAudience } from './sosAudience';
 import type { EmergencyContactDto, EmergencyIncidentDto, HealthProfileDto } from '../../../types/healthguard';
 
 const SEVERITY_COLORS: Record<string, string> = {
@@ -123,7 +124,7 @@ export function HealthGuardDashboard() {
                   {SEVERITY_LABELS[activeIncident.severity ?? ''] ?? activeIncident.severity}
                 </p>
                 <p className="text-xs text-muted-foreground mt-1">
-                  Started: {formatTime(activeIncident.triggeredAt)} · {activeIncident.alertsSent ?? 0} contacts notified
+                  Started: {formatTime(activeIncident.triggeredAt)} · {sosAudience(activeIncident) ? `Sent to ${sosAudience(activeIncident)}` : 'Nobody to alert: call 112'}
                 </p>
               </div>
             </div>

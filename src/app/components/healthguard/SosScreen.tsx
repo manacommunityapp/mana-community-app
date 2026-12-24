@@ -5,7 +5,8 @@ import { Card, CardContent } from '../ui/card';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import { healthGuardService } from '../../../services/healthguard/healthGuardService';
-import type { EmergencyContactDto, IncidentSeverity } from '../../../types/healthguard';
+import { sosAudience } from './sosAudience';
+import type { EmergencyContactDto, EmergencyIncidentDto, IncidentSeverity } from '../../../types/healthguard';
 
 const SEVERITY_OPTIONS: { value: IncidentSeverity; label: string; desc: string; color: string }[] = [
   { value: 'LEVEL_1_NOTICE', label: 'Health Notice', desc: 'Feeling unwell, need assistance', color: 'border-blue-300 bg-blue-50 text-blue-700' },
@@ -24,7 +25,7 @@ export function SosScreen() {
   const [location, setLocation] = useState('');
   const [contacts, setContacts] = useState<EmergencyContactDto[]>([]);
   const [countdown, setCountdown] = useState(5);
-  const [incident, setIncident] = useState<{ id?: number; alertsSent?: number } | null>(null);
+  const [incident, setIncident] = useState<Pick<EmergencyIncidentDto, 'id' | 'alertsSent' | 'staffAlerted'> | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -67,7 +68,7 @@ export function SosScreen() {
       setIncident(res?.data || res);
       setPhase('triggered');
     } catch (e) {
-      setErrorMsg('Failed to send SOS. Please call 112 directly.');
+      setErrorMsg('Your SOS was not sent, so nobody was alerted. Call 112 directly.');
       setPhase('error');
     }
   };
@@ -101,7 +102,9 @@ export function SosScreen() {
               <CheckCircle2 className="h-14 w-14 text-green-500 mx-auto mb-3" />
               <h2 className="text-xl font-bold text-green-700 dark:text-green-400">SOS Sent</h2>
               <p className="text-sm text-green-600 dark:text-green-500 mt-1">
-                {(incident?.alertsSent ?? sosContacts.length)} emergency contact{sosContacts.length !== 1 ? 's' : ''} notified
+                {sosAudience(incident)
+                  ? `Alert sent to ${sosAudience(incident)}. If it's urgent, phone too.`
+                  : 'There is nobody to alert: no guard, admin or emergency contact is set up for you. Call 112 now.'}
               </p>
             </div>
 
@@ -158,7 +161,7 @@ export function SosScreen() {
               </div>
               <h2 className="text-lg font-bold text-red-700 dark:text-red-400">Sending SOS in {countdown}s</h2>
               <p className="text-sm text-red-600 dark:text-red-500 mt-1">
-                {sosContacts.length} contact{sosContacts.length !== 1 ? 's' : ''} will be notified
+                Your society's guards and admins{sosContacts.length > 0 ? ` and ${Math.min(sosContacts.length, 5)} emergency contact${sosContacts.length !== 1 ? 's' : ''}` : ''} will be alerted
               </p>
             </div>
 
@@ -252,6 +255,7 @@ export function SosScreen() {
                   <span className="text-sm font-semibold">Who will be notified</span>
                   <Badge variant="outline" className="text-[10px] ml-auto">{sosContacts.length} contacts</Badge>
                 </div>
+                <p className="text-xs text-muted-foreground mb-2">Your society's guards and admins, and up to 5 emergency contacts by SMS.</p>
                 {sosContacts.length === 0 ? (
                   <p className="text-xs text-muted-foreground">No emergency contacts set up. <button onClick={() => navigate('/healthguard/contacts')} className="text-primary underline">Add contacts</button></p>
                 ) : (
@@ -280,7 +284,7 @@ export function SosScreen() {
             </button>
 
             <p className="text-center text-xs text-muted-foreground">
-              Pressing SOS starts a 5-second countdown before alerting contacts
+              Pressing SOS starts a 5-second countdown before alerting anyone
             </p>
           </div>
         )}
