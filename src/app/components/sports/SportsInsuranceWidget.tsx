@@ -11,10 +11,8 @@ import {
   maskPolicyNumber,
   daysUntil,
   renewalBucket,
-  mergeHealthWalletPolicy,
 } from "../../../constants/insurance";
 import { insuranceService } from "../../../services/insuranceService";
-import { healthService } from "../../../services/healthService";
 import type { CatalogueItem, InsuranceCategory, PolicyView } from "../../../types/insurance";
 import { SportsTeamPolicyWizard } from "./SportsTeamPolicyWizard";
 
@@ -270,19 +268,11 @@ export function SportsInsuranceWidget() {
     let active = true;
     const enableInsuranceApi = import.meta.env.VITE_ENABLE_INSURANCE_API === "true";
 
-    Promise.allSettled([
-      enableInsuranceApi ? insuranceService.policies() : Promise.resolve([] as PolicyView[]),
-      healthService.getBenefitWallet(),
-    ])
-      .then(([policiesRes, walletRes]) => {
-        if (!active) return;
-        const vaultPolicies =
-          policiesRes.status === "fulfilled" && Array.isArray(policiesRes.value)
-            ? policiesRes.value.filter((p) => RELEVANT_POLICY_CATEGORIES.has(p.category))
-            : [];
-        const wallet = walletRes.status === "fulfilled" ? walletRes.value : null;
-        setPolicies(mergeHealthWalletPolicy(vaultPolicies, wallet));
+    (enableInsuranceApi ? insuranceService.policies() : Promise.resolve([] as PolicyView[]))
+      .then((items) => {
+        if (active) setPolicies((Array.isArray(items) ? items : []).filter((p) => RELEVANT_POLICY_CATEGORIES.has(p.category)));
       })
+      .catch(() => { if (active) setPolicies([]); })
       .finally(() => {
         if (active) setPoliciesLoading(false);
       });
@@ -389,7 +379,7 @@ export function SportsInsuranceWidget() {
               return (
                 <Link
                   key={p.id}
-                  to={p.id === -1 ? "/health" : "/insurance?tab=policies"}
+                  to={"/insurance?tab=policies"}
                   className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 hover:border-emerald-300 dark:hover:border-emerald-700 transition space-y-1.5"
                 >
                   <div className="flex items-center justify-between gap-2">
