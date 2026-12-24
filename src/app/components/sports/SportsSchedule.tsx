@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { safeStorage } from "../../../utils/storage";
 import { useParams, Link, useSearchParams } from "react-router";
-import { Loader2, MapPin, Clock, Filter, ChevronRight, ShieldAlert, CalendarIcon, Calendar, Plus, Trash2, X, Search, Trophy, Play, Check, Activity, ChevronDown, AlertCircle, Radio, Users, Sliders, Info, Zap, Layers, CheckCircle2, Pencil, ArrowLeftRight } from "lucide-react";
+import { Loader2, MapPin, Clock, Filter, ChevronRight, ShieldAlert, CalendarIcon, Calendar, Plus, Trash2, X, Search, Trophy, Play, Check, Activity, ChevronDown, AlertCircle, Radio, Users, Sliders, Info, Zap, Layers, CheckCircle2, Pencil, ArrowLeftRight, ClipboardList } from "lucide-react";
 import { BasketballIcon, getSportIcon, getSportColor } from "./utils/sportsConstants";
 import { format, parseISO } from "date-fns";
 import { sportsService } from "../../../services/sports/sportsService";
@@ -15,7 +15,8 @@ import { CREATE_EDIT_SPORTS_MAIN } from "../../../constants/permissions";
 import { showSuccess, showWarning, showError, showInfo } from "../../../utils/ToastUtils";
 import { confirmAction } from "../../../utils/AlertUtils";
 import { TIME_OPTIONS } from "../../../constants/timeOptions";
-import { extractAssignableTeams, formatFlatLabel, isByeMatch, isExplicitTime, isPlaceholderOrTbd, propagateByeAdvancements, type AssignableTeamOption } from "../../../utils/sportsValidationUtils";
+import { extractAssignableTeams, formatAssignableTeamLabel, formatFlatLabel, isByeMatch, isExplicitTime, isPlaceholderOrTbd, propagateByeAdvancements, type AssignableTeamOption } from "../../../utils/sportsValidationUtils";
+import { BulkPaperScorecardModal } from "./BulkPaperScorecardModal";
 import { DatePicker } from "../ui/date-picker";
 import { TimePicker } from "../ui/time-picker";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
@@ -545,6 +546,7 @@ function BracketView({
   isAdmin,
   refreshSignal = 0,
   onOpenMatch,
+  onOpenBulkPaperModal,
 }: {
   eventId?: string;
   tournamentConfigs: ConfigInfo[];
@@ -552,6 +554,7 @@ function BracketView({
   isAdmin?: boolean;
   refreshSignal?: number;
   onOpenMatch?: (match: { matchId?: number; status?: string; sport?: string; team1: string; team2: string; roundName?: string; tournamentName?: string; eventName?: string }) => void;
+  onOpenBulkPaperModal?: (configId: number, stageFilter?: TournamentStageKey) => void;
 }) {
   const [rounds, setRounds] = useState<BracketRound[]>([]);
   const [loading, setLoading] = useState(false);
@@ -911,6 +914,55 @@ function BracketView({
     }
   };
 
+  const handleBracketQuickWalkover = async (winnerSide: "A" | "B") => {
+    if (!editingSchedule?.matchId) return;
+    const teamAId = scheduleTeamAId ? Number(scheduleTeamAId) : editingSchedule.teamAId ?? null;
+    const teamBId = scheduleTeamBId ? Number(scheduleTeamBId) : editingSchedule.teamBId ?? null;
+    const selectedWinnerId = winnerSide === "A" ? teamAId : teamBId;
+    const selectedWinner = selectedWinnerId
+      ? availableParticipants.find((p) => p.id === selectedWinnerId)
+      : undefined;
+    const winnerName =
+      selectedWinner?.name || (winnerSide === "A" ? editingSchedule.p1?.fullName : editingSchedule.p2?.fullName) || "";
+    if (!selectedWinnerId || isPlaceholderOrTbd(winnerName)) {
+      showError(`Select a real participant for Side ${winnerSide} before recording a walkover.`);
+      return;
+    }
+    setSavingSchedule(true);
+    try {
+      const changedTeams = Boolean(scheduleTeamAId || scheduleTeamBId);
+      if (changedTeams) {
+        await tournamentService.updateKnockoutMatchParticipants(editingSchedule.matchId, {
+          teamAId: scheduleTeamAId ? Number(scheduleTeamAId) : null,
+          teamBId: scheduleTeamBId ? Number(scheduleTeamBId) : null,
+          allowDuplicateInRound: scheduleAllowDuplicate,
+        });
+      }
+      const payload = {
+        matchId: editingSchedule.matchId,
+        winnerTeamId: selectedWinnerId,
+        winnerName,
+        winnerSide,
+        resultType: "WALK_OVER",
+        scoreTeamA: "0",
+        scoreTeamB: "0",
+        matchNotes: `Walkover awarded to ${winnerName}`,
+      };
+      try {
+        await tournamentService.recordDetailedResult(payload);
+      } catch {
+        await tournamentService.recordResult(payload);
+      }
+      showSuccess(`Walkover recorded — ${winnerName} advances.`);
+      setEditingSchedule(null);
+      setReloadTick((tick) => tick + 1);
+    } catch (error) {
+      showError(error instanceof Error ? error.message : "Could not record walkover.");
+    } finally {
+      setSavingSchedule(false);
+    }
+  };
+
   const openFixBracket = (match: BracketMatch) => {
     if (!match.matchId) return;
     setFixMatch(match);
@@ -964,11 +1016,21 @@ function BracketView({
               <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">Tournament Bracket Fixtures</span>
             </div>
             {activeTournamentConfig && (
-              <div className="flex items-center gap-1.5 text-xs text-slate-500">
+              <div className="flex items-center gap-2 flex-wrap text-xs text-slate-500">
                 <span className="font-semibold text-indigo-600 bg-indigo-50 border border-indigo-100 px-2 py-0.5 rounded-md">
                   {activeTournamentConfig.tournamentType}
                 </span>
                 <span>· {activeTournamentConfig.totalTeams} teams</span>
+                {isAdmin && onOpenBulkPaperModal && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenBulkPaperModal(activeTournamentConfig.id, selectedStageFilter)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-indigo-700 hover:bg-indigo-100 transition cursor-pointer"
+                  >
+                    <ClipboardList className="h-3.5 w-3.5" />
+                    <span>Bulk Paper Scores</span>
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -1235,14 +1297,14 @@ function BracketView({
                 Participant 1
                 <select value={scheduleTeamAId} onChange={event => setScheduleTeamAId(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal">
                   <option value="">Keep current ({editingSchedule.p1?.fullName || "TBD"})</option>
-                  {availableParticipants.map(participant => <option key={participant.id} value={participant.id}>{participant.name}{participant.flat ? ` · ${participant.flat}` : ""}</option>)}
+                  {availableParticipants.map(participant => <option key={participant.id} value={participant.id}>{formatAssignableTeamLabel(participant)}</option>)}
                 </select>
               </label>
               <label className="text-xs font-semibold text-slate-700">
                 Participant 2
                 <select value={scheduleTeamBId} onChange={event => setScheduleTeamBId(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal">
                   <option value="">Keep current ({editingSchedule.p2?.fullName || "TBD"})</option>
-                  {availableParticipants.map(participant => <option key={participant.id} value={participant.id}>{participant.name}{participant.flat ? ` · ${participant.flat}` : ""}</option>)}
+                  {availableParticipants.map(participant => <option key={participant.id} value={participant.id}>{formatAssignableTeamLabel(participant)}</option>)}
                 </select>
               </label>
             </div>
@@ -1264,6 +1326,27 @@ function BracketView({
                 Start time (optional)
                 <input type="time" value={scheduleTime} onChange={event => setScheduleTime(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
               </label>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2">
+              <span className="text-[11px] font-semibold text-amber-900">Opponent dropped out / BYE?</span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={savingSchedule}
+                  onClick={() => void handleBracketQuickWalkover("A")}
+                  className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100 disabled:opacity-50"
+                >
+                  Walkover: Side A Wins
+                </button>
+                <button
+                  type="button"
+                  disabled={savingSchedule}
+                  onClick={() => void handleBracketQuickWalkover("B")}
+                  className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100 disabled:opacity-50"
+                >
+                  Walkover: Side B Wins
+                </button>
+              </div>
             </div>
             <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
               <button type="button" onClick={() => setEditingSchedule(null)} disabled={savingSchedule} className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-50">Cancel</button>
@@ -1461,6 +1544,11 @@ export function SportsSchedule() {
   const [editFixtureTeamBId, setEditFixtureTeamBId] = useState("");
   const [editFixtureAllowDuplicate, setEditFixtureAllowDuplicate] = useState(false);
   const [savingFixtureTeams, setSavingFixtureTeams] = useState(false);
+  const [bulkPaperModalState, setBulkPaperModalState] = useState<{
+    open: boolean;
+    configId?: number | null;
+    stageFilter?: TournamentStageKey;
+  }>({ open: false });
   const [reschedulingFixture, setReschedulingFixture] = useState<any | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState("");
   const [rescheduleTime, setRescheduleTime] = useState("");
@@ -4436,7 +4524,23 @@ export function SportsSchedule() {
                 </button>
               )}
             </div>
-            <div className="flex items-center gap-3 flex-wrap">
+            <div className="flex items-center gap-2 flex-wrap">
+              {isAdmin && tournamentConfigs.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setBulkPaperModalState({
+                      open: true,
+                      configId: selectedTournamentId ?? tournamentConfigs[0]?.id ?? null,
+                      stageFilter: fixtureStageFilter,
+                    })
+                  }
+                  className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold rounded-xl transition cursor-pointer"
+                >
+                  <ClipboardList className="w-3.5 h-3.5" />
+                  <span>Bulk Paper Scores</span>
+                </button>
+              )}
               {isAdmin && !showFixtureForm && (
                 <button
                   onClick={() => changeActiveTab("Manual")}
@@ -4836,7 +4940,7 @@ export function SportsSchedule() {
                       >
                         <option value="">Keep Side A ({scoringFixture.team1})</option>
                         {(pickerTeamsByConfig[scoringFixture.configId] || []).map((t) => (
-                          <option key={t.id} value={t.id}>{t.name}{t.flat ? ` · ${t.flat}` : ""}</option>
+                          <option key={t.id} value={t.id}>{formatAssignableTeamLabel(t)}</option>
                         ))}
                       </select>
                       <select
@@ -4846,7 +4950,7 @@ export function SportsSchedule() {
                       >
                         <option value="">Keep Side B ({scoringFixture.team2})</option>
                         {(pickerTeamsByConfig[scoringFixture.configId] || []).map((t) => (
-                          <option key={t.id} value={t.id}>{t.name}{t.flat ? ` · ${t.flat}` : ""}</option>
+                          <option key={t.id} value={t.id}>{formatAssignableTeamLabel(t)}</option>
                         ))}
                       </select>
                     </div>
@@ -5379,7 +5483,7 @@ export function SportsSchedule() {
                               >
                                 <option value="">Keep current ({fixture.team1 || "TBD"})</option>
                                 {goLiveTeams.map((t) => (
-                                  <option key={t.id} value={t.id}>{t.name}{t.flat ? ` · ${t.flat}` : ""}</option>
+                                  <option key={t.id} value={t.id}>{formatAssignableTeamLabel(t)}</option>
                                 ))}
                               </select>
                             </label>
@@ -5392,7 +5496,7 @@ export function SportsSchedule() {
                               >
                                 <option value="">Keep current ({fixture.team2 || "TBD"})</option>
                                 {goLiveTeams.map((t) => (
-                                  <option key={t.id} value={t.id}>{t.name}{t.flat ? ` · ${t.flat}` : ""}</option>
+                                  <option key={t.id} value={t.id}>{formatAssignableTeamLabel(t)}</option>
                                 ))}
                               </select>
                             </label>
@@ -5733,6 +5837,9 @@ export function SportsSchedule() {
           initialConfigId={selectedTournamentId}
           isAdmin={isAdmin}
           refreshSignal={bracketRefreshSignal}
+          onOpenBulkPaperModal={(cfgId, stg) =>
+            setBulkPaperModalState({ open: true, configId: cfgId, stageFilter: stg })
+          }
           onOpenMatch={(m) => {
             const st = String(m.status || "").toUpperCase();
             if (st === "LIVE" || st === "IN_PROGRESS") {
@@ -6053,7 +6160,7 @@ export function SportsSchedule() {
                   >
                     <option value="">Keep current ({editingTeamsFixture.team1 || "TBD"})</option>
                     {(editingTeamsFixture.configId ? (pickerTeamsByConfig[editingTeamsFixture.configId] || []) : []).map((t) => (
-                      <option key={t.id} value={t.id}>{t.name}{t.flat ? ` · ${t.flat}` : ""}</option>
+                      <option key={t.id} value={t.id}>{formatAssignableTeamLabel(t)}</option>
                     ))}
                   </select>
                 </label>
@@ -6066,7 +6173,7 @@ export function SportsSchedule() {
                   >
                     <option value="">Keep current ({editingTeamsFixture.team2 || "TBD"})</option>
                     {(editingTeamsFixture.configId ? (pickerTeamsByConfig[editingTeamsFixture.configId] || []) : []).map((t) => (
-                      <option key={t.id} value={t.id}>{t.name}{t.flat ? ` · ${t.flat}` : ""}</option>
+                      <option key={t.id} value={t.id}>{formatAssignableTeamLabel(t)}</option>
                     ))}
                   </select>
                 </label>
@@ -6081,6 +6188,67 @@ export function SportsSchedule() {
               />
               <span>Allow participant even if listed in another match of this round</span>
             </label>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2">
+              <span className="text-[11px] font-semibold text-amber-900">Opponent dropped out / BYE?</span>
+              <div className="flex items-center gap-1.5">
+                {(["A", "B"] as const).map((side) => (
+                  <button
+                    key={side}
+                    type="button"
+                    disabled={savingFixtureTeams}
+                    onClick={async () => {
+                      if (!editingTeamsFixture?.matchId) return;
+                      const pickedIdStr = side === "A" ? editFixtureTeamAId : editFixtureTeamBId;
+                      const teams = editingTeamsFixture.configId ? (pickerTeamsByConfig[editingTeamsFixture.configId] || []) : [];
+                      const targetId = pickedIdStr ? Number(pickedIdStr) : (side === "A" ? editingTeamsFixture.teamAId : editingTeamsFixture.teamBId);
+                      const pickedObj = targetId ? teams.find((t) => t.id === targetId) : undefined;
+                      const targetName = pickedObj?.name || (side === "A" ? editingTeamsFixture.team1 : editingTeamsFixture.team2) || "";
+                      if (!targetId || isPlaceholderOrTbd(targetName)) {
+                        toast.error(`Select a real participant for Side ${side} first.`);
+                        return;
+                      }
+                      setSavingFixtureTeams(true);
+                      try {
+                        if (editFixtureTeamAId || editFixtureTeamBId) {
+                          await applyParticipantAssignmentToFixture(
+                            editingTeamsFixture,
+                            editFixtureTeamAId,
+                            editFixtureTeamBId,
+                            editFixtureAllowDuplicate
+                          );
+                        }
+                        const payload = {
+                          matchId: editingTeamsFixture.matchId,
+                          winnerTeamId: targetId,
+                          winnerName: targetName,
+                          winnerSide: side,
+                          resultType: "WALK_OVER",
+                          scoreTeamA: "0",
+                          scoreTeamB: "0",
+                          matchNotes: `Walkover awarded to ${targetName}`,
+                        };
+                        try {
+                          await tournamentService.recordDetailedResult(payload);
+                        } catch {
+                          await tournamentService.recordResult(payload);
+                        }
+                        toast.success(`Walkover recorded — ${targetName} advances.`);
+                        setEditingTeamsFixture(null);
+                        setBracketRefreshSignal((prev) => prev + 1);
+                        void loadScheduleFixtures(true);
+                      } catch (err: any) {
+                        toast.error(err?.message || "Failed to record walkover.");
+                      } finally {
+                        setSavingFixtureTeams(false);
+                      }
+                    }}
+                    className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100 disabled:opacity-50"
+                  >
+                    Walkover: Side {side} Wins
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
               <button
                 type="button"
@@ -6121,6 +6289,18 @@ export function SportsSchedule() {
         </div>,
         document.body
       )}
+
+      <BulkPaperScorecardModal
+        isOpen={bulkPaperModalState.open}
+        onClose={() => setBulkPaperModalState({ open: false })}
+        configs={tournamentConfigs}
+        initialConfigId={bulkPaperModalState.configId}
+        initialStageFilter={bulkPaperModalState.stageFilter}
+        onSaved={() => {
+          setBracketRefreshSignal((prev) => prev + 1);
+          void loadScheduleFixtures(true);
+        }}
+      />
 
       {/* Match Scoring Setup Modal (1. Teams -> 2. Rules -> 3. Toss -> 4. Score) */}
       {scoreSetupFixture && createPortal(

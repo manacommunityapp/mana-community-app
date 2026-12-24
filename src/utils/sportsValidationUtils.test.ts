@@ -14,6 +14,8 @@ import {
   isExplicitTime,
   isPlaceholderOrTbd,
   extractAssignableTeams,
+  formatAssignableTeamLabel,
+  inferPaperWinnerSide,
   propagateByeAdvancements,
   propagateMatchAdvancements,
 } from "./sportsValidationUtils";
@@ -812,6 +814,33 @@ describe("sportsValidationUtils Test Suite", () => {
       expect(assignable.map((t) => t.name)).toEqual(["Ananya", "Diya"]);
       expect(assignable.find((t) => t.id === 102)?.players).toEqual([{ id: 11, name: "Diya" }]);
       expect(assignable.find((t) => t.id === 102)?.flat).toBe("Block B, Flat 204");
+    });
+
+    it("formats group rank/points hints and infers paper scorecard winners", () => {
+      const enriched = extractAssignableTeams([
+        {
+          id: 201,
+          teamName: "Rising Stars",
+          flat: "Block A, 102",
+          group: "Group A",
+          groupRank: 1,
+          groupPoints: 6,
+        },
+        {
+          id: 202,
+          teamName: "Unassigned Team",
+          group: "UNASSIGNED",
+        },
+      ]);
+
+      expect(formatAssignableTeamLabel(enriched[0])).toBe("Rising Stars · Block A, 102 · Group A #1 (6 pts)");
+      expect(formatAssignableTeamLabel(enriched[1])).toBe("Unassigned Team");
+
+      expect(inferPaperWinnerSide("21-15, 21-12", "15-21, 12-21")).toBe("A");
+      expect(inferPaperWinnerSide("11-9, 7-11, 8-11", "9-11, 11-7, 11-8")).toBe("B");
+      expect(inferPaperWinnerSide("142/4 (18.2)", "128/8 (20.0)")).toBe("A");
+      expect(inferPaperWinnerSide("15", "21")).toBe("B");
+      expect(inferPaperWinnerSide("21", "21")).toBeNull();
     });
   });
 });
