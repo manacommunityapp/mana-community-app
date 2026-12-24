@@ -324,6 +324,12 @@ export interface ProductRecallDto {
   affectedCustomersCount: number;
   totalUnitsRecalled: number;
   totalRefundAmount: number;
+  /** Buyers not refunded yet, including those whose refund failed. */
+  refundsPending?: number;
+  /** Buyers to warn, including those who only may have received the product. */
+  alertsQueued?: number;
+  /** Alerts the notification service has accepted so far. */
+  alertsSent?: number;
   affectedOrders: RecallOrderDto[];
   createdAt: string;
 }
