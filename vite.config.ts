@@ -30,7 +30,7 @@ const buildTime: string = new Date().toISOString()
 // The one place the policy is written; nginx repeats it for the deployed servers.
 // Only the dev server needs inline scripts, for React's hot-reload preamble.
 const contentSecurityPolicy = (dev: boolean) =>
-  `default-src 'self'; script-src 'self'${dev ? " 'unsafe-inline'" : ''}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https: blob:; connect-src 'self' https: wss: ws:; object-src 'none'; base-uri 'self'; form-action 'self';`
+  `default-src 'self'; script-src 'self'${dev ? " 'unsafe-inline'" : ''}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https: blob:; connect-src 'self' https: wss: ws:; frame-src https://www.youtube.com https://www.youtube-nocookie.com https://player.twitch.tv; object-src 'none'; base-uri 'self'; form-action 'self';`
 
 const cspMeta = (): Plugin => ({
   name: 'mana-csp-meta',
