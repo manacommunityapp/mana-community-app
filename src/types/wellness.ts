@@ -109,6 +109,9 @@ export interface WellnessChallengeDto {
   badgeName?: string;
   badgeIcon?: string;
   participantCount?: number;
+  /** Whether the signed-in member has joined, and how far they are. */
+  joined?: boolean;
+  myProgress?: number;
 }
 
 export interface ChallengeParticipantDto {
@@ -149,14 +152,21 @@ export interface AiMealAnalysisRequest {
   mealType: MealType;
 }
 
+/** Something typed that is not in the food list. Nothing is guessed for it. */
+export interface UnknownFoodDto {
+  text: string;
+  similar: string[];
+}
+
 export interface AiMealAnalysisResponse {
   items: MealItemDto[];
+  notFound?: UnknownFoodDto[];
   totalCalories: number;
   totalProtein: number;
   totalCarbs: number;
   totalFat: number;
   totalFiber: number;
-  confidence: number;
+  confidence?: number;
   suggestions?: string;
   junkFoodScore?: number;
   isJunkFood?: boolean;
