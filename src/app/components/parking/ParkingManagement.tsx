@@ -20,6 +20,8 @@ import {
   type ViolationType,
   type MarketplacePricingType
 } from "../../../services/parking/parkingService";
+import { getActiveContextIds } from "../../../services/common/apiClient";
+import { DialogError, ListNote, messageOf } from "./parkingFeedback";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../ui/dialog";
@@ -57,6 +59,28 @@ const vehicleStatusColors: Record<string, { label: string; bg: string; text: str
   SOLD: { label: "Sold", bg: "bg-red-50 border-red-200", text: "text-red-700" },
 };
 
+type Dataset = "slots" | "vehicles" | "listings" | "bookings" | "swaps" | "waitlist" | "violations";
+
+const EMPTY_LISTING = {
+  spotNumber: "",
+  level: "",
+  spotType: "CAR" as "CAR" | "BIKE" | "EV",
+  hasEVCharger: false,
+  startDate: "",
+  endDate: "",
+  pricingType: "DAILY_RATE" as MarketplacePricingType,
+  rateINR: 0,
+  notes: "",
+};
+const EMPTY_SWAP = { targetSpotNumber: "", targetLevel: "", targetOwnerFlat: "", reason: "" };
+const EMPTY_VIOLATION = {
+  spotNumber: "",
+  level: "",
+  offendingVehicleNumber: "",
+  violationType: "WRONG_SLOT" as ViolationType,
+  remarks: "",
+};
+
 export function ParkingManagement() {
   const [tab, setTab] = useState<TabKey>("slots");
   const [loading, setLoading] = useState(true);
@@ -71,6 +95,9 @@ export function ParkingManagement() {
   const [swaps, setSwaps] = useState<ParkingSlotSwapRequestDto[]>([]);
   const [waitlist, setWaitlist] = useState<ParkingWaitlistEntryDto[]>([]);
   const [violations, setViolations] = useState<ParkingViolationReportDto[]>([]);
+
+  /** Why a list could not be loaded, in the server's words. */
+  const [problems, setProblems] = useState<Partial<Record<Dataset, string>>>({});
 
   // Sub-filters
   const [vehicleView, setVehicleView] = useState<"all" | "mine">("all");
@@ -87,81 +114,50 @@ export function ParkingManagement() {
 
   // Marketplace Modals
   const [showListModal, setShowListModal] = useState(false);
-  const [listForm, setListForm] = useState({
-    spotNumber: "B1-P12",
-    level: "Basement 1",
-    spotType: "CAR" as "CAR" | "BIKE" | "EV",
-    hasEVCharger: false,
-    startDate: "2026-10-15",
-    endDate: "2026-10-25",
-    pricingType: "DAILY_RATE" as MarketplacePricingType,
-    rateINR: 80,
-    notes: "",
-  });
+  const [listForm, setListForm] = useState(EMPTY_LISTING);
 
   const [bookingModalListing, setBookingModalListing] = useState<ParkingMarketplaceListingDto | null>(null);
   const [bookingForm, setBookingForm] = useState({
-    vehicleNumber: "KA-01-AB-1234",
-    startDate: "2026-10-15",
-    endDate: "2026-10-20",
+    vehicleNumber: "",
+    startDate: "",
+    endDate: "",
   });
 
   // Swap & Waitlist Modals
   const [showSwapModal, setShowSwapModal] = useState(false);
-  const [swapForm, setSwapForm] = useState({
-    targetSpotNumber: "B1-P05",
-    targetLevel: "Basement 1",
-    targetOwnerFlat: "Tower A1 - 102",
-    reason: "Need slot closer to elevator for elder family member.",
-  });
+  const [swapForm, setSwapForm] = useState(EMPTY_SWAP);
 
   const [showWaitlistModal, setShowWaitlistModal] = useState(false);
   const [waitlistLevel, setWaitlistLevel] = useState("Basement 1");
 
   // Violation Modal
   const [showViolationModal, setShowViolationModal] = useState(false);
-  const [violationForm, setViolationForm] = useState({
-    spotNumber: "B1-P12",
-    level: "Basement 1",
-    offendingVehicleNumber: "",
-    violationType: "WRONG_SLOT" as ViolationType,
-    remarks: "",
-  });
+  const [violationForm, setViolationForm] = useState(EMPTY_VIOLATION);
 
   const [saving, setSaving] = useState(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
-    try {
-      const [
-        slotsData,
-        vehiclesData,
-        mktListings,
-        mktBookings,
-        swapsData,
-        waitlistData,
-        violationsData
-      ] = await Promise.all([
-        parkingService.getSlots().catch(() => []),
-        parkingService.getVehicles().catch(() => []),
-        parkingService.getMarketplaceListings().catch(() => []),
-        parkingService.getMyMarketplaceBookings().catch(() => []),
-        parkingService.getSwapRequests().catch(() => []),
-        parkingService.getWaitlist().catch(() => []),
-        parkingService.getViolations().catch(() => []),
-      ]);
-      setSlots(slotsData);
-      setVehicles(vehiclesData);
-      setMarketplaceListings(mktListings);
-      setMyBookings(mktBookings);
-      setSwaps(swapsData);
-      setWaitlist(waitlistData);
-      setViolations(violationsData);
-    } catch {
-      setError("Failed to load parking management data");
-    } finally {
-      setLoading(false);
-    }
+    const failed: Partial<Record<Dataset, string>> = {};
+    const load = async <T,>(name: Dataset, request: Promise<T[]>, show: (records: T[]) => void) => {
+      try {
+        show(await request);
+      } catch (e) {
+        failed[name] = messageOf(e, "Could not load this list.");
+        show([]);
+      }
+    };
+    await Promise.all([
+      load("slots", parkingService.getSlots(), setSlots),
+      load("vehicles", parkingService.getVehicles(), setVehicles),
+      load("listings", parkingService.getMarketplaceListings(), setMarketplaceListings),
+      load("bookings", parkingService.getMyMarketplaceBookings(), setMyBookings),
+      load("swaps", parkingService.getSwapRequests(), setSwaps),
+      load("waitlist", parkingService.getWaitlist(), setWaitlist),
+      load("violations", parkingService.getViolations(), setViolations),
+    ]);
+    setProblems(failed);
+    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -170,6 +166,7 @@ export function ParkingManagement() {
 
   // Slot Handlers
   const openSlotModal = (slot?: ParkingSlotResponse) => {
+    setError(null);
     if (slot) {
       setEditingSlot(slot);
       setSlotForm({
@@ -197,8 +194,8 @@ export function ParkingManagement() {
       }
       setShowSlotModal(false);
       await loadData();
-    } catch (e: any) {
-      setError(e?.response?.data?.message || e?.message || "Failed to save slot");
+    } catch (e) {
+      setError(messageOf(e, "Failed to save slot"));
     } finally {
       setSaving(false);
     }
@@ -206,16 +203,18 @@ export function ParkingManagement() {
 
   const deleteSlot = async (id: number) => {
     if (!confirm("Delete this parking slot?")) return;
+    setError(null);
     try {
       await parkingService.deleteSlot(id);
       await loadData();
-    } catch (e: any) {
-      setError(e?.response?.data?.message || "Failed to delete slot");
+    } catch (e) {
+      setError(messageOf(e, "Failed to delete slot"));
     }
   };
 
   // Vehicle Handlers
   const openVehicleModal = (vehicle?: ResidentVehicleResponse) => {
+    setError(null);
     if (vehicle) {
       setEditingVehicle(vehicle);
       setVehicleForm({
@@ -255,8 +254,8 @@ export function ParkingManagement() {
       }
       setShowVehicleModal(false);
       await loadData();
-    } catch (e: any) {
-      setError(e?.response?.data?.message || e?.message || "Failed to save vehicle");
+    } catch (e) {
+      setError(messageOf(e, "Failed to save vehicle"));
     } finally {
       setSaving(false);
     }
@@ -264,11 +263,12 @@ export function ParkingManagement() {
 
   const deleteVehicle = async (id: number) => {
     if (!confirm("Delete this vehicle registration?")) return;
+    setError(null);
     try {
       await parkingService.deleteVehicle(id);
       await loadData();
-    } catch (e: any) {
-      setError(e?.response?.data?.message || "Failed to delete vehicle");
+    } catch (e) {
+      setError(messageOf(e, "Failed to delete vehicle"));
     }
   };
 
@@ -276,6 +276,7 @@ export function ParkingManagement() {
   const handleCreateListing = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
+    setError(null);
     try {
       await parkingService.createMarketplaceListing({
         spotNumber: listForm.spotNumber,
@@ -289,9 +290,10 @@ export function ParkingManagement() {
         notes: listForm.notes,
       });
       setShowListModal(false);
+      setListForm(EMPTY_LISTING);
       await loadData();
-    } catch (err: any) {
-      setError(err?.message || "Failed to create marketplace listing");
+    } catch (err) {
+      setError(messageOf(err, "Failed to create marketplace listing"));
     } finally {
       setSaving(false);
     }
@@ -301,6 +303,7 @@ export function ParkingManagement() {
     e.preventDefault();
     if (!bookingModalListing) return;
     setSaving(true);
+    setError(null);
     try {
       await parkingService.bookMarketplaceSlot({
         listingId: bookingModalListing.id,
@@ -310,8 +313,8 @@ export function ParkingManagement() {
       });
       setBookingModalListing(null);
       await loadData();
-    } catch (err: any) {
-      setError(err?.message || "Failed to complete slot booking");
+    } catch (err) {
+      setError(messageOf(err, "Failed to complete slot booking"));
     } finally {
       setSaving(false);
     }
@@ -321,12 +324,14 @@ export function ParkingManagement() {
   const handleCreateSwap = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
+    setError(null);
     try {
       await parkingService.createSwapRequest(swapForm);
       setShowSwapModal(false);
+      setSwapForm(EMPTY_SWAP);
       await loadData();
-    } catch (err: any) {
-      setError(err?.message || "Failed to submit swap request");
+    } catch (err) {
+      setError(messageOf(err, "Failed to submit swap request"));
     } finally {
       setSaving(false);
     }
@@ -334,12 +339,13 @@ export function ParkingManagement() {
 
   const handleJoinWaitlist = async () => {
     setSaving(true);
+    setError(null);
     try {
       await parkingService.joinWaitlist(waitlistLevel);
       setShowWaitlistModal(false);
       await loadData();
-    } catch (err: any) {
-      setError(err?.message || "Failed to join parking waitlist");
+    } catch (err) {
+      setError(messageOf(err, "Failed to join parking waitlist"));
     } finally {
       setSaving(false);
     }
@@ -350,19 +356,22 @@ export function ParkingManagement() {
     e.preventDefault();
     if (!violationForm.offendingVehicleNumber) return;
     setSaving(true);
+    setError(null);
     try {
       await parkingService.reportViolation(violationForm);
       setShowViolationModal(false);
-      setViolationForm({ spotNumber: "B1-P12", level: "Basement 1", offendingVehicleNumber: "", violationType: "WRONG_SLOT", remarks: "" });
+      setViolationForm(EMPTY_VIOLATION);
       await loadData();
-    } catch (err: any) {
-      setError(err?.message || "Failed to record violation");
+    } catch (err) {
+      setError(messageOf(err, "Failed to record violation"));
     } finally {
       setSaving(false);
     }
   };
 
   // Filtering
+  const myId = Number(getActiveContextIds().userId);
+
   const filteredSlots = useMemo(() => {
     return slots.filter(
       (s) =>
@@ -375,16 +384,16 @@ export function ParkingManagement() {
   }, [slots, search]);
 
   const filteredVehicles = useMemo(() => {
-    const list = vehicleView === "mine" ? vehicles.filter((v) => v.ownerName === "You") : vehicles;
+    const list = vehicleView === "mine" ? vehicles.filter((v) => v.ownerId === myId) : vehicles;
     return list.filter(
       (v) =>
         !search ||
         v.numberPlate.toLowerCase().includes(search.toLowerCase()) ||
-        v.ownerName.toLowerCase().includes(search.toLowerCase()) ||
+        (v.ownerName || "").toLowerCase().includes(search.toLowerCase()) ||
         (v.make || "").toLowerCase().includes(search.toLowerCase()) ||
         (v.model || "").toLowerCase().includes(search.toLowerCase())
     );
-  }, [vehicles, vehicleView, search]);
+  }, [vehicles, vehicleView, search, myId]);
 
   const availableSlots = slots.filter((s) => s.status === "AVAILABLE");
 
@@ -413,7 +422,10 @@ export function ParkingManagement() {
                 </Badge>
               </h4>
               <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                {slots.length} total slots · {availableSlots.length} available · {vehicles.length} resident vehicles · ANPR Gate Barrier live
+                {[
+                  !problems.slots && `${slots.length} total slots · ${availableSlots.length} available`,
+                  !problems.vehicles && `${vehicles.length} resident vehicles`,
+                ].filter(Boolean).join(" · ")}
               </p>
             </div>
           </div>
@@ -451,9 +463,9 @@ export function ParkingManagement() {
               <Plus className="w-4 h-4 mr-1" /> Register Vehicle
             </Button>
           )}
-          {tab === "marketplace" && (
+          {tab === "marketplace" && !problems.listings && (
             <Button
-              onClick={() => setShowListModal(true)}
+              onClick={() => { setError(null); setShowListModal(true); }}
               className="bg-[#00D09C] hover:bg-[#008767] text-white font-semibold text-xs h-9 shadow-xs"
             >
               <Plus className="w-4 h-4 mr-1" /> List My Spot
@@ -461,24 +473,28 @@ export function ParkingManagement() {
           )}
           {tab === "swaps" && (
             <div className="flex gap-2">
-              <Button
-                variant="outline"
-                onClick={() => setShowWaitlistModal(true)}
-                className="border-slate-200 text-xs h-9"
-              >
-                Join Waitlist
-              </Button>
-              <Button
-                onClick={() => setShowSwapModal(true)}
-                className="bg-[#00D09C] hover:bg-[#008767] text-white font-semibold text-xs h-9"
-              >
-                <ArrowLeftRight className="w-4 h-4 mr-1" /> Propose Swap
-              </Button>
+              {!problems.waitlist && (
+                <Button
+                  variant="outline"
+                  onClick={() => { setError(null); setShowWaitlistModal(true); }}
+                  className="border-slate-200 text-xs h-9"
+                >
+                  Join Waitlist
+                </Button>
+              )}
+              {!problems.swaps && (
+                <Button
+                  onClick={() => { setError(null); setShowSwapModal(true); }}
+                  className="bg-[#00D09C] hover:bg-[#008767] text-white font-semibold text-xs h-9"
+                >
+                  <ArrowLeftRight className="w-4 h-4 mr-1" /> Propose Swap
+                </Button>
+              )}
             </div>
           )}
-          {tab === "violations" && (
+          {tab === "violations" && !problems.violations && (
             <Button
-              onClick={() => setShowViolationModal(true)}
+              onClick={() => { setError(null); setShowViolationModal(true); }}
               className="bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs h-9 shadow-xs"
             >
               <ShieldAlert className="w-4 h-4 mr-1" /> Report Violation
@@ -488,20 +504,20 @@ export function ParkingManagement() {
       </div>
 
       {error && (
-        <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 text-xs sm:text-sm flex items-center justify-between">
+        <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 text-xs sm:text-sm flex items-center justify-between">
           <span>{error}</span>
-          <button onClick={() => setError(null)}><X className="w-4 h-4" /></button>
+          <button aria-label="Dismiss" onClick={() => setError(null)}><X className="w-4 h-4" /></button>
         </div>
       )}
 
       {/* ── Tabs Bar ── */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
         {[
-          { key: "slots", label: "Parking Slots", icon: ParkingCircle, count: slots.length },
-          { key: "vehicles", label: "Resident Vehicles", icon: Car, count: vehicles.length },
-          { key: "marketplace", label: "Spot Marketplace", icon: Store, count: marketplaceListings.length },
-          { key: "swaps", label: "Swaps & Waitlist", icon: ArrowLeftRight, count: swaps.length + waitlist.length },
-          { key: "violations", label: "Violations Desk", icon: ShieldAlert, count: violations.length },
+          { key: "slots", label: "Parking Slots", icon: ParkingCircle, count: problems.slots ? null : slots.length },
+          { key: "vehicles", label: "Resident Vehicles", icon: Car, count: problems.vehicles ? null : vehicles.length },
+          { key: "marketplace", label: "Spot Marketplace", icon: Store, count: problems.listings ? null : marketplaceListings.length },
+          { key: "swaps", label: "Swaps & Waitlist", icon: ArrowLeftRight, count: problems.swaps && problems.waitlist ? null : swaps.length + waitlist.length },
+          { key: "violations", label: "Violations Desk", icon: ShieldAlert, count: problems.violations ? null : violations.length },
         ].map((item) => {
           const Icon = item.icon;
           const isActive = tab === item.key;
@@ -517,9 +533,11 @@ export function ParkingManagement() {
             >
               <Icon className="w-4 h-4" />
               {item.label}
-              <span className={`text-[11px] px-1.5 py-0.2 rounded-full ${isActive ? "bg-[#008767] text-white" : "bg-slate-100 text-slate-600"}`}>
-                {item.count}
-              </span>
+              {item.count !== null && (
+                <span className={`text-[11px] px-1.5 py-0.2 rounded-full ${isActive ? "bg-[#008767] text-white" : "bg-slate-100 text-slate-600"}`}>
+                  {item.count}
+                </span>
+              )}
             </button>
           );
         })}
@@ -539,6 +557,9 @@ export function ParkingManagement() {
             />
           </div>
 
+          <ListNote problem={problems.slots} empty={filteredSlots.length === 0}>
+            {search ? "No slots match your search." : "No parking slots have been added yet."}
+          </ListNote>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {filteredSlots.map((slot) => {
               const statusCfg = slotStatusColors[slot.status] || slotStatusColors.AVAILABLE;
@@ -551,7 +572,7 @@ export function ParkingManagement() {
                           {slot.slotNumber}
                         </span>
                         <div className="text-xs text-slate-500 mt-0.5">
-                          {slot.floor || "Basement 1"} · {slot.zone || "Zone A"} · {slotTypeLabels[slot.slotType] || slot.slotType}
+                          {[slot.floor, slot.zone, slotTypeLabels[slot.slotType] || slot.slotType].filter(Boolean).join(" · ")}
                         </div>
                       </div>
                       <Badge className={`text-[10px] font-semibold border ${statusCfg.bg} ${statusCfg.text}`}>
@@ -621,6 +642,9 @@ export function ParkingManagement() {
             </div>
           </div>
 
+          <ListNote problem={problems.vehicles} empty={filteredVehicles.length === 0}>
+            {search ? "No vehicles match your search." : "No vehicles are registered yet."}
+          </ListNote>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {filteredVehicles.map((v) => {
               const statusCfg = vehicleStatusColors[v.status] || vehicleStatusColors.ACTIVE;
@@ -703,6 +727,12 @@ export function ParkingManagement() {
             </div>
           </div>
 
+          <ListNote
+            problem={marketplaceView === "browse" ? problems.listings : problems.bookings}
+            empty={(marketplaceView === "browse" ? marketplaceListings : myBookings).length === 0}
+          >
+            {marketplaceView === "browse" ? "Nobody has listed a spot yet." : "You have not booked a spot yet."}
+          </ListNote>
           {marketplaceView === "browse" ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {marketplaceListings.map((mkt) => (
@@ -747,8 +777,9 @@ export function ParkingManagement() {
                     <Button
                       size="sm"
                       onClick={() => {
+                        setError(null);
                         setBookingModalListing(mkt);
-                        setBookingForm({ vehicleNumber: "KA-01-AB-1234", startDate: mkt.startDate, endDate: mkt.endDate });
+                        setBookingForm({ vehicleNumber: "", startDate: mkt.startDate, endDate: mkt.endDate });
                       }}
                       className="bg-[#00D09C] hover:bg-[#008767] text-white text-xs font-semibold h-8"
                     >
@@ -778,9 +809,11 @@ export function ParkingManagement() {
                   <div className="text-right flex items-center gap-3">
                     <div>
                       <p className="text-sm font-black text-slate-900">₹{b.totalAmountINR}</p>
-                      <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px]">
-                        ANPR Auto-Whitelisted
-                      </Badge>
+                      {b.anprWhitelisted && (
+                        <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px]">
+                          ANPR Auto-Whitelisted
+                        </Badge>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -801,6 +834,7 @@ export function ParkingManagement() {
                 <p className="text-xs text-slate-500">Request to permanently or temporarily trade parking slots with a neighbor.</p>
               </div>
             </div>
+            <ListNote problem={problems.swaps} empty={swaps.length === 0}>No swap proposals yet.</ListNote>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {swaps.map((s) => (
                 <div key={s.id} className="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs space-y-3">
@@ -833,7 +867,8 @@ export function ParkingManagement() {
           <div className="pt-4 border-t border-slate-200">
             <h3 className="text-sm font-bold text-slate-900 mb-2">Society Parking Allocation Waitlist</h3>
             <p className="text-xs text-slate-500 mb-4">Official transparent queue for additional 2nd vehicle slot allotments.</p>
-            <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
+            <ListNote problem={problems.waitlist} empty={waitlist.length === 0}>Nobody is on the waitlist.</ListNote>
+            {waitlist.length > 0 && <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 text-slate-500 uppercase font-semibold text-[10px] tracking-wider border-b border-slate-100">
                   <tr>
@@ -860,7 +895,7 @@ export function ParkingManagement() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </div>}
           </div>
         </div>
       )}
@@ -875,6 +910,7 @@ export function ParkingManagement() {
             </p>
           </div>
 
+          <ListNote problem={problems.violations} empty={violations.length === 0}>No violations have been reported.</ListNote>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {violations.map((viol) => (
               <div key={viol.id} className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
@@ -914,13 +950,6 @@ export function ParkingManagement() {
                       "{viol.remarks}"
                     </p>
                   </div>
-                </div>
-
-                <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                  <span>Guard Desk Notified</span>
-                  <Badge className="bg-slate-100 text-slate-700 text-[10px]">
-                    Inspection In-Progress
-                  </Badge>
                 </div>
               </div>
             ))}
@@ -978,6 +1007,7 @@ export function ParkingManagement() {
                 <option value="RESERVED">Reserved</option>
               </select>
             </div>
+            <DialogError message={error} />
             <DialogFooter>
               <Button variant="outline" onClick={() => setShowSlotModal(false)}>Cancel</Button>
               <Button onClick={saveSlot} disabled={saving} className="bg-[#00D09C] hover:bg-[#008767] text-white">
@@ -1046,6 +1076,7 @@ export function ParkingManagement() {
                 />
               </div>
             </div>
+            <DialogError message={error} />
             <DialogFooter>
               <Button variant="outline" onClick={() => setShowVehicleModal(false)}>Cancel</Button>
               <Button onClick={saveVehicle} disabled={saving} className="bg-[#00D09C] hover:bg-[#008767] text-white">
@@ -1132,6 +1163,7 @@ export function ParkingManagement() {
                 onChange={(e) => setListForm({ ...listForm, notes: e.target.value })}
               />
             </div>
+            <DialogError message={error} />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setShowListModal(false)}>Cancel</Button>
               <Button type="submit" disabled={saving} className="bg-[#00D09C] hover:bg-[#008767] text-white">
@@ -1178,6 +1210,7 @@ export function ParkingManagement() {
                 />
               </div>
             </div>
+            <DialogError message={error} />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setBookingModalListing(null)}>Cancel</Button>
               <Button type="submit" disabled={saving} className="bg-[#00D09C] hover:bg-[#008767] text-white">
@@ -1230,6 +1263,7 @@ export function ParkingManagement() {
                 required
               />
             </div>
+            <DialogError message={error} />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setShowSwapModal(false)}>Cancel</Button>
               <Button type="submit" disabled={saving} className="bg-[#00D09C] hover:bg-[#008767] text-white">
@@ -1260,6 +1294,7 @@ export function ParkingManagement() {
                 <option value="Open Ground">Open Ground</option>
               </select>
             </div>
+            <DialogError message={error} />
             <DialogFooter>
               <Button variant="outline" onClick={() => setShowWaitlistModal(false)}>Cancel</Button>
               <Button onClick={handleJoinWaitlist} disabled={saving} className="bg-[#00D09C] hover:bg-[#008767] text-white">
@@ -1327,6 +1362,7 @@ export function ParkingManagement() {
                 placeholder="e.g. Parked in my deeded spot without permission"
               />
             </div>
+            <DialogError message={error} />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setShowViolationModal(false)}>Cancel</Button>
               <Button type="submit" disabled={saving} className="bg-rose-600 hover:bg-rose-700 text-white">

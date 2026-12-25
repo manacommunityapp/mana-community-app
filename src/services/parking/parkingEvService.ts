@@ -71,62 +71,73 @@ export interface SessionEndResult {
   status: string;
 }
 
-export interface NotificationAction {
-  channel: string;
-  description: string;
-  timing: string;
+/** A visitor booking on which a violation was reported. */
+export interface ParkingViolation {
+  id: number;
+  vehicleNumber: string;
+  visitorName?: string | null;
+  hostFlat?: string | null;
+  assignedBasement?: string | null;
+  assignedBayNumber?: string | null;
+  violationType?: string | null;
 }
 
 export interface ViolationResult {
+  /** Whether the report was stored; only a visitor's booking can hold one. */
   recorded: boolean;
+  /** Whether a message reached the registered owner's inbox. */
+  ownerNotified: boolean;
   vehicleNumber: string;
-  ownerFlat: string;
-  assignedBay: string;
   violationType: string;
   isWrongSlot: boolean;
-  notificationToken: string;
   message: string;
-  notificationActions: NotificationAction[];
 }
 
 export interface ViolationCheckResult {
   registered: boolean;
   inCorrectSpot: boolean;
   vehicleNumber: string;
-  flatNumber: string;
-  assignedBay: string;
+  /** Only for the gate and the office. */
+  flatNumber: string | null;
+  assignedBay: string | null;
   message: string;
 }
+
+// The server works on the signed-in person's own society when no communityId is given, so none is sent by default.
 
 // Visitor Parking
 export const allocateVisitor = (data: { vehicleNumber: string; vehicleType: string; visitorName: string; hostFlat: string; preferredBasement?: string; communityId?: string }) =>
   apiClient.post<AllocationResult>(`${API_BASE}/visitor/allocate`, data);
 
-export const releaseParking = (communityId: number, vehicleNumber: string) =>
-  apiClient.post<ReleaseResult>(`${API_BASE}/visitor/release`, { communityId: String(communityId), vehicleNumber });
+export const releaseParking = (vehicleNumber: string, communityId?: number) =>
+  apiClient.post<ReleaseResult>(`${API_BASE}/visitor/release`, { vehicleNumber, ...(communityId == null ? {} : { communityId: String(communityId) }) });
 
-export const getParkingStatus = (communityId: number) =>
-  apiClient.get<ParkingStatus>(`${API_BASE}/status`, { params: { communityId } });
+export const getParkingStatus = (communityId?: number) =>
+  apiClient.get<ParkingStatus>(`${API_BASE}/status`, { params: { communityId }, bypassCache: true });
 
-export const getBays = (communityId: number) =>
-  apiClient.get<ParkingBay[]>(`${API_BASE}/bays`, { params: { communityId } });
+export const getBays = (communityId?: number) =>
+  apiClient.get<ParkingBay[]>(`${API_BASE}/bays`, { params: { communityId }, bypassCache: true });
 
 // EV Charging
-export const reserveCharger = (data: { flatNumber: string; vehicleNumber: string; communityId?: string; userId?: string; preferredChargerId?: string }) =>
+/** A resident is always charged to their own flat; flatNumber is only used for office staff. */
+export const reserveCharger = (data: { flatNumber?: string; vehicleNumber: string; communityId?: string; preferredChargerId?: string }) =>
   apiClient.post<ReservationResult>(`${API_BASE}/ev/reserve`, data);
 
 export const endSession = (sessionId: number) =>
   apiClient.post<SessionEndResult>(`${API_BASE}/ev/end-session/${sessionId}`);
 
-export const runAutoCutoff = (communityId: number) =>
+export const runAutoCutoff = (communityId?: number) =>
   apiClient.post<any[]>(`${API_BASE}/ev/auto-cutoff`, undefined, { params: { communityId } });
 
-export const getChargers = (communityId: number) =>
-  apiClient.get<EvCharger[]>(`${API_BASE}/ev/chargers`, { params: { communityId } });
+export const getChargers = (communityId?: number) =>
+  apiClient.get<EvCharger[]>(`${API_BASE}/ev/chargers`, { params: { communityId }, bypassCache: true });
 
 // Violations
 export const reportViolation = (data: { vehicleNumber: string; violationType: string; communityId?: string; scannedBayId?: string }) =>
   apiClient.post<ViolationResult>(`${API_BASE}/violation/report`, data);
 
-export const checkVehicle = (communityId: number, vehicleNumber: string) =>
-  apiClient.get<ViolationCheckResult>(`${API_BASE}/violation/check`, { params: { communityId, vehicleNumber } });
+export const checkVehicle = (vehicleNumber: string, communityId?: number) =>
+  apiClient.get<ViolationCheckResult>(`${API_BASE}/violation/check`, { params: { communityId, vehicleNumber }, bypassCache: true });
+
+export const getViolations = (communityId?: number) =>
+  apiClient.get<ParkingViolation[]>(`${API_BASE}/violations`, { params: { communityId }, bypassCache: true });
