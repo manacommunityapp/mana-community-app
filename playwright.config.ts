@@ -7,6 +7,7 @@ const baseURL = `http://localhost:${port}`;
 
 export default defineConfig({
   testDir: "./e2e",
+  testIgnore: ["**/live/**"],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   timeout: 60_000,
