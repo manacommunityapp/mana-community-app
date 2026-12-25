@@ -3,15 +3,17 @@ import { Link } from 'react-router';
 import { Apple, ChevronLeft, ChevronRight, Plus, Trash2 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Progress } from '../ui/progress';
-import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
+import { fmtLocalDate } from '../calendar/calendarDateUtils';
 import { wellnessService } from '../../../services/wellness/wellnessService';
+import { extractApiErrorMessage } from '../../../services/admin/emailAdminService';
 import type { DailyNutritionSummaryDto, MealLogDto, MealItemDto } from '../../../types/wellness';
 
 export default function FoodJournal() {
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(fmtLocalDate(new Date()));
   const [summary, setSummary] = useState<DailyNutritionSummaryDto | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     loadData();
@@ -19,10 +21,12 @@ export default function FoodJournal() {
 
   const loadData = async () => {
     setLoading(true);
+    setError('');
     try {
       setSummary(await wellnessService.getDailySummary(date));
     } catch (e) {
-      console.error(e);
+      setSummary(null);
+      setError(extractApiErrorMessage(e, 'Your meals could not be loaded.'));
     } finally {
       setLoading(false);
     }
@@ -39,7 +43,7 @@ export default function FoodJournal() {
       await wellnessService.deleteMeal(id);
       loadData();
     } catch (e) {
-      console.error(e);
+      setError(extractApiErrorMessage(e, 'The meal could not be deleted.'));
     }
   };
 
@@ -70,6 +74,8 @@ export default function FoodJournal() {
           <ChevronRight className="h-4 w-4" />
         </Button>
       </div>
+
+      {error && <p role="alert" className="rounded-lg bg-red-50 dark:bg-red-950/40 p-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
 
       {loading ? (
         <div className="flex items-center justify-center h-32">
@@ -107,9 +113,6 @@ export default function FoodJournal() {
                       <CardTitle className="text-sm flex items-center gap-2">
                         <Apple className="h-4 w-4 text-emerald-500" />
                         {meal.mealType}
-                        {meal.sourceType?.startsWith('AI') && (
-                          <Badge variant="secondary" className="text-[10px]">AI</Badge>
-                        )}
                       </CardTitle>
                       <div className="flex items-center gap-2">
                         <span className="font-semibold text-sm">{meal.totalCalories} kcal</span>

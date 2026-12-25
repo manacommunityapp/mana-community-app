@@ -1,15 +1,19 @@
 import { useEffect, useState } from 'react';
-import { Dumbbell, Star, MapPin, Video, Phone } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
+import { Dumbbell, Star, MapPin, Video, Phone, Plus, Trash2 } from 'lucide-react';
+import { Card, CardContent } from '../ui/card';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
+import { useAuth } from '../../../contexts/AuthContext';
+import { extractApiErrorMessage } from '../../../services/admin/emailAdminService';
 import { wellnessService } from '../../../services/wellness/wellnessService';
+import ProviderForm from './ProviderForm';
 import type { WellnessProviderDto, WellnessProviderType } from '../../../types/wellness';
 
 const PROVIDER_TABS: { value: WellnessProviderType | 'ALL'; label: string }[] = [
   { value: 'ALL', label: 'All' },
   { value: 'DIETITIAN', label: 'Dietitians' },
+  { value: 'NUTRITIONIST', label: 'Nutritionists' },
   { value: 'PERSONAL_TRAINER', label: 'Trainers' },
   { value: 'YOGA_INSTRUCTOR', label: 'Yoga' },
   { value: 'GYM', label: 'Gyms' },
@@ -19,6 +23,9 @@ export default function WellnessProviders() {
   const [tab, setTab] = useState<WellnessProviderType | 'ALL'>('ALL');
   const [providers, setProviders] = useState<WellnessProviderDto[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [adding, setAdding] = useState(false);
+  const { isAdmin } = useAuth();
 
   useEffect(() => {
     loadProviders();
@@ -26,20 +33,42 @@ export default function WellnessProviders() {
 
   const loadProviders = async () => {
     setLoading(true);
+    setError('');
     try {
       setProviders(await wellnessService.getProviders(tab === 'ALL' ? undefined : tab));
     } catch (e) {
-      console.error(e);
+      setProviders([]);
+      setError(extractApiErrorMessage(e, 'This list could not be loaded.'));
     } finally {
       setLoading(false);
     }
   };
 
+  const remove = async (p: WellnessProviderDto) => {
+    if (!window.confirm(`Remove ${p.name}? Members will no longer see them. Past requests are kept.`)) return;
+    try {
+      await wellnessService.removeProvider(p.id);
+      await loadProviders();
+    } catch (e) {
+      setError(extractApiErrorMessage(e, 'This was not removed.'));
+    }
+  };
+
   return (
     <div className="space-y-6">
-      <h1 className="text-xl font-bold flex items-center gap-2">
-        <Dumbbell className="h-5 w-5 text-purple-500" /> Wellness Providers
-      </h1>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-xl font-bold flex items-center gap-2">
+          <Dumbbell className="h-5 w-5 text-purple-500" /> Wellness Providers
+        </h1>
+        {isAdmin && (
+          <Button size="sm" className="gap-1" onClick={() => setAdding(true)}>
+            <Plus className="h-4 w-4" /> Add provider
+          </Button>
+        )}
+      </div>
+
+      {error && <p role="alert" className="rounded-lg bg-red-50 dark:bg-red-950/40 p-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
+      {adding && <ProviderForm onClose={() => setAdding(false)} onSaved={() => { setAdding(false); loadProviders(); }} />}
 
       <Tabs value={tab} onValueChange={(v: string) => setTab(v as WellnessProviderType | 'ALL')}>
         <TabsList className="flex-wrap">
@@ -55,7 +84,7 @@ export default function WellnessProviders() {
             </div>
           ) : providers.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">
-              No providers found
+              {error ? 'Nothing to show.' : isAdmin ? 'None yet. Use Add provider to add your first dietitian or trainer.' : 'None yet. Your society\'s admin can add them.'}
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -93,13 +122,20 @@ export default function WellnessProviders() {
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center justify-between mt-3">
+                        <div className="flex items-center justify-between gap-2 mt-3">
                           {p.consultationFee != null && (
                             <span className="font-semibold text-sm">₹{p.consultationFee}</span>
                           )}
-                          <Button size="sm" variant="outline" className="gap-1">
-                            <Phone className="h-3 w-3" /> Contact
-                          </Button>
+                          {p.phone && (
+                            <Button size="sm" variant="outline" className="gap-1" asChild>
+                              <a href={`tel:${p.phone}`}><Phone className="h-3 w-3" /> {p.phone}</a>
+                            </Button>
+                          )}
+                          {isAdmin && p.communityId != null && (
+                            <Button size="sm" variant="ghost" aria-label={`Remove ${p.name}`} onClick={() => remove(p)}>
+                              <Trash2 className="h-3 w-3" />
+                            </Button>
+                          )}
                         </div>
                       </div>
                     </div>

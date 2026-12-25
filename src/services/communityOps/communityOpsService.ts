@@ -217,7 +217,7 @@ const communityOpsService = {
 
   // Move requests
   createMoveRequest: (req: {
-    moveType: MoveType; plannedDate: string; vehicleNumber?: string; moversCompany?: string; notes?: string;
+    moveType: MoveType; flatNumber: string; plannedDate: string; vehicleNumber?: string; moversCompany?: string; notes?: string;
   }) => apiClient.post<MoveRequestDto>('/move-requests', req),
   getAllMoveRequests: (status?: MoveStatus) =>
     apiClient.get<MoveRequestDto[]>(`/move-requests${status ? `?status=${status}` : ''}`),
