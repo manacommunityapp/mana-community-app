@@ -174,10 +174,10 @@ export function validateUser(
     remarks = `Needs attention: ${errors.join("; ")}`;
   } else if (warnings.length > 0) {
     status = "warning";
-    remarks = `Ready with notice: ${warnings.join("; ")} (Default password 'Pass1234' will be set)`;
+    remarks = `Ready with notice: ${warnings.join("; ")} (They choose a password with "Forgot password")`;
   } else {
     status = "valid";
-    remarks = `Ready for insert – Account will be created in ${communityCode} with role ${role.toUpperCase()} and default password 'Pass1234'.`;
+    remarks = `Ready for insert – Account will be created in ${communityCode} with role ${role.toUpperCase()}. They choose a password with "Forgot password".`;
   }
 
   return {
@@ -548,8 +548,8 @@ export function AdminBulkUpload() {
               <span>3. Password &amp; Verification</span>
             </div>
             <ul className="list-disc list-inside space-y-0.5 text-[10.5px] text-muted-foreground">
-              <li>Default initial password is <code className="bg-success/10 text-success px-1 py-0.2 rounded font-mono font-bold text-[10px]">Pass1234</code>.</li>
-              <li>Users can sign in or reset via OTP.</li>
+              <li>No password is set for them.</li>
+              <li>Each person chooses one with <strong className="text-foreground">Forgot password</strong> on the sign-in page.</li>
               <li>Created in <strong>Active</strong> state.</li>
             </ul>
           </div>

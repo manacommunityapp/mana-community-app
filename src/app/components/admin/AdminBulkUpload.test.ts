@@ -52,7 +52,7 @@ describe("AdminBulkUpload - validateUser & CSV Parsing Test Suite", () => {
       expect(result.role).toBe("member");
       expect(result.communityCode).toBe("APT-TOWER-A-2024");
       expect(result.remarks).toContain("Ready for insert");
-      expect(result.remarks).toContain("Pass1234");
+      expect(result.remarks).toContain("Forgot password");
     });
 
     it("should flag error when first name or last name is missing", () => {

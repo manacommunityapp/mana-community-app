@@ -893,9 +893,9 @@ const FLOW_DATA: Record<string, { title: string; steps: { step: number; name: st
   create_user: {
     title: "Create a User (Admin)",
     steps: [
-      { step: 1, name: "Go to Create User", desc: "Admin → Create User. Fill in: full name, email, phone, flat number, block, and select a role.", tip: "The user will receive a welcome email/SMS with login instructions." },
+      { step: 1, name: "Go to Create User", desc: "Admin → Create User. Fill in: full name, email, phone, flat number, block, and select a role.", tip: "No welcome message is sent, so tell the person that their account is ready." },
       { step: 2, name: "Set Community", desc: "The user is automatically assigned to YOUR community (unless you're a Super Admin, in which case you choose).", tip: "Users can only belong to one community. Transferring requires admin action." },
-      { step: 3, name: "Save", desc: "Click 'Create'. The account is active immediately. The user can log in with the email/phone and a default password (or OTP).", tip: "Remind the user to change their default password on first login." },
+      { step: 3, name: "Save", desc: "Click 'Create'. The account is active immediately. If you left the password empty, the person chooses one with 'Forgot password' on the sign-in page.", tip: "If you typed a password, ask the person to change it after signing in." },
     ],
   },
   bulk_upload: {
