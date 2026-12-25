@@ -518,6 +518,11 @@ export function SmartHelpdeskDashboard() {
           </DialogHeader>
 
           <div className="space-y-4 py-2 text-xs">
+            {actionError && (
+              <div role="alert" className="p-2.5 bg-red-50 border border-red-200 rounded-lg text-red-700 text-xs font-medium">
+                {actionError}
+              </div>
+            )}
             <div className="space-y-1">
               <label className="font-bold text-slate-700">Complaint Title</label>
               <Input

@@ -346,6 +346,9 @@ export function SportsTrainers() {
         const bookings = await sportsTrainerApi.getMyBookings();
         setMyBookedSlotIds(new Set(bookings.map((b) => b.slotId)));
       }
+    } catch {
+      setTrainers([]);
+      setAllSlots([]);
     } finally {
       setLoading(false);
     }

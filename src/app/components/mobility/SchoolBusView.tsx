@@ -76,6 +76,8 @@ export const SchoolBusView: React.FC = () => {
         if (rList.length > 0) {
           await loadPassengers(rList[0].id);
         }
+      } catch {
+        setRoutes([]);
       } finally {
         setLoading(false);
       }
