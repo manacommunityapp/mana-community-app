@@ -1,10 +1,10 @@
 {
-  "resident": "ac59e3290d8fe5d787406bb56af911349c8476c7",
-  "community-admin": "6662ae8245724f0a7ba11e165e75faa0fb88647c",
-  "vendor": "1137c13b326e3a4c9f3fc42a9326fb18ac1e2492",
+  "resident": "c3c9da9cce217a3aa2f60ad3f2da7ec2cc340142",
+  "community-admin": "b56b99cc9fdb1c216d3d429c2c21382d347538be",
+  "vendor": "37182407e4e719d25586868897f00d43c03621b1",
   "sports": "3ed78966571d7897ab6e4871f40578f6de040f48",
   "healthcare": "cae01e9906bdd649441cc318e2f9a275c0be838a",
   "service-provider": "c0fc878cb3f1496de220672d5d5e1e50bf2eb209",
-  "operations": "34ccceb02f3b19842b07c51187f13ac0be15cec6",
-  "super-admin": "0ae8362ca7ee45f6c4213ebfb29b8329a9a335f3"
+  "operations": "519e560a6bb001aa9491a9a44c127bdde4bcbe50",
+  "super-admin": "3be70a176dd3dcd81a479eddb14b4cef42b104f1"
 }
