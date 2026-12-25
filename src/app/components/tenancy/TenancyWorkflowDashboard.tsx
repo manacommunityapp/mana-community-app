@@ -83,35 +83,28 @@ const SagaPanel: React.FC<{ tenants: TenantRecord[] }> = ({ tenants }) => {
   useSampleDataNotice(isSample(summary, DEMO_SAGA_SUMMARY));
   const [activeSaga, setActiveSaga] = useState<MoveOutSaga | null>(null);
   const [log, setLog] = useState<string[]>([]);
+  const [sagaError, setSagaError] = useState<string | null>(null);
 
   const addLog = (msg: string) => setLog(prev => [...prev, `[${new Date().toLocaleTimeString()}] ${msg}`]);
 
   const handleInitiate = async (tenantId: number) => {
     const tenant = tenants.find(t => t.id === tenantId);
+    setSagaError(null);
     addLog(`Initiating move-out for ${tenant?.tenantName} (${tenant?.flatNumber})`);
     try {
       const saga = await api.initiateMoveOut(tenantId);
       setActiveSaga(saga);
       addLog(`Saga created: ID ${saga.id}, Status: ${saga.overallStatus}`);
-    } catch {
-      addLog(`Using demo mode — saga initiated for tenant ${tenantId}`);
-      setActiveSaga({
-        id: 99, tenantRecordId: tenantId, flatNumber: tenant?.flatNumber || 'A-302',
-        towerName: tenant?.towerName || 'Tower A', overallStatus: 'INITIATED',
-        duesVerification: 'PENDING', pendingAmount: tenant?.pendingDues || 0,
-        appAccessRevocation: 'PENDING', rfidDeactivation: 'PENDING',
-        dailyHelpUnlinking: 'PENDING', gatePassIssuance: 'PENDING',
-        auditPreservation: 'PENDING', totalTags: tenant?.activeRfidTags || 3,
-        tagsDeactivated: 0, helpsUnlinked: 0, auditRecordsArchived: 0,
-        gatePassNumber: '', failedStep: '', failureReason: '', compensationLog: '',
-        duesCheckedAt: '', accessRevokedAt: '', rfidDeactivatedAt: '',
-        helpsUnlinkedAt: '', gatePassIssuedAt: '', auditPreservedAt: '', completedAt: '',
-      } as MoveOutSaga);
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || err?.message || 'Unable to initiate move-out workflow. Please try again.';
+      setSagaError(msg);
+      addLog(`Failed to initiate move-out: ${msg}`);
     }
   };
 
   const handleExecute = async () => {
     if (!activeSaga) return;
+    setSagaError(null);
     addLog('Executing distributed saga steps...');
     try {
       const result = await api.executeMoveOut(activeSaga.id);
@@ -122,46 +115,25 @@ const SagaPanel: React.FC<{ tenants: TenantRecord[] }> = ({ tenants }) => {
       } else {
         addLog(`Saga FAILED at step: ${result.failedStep} — ${result.failureReason}`);
       }
-    } catch {
-      // Demo execution
-      const steps: (keyof MoveOutSaga)[] = ['duesVerification', 'appAccessRevocation', 'rfidDeactivation', 'dailyHelpUnlinking', 'gatePassIssuance', 'auditPreservation'];
-      const names = ['Dues Verification', 'App Access Revocation', 'RFID Deactivation', 'Daily Help Unlinking', 'Gate Pass Issuance', 'Audit Preservation'];
-      const updated = { ...activeSaga };
-
-      if (updated.pendingAmount > 0) {
-        (updated as any).duesVerification = 'FAILED';
-        updated.overallStatus = 'FAILED';
-        updated.failedStep = 'DUES_VERIFICATION';
-        updated.failureReason = `Pending dues of ₹${updated.pendingAmount}`;
-        addLog(`FAILED: Pending dues of ₹${updated.pendingAmount}`);
-      } else {
-        for (let i = 0; i < steps.length; i++) {
-          (updated as any)[steps[i]] = 'COMPLETED';
-          addLog(`✓ ${names[i]} — completed`);
-        }
-        updated.overallStatus = 'COMPLETED';
-        updated.tagsDeactivated = updated.totalTags;
-        updated.helpsUnlinked = 2;
-        updated.gatePassNumber = 'GP-MO-99-' + Math.floor(Math.random() * 10000);
-        updated.auditRecordsArchived = 87;
-        updated.completedAt = new Date().toISOString();
-        addLog(`Saga COMPLETED. Gate pass: ${updated.gatePassNumber}. ${updated.auditRecordsArchived} audit records archived.`);
-      }
-      setActiveSaga(updated);
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || err?.message || 'Unable to execute move-out saga. Please try again.';
+      setSagaError(msg);
+      addLog(`Execution request failed: ${msg}`);
     }
   };
 
   const handleCompensate = async () => {
     if (!activeSaga) return;
+    setSagaError(null);
     addLog('Initiating compensation (reverse order)...');
     try {
       const result = await api.compensateMoveOut(activeSaga.id);
       setActiveSaga(result);
       addLog(`Compensation complete: ${result.compensationLog}`);
-    } catch {
-      const updated = { ...activeSaga, overallStatus: 'COMPENSATED' as const, compensationLog: 'All steps reversed in reverse order' };
-      setActiveSaga(updated);
-      addLog('Compensation complete (demo): all steps reversed');
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || err?.message || 'Unable to compensate move-out saga. Please try again.';
+      setSagaError(msg);
+      addLog(`Compensation request failed: ${msg}`);
     }
   };
 
@@ -192,6 +164,14 @@ const SagaPanel: React.FC<{ tenants: TenantRecord[] }> = ({ tenants }) => {
           </div>
         ))}
       </div>
+
+      {/* Error Banner */}
+      {sagaError && (
+        <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 flex items-center gap-2">
+          <XCircle className="w-4 h-4 flex-shrink-0" />
+          <span>{sagaError}</span>
+        </div>
+      )}
 
       {/* Tenant Selection */}
       {!activeSaga && (
@@ -509,21 +489,18 @@ const DocumentPanel: React.FC = () => {
 const SlotPanel: React.FC = () => {
   const [schedule, setSchedule] = useState<SlotScheduleSummary>(DEMO_SCHEDULE);
   useSampleDataNotice(isSample(schedule, DEMO_SCHEDULE));
+  const [slotError, setSlotError] = useState<string | null>(null);
 
   useEffect(() => { api.getDaySchedule(1).then(setSchedule).catch(() => {}); }, []);
 
   const handleIssuePass = async (slotId: number) => {
+    setSlotError(null);
     try {
       await api.issueGatePass(slotId);
       const updated = await api.getDaySchedule(1);
       setSchedule(updated);
-    } catch {
-      setSchedule(prev => ({
-        ...prev,
-        allSlots: prev.allSlots.map(s =>
-          s.id === slotId ? { ...s, gatePassIssued: true, gatePassNumber: 'GP-' + Math.floor(Math.random() * 10000), status: 'GATE_PASS_ISSUED' as const } : s
-        )
-      }));
+    } catch (err: any) {
+      setSlotError(err?.response?.data?.message || err?.message || 'Unable to issue gate pass. Please try again.');
     }
   };
 
@@ -589,6 +566,12 @@ const SlotPanel: React.FC = () => {
       {/* Today's Slots */}
       <div className="bg-white rounded-lg border p-4">
         <h3 className="font-semibold text-sm mb-3 flex items-center gap-2"><Truck className="w-4 h-4" /> Today's Move Slots</h3>
+        {slotError && (
+          <div className="mb-3 p-2.5 bg-red-50 border border-red-200 rounded text-xs text-red-700 flex items-center gap-2">
+            <XCircle className="w-4 h-4 flex-shrink-0" />
+            <span>{slotError}</span>
+          </div>
+        )}
         <div className="space-y-2">
           {schedule.allSlots.map(slot => (
             <div key={slot.id} className="border rounded-lg p-3">
@@ -650,18 +633,22 @@ const TenancyWorkflowDashboard: React.FC = () => {
   const [tenants, setTenants] = useState<TenantRecord[]>(DEMO_TENANTS);
   useSampleDataNotice(isSample(tenants, DEMO_TENANTS));
   const [seeded, setSeeded] = useState(false);
+  const [seedError, setSeedError] = useState<string | null>(null);
 
   useEffect(() => {
     api.getAllTenants().then(data => { if (data.length > 0) { setTenants(data); setSeeded(true); } }).catch(() => {});
   }, []);
 
   const handleSeed = async () => {
+    setSeedError(null);
     try {
       await api.seedDemoData();
       const data = await api.getAllTenants();
       setTenants(data);
       setSeeded(true);
-    } catch { setSeeded(true); }
+    } catch (err: any) {
+      setSeedError(err?.response?.data?.message || err?.message || 'Unable to seed tenancy data. Please try again.');
+    }
   };
 
   const tabs = [
@@ -683,6 +670,13 @@ const TenancyWorkflowDashboard: React.FC = () => {
           </button>
         )}
       </div>
+
+      {seedError && (
+        <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 flex items-center gap-2">
+          <XCircle className="w-4 h-4 flex-shrink-0" />
+          <span>{seedError}</span>
+        </div>
+      )}
 
       {/* Tenant Summary */}
       <div className="grid grid-cols-5 gap-3 mb-4">
