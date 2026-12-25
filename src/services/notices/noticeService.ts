@@ -111,177 +111,40 @@ export const DEFAULT_NOTICES: NoticeResponse[] = [
   },
 ];
 
-const LOCAL_STORAGE_NOTICES = "mana_community_notices_cache";
-
-function getLocalNotices(category?: string): NoticeResponse[] {
-  let list: NoticeResponse[] = [];
-  try {
-    const raw = localStorage.getItem(LOCAL_STORAGE_NOTICES);
-    if (raw) {
-      list = JSON.parse(raw);
-    }
-  } catch {}
-  if (!list || list.length === 0) {
-    list = DEFAULT_NOTICES;
-    saveLocalNotices(list);
-  }
-  if (category && category !== "All") {
-    list = list.filter((n) => n.category.toUpperCase() === category.toUpperCase());
-  }
-  // Sort: pinned first, then newest
-  return [...list].sort((a, b) => {
-    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-  });
-}
-
-function saveLocalNotices(notices: NoticeResponse[]): void {
-  try {
-    localStorage.setItem(LOCAL_STORAGE_NOTICES, JSON.stringify(notices));
-  } catch {}
-}
-
 export const noticeService = {
   async getNotices(category?: string): Promise<NoticeResponse[]> {
     const qs = category && category !== "All" ? `?category=${category}` : "";
-    try {
-      const res = await apiClient.get<NoticeResponse[]>(`/notices${qs}`);
-      if (res && Array.isArray(res) && res.length > 0) {
-        return res;
-      }
-    } catch (e) {
-      console.warn("Backend /notices endpoint fallback to hybrid store:", e);
-    }
-    return getLocalNotices(category);
+    const res = await apiClient.get<NoticeResponse[]>(`/notices${qs}`);
+    return Array.isArray(res) ? res : [];
   },
 
   async getAllNotices(): Promise<NoticeResponse[]> {
-    try {
-      const res = await apiClient.get<NoticeResponse[]>("/notices/all");
-      if (res && Array.isArray(res) && res.length > 0) {
-        return res;
-      }
-    } catch (e) {
-      console.warn("Backend /notices/all fallback to hybrid store:", e);
-    }
-    return getLocalNotices();
+    const res = await apiClient.get<NoticeResponse[]>("/notices/all");
+    return Array.isArray(res) ? res : [];
   },
 
   async getMyNotices(): Promise<NoticeResponse[]> {
-    try {
-      const res = await apiClient.get<NoticeResponse[]>("/notices/mine");
-      if (res && Array.isArray(res) && res.length > 0) {
-        return res;
-      }
-    } catch (e) {
-      console.warn("Backend /notices/mine fallback to hybrid store:", e);
-    }
-    return getLocalNotices();
+    const res = await apiClient.get<NoticeResponse[]>("/notices/mine");
+    return Array.isArray(res) ? res : [];
   },
 
   async getById(id: number): Promise<NoticeResponse> {
-    try {
-      const res = await apiClient.get<NoticeResponse>(`/notices/${id}`);
-      if (res && res.id) {
-        return res;
-      }
-    } catch (e) {
-      console.warn("Backend /notices/{id} fallback to hybrid store:", e);
-    }
-    const found = getLocalNotices().find((n) => n.id === id);
-    if (found) return found;
-    return DEFAULT_NOTICES[0];
+    return await apiClient.get<NoticeResponse>(`/notices/${id}`);
   },
 
   async create(data: NoticeRequest): Promise<NoticeResponse> {
-    try {
-      const res = await apiClient.post<NoticeResponse>("/notices", data);
-      if (res && res.id) {
-        return res;
-      }
-    } catch (e) {
-      console.warn("Backend POST /notices fallback to local creation:", e);
-    }
-
-    const newNotice: NoticeResponse = {
-      id: Date.now(),
-      title: data.title,
-      body: data.body,
-      category: data.category || "GENERAL",
-      priority: data.priority || "NORMAL",
-      pinned: data.pinned ?? false,
-      expiresOn: data.expiresOn || null,
-      authorId: 1,
-      authorName: "Management Committee",
-      communityId: 1,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-
-    const current = getLocalNotices();
-    saveLocalNotices([newNotice, ...current]);
-    return newNotice;
+    return await apiClient.post<NoticeResponse>("/notices", data);
   },
 
   async update(id: number, data: NoticeRequest): Promise<NoticeResponse> {
-    try {
-      const res = await apiClient.put<NoticeResponse>(`/notices/${id}`, data);
-      if (res && res.id) {
-        return res;
-      }
-    } catch (e) {
-      console.warn("Backend PUT /notices/{id} fallback to local update:", e);
-    }
-
-    const current = getLocalNotices();
-    const updated = current.map((n) => {
-      if (n.id === id) {
-        return {
-          ...n,
-          title: data.title,
-          body: data.body,
-          category: data.category || n.category,
-          priority: data.priority || n.priority,
-          pinned: data.pinned ?? n.pinned,
-          expiresOn: data.expiresOn !== undefined ? data.expiresOn : n.expiresOn,
-          updatedAt: new Date().toISOString(),
-        };
-      }
-      return n;
-    });
-    saveLocalNotices(updated);
-    return updated.find((n) => n.id === id) || current[0];
+    return await apiClient.put<NoticeResponse>(`/notices/${id}`, data);
   },
 
   async togglePin(id: number): Promise<NoticeResponse> {
-    try {
-      const res = await apiClient.put<NoticeResponse>(`/notices/${id}/pin`, {});
-      if (res && res.id) {
-        return res;
-      }
-    } catch (e) {
-      console.warn("Backend PUT /notices/{id}/pin fallback to local toggle:", e);
-    }
-
-    const current = getLocalNotices();
-    const updated = current.map((n) => {
-      if (n.id === id) {
-        return { ...n, pinned: !n.pinned, updatedAt: new Date().toISOString() };
-      }
-      return n;
-    });
-    saveLocalNotices(updated);
-    return updated.find((n) => n.id === id) || current[0];
+    return await apiClient.put<NoticeResponse>(`/notices/${id}/pin`, {});
   },
 
   async deleteNotice(id: number): Promise<void> {
-    try {
-      await apiClient.delete<void>(`/notices/${id}`);
-    } catch (e) {
-      console.warn("Backend DELETE /notices/{id} fallback to local deletion:", e);
-    }
-    const current = getLocalNotices();
-    const filtered = current.filter((n) => n.id !== id);
-    saveLocalNotices(filtered);
+    await apiClient.delete<void>(`/notices/${id}`);
   },
 };

@@ -799,8 +799,9 @@ export function Feed() {
       setLoadError(null);
       setLoading(true);
       const res = await feedService.getFeedStream(0, 10, activeFilter !== "ALL" ? activeFilter : undefined);
-      setPosts(res.content);
-      setHasMore(!res.last);
+      const items = Array.isArray(res?.content) ? res.content : Array.isArray(res) ? res : [];
+      setPosts(items);
+      setHasMore(res?.last === false);
       setPage(0);
     } catch (error: any) {
       const msg = error?.message || "Failed to load feed.";
@@ -885,8 +886,9 @@ export function Feed() {
       setLoading(true);
       const nextPage = page + 1;
       const res = await feedService.getFeedStream(nextPage, 10, activeFilter !== "ALL" ? activeFilter : undefined);
-      setPosts((prev) => [...prev, ...res.content]);
-      setHasMore(!res.last);
+      const items = Array.isArray(res?.content) ? res.content : Array.isArray(res) ? res : [];
+      setPosts((prev) => [...prev, ...items]);
+      setHasMore(res?.last === false && items.length > 0);
       setPage(nextPage);
     } catch (error: any) {
       const msg = error?.message || "Failed to load more posts.";
@@ -922,8 +924,9 @@ export function Feed() {
     try {
       setLoading(true);
       const res = await feedService.searchFeedStream(searchQuery, 0, 20);
-      setPosts(res.content);
-      setHasMore(!res.last);
+      const items = Array.isArray(res?.content) ? res.content : Array.isArray(res) ? res : [];
+      setPosts(items);
+      setHasMore(res?.last === false);
       setPage(0);
     } catch (error: any) {
       toast.error("Search failed: " + error.message);

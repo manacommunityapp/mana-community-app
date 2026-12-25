@@ -23,6 +23,7 @@
     "test:packages": "vitest run packages",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "test:e2e:app": "playwright test e2e/app",
     "test:e2e:marketplace": "playwright test e2e/marketplace",
     "test:e2e:group-buying": "playwright test e2e/group-buying",
     "test:e2e:ci": "playwright test e2e/performance/web-vitals-budget.spec.ts e2e/smoke/core-journeys.spec.ts e2e/jewellery/jewellery-appointments-e2e.spec.ts e2e/jewellery/jewellery-tryon-e2e.spec.ts e2e/interiors/interiors-lifecycle.spec.ts e2e/education/education-erp.spec.ts e2e/group-buying",
