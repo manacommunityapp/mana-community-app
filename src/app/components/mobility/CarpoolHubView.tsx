@@ -46,7 +46,9 @@ export const CarpoolHubView: React.FC = () => {
         destination: searchDest || undefined,
         ladiesOnly: ladiesOnlyFilter || undefined,
       });
-      setRides(data);
+      setRides(Array.isArray(data) ? data : []);
+    } catch {
+      setRides([]);
     } finally {
       setLoading(false);
     }

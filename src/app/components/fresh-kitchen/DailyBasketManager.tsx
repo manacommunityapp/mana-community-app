@@ -92,11 +92,17 @@ export function DailyBasketManager({ onExploreKitchen }: Props) {
     setLoading(true);
     try {
       const data = await freshKitchenService.getDailyBasket();
-      setBasket(data);
-      setFlatNumber(data.flatNumber);
-      setDeliveryAddress(data.deliveryAddress);
-      setDeliveryInstructions(data.deliveryInstructions || "");
-      if (data.preferredDeliveryTime) setPreferredSlot(data.preferredDeliveryTime);
+      if (data && !Array.isArray(data) && Array.isArray(data.items)) {
+        setBasket(data);
+        setFlatNumber(data.flatNumber || "");
+        setDeliveryAddress(data.deliveryAddress || "");
+        setDeliveryInstructions(data.deliveryInstructions || "");
+        if (data.preferredDeliveryTime) setPreferredSlot(data.preferredDeliveryTime);
+      } else {
+        setBasket(null);
+      }
+    } catch {
+      setBasket(null);
     } finally {
       setLoading(false);
     }

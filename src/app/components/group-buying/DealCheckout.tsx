@@ -40,7 +40,7 @@ export function DealCheckout() {
     if (dealId) {
       groupBuyingService.fetchDealById(dealId).then((d) => {
         if (d) { setDeal(d); if (d.pickupPoints?.[0]) setPickupPoint(d.pickupPoints[0]); }
-      });
+      }).catch(() => {});
       const d = groupBuyingService.getDealById(dealId);
       if (d) { setDeal(d); if (d.pickupPoints?.[0]) setPickupPoint(d.pickupPoints[0]); }
     }

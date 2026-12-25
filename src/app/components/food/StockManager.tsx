@@ -14,7 +14,7 @@ export function StockManager({ vendorId }: { vendorId?: number }) {
     setLoading(true);
     // Fetch a list of products with stock status — using a generic stock endpoint
     // The backend returns all products; we simulate with what we have
-    foodOpsService.getSubstitutes(vid, 0, 'ALL').then(() => {}).finally(() => setLoading(false));
+    foodOpsService.getSubstitutes(vid, 0, 'ALL').then(() => {}).catch(() => {}).finally(() => setLoading(false));
     // In real usage the backend would have GET /food/stock?vendorId=
     // For now show empty state
     setItems([]);

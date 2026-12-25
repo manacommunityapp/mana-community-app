@@ -72,6 +72,31 @@ export async function signedOut(page: Page): Promise<void> {
   );
 }
 
+const EMPTY_PAGE = {
+  content: [],
+  totalElements: 0,
+  totalPages: 0,
+  number: 0,
+  size: 20,
+  last: true,
+  first: true,
+  empty: true,
+};
+
+/**
+ * Endpoints whose real backend contract is a singleton JSON object (dashboard, summary, wallet,
+ * profile, KYC, test suite snapshot, etc.) rather than a top-level array. In a brand-new community
+ * with no record yet, returning 404 (not `[]`) matches real REST behavior without feeding an array
+ * into object-expecting screens.
+ */
+const SINGLETON_OBJECT_PATH =
+  /(?:^|\/)(?:dashboard|dashboard-stats|summary|fitness-summary|earnings|earnings-summary|stats|analytics|revenue|business-revenue|wallet|balance|kyc|reputation|profile|my-profile|commerce-profile|integrations|inbound-config|billing|payroll|audit|handover|profiling|finops|localization|manifest|bundles|overview|metrics|status|health|logs|ops|basket|daily-basket|wellness-basket|commute|responder|ambulance|trust-safety|safety|fm|guard-ops|mobile-engineering|erp-audit|asset-audit|test-automation|platform-ops|live|score|scores|scoreboard|state|detail|details)(?:\/|$)|\/(?:me|my)$|-test\/|\/test\//i;
+
+const SUB_RESOURCE_OF_ID = /\/\d+\//;
+
+const PAGINATED_COLLECTION_PATH =
+  /\/(?:audit-logs|forum|marketplace\/donations|lost-found|disputes)(?:\/|$)/i;
+
 async function answerApi(page: Page, mood: Mood): Promise<void> {
   // Nothing a test does may leave this computer: other sites, live connections and the real API.
   await page.route((url) => url.hostname !== "localhost", (route) => route.abort());
@@ -79,8 +104,20 @@ async function answerApi(page: Page, mood: Mood): Promise<void> {
   await page.route(isApi, (route) => {
     if (mood === "down") return route.fulfill({ status: 503, json: { message: "Service unavailable" } });
     if (route.request().method() !== "GET") return route.fulfill({ json: {} });
-    const { pathname } = new URL(route.request().url());
-    if (/\/\d+$/.test(pathname)) return route.fulfill({ status: 404, json: { message: "Not found" } });
+    const parsed = new URL(route.request().url());
+    const { pathname, searchParams } = parsed;
+    if (/\/\d+$/.test(pathname) || SUB_RESOURCE_OF_ID.test(pathname)) {
+      return route.fulfill({ status: 404, json: { message: "Not found" } });
+    }
+    if (searchParams.has("page") || searchParams.has("size")) {
+      return route.fulfill({ json: EMPTY_PAGE });
+    }
+    if (SINGLETON_OBJECT_PATH.test(pathname) && !/fitness-summary\/week$/i.test(pathname)) {
+      return route.fulfill({ status: 404, json: { message: "Not found" } });
+    }
+    if (PAGINATED_COLLECTION_PATH.test(pathname)) {
+      return route.fulfill({ json: EMPTY_PAGE });
+    }
     return route.fulfill({ json: [] });
   });
 }
