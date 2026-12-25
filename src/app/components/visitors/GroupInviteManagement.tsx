@@ -28,39 +28,12 @@ import {
   type GroupGuest,
 } from "../../../services/visitors/visitorService";
 
-const SAMPLE_GROUP_INVITES: GroupInvite[] = [
-  {
-    id: 1,
-    title: "Aarav's 5th Birthday Celebration",
-    eventDate: "2026-03-15",
-    passCode: "PARTY-9281",
-    status: "ACTIVE",
-    guests: [
-      { name: "Rohit & Shalini Verma", phone: "+91 98451 22334", vehicleNumber: "KA 05 MN 1204" },
-      { name: "Vikram Malhotra", phone: "+91 98860 55443", vehicleNumber: "KA 01 AB 9088" },
-      { name: "Pooja Hegde", phone: "+91 97410 88776", vehicleNumber: "KA 03 GH 4432" },
-      { name: "Arun Iyer", phone: "+91 99001 23456", vehicleNumber: "—" },
-    ],
-    createdAt: "2026-03-01T10:00:00Z",
-  },
-  {
-    id: 2,
-    title: "Griha Pravesh & Housewarming Pooja",
-    eventDate: "2026-03-22",
-    passCode: "PUJA-4419",
-    status: "UPCOMING",
-    guests: [
-      { name: "Suresh & Meena Rao", phone: "+91 98440 11223", vehicleNumber: "KA 04 KL 7781" },
-      { name: "Kavita Nair", phone: "+91 98200 44556", vehicleNumber: "KA 02 XY 5521" },
-    ],
-    createdAt: "2026-03-05T12:00:00Z",
-  },
-];
-
 export function GroupInviteManagement() {
   const navigate = useNavigate();
   const [invites, setInvites] = useState<GroupInvite[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [actionError, setActionError] = useState("");
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -73,23 +46,25 @@ export function GroupInviteManagement() {
   const [eventDate, setEventDate] = useState("");
   const [startTime, setStartTime] = useState("18:00");
   const [endTime, setEndTime] = useState("23:00");
+  const [createErr, setCreateErr] = useState("");
+  const [creating, setCreating] = useState(false);
 
   // Add Guest Form State
   const [guestName, setGuestName] = useState("");
   const [guestPhone, setGuestPhone] = useState("");
   const [guestVehicle, setGuestVehicle] = useState("");
+  const [guestErr, setGuestErr] = useState("");
+  const [addingGuest, setAddingGuest] = useState(false);
 
   const loadInvites = useCallback(async () => {
     setLoading(true);
+    setLoadError("");
     try {
       const data = await visitorService.getGroupInvites();
-      if (Array.isArray(data) && data.length > 0) {
-        setInvites(data);
-      } else {
-        setInvites(SAMPLE_GROUP_INVITES);
-      }
-    } catch {
-      setInvites(SAMPLE_GROUP_INVITES);
+      setInvites(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setInvites([]);
+      setLoadError(err instanceof Error ? err.message : "Failed to load group invites. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -116,10 +91,12 @@ export function GroupInviteManagement() {
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !eventDate) {
-      alert("Please enter title and date.");
+      setCreateErr("Please enter both an event title and date.");
       return;
     }
 
+    setCreateErr("");
+    setCreating(true);
     const payload: CreateGroupInviteRequest = {
       title: title.trim(),
       eventDate,
@@ -131,28 +108,25 @@ export function GroupInviteManagement() {
     try {
       const created = await visitorService.createGroupInvite(payload);
       setInvites((prev) => [created, ...prev]);
-    } catch {
-      const newInvite: GroupInvite = {
-        id: Date.now(),
-        title: payload.title,
-        eventDate: payload.eventDate,
-        passCode: `GRP-${Math.floor(1000 + Math.random() * 9000)}`,
-        status: "ACTIVE",
-        guests: [],
-        createdAt: new Date().toISOString(),
-      };
-      setInvites((prev) => [newInvite, ...prev]);
+      setTitle("");
+      setEventDate("");
+      setShowCreateModal(false);
+    } catch (err) {
+      setCreateErr(err instanceof Error ? err.message : "Could not create group invite. Please try again.");
+    } finally {
+      setCreating(false);
     }
-
-    setTitle("");
-    setEventDate("");
-    setShowCreateModal(false);
   };
 
   const handleAddGuestSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeInviteForGuest || !guestName.trim()) return;
+    if (!activeInviteForGuest || !guestName.trim()) {
+      setGuestErr("Please enter the guest name.");
+      return;
+    }
 
+    setGuestErr("");
+    setAddingGuest(true);
     const guest: GroupGuest = {
       name: guestName.trim(),
       phone: guestPhone.trim() || undefined,
@@ -160,39 +134,39 @@ export function GroupInviteManagement() {
     };
 
     try {
-      await visitorService.addGroupGuest(activeInviteForGuest.id, guest);
+      const updatedInvite = await visitorService.addGroupGuest(activeInviteForGuest.id, guest);
       setInvites((prev) =>
         prev.map((inv) =>
           inv.id === activeInviteForGuest.id
-            ? { ...inv, guests: [...(inv.guests || []), guest] }
+            ? {
+                ...inv,
+                ...(updatedInvite || {}),
+                guests: updatedInvite?.guests ?? [...(inv.guests || []), guest],
+              }
             : inv
         )
       );
-    } catch {
-      setInvites((prev) =>
-        prev.map((inv) =>
-          inv.id === activeInviteForGuest.id
-            ? { ...inv, guests: [...(inv.guests || []), guest] }
-            : inv
-        )
-      );
+      setGuestName("");
+      setGuestPhone("");
+      setGuestVehicle("");
+      setActiveInviteForGuest(null);
+    } catch (err) {
+      setGuestErr(err instanceof Error ? err.message : "Could not add guest to this pass. Please try again.");
+    } finally {
+      setAddingGuest(false);
     }
-
-    setGuestName("");
-    setGuestPhone("");
-    setGuestVehicle("");
-    setActiveInviteForGuest(null);
   };
 
   const handleCancelInvite = async (id: number) => {
     if (!window.confirm("Cancel this group invite? Guests will not be permitted entry using this pass.")) {
       return;
     }
+    setActionError("");
     try {
       await visitorService.cancelGroupInvite(id);
       setInvites((prev) => prev.filter((i) => i.id !== id));
-    } catch {
-      setInvites((prev) => prev.filter((i) => i.id !== id));
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not cancel group invite. Please try again.");
     }
   };
 
@@ -256,6 +230,12 @@ export function GroupInviteManagement() {
             </div>
 
             <form onSubmit={handleCreateSubmit} className="p-6 space-y-4 text-xs">
+              {createErr && (
+                <div className="bg-red-50 text-red-700 p-3 rounded-xl border border-red-200 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                  <span>{createErr}</span>
+                </div>
+              )}
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Occasion / Event Title *</label>
                 <input
@@ -311,9 +291,10 @@ export function GroupInviteManagement() {
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-2.5 px-4 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold transition shadow-md cursor-pointer"
+                  disabled={creating}
+                  className="flex-1 py-2.5 px-4 rounded-xl bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white font-bold transition shadow-md cursor-pointer"
                 >
-                  Create & Get Passcode
+                  {creating ? "Creating..." : "Create & Get Passcode"}
                 </button>
               </div>
             </form>
@@ -336,6 +317,12 @@ export function GroupInviteManagement() {
             </div>
 
             <form onSubmit={handleAddGuestSubmit} className="p-6 space-y-3 text-xs">
+              {guestErr && (
+                <div className="bg-red-50 text-red-700 p-3 rounded-xl border border-red-200 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                  <span>{guestErr}</span>
+                </div>
+              )}
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Guest / Family Name *</label>
                 <input
@@ -381,9 +368,10 @@ export function GroupInviteManagement() {
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-2 px-3 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold transition cursor-pointer"
+                  disabled={addingGuest}
+                  className="flex-1 py-2 px-3 rounded-xl bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white font-bold transition cursor-pointer"
                 >
-                  Add Guest
+                  {addingGuest ? "Adding..." : "Add Guest"}
                 </button>
               </div>
             </form>
@@ -413,7 +401,42 @@ export function GroupInviteManagement() {
         </button>
       </div>
 
+      {(loadError || actionError) && (
+        <div role="alert" className="bg-red-50 text-red-800 p-4 rounded-2xl border border-red-200 flex items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0" />
+            <span>{loadError || actionError}</span>
+          </div>
+          {loadError && (
+            <button
+              type="button"
+              onClick={() => void loadInvites()}
+              className="px-3 py-1.5 rounded-lg bg-white border border-red-200 text-red-700 font-semibold hover:bg-red-100 cursor-pointer"
+            >
+              Retry
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Invites Cards */}
+      {loading ? (
+        <div className="bg-white rounded-3xl p-10 border border-slate-200 text-center text-xs text-slate-500">
+          Loading group invites...
+        </div>
+      ) : !loadError && filteredInvites.length === 0 ? (
+        <div className="bg-white rounded-3xl p-10 border border-dashed border-slate-200 text-center space-y-2">
+          <Users className="w-8 h-8 text-slate-300 mx-auto" />
+          <p className="text-sm font-semibold text-slate-700">
+            {invites.length === 0 ? "No group invites created yet" : "No group invites match your search"}
+          </p>
+          <p className="text-xs text-slate-500">
+            {invites.length === 0
+              ? "Create a group invite to generate a real gate passcode backed by the community visitor service."
+              : "Try clearing or updating your search query."}
+          </p>
+        </div>
+      ) : (
       <div className="space-y-4">
         {filteredInvites.map((invite) => (
           <div
@@ -522,6 +545,7 @@ export function GroupInviteManagement() {
           </div>
         ))}
       </div>
+      )}
     </div>
   );
 }

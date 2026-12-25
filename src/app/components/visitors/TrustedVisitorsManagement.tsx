@@ -50,57 +50,17 @@ const TIME_WINDOWS = [
   "Weekends Only · 09:00 – 19:00",
 ];
 
-const SAMPLE_ENTRIES: WhitelistEntry[] = [
-  {
-    id: 101,
-    name: "Sunita Devi",
-    category: "Maid / Housekeeping",
-    phone: "+91 98765 43211",
-    vehicleNumber: "KA 03 EX 2910",
-    notes: "Daily morning housekeeping & dusting. Daily · 06:00 – 11:00",
-    isActive: true,
-    createdAt: "2026-01-10T08:00:00Z",
-  },
-  {
-    id: 102,
-    name: "Rajesh Kumar",
-    category: "Driver",
-    phone: "+91 98450 12345",
-    vehicleNumber: "KA 01 MJ 8820",
-    notes: "Office commute driver. Weekdays Only · 08:00 – 18:00",
-    isActive: true,
-    createdAt: "2026-01-15T09:30:00Z",
-  },
-  {
-    id: 103,
-    name: "Anjali Rao",
-    category: "Tutor / Teacher",
-    phone: "+91 97412 99881",
-    vehicleNumber: "KA 05 AB 1002",
-    notes: "Maths and Science evening tuition. Evening Shift · 16:00 – 21:00",
-    isActive: true,
-    createdAt: "2026-02-01T14:15:00Z",
-  },
-  {
-    id: 104,
-    name: "Babu Lal",
-    category: "Car Washer / Cleaner",
-    phone: "+91 91234 56789",
-    vehicleNumber: "—",
-    notes: "Morning basement vehicle cleaning. Morning Shift · 06:00 – 11:00",
-    isActive: false,
-    createdAt: "2026-02-10T06:00:00Z",
-  },
-];
-
 export function TrustedVisitorsManagement() {
   const navigate = useNavigate();
   const [entries, setEntries] = useState<WhitelistEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [actionError, setActionError] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [filterCategory, setFilterCategory] = useState("ALL");
   const [showAddModal, setShowAddModal] = useState(false);
   const [actionLoading, setActionLoading] = useState<number | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   // Form State
   const [name, setName] = useState("");
@@ -113,15 +73,13 @@ export function TrustedVisitorsManagement() {
 
   const loadWhitelist = useCallback(async () => {
     setLoading(true);
+    setLoadError("");
     try {
       const data = await visitorService.getWhitelist();
-      if (Array.isArray(data) && data.length > 0) {
-        setEntries(data);
-      } else {
-        setEntries(SAMPLE_ENTRIES);
-      }
-    } catch {
-      setEntries(SAMPLE_ENTRIES);
+      setEntries(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setEntries([]);
+      setLoadError(err instanceof Error ? err.message : "Failed to load trusted visitors. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -133,17 +91,15 @@ export function TrustedVisitorsManagement() {
 
   const handleToggleStatus = async (item: WhitelistEntry) => {
     setActionLoading(item.id);
+    setActionError("");
     const newStatus = !item.isActive;
     try {
-      await visitorService.toggleWhitelistStatus(item.id, newStatus);
+      const updated = await visitorService.toggleWhitelistStatus(item.id, newStatus);
       setEntries((prev) =>
-        prev.map((e) => (e.id === item.id ? { ...e, isActive: newStatus } : e))
+        prev.map((e) => (e.id === item.id ? { ...e, isActive: updated?.isActive ?? newStatus } : e))
       );
-    } catch {
-      // Local fallback
-      setEntries((prev) =>
-        prev.map((e) => (e.id === item.id ? { ...e, isActive: newStatus } : e))
-      );
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not update trusted visitor status.");
     } finally {
       setActionLoading(null);
     }
@@ -154,11 +110,12 @@ export function TrustedVisitorsManagement() {
       return;
     }
     setActionLoading(id);
+    setActionError("");
     try {
       await visitorService.removeFromWhitelist(id);
       setEntries((prev) => prev.filter((e) => e.id !== id));
-    } catch {
-      setEntries((prev) => prev.filter((e) => e.id !== id));
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not remove trusted visitor.");
     } finally {
       setActionLoading(null);
     }
@@ -171,6 +128,7 @@ export function TrustedVisitorsManagement() {
       return;
     }
     setFormErr("");
+    setSubmitting(true);
     const combinedNotes = `${notes ? notes + ". " : ""}${timeWindow}`;
     const payload: WhitelistRequest = {
       name: name.trim(),
@@ -183,25 +141,16 @@ export function TrustedVisitorsManagement() {
     try {
       const created = await visitorService.addToWhitelist(payload);
       setEntries((prev) => [created, ...prev]);
-    } catch {
-      const newEntry: WhitelistEntry = {
-        id: Date.now(),
-        name: payload.name,
-        phone: payload.phone,
-        category: payload.category,
-        vehicleNumber: payload.vehicleNumber,
-        notes: payload.notes,
-        isActive: true,
-        createdAt: new Date().toISOString(),
-      };
-      setEntries((prev) => [newEntry, ...prev]);
+      setName("");
+      setPhone("");
+      setVehicleNumber("");
+      setNotes("");
+      setShowAddModal(false);
+    } catch (err) {
+      setFormErr(err instanceof Error ? err.message : "Failed to add trusted visitor. Please try again.");
+    } finally {
+      setSubmitting(false);
     }
-
-    setName("");
-    setPhone("");
-    setVehicleNumber("");
-    setNotes("");
-    setShowAddModal(false);
   };
 
   const filteredEntries = entries.filter((e) => {
@@ -370,9 +319,10 @@ export function TrustedVisitorsManagement() {
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition shadow-md cursor-pointer"
+                  disabled={submitting}
+                  className="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold transition shadow-md cursor-pointer"
                 >
-                  Add to Whitelist
+                  {submitting ? "Adding..." : "Add to Whitelist"}
                 </button>
               </div>
             </form>
@@ -417,7 +367,42 @@ export function TrustedVisitorsManagement() {
         </button>
       </div>
 
+      {(loadError || actionError) && (
+        <div role="alert" className="bg-red-50 text-red-800 p-4 rounded-2xl border border-red-200 flex items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0" />
+            <span>{loadError || actionError}</span>
+          </div>
+          {loadError && (
+            <button
+              type="button"
+              onClick={() => void loadWhitelist()}
+              className="px-3 py-1.5 rounded-lg bg-white border border-red-200 text-red-700 font-semibold hover:bg-red-100 cursor-pointer"
+            >
+              Retry
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Whitelist Cards Grid */}
+      {loading ? (
+        <div className="bg-white rounded-2xl p-10 border border-slate-200 text-center text-xs text-slate-500">
+          Loading trusted visitors...
+        </div>
+      ) : !loadError && filteredEntries.length === 0 ? (
+        <div className="bg-white rounded-2xl p-10 border border-dashed border-slate-200 text-center space-y-2">
+          <UserCheck className="w-8 h-8 text-slate-300 mx-auto" />
+          <p className="text-sm font-semibold text-slate-700">
+            {entries.length === 0 ? "No trusted visitors configured yet" : "No trusted visitors match your search"}
+          </p>
+          <p className="text-xs text-slate-500">
+            {entries.length === 0
+              ? "Add recurring domestic help or regular visitors so security can verify them against real community whitelist records."
+              : "Try clearing or changing your search query or category filter."}
+          </p>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {filteredEntries.map((item) => (
           <div
@@ -498,6 +483,7 @@ export function TrustedVisitorsManagement() {
           </div>
         ))}
       </div>
+      )}
     </div>
   );
 }
