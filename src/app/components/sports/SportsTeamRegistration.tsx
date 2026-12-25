@@ -46,8 +46,11 @@ export function SportsTeamRegistration({ eventId, event, onClose, onSuccess }: P
 
   useEffect(() => {
     playerCategoryService.getCategories().then((cats) => {
-      setCategories(cats);
-      if (cats.length > 0) setCategoryId(cats[0].id);
+      const list = Array.isArray(cats) ? cats : [];
+      setCategories(list);
+      if (list.length > 0) setCategoryId(list[0].id);
+    }).catch(() => {
+      setCategories([]);
     });
   }, []);
 

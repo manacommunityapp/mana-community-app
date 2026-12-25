@@ -59,7 +59,10 @@ export default function GuardPayrollTestDashboard() {
   const [tab, setTab] = useState(0);
 
   useEffect(() => {
-    fetch('/api/guard-payroll-test/dashboard').then(r => r.json()).then(setData).catch(() => setData(DEMO));
+    fetch('/api/guard-payroll-test/dashboard')
+      .then(r => { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+      .then(d => setData(d && !Array.isArray(d) && typeof d === 'object' && typeof d.totalTests === 'number' ? { ...DEMO, ...d } : DEMO))
+      .catch(() => setData(DEMO));
   }, []);
 
   return (

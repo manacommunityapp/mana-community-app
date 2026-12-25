@@ -50,8 +50,11 @@ export default function TrainerPrograms() {
         wellnessService.listPrograms(difficulty || undefined),
         wellnessService.getTodaysProgram().catch(() => null),
       ]);
-      setPrograms(progs);
+      setPrograms(Array.isArray(progs) ? progs : []);
       setEnrollment(today);
+    } catch {
+      setPrograms([]);
+      setEnrollment(null);
     } finally {
       setLoading(false);
     }

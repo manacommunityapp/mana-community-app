@@ -383,7 +383,7 @@ export function ResourceBookingDashboard() {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center p-6 text-center">
         <AlertCircle className="w-12 h-12 text-red-400 mb-4" />
-        <p className="text-lg font-black text-foreground mb-2">Something went wrong</p>
+        <p className="text-lg font-black text-foreground mb-2">Could not load bookings</p>
         <p className="text-muted-foreground text-sm mb-6">{error}</p>
         <button
           onClick={fetchInitialData}

@@ -39,9 +39,9 @@ export function DeliverySlotManager({ vendorId, communityId }: { vendorId?: numb
   useEffect(() => {
     setLoading(true);
     if (tab === 'slots') {
-      foodOpsService.getSlots(vid, cid).then(setSlots).finally(() => setLoading(false));
+      foodOpsService.getSlots(vid, cid).then((res) => setSlots(Array.isArray(res) ? res : [])).catch(() => setSlots([])).finally(() => setLoading(false));
     } else {
-      foodOpsService.getSlotTemplates(vid, cid).then(setTemplates).finally(() => setLoading(false));
+      foodOpsService.getSlotTemplates(vid, cid).then((res) => setTemplates(Array.isArray(res) ? res : [])).catch(() => setTemplates([])).finally(() => setLoading(false));
     }
   }, [tab, vid, cid]);
 

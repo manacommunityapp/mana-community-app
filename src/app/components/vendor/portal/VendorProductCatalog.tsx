@@ -66,7 +66,9 @@ export function VendorProductCatalog() {
     setLoading(true);
     try {
       const data = await vendorCommerceService.getProducts();
-      setProducts(data);
+      setProducts(Array.isArray(data) ? data : []);
+    } catch {
+      setProducts([]);
     } finally {
       setLoading(false);
     }

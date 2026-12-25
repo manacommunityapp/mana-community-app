@@ -61,7 +61,10 @@ export default function WhatsappBotTestDashboard() {
   const [tab, setTab] = useState(0);
 
   useEffect(() => {
-    fetch('/api/whatsapp-bot-test/dashboard').then(r => r.json()).then(setData).catch(() => setData(DEMO));
+    fetch('/api/whatsapp-bot-test/dashboard')
+      .then(r => { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+      .then(d => setData(d && !Array.isArray(d) && Array.isArray(d.buttonTests) ? d : DEMO))
+      .catch(() => setData(DEMO));
   }, []);
 
   return (
