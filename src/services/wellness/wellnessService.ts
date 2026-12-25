@@ -1,5 +1,7 @@
 import { apiClient } from '../common/apiClient';
 import type {
+  AiMealAnalysisResponse,
+  MealType,
   WellnessProfileDto,
   MealLogDto,
   WaterLogDto,
@@ -50,21 +52,24 @@ export const wellnessService = {
 
   // Challenges
   getChallenges: (status?: ChallengeStatus) => apiClient.get<WellnessChallengeDto[]>(`${BASE}/challenges${status ? `?status=${status}` : ''}`),
+  createChallenge: (dto: Omit<WellnessChallengeDto, 'id' | 'status'>) => apiClient.post<WellnessChallengeDto>(`${BASE}/challenges`, dto),
+  cancelChallenge: (id: number) => apiClient.post<void>(`${BASE}/challenges/${id}/cancel`, {}),
   joinChallenge: (id: number) => apiClient.post<ChallengeParticipantDto>(`${BASE}/challenges/${id}/join`, {}),
   updateProgress: (id: number, progress: number) => apiClient.put<ChallengeParticipantDto>(`${BASE}/challenges/${id}/progress?progress=${progress}`, {}),
 
   // Providers
   getProviders: (type?: WellnessProviderType) => apiClient.get<WellnessProviderDto[]>(`${BASE}/providers${type ? `?type=${type}` : ''}`),
 
+  addProvider: (dto: Omit<WellnessProviderDto, 'id'>) => apiClient.post<WellnessProviderDto>(`${BASE}/providers`, dto),
+  removeProvider: (id: number) => apiClient.delete<void>(`${BASE}/providers/${id}`),
+
   // Accountability Alerts
   getAlerts: () => apiClient.get<AccountabilityAlertDto[]>(`${BASE}/alerts`),
   markAlertRead: (id: number) => apiClient.put<void>(`${BASE}/alerts/${id}/read`, {}),
-  sendAlert: (alertType: string, message: string, data?: unknown) =>
-    apiClient.post<AccountabilityAlertDto>(`${BASE}/alerts`, { alertType, message, data }),
 
-  // Analyze meal (AI)
-  analyzeMeal: (req: { text?: string; photoBase64?: string; mealType: string }) =>
-    apiClient.post(`${BASE}/meals/analyze`, req),
+  // Looks typed foods up in the food list
+  analyzeMeal: (text: string, mealType: MealType) =>
+    apiClient.post<AiMealAnalysisResponse>(`${BASE}/meals/analyze`, { text, mealType }),
 
   // Workouts
   getWorkouts: (date: string) => apiClient.get<WorkoutLogDto[]>(`${BASE}/workouts?date=${date}`),

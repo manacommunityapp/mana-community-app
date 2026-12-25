@@ -16,7 +16,7 @@ export function MoveRequestManager() {
   const [expanded, setExpanded] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ moveType: 'MOVE_IN' as MoveType, plannedDate: '', vehicleNumber: '', moversCompany: '', notes: '' });
+  const [form, setForm] = useState({ moveType: 'MOVE_IN' as MoveType, flatNumber: '', plannedDate: '', vehicleNumber: '', moversCompany: '', notes: '' });
   const [submitting, setSubmitting] = useState(false);
 
   const load = async () => {
@@ -55,12 +55,12 @@ export function MoveRequestManager() {
   };
 
   const submitRequest = async () => {
-    if (!form.plannedDate) return;
+    if (!form.plannedDate || !form.flatNumber.trim()) return;
     setSubmitting(true);
     try {
-      await communityOpsService.createMoveRequest(form);
+      await communityOpsService.createMoveRequest({ ...form, flatNumber: form.flatNumber.trim() });
       setShowForm(false);
-      setForm({ moveType: 'MOVE_IN', plannedDate: '', vehicleNumber: '', moversCompany: '', notes: '' });
+      setForm({ moveType: 'MOVE_IN', flatNumber: '', plannedDate: '', vehicleNumber: '', moversCompany: '', notes: '' });
       load();
     } catch { /* handled */ } finally { setSubmitting(false); }
   };
@@ -92,6 +92,7 @@ export function MoveRequestManager() {
             </div>
           </div>
           {[
+            { label: 'Flat Number *', key: 'flatNumber', type: 'text', placeholder: 'e.g. A-302' },
             { label: 'Planned Date *', key: 'plannedDate', type: 'date' },
             { label: 'Vehicle Number', key: 'vehicleNumber', type: 'text', placeholder: 'e.g. KA01AB1234' },
             { label: 'Movers Company', key: 'moversCompany', type: 'text', placeholder: 'Company name' },

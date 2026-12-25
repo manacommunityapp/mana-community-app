@@ -1,12 +1,15 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import {
   Trophy, Users, Calendar, Award, Flame, Zap, Footprints,
-  Droplets, Apple, Target, Star, ChevronDown, ChevronUp,
-  Plus, CheckCircle, TrendingUp, Medal, X,
+  Droplets, Apple, Target, Star,
+  Plus, CheckCircle, TrendingUp, X,
 } from 'lucide-react';
+import { useAuth } from '../../../contexts/AuthContext';
+import { extractApiErrorMessage } from '../../../services/admin/emailAdminService';
 import { wellnessService } from '../../../services/wellness/wellnessService';
-import type { WellnessChallengeDto, ChallengeStatus, ChallengeParticipantDto } from '../../../types/wellness';
+import ChallengeForm from './ChallengeForm';
+import type { WellnessChallengeDto, ChallengeStatus } from '../../../types/wellness';
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 
@@ -33,20 +36,7 @@ function daysElapsed(start: string) {
   return Math.max(0, Math.floor(diff / 86400000));
 }
 
-// Mock leaderboard for a challenge (backend doesn't expose /leaderboard yet)
-function mockLeaderboard(challenge: WellnessChallengeDto): { rank: number; name: string; progress: number; completed: boolean }[] {
-  const seed = challenge.id * 7;
-  const names = ['Ravi Kumar', 'Deepak Nair', 'Anitha Reddy', 'Kavya S', 'Rohit Menon', 'Suresh Babu', 'Tarun Reddy', 'Imran Khan'];
-  const count = Math.min(8, (seed % 5) + 4);
-  return Array.from({ length: count }, (_, i) => ({
-    rank: i + 1,
-    name: names[i % names.length],
-    progress: Math.max(10, 100 - i * 11 - (seed % 7)),
-    completed: i < 2 && challenge.status === 'COMPLETED',
-  }));
-}
-
-type ViewTab = 'discover' | 'my' | 'leaderboard';
+type ViewTab = 'discover' | 'my';
 
 // ─── progress modal ───────────────────────────────────────────────────────────
 
@@ -99,19 +89,20 @@ function ProgressModal({
 
 function ChallengeCard({
   challenge,
-  joined,
-  myProgress,
+  busy,
+  canCancel,
   onJoin,
   onUpdateProgress,
-  onViewLeaderboard,
+  onCancel,
 }: {
   challenge: WellnessChallengeDto;
-  joined: boolean;
-  myProgress?: number;
+  busy: boolean;
+  canCancel: boolean;
   onJoin: (c: WellnessChallengeDto) => void;
   onUpdateProgress: (c: WellnessChallengeDto) => void;
-  onViewLeaderboard: (c: WellnessChallengeDto) => void;
+  onCancel: (c: WellnessChallengeDto) => void;
 }) {
+  const { joined, myProgress } = challenge;
   const meta = TYPE_META[challenge.challengeType] ?? TYPE_META.CUSTOM;
   const Icon = meta.icon;
   const left = daysLeft(challenge.endDate);
@@ -200,9 +191,9 @@ function ChallengeCard({
 
         {/* Actions */}
         <div className="flex gap-2 pt-1">
-          {!joined && challenge.status === 'ACTIVE' && (
-            <button type="button" onClick={() => onJoin(challenge)}
-              className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 cursor-pointer transition">
+          {!joined && (challenge.status === 'ACTIVE' || challenge.status === 'UPCOMING') && (
+            <button type="button" onClick={() => onJoin(challenge)} disabled={busy}
+              className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 cursor-pointer transition disabled:opacity-50">
               <Plus className="w-3.5 h-3.5" />Join Challenge
             </button>
           )}
@@ -212,10 +203,12 @@ function ChallengeCard({
               <TrendingUp className="w-3.5 h-3.5" />Update Progress
             </button>
           )}
-          <button type="button" onClick={() => onViewLeaderboard(challenge)}
-            className="flex items-center gap-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
-            <Trophy className="w-3.5 h-3.5 text-amber-500" />Board
-          </button>
+          {canCancel && (challenge.status === 'ACTIVE' || challenge.status === 'UPCOMING') && (
+            <button type="button" onClick={() => onCancel(challenge)} disabled={busy}
+              className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-50">
+              Cancel challenge
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -229,45 +222,53 @@ export default function WellnessChallenges() {
   const [statusTab, setStatusTab] = useState<ChallengeStatus>('ACTIVE');
   const [challenges, setChallenges] = useState<WellnessChallengeDto[]>([]);
   const [loading, setLoading] = useState(true);
-  // Track which challenges the user has joined + their progress (localStorage)
-  const [joined, setJoined] = useState<Record<number, number>>(() => {
-    try { return JSON.parse(localStorage.getItem('mana_challenge_progress') || '{}'); } catch { return {}; }
-  });
   const [progressModal, setProgressModal] = useState<WellnessChallengeDto | null>(null);
-  const [leaderboard, setLeaderboard] = useState<WellnessChallengeDto | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const { isAdmin } = useAuth();
 
-  useEffect(() => { load(); }, [statusTab, viewTab]);
+  useEffect(() => { load(); }, []);
 
   async function load() {
     setLoading(true);
+    setError('');
     try {
-      const status = viewTab === 'my' ? undefined : statusTab;
-      setChallenges(await wellnessService.getChallenges(status));
-    } catch (e) { console.error(e); }
-    finally { setLoading(false); }
+      setChallenges(await wellnessService.getChallenges());
+    } catch (e) {
+      setError(extractApiErrorMessage(e, 'Challenges could not be loaded.'));
+    } finally { setLoading(false); }
   }
 
-  async function handleJoin(challenge: WellnessChallengeDto) {
+  /** Runs one change, then reads the list again so the page shows what was really saved. */
+  async function change(action: () => Promise<unknown>, failed: string): Promise<boolean> {
+    setBusy(true);
+    setError('');
     try {
-      await wellnessService.joinChallenge(challenge.id);
-    } catch { /* continue even if API fails */ }
-    const updated = { ...joined, [challenge.id]: 0 };
-    setJoined(updated);
-    localStorage.setItem('mana_challenge_progress', JSON.stringify(updated));
+      await action();
+      setChallenges(await wellnessService.getChallenges());
+      return true;
+    } catch (e) {
+      setError(extractApiErrorMessage(e, failed));
+      return false;
+    } finally { setBusy(false); }
   }
 
-  async function handleSaveProgress(challenge: WellnessChallengeDto, value: number) {
-    try {
-      await wellnessService.updateProgress(challenge.id, value);
-    } catch { /* continue */ }
-    const updated = { ...joined, [challenge.id]: value };
-    setJoined(updated);
-    localStorage.setItem('mana_challenge_progress', JSON.stringify(updated));
+  const handleJoin = (c: WellnessChallengeDto) =>
+    change(() => wellnessService.joinChallenge(c.id), 'You could not join this challenge.');
+
+  async function handleSaveProgress(c: WellnessChallengeDto, value: number) {
+    await change(() => wellnessService.updateProgress(c.id, value), 'Your progress was not saved.');
     setProgressModal(null);
   }
 
-  const myChallenges = useMemo(() => challenges.filter(c => joined[c.id] !== undefined), [challenges, joined]);
-  const displayChallenges = viewTab === 'my' ? myChallenges : challenges;
+  async function handleCancel(c: WellnessChallengeDto) {
+    if (!window.confirm(`Cancel "${c.title}"? Members will no longer see it.`)) return;
+    await change(() => wellnessService.cancelChallenge(c.id), 'The challenge was not cancelled.');
+  }
+
+  const myChallenges = challenges.filter(c => c.joined);
+  const displayChallenges = viewTab === 'my' ? myChallenges : challenges.filter(c => c.status === statusTab);
 
   return (
     <div className="space-y-5 p-4 sm:p-6 max-w-2xl mx-auto">
@@ -280,21 +281,42 @@ export default function WellnessChallenges() {
           </div>
           <div>
             <h1 className="text-lg font-black text-slate-900 dark:text-white">Fitness Challenges</h1>
-            <p className="text-xs text-slate-500 mt-0.5">Community-wide goals &amp; leaderboards</p>
+            <p className="text-xs text-slate-500 mt-0.5">Set by your society</p>
           </div>
         </div>
-        <Link to="/wellness/profile"
-          className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline">
-          Set Goals
-        </Link>
+        <div className="flex items-center gap-3">
+          {isAdmin && (
+            <button type="button" onClick={() => setAdding(true)}
+              className="flex items-center gap-1 px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 cursor-pointer">
+              <Plus className="w-3.5 h-3.5" />Add challenge
+            </button>
+          )}
+          <Link to="/wellness/profile"
+            className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline">
+            Set Goals
+          </Link>
+        </div>
       </div>
+
+      {error && (
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-xl bg-red-50 dark:bg-red-950/40 p-3 text-xs text-red-700 dark:text-red-300">
+          <span>{error}</span>
+          <button type="button" onClick={load} className="font-bold underline cursor-pointer">Reload</button>
+        </div>
+      )}
+
+      {adding && (
+        <ChallengeForm
+          onClose={() => setAdding(false)}
+          onSaved={(c) => { setAdding(false); setViewTab('discover'); setStatusTab(c.status); load(); }}
+        />
+      )}
 
       {/* View tabs */}
       <div className="flex bg-slate-100 dark:bg-slate-800 rounded-xl p-1 gap-1">
         {([
           { id: 'discover'    as const, label: 'Discover',    icon: Flame   },
           { id: 'my'          as const, label: 'My Challenges',icon: CheckCircle },
-          { id: 'leaderboard' as const, label: 'Top Finishers',icon: Medal  },
         ] as const).map(t => (
           <button key={t.id} type="button" onClick={() => setViewTab(t.id)}
             className={`flex-1 flex items-center justify-center gap-1 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
@@ -302,127 +324,58 @@ export default function WellnessChallenges() {
             }`}>
             <t.icon className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">{t.label}</span>
-            {t.id === 'my' && Object.keys(joined).length > 0 && (
-              <span className="text-[9px] font-black bg-indigo-600 text-white rounded-full px-1 ml-0.5">{Object.keys(joined).length}</span>
+            {t.id === 'my' && myChallenges.length > 0 && (
+              <span className="text-[9px] font-black bg-indigo-600 text-white rounded-full px-1 ml-0.5">{myChallenges.length}</span>
             )}
           </button>
         ))}
       </div>
 
       {/* ════ DISCOVER / MY CHALLENGES ════ */}
-      {(viewTab === 'discover' || viewTab === 'my') && (
-        <>
-          {/* Status filter (only on Discover) */}
-          {viewTab === 'discover' && (
-            <div className="flex gap-1.5">
-              {(['ACTIVE', 'UPCOMING', 'COMPLETED'] as ChallengeStatus[]).map(s => (
-                <button key={s} type="button" onClick={() => setStatusTab(s)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
-                    statusTab === s ? 'bg-amber-500 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200'
-                  }`}>
-                  {s.charAt(0) + s.slice(1).toLowerCase()}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {loading ? (
-            <div className="flex items-center justify-center h-32">
-              <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-amber-500" />
-            </div>
-          ) : displayChallenges.length === 0 ? (
-            <div className="text-center py-14 bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-700 rounded-2xl">
-              <Trophy className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-              <p className="text-sm text-slate-400">
-                {viewTab === 'my' ? "You haven't joined any challenges yet." : `No ${statusTab.toLowerCase()} challenges.`}
-              </p>
-              {viewTab === 'my' && (
-                <button type="button" onClick={() => setViewTab('discover')}
-                  className="mt-3 px-4 py-2 rounded-xl bg-amber-500 text-white text-xs font-bold hover:bg-amber-600 cursor-pointer">
-                  Browse Challenges
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {displayChallenges.map(c => (
-                <ChallengeCard
-                  key={c.id}
-                  challenge={c}
-                  joined={joined[c.id] !== undefined}
-                  myProgress={joined[c.id]}
-                  onJoin={handleJoin}
-                  onUpdateProgress={setProgressModal}
-                  onViewLeaderboard={setLeaderboard}
-                />
-              ))}
-            </div>
-          )}
-        </>
+      {/* Status filter (only on Discover) */}
+      {viewTab === 'discover' && (
+        <div className="flex gap-1.5">
+          {(['ACTIVE', 'UPCOMING', 'COMPLETED'] as ChallengeStatus[]).map(s => (
+            <button key={s} type="button" onClick={() => setStatusTab(s)}
+              className={`px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
+                statusTab === s ? 'bg-amber-500 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200'
+              }`}>
+              {s.charAt(0) + s.slice(1).toLowerCase()}
+            </button>
+          ))}
+        </div>
       )}
 
-      {/* ════ TOP FINISHERS ════ */}
-      {viewTab === 'leaderboard' && (
-        <div className="space-y-4">
-          {loading ? (
-            <div className="flex items-center justify-center h-32">
-              <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-amber-500" />
-            </div>
-          ) : challenges.length === 0 ? (
-            <div className="text-center py-14 text-slate-400 text-sm">No challenges available.</div>
-          ) : (
-            challenges.filter(c => c.status === 'ACTIVE' || c.status === 'COMPLETED').map(c => {
-              const board = mockLeaderboard(c);
-              const meta = TYPE_META[c.challengeType] ?? TYPE_META.CUSTOM;
-              const Icon = meta.icon;
-              return (
-                <div key={c.id} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
-                  {/* Header */}
-                  <div className={`px-4 py-3 flex items-center gap-2 ${meta.bg}`}>
-                    <Icon className={`w-4 h-4 ${meta.color}`} />
-                    <p className="text-sm font-bold text-slate-900 dark:text-white flex-1 truncate">{c.title}</p>
-                    <span className="text-[10px] font-bold text-slate-500">{board.length} participants</span>
-                  </div>
-                  {/* Podium top 3 */}
-                  <div className="px-4 py-3 flex justify-center gap-2 sm:gap-4">
-                    {[board[1], board[0], board[2]].map((entry, podiumIdx) => {
-                      if (!entry) return <div key={podiumIdx} className="flex-1" />;
-                      const heights = ['h-16', 'h-20', 'h-14'];
-                      const medals = ['🥈', '🥇', '🥉'];
-                      return (
-                        <div key={entry.rank} className="flex flex-col items-center gap-1 flex-1">
-                          <div className="w-9 h-9 rounded-full bg-gradient-to-br from-indigo-400 to-violet-500 flex items-center justify-center text-white text-xs font-bold">
-                            {getInitials(entry.name)}
-                          </div>
-                          <p className="text-[10px] font-bold text-slate-700 dark:text-slate-300 text-center leading-tight">{entry.name.split(' ')[0]}</p>
-                          <div className={`w-full ${heights[podiumIdx]} rounded-t-xl flex flex-col items-center justify-end pb-1 ${podiumIdx === 1 ? 'bg-amber-100 dark:bg-amber-900/30' : 'bg-slate-100 dark:bg-slate-800'}`}>
-                            <span className="text-lg">{medals[podiumIdx]}</span>
-                            <span className="text-[10px] font-black text-slate-700 dark:text-slate-300">{entry.progress}%</span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                  {/* Rest of leaderboard */}
-                  <div className="px-4 pb-3 space-y-2">
-                    {board.slice(3).map(entry => (
-                      <div key={entry.rank} className="flex items-center gap-3">
-                        <span className="w-5 text-[10px] font-black text-slate-400 text-right">{entry.rank}</span>
-                        <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-slate-400 to-slate-500 flex items-center justify-center text-white text-[10px] font-bold">
-                          {getInitials(entry.name)}
-                        </div>
-                        <p className="text-xs font-bold text-slate-700 dark:text-slate-300 flex-1">{entry.name}</p>
-                        <div className="w-24 h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                          <div className="h-full bg-indigo-400 rounded-full" style={{ width: `${entry.progress}%` }} />
-                        </div>
-                        <span className="text-[10px] font-bold text-slate-500 w-8 text-right">{entry.progress}%</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              );
-            })
+      {loading ? (
+        <div className="flex items-center justify-center h-32">
+          <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-amber-500" />
+        </div>
+      ) : displayChallenges.length === 0 ? (
+        <div className="text-center py-14 bg-white dark:bg-slate-900 border border-dashed border-slate-200 dark:border-slate-700 rounded-2xl">
+          <Trophy className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+          <p className="text-sm text-slate-400">
+            {viewTab === 'my' ? "You haven't joined any challenges yet." : `No ${statusTab.toLowerCase()} challenges.`}
+          </p>
+          {viewTab === 'my' && (
+            <button type="button" onClick={() => setViewTab('discover')}
+              className="mt-3 px-4 py-2 rounded-xl bg-amber-500 text-white text-xs font-bold hover:bg-amber-600 cursor-pointer">
+              Browse Challenges
+            </button>
           )}
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {displayChallenges.map(c => (
+            <ChallengeCard
+              key={c.id}
+              challenge={c}
+              busy={busy}
+              canCancel={isAdmin && c.communityId != null}
+              onJoin={handleJoin}
+              onUpdateProgress={setProgressModal}
+              onCancel={handleCancel}
+            />
+          ))}
         </div>
       )}
 
@@ -430,46 +383,11 @@ export default function WellnessChallenges() {
       {progressModal && (
         <ProgressModal
           challenge={progressModal}
-          current={joined[progressModal.id] ?? 0}
+          current={progressModal.myProgress ?? 0}
           onSave={(v) => handleSaveProgress(progressModal, v)}
           onClose={() => setProgressModal(null)}
         />
       )}
-
-      {/* Leaderboard modal (from card button) */}
-      {leaderboard && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-sm p-5 shadow-2xl space-y-3 max-h-[80vh] overflow-y-auto">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-                <Trophy className="w-4 h-4 text-amber-500" />{leaderboard.title}
-              </h3>
-              <button type="button" onClick={() => setLeaderboard(null)} className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
-                <X className="w-4 h-4 text-slate-400" />
-              </button>
-            </div>
-            <div className="space-y-2">
-              {mockLeaderboard(leaderboard).map(entry => (
-                <div key={entry.rank} className="flex items-center gap-3">
-                  <span className={`w-6 text-xs font-black text-center ${entry.rank <= 3 ? 'text-amber-500' : 'text-slate-400'}`}>
-                    {entry.rank === 1 ? '🥇' : entry.rank === 2 ? '🥈' : entry.rank === 3 ? '🥉' : entry.rank}
-                  </span>
-                  <p className="text-xs font-bold text-slate-800 dark:text-slate-200 flex-1">{entry.name}</p>
-                  <div className="w-20 h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                    <div className="h-full bg-indigo-500 rounded-full" style={{ width: `${entry.progress}%` }} />
-                  </div>
-                  <span className="text-[10px] font-black text-indigo-600 dark:text-indigo-400 w-8 text-right">{entry.progress}%</span>
-                  {entry.completed && <CheckCircle className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" />}
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
-}
-
-function getInitials(name: string) {
-  return name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
 }

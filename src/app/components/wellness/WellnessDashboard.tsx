@@ -58,7 +58,7 @@ export default function WellnessDashboard() {
             <h1 className="text-2xl font-bold flex items-center gap-2">
               <Heart className="h-6 w-6" /> Mana Health Buddy
             </h1>
-            <p className="text-emerald-100 mt-1">Your AI-powered wellness companion</p>
+            <p className="text-emerald-100 mt-1">Your wellness companion</p>
             {streak && (
               <div className="flex flex-wrap items-center gap-2 mt-2">
                 {streak.currentStreakDays > 0 && (
@@ -202,9 +202,6 @@ export default function WellnessDashboard() {
                       <p className="font-medium text-sm">{meal.mealType}</p>
                       <p className="text-xs text-muted-foreground">
                         {meal.items?.length ?? 0} items
-                        {meal.sourceType?.startsWith('AI') && (
-                          <Badge variant="secondary" className="ml-2 text-[10px] px-1 py-0">AI</Badge>
-                        )}
                       </p>
                     </div>
                   </div>
