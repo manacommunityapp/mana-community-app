@@ -3,6 +3,7 @@ import { Droplets, Plus } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { Progress } from '../ui/progress';
 import { Button } from '../ui/button';
+import { fmtLocalDate } from '../calendar/calendarDateUtils';
 import { wellnessService } from '../../../services/wellness/wellnessService';
 import type { WaterLogDto } from '../../../types/wellness';
 
@@ -14,7 +15,7 @@ const QUICK_ADD = [
 ];
 
 export default function WaterTracker() {
-  const today = new Date().toISOString().split('T')[0];
+  const today = fmtLocalDate(new Date());
   const [logs, setLogs] = useState<WaterLogDto[]>([]);
   const [totalMl, setTotalMl] = useState(0);
   const targetMl = 2500;
