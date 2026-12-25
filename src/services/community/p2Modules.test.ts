@@ -28,7 +28,6 @@ vi.mock("../common/apiClient", () => ({
 import { apiClient } from "../common/apiClient";
 import { feedService } from "./feedService";
 import { eventService } from "../events/eventService";
-import { healthService } from "../healthService";
 
 describe("Phase 2 Community Feed, Events & Health Fixes", () => {
   beforeEach(() => {
@@ -73,17 +72,5 @@ describe("Phase 2 Community Feed, Events & Health Fixes", () => {
       .mockRejectedValueOnce(new Error("500 cultural"));
 
     await expect(eventService.getMyRegistrations()).rejects.toThrow(/Unable to load your event registrations/);
-  });
-
-  it("marks healthService as local preview and scopes storage per community and user", () => {
-    expect(healthService.isLocalPreview).toBe(true);
-
-    mockLocalStorage.setItem("mana_user", JSON.stringify({ id: 11, communityId: 1 }));
-    const keyUser1 = healthService.getScopedStorageKey("mana_health_medical_records");
-    expect(keyUser1).toBe("mana_health_medical_records:c_1_u_11");
-
-    mockLocalStorage.setItem("mana_user", JSON.stringify({ id: 22, communityId: 2 }));
-    const keyUser2 = healthService.getScopedStorageKey("mana_health_medical_records");
-    expect(keyUser2).toBe("mana_health_medical_records:c_2_u_22");
   });
 });

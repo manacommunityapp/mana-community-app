@@ -278,7 +278,6 @@ const ManaPayHub = lazyRoute(() => import("./components/payments/unified/ManaPay
 
 // New cross-module parity components
 const PersonalFinanceDashboard = lazyRoute(() => import("./components/personal-finance/PersonalFinanceDashboard"), "PersonalFinanceDashboard");
-const HealthDashboard = lazyRoute(() => import("./components/health/HealthDashboard"), "HealthDashboard");
 const WellnessDashboard = lazyRoute(() => import("./components/wellness/WellnessDashboard"));
 const FoodJournal = lazyRoute(() => import("./components/wellness/FoodJournal"));
 const MealLogger = lazyRoute(() => import("./components/wellness/MealLogger"));
@@ -312,7 +311,6 @@ const CommuteDashboard = lazyRoute(() => import("./components/commute/CommuteDas
 const MobilityDashboard = lazyRoute(() => import("./components/mobility/MobilityDashboard"), "MobilityDashboard");
 const SchoolBusLiveTracker = lazyRoute(() => import("./components/mobility/SchoolBusLiveTracker"), "SchoolBusLiveTracker");
 const BbpsUtilityPaymentHub = lazyRoute(() => import("./components/finance/BbpsUtilityPaymentHub"), "BbpsUtilityPaymentHub");
-const TelehealthVideoRoom = lazyRoute(() => import("./components/healthcare/TelehealthVideoRoom"), "TelehealthVideoRoom");
 const CommunityForumHub = lazyRoute(() => import("./components/forum/CommunityForumHub"), "CommunityForumHub");
 const ProjectsDashboard = lazyRoute(() => import("./components/projects/ProjectsDashboard"), "ProjectsDashboard");
 const AutomationDashboard = lazyRoute(() => import("./components/automation/AutomationDashboard"), "AutomationDashboard");
@@ -927,7 +925,7 @@ export const router = createBrowserRouter([
       // ── New Modules (Web-Mobile Parity) ──────────────
       { path: "personal-finance", element: <PermissionGuard anyModules={["PERSONAL_FINANCE", "FINANCE_MGMT"]}><PersonalFinanceDashboard /></PermissionGuard> },
       { path: "khatabook", element: <PermissionGuard anyModules={["PERSONAL_FINANCE", "FINANCE_MGMT"]}><KhataBook /></PermissionGuard> },
-      { path: "health-dashboard", element: <PermissionGuard requiredModule="HEALTH"><ConsentGate purpose="HEALTH_RECORDS"><HealthDashboard /></ConsentGate></PermissionGuard> },
+      { path: "health-dashboard", element: <Navigate to="/health" replace /> },
       {
         path: "wellness",
         element: <PermissionGuard requiredModule="HEALTH"><Outlet /></PermissionGuard>,
@@ -990,9 +988,9 @@ export const router = createBrowserRouter([
       { path: "food-ops", element: <FoodOpsHub /> },
       // ── Healthcare Operations ─────────────────────────────────────────────
       { path: "healthcare", element: <PermissionGuard adminOnly><ConsentGate purpose="HEALTH_RECORDS"><HealthcareHub /></ConsentGate></PermissionGuard> },
-      { path: "healthcare/video-room", element: <ConsentGate purpose="HEALTH_RECORDS"><TelehealthVideoRoom /></ConsentGate> },
-      { path: "healthcare/video-room/:appointmentId", element: <ConsentGate purpose="HEALTH_RECORDS"><TelehealthVideoRoom /></ConsentGate> },
-      { path: "health/video-room", element: <ConsentGate purpose="HEALTH_RECORDS"><TelehealthVideoRoom /></ConsentGate> },
+      { path: "healthcare/video-room", element: <Navigate to="/health?tab=appointments" replace /> },
+      { path: "healthcare/video-room/:appointmentId", element: <Navigate to="/health?tab=appointments" replace /> },
+      { path: "health/video-room", element: <Navigate to="/health?tab=appointments" replace /> },
       { path: "healthcare-ops", element: <PermissionGuard adminOnly><HealthcareOpsHub /></PermissionGuard> },
       { path: "sports-ops", element: <SportsOpsHub /> },
       { path: "payments-ops", element: <PaymentsHub /> },

@@ -33,8 +33,6 @@ export { normalizeGender, inferGender, checkCategoryEligibility, type CategoryEl
 import { useCheckoutOptions } from "../../../hooks/payments/useCheckoutOptions";
 import { ManaPayCheckoutModal } from "../payments/unified/ManaPayCheckoutModal";
 import { unifiedPaymentService } from "../../../services/payments/unifiedPaymentService";
-import { healthService } from "../../../services/healthService";
-import type { HealthBenefitWalletDto } from "../../../types/health";
 import { safeStorage } from "../../../utils/storage";
 import type { ManaPaymentRecord } from "../../../types/manaPay";
 
@@ -449,15 +447,6 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
   const [categories, setCategories] = useState<PlayerCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [healthWallet, setHealthWallet] = useState<HealthBenefitWalletDto | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    healthService.getBenefitWallet()
-      .then((w) => { if (active) setHealthWallet(w); })
-      .catch(() => {});
-    return () => { active = false; };
-  }, []);
   const [showEventInfoModal, setShowEventInfoModal] = useState(false);
   const [snackbarInfo, setSnackbarInfo] = useState<{
     open: boolean;
@@ -3709,30 +3698,6 @@ export function SportsRegister(props: SportsRegisterProps = {}) {
                     <strong className="font-semibold">{formData.playerName || "This participant"}</strong> is already confirmed for <span className="font-bold">{registeredFormats.map((f: string) => f.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (l: string) => l.toUpperCase())).join(", ")}</span>. You are now submitting registration for <span className="font-bold text-primary">{unregisteredSelectedFormats.map((f: string) => f.replace(/_/g, " ").toLowerCase().replace(/\b\w/g, (l: string) => l.toUpperCase())).join(", ")}</span>.
                   </p>
                 </div>
-              </div>
-            )}
-
-            {/* Active Health / Sports Insurance Cover Badge */}
-            {healthWallet?.reimbursementActive && (
-              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-800/60 text-xs">
-                <div className="flex items-center gap-2 min-w-0">
-                  <HeartPulse className="w-4 h-4 text-rose-500 shrink-0" />
-                  <div className="min-w-0">
-                    <p className="font-bold text-emerald-900 dark:text-emerald-200 truncate">
-                      Health Cover Active Â· {healthWallet.program?.policyNumber || "POL-MANA-HEALTH"}
-                    </p>
-                    <p className="text-[11px] text-emerald-700 dark:text-emerald-400 truncate">
-                      â‚¹{healthWallet.remainingAllowance.toLocaleString("en-IN")} Health Wallet balance available for injury / OPD claims
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => navigate("/sports/my-sports?tab=insurance")}
-                  className="shrink-0 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 hover:underline cursor-pointer"
-                >
-                  Details â†’
-                </button>
               </div>
             )}
 

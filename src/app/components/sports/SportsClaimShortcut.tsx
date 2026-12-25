@@ -1,13 +1,11 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Link } from "react-router";
 import {
   AlertCircle, ShieldCheck, ChevronRight, X, Loader2,
-  CheckCircle, Phone, FileText, Activity, HeartPulse,
+  CheckCircle, Phone, FileText, Activity,
 } from "lucide-react";
 import { insuranceService } from "../../../services/insuranceService";
-import { healthService } from "../../../services/healthService";
 import type { ClaimCaseView } from "../../../types/insurance";
-import type { HealthBenefitWalletDto, HealthcareClaimDto } from "../../../types/health";
 
 type ClaimType = "SPORTS_INJURY" | "EVENT_LIABILITY" | "GROUP_CLAIM";
 
@@ -28,59 +26,15 @@ type Step = "pick" | "describe" | "submitting" | "done" | "error";
 export function SportsClaimShortcut({ policyId, contextLabel, onClose }: Props) {
   const [step, setStep] = useState<Step>("pick");
   const [claimType, setClaimType] = useState<ClaimType | null>(null);
-  const [claimChannel, setClaimChannel] = useState<"HEALTH_WALLET" | "INSURANCE_CASE">("HEALTH_WALLET");
-  const [healthWallet, setHealthWallet] = useState<HealthBenefitWalletDto | null>(null);
-  const [providerName, setProviderName] = useState("");
-  const [billAmount, setBillAmount] = useState("");
   const [description, setDescription] = useState("");
   const [result, setResult] = useState<ClaimCaseView | null>(null);
-  const [healthClaimResult, setHealthClaimResult] = useState<HealthcareClaimDto | null>(null);
   const [err, setErr] = useState<string | null>(null);
-
-  useEffect(() => {
-    healthService.getBenefitWallet()
-      .then((w) => {
-        setHealthWallet(w);
-        if (!w?.reimbursementActive) setClaimChannel("INSURANCE_CASE");
-      })
-      .catch(() => setClaimChannel("INSURANCE_CASE"));
-  }, []);
 
   async function submit() {
     if (!claimType) return;
     setStep("submitting");
     setErr(null);
     try {
-      if (claimType === "SPORTS_INJURY" && claimChannel === "HEALTH_WALLET" && healthWallet?.reimbursementActive) {
-        const amountNum = Number(billAmount);
-        if (!billAmount || Number.isNaN(amountNum) || amountNum <= 0) {
-          setErr("Enter a valid bill amount for Health Wallet reimbursement.");
-          setStep("describe");
-          return;
-        }
-        const primaryMember = healthWallet.program?.coveredMembers?.[0];
-        const hc = await healthService.submitReimbursementClaim({
-          category: "CONSULTATIONS",
-          serviceName: contextLabel ? `Sports Injury (${contextLabel})` : "Sports Injury Consultation / Physio",
-          patientName: primaryMember?.name || "Primary Member",
-          patientRelationship: primaryMember?.relation || "Primary Member",
-          providerName: providerName.trim() || "Sports Clinic / Hospital",
-          billNumber: `SPT-${Date.now().toString().slice(-6)}`,
-          treatmentDate: new Date().toISOString().split("T")[0],
-          billAmount: amountNum,
-          documents: [
-            {
-              name: "sports-injury-bill.pdf",
-              documentType: "BILL_INVOICE",
-            },
-          ],
-          notes: description.trim() || undefined,
-        });
-        setHealthClaimResult(hc);
-        setStep("done");
-        return;
-      }
-
       const res = await insuranceService.createClaimCase({
         policyId,
         claimType,
@@ -92,44 +46,6 @@ export function SportsClaimShortcut({ policyId, contextLabel, onClose }: Props) 
       setErr(e instanceof Error ? e.message : "Failed to open claim. Please try again.");
       setStep("error");
     }
-  }
-
-  if (step === "done" && healthClaimResult) {
-    return (
-      <div className="text-center py-6 space-y-3 px-4">
-        <div className="w-12 h-12 rounded-full bg-emerald-100 dark:bg-emerald-900/40 flex items-center justify-center mx-auto">
-          <CheckCircle className="w-6 h-6 text-emerald-600" />
-        </div>
-        <p className="text-sm font-black text-slate-900 dark:text-white">Health Wallet Claim Submitted</p>
-        <div className="bg-slate-50 dark:bg-slate-800 rounded-xl p-3 text-left space-y-1.5">
-          <div className="flex justify-between text-xs">
-            <span className="text-slate-500">Claim #</span>
-            <span className="font-mono font-bold text-slate-900 dark:text-white">{healthClaimResult.claimNumber}</span>
-          </div>
-          <div className="flex justify-between text-xs">
-            <span className="text-slate-500">Policy</span>
-            <span className="font-semibold">{healthWallet?.program?.policyNumber || "POL-MANA-HEALTH"}</span>
-          </div>
-          <div className="flex justify-between text-xs">
-            <span className="text-slate-500">Approved Benefit</span>
-            <span className="font-bold text-emerald-600">₹{healthClaimResult.approvedAmount.toLocaleString("en-IN")}</span>
-          </div>
-        </div>
-        <div className="flex flex-col gap-2 pt-1">
-          <Link
-            to="/health"
-            className="inline-flex items-center justify-center gap-1.5 w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold"
-          >
-            Track Claim in Health Portal <ChevronRight className="w-3 h-3" />
-          </Link>
-          {onClose && (
-            <button type="button" onClick={onClose} className="text-xs text-slate-400 hover:text-slate-600 cursor-pointer">
-              Close
-            </button>
-          )}
-        </div>
-      </div>
-    );
   }
 
   if (step === "done" && result) {
@@ -239,58 +155,6 @@ export function SportsClaimShortcut({ policyId, contextLabel, onClose }: Props) 
           >
             ← Change claim type
           </button>
-          {claimType === "SPORTS_INJURY" && healthWallet?.reimbursementActive && (
-            <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/60 dark:bg-emerald-950/20 p-2.5">
-              <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
-                <HeartPulse className="w-3.5 h-3.5 text-rose-500" />
-                <span>Claim Channel</span>
-              </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => { setClaimChannel("HEALTH_WALLET"); setErr(null); }}
-                  className={`px-2 py-1.5 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
-                    claimChannel === "HEALTH_WALLET"
-                      ? "bg-emerald-600 text-white border-emerald-600"
-                      : "bg-white text-slate-700 border-slate-200"
-                  }`}
-                >
-                  Health Wallet (₹{healthWallet.remainingAllowance.toLocaleString("en-IN")})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setClaimChannel("INSURANCE_CASE"); setErr(null); }}
-                  className={`px-2 py-1.5 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
-                    claimChannel === "INSURANCE_CASE"
-                      ? "bg-indigo-600 text-white border-indigo-600"
-                      : "bg-white text-slate-700 border-slate-200"
-                  }`}
-                >
-                  Insurer Assistance
-                </button>
-              </div>
-              {claimChannel === "HEALTH_WALLET" && (
-                <div className="grid grid-cols-2 gap-2 pt-1">
-                  <input
-                    type="text"
-                    value={providerName}
-                    onChange={(e) => setProviderName(e.target.value)}
-                    placeholder="Clinic / Hospital name"
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-900"
-                  />
-                  <input
-                    type="number"
-                    min="1"
-                    value={billAmount}
-                    onChange={(e) => { setBillAmount(e.target.value); setErr(null); }}
-                    placeholder="Bill amount (₹)"
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-900"
-                  />
-                </div>
-              )}
-              {err && <p className="text-[11px] text-red-600 font-semibold">{err}</p>}
-            </div>
-          )}
           <div>
             <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
               Briefly describe what happened (optional)
