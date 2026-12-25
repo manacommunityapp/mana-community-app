@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Box, Grid, Paper, Typography, Chip, Button, Dialog, DialogTitle,
   DialogContent, DialogActions, Table, TableBody, TableCell, TableContainer,
-  TableHead, TableRow, CircularProgress, Alert, Divider,
+  TableHead, TableRow, CircularProgress, Alert,
 } from '@mui/material';
 import AttachMoneyIcon from '@mui/icons-material/AttachMoney';
 import VerifiedUserIcon from '@mui/icons-material/VerifiedUser';
@@ -10,10 +10,8 @@ import TrendingUpIcon from '@mui/icons-material/TrendingUp';
 import BuildIcon from '@mui/icons-material/Build';
 import AutorenewIcon from '@mui/icons-material/Autorenew';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import WarningIcon from '@mui/icons-material/Warning';
-import BusinessIcon from '@mui/icons-material/Business';
 import StorefrontIcon from '@mui/icons-material/Storefront';
-import AssessmentIcon from '@mui/icons-material/Assessment';
+import { apiClient } from '../../../../services/common/apiClient';
 import {
   automationService,
   type CommercialTenantKycAuditResponse,
@@ -22,124 +20,133 @@ import {
   type TenantChurnRenewalResponse,
 } from '../../../../services/automation/automationService';
 
+interface BackendCposLease {
+  id: number;
+  unitNumber?: string | null;
+  tenantName?: string | null;
+  tenantPhone?: string | null;
+  monthlyRent?: number | null;
+  depositAmount?: number | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  daysToExpiry?: number | null;
+  renewalStatus?: string | null;
+  policeVerification?: boolean | null;
+}
+
 interface CommercialLeaseItem {
   id: string;
   tenantName: string;
   tradeName: string;
-  category: string;
+  tenantPhone: string;
   unit: string;
-  areaSqFt: number;
   monthlyRent: number;
-  escalationPct: number;
+  depositAmount: number;
   expiryDate: string;
-  pan: string;
-  gstin: string;
-  status: 'ACTIVE' | 'UPCOMING_EXPIRY' | 'FITOUT_PENDING';
+  daysToExpiry: number | null;
+  renewalStatus: string;
+  policeVerification: boolean;
 }
 
-const SAMPLE_LEASES: CommercialLeaseItem[] = [
-  {
-    id: 'CPOS-TEN-001',
-    tenantName: 'Blue Tokai Coffee Roasters Pvt Ltd',
-    tradeName: 'Blue Tokai Coffee',
-    category: 'Retail & Café',
-    unit: 'C-101 (Ground Floor)',
-    areaSqFt: 1450,
-    monthlyRent: 125000,
-    escalationPct: 5.0,
-    expiryDate: '2026-12-31',
-    pan: 'AABCB1234D',
-    gstin: '29AABCB1234D1Z5',
-    status: 'ACTIVE',
-  },
-  {
-    id: 'CPOS-TEN-002',
-    tenantName: 'Apollo Health & Lifestyle Ltd',
-    tradeName: 'Apollo 24|7 Pharmacy & Clinic',
-    category: 'Healthcare & Retail',
-    unit: 'C-102 (Ground Floor)',
-    areaSqFt: 980,
-    monthlyRent: 95000,
-    escalationPct: 4.5,
-    expiryDate: '2027-05-15',
-    pan: 'AABCA9876K',
-    gstin: '29AABCA9876K1Z2',
-    status: 'ACTIVE',
-  },
-  {
-    id: 'CPOS-TEN-003',
-    tenantName: 'NexGen Co-Working Solutions LLP',
-    tradeName: 'NexGen Workspace',
-    category: 'Commercial Office',
-    unit: 'C-201 (Second Floor)',
-    areaSqFt: 5200,
-    monthlyRent: 420000,
-    escalationPct: 6.0,
-    expiryDate: '2028-03-31',
-    pan: 'AAACN4567L',
-    gstin: '29AAACN4567L1Z9',
-    status: 'ACTIVE',
-  },
-  {
-    id: 'CPOS-TEN-004',
-    tenantName: 'Urban Fitness & Wellness Collective',
-    tradeName: 'Cult Collective Gym',
-    category: 'Fitness & Sports',
-    unit: 'C-301 (Third Floor)',
-    areaSqFt: 3100,
-    monthlyRent: 210000,
-    escalationPct: 5.0,
-    expiryDate: '2026-11-30',
-    pan: 'AABCU3321M',
-    gstin: '29AABCU3321M1Z1',
-    status: 'UPCOMING_EXPIRY',
-  },
-];
+function mapBackendLease(raw: BackendCposLease): CommercialLeaseItem {
+  const tenantName = raw.tenantName?.trim() || `Tenant #${raw.id}`;
+  return {
+    id: String(raw.id),
+    tenantName,
+    tradeName: tenantName,
+    tenantPhone: raw.tenantPhone?.trim() || '',
+    unit: raw.unitNumber?.trim() || 'Unassigned unit',
+    monthlyRent: Number(raw.monthlyRent ?? 0) || 0,
+    depositAmount: Number(raw.depositAmount ?? 0) || 0,
+    expiryDate: raw.endDate || 'Not set',
+    daysToExpiry: raw.daysToExpiry ?? null,
+    renewalStatus: raw.renewalStatus || 'ACTIVE',
+    policeVerification: Boolean(raw.policeVerification),
+  };
+}
 
 const RentalDashboard: React.FC = () => {
-  // Modal states
-  const [selectedLease, setSelectedLease] = useState<CommercialLeaseItem>(SAMPLE_LEASES[0]);
+  const [leases, setLeases] = useState<CommercialLeaseItem[]>([]);
+  const [leasesLoading, setLeasesLoading] = useState(true);
+  const [leasesError, setLeasesError] = useState<string | null>(null);
+  const [selectedLease, setSelectedLease] = useState<CommercialLeaseItem | null>(null);
+
+  const loadLeases = useCallback(async () => {
+    setLeasesLoading(true);
+    setLeasesError(null);
+    try {
+      const data = await apiClient.get<BackendCposLease[]>('/cpos/leases');
+      const mapped = (Array.isArray(data) ? data : []).map(mapBackendLease);
+      setLeases(mapped);
+      setSelectedLease((prev) => (prev ? mapped.find((l) => l.id === prev.id) ?? mapped[0] ?? null : mapped[0] ?? null));
+    } catch (err) {
+      setLeases([]);
+      setSelectedLease(null);
+      setLeasesError(err instanceof Error ? err.message : 'Unable to load leases from the server.');
+    } finally {
+      setLeasesLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadLeases();
+  }, [loadLeases]);
+
+  const kpiSummary = useMemo(() => {
+    const activeCount = leases.length;
+    const totalRent = leases.reduce((sum, l) => sum + l.monthlyRent, 0);
+    const verifiedCount = leases.filter((l) => l.policeVerification).length;
+    const verifiedRate = activeCount > 0 ? `${Math.round((verifiedCount / activeCount) * 100)}%` : '—';
+    const expiringSoon = leases.filter((l) => l.daysToExpiry != null && l.daysToExpiry <= 30).length;
+    return [
+      { label: 'Active Leases', val: activeCount.toLocaleString('en-IN'), color: '#4F6AF5' },
+      { label: 'Monthly Rent Roll', val: `₹${totalRent.toLocaleString('en-IN')}`, color: '#10B981' },
+      { label: 'Police Verification', val: verifiedRate, color: '#06B6D4' },
+      { label: 'Leases Expiring (30 days)', val: String(expiringSoon), color: '#F59E0B' },
+    ];
+  }, [leases]);
 
   // 1. Tenant KYC Audit State
   const [kycLoading, setKycLoading] = useState(false);
   const [kycResult, setKycResult] = useState<CommercialTenantKycAuditResponse | null>(null);
+  const [kycError, setKycError] = useState<string | null>(null);
   const [kycOpen, setKycOpen] = useState(false);
 
   // 2. Lease Escalation & GST State
   const [escalationLoading, setEscalationLoading] = useState(false);
   const [escalationResult, setEscalationResult] = useState<LeaseRentEscalationResponse | null>(null);
+  const [escalationError, setEscalationError] = useState<string | null>(null);
   const [escalationOpen, setEscalationOpen] = useState(false);
 
   // 3. Commercial Fitout State
   const [fitoutLoading, setFitoutLoading] = useState(false);
   const [fitoutResult, setFitoutResult] = useState<CommercialFitoutAuditResponse | null>(null);
+  const [fitoutError, setFitoutError] = useState<string | null>(null);
   const [fitoutOpen, setFitoutOpen] = useState(false);
 
   // 4. Tenant Churn & Renewal State
   const [churnLoading, setChurnLoading] = useState(false);
   const [churnResult, setChurnResult] = useState<TenantChurnRenewalResponse | null>(null);
+  const [churnError, setChurnError] = useState<string | null>(null);
   const [churnOpen, setChurnOpen] = useState(false);
 
   // KYC Trigger
   const handleTriggerKyc = async (lease: CommercialLeaseItem) => {
     setSelectedLease(lease);
+    setKycResult(null);
+    setKycError(null);
     setKycLoading(true);
     setKycOpen(true);
     try {
       const res = await automationService.screenCommercialTenantKyc({
         tenantName: lease.tenantName,
         tradeName: lease.tradeName,
-        pan: lease.pan,
-        gstin: lease.gstin,
-        cin: 'U74999KA2015PTC082341',
-        authorizedSignatory: 'Sandeep Varma',
-        businessNature: lease.category,
         requestedUnitId: lease.unit,
         proposedMonthlyRent: lease.monthlyRent,
       });
       setKycResult(res);
     } catch (err) {
-      console.error('KYC Audit failed:', err);
+      setKycError(err instanceof Error ? err.message : 'KYC screening failed.');
     } finally {
       setKycLoading(false);
     }
@@ -148,6 +155,8 @@ const RentalDashboard: React.FC = () => {
   // Rent Escalation Trigger
   const handleTriggerEscalation = async (lease: CommercialLeaseItem) => {
     setSelectedLease(lease);
+    setEscalationResult(null);
+    setEscalationError(null);
     setEscalationLoading(true);
     setEscalationOpen(true);
     try {
@@ -156,16 +165,12 @@ const RentalDashboard: React.FC = () => {
         tenantName: lease.tenantName,
         unitNumber: lease.unit,
         currentBaseRent: lease.monthlyRent,
-        escalationRatePercent: lease.escalationPct,
-        effectiveDate: '2027-01-01',
-        leaseTermYears: 3,
-        camChargesPerSqFt: 15,
-        unitAreaSqFt: lease.areaSqFt,
+        effectiveDate: lease.expiryDate,
         gstRatePercent: 18,
       });
       setEscalationResult(res);
     } catch (err) {
-      console.error('Rent Escalation calculation failed:', err);
+      setEscalationError(err instanceof Error ? err.message : 'Rent escalation calculation failed.');
     } finally {
       setEscalationLoading(false);
     }
@@ -174,24 +179,19 @@ const RentalDashboard: React.FC = () => {
   // Fitout Inspector Trigger
   const handleTriggerFitout = async (lease: CommercialLeaseItem) => {
     setSelectedLease(lease);
+    setFitoutResult(null);
+    setFitoutError(null);
     setFitoutLoading(true);
     setFitoutOpen(true);
     try {
       const res = await automationService.inspectCommercialFitout({
         unitId: lease.unit,
         tenantName: lease.tenantName,
-        fitoutStage: 'ELECTRICAL_AND_HVAC',
-        checklistItems: [
-          { item: 'Structural load test for commercial kitchen/machinery', status: 'PASS' },
-          { item: 'Fire sprinkler heads clearance and smoke detector matrix', status: 'PASS' },
-          { item: 'Dedicated 3-phase commercial electrical submeter installed', status: 'PASS' },
-          { item: 'Grease trap and plumbing drainage slope verification', status: 'PASS' },
-          { item: 'Acoustic insulation compliant with community noise threshold', status: 'PASS' },
-        ],
+        fitoutStage: 'PRE_HANDOVER_INSPECTION',
       });
       setFitoutResult(res);
     } catch (err) {
-      console.error('Fitout inspection failed:', err);
+      setFitoutError(err instanceof Error ? err.message : 'Fitout inspection failed.');
     } finally {
       setFitoutLoading(false);
     }
@@ -200,6 +200,8 @@ const RentalDashboard: React.FC = () => {
   // Churn & Renewal Trigger
   const handleTriggerChurn = async (lease: CommercialLeaseItem) => {
     setSelectedLease(lease);
+    setChurnResult(null);
+    setChurnError(null);
     setChurnLoading(true);
     setChurnOpen(true);
     try {
@@ -208,14 +210,11 @@ const RentalDashboard: React.FC = () => {
         tenantName: lease.tenantName,
         unitId: lease.unit,
         leaseExpiryDate: lease.expiryDate,
-        paymentDelayHistoryDays: lease.status === 'UPCOMING_EXPIRY' ? 12 : 2,
-        maintenanceTicketCount: lease.status === 'UPCOMING_EXPIRY' ? 5 : 1,
-        footfallDropPercent: lease.status === 'UPCOMING_EXPIRY' ? 8 : 0,
         currentRent: lease.monthlyRent,
       });
       setChurnResult(res);
     } catch (err) {
-      console.error('Tenant churn prediction failed:', err);
+      setChurnError(err instanceof Error ? err.message : 'Tenant renewal prediction failed.');
     } finally {
       setChurnLoading(false);
     }
@@ -230,13 +229,14 @@ const RentalDashboard: React.FC = () => {
             <AttachMoneyIcon sx={{ color: '#10B981' }} /> Commercial Tenancy & Lease CRM
           </Typography>
           <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.6)' }}>
-            Automated commercial tenant screening, escalation schedules, fitout audits, and AI churn predictors
+            Live tenant leases, KYC screening, escalation schedules, fitout audits, and renewal checks
           </Typography>
         </Box>
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5 }}>
           <Button
             variant="outlined"
-            onClick={() => handleTriggerKyc(SAMPLE_LEASES[0])}
+            disabled={!selectedLease}
+            onClick={() => selectedLease && handleTriggerKyc(selectedLease)}
             startIcon={<VerifiedUserIcon sx={{ color: '#4F6AF5' }} />}
             sx={{ borderColor: 'rgba(79,106,245,0.4)', color: '#fff', textTransform: 'none' }}
           >
@@ -244,7 +244,8 @@ const RentalDashboard: React.FC = () => {
           </Button>
           <Button
             variant="outlined"
-            onClick={() => handleTriggerEscalation(SAMPLE_LEASES[0])}
+            disabled={!selectedLease}
+            onClick={() => selectedLease && handleTriggerEscalation(selectedLease)}
             startIcon={<TrendingUpIcon sx={{ color: '#10B981' }} />}
             sx={{ borderColor: 'rgba(16,185,129,0.4)', color: '#fff', textTransform: 'none' }}
           >
@@ -252,7 +253,8 @@ const RentalDashboard: React.FC = () => {
           </Button>
           <Button
             variant="outlined"
-            onClick={() => handleTriggerFitout(SAMPLE_LEASES[0])}
+            disabled={!selectedLease}
+            onClick={() => selectedLease && handleTriggerFitout(selectedLease)}
             startIcon={<BuildIcon sx={{ color: '#F59E0B' }} />}
             sx={{ borderColor: 'rgba(245,158,11,0.4)', color: '#fff', textTransform: 'none' }}
           >
@@ -260,7 +262,8 @@ const RentalDashboard: React.FC = () => {
           </Button>
           <Button
             variant="outlined"
-            onClick={() => handleTriggerChurn(SAMPLE_LEASES[3])}
+            disabled={!selectedLease}
+            onClick={() => selectedLease && handleTriggerChurn(selectedLease)}
             startIcon={<AutorenewIcon sx={{ color: '#EC4899' }} />}
             sx={{ borderColor: 'rgba(236,72,153,0.4)', color: '#fff', textTransform: 'none' }}
           >
@@ -269,14 +272,18 @@ const RentalDashboard: React.FC = () => {
         </Box>
       </Box>
 
+      {leasesError && (
+        <Alert
+          severity="error"
+          action={<Button color="inherit" size="small" onClick={() => void loadLeases()}>Retry</Button>}
+        >
+          {leasesError}
+        </Alert>
+      )}
+
       {/* KPI Stats */}
       <Grid container spacing={2.5}>
-        {[
-          { label: 'Active Leases', val: '1,180', color: '#4F6AF5' },
-          { label: 'Monthly Rent Collected', val: '₹1.84 Cr', color: '#10B981' },
-          { label: 'Collection Rate', val: '96.2%', color: '#06B6D4' },
-          { label: 'Leases Expiring (30 days)', val: '18', color: '#F59E0B' },
-        ].map((s, i) => (
+        {kpiSummary.map((s, i) => (
           <Grid size={{ xs: 12, sm: 6, md: 3 }} key={i}>
             <Paper sx={{ p: 2.5, borderRadius: '16px', borderTop: `4px solid ${s.color}`, bgcolor: 'rgba(255,255,255,0.03)' }}>
               <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.5)' }}>{s.label}</Typography>
@@ -291,52 +298,79 @@ const RentalDashboard: React.FC = () => {
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
           <Box>
             <Typography variant="h6" sx={{ color: '#fff', fontWeight: 700, display: 'flex', alignItems: 'center', gap: 1 }}>
-              <StorefrontIcon sx={{ color: '#06B6D4' }} /> Commercial Tenancies & Retailers
+              <StorefrontIcon sx={{ color: '#06B6D4' }} /> Commercial Tenancies & Leases
             </Typography>
             <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.5)' }}>
-              Integrated with n8n AI workflows for statutory KYC, CAM/GST calculations, and unit fitout approvals
+              Leases loaded directly from CPOS lease management (`/api/cpos/leases`)
             </Typography>
           </Box>
-          <Chip label="4 Active Leases" size="small" sx={{ bgcolor: 'rgba(79,106,245,0.15)', color: '#4F6AF5', fontWeight: 700 }} />
+          <Chip
+            label={`${leases.length} Active ${leases.length === 1 ? 'Lease' : 'Leases'}`}
+            size="small"
+            sx={{ bgcolor: 'rgba(79,106,245,0.15)', color: '#4F6AF5', fontWeight: 700 }}
+          />
         </Box>
 
+        {leasesLoading ? (
+          <Box sx={{ display: 'flex', justifyContent: 'center', p: 5 }}>
+            <CircularProgress size={32} />
+          </Box>
+        ) : leases.length === 0 ? (
+          <Alert severity="info">No active leases found for this community.</Alert>
+        ) : (
         <TableContainer>
           <Table size="small">
             <TableHead>
               <TableRow sx={{ '& th': { color: 'rgba(255,255,255,0.6)', fontWeight: 700, borderBottom: '1px solid rgba(255,255,255,0.1)' } }}>
-                <TableCell>Tenant & Brand</TableCell>
-                <TableCell>Unit & Area</TableCell>
-                <TableCell>Monthly Base</TableCell>
-                <TableCell>Escalation</TableCell>
+                <TableCell>Tenant</TableCell>
+                <TableCell>Unit & Deposit</TableCell>
+                <TableCell>Monthly Rent</TableCell>
+                <TableCell>Verification</TableCell>
                 <TableCell>Lease Expiry</TableCell>
                 <TableCell align="right">AI CRM Actions</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
-              {SAMPLE_LEASES.map((lease) => (
-                <TableRow key={lease.id} sx={{ '& td': { color: '#fff', borderBottom: '1px solid rgba(255,255,255,0.05)' } }}>
+              {leases.map((lease) => (
+                <TableRow
+                  key={lease.id}
+                  selected={selectedLease?.id === lease.id}
+                  onClick={() => setSelectedLease(lease)}
+                  sx={{ cursor: 'pointer', '& td': { color: '#fff', borderBottom: '1px solid rgba(255,255,255,0.05)' } }}
+                >
                   <TableCell>
                     <Typography sx={{ fontWeight: 700, fontSize: '0.875rem' }}>{lease.tradeName}</Typography>
-                    <Typography sx={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.5)' }}>{lease.tenantName}</Typography>
-                    <Chip label={lease.category} size="small" sx={{ fontSize: '0.65rem', height: 18, mt: 0.5, bgcolor: 'rgba(255,255,255,0.06)' }} />
+                    {lease.tenantPhone && (
+                      <Typography sx={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.5)' }}>{lease.tenantPhone}</Typography>
+                    )}
                   </TableCell>
                   <TableCell>
                     <Typography sx={{ fontSize: '0.85rem' }}>{lease.unit}</Typography>
-                    <Typography sx={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.5)' }}>{lease.areaSqFt.toLocaleString('en-IN')} sq.ft</Typography>
+                    <Typography sx={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.5)' }}>
+                      Deposit: ₹{lease.depositAmount.toLocaleString('en-IN')}
+                    </Typography>
                   </TableCell>
                   <TableCell>
                     <Typography sx={{ fontWeight: 700, color: '#10B981' }}>
                       ₹{lease.monthlyRent.toLocaleString('en-IN')}
                     </Typography>
-                    <Typography sx={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.5)' }}>+ 18% GST</Typography>
                   </TableCell>
                   <TableCell>
-                    <Chip label={`+${lease.escalationPct}% / yr`} size="small" sx={{ bgcolor: 'rgba(16,185,129,0.15)', color: '#10B981', fontWeight: 700, fontSize: '0.7rem' }} />
+                    <Chip
+                      label={lease.policeVerification ? 'Police Verified' : 'Pending KYC'}
+                      size="small"
+                      sx={{
+                        bgcolor: lease.policeVerification ? 'rgba(16,185,129,0.15)' : 'rgba(245,158,11,0.15)',
+                        color: lease.policeVerification ? '#10B981' : '#F59E0B',
+                        fontWeight: 700,
+                        fontSize: '0.7rem',
+                      }}
+                    />
                   </TableCell>
                   <TableCell>
                     <Typography sx={{ fontSize: '0.85rem' }}>{lease.expiryDate}</Typography>
-                    {lease.status === 'UPCOMING_EXPIRY' && (
-                      <Chip label="Expiring Soon" size="small" sx={{ bgcolor: 'rgba(245,158,11,0.2)', color: '#F59E0B', fontSize: '0.65rem', height: 18 }} />
+                    {lease.daysToExpiry != null && lease.daysToExpiry <= 30 && (
+                      <Chip label={lease.renewalStatus} size="small" sx={{ bgcolor: 'rgba(245,158,11,0.2)', color: '#F59E0B', fontSize: '0.65rem', height: 18 }} />
                     )}
                   </TableCell>
                   <TableCell align="right">
@@ -344,7 +378,7 @@ const RentalDashboard: React.FC = () => {
                       <Button
                         size="small"
                         variant="outlined"
-                        onClick={() => handleTriggerKyc(lease)}
+                        onClick={(e) => { e.stopPropagation(); void handleTriggerKyc(lease); }}
                         sx={{ fontSize: '0.7rem', py: 0.25, px: 1, borderColor: 'rgba(79,106,245,0.4)', color: '#818CF8', textTransform: 'none' }}
                       >
                         KYC
@@ -352,7 +386,7 @@ const RentalDashboard: React.FC = () => {
                       <Button
                         size="small"
                         variant="outlined"
-                        onClick={() => handleTriggerEscalation(lease)}
+                        onClick={(e) => { e.stopPropagation(); void handleTriggerEscalation(lease); }}
                         sx={{ fontSize: '0.7rem', py: 0.25, px: 1, borderColor: 'rgba(16,185,129,0.4)', color: '#34D399', textTransform: 'none' }}
                       >
                         Escalation
@@ -360,7 +394,7 @@ const RentalDashboard: React.FC = () => {
                       <Button
                         size="small"
                         variant="outlined"
-                        onClick={() => handleTriggerFitout(lease)}
+                        onClick={(e) => { e.stopPropagation(); void handleTriggerFitout(lease); }}
                         sx={{ fontSize: '0.7rem', py: 0.25, px: 1, borderColor: 'rgba(245,158,11,0.4)', color: '#FBBF24', textTransform: 'none' }}
                       >
                         Fitout
@@ -368,7 +402,7 @@ const RentalDashboard: React.FC = () => {
                       <Button
                         size="small"
                         variant="outlined"
-                        onClick={() => handleTriggerChurn(lease)}
+                        onClick={(e) => { e.stopPropagation(); void handleTriggerChurn(lease); }}
                         sx={{ fontSize: '0.7rem', py: 0.25, px: 1, borderColor: 'rgba(236,72,153,0.4)', color: '#F472B6', textTransform: 'none' }}
                       >
                         Renewal
@@ -380,6 +414,7 @@ const RentalDashboard: React.FC = () => {
             </TableBody>
           </Table>
         </TableContainer>
+        )}
       </Paper>
 
       {/* ── 1. AI Tenant KYC Audit Dialog ────────────────────────────── */}
@@ -393,12 +428,14 @@ const RentalDashboard: React.FC = () => {
             <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
               <CircularProgress size={36} />
             </Box>
+          ) : kycError ? (
+            <Alert severity="error">{kycError}</Alert>
           ) : kycResult ? (
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <Box>
-                  <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>{selectedLease.tradeName}</Typography>
-                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>GSTIN: {selectedLease.gstin}</Typography>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>{selectedLease?.tradeName}</Typography>
+                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>Unit: {selectedLease?.unit}</Typography>
                 </Box>
                 <Chip
                   label={kycResult.verificationStatus}
@@ -461,14 +498,15 @@ const RentalDashboard: React.FC = () => {
             <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
               <CircularProgress size={36} />
             </Box>
+          ) : escalationError ? (
+            <Alert severity="error">{escalationError}</Alert>
           ) : escalationResult ? (
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <Box>
-                  <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>{selectedLease.tradeName}</Typography>
-                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>Unit {selectedLease.unit} ({selectedLease.areaSqFt} sq.ft)</Typography>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>{selectedLease?.tradeName}</Typography>
+                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>Unit {selectedLease?.unit}</Typography>
                 </Box>
-                <Chip label={`+${selectedLease.escalationPct}% Escalation`} color="success" sx={{ fontWeight: 700 }} />
               </Box>
 
               <Paper sx={{ p: 2, borderRadius: 2, bgcolor: 'rgba(16,185,129,0.06)', border: '1px solid rgba(16,185,129,0.2)' }}>
@@ -478,7 +516,7 @@ const RentalDashboard: React.FC = () => {
                     <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>₹{escalationResult.newBaseRent?.toLocaleString('en-IN')}</Typography>
                   </Grid>
                   <Grid size={{ xs: 6 }}>
-                    <Typography variant="caption" color="text.secondary">CAM Charges (₹15/sq.ft)</Typography>
+                    <Typography variant="caption" color="text.secondary">CAM Charges</Typography>
                     <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>₹{escalationResult.camChargesTotal?.toLocaleString('en-IN')}</Typography>
                   </Grid>
                   <Grid size={{ xs: 6 }}>
@@ -540,12 +578,14 @@ const RentalDashboard: React.FC = () => {
             <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
               <CircularProgress size={36} />
             </Box>
+          ) : fitoutError ? (
+            <Alert severity="error">{fitoutError}</Alert>
           ) : fitoutResult ? (
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <Box>
-                  <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>{selectedLease.tradeName}</Typography>
-                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>Unit: {selectedLease.unit}</Typography>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>{selectedLease?.tradeName}</Typography>
+                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>Unit: {selectedLease?.unit}</Typography>
                 </Box>
                 <Chip
                   label={fitoutResult.fitoutStatus}
@@ -619,12 +659,14 @@ const RentalDashboard: React.FC = () => {
             <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
               <CircularProgress size={36} />
             </Box>
+          ) : churnError ? (
+            <Alert severity="error">{churnError}</Alert>
           ) : churnResult ? (
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <Box>
-                  <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>{selectedLease.tradeName}</Typography>
-                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>Expiry: {selectedLease.expiryDate}</Typography>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>{selectedLease?.tradeName}</Typography>
+                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>Expiry: {selectedLease?.expiryDate}</Typography>
                 </Box>
                 <Chip
                   label={`${churnResult.churnRisk} CHURN RISK`}

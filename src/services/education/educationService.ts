@@ -513,6 +513,16 @@ export const educationService = {
   createPurchaseRequest: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/purchase-requests`, payload),
   purchaseRequestAction: (id: number, requestId: number, action: 'submit' | 'decision' | 'order' | 'receive' | 'cancel', payload: EducationRecord = {}) =>
     apiClient.post<EducationRecord>(`${root}/institutions/${id}/purchase-requests/${requestId}/${action}`, payload),
+  submitPurchaseRequest: (id: number, requestId: number, payload: EducationRecord = {}) =>
+    apiClient.post<EducationRecord>(`${root}/institutions/${id}/purchase-requests/${requestId}/submit`, payload),
+  decidePurchaseRequest: (id: number, requestId: number, payload: EducationRecord = {}) =>
+    apiClient.post<EducationRecord>(`${root}/institutions/${id}/purchase-requests/${requestId}/decision`, payload),
+  orderPurchaseRequest: (id: number, requestId: number, payload: EducationRecord = {}) =>
+    apiClient.post<EducationRecord>(`${root}/institutions/${id}/purchase-requests/${requestId}/order`, payload),
+  receivePurchaseRequest: (id: number, requestId: number, payload: EducationRecord = {}) =>
+    apiClient.post<EducationRecord>(`${root}/institutions/${id}/purchase-requests/${requestId}/receive`, payload),
+  cancelPurchaseRequest: (id: number, requestId: number, payload: EducationRecord = {}) =>
+    apiClient.post<EducationRecord>(`${root}/institutions/${id}/purchase-requests/${requestId}/cancel`, payload),
   assets: (id: number, status?: string) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/assets`, { params: { status } }),
   createAsset: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/assets`, payload),
   updateAsset: (id: number, assetId: number, payload: EducationRecord) => apiClient.patch<EducationRecord>(`${root}/institutions/${id}/assets/${assetId}`, payload),
@@ -522,6 +532,7 @@ export const educationService = {
 
   // P2 gaps: houses and points
   houses: (id: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/houses`),
+  houseMembers: (id: number) => apiClient.get<EducationRecord[]>(`${root}/institutions/${id}/houses/members`),
   createHouse: (id: number, payload: EducationRecord) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/houses`, payload),
   updateHouse: (id: number, houseId: number, payload: EducationRecord) => apiClient.patch<EducationRecord>(`${root}/institutions/${id}/houses/${houseId}`, payload),
   assignHouseMembers: (id: number, houseId: number, studentIds: number[]) => apiClient.post<EducationRecord>(`${root}/institutions/${id}/houses/${houseId}/members`, { studentIds }),

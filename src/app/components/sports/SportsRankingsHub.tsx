@@ -14,7 +14,10 @@ import {
   Filter,
   Flame,
   Award,
+  AlertCircle,
+  RefreshCw,
 } from "lucide-react";
+import { useAuth } from "../../../contexts/AuthContext";
 import {
   sportsRankingService,
   type SportsPlayerRanking,
@@ -35,135 +38,30 @@ const SPORTS: SportOption[] = [
   { id: 6, name: "Cricket", emoji: "🏏" },
 ];
 
-const SAMPLE_RANKINGS: Record<number, SportsPlayerRanking[]> = {
-  1: [
-    {
-      id: 1,
-      player: { id: 101, fullName: "Aditya Nair", flatNo: "Tower A-402" },
-      sport: { id: 1, name: "Badminton", icon: "🏸" },
-      communityId: 1,
-      rank: 1,
-      rating: 1845,
-      source: "COMPUTED",
-      season: "CURRENT",
-      notes: "Wins: 24 | Losses: 3 | Streak: WWWWW",
-    },
-    {
-      id: 2,
-      player: { id: 102, fullName: "Vikram Malhotra", flatNo: "Tower C-1102" },
-      sport: { id: 1, name: "Badminton", icon: "🏸" },
-      communityId: 1,
-      rank: 2,
-      rating: 1790,
-      source: "COMPUTED",
-      season: "CURRENT",
-      notes: "Wins: 21 | Losses: 5 | Streak: LWWWW",
-    },
-    {
-      id: 3,
-      player: { id: 103, fullName: "Priya Sundaram", flatNo: "Tower B-701" },
-      sport: { id: 1, name: "Badminton", icon: "🏸" },
-      communityId: 1,
-      rank: 3,
-      rating: 1720,
-      source: "COMPUTED",
-      season: "CURRENT",
-      notes: "Wins: 18 | Losses: 4 | Streak: WWWLW",
-    },
-    {
-      id: 4,
-      player: { id: 104, fullName: "Karthik Rangan", flatNo: "Tower D-504" },
-      sport: { id: 1, name: "Badminton", icon: "🏸" },
-      communityId: 1,
-      rank: 4,
-      rating: 1680,
-      source: "COMPUTED",
-      season: "CURRENT",
-      notes: "Wins: 15 | Losses: 6 | Streak: WWLWW",
-    },
-    {
-      id: 5,
-      player: { id: 105, fullName: "Siddharth Verma", flatNo: "Tower A-903" },
-      sport: { id: 1, name: "Badminton", icon: "🏸" },
-      communityId: 1,
-      rank: 5,
-      rating: 1610,
-      source: "COMPUTED",
-      season: "CURRENT",
-      notes: "Wins: 14 | Losses: 8 | Streak: LWWLW",
-    },
-    {
-      id: 6,
-      player: { id: 106, fullName: "Ananya Deshmukh", flatNo: "Tower B-204" },
-      sport: { id: 1, name: "Badminton", icon: "🏸" },
-      communityId: 1,
-      rank: 6,
-      rating: 1575,
-      source: "COMPUTED",
-      season: "CURRENT",
-      notes: "Wins: 12 | Losses: 7 | Streak: WLWWL",
-    },
-  ],
-  2: [
-    {
-      id: 201,
-      player: { id: 201, fullName: "Rohan Kulkarni", flatNo: "Tower B-801" },
-      sport: { id: 2, name: "Table Tennis", icon: "🏓" },
-      communityId: 1,
-      rank: 1,
-      rating: 1890,
-      source: "COMPUTED",
-      season: "CURRENT",
-      notes: "Wins: 30 | Losses: 2 | Streak: WWWWW",
-    },
-    {
-      id: 202,
-      player: { id: 202, fullName: "Sneha Nair", flatNo: "Tower A-302" },
-      sport: { id: 2, name: "Table Tennis", icon: "🏓" },
-      communityId: 1,
-      rank: 2,
-      rating: 1810,
-      source: "COMPUTED",
-      season: "CURRENT",
-      notes: "Wins: 25 | Losses: 4 | Streak: WWLWW",
-    },
-    {
-      id: 203,
-      player: { id: 203, fullName: "Manish Gupta", flatNo: "Tower D-1002" },
-      sport: { id: 2, name: "Table Tennis", icon: "🏓" },
-      communityId: 1,
-      rank: 3,
-      rating: 1740,
-      source: "COMPUTED",
-      season: "CURRENT",
-      notes: "Wins: 20 | Losses: 6 | Streak: LWWWW",
-    },
-  ],
-};
-
 export function SportsRankingsHub() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const communityId = user?.communityId ?? 1;
   const [selectedSportId, setSelectedSportId] = useState<number>(1);
   const [season, setSeason] = useState<string>("CURRENT");
   const [rankings, setRankings] = useState<SportsPlayerRanking[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
 
   const loadRankings = useCallback(async () => {
     setLoading(true);
+    setError("");
     try {
-      const data = await sportsRankingService.list(selectedSportId, 1, season);
-      if (Array.isArray(data) && data.length > 0) {
-        setRankings(data);
-      } else {
-        setRankings(SAMPLE_RANKINGS[selectedSportId] || SAMPLE_RANKINGS[1]);
-      }
-    } catch {
-      setRankings(SAMPLE_RANKINGS[selectedSportId] || SAMPLE_RANKINGS[1]);
+      const data = await sportsRankingService.list(selectedSportId, communityId, season);
+      setRankings(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setRankings([]);
+      setError(err instanceof Error ? err.message : "Could not load player rankings. Please try again.");
     } finally {
       setLoading(false);
     }
-  }, [selectedSportId, season]);
+  }, [selectedSportId, communityId, season]);
 
   useEffect(() => {
     loadRankings();
@@ -335,7 +233,41 @@ export function SportsRankingsHub() {
           </div>
         </div>
 
+        {error && (
+          <div role="alert" className="bg-red-50 text-red-800 p-4 rounded-2xl border border-red-200 flex items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0" />
+              <span>{error}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadRankings()}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-red-200 text-red-700 font-semibold hover:bg-red-100 cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Retry
+            </button>
+          </div>
+        )}
+
         {/* Complete Ladder Table */}
+        {loading ? (
+          <div className="py-10 text-center text-xs text-slate-500">
+            Loading {activeSport.name} rankings...
+          </div>
+        ) : !error && filteredRankings.length === 0 ? (
+          <div className="py-10 text-center space-y-1.5 border border-dashed border-slate-200 rounded-2xl">
+            <Trophy className="w-7 h-7 text-slate-300 mx-auto" />
+            <p className="text-sm font-semibold text-slate-700">
+              {rankings.length === 0 ? `No ${activeSport.name} rankings recorded yet` : "No players match your search"}
+            </p>
+            <p className="text-xs text-slate-500">
+              {rankings.length === 0
+                ? "Rankings appear automatically once sanctioned tournament or challenge match results are recorded."
+                : "Try clearing or changing your search query."}
+            </p>
+          </div>
+        ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-left">
             <thead className="bg-slate-50 text-slate-500 font-semibold uppercase tracking-wider text-[10px] border-b border-slate-100">
@@ -398,6 +330,7 @@ export function SportsRankingsHub() {
             </tbody>
           </table>
         </div>
+        )}
       </div>
     </div>
   );

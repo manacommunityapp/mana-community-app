@@ -20,76 +20,59 @@ describe('automationService', () => {
     });
   });
 
-  describe('Fallback behavior for offline operations', () => {
-    it('handles triageTicket with resilient fallback when offline', async () => {
+  describe('Fail-closed error propagation when automation server fails or is offline', () => {
+    it('rejects triageTicket instead of inventing a low-risk/medium response when offline', async () => {
       vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('Network offline'));
-      const res = await automationService.triageTicket({
-        ticketId: 101,
-        title: 'Elevator power failure Block B',
-        description: 'Elevator stopped between 3rd and 4th floor with passengers',
-        category: 'ELEVATOR',
-        location: 'Block B Lift 2'
-      });
-
-      expect(res.status).toBe('success');
-      expect(res.analysis.urgency).toBe('MEDIUM');
-      expect(res.analysis.safetyHazard).toBe(false);
-      expect(res.analysis.assignedDepartment).toBe('ELEVATOR');
+      await expect(
+        automationService.triageTicket({
+          ticketId: 101,
+          title: 'Elevator power failure Block B',
+          description: 'Elevator stopped between 3rd and 4th floor with passengers',
+          category: 'ELEVATOR',
+          location: 'Block B Lift 2',
+        })
+      ).rejects.toThrow('Network offline');
     });
 
-    it('handles screenCommercialTenantKyc with GSTIN validation fallback', async () => {
+    it('rejects screenCommercialTenantKyc instead of fabricating CLEARED when offline', async () => {
       vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('Network offline'));
-      const res = await automationService.screenCommercialTenantKyc({
-        tenantName: 'Blue Dart Retail Express',
-        gstin: '29AABCS1429B1Z1',
-        tradeCategory: 'LOGISTICS'
-      });
-
-      expect(res.status).toBe('fallback');
-      expect(res.kycVerdict).toBe('CLEARED');
-      expect(res.riskRating).toBe('LOW_RISK');
+      await expect(
+        automationService.screenCommercialTenantKyc({
+          tenantName: 'Blue Dart Retail Express',
+          gstin: '29AABCS1429B1Z1',
+          tradeCategory: 'LOGISTICS',
+        })
+      ).rejects.toThrow('Network offline');
     });
 
-    it('handles calculateLeaseRentEscalation and GST computation in fallback', async () => {
-      vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('Network offline'));
-      const res = await automationService.calculateLeaseRentEscalation({
-        currentMonthlyRent: 100000,
-        escalationPercentage: 10
-      });
-
-      expect(res.status).toBe('fallback');
-      expect(res.escalatedMonthlyRent).toBe(110000);
-      expect(res.taxBreakdown.gstAmount).toBe(19800); // 18% of 110,000
-      expect(res.taxBreakdown.tdsDeduction).toBe(11000); // 10% TDS
-      expect(res.taxBreakdown.netPayableByTenant).toBe(118800); // 110,000 + 19,800 - 11,000
+    it('rejects calculateLeaseRentEscalation on non-2xx HTTP status', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('Service Unavailable', { status: 503 }));
+      await expect(
+        automationService.calculateLeaseRentEscalation({
+          currentMonthlyRent: 100000,
+          escalationPercentage: 10,
+        })
+      ).rejects.toThrow('n8n returned 503');
     });
 
-    it('handles extended workflow cateringPlatform fallback cleanly', async () => {
-      vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('Network offline'));
-      const res = await automationService.cateringPlatform({
-        communityId: '1',
-        residentId: 'RES-CATER-404',
-        partySize: 50,
-        cuisine: 'North Indian Buffet'
-      });
+    it('rejects cateringPlatform and healthAiSymptomGuide when offline', async () => {
+      vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Connection timed out'));
+      await expect(
+        automationService.cateringPlatform({
+          communityId: '1',
+          residentId: 'RES-CATER-404',
+          partySize: 50,
+          cuisine: 'North Indian Buffet',
+        })
+      ).rejects.toThrow('Connection timed out');
 
-      expect(res.status).toBe('fallback');
-      expect(res.workflowId).toBe('catering-platform');
-      expect(res.data.communityId).toBe('1');
-      expect(res.data.partySize).toBe(50);
-    });
-
-    it('handles extended workflow healthAiSymptomGuide fallback cleanly', async () => {
-      vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new Error('Network offline'));
-      const res = await automationService.healthAiSymptomGuide({
-        residentId: 'RES-MED-99',
-        symptoms: ['Mild fever', 'Headache'],
-        durationDays: 2
-      });
-
-      expect(res.status).toBe('fallback');
-      expect(res.workflowId).toBe('health-ai-symptom-guide');
-      expect(res.data.symptoms).toEqual(['Mild fever', 'Headache']);
+      await expect(
+        automationService.healthAiSymptomGuide({
+          residentId: 'RES-MED-99',
+          symptoms: ['Mild fever', 'Headache'],
+          durationDays: 2,
+        })
+      ).rejects.toThrow('Connection timed out');
     });
   });
 });

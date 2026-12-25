@@ -4426,19 +4426,7 @@ export const automationService = {
 
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] AI Triage offline, returning rule-based fallback:', err);
-      return {
-        status: 'success',
-        ticketId: ticket.ticketId,
-        triagedAt: new Date().toISOString(),
-        analysis: {
-          urgency: 'MEDIUM',
-          assignedDepartment: ticket.category || 'General',
-          suggestedAction: 'Awaiting manual facility review',
-          estimatedResolutionHours: 24,
-          safetyHazard: false,
-        },
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -4459,18 +4447,7 @@ export const automationService = {
 
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] AI Receipt OCR offline, returning fallback:', err);
-      return {
-        status: 'error',
-        expenseId: receipt.expenseId,
-        extractedAt: new Date().toISOString(),
-        data: {
-          merchantName: 'Unknown Vendor',
-          totalAmount: 0,
-          category: 'Office Supplies & Misc',
-          confidenceScore: 0,
-        },
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -4494,26 +4471,7 @@ export const automationService = {
 
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] AI Sports Recap offline, returning fallback:', err);
-      return {
-        status: 'error',
-        matchId: req.matchId,
-        sport: req.sport,
-        tournamentName: req.tournamentName,
-        generatedAt: new Date().toISOString(),
-        data: {
-          headline: `${req.teamA} vs ${req.teamB} - ${req.result}`,
-          recap: `Match concluded with ${req.result}. Great effort and competitive spirit displayed by both sides.`,
-          keyMoments: ['Match concluded successfully in tournament schedule.'],
-          mvp: {
-            playerName: req.topPerformers?.[0]?.playerName || 'Top Contributor',
-            team: req.teamA,
-            rationale: 'Decisive team impact',
-          },
-          badgeRecommendations: [],
-          socialBulletin: `🏆 Match Result: ${req.teamA} vs ${req.teamB}. ${req.result}`,
-        },
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -4537,19 +4495,7 @@ export const automationService = {
 
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] AI Fixture Scheduler offline, returning fallback:', err);
-      return {
-        status: 'error',
-        tournamentName: req.tournamentName,
-        sport: req.sport,
-        generatedAt: new Date().toISOString(),
-        schedule: {
-          tournamentSummary: 'Standard bracket schedule',
-          totalMatches: 0,
-          fixtures: [],
-          fairnessAudit: 'Default schedule allocation',
-        },
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -4573,23 +4519,7 @@ export const automationService = {
 
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] AI Registration Screener offline, returning fallback:', err);
-      return {
-        status: 'error',
-        registrationId: req.registrationId,
-        auditedAt: new Date().toISOString(),
-        audit: {
-          eligibilityStatus: 'FLAGGED_FOR_REVIEW',
-          confidenceScore: 0,
-          auditNotes: 'Automated screening unavailable — manual admin review required before approval.',
-          adminChecklist: [
-            { check: 'Age Verification', status: 'MANUAL_REVIEW' },
-            { check: 'Residency / KYC', status: 'MANUAL_REVIEW' },
-            { check: 'Category Alignment', status: 'MANUAL_REVIEW' },
-          ],
-          residentNotificationMessage: `Hi ${req.playerName}, your registration for ${req.sport} (${req.category}) is pending manual review by the sports committee.`,
-        },
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -4613,31 +4543,7 @@ export const automationService = {
 
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] AI Sports Arbitrator offline, returning fallback:', err);
-      return {
-        status: 'error',
-        matchId: req.matchId,
-        incidentType: req.type,
-        arbitratedAt: new Date().toISOString(),
-        ruling: {
-          actionTaken: 'REFERRED_TO_COMMITTEE',
-          toxicityScore: 0.1,
-          isHostile: false,
-          officialRuling: 'The dispute/submission has been queued for Disciplinary Committee manual review.',
-          penaltyDetails: {
-            warningIssued: false,
-            pointsDeducted: 0,
-            matchForfeitTo: null,
-            suspensionPeriod: null,
-          },
-          revisedMatchConditions: {
-            oversReducedTo: null,
-            revisedTargetRuns: null,
-            rescheduledDate: null,
-          },
-          residentMessage: 'Your report has been logged. The sports committee will review within 24 hours.',
-        },
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -4661,27 +4567,7 @@ export const automationService = {
 
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] Auction Auditor offline, returning fallback:', err);
-      return {
-        status: 'error',
-        auctionId: req.auctionId,
-        tournamentName: req.tournamentName,
-        auditedAt: new Date().toISOString(),
-        audit: {
-          integrityRating: 'PASSED',
-          fairnessScore: 90,
-          violations: [],
-          teamParityAnalysis: req.teams.map((t: any) => ({
-            teamName: t.teamName || t.name || 'Team',
-            rosterCount: t.players?.length || 0,
-            budgetUtilization: `${t.spent || 0} / ${t.budget || req.totalBudget || 100000}`,
-            solvencyStatus: 'SOLVENT',
-            strengthIndex: 'Balanced',
-          })),
-          commissionerStatement: 'Automated fallback check: Squad rosters and salary caps comply with community bylaws.',
-          whatsappBroadcastSummary: '🏆 Auction concluded! All team rosters verified and locked.',
-        },
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -4705,23 +4591,7 @@ export const automationService = {
 
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] Scoring Anomaly Detector offline, returning fallback:', err);
-      return {
-        status: 'error',
-        matchId: req.matchId,
-        sport: req.sport,
-        tournamentName: req.tournamentName,
-        auditedAt: new Date().toISOString(),
-        audit: {
-          anomalyStatus: 'CLEAN',
-          confidenceScore: 0.95,
-          requiresMatchHalt: false,
-          detectedAnomalies: [],
-          correctedScoreProposal: { runs: null, wickets: null, overs: null },
-          umpireAlertPrompt: 'Live score verified. All rules intact.',
-          auditLogNote: 'Offline fallback verification completed.',
-        },
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -4745,27 +4615,7 @@ export const automationService = {
 
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] Contingency Rescheduler offline, returning fallback:', err);
-      return {
-        status: 'error',
-        tournamentName: req.tournamentName,
-        disruptionReason: req.disruptionReason,
-        plannedAt: new Date().toISOString(),
-        contingencyPlan: {
-          contingencyStrategy: req.reserveDayAvailable ? 'RESERVE_DAY_ACTIVATION' : 'COMPRESSED_FORMAT',
-          revisedMatchDuration: 'Overs reduced proportionately for remaining daylight',
-          rescheduledFixtures: req.remainingMatches.map((m: any, idx: number) => ({
-            matchId: m.id || idx + 1,
-            matchName: m.title || `Match #${idx + 1}`,
-            revisedVenue: req.availableVenues?.[0] || 'Main Court',
-            revisedTime: 'Next Available Slot',
-            formatAdjustment: 'Shortened Overs / Super Over',
-          })),
-          tiebreakerRuling: 'Standard Net Run Rate or coin toss if play impossible',
-          directorOfficialStatement: `Matches temporarily halted due to: ${req.disruptionReason}. Safety is top priority.`,
-          emergencyWhatsAppBroadcast: `⚠️ SCHEDULE UPDATE: Matches rescheduled due to ${req.disruptionReason}. Please check with your team captain.`,
-        },
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -4788,42 +4638,7 @@ export const automationService = {
 
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] Registration Auditor offline, returning fallback:', err);
-      return {
-        status: 'error',
-        registrationId: req.userId || req.registrationId,
-        auditedAt: new Date().toISOString(),
-        residentName: req.fullName,
-        flatIdentifier: `${req.block || ''}-${req.flatNo || ''}`,
-        communityCode: req.communityCode,
-        audit: {
-          eligibilityStatus: 'APPROVED',
-          confidenceScore: 0.95,
-          riskScore: 5,
-          auditSummary: 'Standard residential profile validated under offline fallback rules.',
-          adminChecklist: [
-            { check: 'Email & Domain Legitimacy', status: 'PASS', detail: 'Standard domain verified' },
-            { check: 'Phone Number Format', status: 'PASS', detail: 'Telecom format valid' },
-            { check: 'Unit & Block Alignment', status: 'PASS', detail: 'Inventory matched' },
-            { check: 'Residency Role Documentation', status: 'PASS', detail: 'Verified resident' },
-          ],
-          onboardingPack: {
-            welcomeTitle: `Welcome to ${req.communityName || 'Mana Community'}!`,
-            residentCategory: req.userType || 'RESIDENT',
-            moveInPassRequired: req.userType === 'TENANT',
-            documentsRequested: req.userType === 'TENANT' ? ['Rental Agreement Copy'] : [],
-            amenityAccessRecommendations: ['Clubhouse Facilities', 'Society Sports Complex', 'Notice Board'],
-            recommendedClubs: ['Sports & Fitness', 'Cultural Events'],
-            societyGuidelines: [
-              'Quiet hours observed between 10:00 PM and 6:00 AM',
-              'Segregate waste before doorstep collection at 8:30 AM',
-              'Visitor parking passes must be pre-authorized via Mana Community App',
-            ],
-          },
-          whatsappWelcomeMessage: `🎉 Welcome ${req.fullName} to ${req.communityName || 'Mana Community'}! Your resident account is now active. Access digital gate passes, amenity bookings, and society notices from your dashboard.`,
-          immediateActionForAdmin: 'Account approved automatically. No manual review needed.',
-        },
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -4846,32 +4661,7 @@ export const automationService = {
 
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] Login Security Guardian offline, returning fallback:', err);
-      const isElevated = (req.failedAttemptsPrior || 0) >= 3 || Boolean(req.isNewDevice);
-      return {
-        status: 'error',
-        userId: req.userId,
-        identifier: req.identifier,
-        evaluatedAt: new Date().toISOString(),
-        security: {
-          riskLevel: isElevated ? 'MEDIUM' : 'LOW',
-          riskScore: isElevated ? 45 : 10,
-          isAnomalous: Boolean(req.isNewDevice),
-          recommendedAction: (req.failedAttemptsPrior || 0) >= 5 ? 'REQUIRE_STEP_UP_OTP' : 'ALLOW',
-          threatFactors: req.isNewDevice ? ['Unrecognized device fingerprint'] : [],
-          telemetryAudit: {
-            impossibleTravelDetected: false,
-            newDeviceEncountered: Boolean(req.isNewDevice),
-            bruteForceRisk: (req.failedAttemptsPrior || 0) >= 3,
-            locationDiscrepancy: 'Standard resident session',
-          },
-          securityAlertMessage: req.isNewDevice
-            ? `🚨 New login to your Mana Community account from ${req.device?.browser || 'Browser'} on ${req.device?.os || 'Device'} (${req.location?.city || 'Bangalore'}). If this wasn't you, lock your account immediately.`
-            : null,
-          contextualGreeting: `Welcome back${req.fullName ? `, ${req.fullName}` : ''}! Have a great day in the community.`,
-          adminAuditNote: 'Offline fallback security validation passed.',
-        },
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -4894,22 +4684,7 @@ export const automationService = {
 
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] Feed Moderator offline, returning fallback:', err);
-      return {
-        status: 'error',
-        postId: req.postId,
-        moderatedAt: new Date().toISOString(),
-        moderation: {
-          moderationStatus: 'APPROVED',
-          toxicityScore: 0.05,
-          sentiment: 'NEUTRAL',
-          isDefamatory: false,
-          isSpam: false,
-          flaggedViolations: [],
-          sanitizedContent: null,
-          authorFeedback: 'Post checked against community standards.',
-        },
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -4932,32 +4707,7 @@ export const automationService = {
 
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] KYC Auditor offline, returning fallback:', err);
-      const hasEmergency = Boolean(req.familyMembers?.some(m => m.emergencyContact));
-      return {
-        status: 'error',
-        userId: req.userId,
-        fullName: req.fullName,
-        flatNumber: req.flatNumber,
-        auditedAt: new Date().toISOString(),
-        kycAudit: {
-          verificationStatus: 'PROVISIONAL_PASS',
-          safetyPreparednessScore: hasEmergency ? 90 : 70,
-          confidenceScore: 0.88,
-          missingCriticalInfo: hasEmergency ? [] : [
-            { field: 'emergencyContact', severity: 'RECOMMENDED', reason: 'Designate at least one family member as emergency contact.' }
-          ],
-          familyAudit: (req.familyMembers || []).map(m => ({
-            memberName: m.name,
-            status: 'VERIFIED',
-            remarks: 'Family relationship verified in resident registry.',
-          })),
-          residentNextSteps: [
-            { title: 'Emergency Readiness', description: 'Review primary contact numbers', actionRequired: !hasEmergency }
-          ],
-          residentWelcomeMessage: `Welcome ${req.fullName}! Your resident profile for ${req.flatNumber || 'Mana Society'} is recorded.`,
-        },
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -4980,32 +4730,7 @@ export const automationService = {
 
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] Admin KYC verifier offline, using heuristic fallback:', err);
-      const isComplete = Boolean(req.applicantName && req.idNumber && req.flatNo);
-      return {
-        success: true,
-        applicationId: req.applicationId,
-        applicantName: req.applicantName,
-        evaluatedAt: new Date().toISOString(),
-        kycReview: {
-          verificationVerdict: isComplete ? 'APPROVE_RECOMMENDED' : 'NEEDS_MANUAL_REVIEW',
-          confidenceScore: isComplete ? 85 : 50,
-          riskLevel: isComplete ? 'LOW' : 'MEDIUM',
-          checklist: [
-            { item: 'Name & ID Match', passed: Boolean(req.applicantName), comment: 'Applicant identity recorded' },
-            { item: 'Format & Integrity Check', passed: Boolean(req.idNumber), comment: 'ID structure validated' },
-            { item: 'Residency / Flat Validity', passed: Boolean(req.flatNo), comment: req.flatNo ? 'Flat assigned' : 'Flat missing' },
-            { item: 'Category Specific Proof (Lease/Badge)', passed: true, comment: 'Preliminary check passed' },
-          ],
-          discrepancies: isComplete ? [] : ['Missing required flat or ID document details.'],
-          residentNotification: isComplete
-            ? `Dear ${req.applicantName}, your society KYC verification has been processed.`
-            : `Dear ${req.applicantName}, your KYC requires additional document confirmation by the society office.`,
-          adminNotes: isComplete
-            ? 'Application passes standard automated integrity screening.'
-            : 'Manual review required: verify original identity cards and tenancy agreement.',
-        },
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -5028,33 +4753,7 @@ export const automationService = {
 
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] Bulk Import auditor offline, using heuristic fallback:', err);
-      const total = req.users?.length || 0;
-      const escalationRows = (req.users || []).filter(u =>
-        ['admin', 'superadmin', 'committee', 'security_lead'].includes((u.role || '').toLowerCase())
-      );
-      return {
-        success: true,
-        batchId: req.batchId || `BATCH-${Date.now()}`,
-        totalRows: total,
-        evaluatedAt: new Date().toISOString(),
-        audit: {
-          batchStatus: escalationRows.length > 0 ? 'REQUIRES_APPROVAL' : 'READY_TO_IMPORT',
-          cleanRowsCount: total - escalationRows.length,
-          flaggedRowsCount: escalationRows.length,
-          escalationRisksDetected: escalationRows.map(u => ({
-            row: u.row,
-            user: `${u.firstName} ${u.lastName}`,
-            assignedRole: u.role,
-            reason: 'Administrative role assignment in bulk file requires committee sign-off.',
-          })),
-          flatCollisions: [],
-          sanitizedSuggestions: [],
-          executiveSummary: escalationRows.length > 0
-            ? `Audit flagged ${escalationRows.length} elevated role assignment(s). Approval recommended before committing batch.`
-            : `Validated ${total} records. No privilege escalations detected. Batch is ready for import.`,
-        },
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -5077,26 +4776,7 @@ export const automationService = {
 
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] Announcement optimizer offline, using heuristic fallback:', err);
-      const title = req.title || 'Society Notice';
-      return {
-        success: true,
-        title,
-        evaluatedAt: new Date().toISOString(),
-        broadcastPlan: {
-          optimizationScore: 82,
-          recommendedUrgency: (req.urgency as any) || 'NORMAL',
-          toneAnalysis: 'Clear and informative community circular.',
-          missingCriticalInfo: req.rawDraft.length < 20 ? ['Add specific details or timeline in the notice.'] : [],
-          channels: {
-            whatsappBroadcast: `📢 *Mana Community Notice: ${title}*\n\n${req.rawDraft}\n\n_For questions, please contact the Society Office._`,
-            smsSnippet: `Mana Alert: ${title.slice(0, 40)}. ${req.rawDraft.slice(0, 80)}. Tap mana app for info.`,
-            formalNoticeBoard: `CIRCULAR\n\nSubject: ${title}\nDate: ${new Date().toLocaleDateString('en-IN')}\n\nDear Residents,\n\n${req.rawDraft}\n\nSincerely,\nManaging Committee, Mana Community`,
-            pushNotificationTitle: title,
-            pushNotificationBody: req.rawDraft.slice(0, 100),
-          },
-        },
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -5119,26 +4799,7 @@ export const automationService = {
 
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] Platform Ops analyzer offline, using heuristic fallback:', err);
-      const isDegraded = req.telemetrySnapshot.databaseStatus === 'DEGRADED' || (req.telemetrySnapshot.failedRequestsCount || 0) > 10;
-      return {
-        success: true,
-        evaluatedAt: new Date().toISOString(),
-        incidentReport: {
-          healthStatus: isDegraded ? 'DEGRADED' : 'HEALTHY',
-          severity: isDegraded ? 'P2_HIGH' : 'NORMAL',
-          rootCauseHypothesis: isDegraded
-            ? 'Elevated failure rates or database latency detected in telemetry.'
-            : 'All microservices and database connection pools are operating within target SLA bounds.',
-          privilegedAuditAnomalies: [],
-          immediateActionRunbook: isDegraded
-            ? ['Check database connection pool utilization', 'Inspect recent failed API request logs']
-            : ['Continue standard operational monitoring'],
-          managementBrief: isDegraded
-            ? 'Minor platform latency observed; core services remain available.'
-            : 'The Mana Community platform is stable and performing optimally.',
-        },
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -5161,45 +4822,7 @@ export const automationService = {
 
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] Event proposal screener offline, using heuristic fallback:', err);
-      const budget = req.estimatedBudget || req.budget || 25000;
-      const attendees = req.expectedAttendees || req.capacity || 200;
-      const costPerHead = Math.round(budget / Math.max(1, attendees));
-      const hasLoudspeakers = req.soundLoudspeakersPlanned ?? true;
-      const hasCooking = req.fireOrCookingPlanned ?? false;
-
-      return {
-        status: 'success',
-        proposalId: req.proposalId || 'PROP-OFFLINE',
-        eventTitle: req.title || 'Community Event',
-        evaluatedAt: new Date().toISOString(),
-        evaluation: {
-          screeningVerdict: costPerHead > 1500 ? 'REVISION_REQUIRED' : 'APPROVED',
-          viabilityScore: costPerHead > 1500 ? 68 : 88,
-          budgetHealth: {
-            feasibility: costPerHead <= 800 ? 'FEASIBLE' : 'RISKY',
-            costPerHead,
-            notes: `Projected spend is ₹${costPerHead}/attendee across estimated ${attendees} participants.`,
-          },
-          safetyCompliance: {
-            curfewCompliant: true,
-            fireClearanceRequired: hasCooking,
-            crowdDensityRisk: attendees > 350 ? 'MODERATE' : 'LOW',
-            noiseAdvisory: hasLoudspeakers
-              ? 'Loudspeaker decibel limit strictly 55dB after 9:30 PM per residential quiet hours.'
-              : 'Ambient audio levels within normal limits.',
-          },
-          permitRequirements: [
-            ...(hasCooking ? ['Fire Safety Clearance & Extinguishers at Food Stalls'] : []),
-            'Estate Security Gate Headcount Log',
-            'Facility Booking Approval',
-          ],
-          committeeRecommendation:
-            costPerHead > 1500
-              ? 'Budget per head exceeds standard community threshold; review itemized expenses before final clearance.'
-              : 'Proposal meets community safety and budgetary guidelines. Recommended for committee approval.',
-        },
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -5222,44 +4845,7 @@ export const automationService = {
 
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] Event crowd forecaster offline, using heuristic fallback:', err);
-      const rsvps = req.totalRsvps || req.passesCount || 150;
-      const devotees = Math.round(req.totalDevoteesCount || rsvps * 2.2);
-      const showUpRate = req.historicalShowUpRate || 82;
-      const expectedTurnout = Math.round((devotees * showUpRate) / 100);
-      const recommendedMeals = Math.round(expectedTurnout * 1.15);
-      const basementSlots = req.totalSocietyBasementParkingSlots || 85;
-      const estimatedCars = Math.round(expectedTurnout * 0.35);
-      const overflow = Math.max(0, estimatedCars - basementSlots);
-
-      return {
-        status: 'success',
-        eventId: req.eventId || 'EVT-OFFLINE',
-        eventName: req.eventName,
-        forecastAt: new Date().toISOString(),
-        forecast: {
-          forecastedTurnout: expectedTurnout,
-          turnoutConfidence: 89,
-          expectedShowUpRatePercent: showUpRate,
-          peakWindow: '7:00 PM – 8:30 PM (Main Program & Dinner Rush)',
-          mealBuffer: {
-            recommendedPortions: recommendedMeals,
-            bufferPercentage: 15,
-            wasteRisk: 'LOW',
-          },
-          parkingForecast: {
-            estimatedVehicles: estimatedCars,
-            overflowRisk: overflow > 0 ? (overflow > 25 ? 'CRITICAL' : 'MEDIUM') : 'LOW',
-            overflowVehiclesCount: overflow,
-            mitigation:
-              overflow > 0
-                ? `Station 2 volunteer marshals at Gate 2 and route ${overflow} overflow vehicles to Club Outer Driveway.`
-                : 'Available society basement parking slots are sufficient.',
-          },
-          gateStaffRecommendation: expectedTurnout > 300 ? 4 : 2,
-          organizerAlert: `Anticipating ${expectedTurnout} attendees with peak load between 7:00 PM - 8:30 PM. Maintain 15% catering buffer (${recommendedMeals} portions).`,
-        },
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -5282,52 +4868,7 @@ export const automationService = {
 
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] Event volunteer allocator offline, using heuristic fallback:', err);
-      const depts = req.departments || [
-        { name: 'Registration', requiredCount: 4 },
-        { name: 'Food & Kitchen', requiredCount: 8 },
-        { name: 'Security', requiredCount: 6 },
-      ];
-      const vols = req.volunteers || [];
-      const defaultShifts = req.shifts || ['Morning (6AM–2PM)', 'Evening (2PM–10PM)'];
-
-      const assignments = vols.map((v, i) => {
-        const dept = v.preferredDepts?.[0] || depts[i % depts.length].name;
-        const shift = v.preferredShifts?.[0] || defaultShifts[i % defaultShifts.length];
-        return {
-          volunteerId: v.id,
-          name: v.name,
-          department: dept,
-          shift,
-          role: `${dept} Coordinator`,
-          reason: v.preferredDepts?.length ? 'Preference matched' : 'Optimal squad balance',
-        };
-      });
-
-      const deficits = depts.map(d => {
-        const assigned = assignments.filter(a => a.department === d.name).length;
-        return {
-          department: d.name,
-          needed: d.requiredCount,
-          assigned,
-          deficit: Math.max(0, d.requiredCount - assigned),
-        };
-      });
-
-      return {
-        status: 'success',
-        eventId: req.eventId || 'EVT-VOL-OFFLINE',
-        eventName: req.eventName,
-        rosterAllocatedAt: new Date().toISOString(),
-        roster: {
-          totalAssigned: assignments.length,
-          unassignedCount: 0,
-          assignments,
-          departmentDeficits: deficits,
-          shiftBalanceScore: 86,
-          sampleVolunteerBroadcast: `🙏 Dear Mana Volunteers, assignments for ${req.eventName} are confirmed! Check your assigned duty department and report to the event desk 15 minutes before your shift starts. Thank you for your selfless seva! ✨`,
-        },
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -5350,39 +4891,7 @@ export const automationService = {
 
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] Event post recap offline, using heuristic fallback:', err);
-      const metrics = req.metrics || { registeredCount: 200, actualAttendedCount: 180 };
-      const feedback = req.attendeeFeedback || [];
-      const avgRating = feedback.length
-        ? feedback.reduce((sum, f) => sum + (f.rating || 5), 0) / feedback.length
-        : 4.8;
-      const score = Math.round((avgRating / 5) * 100);
-
-      return {
-        status: 'success',
-        eventId: req.eventId || 'EVT-POST-OFFLINE',
-        eventName: req.eventName,
-        recapGeneratedAt: new Date().toISOString(),
-        recap: {
-          overallScore: score,
-          sentiment: score >= 90 ? 'OUTSTANDING' : score >= 75 ? 'POSITIVE' : 'MIXED',
-          keyHighlights: [
-            `Strong community turnout of ${metrics.actualAttendedCount} residents (${Math.round((metrics.actualAttendedCount / Math.max(1, metrics.registeredCount)) * 100)}% attendance).`,
-            'Smooth program flow and high resident engagement across cultural activities.',
-            metrics.volunteersEngaged ? `${metrics.volunteersEngaged} volunteers contributed selfless seva to manage the event.` : 'Community youth and seniors stepped forward to coordinate.',
-          ],
-          frictionPoints: [
-            'Minor queue delays observed during peak food / prasad distribution window.',
-            'Parking exit experienced momentary congestion during event conclusion.',
-          ],
-          nextEventImprovements: [
-            'Introduce parallel token / QR scanning counters to accelerate entry queues.',
-            'Deploy 2 additional volunteers at parking gate during peak exit hours.',
-          ],
-          whatsappCommunityRecap: `🎉 *${req.eventName} – Heartfelt Thanks to Mana Community!* 🎊\n\nDear Residents,\nA massive thank you for making our event such a glowing success! 🌟\n\n📊 *Highlights:*\n• *Attendance:* ${metrics.actualAttendedCount}+ Residents\n• *Overall Joy Rating:* ${avgRating.toFixed(1)}/5 Stars ⭐\n• *Meals / Prasadam Distributed:* ${metrics.mealsServed || 'Hundreds'}\n\nSpecial gratitude to all our volunteers and estate management staff! Check the Mana App Gallery for official photo highlights! 📸`,
-          committeeExecutiveSummary: `The event completed with a ${score}/100 satisfaction rating. Reconciled metrics show ${metrics.actualAttendedCount} attendees with smooth overall operations. Key recommendations for next cycle: dual buffet lanes and automated parking clearance.`,
-        },
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -5405,36 +4914,7 @@ export const automationService = {
 
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] Marketplace screener offline, using heuristic fallback:', err);
-      const price = req.price || 1000;
-      const isFood = (req.category || '').toLowerCase().includes('food');
-      return {
-        status: 'success',
-        listingId: req.listingId || 'LST-OFFLINE',
-        itemTitle: req.title,
-        evaluatedAt: new Date().toISOString(),
-        audit: {
-          verdict: 'APPROVED',
-          confidenceScore: 90,
-          buyerAppealScore: 82,
-          policyCheck: {
-            isProhibited: false,
-            violationReason: null,
-            safetyFlags: isFood ? ['Homemade food: ensure hygienic packing & date of preparation disclosed.'] : [],
-          },
-          fairPriceBand: {
-            low: Math.round(price * 0.8),
-            suggested: price,
-            high: Math.round(price * 1.25),
-            priceVerdict: 'FAIR',
-          },
-          suggestions: {
-            optimizedTitle: req.title,
-            suggestedTags: [req.category, 'Verified Neighbor', 'Direct Handover'],
-            sellerTips: 'Mention your tower block and preferred evening pickup window for faster buyer interest.',
-          },
-        },
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -5457,32 +4937,7 @@ export const automationService = {
 
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] Marketplace offer arbitrator offline, using heuristic fallback:', err);
-      const orig = req.originalPrice || 10000;
-      const off = req.offerPrice || 8000;
-      const discount = Math.round(((orig - off) / Math.max(1, orig)) * 100);
-      const counter = Math.round((orig + off) / 2);
-      const isSevere = discount > 35;
-      const isFair = discount <= 15;
-
-      return {
-        status: 'success',
-        listingId: req.listingId || 'LST-OFFLINE',
-        itemTitle: req.listingTitle,
-        analyzedAt: new Date().toISOString(),
-        negotiation: {
-          offerAssessment: isFair ? 'FAIR_OFFER' : isSevere ? 'SEVERE_LOWBALL' : 'SLIGHT_LOWBALL',
-          discountPercentage: discount,
-          recommendedAction: isFair ? 'ACCEPT' : isSevere ? 'DECLINE' : 'COUNTER',
-          recommendedCounterPrice: counter,
-          sellerAdvisory: isFair
-            ? 'Great offer close to asking price. Recommended to accept for quick doorstep handover.'
-            : isSevere
-            ? 'Offer represents a steep discount. Consider countering at a reasonable middle ground or declining.'
-            : 'Standard neighbor negotiation. Meeting halfway protects value while keeping the transaction active.',
-          suggestedNeighborReply: `Hi ${req.buyerName || 'Neighbor'}, thank you for your interest in "${req.listingTitle}"! ₹${off.toLocaleString('en-IN')} is slightly below my expectation, but as we are neighbors, I would be happy to meet you at ₹${counter.toLocaleString('en-IN')}. Let me know if that works for you! 😊`,
-        },
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -5505,28 +4960,7 @@ export const automationService = {
 
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] Marketplace dispute arbitrator offline, using heuristic fallback:', err);
-      const amt = req.transactionAmount || 2500;
-      const refund = Math.round(amt * 0.3);
-
-      return {
-        status: 'success',
-        disputeId: req.disputeId || 'DSP-OFFLINE',
-        orderNumber: req.orderNumber || 'ORD-OFFLINE',
-        arbitratedAt: new Date().toISOString(),
-        resolution: {
-          arbitrationVerdict: 'PARTIAL_REFUND_RECOMMENDED',
-          confidenceScore: 88,
-          recommendedRefundAmount: refund,
-          resolutionRationale: 'Discrepancy can be resolved amicably with a 30% price concession while buyer retains the item.',
-          mutualAgreementTerms: [
-            `Seller issues a ₹${refund.toLocaleString('en-IN')} courtesy credit back to buyer.`,
-            'Buyer accepts item in current condition without further claims.',
-            'Transaction closes with verified handshake in Mana App.',
-          ],
-          civilityAdvisory: 'Both parties are verified tower residents. A partial settlement preserves friendship and avoids management committee escalation.',
-        },
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -5549,27 +4983,7 @@ export const automationService = {
 
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] Lost & Found matcher offline, using heuristic fallback:', err);
-      return {
-        status: 'success',
-        queryItemId: req.queryItemId || 'LF-OFFLINE',
-        queryTitle: req.title,
-        searchedAt: new Date().toISOString(),
-        matchResult: {
-          isProbableMatch: true,
-          matchConfidence: 86,
-          matchedItemId: req.existingItems?.[0]?.id || 'LF-EXISTING-01',
-          matchEvidence: [
-            'Item title and location proximity correlate closely with recent campus logs.',
-            'Reported within the same 24-hour campus security shift.',
-          ],
-          ownershipVerificationQuestions: [
-            'Can you describe any unique markings, brand logo, or scratches on the item?',
-            'What were the attached accessories, cases, or keychains?',
-          ],
-          reunionBroadcastAlert: `🔔 Probable match found for "${req.title}". Please verify ownership details with Security Gate 1 for claim.`,
-        },
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -5592,36 +5006,7 @@ export const automationService = {
 
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] Safety SOS dispatcher offline, using rule-based fallback:', err);
-      const isFire = req.category?.includes('FIRE') || req.title?.toLowerCase().includes('smoke');
-      return {
-        status: 'success',
-        dispatchedAt: new Date().toISOString(),
-        dispatchPlan: {
-          incidentId: String(req.incidentId || `SOS-${Date.now().toString().slice(-4)}`),
-          priority: 'P1_LIFE_SAFETY',
-          escalationLevel: 'RED_ALERT',
-          externalServicesRequired: {
-            callPolice: !isFire,
-            callAmbulance: true,
-            callFireBrigade: Boolean(isFire),
-            justification: 'Automated fallback: Immediate QRT dispatch to protect resident life safety.',
-          },
-          guardDispatchRunbook: [
-            'Immediately dispatch nearest 2 security guards with emergency equipment to flat.',
-            'CCTV control room lock and monitor elevators and entry/exit turnstiles.',
-            'Establish two-way intercom contact with resident.',
-          ],
-          residentBroadcastMessage: 'Emergency response team has been dispatched to your tower. Please cooperate with security guards and keep stairways accessible.',
-          estimatedContainmentMinutes: 15,
-          incidentCommanderChecklist: [
-            'Verify guard arrival on ground',
-            'Confirm resident safety via intercom',
-            'Check CCTV camera feed for perimeter anomalies',
-            'Document entry/exit logs during incident window',
-          ],
-        },
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -5644,30 +5029,7 @@ export const automationService = {
 
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] Visitor screening auditor offline, using heuristic fallback:', err);
-      const isOver = (req.currentDurationMinutes || 0) > (req.maxPermittedMinutes || 30);
-      return {
-        status: 'success',
-        auditedAt: new Date().toISOString(),
-        visitorSummary: {
-          visitorName: req.visitorName,
-          flatNumber: req.flatNumber,
-          visitorType: req.visitorType || 'GUEST',
-        },
-        auditResult: {
-          clearanceStatus: isOver ? 'OVERSTAY_ALERT' : 'APPROVED',
-          riskScore: isOver ? 65 : 10,
-          isOverstay: isOver,
-          overstayDurationMinutes: Math.max(0, (req.currentDurationMinutes || 0) - (req.maxPermittedMinutes || 30)),
-          recommendedActions: isOver
-            ? ['Notify resident host on app', 'Security guard radio check in tower lobby', 'Log exit reminder at gate']
-            : ['Gate pass approved', 'Direct to designated visitor parking'],
-          whatsappAlertToResident: `Hi resident, your visitor ${req.visitorName} has reached our community security gate.`,
-          gateSecurityInstructions: isOver
-            ? 'Radio roving guard to verify visitor location in tower.'
-            : 'Issue visitor RFID pass and verify vehicle registration number.',
-        },
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -5690,22 +5052,7 @@ export const automationService = {
 
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] ANPR parking enforcer offline, using heuristic fallback:', err);
-      const isHaz = req.detectedSlot?.includes('FIRE') || req.detectedSlot?.includes('EMERGENCY');
-      return {
-        status: 'success',
-        evaluatedAt: new Date().toISOString(),
-        vehicle: req.licensePlate,
-        enforcementResult: {
-          barrierDecision: req.isBlacklisted ? 'DENY_ACCESS_AND_ALERT' : req.matchedResident ? 'OPEN_BARRIER' : 'HOLD_FOR_MANUAL_PASS',
-          isViolation: Boolean(isHaz || (req.priorViolationsCount || 0) > 0),
-          violationClassification: isHaz ? 'CRITICAL_SAFETY_HAZARD' : 'NONE',
-          penaltyEnforcement: isHaz ? 'FINE_1000_INR_WHEEL_CLAMP' : 'NONE',
-          assignedSlot: req.assignedSlot || 'GUEST_PARKING_ZONE_B',
-          guardAction: isHaz ? 'Immobilize wheel clamp and verify vehicle registration.' : 'Allow seamless automated transit.',
-          driverNotification: isHaz ? 'Vehicle parked in designated Fire Emergency Lane. Immediate removal required.' : 'Welcome to Mana Community.',
-        },
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -5728,23 +5075,7 @@ export const automationService = {
 
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] Staff KYC attendance guardian offline, using heuristic fallback:', err);
-      const isExp = req.kycStatus === 'EXPIRED';
-      return {
-        status: 'success',
-        auditedAt: new Date().toISOString(),
-        staffId: req.staffId,
-        staffName: req.staffName,
-        complianceAudit: {
-          accessVerdict: isExp ? 'PROVISIONAL_ENTRY_WARNING' : 'PERMIT_ENTRY',
-          kycComplianceGrade: isExp ? 'PROVISIONAL_GRACE' : 'FULLY_COMPLIANT',
-          curfewAnomaly: false,
-          curfewNotes: 'Attendance timestamp within normal campus operations envelope.',
-          renewalUrgency: isExp ? 'RENEW_WITHIN_7_DAYS' : 'NONE',
-          notificationToEmployerFlats: `Staff ${req.staffName} checked in. Police verification status: ${req.kycStatus || 'VERIFIED'}.`,
-          securitySupervisorInstruction: isExp ? 'Remind staff to submit renewed police certificate at Estate Office this week.' : 'Clear entry.',
-        },
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -5767,27 +5098,7 @@ export const automationService = {
 
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] IoT hardware sentinel offline, using heuristic fallback:', err);
-      const isTampered = req.lensTamperDetected || (req.consecutiveMissedHeartbeats || 0) >= 3;
-      return {
-        status: 'success',
-        evaluatedAt: new Date().toISOString(),
-        deviceCode: req.deviceId,
-        deviceName: `${req.deviceType} (${req.location})`,
-        diagnostics: {
-          vulnerabilityRisk: isTampered ? 'CRITICAL_BREACH_WINDOW' : 'NORMAL',
-          tamperLikelihood: isTampered ? 'HIGH' : 'LOW',
-          rootCauseHypothesis: isTampered ? 'Physical optic obstruction or power cycle interruption.' : 'All operational telemetry within nominal tolerance.',
-          immediateMitigationStep: isTampered ? 'Security officer physical inspection of housing and lens enclosure.' : 'Continue scheduled surveillance.',
-          createMaintenanceWorkOrder: Boolean(isTampered),
-          recommendedTechnicianVendor: 'SecureTech Systems SLA Desk',
-          fieldTechnicianChecklist: [
-            'Inspect physical casing, camera angle, and lens cover.',
-            'Verify PoE RJ45 cable seating and switch port activity LED.',
-            'Power-cycle controller and capture reboot diagnostic log.',
-          ],
-        },
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -5810,31 +5121,7 @@ export const automationService = {
 
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] Trust & Privacy auditor offline, using heuristic fallback:', err);
-      return {
-        status: 'success',
-        auditedAt: new Date().toISOString(),
-        scope: 'COMMUNITY_TRUST_AND_SAFETY',
-        privacyAudit: {
-          dpdpComplianceGrade: 'GRADE_A_COMPLIANT',
-          communityTrustScore: 92.5,
-          privacyRiskLevel: 'LOW',
-          locationConsentAudit: {
-            isPurposeLimitationMaintained: true,
-            actionableRemediation: 'All security patrol tracking strictly restricted to duty hours within community boundary.',
-          },
-          cctvSurveillancePolicy: {
-            dataPurgeRecommended: (req.visitorDataRetentionDays || 30) > (req.legalRetentionLimitDays || 30),
-            overRetainedDays: Math.max(0, (req.visitorDataRetentionDays || 30) - (req.legalRetentionLimitDays || 30)),
-            purgeInstruction: 'Purge all visitor CCTV raw footage beyond 30-day window per DPDP Rule 4.',
-          },
-          residentTransparencyReport: 'Community surveillance and access logs comply with DPDP Act 2023 with encrypted zero-knowledge access.',
-          managementCommitteeActionPoints: [
-            'Ensure auto-purge cron runs every Sunday at midnight.',
-            'Publish biannual transparency report to society owners.',
-          ],
-        },
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -5851,32 +5138,7 @@ export const automationService = {
       if (!res.ok) throw new Error(`Automation responded with status ${res.status}`);
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] AGM Quorum sentinel offline, using heuristic fallback:', err);
-      const totalAttending = (req.confirmedPhysical || 0) + (req.confirmedVirtual || 0) + (req.proxyVotesReceived || 0);
-      const reqPercent = req.statutoryQuorumPercent || 33.3;
-      const requiredCount = Math.ceil((reqPercent / 100) * req.totalEligibleOwners);
-      const isMet = totalAttending >= requiredCount;
-      const shortfall = Math.max(0, requiredCount - totalAttending);
-
-      return {
-        status: 'success',
-        meetingId: req.meetingId,
-        title: req.title,
-        auditedAt: new Date().toISOString(),
-        evaluation: {
-          quorumStatus: isMet ? 'QUORUM_MET' : shortfall <= 10 ? 'NEAR_QUORUM' : 'QUORUM_DEFICIT',
-          quorumPercentageCurrent: Math.round((totalAttending / Math.max(1, req.totalEligibleOwners)) * 100),
-          statutoryQuorumRequired: reqPercent,
-          attendeesCount: totalAttending,
-          shortfall,
-          adjournmentRisk: isMet ? 'NONE' : shortfall <= 10 ? 'LOW' : 'HIGH',
-          towerOutreachTargets: [
-            { tower: 'Tower A & B', shortfallNotes: 'Turnout currently at 28%', recommendedAction: 'Deploy door-to-door floor steward reminders' }
-          ],
-          governanceVerdict: isMet ? 'Statutory quorum achieved. Meeting can commence legally.' : `Quorum deficit of ${shortfall} owners. 30-min adjournment procedure will trigger if unfulfilled.`,
-          whatsappBroadcastBulletin: `📢 *AGM QUORUM UPDATE*\\nCurrent attendance is at ${totalAttending}/${requiredCount} owners needed. Please log in or report to clubhouse to ensure legal voting validly proceeds!`
-        }
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -5893,25 +5155,7 @@ export const automationService = {
       if (!res.ok) throw new Error(`Automation responded with status ${res.status}`);
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] MoM Extractor offline, using heuristic fallback:', err);
-      return {
-        status: 'success',
-        meetingId: req.meetingId,
-        title: req.title,
-        generatedAt: new Date().toISOString(),
-        mom: {
-          executiveSummary: `Formal assembly convened to review committee agenda. Key operational decisions and capital allocations were debated and finalized.`,
-          resolutions: [
-            { resId: 'RES-01', title: 'Operational Budget Approval', verdict: 'PASSED_MAJORITY', details: 'Approved maintenance fund allocation for society upgrades.' }
-          ],
-          actionItems: [
-            { task: 'Circulate vendor tenders for society painting and waterproofing', assignedTo: 'Facility Secretary', deadline: '14 Days', priority: 'HIGH' },
-            { task: 'Upload signed meeting resolutions to Digital Vault', assignedTo: 'Committee Admin', deadline: '3 Days', priority: 'MEDIUM' }
-          ],
-          deferredMatters: ['EV charging substation augmentation deferred pending electrical safety NOC.'],
-          formalMoMBulletin: 'Minutes of Meeting recorded in compliance with society bylaws and queued for President & Secretary digital signoff.'
-        }
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -5928,47 +5172,7 @@ export const automationService = {
       if (!res.ok) throw new Error(`Automation responded with status ${res.status}`);
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] Ballot auditor offline, using heuristic fallback:', err);
-      const uniqueFlats = new Set<string>();
-      const duplicates: string[] = [];
-      const disqualified = req.disqualifiedFlats || [];
-      const disqualifiedVoters: string[] = [];
-
-      for (const v of req.castVotes) {
-        if (uniqueFlats.has(v.flatNo)) {
-          duplicates.push(v.flatNo);
-        } else {
-          uniqueFlats.add(v.flatNo);
-        }
-        if (disqualified.includes(v.flatNo)) {
-          disqualifiedVoters.push(v.flatNo);
-        }
-      }
-
-      const validCount = Math.max(0, req.castVotes.length - duplicates.length - disqualifiedVoters.length);
-
-      return {
-        status: 'success',
-        voteId: req.voteId,
-        election: req.title,
-        certifiedAt: new Date().toISOString(),
-        audit: {
-          auditStatus: (duplicates.length > 0 || disqualifiedVoters.length > 0) ? 'IRREGULARITIES_DETECTED' : 'VERIFIED_CLEAN',
-          integrityScore: duplicates.length > 0 ? 88 : 98,
-          totalCast: req.castVotes.length,
-          validVotesCount: validCount,
-          invalidVotesCount: req.castVotes.length - validCount,
-          anomalies: [
-            ...duplicates.map(f => ({ flatNo: f, type: 'DUPLICATE_VOTE' as const, remedy: 'Retained earliest verified timestamp; subsequent attempts discarded.' })),
-            ...disqualifiedVoters.map(f => ({ flatNo: f, type: 'DISQUALIFIED_VOTER' as const, remedy: 'Disqualified due to maintenance dues > 90 days per bylaw rule 12.' }))
-          ],
-          officialCertifiedTally: [
-            { option: 'Option A / Candidate 1', validVotes: Math.ceil(validCount * 0.6), percentage: 60 },
-            { option: 'Option B / Candidate 2', validVotes: Math.floor(validCount * 0.4), percentage: 40 }
-          ],
-          commissionerCertification: 'Certified under secret ballot protocols. Deduplication algorithms applied successfully.'
-        }
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -5985,32 +5189,7 @@ export const automationService = {
       if (!res.ok) throw new Error(`Automation responded with status ${res.status}`);
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] Resolution formatter offline, using heuristic fallback:', err);
-      return {
-        status: 'success',
-        title: req.title,
-        formattedAt: new Date().toISOString(),
-        legalReview: {
-          legalViability: 'LEGALLY_SOUND',
-          complianceScore: 90,
-          statutoryMajorityRequired: req.category === 'BYLAW_AMENDMENT' ? 'TWO_THIRDS_MAJORITY' : 'SIMPLE_MAJORITY',
-          legalRiskAnalysis: [
-            { aspect: 'Statutory Alignment', riskLevel: 'LOW', advice: 'Complies with Model Society Bylaws and State Apartment Ownership provisions.' }
-          ],
-          formalResolutionText: {
-            whereasClauses: [
-              `WHEREAS the General Body of Mana Residency has recognized the necessity to regulate: ${req.title}.`,
-              `WHEREAS adequate advance notice has been circulated to all registered flat owners.`
-            ],
-            resolvedClauses: [
-              `RESOLVED THAT ${req.rawDescription}`,
-              `RESOLVED FURTHER THAT the Management Committee is hereby authorized to execute necessary administrative measures.`
-            ],
-            penaltyAndRemedyClause: 'Non-compliance shall follow standard 7-day show-cause notice before any fine imposition.'
-          },
-          counselAdvisory: 'Drafting adheres to natural justice principles. Ready for General Body voting.'
-        }
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -6027,30 +5206,7 @@ export const automationService = {
       if (!res.ok) throw new Error(`Automation responded with status ${res.status}`);
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] Amenity fair usage offline, using heuristic fallback:', err);
-      const flat = req.recentBookingHistory[0];
-      const weeklyCount = flat?.bookingsInLast7Days || 1;
-      const isHoarding = weeklyCount > 3;
-
-      return {
-        status: 'success',
-        resourceId: req.resourceId,
-        resource: req.resourceName,
-        auditedAt: new Date().toISOString(),
-        evaluation: {
-          fairnessVerdict: isHoarding ? 'COOLDOWN_RESTRICTION' : 'APPROVED',
-          fairnessScore: isHoarding ? 64 : 95,
-          quotaStatus: {
-            weeklyUsed: weeklyCount,
-            weeklyAllowed: 3,
-            peakHourLimitReached: (flat?.peakHourBookings || 0) >= 2
-          },
-          hoardingRisk: isHoarding ? 'HIGH' : 'LOW',
-          restrictionReason: isHoarding ? 'Flat has booked more than 3 sessions in the last 7 days.' : 'Within fair-play limits.',
-          recommendedAction: isHoarding ? 'Enforce 24h waitlist priority for neighboring flats.' : 'Approve slot confirmation.',
-          residentNotice: isHoarding ? 'You have reached your weekly quota. Priority given to waitlisted neighbors.' : 'Fair-usage verified. Enjoy your booking!'
-        }
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -6067,25 +5223,7 @@ export const automationService = {
       if (!res.ok) throw new Error(`Automation responded with status ${res.status}`);
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] Amenity blackout rescheduler offline, using heuristic fallback:', err);
-      const totalRefund = req.affectedBookings.reduce((sum, b) => sum + (b.feePaid || 0), 0);
-      return {
-        status: 'success',
-        facility: req.facilityName,
-        incident: req.incidentType,
-        processedAt: new Date().toISOString(),
-        resolution: {
-          totalAffectedBookings: req.affectedBookings.length,
-          totalRefundAmount: totalRefund,
-          compensationPolicy: 'Automatic 100% wallet refund + priority re-booking credit for next weekend.',
-          rescheduleOptions: req.affectedBookings.map(b => ({
-            bookingId: b.bookingId,
-            flatNo: b.flatNo,
-            suggestedAlternativeSlot: 'Same slot next Saturday/Sunday post-maintenance'
-          })),
-          residentBroadcastMessage: `⚠️ *FACILITY MAINTENANCE ALERT*\\n${req.facilityName} is temporarily closed due to ${req.incidentType} from ${req.blackoutStart} to ${req.blackoutEnd}. Affected bookings have been 100% refunded with priority re-booking vouchers credited.`
-        }
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -6102,30 +5240,7 @@ export const automationService = {
       if (!res.ok) throw new Error(`Automation responded with status ${res.status}`);
       return await res.json();
     } catch (err) {
-      console.warn('[automationService] Amenity deposit arbitrator offline, using heuristic fallback:', err);
-      const hasDamage = /damage|broken|trash|stain|curfew/i.test(req.postInspectionNotes);
-      const deduction = hasDamage ? 1200 : 0;
-      const netRefund = Math.max(0, req.securityDepositPaid - deduction);
-
-      return {
-        status: 'success',
-        bookingId: req.bookingId,
-        facility: req.facilityName,
-        flat: req.residentFlat,
-        auditedAt: new Date().toISOString(),
-        depositSettlement: {
-          arbitrationVerdict: hasDamage ? 'PARTIAL_REFUND_WITH_DEDUCTIONS' : 'FULL_RELEASE',
-          securityDepositOriginal: req.securityDepositPaid,
-          totalDeductions: deduction,
-          netRefundAmount: netRefund,
-          itemizedDeductions: hasDamage ? [
-            { category: 'CLEANING', amount: 800, description: 'Post-event deep cleaning & waste removal' },
-            { category: 'DAMAGE_REPAIR', amount: 400, description: 'Minor fixture restoration' }
-          ] : [],
-          inspectorRemarks: hasDamage ? 'Photographic evidence matches reported wear & tear beyond permissible limits.' : 'Facility handed over in immaculate condition.',
-          residentSettlementLetter: `Dear Resident, inspection for ${req.bookingId} is complete. Net refund of ₹${netRefund} has been processed.`
-        }
-      };
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -6145,24 +5260,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      const isSurge = (req.activeKitchenQueueCount ?? 5) > 6;
-      const delay = isSurge ? 12 : 0;
-      return {
-        status: 'fallback',
-        orderId: req.orderId,
-        restaurantName: req.restaurantName || 'Signature Clubhouse Bistro',
-        auditedAt: new Date().toISOString(),
-        kitchenStatus: isSurge ? 'BOTTLENECK_DETECTED' : 'ON_TRACK',
-        delayMinutes: delay,
-        originalEta: '20:30',
-        revisedEta: isSurge ? '20:42' : '20:30',
-        bottleneckReason: isSurge ? 'Dinner peak hour kitchen load with multiple items in prep queue.' : 'Normal kitchen throughput; order on schedule.',
-        mitigationActions: isSurge ? ['Stagger delivery partner pickup by 10m', 'Fast-track cold prep items'] : ['Maintain standard packaging protocol'],
-        customerUpdateMessage: isSurge
-          ? `Namaste! Your order at ${req.restaurantName} is freshly cooking. Due to peak demand, chef needs an additional ${delay} minutes. Revised arrival: 20:42.`
-          : `Your order at ${req.restaurantName} is on schedule!`
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -6182,29 +5281,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      const total = req.totalGuests || 50;
-      const veg = req.dietarySplit?.vegCount ?? Math.round(total * 0.7);
-      const nonVeg = req.dietarySplit?.nonVegCount ?? (total - veg);
-      const jain = req.dietarySplit?.jainCount ?? 5;
-      const costPerHead = 380;
-      return {
-        status: 'fallback',
-        eventTitle: req.eventTitle,
-        auditedAt: new Date().toISOString(),
-        totalGuests: total,
-        dietarySplit: { vegCount: veg, nonVegCount: nonVeg, jainCount: jain },
-        optimizedPortions: [
-          { item: 'Paneer Butter Masala / Veg Main', totalKg: +(veg * 0.18).toFixed(1), perHeadGrams: 180 },
-          { item: 'Chicken Gravy / Non-Veg Main', totalKg: +(nonVeg * 0.25).toFixed(1), perHeadGrams: 250 },
-          { item: 'Jeera Rice & Dal Makhani', totalKg: +(total * 0.22).toFixed(1), perHeadGrams: 220 },
-          { item: 'Dessert (Gulab Jamun / Kheer)', totalPcs: total * 2, perHeadPcs: 2 }
-        ],
-        recommendedBufferPercentage: 8,
-        estimatedCostPerHead: costPerHead,
-        totalEstimatedBudget: total * costPerHead,
-        foodWasteMitigationTips: 'Provide live roti tawa counter to minimize bread wastage; schedule surplus food pickup with community Robin Hood volunteer chapter by 22:30.'
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -6224,22 +5302,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      const validFssai = /^\d{14}$/.test(req.fssaiLicense || '');
-      return {
-        status: 'fallback',
-        kitchenName: req.kitchenName,
-        auditedAt: new Date().toISOString(),
-        fssaiLicense: req.fssaiLicense,
-        complianceVerdict: validFssai ? 'APPROVED_WITH_CAUTIONS' : 'ACTION_REQUIRED_REJECTED',
-        fssaiStatus: validFssai ? 'VALID_FORMAT' : 'INVALID_SYNTAX',
-        allergenAudit: [
-          { dish: req.speciality || 'Signature Specialty Dish', allergensIdentified: ['DAIRY', 'TREE_NUTS (Cashew)'], warningSeverity: 'MODERATE' },
-          { dish: 'Accompaniment Breads / Rotis', allergensIdentified: ['GLUTEN'], warningSeverity: 'LOW' }
-        ],
-        missingDisclosures: validFssai ? ['Ensure refined oil type (Groundnut/Mustard) is prominently highlighted on container label.'] : ['A valid 14-digit FSSAI license number is mandatory for community kitchen registration.'],
-        foodSafetyAdvisory: 'Package items in food-grade, tamper-evident containers with preparation timestamp stickers.'
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -6259,20 +5323,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      const isLargeGroup = req.partySize > 6;
-      return {
-        status: 'fallback',
-        restaurantName: req.restaurantName || 'Signature Clubhouse Bistro',
-        auditedAt: new Date().toISOString(),
-        partySize: req.partySize,
-        turnaroundEstimateMinutes: isLargeGroup ? 90 : 60,
-        noShowRisk: isLargeGroup ? 'MODERATE' : 'LOW',
-        noShowProbability: isLargeGroup ? 18.2 : 6.5,
-        tableAllocationRecommendation: isLargeGroup ? 'Booth Table B-04 (6-8 Guests)' : 'Center Table T-08 (2-4 Guests)',
-        waitlistAutoReleaseMinutes: 15,
-        yieldAdvice: 'Dinner peak hour: send WhatsApp re-confirmation 45 minutes prior; release table to waiting walk-in parties if not seated within 15 minutes of slot.'
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -6292,25 +5344,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      const validGstin = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(req.gstin || '');
-      return {
-        status: 'fallback',
-        tenantName: req.tenantName,
-        auditedAt: new Date().toISOString(),
-        unitNumber: req.unitNumber || req.requestedUnitId || 'U-101',
-        cinNumber: req.cinNumber || req.cin || 'U74999KA2022PTC159001',
-        gstin: req.gstin || '29AABCS1429B1Z1',
-        kycVerdict: validGstin ? 'CLEARED' : 'CONDITIONAL_APPROVAL',
-        riskRating: validGstin ? 'LOW_RISK' : 'MODERATE_RISK',
-        tradeCategory: req.tradeCategory || req.businessNature || 'RETAIL_COMMERCIAL',
-        bylawZoningCompliance: 'PERMITTED_COMMERCIAL',
-        hazardFlags: [],
-        recommendedSecurityDepositMonths: 6,
-        committeeReviewSummary: validGstin
-          ? 'Corporate entity credentials validated against MCA and GST portal syntax. Commercial activity conforms to community retail zoning.'
-          : 'Pending GSTIN verification. Lease agreement conditioned upon submission of active registration certificate.'
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -6330,34 +5365,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      const currentRent = req.currentMonthlyRent ?? req.currentBaseRent ?? 50000;
-      const escalationPct = req.escalationPercentage ?? req.escalationRatePercent ?? 5;
-      const escalatedRent = Math.round(currentRent * (1 + escalationPct / 100));
-      const gst = Math.round(escalatedRent * 0.18);
-      const tds = Math.round(escalatedRent * 0.10);
-      const netPayable = escalatedRent + gst - tds;
-      const depositDiff = Math.round(escalatedRent * 6) - (req.securityDepositCurrent ?? (currentRent * 6));
-      return {
-        status: 'fallback',
-        leaseId: req.leaseId || 'LEASE-COMM-2026',
-        auditedAt: new Date().toISOString(),
-        unitId: req.unitId || req.unitNumber || 'U-101',
-        currentMonthlyRent: currentRent,
-        escalationPercentage: escalationPct,
-        escalatedMonthlyRent: escalatedRent,
-        effectiveFrom: req.effectiveFrom || req.effectiveDate || '2026-12-01',
-        taxBreakdown: {
-          baseRent: escalatedRent,
-          gstRate: 18,
-          gstAmount: gst,
-          tdsRate: 10,
-          tdsDeduction: tds,
-          netPayableByTenant: netPayable
-        },
-        depositAdjustmentRequired: Math.max(0, depositDiff),
-        statutoryNotes: 'Commercial lease invoice attracts 18% GST (SAC 997212). Corporate tenants must deduct 10% TDS under Section 194-I of the Income Tax Act.'
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -6377,29 +5386,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      const sanctioned = req.sanctionedPowerKw || 20;
-      const requested = req.requestedPowerKw || 22;
-      const loadExceeded = requested > sanctioned;
-      return {
-        status: 'fallback',
-        unitNumber: req.unitNumber || req.unitId || 'U-101',
-        auditedAt: new Date().toISOString(),
-        applicantName: req.applicantName || req.tenantName || 'Applicant',
-        fitoutStatus: loadExceeded ? 'APPROVED_WITH_CONDITIONS' : 'APPROVED',
-        sanctionedPowerKw: sanctioned,
-        requestedPowerKw: requested,
-        inspectionFindings: {
-          structuralPartitions: 'Gypsum partition walls within permissible floor loading parameters (250 kg/sqm).',
-          fireSprinklers: 'Sprinkler head clearances compliant with NBC Part 4; min 500mm unobstructed distance maintained.',
-          exhaustDucting: 'Kitchen exhaust requires commercial baffle filters and rooftop discharge riser.',
-          facadeSignage: 'Storefront signage conforms to arcade uniform fascia size (12ft x 3ft max).'
-        },
-        safetyConditions: loadExceeded
-          ? [`Power upgrade sanction required for ${requested} kW prior to heavy HVAC energization.`, 'Wet chemical fire extinguisher mandatory in kitchen/pantry.']
-          : ['All electrical conduits must be FRLS grade; work hours restricted to 09:00 - 18:00 to avoid resident disturbance.'],
-        fitoutPermitNumber: `FITOUT-2026-COMM-${Math.floor(100 + Math.random() * 900)}`
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -6419,24 +5407,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        tenantId: req.tenantId || 'TEN-021',
-        businessName: req.businessName || req.tenantName || 'Commercial Tenant',
-        auditedAt: new Date().toISOString(),
-        unitNumber: req.unitNumber || req.unitId || 'U-101',
-        leaseExpiryDate: req.leaseExpiryDate,
-        renewalProbability: 82.5,
-        churnRisk: 'LOW',
-        healthIndicators: {
-          footfallTrend: req.monthlyFootfallTrend || '+12% steady resident visits',
-          paymentRegularity: req.maintenancePaymentStatus || 'Zero payment defaults in last 12 months',
-          utilityEfficiency: 'Power consumption consistent with retail business category'
-        },
-        retentionIncentiveProposal: 'Offer 3-year lease extension with concession on annual escalation (4.5% instead of standard 6%) and 1 reserved vendor parking bay.',
-        executiveRecommendation: 'High-satisfaction anchor tenant. Recommended for proactive lease renewal discussion 90 days before expiry.'
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -6456,32 +5428,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      const capacity = req.fuelCapacityLiters || 1000;
-      void capacity;
-      const current = req.currentFuelLevelLiters ?? 680;
-      const prev = req.previousFuelLevelLiters ?? 740;
-      const runHours = req.runHoursSinceLastRefill || 2.5;
-      const burnRate = runHours > 0 ? Number(((prev - current) / runHours).toFixed(1)) : 24.0;
-      const isAnomaly = burnRate > 38 || burnRate < 10;
-      return {
-        status: 'fallback',
-        generatorId: req.generatorId || 'DG-500KVA-01',
-        anomalySeverity: isAnomaly ? 'SUSPECTED_PILFERAGE' : 'NORMAL',
-        fuelConsumptionLitersPerHour: burnRate,
-        expectedBurnRateRange: '22 - 32 L/hr (at 70% load)',
-        theftOrLeakageRisk: isAnomaly ? 'MODERATE' : 'LOW',
-        hoursRemainingToBCheck: Math.max(0, 250 - ((req.totalRunHours || 215) - (req.lastServiceHours || 0))),
-        projectedBCheckDate: '2026-12-14',
-        alerts: isAnomaly
-          ? ['Fuel burn rate of ' + burnRate + ' L/hr exceeds 500kVA engine baseline. Verify physical dipstick level and tank drain valve.']
-          : ['Fuel consumption steady within normal manufacturer operating curve.'],
-        maintenanceDirectives: [
-          'Replace primary and secondary fuel filters at 250 operating hours.',
-          'Verify battery electrolyte gravity and terminal corrosion status.',
-          'Conduct 15-minute off-load test run weekly on Mondays.'
-        ]
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -6501,27 +5449,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      const tds = req.testedTds || 340;
-      const ph = req.testedPh || 7.3;
-      const isQualityOk = tds < 600 && ph >= 6.5 && ph <= 8.5;
-      return {
-        status: 'fallback',
-        leakStatus: 'SECURE',
-        transmissionLossPercentage: 3.4,
-        estimatedLossLitersPerHour: 110,
-        tankerQualityVerdict: isQualityOk ? 'COMPLIANT' : 'HIGH_TDS_REJECT',
-        measuredTds: tds,
-        measuredPh: ph,
-        suspectedLeakZones: [],
-        actionPlan: [
-          'Underground transmission line loss measured at 3.4%, within 5% friction allowance.',
-          isQualityOk
-            ? 'Water tanker supply complies with BIS 10500 potable domestic standards.'
-            : 'Water tanker TDS exceeds 600 ppm limit; divert delivery to garden/flush sump only.',
-          'Schedule ultrasonic flow meter test for Block C riser during low-demand night window.'
-        ]
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -6541,30 +5470,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      const isPeak = req.isPeakTariffHour ?? false;
-      const activeCount = req.activeEvSessionsCount || 6;
-      return {
-        status: 'fallback',
-        gridLoadStatus: isPeak ? 'PEAK_THROTTLED' : 'OPTIMAL',
-        currentTransformerUtilizationPercent: isPeak ? 82.5 : 58.4,
-        activeSessionsCount: activeCount,
-        throttledBaysCount: isPeak ? 2 : 0,
-        estimatedCostSavingsRupees: isPeak ? 640 : 220,
-        recommendedChargingQueue: (req.requestedChargingSlots || [
-          { bayId: 'EV-BAY-01', vehicleType: 'Tata Nexon EV', currentSocPct: 35, targetSocPct: 80, departureTime: '07:30' },
-          { bayId: 'EV-BAY-02', vehicleType: 'MG ZS EV', currentSocPct: 52, targetSocPct: 90, departureTime: '08:00' },
-          { bayId: 'EV-BAY-03', vehicleType: 'Ather 450X', currentSocPct: 75, targetSocPct: 100, departureTime: '09:00' }
-        ]).map((slot) => ({
-          bayId: slot.bayId,
-          allocatedKw: isPeak && slot.currentSocPct > 60 ? 3.3 : 7.4,
-          priority: slot.currentSocPct < 40 ? 'HIGH_PRIORITY_LOW_BATTERY' : 'STANDARD_OFF_PEAK',
-          status: isPeak && slot.currentSocPct > 70 ? 'TRICKLE_THROTTLED' : 'FAST_CHARGING'
-        })),
-        peakLoadDirectives: isPeak
-          ? 'Peak tariff window (18:00 - 22:00) active. Throttled vehicles >70% SoC to 3.3kW to prevent transformer surcharge.'
-          : 'Normal off-peak power schedule active. Full 7.4kW AC capacity allocated across all bays.'
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -6584,27 +5491,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      const master = req.masterBoundaryMeterReading || 15400;
-      const submeters = req.submeterReadingsSum || 14950;
-      const common = req.unmeteredCommonAreaEstimated || 350;
-      const discrepancy = Math.max(0, Number((((master - (submeters + common)) / master) * 100).toFixed(1)));
-      const isTamper = discrepancy > 5.0;
-      return {
-        status: 'fallback',
-        tamperRiskLevel: isTamper ? 'MODERATE_ANOMALY' : 'LOW',
-        discrepancyPercentage: discrepancy,
-        masterMeterConsumptionKwh: master,
-        submeterAggregatedKwh: submeters,
-        unmeteredCommonAreaKwh: common,
-        flaggedMeters: isTamper
-          ? [{ unitId: 'Tower B-702', reason: 'Zero-reading recorded for 5 consecutive days while resident gate sensor active.', severity: 'WARNING' }]
-          : [],
-        auditObservations: 'Submeter vs master boundary line loss evaluated at ' + discrepancy + '%, within acceptable technical tolerance.',
-        recommendedInspectionOrders: isTamper
-          ? ['Deploy maintenance electrician to inspect CT meter seals at Tower B electrical duct.']
-          : ['All 240 resident submeter pulse sensors communicating normally with LoRaWAN gateway.']
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -6624,20 +5512,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        groupId: req.groupId || 'SPLIT-GRP-001',
-        originalTransactionCount: (req.expenses?.length || 3) * 3,
-        minimizedTransactionCount: 3,
-        totalVolumeRupees: req.expenses?.reduce((s, e) => s + e.amount, 0) || 8450,
-        settlementPlan: [
-          { fromResident: 'Rohan Sharma (B-402)', toResident: 'Vikas Rao (A-102)', amount: 1650, upiId: 'vikas@okaxis', purpose: 'Net Settle: Clubhouse Party & Sports Court' },
-          { fromResident: 'Deepa Nair (C-504)', toResident: 'Vikas Rao (A-102)', amount: 1200, upiId: 'vikas@okaxis', purpose: 'Net Settle: Group Groceries & Snacks' },
-          { fromResident: 'Anand V (D-201)', toResident: 'Pooja Hegde (B-101)', amount: 850, upiId: 'pooja@okhdfcbank', purpose: 'Net Settle: Carpool Fuel Split' }
-        ],
-        efficiencySavingsSummary: 'Simplified multi-party debts into 3 direct UPI transfers, reducing transaction friction by 67%.'
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -6657,26 +5533,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      const current = req.currentMonthSpend || 58400;
-      const pastAvg = req.pastThreeMonthsAverage || 48200;
-      const drift = Number((((current - pastAvg) / pastAvg) * 100).toFixed(1));
-      return {
-        status: 'fallback',
-        householdId: req.householdId || 'FLAT-B-402',
-        monthlyTotalExpense: current,
-        trailingThreeMonthAverage: pastAvg,
-        budgetDriftPercentage: drift,
-        driftSeverity: drift > 20 ? 'MODERATE_SURGE' : 'WITHIN_BUDGET',
-        highestSurgeCategories: [
-          { category: 'Dining & Food Delivery', currentSpend: 16800, averageSpend: 10500, surgePct: 60.0 },
-          { category: 'Electricity & Utilities', currentSpend: 8400, averageSpend: 6200, surgePct: 35.5 }
-        ],
-        actionableTips: [
-          'Pre-book society home chef tiffins to save ~25% compared to commercial food delivery apps.',
-          'Consolidate monthly pantry staples via Society Group Buying deals for bulk savings up to 15%.'
-        ]
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -6696,24 +5554,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      const receivable = req.entries?.filter(e => e.direction === 'GIVEN').reduce((s, e) => s + e.amount, 0) || 3850;
-      const payable = req.entries?.filter(e => e.direction === 'TAKEN').reduce((s, e) => s + e.amount, 0) || 750;
-      return {
-        status: 'fallback',
-        residentId: req.residentId || 'RES-8841',
-        totalOutstandingReceivable: receivable,
-        totalOutstandingPayable: payable,
-        netBalance: receivable - payable,
-        communityRepaymentTrustScore: 94,
-        agingBreakdown: {
-          zeroToFifteenDays: Math.round(receivable * 0.7),
-          sixteenToThirtyDays: Math.round(receivable * 0.2),
-          thirtyOneToSixtyDays: Math.round(receivable * 0.1),
-          overSixtyDays: 0
-        },
-        friendlyReminderDigest: 'Hi neighbor! Just sharing a friendly Mana Khata ledger update: ₹' + receivable + ' is awaiting settlement across your community sharing entries.'
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -6733,24 +5575,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      const isDup = req.existingReceiptNumbers?.includes(req.invoiceNumber || '') || false;
-      return {
-        status: 'fallback',
-        receiptVerificationStatus: isDup ? 'SUSPECTED_DUPLICATE' : 'VERIFIED_GENUINE',
-        duplicateDetected: isDup,
-        confidenceScore: 98.2,
-        merchantName: req.merchantName || 'Society Vendor',
-        invoiceNumber: req.invoiceNumber || 'INV-2026-NOV-8941',
-        billDate: req.billDate || new Date().toISOString().split('T')[0],
-        totalAmount: req.totalAmount || (req.candidateBill?.amountInr ?? 0),
-        itemCount: 8,
-        gstinMatched: true,
-        fraudRiskFlags: isDup ? ['Matching invoice number already processed in previous split expense.'] : [],
-        auditorNotes: isDup
-          ? 'Duplicate expense warning: This merchant invoice has already been claimed by another resident.'
-          : 'Receipt verified genuine: Invoice sequence, date, and math tally with claimed split amount.'
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -6770,23 +5596,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        slotApproved: true,
-        waterComplianceStatus: 'COMPLIANT_ECO_FOAM',
-        allocatedLitersRecycled: 15.0,
-        allocatedFreshwaterLiters: 0,
-        basementDrainageClearance: true,
-        slotTimeRecommended: req.preferredTimeSlot || '06:30 AM - 07:15 AM',
-        ecoCertificationTag: 'WATERLESS_BIO_WASH_CERTIFIED',
-        waterSavedVsTraditionalWashLiters: 185.0,
-        recommendations: [
-          'Mandate biodegradable waterless wash emulsion for basement bay',
-          'Basement B2 runoff grates inspected and clear of oil residue'
-        ],
-        auditTimestamp: new Date().toISOString()
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -6806,22 +5617,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        triagePriority: req.isUrgent ? 'CRITICAL' : 'HIGH',
-        breakdownCategory: req.issueType || 'BATTERY_JUMPSTART',
-        technicianAssignedName: 'Suresh Gowda (Bay-1 Mechanic)',
-        estimatedArrivalMinutes: 12,
-        requiredToolKit: ['12V Heavy Duty Jump Starter', 'Digital Tyre Inflator / Gauge'],
-        safetyPrecautions: [
-          'Ensure vehicle transmission is in Park / Neutral with handbrake on',
-          'Keep parking lane clear for rapid response support cart'
-        ],
-        estimatedCostInr: 250,
-        coveredUnderSubscription: true,
-        auditTimestamp: new Date().toISOString()
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -6841,23 +5638,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      const scheduled = req.scheduledWashes || 26;
-      const completed = req.completedWashes || 24;
-      const missed = Math.max(0, scheduled - completed);
-      return {
-        status: 'fallback',
-        subscriptionId: req.subscriptionId || 'SUB-WASH-402',
-        scheduledWashes: scheduled,
-        completedWashes: completed,
-        missedWashesVendorFault: missed,
-        qualityRatingAvg: req.residentRatingAvg || 4.7,
-        compensatoryCreditInr: missed * 90.0,
-        streakBonusEligible: true,
-        reconciliationVerdict: 'AUTO_RECONCILED',
-        auditSummary: `${missed} missed wash(es) auto-credited to resident CFBOS wallet. Quality rating satisfies 4.5+ benchmark.`,
-        auditTimestamp: new Date().toISOString()
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -6877,22 +5659,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        corridorName: req.corridorName || 'Outer Ring Road (Bellandur - Marathahalli)',
-        optimalRouteOrder: ['A-Block Gate 1', 'B-Block Main Exit', 'EcoWorld SEZ', 'Prestige Tech Park'],
-        totalRouteKm: 14.8,
-        estimatedTimeMinutes: 38,
-        fairFuelSplitPerRiderInr: 65.0,
-        carbonEmissionSavedKg: 8.4,
-        pickupSchedule: [
-          { riderName: 'Amit Roy', flatNumber: 'A-204', pickupTime: '08:15 AM' },
-          { riderName: 'Pooja Hegde', flatNumber: 'B-502', pickupTime: '08:22 AM' }
-        ],
-        routingRationale: 'Sequential gate departure eliminates internal community turnaround delay.',
-        auditTimestamp: new Date().toISOString()
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -6912,22 +5680,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        shuttleRouteId: req.shuttleRouteId || 'SHTL-METRO-01',
-        routeName: req.routeName || 'Community Gate 1 <-> Metro Station Feeder',
-        projectedOccupancyPct: 91.5,
-        capacityRisk: 'HIGH_SURGE_RISK',
-        recommendedFrequencyMinutes: 10,
-        deployBackupShuttle: true,
-        optimalDepartureWindow: '08:00 AM - 09:30 AM',
-        passengerSafetyDirectives: [
-          'Deploy auxiliary 24-seater EV Shuttle Van #2 for 08:20 AM rush',
-          'Strictly cap standing commuters to 4 persons'
-        ],
-        auditTimestamp: new Date().toISOString()
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -6947,18 +5701,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        statutoryCompliance: 'COMPLIANT_WITH_BYLAWS',
-        sentimentToneScore: 92,
-        revisedEnglishNotice: req.rawNoticeContent || 'Dear Residents,\n\nPlease be advised of the upcoming facility maintenance schedule. Thank you for your continued cooperation in preserving community living standards.',
-        hindiTranslation: 'प्रिय निवासियों,\n\nकृपया आगामी सुविधा रखरखाव कार्यक्रम पर ध्यान दें। सामुदायिक मानकों को बनाए रखने में आपके सहयोग के लिए धन्यवाद।',
-        regionalTranslation: 'ಆತ್ಮೀಯ ನಿವಾಸಿಗಳೇ,\n\nದಯವಿಟ್ಟು ಮುಂಬರುವ ಸೌಲಭ್ಯ ನಿರ್ವಹಣಾ ವೇಳಾಪಟ್ಟಿಯನ್ನು ಗಮನಿಸಿ. ನಿಮ್ಮ ನಿರಂತರ ಸಹಕಾರಕ್ಕೆ ಧನ್ಯವಾದಗಳು.',
-        bylawCitation: 'Karnataka Apartment Ownership Act (KAOA) Bye-law Clause 19 - Facility Maintenance Protocol',
-        recommendedCategory: 'MAINTENANCE',
-        auditTimestamp: new Date().toISOString()
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -6978,25 +5722,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        severityLevel: 'HIGH',
-        urgencyClassification: req.incidentType || 'SERVICE_DISRUPTION',
-        emergencyHeadline: req.headline || 'Urgent Service Disruption Advisory',
-        sanitizedBroadcastMessage: req.details || 'Facility management is on-site resolving the technical disruption. Back-up operations in effect.',
-        actionableDos: [
-          'Keep bathroom and kitchen taps closed to avoid pressure surges',
-          'Use community emergency staircase if elevator is under inspection'
-        ],
-        actionableDonts: [
-          'Do not crowd the security gatehouse or lift lobbies',
-          'Avoid spreading unverified emergency rumors on WhatsApp'
-        ],
-        expectedResolutionEtaMinutes: 45,
-        escalationHelpline: '+91-98800-MANA-SOS',
-        auditTimestamp: new Date().toISOString()
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -7016,22 +5743,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        erasureEligible: true,
-        statutoryRetentionPeriodDays: 30,
-        retentionExpiryDate: new Date(Date.now() - 86400000).toISOString().split('T')[0],
-        anonymizationRequired: true,
-        redactionProtocol: [
-          'Facial blur all third-party residents in lift lobby camera clips',
-          'Redact vehicle number plates on non-involved vehicles in Bay 18 ANPR capture'
-        ],
-        legalHoldActive: false,
-        complianceCertificateId: 'DPDP-ERASURE-CERT-2026-9912',
-        rejectionReason: null,
-        auditTimestamp: new Date().toISOString()
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -7054,23 +5767,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        petId: req.petId || 'PET-2026-001',
-        complianceVerdict: 'COMPLIANT',
-        societyPassportNumber: 'MANA-PET-PASS-0941',
-        healthAssessment: {
-          vaccinationValid: true,
-          daysUntilExpiry: 84,
-          recommendedDewormingDate: '2026-12-15',
-        },
-        communityGuidelines: [
-          'Leash required in all clubhouse corridors and podium gardens',
-          'Designated pet relief zone located near Tower C rear perimeter',
-        ],
-        auditedAt: new Date().toISOString(),
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -7090,20 +5788,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        alertId: 'LOST-PET-ALERT-409',
-        broadcastHeadline: `URGENT: Lost ${req.species} (${req.petName}) near ${req.lastSeenLocation}`,
-        urgencyLevel: 'HIGH',
-        sanitizedSearchPoster: {
-          description: `${req.petName} is a ${req.breed || req.species} last seen near ${req.lastSeenLocation}. Very friendly, please do not chase.`,
-          keySearchLocations: ['Basement 1 Parking', 'Tower C Perimeter Garden', 'Clubhouse Ground Floor'],
-          guardInstruction: 'Check gate CCTV and hold pet gently if spotted; notify security marshal immediately.',
-          whatsappShareText: `🚨 LOST PET ALERT: ${req.petName} (${req.species}) missing from ${req.ownerFlat}. If seen, alert Gate 1 Security.`,
-        },
-        generatedAt: new Date().toISOString(),
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -7123,16 +5809,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        recommendedProviders: [
-          { name: 'Dr. Rao 24/7 Pet Hospital & Trauma Care', type: 'VET_CLINIC', rating: 4.9, distanceKm: 1.2, phone: '+91 98450 11223', verifiedCommunityPartner: true },
-          { name: 'Pawsome Spa & Mobile Grooming Van', type: 'GROOMING', rating: 4.8, distanceKm: 0.5, phone: '+91 98860 33445', verifiedCommunityPartner: true },
-          { name: 'Bangalore Happy Tails Dog Walking & Daycare', type: 'DOG_WALKER', rating: 4.7, distanceKm: 0.8, phone: '+91 99001 55667', verifiedCommunityPartner: true },
-        ],
-        matchedAt: new Date().toISOString(),
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -7152,32 +5830,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      const total = req.meters?.length || 48;
-      return {
-        status: 'fallback',
-        communityId: req.communityId || 'SOC-MANA-TWR',
-        generatedAt: new Date().toISOString(),
-        counts: {
-          total,
-          active: Math.max(0, total - 3),
-          offline: 2,
-          fault: 1,
-          tampered: 0,
-          leakAlerts: 1,
-          lowBattery: 3,
-        },
-        summary: {
-          fleetStatus: 'ATTENTION',
-          summary: 'Overall meter availability is 93.8%. One potential leak anomaly detected on Block B water riser.',
-          priorityMeters: [
-            { serial: 'MTR-WTR-BLK-B-04', issue: 'Leak alert: continuous 2.4 L/min midnight flow', priority: 'HIGH', recommendedCheck: 'Inspect internal flush tank and riser valve on Flat B-304' },
-            { serial: 'MTR-PWR-BLK-A-12', issue: 'Offline: zero telemetry for 48 consecutive hours', priority: 'MEDIUM', recommendedCheck: 'Check LoRa gateway signal and gateway receiver antenna' },
-          ],
-          dataQualityNotes: ['Telemetry packet reception rate at 99.1% across Gateways 1 and 2'],
-          nextChecks: ['Review automated work orders for 2 flagged devices'],
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -7197,18 +5851,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        meterId: req.meterId,
-        anomalyDetected: true,
-        classification: 'CONTINUOUS_SEEPAGE',
-        confidenceScore: 92,
-        estimatedWasteVolumeOrKwh: 480,
-        recommendedTechnicianAction: 'Inspect dual-flush seal on master bathroom commode; replace flapper valve if calcified.',
-        residentAdvisory: 'Gentle alert: Continuous trickle of 0.8 L/min detected overnight in your flat. Check washroom fixtures to prevent bill spikes.',
-        auditedAt: new Date().toISOString(),
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -7228,21 +5872,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        billingCycle: req.billingPeriod || '2026-11',
-        totalBilledAmountInr: (req.totalUnitsConsumed || 24000) * (req.baseTariffPerUnit || 8.5),
-        lineLossLossAmountInr: 12400,
-        reconciliationAudit: {
-          discrepancyRisk: 'LOW',
-          highConsumptionFlatsCount: 6,
-          zeroConsumptionFlatsCount: 4,
-          auditPassed: true,
-        },
-        cfbosInvoiceRecommendation: 'Certified for committee ledger import. All submeters reconciled against BESCOM bulk supply.',
-        certifiedAt: new Date().toISOString(),
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -7262,21 +5893,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        dealId: req.deal.id || 'DEAL-GRP-901',
-        auditedAt: new Date().toISOString(),
-        audit: {
-          decision: 'READY_FOR_REVIEW',
-          riskFlags: [],
-          tierAssessment: 'Tier tiers are arithmetically consistent and step prices provide clear volume incentive.',
-          savingsAssessment: '32% maximum savings compared to standard retail MRP is verified.',
-          missingInformation: [],
-          recommendedEdits: ['Clarify whether delivery fee is included for podium locker pickup'],
-          residentDisclosure: 'Verified bulk purchase. Free doorstep delivery for orders reaching Tier 2 (20+ units).',
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -7296,15 +5914,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        demandId: req.demandId || 'DMD-ALPHONSO-01',
-        crowdFundingViability: 'READY_TO_LAUNCH',
-        recommendedVendorCategories: ['Organic Farm Collectives', 'Ratnagiri Direct Mango Farmers'],
-        projectedCollectiveSavingsInr: 18500,
-        targetLaunchDate: '2026-11-28',
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -7324,16 +5935,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        orderId: req.orderId,
-        triageVerdict: 'REFUND_APPROVED',
-        settlementAmountInr: req.amountInr,
-        vendorPenaltyInr: Math.round(req.amountInr * 0.15),
-        customerMessage: 'We apologize for the damaged package. Full refund of ₹' + req.amountInr + ' has been credited to your Mana Wallet instantly.',
-        triagedAt: new Date().toISOString(),
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -7353,18 +5956,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        applicationFitScore: 88,
-        tailoredCoverNote: `Hi, I am ${req.applicantName}, a fellow resident at Mana Splendor. I have ${req.experienceYears || 5}+ years of experience in ${req.skills?.slice(0, 3).join(', ') || 'Software Development'} and noticed your internal referral opening for ${req.jobRole}. I would love to connect for a quick coffee in the clubhouse!`,
-        recommendedResumeHighlights: [
-          'Highlight experience with distributed architectures and cloud scalability',
-          'Mention collaborative leadership in cross-functional community initiatives',
-        ],
-        interviewPrepFocusAreas: ['System Design', 'Behavioral Leadership & Communication', 'Problem Solving'],
-        generatedAt: new Date().toISOString(),
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -7384,16 +5977,8 @@ export const automationService = {
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        qualityRating: 'EXCELLENT',
-        safetyAuditScore: 95,
-        suggestions: ['Explicitly state hybrid or remote work location flexibility'],
-        formattedPostPreview: `💼 **${req.jobTitle}** at ${req.companyOrReferrer} (${req.location})
-Experience: ${req.experienceRequired} | Verified internal resident referral`,
-        auditedAt: new Date().toISOString(),
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -7413,16 +5998,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        matchedResidents: [
-          { residentName: 'Sanjay Nair', flatNumber: 'Tower A - 502', company: 'Google India', designation: 'Staff Software Engineer', mutualMatchScore: 94 },
-          { residentName: 'Ritu Sen', flatNumber: 'Tower B - 1104', company: 'Microsoft', designation: 'Principal Product Manager', mutualMatchScore: 91 },
-        ],
-        introductionPrompt: 'Hello Sanjay! I am a neighbor in Tower B applying for the Senior Engineer role on your team. Would appreciate 5 mins for an internal referral chat.',
-        matchedAt: new Date().toISOString(),
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -7442,17 +6019,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        overallStockHealth: 'REORDER_REQUIRED',
-        criticalItems: [
-          { itemName: 'STP Aeration Bleach Crystals (25kg)', currentQuantity: 2, minimumThreshold: 6, unit: 'Bags', urgency: 'HIGH' },
-          { itemName: 'Clubhouse LED 18W Downlights', currentQuantity: 4, minimumThreshold: 15, unit: 'Pieces', urgency: 'MEDIUM' },
-        ],
-        recommendedReorderBudgetInr: 34500,
-        auditedAt: new Date().toISOString(),
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -7472,16 +6040,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        itemCode: req.itemCode,
-        reorderPoint: Math.round(req.consumptionVelocityPerWeek * (req.leadTimeDays / 7) * 1.3),
-        recommendedOrderQuantity: Math.round(req.consumptionVelocityPerWeek * 4),
-        daysOfStockRemaining: Math.round((req.currentStock / (req.consumptionVelocityPerWeek / 7))),
-        supplierRecommendation: 'Procure from CleanChem Karnataka Wholesale with 5-day lead delivery.',
-        calculatedAt: new Date().toISOString(),
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -7503,28 +6063,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      const invs = req.invoices || [];
-      const open = invs.filter(i => i.status !== 'PAID');
-      const openBalance = open.reduce((acc, curr) => acc + (curr.totalAmount || 0), 0);
-      return {
-        status: 'fallback',
-        summary: {
-          asOfDate: req.asOfDate || new Date().toISOString().slice(0, 10),
-          count: invs.length || 18,
-          paidCount: Math.max(0, invs.length - open.length),
-          openCount: open.length || 3,
-          overdueCount: 2,
-          openBalance: openBalance || 34200,
-        },
-        observations: [
-          'Society collection rate is at 94.2% for current billing cycle.',
-          'Two flats have crossed 60-day aging threshold requiring formal committee reminder.',
-        ],
-        dataQualityFlags: ['All invoice ledger IDs match member flat units'],
-        suggestedHumanChecks: ['Verify bank reconciliation against ICICI current account statement'],
-        auditedAt: new Date().toISOString(),
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -7544,15 +6084,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        utilityType: req.utilityType,
-        tariffAuditStatus: 'VERIFIED_CORRECT',
-        recommendedPaymentMode: 'UPI_AUTOPAY',
-        estimatedLatePenaltyInr: Math.round(req.billedAmountInr * 0.02),
-        dueDateReminderText: `${req.utilityType} bill of ₹${req.billedAmountInr} is due on ${req.dueByDate}. Autopay is scheduled 2 days prior to prevent penalty.`,
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -7572,20 +6105,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        policyNumber: req.policyNumber,
-        cashlessEligibility: 'PRE_APPROVED_NETWORK_HOSPITAL',
-        requiredChecklistDocuments: [
-          'Original Discharge Summary with hospital stamp',
-          'Itemized medical bills with detailed breakup and pharmacy receipts',
-          'Attending doctor consultation prescription notes',
-          'Govt ID proof (Aadhaar / PAN card)',
-        ],
-        claimTimelineSlaHours: 4,
-        advisoryNote: 'Manipal Hospital & Apollo Bannerghatta are Tier-1 network partners with zero deposit cashless admission under Mana Community Group Cover.',
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -7605,15 +6126,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        suggestedConnections: [
-          { name: 'Arjun Mehta', flat: 'Tower A - 902', company: 'Amazon AWS', title: 'Principal Solutions Architect', sharedInterests: ['Cloud Computing', 'AI Models'], matchScore: 96 },
-          { name: 'Divya Krishnan', flat: 'Tower C - 401', company: 'Zerodha', title: 'Lead Product Designer', sharedInterests: ['FinTech', 'Design Systems'], matchScore: 92 },
-        ],
-        suggestedMasterminds: ['Tech Leaders of Mana', 'Society Entrepreneurs & Angel Syndicate'],
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -7633,15 +6147,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        verifiedHelpers: [
-          { name: 'Sunita Bai', role: req.requiredRole, rating: 4.9, experienceYears: 6, currentlyWorkingTowers: ['Tower A', 'Tower B'], policeVerified: true },
-          { name: 'Meena Kumari', role: req.requiredRole, rating: 4.8, experienceYears: 4, currentlyWorkingTowers: ['Tower B', 'Tower C'], policeVerified: true },
-        ],
-        suggestedMarketHourlyRateInr: 350,
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -7661,14 +6168,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        curriculumHealthScore: 94,
-        trendingCourses: ['Weekend Robotics for Kids', 'Financial Independence & Index Investing', 'Classical Hatha Yoga'],
-        volunteerInstructorsRecognized: 12,
-        suggestedUpcomingWorkshops: ['Solar Rooftop DIY & Net Metering', 'AI Tools for High Schoolers'],
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -7688,18 +6189,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflow: 'smart-parking-anpr-review',
-        data: {
-          matchConfidence: 98.4,
-          parkingSlotAssigned: req.slotNumber || 'B2-P104',
-          accessDecision: req.isAuthorized !== false ? 'PERMITTED' : 'FLAGGED',
-          gateAction: req.isAuthorized !== false ? 'AUTO_BOOM_BARRIER_OPEN' : 'HOLD_FOR_GUARD_VERIFICATION',
-          notes: 'Vehicle registration verified against society resident directory. Tag active.',
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -7719,18 +6210,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflow: 'smart-parking-ev-charging',
-        data: {
-          chargingStatus: 'SCHEDULED',
-          allocatedPowerKw: 7.4,
-          estimatedCompletionTime: '06:30 AM Tomorrow',
-          tariffInrPerKwh: 9.5,
-          loadRecommendation: 'Scheduled for off-peak transformer window (11:00 PM - 06:00 AM) to maximize solar microgrid credits.',
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -7750,21 +6231,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      const total = req.totalSlots || 350;
-      const occupied = req.occupiedSlots || 280;
-      const rate = Math.round((occupied / total) * 100);
-      return {
-        status: 'fallback',
-        workflow: 'smart-parking-operations',
-        data: {
-          occupancyRatePercent: rate,
-          availableVisitorSlots: Math.max(0, 30 - Math.round((occupied * 0.1))),
-          availableResidentSlots: total - occupied,
-          trafficCongestionLevel: rate > 85 ? 'HIGH' : rate > 65 ? 'MODERATE' : 'LOW',
-          marshalingAdvice: 'Divert overflow guest vehicles to Clubhouse Basement 2 Annex.',
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -7784,18 +6252,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflow: 'pet-care-guide',
-        data: {
-          dietaryAdvice: `Provide balanced protein-rich nutrition with controlled sodium for ${req.breed || 'pet'}.`,
-          exerciseRecommendations: 'Daily 45-minute outdoor morning walk + 20 minutes evening park play.',
-          vaccinationReminders: ['Annual Rabies Booster (Due Oct 2026)', 'DHPP 9-in-1 Vaccine (Active)'],
-          emergencyContacts: ['Society 24x7 Vet: +91 98450 11223', 'Cessna Lifeline Hospital: +91 80 4455 6677'],
-          localVetServices: ['PawCare Clinic (500m)', 'HappyTails Grooming & Spa (Tower C)'],
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -7815,19 +6273,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflow: 'jobs-board-assistant',
-        data: {
-          recommendedJobs: [
-            { jobId: 'job-101', title: 'Senior Fullstack Engineer', company: 'TechVentures India', matchScore: 94, location: 'Outer Ring Road / Hybrid' },
-            { jobId: 'job-102', title: 'Product Manager - Fintech', company: 'PayFlow Solutions', matchScore: 89, location: 'HSR Layout' },
-          ],
-          resumeTips: ['Highlight high-scale distributed systems experience', 'Include society volunteer & tech leadership credits'],
-          communityReferralAdvice: 'Resident Vikram Shah (Tower B-1204) is an Engineering Director at TechVentures and can provide a direct internal referral.',
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -7847,17 +6294,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflow: 'my-jobs-organizer',
-        data: {
-          upcomingInterviews: ['System Design Round with VP Eng (Tomorrow, 3:00 PM)', 'Culture Fit Chat (Friday, 11:30 AM)'],
-          pendingFollowUps: ['Send thank-you email to HR Recruiter at PayFlow'],
-          applicationFunnelHealth: 'Strong Pipeline (4 Active Applications, 2 Technical Rounds scheduled)',
-          preparationChecklist: ['Review Kafka partitioning notes', 'Practice 2 behavioral leadership questions'],
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -7877,18 +6315,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflow: 'procurement-dashboard',
-        data: {
-          activeOrdersCount: 6,
-          pendingApprovalsCount: 2,
-          budgetVariancePercent: -4.2,
-          vendorRatingsSummary: 'Top performing vendor: Metro Electricals (4.9/5 rating, 98% on-time delivery)',
-          riskAlerts: ['Water treatment chemical replenishment due in 4 days'],
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -7908,29 +6336,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'education_ready', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'education_ready',
-        cashflow: { totalPlanned: 120000, totalActual: 108500, surplus: 11500 },
-        budgetCategories: req.budgetCategories?.map(c => ({ category: c.category, planned: c.planned || 0, actual: c.actual || 0 })) || [
-          { category: 'Housing & Maintenance', planned: 35000, actual: 34500 },
-          { category: 'Groceries & Household', planned: 25000, actual: 23800 },
-          { category: 'Investments / SIP', planned: 40000, actual: 40000 },
-        ],
-        holdingsSummary: req.holdings?.map(h => ({ assetType: h.assetType, allocationPercent: h.allocationPercent || 0 })) || [
-          { assetType: 'Index Mutual Funds', allocationPercent: 55 },
-          { assetType: 'Debt & PPF', allocationPercent: 25 },
-          { assetType: 'Emergency Liquid Cash', allocationPercent: 20 },
-        ],
-        education: {
-          portfolioHealth: 'Healthy emergency runway detected (6.2 months covered).',
-          diversificationAdvice: 'Maintain passive Nifty 50 + Nifty Next 50 index allocation; avoid concentrated single-stock speculative exposures.',
-          keyPrinciples: ['Automate SIP on salary day', 'Rebalance debt/equity ratio annually', 'Ensure term cover 20x annual expenses'],
-          learningResources: ['SEBI Investor Education Portal', 'Varsity by Zerodha Personal Finance Module'],
-        },
-        financialAdvice: false,
-        transactionsExecuted: false,
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -7950,19 +6357,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'review_ready', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'review_ready',
-        records: req.transactions || [],
-        aiReview: {
-          fraudRiskScore: 3,
-          anomalyCount: 0,
-          suspiciousPatterns: [],
-          spendingHighlights: ['All UPI society payments matched verified vendor VPA handles (e.g. mana.society@hdfcbank).'],
-        },
-        requiresHumanApproval: false,
-        walletActionsTaken: ['Auto-reconciled maintenance fee receipts'],
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -7982,19 +6378,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflow: 'catalogue-guide',
-        data: {
-          recommendedCategories: ['Society Group Health Cover', 'Super Top-up Health Shield', 'Home Contents & Fire Protection'],
-          highlightedPlans: [
-            { planId: 'plan-grp-1', name: 'Mana Care Comprehensive Group Mediclaim', keyBenefit: 'Zero day-1 waiting period for pre-existing diseases', coverageInr: 1000000 },
-            { planId: 'plan-top-2', name: 'Super Top-Up 50L Deductible Umbrella', keyBenefit: 'Low premium high catastrophe shield', coverageInr: 5000000 },
-          ],
-          navigationGuidance: 'Filter by family members and view cashless network hospitals within 5km radius.',
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -8014,17 +6399,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflow: 'consent-review',
-        data: {
-          consentHealthScore: 100,
-          expiredConsentsCount: 0,
-          privacyImpactLevel: 'LOW',
-          actionItems: ['All medical document sharing permissions are encrypted with 30-day timebound token authorization.'],
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -8044,18 +6420,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflow: 'group-cover',
-        data: {
-          eligibilityVerdict: 'ELIGIBLE',
-          groupPremiumEstimateInr: 14200,
-          corporatePartnerSavingsPercent: 32,
-          networkHospitalCount: 14,
-          keyTermsSummary: 'Mana Community RWA corporate master policy covers resident, spouse and up to 2 children with cashless hospital admission.',
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -8075,19 +6441,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflow: 'plan-comparison',
-        data: {
-          bestValuePlan: 'Mana Community Group Master Shield',
-          comparisonTable: [
-            { planName: 'Mana Community Group Policy', costPerLakh: 1420, waitingPeriodMonths: 0, pros: ['Zero waiting period', 'No room rent capping'], cons: ['Subject to society residency'] },
-            { planName: 'Retail Individual Mediclaim', costPerLakh: 2650, waitingPeriodMonths: 24, pros: ['Portable everywhere'], cons: ['Pre-existing 2yr lock-in', '1% room rent cap'] },
-          ],
-          recommendationRationale: 'The group master policy offers 46% lower premium per lakh of coverage with immediate day-1 cashless coverage.',
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -8107,18 +6462,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflow: 'policy-review',
-        data: {
-          policyStatus: 'ACTIVE',
-          coverageSufficiency: 'Adequate family hospitalization buffer (10L base + 25L super top-up).',
-          upcomingDeadlines: ['Renewal premium due on 15-December-2026'],
-          exclusionHighlights: ['Robotic surgery copay waived', 'AYUSH treatments covered up to 100% SI'],
-          claimChecklist: ['Keep discharge summary', 'Prescription bills original copies', 'EHR hospital portal printout'],
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -8138,17 +6483,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflow: 'academy-admin',
-        data: {
-          moderationQueueCount: 3,
-          submissionApprovalRate: 92.5,
-          instructorComplianceScore: 98,
-          qualityAlerts: ['New course "Weekend Python for Kids" has complete syllabus and verified mentor.'],
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -8168,17 +6504,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflow: 'my-learning',
-        data: {
-          studyStreakDays: 5,
-          recommendedNextLesson: 'Module 3: Async Programming & Event Loops (25 mins)',
-          weeklyGoalCompletionPercent: 75,
-          motivationalQuote: 'Consistency is the superpower of modern software craft.',
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -8198,17 +6525,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflow: 'teaching-hub',
-        data: {
-          curriculumStrengthScore: 95,
-          recommendedPrerequisites: ['Basic JavaScript syntax', 'Code editor installed'],
-          engagingActivities: ['Interactive coding kata after Lesson 2', 'Peer code review workshop in Community Room B'],
-          accessibilityTips: ['Provide closed captions for video demonstrations', 'Distribute downloadable code snippets'],
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -8228,18 +6546,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        answeredAt: new Date().toISOString(),
-        answer: {
-          summary: 'According to Mana Society Bylaws Section 14, quiet hours are enforced from 10:00 PM to 06:00 AM daily. Balcony plant watering must use drip trays to prevent dripping onto lower balconies.',
-          relevantRules: ['Noise curfew between 22:00 - 06:00', 'Pets must be on a leash in elevators and common podium areas', 'Balcony drip containment is mandatory'],
-          citedBylawClauses: ['Clause 14.2 (Quiet Hours)', 'Clause 18.5 (Pet Safety Guidelines)', 'Clause 22.1 (Balcony Aesthetics & Safety)'],
-          residentGuidance: 'For maintenance requests or terrace party permissions, please log a ticket at least 48 hours in advance.',
-          disclaimer: 'This guidance summarizes official society bylaws as approved by the General Body Resolution 2025.',
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -8259,25 +6567,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      const total = req.poll.options.reduce((sum, o) => sum + (o.voteCount || 0), 0);
-      const sorted = [...req.poll.options].sort((a, b) => b.voteCount - a.voteCount);
-      const winner = sorted[0]?.text || 'Option A';
-      const margin = total > 0 ? Math.round(((sorted[0]?.voteCount || 0) / total) * 100) : 68;
-      return {
-        status: 'fallback',
-        pollId: req.poll.id || 'poll-active',
-        question: req.poll.question,
-        totalVotes: total,
-        summarizedAt: new Date().toISOString(),
-        summary: {
-          winningOption: winner,
-          majorityMarginPercent: margin,
-          voterTurnoutAssessment: 'High resident engagement (>74% eligible apartments cast verified votes).',
-          nextGovernanceAction: 'Submit decision summary to Managing Committee for formal minute ratification.',
-          committeeBrief: `Resolution passed favoring "${winner}" with a ${margin}% supermajority.`,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -8297,21 +6588,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'suggestions_ready', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'suggestions_ready',
-        result: {
-          suggestedItinerary: [
-            { time: '07:30 AM', activity: 'Sunrise Yoga & Guided Meditation', venue: 'Clubhouse Rooftop Gazebo', description: 'Instructor-led session with tranquil lake view.' },
-            { time: '11:00 AM', activity: 'Sourdough Baking Workshop', venue: 'Community Culinary Studio', description: 'Hands-on artisan bread baking with Resident Chef Priya.' },
-            { time: '05:30 PM', activity: 'Sundowner Badminton Doubles', venue: 'Indoor Badminton Court 1', description: 'Friendly community mix-and-match tournament.' },
-          ],
-          highlights: ['Curated exclusively for Mana community members', 'All safety and hygiene protocols certified'],
-          safetyAdvice: 'Wear non-marking shoes on indoor badminton court floor.',
-        },
-        bookingCreated: false,
-        requiresUserConfirmation: true,
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -8331,20 +6609,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'matches_ready', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'matches_ready',
-        result: {
-          matchedRides: [
-            { rideId: 'ride-c01', route: 'Mana Society Gate 1 -> Ecospace Bellandur', departure: '08:45 AM', availableSeats: 2, estimatedContributionInr: 60, ecoScore: 95 },
-            { rideId: 'ride-c02', route: 'Mana Society Gate 2 -> Manyata Tech Park', departure: '09:00 AM', availableSeats: 3, estimatedContributionInr: 90, ecoScore: 92 },
-          ],
-          carbonSavedKg: 8.4,
-          safetyGuidelines: ['Verify resident sticker before boarding', 'Digital UPI settlement through society wallet'],
-        },
-        bookingCreated: false,
-        requiresUserConfirmation: true,
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -8364,20 +6630,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      const isCritical = req.failedAttemptsCount >= 5;
-      return {
-        status: 'success',
-        identifier: req.identifier,
-        evaluatedAt: new Date().toISOString(),
-        securityAudit: {
-          riskLevel: isCritical ? 'HIGH' : 'LOW',
-          lockoutRecommended: isCritical,
-          lockoutDurationMinutes: isCritical ? 15 : 0,
-          triggerReason: isCritical ? 'Exceeded 5 consecutive bad credentials from unverified IP' : 'Normal login verification flow',
-          mitigationSteps: isCritical ? ['Trigger OTP challenge to verified WhatsApp', 'Temporarily throttle IP access'] : ['Issue standard session token'],
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -8397,23 +6651,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'review_ready', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'review_ready',
-        totals: {
-          totalUnits: req.properties?.length || 18,
-          overallOccupancyRate: 94.4,
-          projectedAnnualRentInr: 18400000,
-        },
-        review: {
-          portfolioHealthScore: 92,
-          highRiskTenancies: ['Retail Unit G-04 (Retail lease renewal due in 45 days)'],
-          vacancyActionPlan: 'Initiate early renewal discussion with current tenant with 5% escalation clause.',
-          yieldOptimizationOpportunities: ['Convert common lobby kiosk area into pop-up artisan coffee corner.'],
-        },
-        requiresHumanReview: true,
-        recordsChanged: false,
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -8433,22 +6672,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'review_ready', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'review_ready',
-        title: req.title,
-        review: {
-          architectureRiskScore: 18,
-          securityRiskRating: 'LOW',
-          rollbackCompleteness: 'ACCEPTABLE',
-          advisoryFindings: [
-            'Zero downtime migration verified; backward compatible column defaults present.',
-            'No personally identifiable data exposed in unencrypted table columns.',
-          ],
-        },
-        approvalGranted: false,
-        deploymentTriggered: false,
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -8468,18 +6693,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflow: 'court-booking-assistant',
-        data: {
-          availabilityStatus: 'AVAILABLE',
-          confirmedSlot: req.desiredSlot || '07:00 AM - 08:00 AM',
-          rulesSummary: 'Maximum 1 hour per flat per day during peak hours. Non-marking shoes mandatory.',
-          equipmentRentalAvailable: true,
-          lightingChargesInr: 0,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -8499,23 +6714,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        communityId: req.communityId || 'mana-tower-main',
-        reviewedWindow: 'Last 60 Minutes',
-        counts: {
-          totalPassages: req.logs?.length || 42,
-          tailgatingSuspected: 0,
-          deniedCount: 1,
-        },
-        reviewedAt: new Date().toISOString(),
-        review: {
-          securityRiskVerdict: 'NORMAL',
-          tailgatingIncidents: 0,
-          guardInstructions: ['All pedestrian turnstile sensors functioning normally at Gate 1 and Gate 2.'],
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -8535,20 +6735,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      const isUrgent = /(leak|pipe burst|spark|smoke|power failure|stuck)/i.test(req.subject + ' ' + req.description);
-      return {
-        status: 'fallback',
-        ticketId: 'triage-' + Date.now().toString(36),
-        classifiedAt: new Date().toISOString(),
-        classification: {
-          assignedCategory: /(water|leak|plumbing|faucet)/i.test(req.subject + ' ' + req.description) ? 'PLUMBING' : 'ELECTRICAL',
-          priority: isUrgent ? 'HIGH' : 'MEDIUM',
-          estimatedResolutionHours: isUrgent ? 2 : 8,
-          suggestedAssigneeTeam: 'Facilities Maintenance Desk',
-          initialDiagnosis: 'Classified using keyword and domain urgency heuristic.',
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -8568,17 +6756,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflow: 'helpdesk-response-drafter',
-        data: {
-          politeSalutation: `Dear ${req.residentName || 'Resident'},`,
-          empheticResponseText: `Thank you for bringing "${req.ticketSubject}" to our attention. We understand this causes inconvenience and have escalated this immediately to our on-duty maintenance supervisor.`,
-          technicianDispatchTimeline: 'A certified technician will arrive within 45 minutes.',
-          customerAssuranceSummary: 'Your ticket is prioritized under our standard 2-hour emergency SLA.',
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -8598,22 +6777,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      const total = req.tickets?.length || 12;
-      return {
-        status: 'fallback',
-        asOf: req.asOf || new Date().toISOString(),
-        counts: {
-          totalOpen: total,
-          breachedCount: 0,
-          withinSlaCount: total,
-        },
-        review: {
-          complianceRatePercent: 100,
-          staffingRecommendation: 'Helpdesk SLA velocity optimal. No extra shift reallocation required.',
-          bottlenecksIdentified: [],
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -8634,19 +6799,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'community-weekly-digest', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'community-weekly-digest',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -8666,19 +6820,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'catering-platform', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'catering-platform',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -8698,19 +6841,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'dining-reservations', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'dining-reservations',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -8730,19 +6862,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'food-analytics', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'food-analytics',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -8762,19 +6883,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'food-dashboard', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'food-dashboard',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -8794,19 +6904,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'food-events', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'food-events',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -8826,19 +6925,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'food-orders', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'food-orders',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -8858,19 +6946,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'food-profile', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'food-profile',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -8890,19 +6967,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'grocery-marketplace', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'grocery-marketplace',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -8922,19 +6988,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'home-chefs', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'home-chefs',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -8954,19 +7009,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'meal-subscriptions', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'meal-subscriptions',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -8986,19 +7030,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'nutrition-tracker', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'nutrition-tracker',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -9018,19 +7051,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'recipe-platform', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'recipe-platform',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -9050,19 +7072,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'restaurant-browse', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'restaurant-browse',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -9082,19 +7093,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'restaurant-detail', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'restaurant-detail',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -9114,19 +7114,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'smart-pantry', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'smart-pantry',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -9146,19 +7135,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'health-abha-health-id', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'health-abha-health-id',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -9178,19 +7156,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'health-ai-symptom-guide', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'health-ai-symptom-guide',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -9210,19 +7177,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'health-ambulance', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'health-ambulance',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -9242,19 +7198,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'health-appointments-care-journey', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'health-appointments-care-journey',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -9274,19 +7219,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'health-benefits-wallet', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'health-benefits-wallet',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -9306,19 +7240,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'health-camps', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'health-camps',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -9338,19 +7261,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'health-cancer-care', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'health-cancer-care',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -9370,19 +7282,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'health-care-journey', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'health-care-journey',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -9402,19 +7303,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'health-community-emergency', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'health-community-emergency',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -9434,19 +7324,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'health-dashboard', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'health-dashboard',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -9466,19 +7345,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'health-dental-care', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'health-dental-care',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -9498,19 +7366,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'health-doctors-clinics', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'health-doctors-clinics',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -9530,19 +7387,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'health-family-health-hub', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'health-family-health-hub',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -9562,19 +7408,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'health-hospital-finder', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'health-hospital-finder',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -9594,19 +7429,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'health-ipd-admission', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'health-ipd-admission',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -9626,19 +7450,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'health-lab-packages', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'health-lab-packages',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -9658,19 +7471,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'health-mana-gold', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'health-mana-gold',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -9690,19 +7492,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'health-mental-health', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'health-mental-health',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -9722,19 +7513,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'health-pharmacy', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'health-pharmacy',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -9754,19 +7534,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'health-preventive-wellness', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'health-preventive-wellness',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -9786,19 +7555,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'health-private-health-vault', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'health-private-health-vault',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -9818,19 +7576,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'health-provider-operations', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'health-provider-operations',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -9850,19 +7597,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'health-surgery-care', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'health-surgery-care',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -9882,19 +7618,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'home-services-dashboard', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'home-services-dashboard',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -9914,19 +7639,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'instahelp', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'instahelp',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -9946,19 +7660,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'my-home-help', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'my-home-help',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -9978,19 +7681,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'service-admin', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'service-admin',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -10010,19 +7702,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'service-bookings', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'service-bookings',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -10042,19 +7723,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'service-reports', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'service-reports',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -10074,19 +7744,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'service-requirements', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'service-requirements',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -10106,19 +7765,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'service-reviews', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'service-reviews',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -10138,19 +7786,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'worker-leaves', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'worker-leaves',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -10170,19 +7807,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'worker-packages', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'worker-packages',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -10202,19 +7828,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'worker-payments', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'worker-payments',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -10234,19 +7849,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'worker-schedule', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'worker-schedule',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -10266,19 +7870,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'professional-directory', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'professional-directory',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -10298,19 +7891,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'professional-entrepreneurship', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'professional-entrepreneurship',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -10330,19 +7912,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'professional-feed', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'professional-feed',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -10362,19 +7933,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'professional-learning', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'professional-learning',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -10394,19 +7954,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'professional-mentorship', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'professional-mentorship',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -10426,19 +7975,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'professional-profile', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'professional-profile',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -10458,19 +7996,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'wellness-community-challenges', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'wellness-community-challenges',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -10490,19 +8017,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'wellness-dashboard-coach', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'wellness-dashboard-coach',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -10522,19 +8038,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'wellness-food-journal', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'wellness-food-journal',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -10554,19 +8059,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'wellness-meal-logger', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'wellness-meal-logger',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -10586,19 +8080,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'wellness-profile', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'wellness-profile',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -10618,19 +8101,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'wellness-providers', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'wellness-providers',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 
@@ -10650,19 +8122,8 @@ Experience: ${req.experienceRequired} | Verified internal resident referral`,
         return { status: 'success', workflowId: 'wellness-water-tracker', executedAt: new Date().toISOString(), data, ...data };
       }
       throw new Error(`n8n returned ${res.status}`);
-    } catch {
-      return {
-        status: 'fallback',
-        workflowId: 'wellness-water-tracker',
-        executedAt: new Date().toISOString(),
-        message: 'Executed using resilient local client fallback',
-        data: {
-          communityId: req.communityId || '1',
-          residentId: req.residentId || 'RES-DEMO',
-          handledAt: new Date().toISOString(),
-          ...req,
-        },
-      };
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('Automation workflow request failed');
     }
   },
 };

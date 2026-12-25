@@ -18,16 +18,45 @@ function normalize(route: string): string {
     .replace(/\/+/g, '/');
 }
 
+function resolveConstantStrings(src: string): Record<string, string> {
+  const constants: Record<string, string> = {};
+  for (const m of src.matchAll(/(?:private|public|protected)?\s*(?:static\s+final|final\s+static)\s+String\s+(\w+)\s*=\s*"([^"]+)"\s*;/g)) {
+    constants[m[1]] = m[2];
+  }
+  return constants;
+}
+
+function expandRouteExpression(expr: string, constants: Record<string, string>): string {
+  const cleaned = expr
+    .split(',')[0]
+    .replace(/^(?:value|path)\s*=\s*/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned.includes('+')) {
+    const quoted = cleaned.match(/"([^"]*)"/);
+    return quoted ? quoted[1] : '';
+  }
+  return cleaned
+    .split('+')
+    .map((part) => {
+      const token = part.trim();
+      const quoted = token.match(/^"([^"]*)"$/);
+      if (quoted) return quoted[1];
+      return constants[token] ?? '';
+    })
+    .join('');
+}
+
 function extractBackendEducationRoutes(): string[] {
   const routes: string[] = [];
   for (const file of fs.readdirSync(BACKEND_CTRL_DIR).filter((f) => f.endsWith('.java'))) {
     const src = fs.readFileSync(path.join(BACKEND_CTRL_DIR, file), 'utf-8');
+    const constants = resolveConstantStrings(src);
     const classMatch = src.match(/@RequestMapping\("([^"]+)"\)/);
     const base = classMatch ? classMatch[1] : '';
     const regex = /@(Get|Post|Put|Patch|Delete)Mapping\(([^)]*)\)/g;
     for (const m of src.matchAll(regex)) {
-      const subMatch = m[2].match(/"([^"]*)"/);
-      const sub = subMatch ? subMatch[1] : '';
+      const sub = expandRouteExpression(m[2], constants);
       const full = normalize(`${base}/${sub}`).replace(/^\/api/, '');
       // Regex-constrained admin routes like /{resource:...} and hardware device-events are verified separately
       if (full.includes('/device-events')) continue;
