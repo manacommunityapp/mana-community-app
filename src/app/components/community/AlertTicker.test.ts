@@ -44,7 +44,7 @@ describe("AlertTicker - Date Filtering & Status Determination", () => {
 
   it("returns false for future dates or general notifications", () => {
     expect(
-      isNotificationDatePast("Christmas celebrations on December 25, 2026.")
+      isNotificationDatePast(`Christmas celebrations on December 25, ${new Date().getFullYear() + 1}.`)
     ).toBe(false);
 
     expect(
