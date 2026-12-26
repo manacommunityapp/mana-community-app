@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { hrmService } from "../../../services/hrm/hrmService";
+import { HrLoadProblem } from "./HrLoadProblem";
+import { showError } from "../../../utils/ToastUtils";
 
 interface Props {
   orgId: number;
@@ -25,13 +27,13 @@ export default function HelpDesk({ orgId, isHrAdmin }: Props) {
   const [resolution, setResolution] = useState("");
   const [form, setForm] = useState({ subject: "", description: "", category: "GENERAL" as any, priority: "MEDIUM" as any });
 
-  const { data: myTickets } = useQuery({
+  const { data: myTickets, error: myError, refetch: reloadMine } = useQuery({
     queryKey: ["my-tickets", orgId],
     queryFn: () => hrmService.getMyTickets(orgId),
     enabled: !!orgId,
   });
 
-  const { data: openTickets } = useQuery({
+  const { data: openTickets, error: openError, refetch: reloadOpen } = useQuery({
     queryKey: ["open-tickets", orgId],
     queryFn: () => hrmService.getOpenTickets(orgId),
     enabled: !!orgId && !!isHrAdmin,
@@ -44,6 +46,7 @@ export default function HelpDesk({ orgId, isHrAdmin }: Props) {
       setShowForm(false);
       setForm({ subject: "", description: "", category: "GENERAL" as any, priority: "MEDIUM" as any });
     },
+    onError: (e) => showError((e as Error).message || "That could not be saved"),
   });
 
   const resolveTicket = useMutation({
@@ -54,12 +57,14 @@ export default function HelpDesk({ orgId, isHrAdmin }: Props) {
       setShowResolve(null);
       setResolution("");
     },
+    onError: (e) => showError((e as Error).message || "That could not be saved"),
   });
 
   const assignTicket = useMutation({
     mutationFn: ({ ticketId, employeeId }: { ticketId: number; employeeId: number }) =>
       hrmService.assignTicket(orgId, ticketId, employeeId),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["open-tickets"] }),
+    onError: (e) => showError((e as Error).message || "That could not be saved"),
   });
 
   const categoryColor: Record<string, string> = {
@@ -88,7 +93,7 @@ export default function HelpDesk({ orgId, isHrAdmin }: Props) {
       {activeTab === "my-tickets" && (
         <div className="space-y-3">
           <button onClick={() => setShowForm(true)} className="bg-blue-600 text-white px-4 py-2 rounded text-sm">+ Raise Ticket</button>
-          {myTickets?.content.length === 0 ? (
+          {myError ? <HrLoadProblem error={myError} allowed="employees" onRetry={() => void reloadMine()} /> : myTickets?.content.length === 0 ? (
             <p className="text-gray-400 text-sm">No tickets yet.</p>
           ) : myTickets?.content.map(ticket => (
             <div key={ticket.id} className="border rounded-lg p-4 space-y-2">
@@ -116,7 +121,7 @@ export default function HelpDesk({ orgId, isHrAdmin }: Props) {
       {activeTab === "open" && isHrAdmin && (
         <div className="space-y-3">
           <h3 className="font-semibold text-gray-700">Open & In-Progress Tickets</h3>
-          {openTickets?.content.length === 0 ? (
+          {openError ? <HrLoadProblem error={openError} onRetry={() => void reloadOpen()} /> : openTickets?.content.length === 0 ? (
             <p className="text-gray-400 text-sm">No open tickets.</p>
           ) : openTickets?.content.map(ticket => (
             <div key={ticket.id} className="border rounded-lg p-4 space-y-2">

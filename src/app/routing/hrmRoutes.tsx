@@ -5,6 +5,7 @@ import { useHrmOrg } from "../../contexts/HrmOrgContext";
 import { PermissionGuard } from "../components/commons/guards/PermissionGuard";
 import { VIEW_HRM } from "../../constants/permissions";
 import { FaceAttendanceKiosk } from "./shared";
+import { HrLoadProblem } from "../components/hrm/HrLoadProblem";
 
 const HrmLayout = lazyRoute(() => import("../components/hrm/HrmLayout"), "HrmLayout");
 
@@ -66,6 +67,21 @@ const ContractorWorkforceManagement = lazyRoute(() => import("../components/hrm/
 
 const AiTimeGuardDashboard = lazyRoute(() => import("../components/hrm/AiTimeGuardDashboard"), "AiTimeGuardDashboard");
 
+/** The signed-in person's employee record here, or why it could not be loaded (they may not work for this organisation). */
+function useMyEmployeeId(orgId: number | null) {
+  const [mine, setMine] = useState<{ orgId: number; employeeId?: number; problem?: unknown } | null>(null);
+  useEffect(() => {
+    if (!orgId) return;
+    let current = true;
+    import("../../services/hrm/hrmService")
+      .then(({ hrmService }) => hrmService.getMyProfile(orgId))
+      .then((me) => { if (current) setMine({ orgId, employeeId: me.id }); })
+      .catch((problem: unknown) => { if (current) setMine({ orgId, problem }); });
+    return () => { current = false; };
+  }, [orgId]);
+  return mine?.orgId === orgId ? { employeeId: mine?.employeeId, problem: mine?.problem } : { employeeId: undefined, problem: undefined };
+}
+
 function OrgChartPage() {
   const { activeOrgId } = useHrmOrg();
   if (!activeOrgId) return null;
@@ -80,26 +96,16 @@ function HrmRecruitmentPage() {
 
 function HrmPerformancePage() {
   const { activeOrgId } = useHrmOrg();
-  const [employeeId, setEmployeeId] = useState<number | null>(null);
-  useEffect(() => {
-    if (!activeOrgId) return;
-    import("../../services/hrm/hrmService").then(({ hrmService }) =>
-      hrmService.getMyProfile(activeOrgId).then(emp => setEmployeeId(emp.id)).catch(() => {})
-    );
-  }, [activeOrgId]);
+  const { employeeId, problem } = useMyEmployeeId(activeOrgId);
+  if (problem) return <HrLoadProblem error={problem} allowed="employees" />;
   if (!activeOrgId || !employeeId) return null;
   return <PerformanceManagement orgId={activeOrgId} employeeId={employeeId} />;
 }
 
 function HrmLearningPage() {
   const { activeOrgId } = useHrmOrg();
-  const [employeeId, setEmployeeId] = useState<number | null>(null);
-  useEffect(() => {
-    if (!activeOrgId) return;
-    import("../../services/hrm/hrmService").then(({ hrmService }) =>
-      hrmService.getMyProfile(activeOrgId).then(emp => setEmployeeId(emp.id)).catch(() => {})
-    );
-  }, [activeOrgId]);
+  const { employeeId, problem } = useMyEmployeeId(activeOrgId);
+  if (problem) return <HrLoadProblem error={problem} allowed="employees" />;
   if (!activeOrgId || !employeeId) return null;
   return <LearningDevelopment orgId={activeOrgId} employeeId={employeeId} />;
 }

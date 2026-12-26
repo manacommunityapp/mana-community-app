@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { hrmService } from "../../../services/hrm/hrmService";
+import { HrLoadProblem } from "./HrLoadProblem";
+import { showError } from "../../../utils/ToastUtils";
 import type { HrAsset } from "../../../types/hrm";
 
 interface Props {
@@ -15,7 +17,7 @@ export default function AssetManagement({ orgId, isHrAdmin }: Props) {
   const [assignEmployeeId, setAssignEmployeeId] = useState("");
   const [form, setForm] = useState({ assetName: "", assetType: "LAPTOP", serialNumber: "", make: "", model: "", purchaseValue: "" });
 
-  const { data: assets } = useQuery({
+  const { data: assets, error: assetsError, refetch: reloadAssets } = useQuery({
     queryKey: ["assets", orgId],
     queryFn: () => hrmService.getAssets(orgId),
     enabled: !!orgId,
@@ -24,11 +26,13 @@ export default function AssetManagement({ orgId, isHrAdmin }: Props) {
   const createAsset = useMutation({
     mutationFn: () => hrmService.createAsset(orgId, { ...form, purchaseValue: form.purchaseValue ? +form.purchaseValue : undefined }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["assets"] }); setShowForm(false); },
+    onError: (e) => showError((e as Error).message || "That could not be saved"),
   });
 
   const assignAsset = useMutation({
     mutationFn: () => hrmService.assignAsset(orgId, showAssign!.id, +assignEmployeeId),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["assets"] }); setShowAssign(null); },
+    onError: (e) => showError((e as Error).message || "That could not be saved"),
   });
 
   const statusColor: Record<string, string> = {
@@ -47,6 +51,7 @@ export default function AssetManagement({ orgId, isHrAdmin }: Props) {
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        {assetsError && <div className="col-span-full"><HrLoadProblem error={assetsError} allowed="employees" onRetry={() => void reloadAssets()} /></div>}
         {assets?.content.map(asset => (
           <div key={asset.id} className="border rounded-lg p-4 space-y-2">
             <div className="flex justify-between items-start">

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { hrmService } from "../../../services/hrm/hrmService";
+import { HrLoadProblem } from "./HrLoadProblem";
 import type { PayrollRun, Payslip } from "../../../types/hrm";
 import { saveBlob, summariseBankAdvice } from "../../../utils/payrollFiles";
 import { showError, showSuccess, showWarning } from "../../../utils/ToastUtils";
@@ -22,19 +23,19 @@ export default function PayrollManagement({ orgId, isHrAdmin }: Props) {
   const [downloading, setDownloading] = useState<string | null>(null);
   const [bankAdviceNote, setBankAdviceNote] = useState<{ runId: number; ready: number; missing: number } | null>(null);
 
-  const { data: runs = [], isLoading } = useQuery({
+  const { data: runs = [], isLoading, error: runsError, refetch: reloadRuns } = useQuery({
     queryKey: ["payroll-runs", orgId],
     queryFn: () => hrmService.getPayrollRuns(orgId),
     enabled: !!orgId && isHrAdmin,
   });
 
-  const { data: myPayslips = [] } = useQuery({
+  const { data: myPayslips = [], error: payslipsError, refetch: reloadPayslips } = useQuery({
     queryKey: ["my-payslips", orgId],
     queryFn: () => hrmService.getMyPayslips(orgId),
     enabled: !!orgId,
   });
 
-  const { data: runPayslips = [] } = useQuery({
+  const { data: runPayslips = [], error: runPayslipsError, refetch: reloadRunPayslips } = useQuery({
     queryKey: ["run-payslips", orgId, selectedRun?.id],
     queryFn: () => hrmService.getRunPayslips(orgId, selectedRun!.id),
     enabled: !!selectedRun && showPayslips,
@@ -188,7 +189,7 @@ export default function PayrollManagement({ orgId, isHrAdmin }: Props) {
       {activeTab === "my-payslips" && (
         <div className="space-y-4">
           <h3 className="font-semibold text-gray-700">My Payslips</h3>
-          {myPayslips.length === 0 ? (
+          {payslipsError ? <HrLoadProblem error={payslipsError} allowed="employees" onRetry={() => void reloadPayslips()} /> : myPayslips.length === 0 ? (
             <p className="text-gray-400 text-sm">No payslips available yet.</p>
           ) : (
             myPayslips.map(renderPayslip)
@@ -216,6 +217,7 @@ export default function PayrollManagement({ orgId, isHrAdmin }: Props) {
 
           {isLoading ? <p className="text-gray-400 text-sm">Loading...</p> : (
             <div className="space-y-3">
+              {runsError && <HrLoadProblem error={runsError} allowed="HR managers and HR admins" onRetry={() => void reloadRuns()} />}
               {runs.map(run => (
                 <div key={run.id} className="border rounded-lg p-4">
                   <div className="flex justify-between items-start">
@@ -290,7 +292,7 @@ export default function PayrollManagement({ orgId, isHrAdmin }: Props) {
                   <h3 className="font-semibold">Payslips — {months[selectedRun.payrollMonth - 1]} {selectedRun.payrollYear}</h3>
                   <button onClick={() => setShowPayslips(false)} className="text-gray-400 hover:text-gray-600 text-xl">×</button>
                 </div>
-                {runPayslips.length === 0 ? <p className="text-gray-400 text-sm">No payslips generated yet. Process the run first.</p> : runPayslips.map(renderPayslip)}
+                {runPayslipsError ? <HrLoadProblem error={runPayslipsError} allowed="HR managers and HR admins" onRetry={() => void reloadRunPayslips()} /> : runPayslips.length === 0 ? <p className="text-gray-400 text-sm">No payslips generated yet. Process the run first.</p> : runPayslips.map(renderPayslip)}
               </div>
             </div>
           )}

@@ -12,6 +12,8 @@ import { Textarea } from "../ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { Avatar, AvatarFallback } from "../ui/avatar";
 import { hrmService } from "../../../services/hrm/hrmService";
+import { HrLoadProblem } from "./HrLoadProblem";
+import { showError } from "../../../utils/ToastUtils";
 import type { TrainingProgram, Recognition } from "../../../types/hrm";
 
 interface Props {
@@ -22,19 +24,20 @@ interface Props {
 function TrainingTab({ orgId, employeeId }: Props) {
   const qc = useQueryClient();
 
-  const { data: programsData } = useQuery({
+  const { data: programsData, error, refetch } = useQuery({
     queryKey: ["hrm-training-programs", orgId],
     queryFn: () => hrmService.getTrainingPrograms(orgId),
   });
 
   const { data: enrollments = [] } = useQuery({
     queryKey: ["hrm-enrollments", employeeId],
-    queryFn: () => hrmService.getMyEnrollments(employeeId),
+    queryFn: () => hrmService.getMyEnrollments(orgId, employeeId),
   });
 
   const enroll = useMutation({
     mutationFn: (programId: number) => hrmService.enrollInTraining(orgId, employeeId, programId),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["hrm-enrollments", employeeId] }),
+    onError: (e) => showError((e as Error).message || "That could not be saved"),
   });
 
   const programs = programsData?.content ?? [];
@@ -79,7 +82,7 @@ function TrainingTab({ orgId, employeeId }: Props) {
             </Card>
           );
         })}
-        {programs.length === 0 && <div className="col-span-2 text-center py-12 text-muted-foreground">No training programs available.</div>}
+        {error ? <div className="col-span-2"><HrLoadProblem error={error} allowed="employees" onRetry={() => void refetch()} /></div> : programs.length === 0 && <div className="col-span-2 text-center py-12 text-muted-foreground">No training programs available.</div>}
       </div>
     </div>
   );
@@ -90,14 +93,15 @@ function CertificationsTab({ orgId, employeeId }: Props) {
   const [showNew, setShowNew] = useState(false);
   const [form, setForm] = useState({ name: "", issuingBody: "", credentialId: "", issuedDate: "", expiryDate: "", certificateUrl: "" });
 
-  const { data: certs = [] } = useQuery({
+  const { data: certs = [], error, refetch } = useQuery({
     queryKey: ["hrm-certifications", employeeId],
-    queryFn: () => hrmService.getMyCertifications(employeeId),
+    queryFn: () => hrmService.getMyCertifications(orgId, employeeId),
   });
 
   const addCert = useMutation({
     mutationFn: () => hrmService.addCertification(orgId, employeeId, form),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["hrm-certifications", employeeId] }); setShowNew(false); setForm({ name: "", issuingBody: "", credentialId: "", issuedDate: "", expiryDate: "", certificateUrl: "" }); },
+    onError: (e) => showError((e as Error).message || "That could not be saved"),
   });
 
   return (
@@ -125,7 +129,7 @@ function CertificationsTab({ orgId, employeeId }: Props) {
             </CardContent>
           </Card>
         ))}
-        {certs.length === 0 && <div className="col-span-2 text-center py-12 text-muted-foreground">No certifications added yet.</div>}
+        {error ? <div className="col-span-2"><HrLoadProblem error={error} onRetry={() => void refetch()} /></div> : certs.length === 0 && <div className="col-span-2 text-center py-12 text-muted-foreground">No certifications added yet.</div>}
       </div>
 
       <Dialog open={showNew} onOpenChange={setShowNew}>
@@ -160,15 +164,18 @@ function CareerPathTab({ orgId, employeeId }: Props) {
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({ currentRole: "", targetRole: "", targetDate: "", skillsToDevelop: "", developmentActivities: "" });
 
-  const { data: careerPath } = useQuery({
+  const { data: careerPath, error, refetch } = useQuery({
     queryKey: ["hrm-career-path", employeeId],
-    queryFn: () => hrmService.getCareerPath(employeeId),
+    queryFn: () => hrmService.getCareerPath(orgId, employeeId).then(path => path ?? null),
   });
 
   const save = useMutation({
     mutationFn: () => hrmService.saveCareerPath(orgId, employeeId, form),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["hrm-career-path", employeeId] }); setEditing(false); },
+    onError: (e) => showError((e as Error).message || "That could not be saved"),
   });
+
+  if (error) return <HrLoadProblem error={error} onRetry={() => void refetch()} />;
 
   if (!editing && careerPath) {
     return (
@@ -236,7 +243,7 @@ function RecognitionTab({ orgId, employeeId }: Props) {
   const [showNew, setShowNew] = useState(false);
   const [form, setForm] = useState({ receiverEmployeeId: 0, recognitionType: "KUDOS", message: "", points: 10, isPublic: true, category: "" });
 
-  const { data: recognitionsData } = useQuery({
+  const { data: recognitionsData, error, refetch } = useQuery({
     queryKey: ["hrm-recognitions", orgId],
     queryFn: () => hrmService.getPublicRecognitions(orgId),
   });
@@ -244,6 +251,7 @@ function RecognitionTab({ orgId, employeeId }: Props) {
   const give = useMutation({
     mutationFn: () => hrmService.giveRecognition(orgId, form),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["hrm-recognitions", orgId] }); setShowNew(false); setForm({ receiverEmployeeId: 0, recognitionType: "KUDOS", message: "", points: 10, isPublic: true, category: "" }); },
+    onError: (e) => showError((e as Error).message || "That could not be saved"),
   });
 
   const recognitions = recognitionsData?.content ?? [];
@@ -281,7 +289,7 @@ function RecognitionTab({ orgId, employeeId }: Props) {
             </CardContent>
           </Card>
         ))}
-        {recognitions.length === 0 && <div className="text-center py-12 text-muted-foreground">Be the first to recognize a colleague!</div>}
+        {error ? <HrLoadProblem error={error} allowed="employees" onRetry={() => void refetch()} /> : recognitions.length === 0 && <div className="text-center py-12 text-muted-foreground">Be the first to recognize a colleague!</div>}
       </div>
 
       <Dialog open={showNew} onOpenChange={setShowNew}>

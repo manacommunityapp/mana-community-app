@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, Bell, CheckCircle2, XCircle, RefreshCw, Zap } from "lucide-react";
 import { hrmService } from "../../../services/hrm/hrmService";
+import { HrLoadProblem } from "./HrLoadProblem";
+import { showError } from "../../../utils/ToastUtils";
 import type { HrComplianceAlert } from "../../../types/hrm";
 
 interface Props {
@@ -20,14 +22,15 @@ export default function ComplianceAlerts({ orgId }: Props) {
   const [alerts, setAlerts] = useState<HrComplianceAlert[]>([]);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [tab, setTab] = useState<TabFilter>("OPEN");
 
   const load = () => {
     if (!orgId) return;
     setLoading(true);
     hrmService.getComplianceAlerts(orgId)
-      .then(setAlerts)
-      .catch(() => {})
+      .then(list => { setAlerts(list); setLoadError(null); })
+      .catch(setLoadError)
       .finally(() => setLoading(false));
   };
 
@@ -38,6 +41,8 @@ export default function ComplianceAlerts({ orgId }: Props) {
     try {
       await hrmService.generateComplianceAlerts(orgId);
       load();
+    } catch (err: unknown) {
+      showError((err as Error)?.message || "Alerts could not be generated");
     } finally {
       setGenerating(false);
     }
@@ -49,7 +54,9 @@ export default function ComplianceAlerts({ orgId }: Props) {
       else if (action === "resolve") await hrmService.resolveAlert(orgId, id);
       else await hrmService.dismissAlert(orgId, id);
       load();
-    } catch {}
+    } catch (err: unknown) {
+      showError((err as Error)?.message || "The alert could not be updated");
+    }
   };
 
   const filtered = alerts.filter(a =>
@@ -96,10 +103,12 @@ export default function ComplianceAlerts({ orgId }: Props) {
             <div key={i} className="h-20 rounded-xl border border-border animate-pulse bg-muted" />
           ))}
         </div>
+      ) : loadError ? (
+        <HrLoadProblem error={loadError} onRetry={load} />
       ) : filtered.length === 0 ? (
         <div className="text-center py-16 text-muted-foreground">
           <CheckCircle2 className="h-10 w-10 mx-auto mb-2 text-green-500" />
-          <p className="font-medium">No {tab.toLowerCase()} alerts</p>
+          <p className="font-medium">No {tab === "ALL" ? "" : `${tab.toLowerCase()} `}alerts</p>
           <p className="text-sm">Use "Generate Alerts" to scan for upcoming compliance events.</p>
         </div>
       ) : (

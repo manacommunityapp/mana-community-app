@@ -1,11 +1,20 @@
 import { useEffect, useState } from "react";
-import { Users, UserCheck, UserPlus, TrendingDown, Clock, Building2, RefreshCw } from "lucide-react";
+import { Users, UserCheck, TrendingDown, Clock, Building2, RefreshCw } from "lucide-react";
 import { hrmService } from "../../../services/hrm/hrmService";
+import { HrLoadProblem } from "./HrLoadProblem";
 import type { HrAnalyticsDashboard, HrTrendPoint, HrWorkforceMetrics } from "../../../types/hrm";
 
 interface Props {
   orgId: number;
 }
+
+const TENURE_BANDS: Record<string, string> = {
+  less_than_1_year: "Under 1 year",
+  "1_to_3_years": "1–3 years",
+  "3_to_5_years": "3–5 years",
+  "5_to_10_years": "5–10 years",
+  over_10_years: "Over 10 years",
+};
 
 function KpiCard({ label, value, icon: Icon, sub }: { label: string; value: string | number; icon: React.ElementType; sub?: string }) {
   return (
@@ -43,6 +52,7 @@ export default function HrAnalyticsDashboardPage({ orgId }: Props) {
   const [headcountTrend, setHeadcountTrend] = useState<HrTrendPoint[]>([]);
   const [attritionTrend, setAttritionTrend] = useState<HrTrendPoint[]>([]);
   const [workforce, setWorkforce] = useState<HrWorkforceMetrics | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
 
   const load = () => {
@@ -54,16 +64,23 @@ export default function HrAnalyticsDashboardPage({ orgId }: Props) {
       hrmService.getAttritionTrend(orgId, 12),
       hrmService.getWorkforceMetrics(orgId),
     ]).then(([d, hc, at, wf]) => {
-      if (d.status === "fulfilled") setDashboard(d.value);
-      if (hc.status === "fulfilled") setHeadcountTrend(hc.value);
-      if (at.status === "fulfilled") setAttritionTrend(at.value);
-      if (wf.status === "fulfilled") setWorkforce(wf.value);
+      setDashboard(d.status === "fulfilled" ? d.value : null);
+      setHeadcountTrend(hc.status === "fulfilled" ? hc.value : []);
+      setAttritionTrend(at.status === "fulfilled" ? at.value : []);
+      setWorkforce(wf.status === "fulfilled" ? wf.value : null);
+      setLoadError(d.status === "rejected" ? d.reason : null);
     }).finally(() => setLoading(false));
   };
 
   useEffect(() => { load(); }, [orgId]);
 
   if (!orgId) return <p className="text-muted-foreground">Select an organisation to view analytics.</p>;
+
+  // Counted from the monthly figures: the server's totals do not include them.
+  const exitsThisMonth = attritionTrend.at(-1)?.value;
+  const headcount = headcountTrend.at(-1)?.value;
+  const exitRate = exitsThisMonth === undefined || headcount === undefined || headcount + exitsThisMonth === 0
+    ? null : (exitsThisMonth / (headcount + exitsThisMonth)) * 100;
 
   return (
     <div className="space-y-6">
@@ -87,14 +104,14 @@ export default function HrAnalyticsDashboardPage({ orgId }: Props) {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <KpiCard label="Total Employees" value={dashboard.totalEmployees} icon={Users} />
           <KpiCard label="Active" value={dashboard.activeEmployees} icon={UserCheck} />
-          <KpiCard label="New Hires (Month)" value={dashboard.newHiresThisMonth} icon={UserPlus} />
-          <KpiCard label="Attrition Rate" value={`${(dashboard.attritionRate * 100).toFixed(1)}%`} icon={TrendingDown} sub={`${dashboard.attritionThisMonth} exits this month`} />
+          <KpiCard label="Average Tenure" value={`${Math.round(dashboard.avgTenureMonths)} months`} icon={Clock} />
+          <KpiCard label="Exits This Month" value={exitsThisMonth ?? "—"} icon={TrendingDown} sub={exitRate === null ? undefined : `${exitRate.toFixed(1)}% of staff`} />
         </div>
       ) : (
-        <p className="text-muted-foreground text-sm">No analytics data available.</p>
+        <HrLoadProblem error={loadError} allowed="employees" onRetry={load} />
       )}
 
-      <div className="grid md:grid-cols-2 gap-6">
+      {dashboard && <div className="grid md:grid-cols-2 gap-6">
         <div className="rounded-xl border border-border bg-card p-4 space-y-3">
           <h3 className="text-sm font-semibold">Headcount Trend (12 months)</h3>
           <BarChart data={headcountTrend} color="#6366f1" />
@@ -103,7 +120,7 @@ export default function HrAnalyticsDashboardPage({ orgId }: Props) {
           <h3 className="text-sm font-semibold">Attrition Trend (12 months)</h3>
           <BarChart data={attritionTrend} color="#f43f5e" />
         </div>
-      </div>
+      </div>}
 
       {dashboard && (
         <div className="grid md:grid-cols-2 gap-6">
@@ -130,52 +147,25 @@ export default function HrAnalyticsDashboardPage({ orgId }: Props) {
           </div>
 
           <div className="rounded-xl border border-border bg-card p-4 space-y-3">
-            <h3 className="text-sm font-semibold">Gender Ratio</h3>
-            {(() => {
-              const { male, female, other } = dashboard.genderRatio;
-              const total = male + female + other || 1;
-              return (
-                <div className="space-y-2">
-                  {[{ label: "Male", value: male, color: "bg-blue-500" }, { label: "Female", value: female, color: "bg-pink-500" }, { label: "Other", value: other, color: "bg-purple-500" }].map(g => (
-                    <div key={g.label} className="flex items-center gap-2">
-                      <span className="w-14 text-xs text-muted-foreground">{g.label}</span>
+            <h3 className="text-sm font-semibold flex items-center gap-2"><Clock className="h-4 w-4" /> Time With the Organisation</h3>
+            <div className="space-y-2">
+              {!workforce || workforce.totalActive === 0 ? (
+                <p className="text-sm text-muted-foreground">No data</p>
+              ) : (
+                Object.entries(TENURE_BANDS).map(([band, label]) => {
+                  const count = workforce.tenureBands[band] ?? 0;
+                  return (
+                    <div key={band} className="flex items-center gap-2">
+                      <span className="w-28 text-xs text-muted-foreground">{label}</span>
                       <div className="flex-1 bg-muted rounded h-2">
-                        <div className={`${g.color} h-2 rounded`} style={{ width: `${(g.value / total) * 100}%` }} />
+                        <div className="bg-primary h-2 rounded" style={{ width: `${(count / workforce.totalActive) * 100}%` }} />
                       </div>
-                      <span className="text-xs font-medium w-10 text-right">{((g.value / total) * 100).toFixed(0)}%</span>
+                      <span className="text-xs font-medium w-6 text-right">{count}</span>
                     </div>
-                  ))}
-                </div>
-              );
-            })()}
-          </div>
-        </div>
-      )}
-
-      {dashboard && (
-        <div className="rounded-xl border border-border bg-card p-4 space-y-2">
-          <h3 className="text-sm font-semibold flex items-center gap-2"><Clock className="h-4 w-4" /> Workforce Summary</h3>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
-            <div>
-              <p className="text-muted-foreground text-xs">Avg Tenure</p>
-              <p className="font-medium">{Math.round(dashboard.avgTenureMonths)} months</p>
+                  );
+                })
+              )}
             </div>
-            {workforce && (
-              <>
-                <div>
-                  <p className="text-muted-foreground text-xs">Attendance Rate</p>
-                  <p className="font-medium">{workforce.attendanceRatePercent?.toFixed(1)}%</p>
-                </div>
-                <div>
-                  <p className="text-muted-foreground text-xs">Leave Utilization</p>
-                  <p className="font-medium">{workforce.leaveUtilizationPercent?.toFixed(1)}%</p>
-                </div>
-                <div>
-                  <p className="text-muted-foreground text-xs">Avg OT Hours/Month</p>
-                  <p className="font-medium">{workforce.avgOvertimeHoursPerMonth?.toFixed(1)} hrs</p>
-                </div>
-              </>
-            )}
           </div>
         </div>
       )}

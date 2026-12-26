@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { RefreshCw, ChevronDown, ChevronRight } from "lucide-react";
 import { hrmService } from "../../../services/hrm/hrmService";
+import { HrLoadProblem } from "./HrLoadProblem";
 import type { HrAuditLog } from "../../../types/hrm";
 
 interface Props { orgId: number }
@@ -14,6 +15,7 @@ export default function AuditTrailViewer({ orgId }: Props) {
   const [entityType, setEntityType] = useState("");
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState<number | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const size = 20;
 
   const load = (p = page, et = entityType) => {
@@ -24,8 +26,9 @@ export default function AuditTrailViewer({ orgId }: Props) {
         const r = res as unknown as { content: HrAuditLog[]; totalElements: number };
         setLogs(r.content ?? []);
         setTotal(r.totalElements ?? 0);
+        setLoadError(null);
       })
-      .catch(() => {})
+      .catch(setLoadError)
       .finally(() => setLoading(false));
   };
 
@@ -60,6 +63,8 @@ export default function AuditTrailViewer({ orgId }: Props) {
         <div className="space-y-2">
           {Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-10 bg-muted animate-pulse rounded-lg" />)}
         </div>
+      ) : loadError ? (
+        <HrLoadProblem error={loadError} allowed="HR managers and HR admins" onRetry={() => load(page, entityType)} />
       ) : logs.length === 0 ? (
         <p className="text-center py-12 text-muted-foreground text-sm">No audit logs found.</p>
       ) : (
@@ -78,8 +83,8 @@ export default function AuditTrailViewer({ orgId }: Props) {
               </thead>
               <tbody className="divide-y divide-border">
                 {logs.map(log => (
-                  <>
-                    <tr key={log.id} className="hover:bg-muted/30 cursor-pointer" onClick={() => setExpanded(expanded === log.id ? null : log.id)}>
+                  <Fragment key={log.id}>
+                    <tr className="hover:bg-muted/30 cursor-pointer" onClick={() => setExpanded(expanded === log.id ? null : log.id)}>
                       <td className="px-4 py-2 text-xs text-muted-foreground whitespace-nowrap">
                         {new Date(log.createdAt).toLocaleString()}
                       </td>
@@ -98,7 +103,7 @@ export default function AuditTrailViewer({ orgId }: Props) {
                       </td>
                     </tr>
                     {expanded === log.id && (log.beforeSnapshot || log.afterSnapshot) && (
-                      <tr key={`${log.id}-detail`}>
+                      <tr>
                         <td colSpan={6} className="px-4 py-3 bg-muted/20">
                           <div className="grid md:grid-cols-2 gap-3 text-xs font-mono">
                             {log.beforeSnapshot && (
@@ -121,7 +126,7 @@ export default function AuditTrailViewer({ orgId }: Props) {
                         </td>
                       </tr>
                     )}
-                  </>
+                  </Fragment>
                 ))}
               </tbody>
             </table>

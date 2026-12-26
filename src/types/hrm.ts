@@ -845,12 +845,9 @@ export interface HrComplianceAlert {
 export interface HrAnalyticsDashboard {
   totalEmployees: number;
   activeEmployees: number;
-  newHiresThisMonth: number;
-  attritionThisMonth: number;
-  attritionRate: number;
+  inactiveEmployees: number;
   avgTenureMonths: number;
   departmentBreakdown: { department: string; count: number }[];
-  genderRatio: { male: number; female: number; other: number };
 }
 
 export interface HrTrendPoint {
@@ -859,11 +856,9 @@ export interface HrTrendPoint {
 }
 
 export interface HrWorkforceMetrics {
-  attendanceRatePercent: number;
-  leaveUtilizationPercent: number;
-  avgOvertimeHoursPerMonth: number;
-  absenteeismIndex: number;
-  departmentAttendance: { department: string; rate: number }[];
+  totalActive: number;
+  /** Employees by time with the organisation, such as "1_to_3_years". */
+  tenureBands: Record<string, number>;
 }
 
 export interface HrReportConfig {

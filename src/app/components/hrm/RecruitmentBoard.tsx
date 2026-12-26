@@ -10,6 +10,8 @@ import { Label } from "../ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { Textarea } from "../ui/textarea";
 import { hrmService } from "../../../services/hrm/hrmService";
+import { HrLoadProblem } from "./HrLoadProblem";
+import { showError } from "../../../utils/ToastUtils";
 import type { JobPosting, Applicant } from "../../../types/hrm";
 
 const APPLICANT_STAGES: Applicant["status"][] = [
@@ -40,12 +42,12 @@ export function RecruitmentBoard({ orgId }: Props) {
   const [showNewPosting, setShowNewPosting] = useState(false);
   const [newPosting, setNewPosting] = useState({ title: "", openings: 1, employmentType: "FULL_TIME", location: "", description: "" });
 
-  const { data: postingsData } = useQuery({
+  const { data: postingsData, error: postingsError, refetch: reloadPostings } = useQuery({
     queryKey: ["hrm-job-postings", orgId],
     queryFn: () => hrmService.getJobPostings(orgId),
   });
 
-  const { data: applicants = [] } = useQuery({
+  const { data: applicants = [], error: applicantsError, refetch: reloadApplicants } = useQuery({
     queryKey: ["hrm-applicants", orgId, selectedPosting?.id],
     queryFn: () =>
       selectedPosting
@@ -61,18 +63,21 @@ export function RecruitmentBoard({ orgId }: Props) {
       setShowNewPosting(false);
       setNewPosting({ title: "", openings: 1, employmentType: "FULL_TIME", location: "", description: "" });
     },
+    onError: (e) => showError((e as Error).message || "That could not be saved"),
   });
 
   const moveApplicant = useMutation({
     mutationFn: ({ applicantId, status }: { applicantId: number; status: string }) =>
       hrmService.updateApplicantStatus(orgId, applicantId, status),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["hrm-applicants", orgId, selectedPosting?.id] }),
+    onError: (e) => showError((e as Error).message || "That could not be saved"),
   });
 
   const updatePostingStatus = useMutation({
     mutationFn: ({ postingId, status }: { postingId: number; status: string }) =>
       hrmService.updatePostingStatus(orgId, postingId, status),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["hrm-job-postings", orgId] }),
+    onError: (e) => showError((e as Error).message || "That could not be saved"),
   });
 
   const postings = postingsData?.content ?? [];
@@ -128,7 +133,7 @@ export function RecruitmentBoard({ orgId }: Props) {
             </CardContent>
           </Card>
         ))}
-        {postings.length === 0 && (
+        {postingsError ? <div className="col-span-full"><HrLoadProblem error={postingsError} allowed="employees" onRetry={() => void reloadPostings()} /></div> : postings.length === 0 && (
           <div className="col-span-3 text-center py-12 text-muted-foreground">
             No job postings yet. Create one to start hiring.
           </div>

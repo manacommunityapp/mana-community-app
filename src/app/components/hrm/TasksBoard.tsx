@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { hrmService } from "../../../services/hrm/hrmService";
+import { HrLoadProblem } from "./HrLoadProblem";
+import { showError } from "../../../utils/ToastUtils";
 import type { HrTask } from "../../../types/hrm";
 
 interface Props {
@@ -30,13 +32,13 @@ export default function TasksBoard({ orgId, isHrAdmin }: Props) {
   const [form, setForm] = useState({ title: "", description: "", priority: "MEDIUM", assignedToEmployeeId: "", dueDate: "" });
   const [filterStatus, setFilterStatus] = useState<string>("ALL");
 
-  const { data: myTasks } = useQuery({
+  const { data: myTasks, error: myError, refetch: reloadMine } = useQuery({
     queryKey: ["my-tasks", orgId],
     queryFn: () => hrmService.getMyTasks(orgId),
     enabled: !!orgId,
   });
 
-  const { data: allTasks } = useQuery({
+  const { data: allTasks, error: allError, refetch: reloadAll } = useQuery({
     queryKey: ["all-tasks", orgId],
     queryFn: () => hrmService.getAllTasks(orgId),
     enabled: !!orgId && !!isHrAdmin,
@@ -50,6 +52,7 @@ export default function TasksBoard({ orgId, isHrAdmin }: Props) {
       setShowForm(false);
       setForm({ title: "", description: "", priority: "MEDIUM", assignedToEmployeeId: "", dueDate: "" });
     },
+    onError: (e) => showError((e as Error).message || "That could not be saved"),
   });
 
   const updateStatus = useMutation({
@@ -58,6 +61,7 @@ export default function TasksBoard({ orgId, isHrAdmin }: Props) {
       qc.invalidateQueries({ queryKey: ["my-tasks"] });
       qc.invalidateQueries({ queryKey: ["all-tasks"] });
     },
+    onError: (e) => showError((e as Error).message || "That could not be saved"),
   });
 
   const displayTasks = isHrAdmin ? (allTasks?.content ?? []) : (myTasks?.content ?? []);
@@ -110,7 +114,9 @@ export default function TasksBoard({ orgId, isHrAdmin }: Props) {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-        {filtered.length === 0 ? (
+        {(isHrAdmin ? allError : myError) ? (
+          <div className="col-span-full"><HrLoadProblem error={isHrAdmin ? allError : myError} allowed="employees" onRetry={() => void (isHrAdmin ? reloadAll() : reloadMine())} /></div>
+        ) : filtered.length === 0 ? (
           <p className="text-gray-400 text-sm col-span-3">No tasks found.</p>
         ) : filtered.map(renderTask)}
       </div>
