@@ -63,13 +63,14 @@ export function AppShell({
                 active
                   ? "bg-[var(--mana-accent-soft)] text-[var(--primary)]"
                   : "text-[var(--foreground)] hover:bg-[var(--muted)]",
-                item.disabled && "pointer-events-none opacity-50",
+                item.disabled && "pointer-events-none text-[var(--muted-foreground)]",
               );
               return (
                 <li key={item.id}>
                   {item.href ? (
                     <a
                       href={item.href}
+                      aria-disabled={item.disabled ? "true" : undefined}
                       aria-current={active ? "page" : undefined}
                       className={classes}
                       onClick={(event) => {

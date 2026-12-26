@@ -1,5 +1,7 @@
 @import 'tailwindcss' source(none);
 @source '../**/*.{js,ts,jsx,tsx}';
+/* Only the parts the app uses: the stylesheet has a size budget. */
+@source '../../packages/mana-ui-kit/src/components/{AccessControlView,Badge,Button,Card,DataTable,EmptyState,Input,Modal,NotificationBanner,PageHeader,Spinner}.tsx';
 
 @theme {
   --font-sans: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;

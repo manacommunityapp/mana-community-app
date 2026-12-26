@@ -14,6 +14,7 @@ import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Switch } from "../ui/switch";
 import { cn } from "../ui/utils";
+import { eventPermissionsOf, eventRoleSaves } from "./eventRoleSaves";
 import {
   EVENT_PERMISSION_MATRIX,
   EVENT_ROLE_DEFAULTS,
@@ -580,26 +581,23 @@ export function EventsAccessManagement() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
-  // Load existing permissions from backend
+  // Nothing can be saved until the stored permissions are shown, or defaults nobody chose would be written.
+  const [loaded, setLoaded] = useState(false);
   useEffect(() => {
-    userService.getRolePermissions()
-      .then((roleMap) => {
-        if (!roleMap) return;
-        const allEventPerms = new Set(
-          EVENT_PERMISSION_MATRIX.filter(r => !r.isGroupHeader)
-            .flatMap(r => [r.view, r.createEdit, r.delete].filter(Boolean)) as string[]
-        );
-
-        setRoles(prev => prev.map(r => {
-          const matchingKey = Object.keys(roleMap).find(k => k.toUpperCase() === r.name.toUpperCase());
-          if (matchingKey !== undefined && Array.isArray(roleMap[matchingKey])) {
-            const relevant = roleMap[matchingKey].filter(p => allEventPerms.has(p));
-            return { ...r, permissions: new Set(relevant) };
-          }
-          return r;
+    userService.getRoleDetails()
+      .then((stored) => {
+        const held = new Map(stored.map((role) => [role.name.toUpperCase(), role.permissions]));
+        setRoles((prev) => prev.flatMap((role) => {
+          const permissions = held.get(role.name);
+          if (permissions) return [{ ...role, permissions: new Set(eventPermissionsOf(permissions)) }];
+          return role.suggested ? [role] : [];
         }));
+        setLoaded(true);
       })
-      .catch((err) => eventLog.warn("Failed to load event role permissions:", err));
+      .catch((err) => {
+        eventLog.warn("Failed to load event role permissions:", err);
+        toast.error("Role permissions could not be loaded, so they cannot be changed now.");
+      });
   }, []);
 
   const activeRole = roles.find(r => r.name === selectedRole) || roles[0];
@@ -649,12 +647,17 @@ export function EventsAccessManagement() {
   const handleSave = async () => {
     setSaving(true);
     try {
-      // Save all system role permissions to backend database
-      await Promise.allSettled(
-        systemRoles.map(r => userService.updateRolePermissions(r.name, Array.from(r.permissions)))
-      );
+      const saves = eventRoleSaves(systemRoles, await userService.getRoleDetails());
+      // The server reads an empty list as "use the shared settings", which would give permissions back.
+      const [emptied, ready] = [saves.filter((r) => !r.permissions.length), saves.filter((r) => r.permissions.length)];
+      const results = await Promise.allSettled(ready.map((r) => userService.updateRolePermissions(r.name, r.permissions)));
+      const failed = [...emptied, ...ready.filter((_, i) => results[i].status === "rejected")].map((r) => r.name);
+      if (failed.length) {
+        toast.error(`Not saved: ${failed.join(", ")}.${emptied.length ? " A role needs at least one permission." : ""}`);
+        return;
+      }
       setSaved(true);
-      toast.success("Event role permissions saved to community database.");
+      toast.success(saves.length ? "Event role permissions saved." : "There were no changes to save.");
       setTimeout(() => setSaved(false), 3000);
     } catch (err) {
       eventLog.error("Failed to save event role permissions:", err);
@@ -704,7 +707,7 @@ export function EventsAccessManagement() {
               <CheckCircle2 className="w-3.5 h-3.5" /> Saved
             </span>
           )}
-          <Button onClick={handleSave} disabled={saving}
+          <Button onClick={handleSave} disabled={saving || !loaded}
             className="bg-gradient-to-r from-indigo-600 to-violet-500 hover:from-indigo-700 hover:to-violet-600 gap-2 text-sm h-9">
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
             {saving ? "Saving..." : "Save Changes"}
