@@ -25,6 +25,7 @@ import {
   TableRow,
 } from "../ui/table";
 import { hrmService } from "../../../services/hrm/hrmService";
+import { HrLoadProblem } from "./HrLoadProblem";
 import { showError } from "../../../utils/ToastUtils";
 import type { HrEmployee, AttendanceRecord, LeaveBalance, LeaveRequest, HrEmployeeDocument, EmploymentHistory, OnboardingTask, OffboardingTask } from "../../../types/hrm";
 import { format, startOfMonth } from "date-fns";
@@ -72,8 +73,12 @@ export function EmployeeProfile() {
     }
   }
 
+  // Each tab loads when it is opened; what went wrong with the last one is shown in its place.
+  const [tabError, setTabError] = useState<unknown>(null);
+
   async function loadAttendance() {
     if (!orgId) return;
+    setTabError(null);
     try {
       const now = new Date();
       const from = format(startOfMonth(now), "yyyy-MM-dd");
@@ -82,62 +87,67 @@ export function EmployeeProfile() {
       const empId = Number(employeeId);
       setAttendance(page.content.filter((a) => a.employeeId === empId));
     } catch (err) {
-      console.error("Failed to load attendance:", err);
+      setTabError(err);
     }
   }
 
   async function loadLeaveData() {
     if (!orgId) return;
+    setTabError(null);
     try {
       const empId = Number(employeeId);
       const [balances, requests] = await Promise.all([
         hrmService.getEmployeeLeaveBalances(orgId, empId),
-        hrmService.getEmployeeLeaveRequests(orgId, empId, { page: 0, size: 10 }),
+        hrmService.getEmployeeLeaveRequests(orgId, empId),
       ]);
       setLeaveBalances(balances);
-      setLeaveRequests(requests.content);
+      setLeaveRequests(requests.slice(0, 10));
     } catch (err) {
-      console.error("Failed to load leave data:", err);
+      setTabError(err);
     }
   }
 
   async function loadDocuments() {
     if (!orgId) return;
+    setTabError(null);
     try {
       const docs = await hrmService.getEmployeeDocuments(orgId, Number(employeeId));
       setDocuments(docs);
     } catch (err) {
-      console.error("Failed to load documents:", err);
+      setTabError(err);
     }
   }
 
   async function loadHistory() {
     if (!orgId) return;
+    setTabError(null);
     try {
       const data = await hrmService.getEmploymentHistory(orgId, Number(employeeId));
       setHistory(data);
     } catch (err) {
-      console.error("Failed to load employment history:", err);
+      setTabError(err);
     }
   }
 
   async function loadOnboarding() {
     if (!orgId) return;
+    setTabError(null);
     try {
       const data = await hrmService.getOnboardingTasks(orgId, Number(employeeId));
       setOnboardingTasks(data);
     } catch (err) {
-      console.error("Failed to load onboarding tasks:", err);
+      setTabError(err);
     }
   }
 
   async function loadOffboarding() {
     if (!orgId) return;
+    setTabError(null);
     try {
       const data = await hrmService.getOffboardingTasks(orgId, Number(employeeId));
       setOffboardingTasks(data);
     } catch (err) {
-      console.error("Failed to load offboarding tasks:", err);
+      setTabError(err);
     }
   }
 
@@ -147,7 +157,7 @@ export function EmployeeProfile() {
       await hrmService.completeOnboardingTask(orgId, taskId);
       setOnboardingTasks(prev => prev.map(t => t.id === taskId ? { ...t, isCompleted: true } : t));
     } catch (err) {
-      console.error("Failed to complete task:", err);
+      showError((err as Error)?.message || "The task could not be completed");
     }
   }
 
@@ -157,7 +167,7 @@ export function EmployeeProfile() {
       await hrmService.completeOffboardingTask(orgId, taskId);
       setOffboardingTasks(prev => prev.map(t => t.id === taskId ? { ...t, isCompleted: true } : t));
     } catch (err) {
-      console.error("Failed to complete task:", err);
+      showError((err as Error)?.message || "The task could not be completed");
     }
   }
 
@@ -209,16 +219,18 @@ export function EmployeeProfile() {
 
       <Tabs defaultValue="overview">
         <TabsList>
-          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="overview" onClick={() => setTabError(null)}>Overview</TabsTrigger>
           <TabsTrigger value="attendance" onClick={loadAttendance}>Attendance</TabsTrigger>
           <TabsTrigger value="leaves" onClick={loadLeaveData}>Leaves</TabsTrigger>
           <TabsTrigger value="documents" onClick={loadDocuments}>Documents</TabsTrigger>
           <TabsTrigger value="history" onClick={loadHistory}>History</TabsTrigger>
           <TabsTrigger value="onboarding" onClick={loadOnboarding}>Onboarding</TabsTrigger>
           <TabsTrigger value="offboarding" onClick={loadOffboarding}>Offboarding</TabsTrigger>
-          <TabsTrigger value="statutory">Statutory &amp; bank</TabsTrigger>
+          <TabsTrigger value="statutory" onClick={() => setTabError(null)}>Statutory &amp; bank</TabsTrigger>
         </TabsList>
 
+        {tabError ? <HrLoadProblem error={tabError} /> : null}
+        <div className={tabError ? "hidden" : undefined}>
         <TabsContent value="statutory" className="mt-4">
           {orgId && employeeId ? <StatutoryProfileForm orgId={orgId} employeeId={Number(employeeId)} /> : null}
         </TabsContent>
@@ -367,7 +379,7 @@ export function EmployeeProfile() {
                           {doc.isVerified ? "Verified" : "Pending"}
                         </Badge>
                         <a
-                          href={`/api/v1/hr/employees/${orgId}/employees/${doc.employeeId}/documents/${doc.id}/download`}
+                          href={hrmService.employeeDocumentUrl(orgId!, Number(employeeId), doc.id)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="text-xs text-primary underline hover:no-underline"
@@ -506,6 +518,7 @@ export function EmployeeProfile() {
             </CardContent>
           </Card>
         </TabsContent>
+        </div>
       </Tabs>
     </div>
   );

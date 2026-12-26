@@ -80,7 +80,7 @@ function OrgSwitcher() {
         className="w-full appearance-none rounded-md border border-border bg-background py-1.5 pl-7 pr-7 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
       >
         {organizations.map((org) => (
-          <option key={org.id} value={org.id}>{org.name}</option>
+          <option key={org.id} value={org.id}>{org.organizationName}</option>
         ))}
       </select>
     </div>

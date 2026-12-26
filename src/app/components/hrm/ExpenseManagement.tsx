@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { hrmService } from "../../../services/hrm/hrmService";
+import { HrLoadProblem } from "./HrLoadProblem";
+import { showError } from "../../../utils/ToastUtils";
 import type { ExpenseClaim, ExpenseItem, TravelRequest } from "../../../types/hrm";
 
 interface Props {
@@ -17,19 +19,19 @@ export default function ExpenseManagement({ orgId, isHrAdmin }: Props) {
   const [travelForm, setTravelForm] = useState({ destination: "", purpose: "", travelFrom: "", travelTo: "", modeOfTravel: "AIR", estimatedCost: "" });
   const [items, setItems] = useState<Partial<ExpenseItem>[]>([{ description: "", amount: 0 }]);
 
-  const { data: myClaims } = useQuery({
+  const { data: myClaims, error: claimsError, refetch: reloadClaims } = useQuery({
     queryKey: ["my-claims", orgId],
     queryFn: () => hrmService.getMyClaims(orgId),
     enabled: !!orgId,
   });
 
-  const { data: myTravel } = useQuery({
+  const { data: myTravel, error: travelError, refetch: reloadTravel } = useQuery({
     queryKey: ["my-travel", orgId],
     queryFn: () => hrmService.getMyTravelRequests(orgId),
     enabled: !!orgId,
   });
 
-  const { data: pendingClaims } = useQuery({
+  const { data: pendingClaims, error: pendingError, refetch: reloadPending } = useQuery({
     queryKey: ["pending-claims", orgId],
     queryFn: () => hrmService.getPendingClaims(orgId),
     enabled: !!orgId && !!isHrAdmin,
@@ -38,26 +40,31 @@ export default function ExpenseManagement({ orgId, isHrAdmin }: Props) {
   const createClaim = useMutation({
     mutationFn: () => hrmService.createExpenseClaim(orgId, { ...claimForm, items }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["my-claims"] }); setShowClaimForm(false); },
+    onError: (e) => showError((e as Error).message || "That could not be saved"),
   });
 
   const submitClaim = useMutation({
     mutationFn: (claimId: number) => hrmService.submitExpenseClaim(orgId, claimId),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["my-claims"] }),
+    onError: (e) => showError((e as Error).message || "That could not be saved"),
   });
 
   const approveClaim = useMutation({
     mutationFn: (claimId: number) => hrmService.approveExpenseClaim(orgId, claimId),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["pending-claims"] }),
+    onError: (e) => showError((e as Error).message || "That could not be saved"),
   });
 
   const rejectClaim = useMutation({
     mutationFn: ({ claimId, reason }: { claimId: number; reason: string }) => hrmService.rejectExpenseClaim(orgId, claimId, reason),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["pending-claims"] }),
+    onError: (e) => showError((e as Error).message || "That could not be saved"),
   });
 
   const createTravel = useMutation({
     mutationFn: () => hrmService.createTravelRequest(orgId, { ...travelForm, estimatedCost: travelForm.estimatedCost ? +travelForm.estimatedCost : undefined }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["my-travel"] }); setShowTravelForm(false); },
+    onError: (e) => showError((e as Error).message || "That could not be saved"),
   });
 
   const statusColor: Record<string, string> = {
@@ -86,6 +93,7 @@ export default function ExpenseManagement({ orgId, isHrAdmin }: Props) {
       {activeTab === "my-claims" && (
         <div className="space-y-3">
           <button onClick={() => setShowClaimForm(true)} className="bg-blue-600 text-white px-4 py-2 rounded text-sm">+ New Claim</button>
+          {claimsError && <HrLoadProblem error={claimsError} allowed="employees" onRetry={() => void reloadClaims()} />}
           {myClaims?.content.map(claim => (
             <div key={claim.id} className="border rounded-lg p-4 flex justify-between items-start">
               <div>
@@ -107,6 +115,7 @@ export default function ExpenseManagement({ orgId, isHrAdmin }: Props) {
       {activeTab === "my-travel" && (
         <div className="space-y-3">
           <button onClick={() => setShowTravelForm(true)} className="bg-blue-600 text-white px-4 py-2 rounded text-sm">+ New Travel Request</button>
+          {travelError && <HrLoadProblem error={travelError} allowed="employees" onRetry={() => void reloadTravel()} />}
           {myTravel?.content.map(req => (
             <div key={req.id} className="border rounded-lg p-4 flex justify-between items-start">
               <div>
@@ -124,7 +133,7 @@ export default function ExpenseManagement({ orgId, isHrAdmin }: Props) {
       {activeTab === "pending" && isHrAdmin && (
         <div className="space-y-3">
           <h3 className="font-semibold text-gray-700">Pending Claims for Approval</h3>
-          {pendingClaims?.content.length === 0 ? (
+          {pendingError ? <HrLoadProblem error={pendingError} onRetry={() => void reloadPending()} /> : pendingClaims?.content.length === 0 ? (
             <p className="text-gray-400 text-sm">No pending claims.</p>
           ) : pendingClaims?.content.map(claim => (
             <div key={claim.id} className="border rounded-lg p-4">

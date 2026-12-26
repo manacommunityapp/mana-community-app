@@ -76,6 +76,35 @@ import type {
 
 const BASE = "/api/v1/hr";
 
+// How the server describes these records; the screens use the flat types from types/hrm.
+interface EmployeeName { id: number; firstName?: string; lastName?: string }
+type RoleRecord = Omit<HrmRole, "employeeId" | "employeeName"> & { employee: EmployeeName };
+interface ShiftRecord {
+  id: number;
+  employee: EmployeeName;
+  shift: { id: number; shiftName?: string; startTime?: string; endTime?: string };
+  shiftDate: string;
+  status: string;
+}
+
+const nameOf = (employee: EmployeeName) => [employee.firstName, employee.lastName].filter(Boolean).join(" ") || undefined;
+
+function toRole({ employee, ...role }: RoleRecord): HrmRole {
+  return { ...role, employeeId: employee.id, employeeName: nameOf(employee) };
+}
+
+function toShiftAssignment({ employee, shift, ...assignment }: ShiftRecord): ShiftAssignment {
+  return {
+    ...assignment,
+    employeeId: employee.id,
+    employeeName: nameOf(employee),
+    shiftId: shift.id,
+    shiftName: shift.shiftName,
+    startTime: shift.startTime,
+    endTime: shift.endTime,
+  };
+}
+
 export const hrmService = {
   // ── Organizations ──
   async createOrganization(data: CreateOrganizationRequest): Promise<HrOrganization> {
@@ -172,11 +201,8 @@ export const hrmService = {
     if (params?.size !== undefined) sp.set("size", String(params.size));
     return apiClient.get(`${BASE}/leaves/my-requests?${sp}`);
   },
-  async getEmployeeLeaveRequests(orgId: number, employeeId: number, params?: { page?: number; size?: number }): Promise<PageResponse<LeaveRequest>> {
-    const sp = new URLSearchParams({ orgId: String(orgId) });
-    if (params?.page !== undefined) sp.set("page", String(params.page));
-    if (params?.size !== undefined) sp.set("size", String(params.size));
-    return apiClient.get(`${BASE}/leaves/organizations/${orgId}/employees/${employeeId}/requests?${sp}`);
+  async getEmployeeLeaveRequests(orgId: number, employeeId: number): Promise<LeaveRequest[]> {
+    return apiClient.get(`${BASE}/leaves/organizations/${orgId}/employees/${employeeId}/requests`);
   },
   async getEmployeeLeaveBalances(orgId: number, employeeId: number, year?: number): Promise<LeaveBalance[]> {
     const sp = new URLSearchParams({ orgId: String(orgId) });
@@ -240,8 +266,19 @@ export const hrmService = {
   async assignShift(orgId: number, data: { employeeId: number; shiftId: number; shiftDate: string }): Promise<ShiftAssignment> {
     return apiClient.post(`${BASE}/organizations/${orgId}/shifts/assign`, data);
   },
-  async getShiftSchedule(orgId: number, from: string, to: string): Promise<ShiftAssignment[]> {
-    return apiClient.get(`${BASE}/organizations/${orgId}/shifts/schedule?from=${from}&to=${to}`);
+  /** The shifts planned on these dates (yyyy-MM-dd). The server answers one date at a time, a page at a time. */
+  async getShiftSchedule(orgId: number, dates: string[]): Promise<ShiftAssignment[]> {
+    const days = await Promise.all(dates.map(async (date) => {
+      const records: ShiftRecord[] = [];
+      for (let page = 0, pages = 1; page < pages; page++) {
+        const res = await apiClient.get<PageResponse<ShiftRecord>>(
+          `${BASE}/organizations/${orgId}/shifts/schedule?date=${date}&page=${page}&size=200`);
+        records.push(...res.content);
+        pages = res.totalPages;
+      }
+      return records;
+    }));
+    return days.flat().map(toShiftAssignment);
   },
 
   // ── Holidays ──
@@ -258,6 +295,10 @@ export const hrmService = {
   },
 
   // ── Employment History ──
+  /** Opens in a new tab: the server checks who is asking, then sends the browser on to the file. */
+  employeeDocumentUrl(orgId: number, employeeId: number, documentId: number): string {
+    return `${BASE}/organizations/${orgId}/employees/${employeeId}/documents/${documentId}/download`;
+  },
   async getEmploymentHistory(orgId: number, employeeId: number): Promise<EmploymentHistory[]> {
     return apiClient.get(`${BASE}/organizations/${orgId}/employees/${employeeId}/history`);
   },
@@ -396,46 +437,56 @@ export const hrmService = {
   },
 
   // ── Performance: Goals ──
-  async getGoals(employeeId: number, cycleId?: number): Promise<Goal[]> {
-    const sp = new URLSearchParams();
+  async getGoals(orgId: number, employeeId: number, cycleId?: number): Promise<Goal[]> {
+    const sp = new URLSearchParams({ orgId: String(orgId) });
     if (cycleId !== undefined) sp.set("cycleId", String(cycleId));
     return apiClient.get(`${BASE}/performance/employees/${employeeId}/goals?${sp}`);
   },
   async createGoal(orgId: number, employeeId: number, data: Partial<Goal>): Promise<Goal> {
     return apiClient.post(`${BASE}/performance/organizations/${orgId}/employees/${employeeId}/goals`, data);
   },
-  async updateGoalProgress(goalId: number, achievementPercent: number): Promise<Goal> {
-    return apiClient.patch(`${BASE}/performance/goals/${goalId}/progress?achievementPercent=${achievementPercent}`);
+  async updateGoalProgress(orgId: number, goalId: number, achievementPercent: number): Promise<Goal> {
+    return apiClient.patch(`${BASE}/performance/goals/${goalId}/progress?orgId=${orgId}&achievementPercent=${achievementPercent}`);
   },
 
   // ── Performance: Appraisal Forms ──
-  async submitSelfAppraisal(employeeId: number, cycleId: number, rating: number, comments: string): Promise<AppraisalForm> {
-    return apiClient.post(`${BASE}/performance/employees/${employeeId}/self-appraisal`, { cycleId, rating, comments });
+  async submitSelfAppraisal(orgId: number, employeeId: number, cycleId: number, rating: number, comments?: string): Promise<AppraisalForm> {
+    const sp = new URLSearchParams({ orgId: String(orgId), cycleId: String(cycleId), rating: String(rating) });
+    if (comments) sp.set("comments", comments);
+    return apiClient.post(`${BASE}/performance/employees/${employeeId}/self-appraisal?${sp}`);
   },
-  async submitManagerReview(formId: number, rating: number, comments: string): Promise<AppraisalForm> {
-    return apiClient.post(`${BASE}/performance/forms/${formId}/manager-review`, { rating, comments });
+  async submitManagerReview(orgId: number, formId: number, rating: number, comments?: string): Promise<AppraisalForm> {
+    const sp = new URLSearchParams({ orgId: String(orgId), rating: String(rating) });
+    if (comments) sp.set("comments", comments);
+    return apiClient.post(`${BASE}/performance/forms/${formId}/manager-review?${sp}`);
   },
   async getCycleForms(orgId: number, cycleId: number): Promise<AppraisalForm[]> {
     return apiClient.get(`${BASE}/performance/organizations/${orgId}/cycles/${cycleId}/forms`);
   },
 
   // ── Performance: OKRs ──
-  async getOkrs(employeeId: number): Promise<Okr[]> {
-    return apiClient.get(`${BASE}/performance/employees/${employeeId}/okrs`);
+  async getOkrs(orgId: number, employeeId: number): Promise<Okr[]> {
+    return apiClient.get(`${BASE}/performance/employees/${employeeId}/okrs?orgId=${orgId}`);
   },
-  async createOkr(orgId: number, data: { objective: string; quarter?: string; year?: number; keyResults: Partial<OkrKeyResult>[] }): Promise<Okr> {
+  async createOkr(orgId: number, data: { employeeId?: number; objective: string; quarter?: string; year?: number; keyResults: Partial<OkrKeyResult>[] }): Promise<Okr> {
     return apiClient.post(`${BASE}/performance/organizations/${orgId}/okrs`, data);
   },
-  async updateKeyResult(keyResultId: number, progressPercent: number, currentValue?: string): Promise<OkrKeyResult> {
-    return apiClient.patch(`${BASE}/performance/key-results/${keyResultId}/progress`, { progressPercent, currentValue });
+  async updateKeyResult(orgId: number, keyResultId: number, progressPercent: number, currentValue?: string): Promise<OkrKeyResult> {
+    const sp = new URLSearchParams({ orgId: String(orgId), progressPercent: String(progressPercent) });
+    if (currentValue !== undefined) sp.set("currentValue", currentValue);
+    return apiClient.patch(`${BASE}/performance/key-results/${keyResultId}/progress?${sp}`);
   },
 
   // ── Performance: 360 Feedback ──
   async createFeedbackRequest(orgId: number, data: { subjectEmployeeId: number; cycleId?: number; deadline?: string; isAnonymous?: boolean }): Promise<FeedbackRequest> {
-    return apiClient.post(`${BASE}/performance/organizations/${orgId}/feedback-requests`, data);
+    const sp = new URLSearchParams({ subjectEmployeeId: String(data.subjectEmployeeId) });
+    if (data.cycleId !== undefined) sp.set("cycleId", String(data.cycleId));
+    if (data.deadline) sp.set("deadline", data.deadline);
+    if (data.isAnonymous !== undefined) sp.set("isAnonymous", String(data.isAnonymous));
+    return apiClient.post(`${BASE}/performance/organizations/${orgId}/feedback-requests?${sp}`);
   },
-  async submitFeedback(requestId: number, data: Partial<FeedbackResponse>): Promise<FeedbackResponse> {
-    return apiClient.post(`${BASE}/performance/feedback-requests/${requestId}/respond`, data);
+  async submitFeedback(orgId: number, requestId: number, data: Partial<FeedbackResponse>): Promise<FeedbackResponse> {
+    return apiClient.post(`${BASE}/performance/feedback-requests/${requestId}/respond?orgId=${orgId}`, data);
   },
 
   // ── Learning: Training ──
@@ -448,21 +499,21 @@ export const hrmService = {
   async enrollInTraining(orgId: number, employeeId: number, programId: number): Promise<TrainingEnrollment> {
     return apiClient.post(`${BASE}/learning/organizations/${orgId}/programs/${programId}/enroll?employeeId=${employeeId}`);
   },
-  async getMyEnrollments(employeeId: number): Promise<TrainingEnrollment[]> {
-    return apiClient.get(`${BASE}/learning/employees/${employeeId}/enrollments`);
+  async getMyEnrollments(orgId: number, employeeId: number): Promise<TrainingEnrollment[]> {
+    return apiClient.get(`${BASE}/learning/employees/${employeeId}/enrollments?orgId=${orgId}`);
   },
 
   // ── Learning: Certifications ──
-  async getMyCertifications(employeeId: number): Promise<Certification[]> {
-    return apiClient.get(`${BASE}/learning/employees/${employeeId}/certifications`);
+  async getMyCertifications(orgId: number, employeeId: number): Promise<Certification[]> {
+    return apiClient.get(`${BASE}/learning/employees/${employeeId}/certifications?orgId=${orgId}`);
   },
   async addCertification(orgId: number, employeeId: number, data: Partial<Certification>): Promise<Certification> {
     return apiClient.post(`${BASE}/learning/organizations/${orgId}/employees/${employeeId}/certifications`, data);
   },
 
   // ── Learning: Career Path ──
-  async getCareerPath(employeeId: number): Promise<CareerPath | null> {
-    return apiClient.get(`${BASE}/learning/employees/${employeeId}/career-path`);
+  async getCareerPath(orgId: number, employeeId: number): Promise<CareerPath | null> {
+    return apiClient.get(`${BASE}/learning/employees/${employeeId}/career-path?orgId=${orgId}`);
   },
   async saveCareerPath(orgId: number, employeeId: number, data: Partial<CareerPath>): Promise<CareerPath> {
     return apiClient.post(`${BASE}/learning/organizations/${orgId}/employees/${employeeId}/career-path`, data);
@@ -473,7 +524,8 @@ export const hrmService = {
     return apiClient.get(`${BASE}/learning/organizations/${orgId}/recognitions`);
   },
   async giveRecognition(orgId: number, data: { receiverEmployeeId: number; recognitionType: string; message: string; points?: number; isPublic?: boolean; category?: string }): Promise<Recognition> {
-    return apiClient.post(`${BASE}/learning/organizations/${orgId}/recognitions`, data);
+    const { recognitionType, ...rest } = data;
+    return apiClient.post(`${BASE}/learning/organizations/${orgId}/recognitions`, { ...rest, type: recognitionType });
   },
 
   // ── Payroll ──
@@ -626,13 +678,18 @@ export const hrmService = {
 
   // ── RBAC ──
   async getRoleAssignments(orgId: number): Promise<HrmRole[]> {
-    return apiClient.get(`${BASE}/rbac/${orgId}/roles`);
+    const records = await apiClient.get<RoleRecord[]>(`${BASE}/rbac/organizations/${orgId}/roles`);
+    return records.map(toRole);
   },
   async grantRole(orgId: number, data: { employeeId: number; role: string }): Promise<HrmRole> {
-    return apiClient.post(`${BASE}/rbac/${orgId}/roles`, data);
+    return toRole(await apiClient.post<RoleRecord>(`${BASE}/rbac/organizations/${orgId}/roles`, data));
+  },
+  /** For society administrators: choose the first HR admin of an organisation that has none. */
+  async appointFirstHrAdmin(orgId: number, manaUserId: number): Promise<HrmRole> {
+    return toRole(await apiClient.post<RoleRecord>(`${BASE}/rbac/organizations/${orgId}/first-admin`, { manaUserId }));
   },
   async revokeRole(orgId: number, roleId: number): Promise<void> {
-    return apiClient.delete(`${BASE}/rbac/${orgId}/roles/${roleId}`);
+    return apiClient.delete(`${BASE}/rbac/organizations/${orgId}/roles/${roleId}`);
   },
 
   // ── Audit ──
@@ -641,55 +698,61 @@ export const hrmService = {
     if (params?.page !== undefined) query.set("page", String(params.page));
     if (params?.size !== undefined) query.set("size", String(params.size));
     if (params?.entityType) query.set("entityType", params.entityType);
-    return apiClient.get(`${BASE}/audit/${orgId}/logs?${query}`);
+    return apiClient.get(`${BASE}/audit/organizations/${orgId}/logs?${query}`);
   },
 
   // ── Compliance ──
+  /** Alerts of every status; without `all` the server leaves out the ones already acknowledged. */
   async getComplianceAlerts(orgId: number): Promise<HrComplianceAlert[]> {
-    return apiClient.get(`${BASE}/compliance/${orgId}/alerts`);
+    return apiClient.get(`${BASE}/compliance/organizations/${orgId}/alerts?all=true`);
   },
   async generateComplianceAlerts(orgId: number): Promise<{ generated: number }> {
-    return apiClient.post(`${BASE}/compliance/${orgId}/alerts/generate`);
+    return apiClient.post(`${BASE}/compliance/organizations/${orgId}/alerts/generate`);
   },
   async acknowledgeAlert(orgId: number, alertId: number): Promise<HrComplianceAlert> {
-    return apiClient.put(`${BASE}/compliance/${orgId}/alerts/${alertId}/acknowledge`);
+    return apiClient.put(`${BASE}/compliance/organizations/${orgId}/alerts/${alertId}/acknowledge`);
   },
   async resolveAlert(orgId: number, alertId: number): Promise<HrComplianceAlert> {
-    return apiClient.put(`${BASE}/compliance/${orgId}/alerts/${alertId}/resolve`);
+    return apiClient.put(`${BASE}/compliance/organizations/${orgId}/alerts/${alertId}/resolve`);
   },
   async dismissAlert(orgId: number, alertId: number): Promise<HrComplianceAlert> {
-    return apiClient.put(`${BASE}/compliance/${orgId}/alerts/${alertId}/dismiss`);
+    return apiClient.put(`${BASE}/compliance/organizations/${orgId}/alerts/${alertId}/dismiss`);
   },
 
   // ── Analytics ──
   async getHrAnalyticsDashboard(orgId: number): Promise<HrAnalyticsDashboard> {
-    return apiClient.get(`${BASE}/analytics/${orgId}/dashboard`);
+    const { departmentBreakdown, ...totals } = await apiClient.get<Omit<HrAnalyticsDashboard, "departmentBreakdown"> & { departmentBreakdown?: Record<string, number> }>(
+      `${BASE}/analytics/organizations/${orgId}/dashboard`);
+    return { ...totals, departmentBreakdown: Object.entries(departmentBreakdown ?? {}).map(([department, count]) => ({ department, count })) };
   },
   async getAttritionTrend(orgId: number, months = 12): Promise<HrTrendPoint[]> {
-    return apiClient.get(`${BASE}/analytics/${orgId}/attrition-trend?months=${months}`);
+    const points = await apiClient.get<{ label: string; exits: number }[]>(`${BASE}/analytics/organizations/${orgId}/attrition-trend?months=${months}`);
+    return points.map(({ label, exits }) => ({ label, value: exits }));
   },
   async getHeadcountTrend(orgId: number, months = 12): Promise<HrTrendPoint[]> {
-    return apiClient.get(`${BASE}/analytics/${orgId}/headcount-trend?months=${months}`);
+    const points = await apiClient.get<{ label: string; headcount: number }[]>(`${BASE}/analytics/organizations/${orgId}/headcount-trend?months=${months}`);
+    return points.map(({ label, headcount }) => ({ label, value: headcount }));
   },
   async getDepartmentBreakdown(orgId: number): Promise<{ department: string; count: number }[]> {
-    return apiClient.get(`${BASE}/analytics/${orgId}/department-breakdown`);
+    const rows = await apiClient.get<{ departmentName: string; employeeCount: number }[]>(`${BASE}/analytics/organizations/${orgId}/department-breakdown`);
+    return rows.map((row) => ({ department: row.departmentName, count: row.employeeCount }));
   },
   async getWorkforceMetrics(orgId: number): Promise<HrWorkforceMetrics> {
-    return apiClient.get(`${BASE}/analytics/${orgId}/workforce-metrics`);
+    return apiClient.get(`${BASE}/analytics/organizations/${orgId}/workforce-metrics`);
   },
 
   // ── Reports ──
   async getReportConfigs(orgId: number): Promise<HrReportConfig[]> {
-    return apiClient.get(`${BASE}/reports/${orgId}/configs`);
+    return apiClient.get(`${BASE}/reports/organizations/${orgId}/configs`);
   },
   async saveReportConfig(orgId: number, data: Partial<HrReportConfig>): Promise<HrReportConfig> {
-    return apiClient.post(`${BASE}/reports/${orgId}/configs`, data);
+    return apiClient.post(`${BASE}/reports/organizations/${orgId}/configs`, data);
   },
   async deleteReportConfig(orgId: number, configId: number): Promise<void> {
-    return apiClient.delete(`${BASE}/reports/${orgId}/configs/${configId}`);
+    return apiClient.delete(`${BASE}/reports/organizations/${orgId}/configs/${configId}`);
   },
   async exportReport(orgId: number, reportType: string): Promise<Blob> {
-    return apiClient.get(`${BASE}/reports/${orgId}/export?reportType=${reportType}`, { responseType: "blob" });
+    return apiClient.getBlob(`${BASE}/reports/organizations/${orgId}/export?reportType=${encodeURIComponent(reportType)}`);
   },
 
   // ── Contractor Workforce Management (CWMS) ──────────────────────────────────

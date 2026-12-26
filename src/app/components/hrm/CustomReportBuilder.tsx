@@ -1,21 +1,22 @@
 import { useEffect, useState } from "react";
 import { Download, Trash2, Save, RefreshCw, FileBarChart } from "lucide-react";
 import { hrmService } from "../../../services/hrm/hrmService";
+import { HrLoadProblem } from "./HrLoadProblem";
+import { showError } from "../../../utils/ToastUtils";
 import type { HrReportConfig } from "../../../types/hrm";
 
 interface Props { orgId: number }
 
+// The reports the server can produce.
 const REPORT_TYPES = [
   { value: "HEADCOUNT", label: "Headcount Report" },
   { value: "ATTRITION", label: "Attrition Report" },
-  { value: "ATTENDANCE", label: "Attendance Summary" },
-  { value: "LEAVE", label: "Leave Utilization" },
-  { value: "PAYROLL", label: "Payroll Summary" },
 ];
 
 export default function CustomReportBuilder({ orgId }: Props) {
   const [configs, setConfigs] = useState<HrReportConfig[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [reportType, setReportType] = useState("HEADCOUNT");
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
@@ -24,7 +25,7 @@ export default function CustomReportBuilder({ orgId }: Props) {
   const load = () => {
     if (!orgId) return;
     setLoading(true);
-    hrmService.getReportConfigs(orgId).then(setConfigs).catch(() => {}).finally(() => setLoading(false));
+    hrmService.getReportConfigs(orgId).then(list => { setConfigs(list); setLoadError(null); }).catch(setLoadError).finally(() => setLoading(false));
   };
 
   useEffect(() => { load(); }, [orgId]);
@@ -36,6 +37,8 @@ export default function CustomReportBuilder({ orgId }: Props) {
       await hrmService.saveReportConfig(orgId, { name: name.trim(), reportType });
       setName("");
       load();
+    } catch (err: unknown) {
+      showError((err as Error)?.message || "The report could not be saved");
     } finally {
       setSaving(false);
     }
@@ -45,7 +48,9 @@ export default function CustomReportBuilder({ orgId }: Props) {
     try {
       await hrmService.deleteReportConfig(orgId, id);
       load();
-    } catch {}
+    } catch (err: unknown) {
+      showError((err as Error)?.message || "The report could not be deleted");
+    }
   };
 
   const exportCsv = async (type: string, configName: string) => {
@@ -58,7 +63,8 @@ export default function CustomReportBuilder({ orgId }: Props) {
       a.download = `${configName.replace(/\s+/g, "_")}_${new Date().toISOString().slice(0, 10)}.csv`;
       a.click();
       URL.revokeObjectURL(url);
-    } catch {
+    } catch (err: unknown) {
+      showError((err as Error)?.message || "The report could not be exported");
     } finally {
       setExporting(null);
     }
@@ -117,6 +123,8 @@ export default function CustomReportBuilder({ orgId }: Props) {
           <div className="space-y-2">
             {Array.from({ length: 3 }).map((_, i) => <div key={i} className="h-14 bg-muted animate-pulse rounded-xl" />)}
           </div>
+        ) : loadError ? (
+          <HrLoadProblem error={loadError} onRetry={load} />
         ) : configs.length === 0 ? (
           <p className="text-center py-10 text-muted-foreground text-sm">No saved report configurations yet.</p>
         ) : (

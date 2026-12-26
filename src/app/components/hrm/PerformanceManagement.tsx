@@ -12,6 +12,8 @@ import { Label } from "../ui/label";
 import { Textarea } from "../ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { hrmService } from "../../../services/hrm/hrmService";
+import { HrLoadProblem } from "./HrLoadProblem";
+import { showError, showSuccess } from "../../../utils/ToastUtils";
 import type { Goal, Okr, OkrKeyResult } from "../../../types/hrm";
 
 interface Props {
@@ -24,20 +26,22 @@ function GoalsTab({ orgId, employeeId }: Props) {
   const [showNew, setShowNew] = useState(false);
   const [form, setForm] = useState({ title: "", description: "", isKra: false, weightage: 10, targetValue: "", dueDate: "" });
 
-  const { data: goals = [] } = useQuery({
+  const { data: goals = [], error, refetch } = useQuery({
     queryKey: ["hrm-goals", employeeId],
-    queryFn: () => hrmService.getGoals(employeeId),
+    queryFn: () => hrmService.getGoals(orgId, employeeId),
   });
 
   const createGoal = useMutation({
     mutationFn: (data: Partial<Goal>) => hrmService.createGoal(orgId, employeeId, data),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["hrm-goals", employeeId] }); setShowNew(false); },
+    onError: (e) => showError((e as Error).message || "That could not be saved"),
   });
 
   const updateProgress = useMutation({
     mutationFn: ({ goalId, pct }: { goalId: number; pct: number }) =>
-      hrmService.updateGoalProgress(goalId, pct),
+      hrmService.updateGoalProgress(orgId, goalId, pct),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["hrm-goals", employeeId] }),
+    onError: (e) => showError((e as Error).message || "That could not be saved"),
   });
 
   return (
@@ -80,7 +84,7 @@ function GoalsTab({ orgId, employeeId }: Props) {
           </CardContent>
         </Card>
       ))}
-      {goals.length === 0 && <div className="text-center py-12 text-muted-foreground">No goals set yet.</div>}
+      {error ? <HrLoadProblem error={error} onRetry={() => void refetch()} /> : goals.length === 0 && <div className="text-center py-12 text-muted-foreground">No goals set yet.</div>}
 
       <Dialog open={showNew} onOpenChange={setShowNew}>
         <DialogContent>
@@ -118,19 +122,21 @@ function OkrTab({ orgId, employeeId }: Props) {
   const [year, setYear] = useState(new Date().getFullYear());
   const [krTitles, setKrTitles] = useState(["", "", ""]);
 
-  const { data: okrs = [] } = useQuery({
+  const { data: okrs = [], error, refetch } = useQuery({
     queryKey: ["hrm-okrs", employeeId],
-    queryFn: () => hrmService.getOkrs(employeeId),
+    queryFn: () => hrmService.getOkrs(orgId, employeeId),
   });
 
   const createOkr = useMutation({
     mutationFn: (data: Parameters<typeof hrmService.createOkr>[1]) => hrmService.createOkr(orgId, data),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["hrm-okrs", employeeId] }); setShowNew(false); setObjective(""); setKrTitles(["", "", ""]); },
+    onError: (e) => showError((e as Error).message || "That could not be saved"),
   });
 
   const updateKr = useMutation({
-    mutationFn: ({ krId, pct }: { krId: number; pct: number }) => hrmService.updateKeyResult(krId, pct),
+    mutationFn: ({ krId, pct }: { krId: number; pct: number }) => hrmService.updateKeyResult(orgId, krId, pct),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["hrm-okrs", employeeId] }),
+    onError: (e) => showError((e as Error).message || "That could not be saved"),
   });
 
   return (
@@ -171,7 +177,7 @@ function OkrTab({ orgId, employeeId }: Props) {
           </CardContent>
         </Card>
       ))}
-      {okrs.length === 0 && <div className="text-center py-12 text-muted-foreground">No OKRs set yet.</div>}
+      {error ? <HrLoadProblem error={error} onRetry={() => void refetch()} /> : okrs.length === 0 && <div className="text-center py-12 text-muted-foreground">No OKRs set yet.</div>}
 
       <Dialog open={showNew} onOpenChange={setShowNew}>
         <DialogContent>
@@ -197,7 +203,7 @@ function OkrTab({ orgId, employeeId }: Props) {
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={() => setShowNew(false)}>Cancel</Button>
               <Button disabled={!objective || createOkr.isPending}
-                onClick={() => createOkr.mutate({ objective, quarter, year, keyResults: krTitles.filter(Boolean).map(title => ({ title })) })}>
+                onClick={() => createOkr.mutate({ employeeId, objective, quarter, year, keyResults: krTitles.filter(Boolean).map(title => ({ title })) })}>
                 {createOkr.isPending ? "Saving…" : "Create"}
               </Button>
             </div>
@@ -212,9 +218,8 @@ function AppraisalTab({ orgId, employeeId }: Props) {
   const qc = useQueryClient();
   const [selfRating, setSelfRating] = useState(3);
   const [selfComments, setSelfComments] = useState("");
-  const [activeCycleId, setActiveCycleId] = useState<number | null>(null);
 
-  const { data: cycles = [] } = useQuery({
+  const { data: cycles = [], error, refetch } = useQuery({
     queryKey: ["hrm-cycles", orgId],
     queryFn: () => hrmService.getAppraisalCycles(orgId),
   });
@@ -222,13 +227,14 @@ function AppraisalTab({ orgId, employeeId }: Props) {
   const activeCycles = cycles.filter(c => c.status === "ACTIVE");
 
   const submitSelf = useMutation({
-    mutationFn: () => hrmService.submitSelfAppraisal(employeeId, activeCycleId!, selfRating, selfComments),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["hrm-cycles-forms", orgId] }); setSelfComments(""); },
+    mutationFn: (cycleId: number) => hrmService.submitSelfAppraisal(orgId, employeeId, cycleId, selfRating, selfComments),
+    onSuccess: () => { showSuccess("Self appraisal submitted"); qc.invalidateQueries({ queryKey: ["hrm-cycles-forms", orgId] }); setSelfComments(""); },
+    onError: (e) => showError((e as Error).message || "That could not be saved"),
   });
 
   return (
     <div className="space-y-4">
-      {activeCycles.length > 0 ? (
+      {error ? <HrLoadProblem error={error} allowed="employees" onRetry={() => void refetch()} /> : activeCycles.length > 0 ? (
         activeCycles.map(cycle => (
           <Card key={cycle.id}>
             <CardHeader>
@@ -242,7 +248,7 @@ function AppraisalTab({ orgId, employeeId }: Props) {
                   {[1, 2, 3, 4, 5].map(r => (
                     <button key={r}
                       className={`w-9 h-9 rounded-full border-2 font-semibold transition-colors ${selfRating === r ? "border-primary bg-primary text-primary-foreground" : "border-border hover:border-primary"}`}
-                      onClick={() => { setSelfRating(r); setActiveCycleId(cycle.id); }}>
+                      onClick={() => setSelfRating(r)}>
                       {r}
                     </button>
                   ))}
@@ -252,7 +258,7 @@ function AppraisalTab({ orgId, employeeId }: Props) {
                 <Label>Comments</Label>
                 <Textarea value={selfComments} onChange={e => setSelfComments(e.target.value)} rows={4} placeholder="Describe your achievements this cycle…" />
               </div>
-              <Button onClick={() => { setActiveCycleId(cycle.id); submitSelf.mutate(); }} disabled={submitSelf.isPending}>
+              <Button onClick={() => submitSelf.mutate(cycle.id)} disabled={submitSelf.isPending}>
                 {submitSelf.isPending ? "Submitting…" : "Submit Self Appraisal"}
               </Button>
             </CardContent>

@@ -30,16 +30,20 @@ import {
   TableRow,
 } from "../ui/table";
 import { hrmService } from "../../../services/hrm/hrmService";
+import { HrLoadProblem } from "./HrLoadProblem";
 import { showSuccess, showError } from "../../../utils/ToastUtils";
 import type { HrShift, ShiftAssignment, HrEmployeeListItem, ShiftSwapRequest } from "../../../types/hrm";
-import { format, startOfWeek, endOfWeek, addDays } from "date-fns";
+import { format, startOfWeek, addDays } from "date-fns";
 
 export function ShiftManagement() {
   const { activeOrgId: orgId } = useHrmOrg();
   const [loading, setLoading] = useState(true);
   const [shifts, setShifts] = useState<HrShift[]>([]);
   const [schedule, setSchedule] = useState<ShiftAssignment[]>([]);
+  const [scheduleError, setScheduleError] = useState<unknown>(null);
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date(), { weekStartsOn: 1 }));
+
+  const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
 
   const [addShiftOpen, setAddShiftOpen] = useState(false);
   const [newShift, setNewShift] = useState({ shiftName: "", startTime: "09:00", endTime: "18:00", breakMinutes: 30 });
@@ -82,11 +86,11 @@ export function ShiftManagement() {
   async function loadSchedule() {
     if (!orgId) return;
     try {
-      const we = endOfWeek(weekStart, { weekStartsOn: 1 });
-      const data = await hrmService.getShiftSchedule(orgId, format(weekStart, "yyyy-MM-dd"), format(we, "yyyy-MM-dd"));
-      setSchedule(data);
+      setSchedule(await hrmService.getShiftSchedule(orgId, weekDays.map((day) => format(day, "yyyy-MM-dd"))));
+      setScheduleError(null);
     } catch (err) {
-      console.error("Failed to load schedule:", err);
+      setSchedule([]);
+      setScheduleError(err);
     }
   }
 
@@ -179,8 +183,6 @@ export function ShiftManagement() {
     }
   }
 
-  const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
-
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20">
@@ -256,7 +258,9 @@ export function ShiftManagement() {
           </div>
         </CardHeader>
         <CardContent>
-          {schedule.length === 0 ? (
+          {scheduleError ? (
+            <HrLoadProblem error={scheduleError} allowed="employees" onRetry={() => void loadSchedule()} />
+          ) : schedule.length === 0 ? (
             <p className="text-sm text-muted-foreground text-center py-8">No shift assignments for this week</p>
           ) : (
             <div className="rounded-md border overflow-x-auto">

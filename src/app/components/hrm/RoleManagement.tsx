@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { Shield, Trash2, RefreshCw, UserPlus } from "lucide-react";
 import { hrmService } from "../../../services/hrm/hrmService";
+import { HrLoadProblem } from "./HrLoadProblem";
+import { FirstHrAdmin } from "./FirstHrAdmin";
+import { showError } from "../../../utils/ToastUtils";
 import type { HrmRole, HrEmployeeListItem } from "../../../types/hrm";
 
 interface Props { orgId: number }
@@ -22,6 +25,7 @@ export default function RoleManagement({ orgId }: Props) {
   const [form, setForm] = useState({ employeeId: 0, role: "EMPLOYEE" as RoleType });
   const [granting, setGranting] = useState(false);
   const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState<unknown>(null);
 
   const load = () => {
     if (!orgId) return;
@@ -30,7 +34,8 @@ export default function RoleManagement({ orgId }: Props) {
       hrmService.getRoleAssignments(orgId),
       hrmService.getEmployees(orgId, { page: 0, size: 200 }),
     ]).then(([r, e]) => {
-      if (r.status === "fulfilled") setRoles(r.value);
+      setRoles(r.status === "fulfilled" ? r.value : []);
+      setLoadError(r.status === "rejected" ? r.reason : null);
       if (e.status === "fulfilled") {
         const list = (e.value as unknown as { content?: HrEmployeeListItem[] }).content ?? (e.value as unknown as HrEmployeeListItem[]);
         setEmployees(list);
@@ -59,8 +64,14 @@ export default function RoleManagement({ orgId }: Props) {
     try {
       await hrmService.revokeRole(orgId, roleId);
       load();
-    } catch {}
+    } catch (err: unknown) {
+      showError((err as Error)?.message || "The role could not be removed");
+    }
   };
+
+  // An HR admin who has left no longer counts. Someone missing from the list is taken to be still working.
+  const hasHrAdmin = roles.some(r => r.role === "HR_ADMIN" && r.isActive
+    && ["ACTIVE", "ON_NOTICE"].includes(employees.find(e => e.id === r.employeeId)?.employmentStatus ?? "ACTIVE"));
 
   if (!orgId) return <p className="text-muted-foreground">Select an organisation.</p>;
 
@@ -76,7 +87,9 @@ export default function RoleManagement({ orgId }: Props) {
         </button>
       </div>
 
-      <div className="rounded-xl border border-border bg-card p-4 space-y-4">
+      {!loading && !hasHrAdmin && <FirstHrAdmin orgId={orgId} onAppointed={load} />}
+
+      {!loadError && <div className="rounded-xl border border-border bg-card p-4 space-y-4">
         <h3 className="text-sm font-semibold flex items-center gap-2"><UserPlus className="h-4 w-4" /> Grant Role</h3>
         <div className="flex gap-3 flex-wrap">
           <select
@@ -107,12 +120,14 @@ export default function RoleManagement({ orgId }: Props) {
           </button>
         </div>
         {error && <p className="text-sm text-red-500">{error}</p>}
-      </div>
+      </div>}
 
       {loading ? (
         <div className="space-y-2">
           {Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-12 bg-muted animate-pulse rounded-lg" />)}
         </div>
+      ) : loadError ? (
+        <HrLoadProblem error={loadError} allowed="employees" onRetry={load} />
       ) : roles.length === 0 ? (
         <p className="text-center py-10 text-muted-foreground text-sm">No role assignments found.</p>
       ) : (
@@ -146,7 +161,7 @@ export default function RoleManagement({ orgId }: Props) {
                     </span>
                   </td>
                   <td className="px-4 py-2">
-                    <button onClick={() => revoke(r.id)} className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-red-500">
+                    <button onClick={() => revoke(r.id)} aria-label={`Remove ${r.role.replace(/_/g, " ")} from ${r.employeeName ?? `employee ${r.employeeId}`}`} className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-red-500">
                       <Trash2 className="h-4 w-4" />
                     </button>
                   </td>
