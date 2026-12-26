@@ -33,3 +33,80 @@ export type { SpinnerProps } from "./components/Spinner";
 
 export { AppShell } from "./components/AppShell";
 export type { AppShellProps, AppShellNavGroup, AppShellNavItem } from "./components/AppShell";
+
+export { DateField } from "./components/DateField";
+export type { DateFieldProps } from "./components/DateField";
+
+export { NotificationBanner } from "./components/NotificationBanner";
+export type { NotificationBannerProps, NotificationVariant } from "./components/NotificationBanner";
+
+export { ProfileSummary } from "./components/ProfileSummary";
+export type { ProfileSummaryProps } from "./components/ProfileSummary";
+
+export { AnalyticsChartView } from "./components/AnalyticsChartView";
+export type {
+  AnalyticsChartData,
+  AnalyticsChartSeriesPoint,
+  AnalyticsChartViewProps,
+} from "./components/AnalyticsChartView";
+
+export {
+  AnalyticsHubIndexView,
+  AnalyticsReportPageView,
+  AnalyticsReportView,
+} from "./components/AnalyticsHubView";
+export { PortalAnalyticsHubView } from "./components/PortalAnalyticsHubView";
+export type { PortalAnalyticsHubClient, PortalAnalyticsHubViewProps } from "./components/PortalAnalyticsHubView";
+export { WorkforceSummaryView } from "./components/WorkforceSummaryView";
+export type {
+  WorkforceSummaryEmployee,
+  WorkforceSummaryAssignment,
+  WorkforceSummaryViewProps,
+} from "./components/WorkforceSummaryView";
+export type {
+  AnalyticsHubIndexViewProps,
+  AnalyticsModulePageSummary,
+  AnalyticsModuleSummary,
+  AnalyticsReportAttention,
+  AnalyticsReportData,
+  AnalyticsReportKpi,
+  AnalyticsReportPageViewProps,
+  AnalyticsReportTable,
+  AnalyticsReportTableColumn,
+  AnalyticsReportViewProps,
+} from "./components/AnalyticsHubView";
+
+export {
+  analyticsTableToCsv,
+  describeAnalyticsChange,
+  formatAnalyticsValue,
+  isoLocalDate,
+  lastAnalyticsDays,
+} from "./lib/analyticsFormat";
+
+export { AcademyWorkspaceView, AcademyGovernanceView } from "./components/AcademyViews";
+export type {
+  AcademyWorkspaceTab,
+  AcademyCategoryView,
+  AcademySessionView,
+  AcademyProgramView,
+  AcademyEnrollmentView,
+  AcademyCertificateView,
+  AcademyInstructorView,
+  AcademyRosterItemView,
+  AcademyTeachingDashboardView,
+  AcademyReviewView,
+  AcademyViewClient,
+  AcademyWorkspaceViewProps,
+  AcademyGovernanceClient,
+} from "./components/AcademyViews";
+export type {
+  AnalyticsCsvColumn,
+  AnalyticsCsvTable,
+  AnalyticsKpiDelta,
+  AnalyticsUnitValue,
+} from "./lib/analyticsFormat";
+
+export { AccessControlView } from "./components/AccessControlView";
+export type { AccessControlClient, AccessControlViewProps } from "./components/AccessControlView";
+export type { AccessAction, AccessModule, AccessPermission, AccessPerson, AccessRole } from "./lib/accessControl";

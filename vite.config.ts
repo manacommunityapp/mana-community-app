@@ -50,6 +50,7 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: {
         '@': path.resolve(__dirname, './src'),
+        '@manacommunityapp/ui-kit': path.resolve(__dirname, './packages/mana-ui-kit/src/index.ts'),
       },
     },
     optimizeDeps: {

@@ -1,6 +1,6 @@
 {
   "name": "@manacommunityapp/ui-kit",
-  "version": "0.1.0",
+  "version": "0.1.7",
   "private": true,
   "description": "Shared Mana design tokens and UI components for every portal.",
   "type": "module",

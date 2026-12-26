@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Badge, Button, Card, CardTitle, DataTable, EmptyState, cn } from "./index";
+import { Badge, Button, Card, CardTitle, DataTable, DateField, EmptyState, NotificationBanner, ProfileSummary, cn } from "./index";
 
 describe("@manacommunityapp/ui-kit", () => {
   it("joins class names and skips falsy values", () => {
@@ -43,5 +43,32 @@ describe("@manacommunityapp/ui-kit", () => {
     const html = renderToStaticMarkup(<EmptyState title="No orders yet" description="Orders will appear here." />);
     expect(html).toContain("No orders yet");
     expect(html).toContain("Orders will appear here.");
+  });
+  it("associates native date controls with their label and validation", () => {
+    const html = renderToStaticMarkup(
+      <DateField id="booking-date" label="Booking date" required min="2026-01-01" error="Select a date" />,
+    );
+    expect(html).toContain('for="booking-date"');
+    expect(html).toContain('id="booking-date"');
+    expect(html).toContain('type="date"');
+    expect(html).toContain('min="2026-01-01"');
+    expect(html).toContain('aria-invalid="true"');
+    expect(html).toContain('aria-describedby="booking-date-message"');
+    expect(html).toContain('id="booking-date-message"');
+  });
+
+  it("announces errors and success notifications with appropriate roles", () => {
+    expect(renderToStaticMarkup(<NotificationBanner variant="error">Try again</NotificationBanner>)).toContain('role="alert"');
+    const success = renderToStaticMarkup(<NotificationBanner variant="success" onDismiss={() => {}}>Saved</NotificationBanner>);
+    expect(success).toContain('role="status"');
+    expect(success).toContain('aria-label="Dismiss notification"');
+  });
+
+  it("renders profile initials and text without an external avatar", () => {
+    const html = renderToStaticMarkup(<ProfileSummary name="Mana Resident" secondary="Community member" />);
+    expect(html).toContain("MR");
+    expect(html).toContain("Mana Resident");
+    expect(html).toContain("Community member");
+    expect(html).not.toContain("<img");
   });
 });

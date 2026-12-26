@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { useNavigate } from "react-router";
 import {
   Shield,
   Users,
@@ -33,24 +33,21 @@ import {
   Trash2,
   Home,
   BadgeCheck,
-  CreditCard,
-  Briefcase,
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
   Hash,
-  Sparkles,
-  Sliders,
   Tag,
-  Layers,
   Heart,
   UserPlus2,
   Droplets,
   PlusCircle,
 } from "lucide-react";
 import { toast } from "sonner";
+import type { AccessModule } from "@manacommunityapp/ui-kit";
+import { accessControlService } from "../../../services/admin/accessControlService";
 import { userService } from "../../../services/common/userService";
-import type { UserStatsResponse, RoleDetailsItem } from "../../../services/common/userService";
+import type { UserStatsResponse } from "../../../services/common/userService";
 import { familyService } from "../../../services/common/familyService";
 import type { FamilyMember } from "../../../services/common/familyService";
 import { useAuth } from "../../../contexts/AuthContext";
@@ -93,11 +90,28 @@ interface UserItem {
 interface PermissionCategory {
   id: string;
   title: string;
-  permissions: string[];
+  permissions: readonly string[];
 }
 
 // --- CONFIG ---
-const permissionCategories = PERMISSION_CATEGORIES;
+/**
+ * What can be ticked for one person. Sports and events have their own tables; everything else comes from the
+ * server's list, so a permission added there shows up here without a second copy of its name.
+ */
+function categoriesFrom(catalogue: AccessModule[]): PermissionCategory[] {
+  const tables: readonly PermissionCategory[] = PERMISSION_CATEGORIES.filter((category) => category.id === "sports" || category.id === "events");
+  const inTables = new Set<string>(tables.flatMap((category) => category.permissions));
+  return [
+    ...tables,
+    ...catalogue
+      .map((module) => ({
+        id: module.key,
+        title: module.label,
+        permissions: module.permissions.map((permission) => permission.key).filter((key) => !inTables.has(key)),
+      }))
+      .filter((category) => category.permissions.length > 0),
+  ];
+}
 
 export function AdminRoleManagement() {
   const navigate = useNavigate();
@@ -130,39 +144,10 @@ export function AdminRoleManagement() {
   const [totalElements, setTotalElements] = useState<number>(0);
   const [totalPages, setTotalPages] = useState<number>(1);
 
-  // Custom Roles & Tab States
-  const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = (searchParams.get("roleTab") as 'users' | 'roles') || 'users';
-  const setActiveTab = (tab: 'users' | 'roles') => {
-    setSearchParams((prev) => {
-      prev.set("roleTab", tab);
-      return prev;
-    }, { replace: true });
-  };
   const [roles, setRoles] = useState<Array<{ id: number; name: string }>>([]);
-  const [rolesDetails, setRolesDetails] = useState<RoleDetailsItem[]>([]);
-  const [rolesSearch, setRolesSearch] = useState<string>("");
-  const [rolesFilter, setRolesFilter] = useState<'ALL' | 'ADMIN' | 'OPERATIONS' | 'RESIDENT'>('ALL');
-  const [isCreateRoleOpen, setIsCreateRoleOpen] = useState(false);
-  const [newRoleName, setNewRoleName] = useState("");
-  const [isCreatingRole, setIsCreatingRole] = useState(false);
+  const [permissionCategories, setPermissionCategories] = useState<readonly PermissionCategory[]>(PERMISSION_CATEGORIES);
   const [loadingEditPerms, setLoadingEditPerms] = useState(false);
   const [savedRoles, setSavedRoles] = useState<string[] | null>(null);
-
-  // Helper to categorize roles into functional groups
-  const getRoleCategory = (roleName: string): 'ADMIN' | 'OPERATIONS' | 'RESIDENT' | 'CUSTOM' => {
-    const upper = (roleName || "").toUpperCase().trim();
-    if (upper.includes("ADMIN") || upper.includes("MANAGER") || upper.includes("LEAD") || upper.includes("DIRECTOR") || upper.includes("COUNCIL")) {
-      return 'ADMIN';
-    }
-    if (["CASHIER", "STAFF", "VENDOR", "SECURITY", "GUARD", "HELPDESK", "MAINTENANCE", "FACILITY", "OPERATOR", "ACCOUNTANT", "AUDITOR"].some(k => upper.includes(k))) {
-      return 'OPERATIONS';
-    }
-    if (["MEMBER", "USER", "RESIDENT", "TENANT", "OWNER", "DEVOTEE"].some(k => upper.includes(k))) {
-      return 'RESIDENT';
-    }
-    return 'CUSTOM';
-  };
 
   // Edit User Details modal state
   const [editUserDetailsOpen, setEditUserDetailsOpen] = useState(false);
@@ -353,16 +338,6 @@ export function AdminRoleManagement() {
       const sorted = sortRoles(deduplicatedList);
 
       setRoles(sorted.map((r: any) => ({ id: r.id, name: r.name })));
-
-      const enhanced: RoleDetailsItem[] = sorted.map((r: any) => ({
-        id: r.id,
-        name: r.name,
-        communityId: r.communityId,
-        permissions: Array.isArray(r.permissions) ? r.permissions : [],
-        userCount: typeof r.userCount === "number" ? r.userCount : 0,
-      }));
-
-      setRolesDetails(enhanced);
     } catch (err) {
       toast.error("Failed to load security roles from database");
     }
@@ -517,36 +492,10 @@ export function AdminRoleManagement() {
   useEffect(() => {
     loadPermissions();
     loadRoles();
+    accessControlService.getCatalogue()
+      .then((catalogue) => setPermissionCategories(categoriesFrom(catalogue)))
+      .catch(() => toast.error("Could not load the full permission list"));
   }, []);
-
-  const handleCreateRole = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newRoleName.trim()) {
-      toast.error("Role name is required");
-      return;
-    }
-    setIsCreatingRole(true);
-    try {
-      const created = await userService.createRole(newRoleName);
-      setRoles((prev) => sortRoles([...prev, created]));
-      
-      const normalizedRole = created.name.charAt(0).toUpperCase() + created.name.slice(1).toLowerCase();
-      // Initialize empty permissions map for this role
-      setRolePermissions((prev) => ({
-        ...prev,
-        [normalizedRole]: {}
-      }));
-      
-      toast.success(`Role "${created.name}" created successfully!`);
-      setNewRoleName("");
-      setIsCreateRoleOpen(false);
-    } catch (err: any) {
-      const errorMsg = err?.message || "Failed to create role";
-      toast.error(errorMsg);
-    } finally {
-      setIsCreatingRole(false);
-    }
-  };
 
   const stats = {
     total: userStats?.totalUsers ?? totalElements,
@@ -758,40 +707,26 @@ export function AdminRoleManagement() {
     }
   };
 
-  const handleEditRole = async (roleName: string, userId?: number) => {
+  const handleEditRole = async (roleName: string, userId: number) => {
     setEditingRole(roleName);
     setEditingRoleName(roleName);
-    setEditingUserId(userId || null);
+    setEditingUserId(userId);
     setCurrentView('editRole');
     setLoadingEditPerms(true);
 
-    if (userId) {
-      const targetUser = users.find((u) => u.id === userId);
-      if (targetUser) {
-        const initialRoles = targetUser.roles && targetUser.roles.length > 0
-          ? targetUser.roles.map((r) => r.toUpperCase())
-          : targetUser.role.split(",").map((r) => r.trim().toUpperCase()).filter(Boolean);
-        setSelectedUserRoles(initialRoles);
-      } else {
-        setSelectedUserRoles([roleName.toUpperCase()]);
-      }
+    const targetUser = users.find((u) => u.id === userId);
+    if (targetUser) {
+      const initialRoles = targetUser.roles && targetUser.roles.length > 0
+        ? targetUser.roles.map((r) => r.toUpperCase())
+        : targetUser.role.split(",").map((r) => r.trim().toUpperCase()).filter(Boolean);
+      setSelectedUserRoles(initialRoles);
     } else {
       setSelectedUserRoles([roleName.toUpperCase()]);
     }
 
     try {
-      let permsArray: string[] = [];
-
-      if (userId) {
-        // Fetch fresh user-specific permissions from backend
-        const freshUser = await userService.getUserById(userId);
-        permsArray = freshUser.permissions ?? [];
-      } else {
-        // Use already-loaded role permissions from state (GET /api/roles/{role}/permissions not supported)
-        const titleCase = roleName.charAt(0).toUpperCase() + roleName.slice(1).toLowerCase();
-        const loadedObj = rolePermissions[roleName] ?? rolePermissions[titleCase] ?? {};
-        permsArray = Object.keys(loadedObj).filter(k => loadedObj[k]);
-      }
+      const freshUser = await userService.getUserById(userId);
+      const permsArray = freshUser.permissions ?? [];
 
       const permsObj: Record<string, boolean> = {};
       permsArray.forEach((p) => { permsObj[p] = true; });
@@ -901,10 +836,6 @@ export function AdminRoleManagement() {
               : u
           )
         );
-      } else {
-        // Save role-level permissions
-        await userService.updateRolePermissions(editingRoleName.toUpperCase(), checkedPerms);
-        toast.success(`Updated permissions for ${editingRoleName}`);
       }
 
       setRolePermissions((prev) => {
@@ -1033,8 +964,8 @@ export function AdminRoleManagement() {
             </h2>
             <p className="text-slate-500 text-xs mt-0.5">
               {currentView === 'list'
-                ? "Manage users, toggle access status, and configure role-based permissions"
-                : "Assign granular action permissions to this security role"}
+                ? "Manage users, their status and the roles they hold"
+                : "Choose this person's roles and personal permissions"}
             </p>
           </div>
         </div>
@@ -1059,11 +990,11 @@ export function AdminRoleManagement() {
               </select>
             )}
             <button
-              onClick={() => setIsCreateRoleOpen(true)}
+              onClick={() => navigate("/admin?tab=access-roles")}
               className="px-3 py-1.5 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white text-xs font-semibold rounded-lg transition-all flex items-center gap-1.5 shadow-2xs active:scale-95 cursor-pointer"
             >
               <Shield className="w-3.5 h-3.5" />
-              Create Role
+              Manage Roles
             </button>
             <button
               onClick={() => navigate("/admin/create-user")}
@@ -1105,33 +1036,6 @@ export function AdminRoleManagement() {
             ))}
           </div>
 
-          {/* TAB NAVIGATION */}
-          <div className="flex border-b border-slate-200 gap-3 mt-1">
-            <button
-              onClick={() => setActiveTab('users')}
-              className={`pb-2 text-xs sm:text-sm font-bold border-b-2 px-1 transition-colors ${
-                activeTab === 'users'
-                  ? "border-indigo-600 text-indigo-600 font-extrabold"
-                  : "border-transparent text-slate-500 hover:text-slate-700"
-              }`}
-            >
-              Users Directory
-            </button>
-            <button
-              onClick={() => setActiveTab('roles')}
-              className={`pb-2 text-xs sm:text-sm font-bold border-b-2 px-1 transition-colors flex items-center gap-1 ${
-                activeTab === 'roles'
-                  ? "border-indigo-600 text-indigo-600 font-extrabold"
-                  : "border-transparent text-slate-500 hover:text-slate-700"
-              }`}
-            >
-              <Shield className="w-3.5 h-3.5" />
-              Security Roles Directory
-            </button>
-          </div>
-
-          {activeTab === 'users' ? (
-            <>
               {/* SEARCH & FILTER BAR */}
               <div className="bg-white rounded-xl border border-slate-200 p-2.5 sm:p-3 shadow-2xs flex flex-col md:flex-row gap-2.5 justify-between items-center">
                 <form
@@ -1521,264 +1425,6 @@ export function AdminRoleManagement() {
                   </div>
                 </div>
               </div>
-            </>
-          ) : (
-            /* SECURITY ROLES TAB VIEW */
-            <div className="space-y-3.5 sm:space-y-4">
-              {/* Stats Block for Roles */}
-              <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-2xl p-3.5 sm:p-4 shadow-md border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3 relative overflow-hidden">
-                <div className="absolute right-0 top-0 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
-                <div className="flex items-start sm:items-center gap-3 relative z-10">
-                  <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-indigo-700 flex items-center justify-center text-white shadow-md shrink-0">
-                    <Shield className="w-5 h-5 text-indigo-100" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h4 className="font-extrabold text-white text-sm sm:text-base tracking-tight">Security Profile &amp; Template Directory</h4>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-400/30">
-                        {rolesDetails.length} Role Profiles
-                      </span>
-                    </div>
-                    <p className="text-slate-300 text-xs mt-0.5 max-w-xl leading-relaxed">
-                      Permission blueprints &amp; operational access policies governing resident and staff privileges across the community.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 relative z-10 shrink-0 flex-wrap">
-                  <button
-                    type="button"
-                    onClick={() => setIsCreateRoleOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs shadow-md hover:shadow-lg transition-all active:scale-95 cursor-pointer"
-                  >
-                    <UserPlus className="w-3.5 h-3.5" />
-                    <span>Create Custom Role</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Search & Category Filter Pills */}
-              <div className="bg-white rounded-xl border border-slate-200/90 p-2.5 sm:p-3 shadow-2xs flex flex-col md:flex-row gap-2.5 items-stretch md:items-center justify-between">
-                {/* Search Bar */}
-                <div className="relative flex-1 max-w-md">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={rolesSearch}
-                    onChange={(e) => setRolesSearch(e.target.value)}
-                    placeholder="Search template name, capabilities (e.g. Sports, Cashier, Passes)..."
-                    className="w-full pl-8 pr-7 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:ring-1 focus:ring-indigo-500/30 focus:border-indigo-500 outline-none placeholder:text-slate-400 font-medium"
-                  />
-                  {rolesSearch && (
-                    <button
-                      type="button"
-                      onClick={() => setRolesSearch("")}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer text-xs"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-
-                {/* Category Filter Tabs */}
-                <div className="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5">
-                  {[
-                    { id: 'ALL', label: 'All Templates', count: rolesDetails.length },
-                    { id: 'ADMIN', label: 'Administrative Hub', count: rolesDetails.filter(r => getRoleCategory(r.name) === 'ADMIN').length },
-                    { id: 'OPERATIONS', label: 'Operations & Staff', count: rolesDetails.filter(r => getRoleCategory(r.name) === 'OPERATIONS').length },
-                    { id: 'RESIDENT', label: 'Resident Access', count: rolesDetails.filter(r => getRoleCategory(r.name) === 'RESIDENT' || getRoleCategory(r.name) === 'CUSTOM').length },
-                  ].map((tab) => {
-                    const isActive = rolesFilter === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => setRolesFilter(tab.id as any)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer shrink-0 ${
-                          isActive
-                            ? "bg-indigo-600 text-white shadow-2xs"
-                            : "bg-slate-100 text-slate-600 hover:bg-slate-200/80 hover:text-slate-800"
-                        }`}
-                      >
-                        <span>{tab.label}</span>
-                        <span className={`text-[9px] px-1.5 py-0.2 rounded-full font-black ${
-                          isActive ? "bg-white/20 text-white" : "bg-slate-200 text-slate-700"
-                        }`}>
-                          {tab.count}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Roles Cards Grid */}
-              {(() => {
-                const filtered = rolesDetails.filter((r) => {
-                  const q = rolesSearch.toLowerCase().trim();
-                  const cat = getRoleCategory(r.name);
-                  const matchSearch =
-                    !q ||
-                    r.name.toLowerCase().includes(q) ||
-                    (r.permissions && r.permissions.some(p => p.toLowerCase().includes(q)));
-                  const matchCategory =
-                    rolesFilter === 'ALL' ||
-                    (rolesFilter === 'ADMIN' && cat === 'ADMIN') ||
-                    (rolesFilter === 'OPERATIONS' && cat === 'OPERATIONS') ||
-                    (rolesFilter === 'RESIDENT' && (cat === 'RESIDENT' || cat === 'CUSTOM'));
-
-                  return matchSearch && matchCategory;
-                });
-
-                if (filtered.length === 0) {
-                  return (
-                    <div className="bg-white rounded-2xl border border-dashed border-slate-200 p-8 text-center space-y-2">
-                      <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center mx-auto text-slate-400">
-                        <Shield className="w-5 h-5" />
-                      </div>
-                      <h4 className="font-bold text-slate-800 text-sm">No Matching Security Templates</h4>
-                      <p className="text-slate-500 text-xs max-w-sm mx-auto">
-                        No roles match your search "{rolesSearch}". Try adjusting your keywords or category filters.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => { setRolesSearch(""); setRolesFilter("ALL"); }}
-                        className="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
-                      >
-                        Reset Filters
-                      </button>
-                    </div>
-                  );
-                }
-
-                return (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3">
-                    {filtered.map((role) => {
-                      const category = getRoleCategory(role.name);
-                      const isCommunityScoped = role.communityId != null;
-                      const rolePermCount = role.permissions.length > 0
-                        ? role.permissions.length
-                        : (rolePermissions[role.name.charAt(0).toUpperCase() + role.name.slice(1).toLowerCase()]
-                            ? Object.keys(rolePermissions[role.name.charAt(0).toUpperCase() + role.name.slice(1).toLowerCase()]).length
-                            : 0);
-
-                      // Calculate live assigned user count
-                      const assignedUsersCount = role.userCount > 0
-                        ? role.userCount
-                        : users.filter(u => (u.roles || [u.role]).some(r => r.toUpperCase() === role.name.toUpperCase())).length;
-
-                      // Category accent borders & badges
-                      const categoryBadge =
-                        category === 'ADMIN'
-                          ? { label: 'Admin Hub', color: 'bg-indigo-50 text-indigo-700 border-indigo-200/80', bar: 'from-indigo-500 via-indigo-600 to-indigo-700', icon: Shield }
-                          : category === 'OPERATIONS'
-                          ? { label: 'Operations', color: 'bg-emerald-50 text-emerald-700 border-emerald-200/80', bar: 'from-emerald-500 via-teal-500 to-emerald-600', icon: Briefcase }
-                          : category === 'RESIDENT'
-                          ? { label: 'Resident', color: 'bg-violet-50 text-violet-700 border-violet-200/80', bar: 'from-violet-500 via-purple-500 to-violet-600', icon: Users }
-                          : { label: 'Custom', color: 'bg-amber-50 text-amber-700 border-amber-200/80', bar: 'from-amber-500 via-orange-500 to-amber-600', icon: Sparkles };
-
-                      const IconComp = categoryBadge.icon;
-
-                      return (
-                        <div
-                          key={`${role.id}-${role.name}`}
-                          className="bg-white border border-slate-200/90 rounded-xl overflow-hidden shadow-2xs hover:shadow-xs hover:border-indigo-300 transition-all flex flex-col justify-between group relative"
-                        >
-                          {/* Top Accent Gradient Bar */}
-                          <div className={`h-1 bg-gradient-to-r ${categoryBadge.bar}`} />
-                          
-                          <div className="p-3 flex-grow space-y-2">
-                            {/* Role Header */}
-                            <div className="flex items-start justify-between gap-1.5">
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                <div className="p-1.5 bg-slate-50 text-slate-700 rounded-lg border border-slate-200/80 shrink-0 group-hover:bg-indigo-50 group-hover:text-indigo-600 transition-colors">
-                                  <IconComp className="w-3.5 h-3.5" />
-                                </div>
-                                <div className="min-w-0">
-                                  <h4 className="font-extrabold text-slate-900 text-xs sm:text-[13px] uppercase tracking-wide group-hover:text-indigo-600 transition-colors truncate" title={role.name}>
-                                    {role.name.replace(/_/g, " ")}
-                                  </h4>
-                                </div>
-                              </div>
-                              <span className={`text-[8.5px] font-extrabold uppercase px-1.5 py-0.2 rounded-md border ${categoryBadge.color} shrink-0`}>
-                                {categoryBadge.label}
-                              </span>
-                            </div>
-
-                            {/* Metrics & Scope Row */}
-                            <div className="grid grid-cols-2 gap-1.5 pt-1 text-xs">
-                              <div className="p-1.5 rounded-lg bg-slate-50 border border-slate-100 flex items-center gap-1.5">
-                                <Users className="w-3 h-3 text-slate-400 shrink-0" />
-                                <div className="min-w-0">
-                                  <span className="text-[10px] font-bold text-slate-800 block leading-tight">{assignedUsersCount}</span>
-                                  <span className="text-[8px] text-slate-400 font-semibold uppercase tracking-wider block">Assigned</span>
-                                </div>
-                              </div>
-
-                              <div className="p-1.5 rounded-lg bg-slate-50 border border-slate-100 flex items-center gap-1.5">
-                                <Key className="w-3 h-3 text-indigo-500 shrink-0" />
-                                <div className="min-w-0">
-                                  <span className="text-[10px] font-bold text-slate-800 block leading-tight">{rolePermCount}</span>
-                                  <span className="text-[8px] text-slate-400 font-semibold uppercase tracking-wider block">Permissions</span>
-                                </div>
-                              </div>
-                            </div>
-
-                            {/* Permissions Snippet preview chips */}
-                            {role.permissions && role.permissions.length > 0 && (
-                              <div className="flex flex-wrap gap-1 pt-0.5">
-                                {role.permissions.slice(0, 2).map((p) => (
-                                  <span
-                                    key={p}
-                                    className="text-[8.5px] font-medium text-slate-600 bg-slate-100 px-1.5 py-0.2 rounded border border-slate-200/60 truncate max-w-[140px]"
-                                    title={p}
-                                  >
-                                    {p}
-                                  </span>
-                                ))}
-                                {role.permissions.length > 2 && (
-                                  <span className="text-[8px] font-bold text-indigo-600 bg-indigo-50 px-1 py-0.2 rounded border border-indigo-100">
-                                    +{role.permissions.length - 2} more
-                                  </span>
-                                )}
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Footer Action */}
-                          <div className="p-2 bg-slate-50/70 border-t border-slate-100">
-                            <button
-                              type="button"
-                              onClick={() => handleEditRole(role.name.charAt(0).toUpperCase() + role.name.slice(1).toLowerCase())}
-                              className="w-full py-1 px-2 bg-white hover:bg-indigo-600 hover:text-white text-indigo-700 border border-slate-200 hover:border-indigo-600 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1 shadow-2xs active:scale-95 cursor-pointer"
-                            >
-                              <Edit className="w-3 h-3" />
-                              <span>Configure Template</span>
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-
-                    {/* Create Custom Role Card */}
-                    <button
-                      type="button"
-                      onClick={() => setIsCreateRoleOpen(true)}
-                      className="bg-slate-50/60 hover:bg-slate-50 border-2 border-dashed border-slate-200 hover:border-indigo-400 rounded-xl p-4 transition-all flex flex-col items-center justify-center text-center gap-2 cursor-pointer group min-h-[160px] shadow-2xs hover:shadow-xs active:scale-98"
-                    >
-                      <div className="p-2.5 bg-white text-slate-400 group-hover:text-indigo-600 border border-slate-200 group-hover:border-indigo-200 rounded-xl shadow-2xs group-hover:scale-105 transition-transform">
-                        <UserPlus className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <h5 className="font-extrabold text-slate-800 text-xs sm:text-sm group-hover:text-indigo-600 transition-colors">Create Custom Role</h5>
-                        <p className="text-slate-400 text-[10.5px] mt-0.5 max-w-[180px] font-medium leading-tight">Add a new operational role blueprint to the community</p>
-                      </div>
-                    </button>
-                  </div>
-                );
-              })()}
-            </div>
-          )}
         </>
       ) : (
         /* EDIT ROLE PERMISSIONS VIEW */
@@ -3210,78 +2856,6 @@ export function AdminRoleManagement() {
         </div>
       )}
 
-      {/* CREATE CUSTOM ROLE MODAL */}
-      {isCreateRoleOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm" onClick={() => setIsCreateRoleOpen(false)}>
-          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden animate-in fade-in zoom-in duration-200" onClick={(e) => e.stopPropagation()}>
-            <form onSubmit={handleCreateRole}>
-              {/* Header */}
-              <div className="bg-gradient-to-r from-emerald-600 to-indigo-650 text-white px-6 py-5 flex items-center gap-3 relative">
-                <button
-                  type="button"
-                  onClick={() => setIsCreateRoleOpen(false)}
-                  className="absolute top-4 right-4 p-1.5 text-indigo-100 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
-                >
-                  <X className="w-4.5 h-4.5" />
-                </button>
-                <div className="p-2.5 bg-white/10 rounded-xl">
-                  <Shield className="w-5 h-5" />
-                </div>
-                <div>
-                  <h4 className="text-base font-bold">Create Custom Security Role</h4>
-                  <p className="text-emerald-100 text-xs mt-0.5 font-medium">Add a new access policy to govern the community</p>
-                </div>
-              </div>
-
-              {/* Body */}
-              <div className="p-6 space-y-4">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700 uppercase tracking-wider block">Role Identity Name</label>
-                  <input
-                    type="text"
-                    required
-                    value={newRoleName}
-                    onChange={(e) => setNewRoleName(e.target.value)}
-                    placeholder="e.g. Coach, Auditor, Treasurer"
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:bg-white outline-none transition-all font-semibold"
-                  />
-                  <span className="text-[10px] text-slate-450 block pt-0.5 leading-relaxed font-semibold">
-                    Role names are normalized to uppercase (e.g. COACH) and saved as security identities in the active database.
-                  </span>
-                </div>
-              </div>
-
-              {/* Footer */}
-              <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => setIsCreateRoleOpen(false)}
-                  className="px-4 py-2 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold rounded-lg border border-slate-200 transition-colors shadow-sm cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isCreatingRole}
-                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white text-xs font-bold rounded-lg transition-colors shadow-sm flex items-center gap-1.5 active:scale-95 cursor-pointer"
-                >
-                  {isCreatingRole ? (
-                    <>
-                      <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                      Creating...
-                    </>
-                  ) : (
-                    <>
-                      <Check className="w-4 h-4" />
-                      Create Role
-                    </>
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

@@ -16,7 +16,8 @@
     "jsx": "react-jsx",
     "ignoreDeprecations": "6.0",
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@manacommunityapp/ui-kit": ["./packages/mana-ui-kit/src/index.ts"]
     },
 
 
