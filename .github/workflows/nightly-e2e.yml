@@ -73,6 +73,20 @@ jobs:
           retention-days: 14
           path: playwright-report
 
+      - name: Notify failure webhook (when configured)
+        if: failure()
+        env:
+          QA_ALERT_WEBHOOK_URL: ${{ secrets.QA_ALERT_WEBHOOK_URL }}
+        run: |
+          if [ -z "${QA_ALERT_WEBHOOK_URL:-}" ]; then
+            echo "QA_ALERT_WEBHOOK_URL not configured; skipping failure alert."
+            exit 0
+          fi
+          payload=$(jq -n \
+            --arg text "Nightly E2E failed: ${GITHUB_WORKFLOW} (${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}) — ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            '{text: $text}')
+          curl --fail --silent --show-error -X POST -H "Content-Type: application/json" -d "$payload" "$QA_ALERT_WEBHOOK_URL"
+
   full-chromium-regression:
     name: Full Non-Live E2E Regression (Chromium)
     needs: build
@@ -105,3 +119,17 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
           path: playwright-report
+
+      - name: Notify failure webhook (when configured)
+        if: failure()
+        env:
+          QA_ALERT_WEBHOOK_URL: ${{ secrets.QA_ALERT_WEBHOOK_URL }}
+        run: |
+          if [ -z "${QA_ALERT_WEBHOOK_URL:-}" ]; then
+            echo "QA_ALERT_WEBHOOK_URL not configured; skipping failure alert."
+            exit 0
+          fi
+          payload=$(jq -n \
+            --arg text "Nightly E2E failed: ${GITHUB_WORKFLOW} (${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}) — ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            '{text: $text}')
+          curl --fail --silent --show-error -X POST -H "Content-Type: application/json" -d "$payload" "$QA_ALERT_WEBHOOK_URL"
