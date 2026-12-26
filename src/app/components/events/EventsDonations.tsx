@@ -5,7 +5,11 @@ import { eventDonationService, type EventDonationResponse } from "../../../servi
 import { eventService, type EventResponse } from "../../../services/events/eventService";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 import { Button } from "../ui/button";
-import { SponsorshipProspectusModal, SponsorshipAppealEmailModal } from "./EventsSponsors";
+import { eventProspectusService, EMPTY_PROSPECTUS } from "../../../services/events/eventProspectusService";
+import {
+  SponsorshipProspectusModal, SponsorshipAppealEmailModal, prospectusPackages, prospectusDonations,
+  DEFAULT_PACKAGES, DEFAULT_DONATION_SCHEMES, DEFAULT_BANK_CONFIG, EMPTY_BANK_CONFIG,
+} from "./EventsSponsors";
 
 type DonationRow = { rawId: number; id: string; donor: string; type: string; item: string; amount: number; receipt: string; date: string; email: string; phone: string; flatNumber: string; note: string; recordedBy: string; anonymous: boolean };
 
@@ -213,6 +217,20 @@ export function EventsDonations() {
   useEffect(() => {
     eventService.getAllEvents().then(setEvents).catch(() => {});
   }, []);
+
+  const [prospectus, setProspectus] = useState(EMPTY_PROSPECTUS);
+  useEffect(() => {
+    if (useMock) return;
+    eventProspectusService.getProspectus().then(setProspectus)
+      .catch((e: any) => setError(e?.message || "Failed to load the saved bank details and packages"));
+  }, [useMock]);
+  const appealConfig = useMock
+    ? { packages: DEFAULT_PACKAGES, donationSchemes: DEFAULT_DONATION_SCHEMES, bankConfig: DEFAULT_BANK_CONFIG }
+    : {
+        packages: prospectusPackages(prospectus),
+        donationSchemes: prospectusDonations(prospectus),
+        bankConfig: { ...EMPTY_BANK_CONFIG, ...prospectus },
+      };
 
   const loadDonations = () => {
     if (useMock) return;
@@ -630,13 +648,15 @@ export function EventsDonations() {
         isOpen={prospectusOpen}
         onClose={() => setProspectusOpen(false)}
         onOpenEmailModal={() => setEmailAppealOpen(true)}
+        {...appealConfig}
       />
 
       {/* Email Appeal Modal */}
       <SponsorshipAppealEmailModal
         isOpen={emailAppealOpen}
         onClose={() => setEmailAppealOpen(false)}
-        eventId={events.length > 0 ? events[0].id : null}
+        events={events}
+        {...appealConfig}
       />
     </div>
   );

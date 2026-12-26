@@ -2,6 +2,7 @@ import { eventLog } from "../../../utils/eventLog";
 import { useState, useEffect, useCallback, lazy, Suspense } from "react";
 import { useSearchParams } from "react-router";
 import { useEventMock } from "./EventMockToggle";
+import { queuedMessage } from "./eventEmail";
 import { useEventPermissions } from "./useEventPermissions";
 import { eventService, parseNumericId } from "../../../services/events/eventService";
 import {
@@ -9,6 +10,7 @@ import {
   type ScheduleNotificationRequest,
   type ScheduledNotificationResponse,
   type ChannelKey,
+  type ScheduleStatus,
 } from "../../../services/events/eventNotificationService";
 import {
   CalendarDays, ClipboardList, Mic2, Search, MoreVertical,
@@ -32,7 +34,7 @@ import { useAuth } from "../../../contexts/AuthContext";
 import { CREATE_EVENT, MANAGE_EVENT_DASHBOARD } from "../../../constants/permissions";
 import { isRegistrationClosed } from "../../../utils/eventDeadlineUtils";
 import { showError, showSuccess } from "../../../utils/ToastUtils";
-import { formatIndianTime, formatIndianDate, formatIndianDateTime } from "../../../utils/indianDateTimeUtils";
+import { formatIndianTime, formatIndianDate, formatIndianDateTime, toISTInputValue } from "../../../utils/indianDateTimeUtils";
 import { resolveEventImage } from "../../../utils/imageUrlUtils";
 import { AuthenticatedImage } from "../commons/AuthenticatedImage";
 import { isSample, useSampleDataNotice } from "../../../hooks/useSampleDataNotice";
@@ -106,7 +108,6 @@ const FILTER_TABS: { id: EventStatus | "all"; label: string }[] = [
 /* ─── Scheduled Notification Types ─── */
 type SendMode = "now" | "scheduled";
 type RepeatMode = "none" | "daily" | "weekly" | "custom";
-type ScheduleStatus = "scheduled" | "sent" | "paused" | "failed";
 
 interface ScheduledNotification {
   id: string;
@@ -126,42 +127,28 @@ const MOCK_SCHEDULED: ScheduledNotification[] = [];
 
 const SCHEDULE_STATUS_CONFIG: Record<ScheduleStatus, { label: string; bg: string; text: string; dot: string }> = {
   scheduled: { label: "Scheduled", bg: "bg-blue-50",    text: "text-blue-700",    dot: "bg-blue-500"    },
+  sending:   { label: "Sending",   bg: "bg-indigo-50",  text: "text-indigo-700",  dot: "bg-indigo-500"  },
   sent:      { label: "Sent",      bg: "bg-emerald-50", text: "text-emerald-700", dot: "bg-emerald-500" },
   paused:    { label: "Paused",    bg: "bg-amber-50",   text: "text-amber-700",   dot: "bg-amber-500"   },
   failed:    { label: "Failed",    bg: "bg-rose-50",    text: "text-rose-600",    dot: "bg-rose-400"    },
+  cancelled: { label: "Cancelled", bg: "bg-slate-100",  text: "text-slate-500",   dot: "bg-slate-400"   },
 };
 
 /* ─── Quick Schedule Presets ─── */
 function getPresetDateTime(preset: string, eventStartDate: string): { date: string; time: string } {
   const eventDate = new Date(eventStartDate);
   const now = new Date();
+  const dayFrom = (from: Date, days: number) =>
+    toISTInputValue(new Date(from.getTime() + days * 24 * 60 * 60 * 1000)).slice(0, 10);
   switch (preset) {
-    case "1h": {
-      const d = new Date(now.getTime() + 60 * 60 * 1000);
-      return { date: d.toISOString().slice(0, 10), time: d.toTimeString().slice(0, 5) };
+    case "tomorrow_9am": return { date: dayFrom(now, 1), time: "09:00" };
+    case "1day_before":  return { date: dayFrom(eventDate, -1), time: "09:00" };
+    case "3days_before": return { date: dayFrom(eventDate, -3), time: "10:00" };
+    case "1week_before": return { date: dayFrom(eventDate, -7), time: "10:00" };
+    default: { // "1h"
+      const [date, time] = toISTInputValue(new Date(now.getTime() + 60 * 60 * 1000)).split("T");
+      return { date, time };
     }
-    case "tomorrow_9am": {
-      const d = new Date(now);
-      d.setDate(d.getDate() + 1);
-      return { date: d.toISOString().slice(0, 10), time: "09:00" };
-    }
-    case "1day_before": {
-      const d = new Date(eventDate);
-      d.setDate(d.getDate() - 1);
-      return { date: d.toISOString().slice(0, 10), time: "09:00" };
-    }
-    case "3days_before": {
-      const d = new Date(eventDate);
-      d.setDate(d.getDate() - 3);
-      return { date: d.toISOString().slice(0, 10), time: "10:00" };
-    }
-    case "1week_before": {
-      const d = new Date(eventDate);
-      d.setDate(d.getDate() - 7);
-      return { date: d.toISOString().slice(0, 10), time: "10:00" };
-    }
-    default:
-      return { date: now.toISOString().slice(0, 10), time: now.toTimeString().slice(0, 5) };
   }
 }
 
@@ -171,7 +158,6 @@ function NotificationDialog({ event, onClose }: { event: EventItem; onClose: () 
   const [channels, setChannels] = useState({ email: true, sms: false, whatsapp: false, push: false, inApp: false });
   const [notificationType, setNotificationType] = useState<"reminder" | "update" | "custom">("reminder");
   const [customMessage, setCustomMessage] = useState("");
-  const [sendToAll, setSendToAll] = useState(true);
   const [sendMode, setSendMode] = useState<SendMode>("now");
   const [scheduleDate, setScheduleDate] = useState("");
   const [scheduleTime, setScheduleTime] = useState("");
@@ -181,7 +167,7 @@ function NotificationDialog({ event, onClose }: { event: EventItem; onClose: () 
   const [scheduledList, setScheduledList] = useState<ScheduledNotification[]>(
     MOCK_SCHEDULED.filter(s => s.eventId === event.id)
   );
-  const [confirmSent, setConfirmSent] = useState(false);
+  const [confirmation, setConfirmation] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadingHistory, setLoadingHistory] = useState(false);
@@ -206,8 +192,8 @@ function NotificationDialog({ event, onClose }: { event: EventItem; onClose: () 
         status: r.status as ScheduleStatus,
         message: r.message ?? undefined,
       })));
-    } catch {
-      // keep mock data on failure
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : "Could not load the notification history");
     } finally {
       setLoadingHistory(false);
     }
@@ -282,6 +268,7 @@ function NotificationDialog({ event, onClose }: { event: EventItem; onClose: () 
 
   const handleSend = async () => {
     setError(null);
+    setConfirmation("");
     setSending(true);
     const activeChKeys = CHANNELS.filter(ch => channels[ch.key]).map(ch => ch.key) as ChannelKey[];
     const activeChNames = CHANNELS.filter(ch => channels[ch.key]).map(ch => ch.label);
@@ -298,7 +285,7 @@ function NotificationDialog({ event, onClose }: { event: EventItem; onClose: () 
           scheduledAt: sendMode === "scheduled" ? `${scheduleDate}T${scheduleTime}:00` : undefined,
           repeat: sendMode === "now" ? "none" : repeatMode,
           customRepeatDays: repeatMode === "custom" ? customRepeatDays : undefined,
-          sendToAll,
+          sendToAll: true,
           customMessage: notificationType === "custom" ? customMessage : undefined,
         };
         const result = await eventNotificationService.schedule(eventId, request);
@@ -315,8 +302,7 @@ function NotificationDialog({ event, onClose }: { event: EventItem; onClose: () 
           status: result.status as ScheduleStatus,
           message: result.message ?? undefined,
         }, ...prev]);
-        setConfirmSent(true);
-        setTimeout(() => setConfirmSent(false), 3000);
+        setConfirmation(queuedMessage(result, sendMode === "now"));
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to send notification");
       } finally {
@@ -341,14 +327,14 @@ function NotificationDialog({ event, onClose }: { event: EventItem; onClose: () 
       message: notificationType === "custom" ? customMessage : undefined,
     };
     setScheduledList(prev => [newEntry, ...prev]);
-    setConfirmSent(true);
+    setConfirmation(sendMode === "now" ? "Sample data: nothing was sent." : "Sample data: nothing was scheduled.");
     setSending(false);
-    setTimeout(() => setConfirmSent(false), 3000);
   };
 
   const handlePauseResume = async (id: string) => {
     const item = scheduledList.find(s => s.id === id);
     if (!item) return;
+    setError(null);
 
     if (!useMock) {
       try {
@@ -360,8 +346,10 @@ function NotificationDialog({ event, onClose }: { event: EventItem; onClose: () 
         } else {
           await eventNotificationService.pause(eventId, nId);
         }
-      } catch {
-        // fall through to local update
+      } catch (err) {
+        await loadHistory();
+        setError(err instanceof Error && err.message ? err.message : "That did not work. Please try again.");
+        return;
       }
     }
     setScheduledList(prev => prev.map(s =>
@@ -370,14 +358,17 @@ function NotificationDialog({ event, onClose }: { event: EventItem; onClose: () 
   };
 
   const handleDeleteScheduled = async (id: string) => {
+    setError(null);
     if (!useMock) {
       try {
         const eventId = parseNumericId(event.id);
         const nId = parseNumericId(id);
         if (eventId == null || nId == null) throw new Error("Invalid notification ID");
         await eventNotificationService.cancel(eventId, nId);
-      } catch {
-        // fall through to local update
+      } catch (err) {
+        await loadHistory();
+        setError(err instanceof Error && err.message ? err.message : "It was not cancelled. Please try again.");
+        return;
       }
     }
     setScheduledList(prev => prev.filter(s => s.id !== id));
@@ -400,7 +391,7 @@ function NotificationDialog({ event, onClose }: { event: EventItem; onClose: () 
             <p className="text-indigo-100 text-sm">{event.title}</p>
           </div>
           <div className="flex items-center gap-2">
-            <button type="button" onClick={() => setShowHistory(!showHistory)}
+            <button type="button" onClick={() => { if (!showHistory) loadHistory(); setShowHistory(!showHistory); }}
               className={cn("p-2 rounded-lg transition-all",
                 showHistory ? "bg-white/20 text-white" : "text-indigo-200 hover:text-white hover:bg-white/10"
               )}>
@@ -413,10 +404,10 @@ function NotificationDialog({ event, onClose }: { event: EventItem; onClose: () 
         </div>
 
         {/* Success Toast */}
-        {confirmSent && (
+        {confirmation && (
           <div className="mx-6 mt-3 bg-emerald-50 border border-emerald-200 rounded-lg p-3 flex items-center gap-2 text-sm text-emerald-700 shrink-0">
             <CheckCircle2 className="w-4 h-4" />
-            {sendMode === "now" ? "Notification sent successfully!" : "Notification scheduled successfully!"}
+            {confirmation}
           </div>
         )}
         {error && (
@@ -580,7 +571,7 @@ function NotificationDialog({ event, onClose }: { event: EventItem; onClose: () 
                       <DatePicker
                         value={scheduleDate}
                         onChange={v => setScheduleDate(v)}
-                        min={new Date().toISOString().slice(0, 10)}
+                        min={toISTInputValue(new Date()).slice(0, 10)}
                         size="sm"
                       />
                     </div>
@@ -690,14 +681,7 @@ function NotificationDialog({ event, onClose }: { event: EventItem; onClose: () 
                     <p className="text-xs font-medium text-slate-700">Send to all registered attendees</p>
                     <p className="text-[10px] text-slate-400">{event.registrations} registrants will receive this</p>
                   </div>
-                  <Switch checked={sendToAll} onCheckedChange={setSendToAll} />
                 </div>
-                {!sendToAll && (
-                  <div className="bg-amber-50 rounded-lg p-2.5 flex items-center gap-2 text-[10px] text-amber-600">
-                    <AlertCircle className="w-3.5 h-3.5" />
-                    Selective sending is available when backend is connected
-                  </div>
-                )}
               </div>
 
               {/* Channels */}
@@ -761,7 +745,7 @@ function NotificationDialog({ event, onClose }: { event: EventItem; onClose: () 
           <div className="border-t border-slate-100 px-6 py-4 flex gap-2 shrink-0">
             <Button variant="outline" className="flex-1" onClick={onClose}>Cancel</Button>
             {scheduledList.length > 0 && (
-              <Button variant="outline" className="gap-1 text-xs" onClick={() => setShowHistory(true)}>
+              <Button variant="outline" className="gap-1 text-xs" onClick={() => { loadHistory(); setShowHistory(true); }}>
                 <History className="w-3.5 h-3.5" /> {scheduledList.length}
               </Button>
             )}
