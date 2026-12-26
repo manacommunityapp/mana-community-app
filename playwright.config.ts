@@ -7,7 +7,10 @@ const baseURL = `http://localhost:${port}`;
 
 export default defineConfig({
   testDir: "./e2e",
-  testIgnore: ["**/live/**"],
+  testIgnore: [
+    "**/live/**",
+    ...(process.env.E2E_SKIP_CONTRACTS === "1" ? ["**/contracts/**"] : []),
+  ],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   timeout: 60_000,
@@ -25,6 +28,18 @@ export default defineConfig({
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
     },
+    ...(process.env.E2E_CROSS_BROWSER === "1"
+      ? [
+          {
+            name: "firefox",
+            use: { ...devices["Desktop Firefox"] },
+          },
+          {
+            name: "webkit",
+            use: { ...devices["Desktop Safari"] },
+          },
+        ]
+      : []),
   ],
   webServer: {
     command: usePreview

@@ -1,0 +1,107 @@
+name: Nightly Full E2E & Cross-Browser Regression
+
+on:
+  schedule:
+    - cron: "0 22 * * *" # 03:30 IST daily
+  workflow_dispatch:
+
+concurrency:
+  group: nightly-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Production Bundle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm install --legacy-peer-deps
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nightly-dist
+          path: dist
+          retention-days: 1
+
+  cross-browser-smoke:
+    name: Cross-Browser Smoke & RBAC (${{ matrix.browser }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm install --legacy-peer-deps
+      - uses: actions/download-artifact@v4
+        with:
+          name: nightly-dist
+          path: dist
+      - name: Install Playwright ${{ matrix.browser }}
+        run: npx playwright install ${{ matrix.browser }} --with-deps
+      - name: Run core smoke & RBAC across ${{ matrix.browser }}
+        env:
+          E2E_USE_PREVIEW: "1"
+          E2E_CROSS_BROWSER: "1"
+        run: >-
+          npx playwright test
+          --project=${{ matrix.browser }}
+          e2e/smoke/core-journeys.spec.ts
+          e2e/app/access-control.spec.ts
+          e2e/marketplace/access.spec.ts
+          e2e/staff/staff-access-rules.spec.ts
+          e2e/profile/profile.spec.ts
+          e2e/events/events-pages.spec.ts
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-browser-${{ matrix.browser }}
+          if-no-files-found: ignore
+          retention-days: 14
+          path: playwright-report
+
+  full-chromium-regression:
+    name: Full Non-Live E2E Regression (Chromium)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm install --legacy-peer-deps
+      - uses: actions/download-artifact@v4
+        with:
+          name: nightly-dist
+          path: dist
+      - run: npx playwright install chromium --with-deps
+      - name: Run all mocked E2E suites (excluding live/contracts)
+        env:
+          E2E_USE_PREVIEW: "1"
+          E2E_SKIP_CONTRACTS: "1"
+        run: >-
+          npx playwright test
+          --project=chromium
+          e2e/
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-full-chromium-report
+          if-no-files-found: ignore
+          retention-days: 14
+          path: playwright-report
