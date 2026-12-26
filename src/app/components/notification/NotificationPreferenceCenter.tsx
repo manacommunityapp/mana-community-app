@@ -58,6 +58,9 @@ export const NotificationPreferenceCenter: React.FC<Props> = ({ userId }) => {
   const [loading, setLoading] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  // Saving writes every choice, so it must wait until the saved ones are on screen.
+  const [loaded, setLoaded] = useState(false);
 
   // Test modal state
   const [testModalOpen, setTestModalOpen] = useState(false);
@@ -75,13 +78,16 @@ export const NotificationPreferenceCenter: React.FC<Props> = ({ userId }) => {
 
   const loadPreferences = async (targetUserId: number) => {
     setLoading(true);
+    setLoaded(false);
+    setErrorMsg(null);
     try {
       const data = await unifiedNotificationService.getPreferences(targetUserId);
       const prefMap: Record<string, boolean> = {};
 
       if (data && data.length > 0) {
         data.forEach((p) => {
-          prefMap[`${p.category}_${p.channel}`] = p.isEnabled;
+          // Servers without the fix name the field "enabled".
+          prefMap[`${p.category}_${p.channel}`] = p.isEnabled ?? (p as { enabled?: boolean }).enabled ?? true;
           if (p.quietHoursEnabled !== undefined) setQuietHoursEnabled(p.quietHoursEnabled);
           if (p.quietHoursStart) setQuietHoursStart(p.quietHoursStart);
           if (p.quietHoursEnd) setQuietHoursEnd(p.quietHoursEnd);
@@ -96,8 +102,10 @@ export const NotificationPreferenceCenter: React.FC<Props> = ({ userId }) => {
         });
       }
       setPreferences(prefMap);
+      setLoaded(true);
     } catch (err) {
       console.error("Failed to load preferences", err);
+      setErrorMsg("Your saved preferences could not be loaded, so nothing can be saved now. Please reload the page.");
     } finally {
       setLoading(false);
     }
@@ -118,6 +126,7 @@ export const NotificationPreferenceCenter: React.FC<Props> = ({ userId }) => {
     if (!effectiveUserId) return;
     setSaving(true);
     setSuccessMsg(null);
+    setErrorMsg(null);
     try {
       for (const cat of CATEGORIES) {
         for (const chan of CHANNELS) {
@@ -139,6 +148,7 @@ export const NotificationPreferenceCenter: React.FC<Props> = ({ userId }) => {
       setTimeout(() => setSuccessMsg(null), 4000);
     } catch (err) {
       console.error("Failed to save preferences", err);
+      setErrorMsg("Some preferences were not saved. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -191,7 +201,7 @@ export const NotificationPreferenceCenter: React.FC<Props> = ({ userId }) => {
           </button>
           <button
             onClick={saveAll}
-            disabled={saving}
+            disabled={saving || !loaded}
             className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-xl text-sm shadow-sm transition-colors disabled:opacity-50"
           >
             {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
@@ -204,6 +214,13 @@ export const NotificationPreferenceCenter: React.FC<Props> = ({ userId }) => {
         <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-xl flex items-center gap-3 text-sm animate-fade-in">
           <CheckCircle className="w-5 h-5 text-emerald-600 shrink-0" />
           <span>{successMsg}</span>
+        </div>
+      )}
+
+      {errorMsg && (
+        <div role="alert" className="p-4 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl flex items-center gap-3 text-sm">
+          <AlertCircle className="w-5 h-5 shrink-0" />
+          <span>{errorMsg}</span>
         </div>
       )}
 

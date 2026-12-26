@@ -6,6 +6,7 @@ import {
   isEndTimeBeforeOrEqualStartTime,
   validateTimeRangeIST,
   getNowInIST,
+  toISTInputValue,
   isSlotPassedIST,
 } from "./indianDateTimeUtils";
 
@@ -62,6 +63,14 @@ describe("indianDateTimeUtils", () => {
       expect(isEndTimeBeforeOrEqualStartTime("09:00", "08:30")).toBe(true);
       expect(isEndTimeBeforeOrEqualStartTime("09:00", "09:00")).toBe(true);
       expect(isEndTimeBeforeOrEqualStartTime("09:00", "10:00")).toBe(false);
+    });
+  });
+
+  describe("toISTInputValue", () => {
+    it("gives India's date and time whatever the UTC date is", () => {
+      expect(toISTInputValue(new Date("2026-08-29T13:00:00Z"))).toBe("2026-08-29T18:30");
+      expect(toISTInputValue(new Date("2026-08-29T20:00:00Z"))).toBe("2026-08-30T01:30");
+      expect(toISTInputValue(new Date("2026-08-29T18:30:00Z"))).toBe("2026-08-30T00:00");
     });
   });
 

@@ -4,7 +4,8 @@ import { apiClient } from "../common/apiClient";
 
 export type NotificationType = "reminder" | "update" | "custom";
 export type RepeatMode = "none" | "daily" | "weekly" | "custom";
-export type ScheduleStatus = "scheduled" | "sent" | "paused" | "failed" | "cancelled";
+/** "Send now" starts as scheduled, then sending; it is sent only once it has really gone out. */
+export type ScheduleStatus = "scheduled" | "sending" | "sent" | "paused" | "failed" | "cancelled";
 export type ChannelKey = "email" | "sms" | "whatsapp" | "push" | "inApp";
 
 export interface ScheduleNotificationRequest {

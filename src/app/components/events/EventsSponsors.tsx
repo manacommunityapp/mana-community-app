@@ -7,9 +7,10 @@ import {
 } from "lucide-react";
 import { useEventMock } from "./EventMockToggle";
 import { eventSponsorService, type EventSponsorResponse } from "../../../services/events/eventSponsorService";
-import { eventProspectusService } from "../../../services/events/eventProspectusService";
+import { eventProspectusService, type EventProspectusDto } from "../../../services/events/eventProspectusService";
 import { eventService, type EventResponse } from "../../../services/events/eventService";
-import { eventNotificationService } from "../../../services/events/eventNotificationService";
+import { appealMessage, useEventEmail } from "./eventEmail";
+import { EventEmailQueued } from "./EventEmailQueued";
 import { Input } from "../ui/input";
 import { Button } from "../ui/button";
 import { Label } from "../ui/label";
@@ -88,6 +89,42 @@ export const DEFAULT_BANK_CONFIG: BankPaymentConfig = {
     { id: "c2", name: "Priya Venkatesh", role: "Event Secretary", flatNo: "Flat C-105, Society Tower B", phone: "+91 98765 12345" },
   ],
 };
+
+/** For a society that has not saved its details: sample ones must never be mistaken for real. */
+export const EMPTY_BANK_CONFIG: BankPaymentConfig = {
+  accountName: "",
+  bankName: "",
+  accountNumber: "",
+  ifscCode: "",
+  upiId: "",
+  qrCodeUrl: "",
+  contacts: [],
+};
+
+export function prospectusPackages(data: EventProspectusDto): SponsorPackageConfig[] {
+  return data.packages.map(p => ({
+    id: p.id,
+    name: p.title,
+    price: p.amount,
+    perks: p.features || [],
+    color: p.color || "#6366f1",
+    bg: "#eef2ff",
+    slots: p.totalSlots || "5",
+    claimed: p.claimedSlots || "0",
+    badge: p.badge || "Standard",
+  }));
+}
+
+export function prospectusDonations(data: EventProspectusDto): DonationSchemeConfig[] {
+  return data.donations.map(d => ({
+    id: d.id,
+    title: d.title,
+    amount: d.amount,
+    desc: d.desc,
+    badge: d.badge || "80G Tax Exempt",
+    category: d.category || "General",
+  }));
+}
 
 const mockSponsors: SponsorRow[] = [
   { rawId: 1, name: "TechCorp India",    package: "Platinum", amount: "₹5,00,000", amountReceived: "₹5,00,000", status: "Paid",    logo: "TC", contactName: "Rajesh K.", contactPhone: "+91 98765 00001", contactEmail: "rajesh@techcorp.in" },
@@ -714,58 +751,30 @@ export function SponsorshipProspectusModal({
 }
 
 /* ─── Sponsorship Appeal Email Modal ─── */
-export function SponsorshipAppealEmailModal({
-  isOpen,
-  onClose,
-  eventId,
-  packages = DEFAULT_PACKAGES,
-  donationSchemes = DEFAULT_DONATION_SCHEMES,
-  bankConfig = DEFAULT_BANK_CONFIG,
-}: {
-  isOpen: boolean;
+interface SponsorshipAppealProps {
   onClose: () => void;
-  eventId?: number | null;
-  packages?: SponsorPackageConfig[];
-  donationSchemes?: DonationSchemeConfig[];
-  bankConfig?: BankPaymentConfig;
-}) {
-  const [audience, setAudience] = useState("all");
-  const [subject, setSubject] = useState("Sponsorship & Donation Appeal — Ganesh Utsav & Cultural Mahotsav 2026");
-  const [message, setMessage] = useState(
-    `Dear Member / Partner,\n\nWe cordially invite you to become an official Sponsor or Donor for our upcoming Ganesh Utsav & Cultural Mahotsav 2026.\n\nSponsorship Packages Available:\n${packages.map(p => `- ${p.name} Sponsor: ${p.price} (${p.perks.join(", ")})`).join("\n")}\n\nDonation Schemes:\n${donationSchemes.map(d => `- ${d.title}: ${d.amount}`).join("\n")}\n\nBank Account Details:\nAccount Name: ${bankConfig.accountName}\nBank: ${bankConfig.bankName}\nAccount No: ${bankConfig.accountNumber} | IFSC: ${bankConfig.ifscCode}\nUPI ID: ${bankConfig.upiId}\n\nPayment Contact Persons:\n${bankConfig.contacts.map(c => `- ${c.name} (${c.role}): ${c.flatNo} — Ph: ${c.phone}`).join("\n")}\n\nThank you for your generous support!\n\nBest regards,\nMana Community Event Committee`
-  );
-  const [sending, setSending] = useState(false);
-  const [sentSuccess, setSentSuccess] = useState(false);
+  events: EventResponse[];
+  packages: SponsorPackageConfig[];
+  donationSchemes: DonationSchemeConfig[];
+  bankConfig: BankPaymentConfig;
+}
 
-  if (!isOpen) return null;
+export function SponsorshipAppealEmailModal({ isOpen, ...props }: SponsorshipAppealProps & { isOpen: boolean }) {
+  return isOpen ? <SponsorshipAppealForm {...props} /> : null;
+}
 
-  const handleSend = async () => {
-    setSending(true);
-    try {
-      if (eventId) {
-        await eventNotificationService.sendNow(eventId, {
-          eventId,
-          type: "custom",
-          channels: ["email"],
-          sendToAll: audience === "all",
-          customMessage: `Subject: ${subject}\n\n${message}`,
-        });
-      }
-      setSending(false);
-      setSentSuccess(true);
-      setTimeout(() => {
-        setSentSuccess(false);
-        onClose();
-      }, 1600);
-    } catch {
-      setSending(false);
-      setSentSuccess(true);
-      setTimeout(() => {
-        setSentSuccess(false);
-        onClose();
-      }, 1600);
-    }
-  };
+function SponsorshipAppealForm({ onClose, events, packages, donationSchemes, bankConfig }: SponsorshipAppealProps) {
+  const { useMock } = useEventMock();
+  const [eventId, setEventId] = useState<number | null>(events.length === 1 ? events[0].id : null);
+  const eventName = events.find(e => e.id === eventId)?.title;
+  // Follow the chosen event and the saved bank details until the organiser edits the text.
+  const [editedSubject, setSubject] = useState<string | null>(null);
+  const [editedMessage, setMessage] = useState<string | null>(null);
+  const subject = editedSubject ?? `Sponsorship & Donation Appeal${eventName ? ` — ${eventName}` : ""}`;
+  const message = editedMessage ?? appealMessage({ eventName, packages, donationSchemes, bankConfig });
+  const { sending, queuedFor, error, send } = useEventEmail(eventId);
+  const blocked = useMock ? "Sample data is on, so nothing can be sent." : "";
+  const noBankDetails = !bankConfig.accountNumber && !bankConfig.upiId;
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
@@ -785,16 +794,8 @@ export function SponsorshipAppealEmailModal({
           </button>
         </div>
 
-        {sentSuccess ? (
-          <div className="py-8 text-center space-y-3">
-            <div className="w-14 h-14 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto">
-              <Check className="w-8 h-8" />
-            </div>
-            <h4 className="text-lg font-bold text-slate-800">Appeal Email Sent!</h4>
-            <p className="text-xs text-slate-500 max-w-xs mx-auto">
-              The sponsorship prospectus & donation appeal email has been sent successfully.
-            </p>
-          </div>
+        {queuedFor !== null ? (
+          <EventEmailQueued recipients={queuedFor} onClose={onClose} />
         ) : (
           <div className="space-y-4 text-xs">
             {/* Notification Channels - EMAIL AUTO SELECTED */}
@@ -823,15 +824,15 @@ export function SponsorshipAppealEmailModal({
 
             {/* Target Audience */}
             <div>
-              <Label className="text-xs font-bold text-slate-700 block mb-1">Target Audience</Label>
+              <Label htmlFor="appeal-event" className="text-xs font-bold text-slate-700 block mb-1">Send to everyone registered for</Label>
               <select
-                value={audience}
-                onChange={e => setAudience(e.target.value)}
+                id="appeal-event"
+                value={eventId ?? ""}
+                onChange={e => setEventId(e.target.value ? Number(e.target.value) : null)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-700 focus:outline-none focus:border-indigo-400"
               >
-                <option value="all">All Community Members & Mailing Lists</option>
-                <option value="corporate">Corporate Partners & Businesses</option>
-                <option value="past">Past Donors & Sponsors</option>
+                <option value="">Choose an event</option>
+                {events.map(ev => <option key={ev.id} value={ev.id}>{ev.title}</option>)}
               </select>
             </div>
 
@@ -856,15 +857,26 @@ export function SponsorshipAppealEmailModal({
               />
             </div>
 
-            {/* Actions */}
+            {noBankDetails && (
+              <p className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800">
+                No bank or UPI details are saved, so the email doesn't say how to pay. Add them under Sponsors, in the
+                prospectus settings.
+              </p>
+            )}
+            {(blocked || error) && (
+              <p role="alert" className="flex items-start gap-2 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700">
+                <AlertCircle className="w-4 h-4 shrink-0" /> {blocked || error}
+              </p>
+            )}
+
             <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-3">
               <Button variant="outline" size="sm" onClick={onClose}>
                 Cancel
               </Button>
               <Button
                 size="sm"
-                onClick={handleSend}
-                disabled={sending}
+                onClick={() => send(subject, message)}
+                disabled={sending || !!blocked || !eventId || !subject.trim() || !message.trim()}
                 className="bg-indigo-600 hover:bg-indigo-700 text-white gap-2"
               >
                 {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
@@ -886,7 +898,6 @@ export function EventsSponsors() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [events, setEvents] = useState<EventResponse[]>([]);
-  const [selectedEventId, setSelectedEventId] = useState<number | null>(null);
   const [showAddSponsor, setShowAddSponsor] = useState(false);
   const [sponsorForm, setSponsorForm] = useState(emptySponsorForm);
   const [sponsorFormError, setSponsorFormError] = useState("");
@@ -895,15 +906,6 @@ export function EventsSponsors() {
 
   // Dynamic Prospectus Configuration state. Live mode starts empty until the saved
   // prospectus loads so placeholder bank details are never mistaken for real ones.
-  const emptyBankConfig: BankPaymentConfig = {
-    accountName: "",
-    bankName: "",
-    accountNumber: "",
-    ifscCode: "",
-    upiId: "",
-    qrCodeUrl: "",
-    contacts: [],
-  };
   const [customPackages, setCustomPackages] = useState<SponsorPackageConfig[]>(() =>
     useMock ? DEFAULT_PACKAGES : [],
   );
@@ -911,7 +913,7 @@ export function EventsSponsors() {
     useMock ? DEFAULT_DONATION_SCHEMES : [],
   );
   const [bankConfig, setBankConfig] = useState<BankPaymentConfig>(() =>
-    useMock ? DEFAULT_BANK_CONFIG : emptyBankConfig,
+    useMock ? DEFAULT_BANK_CONFIG : EMPTY_BANK_CONFIG,
   );
 
   // Modal states
@@ -924,29 +926,12 @@ export function EventsSponsors() {
       .then(data => {
         setCustomPackages(
           data.packages && data.packages.length > 0
-            ? data.packages.map(p => ({
-                id: p.id,
-                name: p.title,
-                price: p.amount,
-                perks: p.features || [],
-                color: p.color || "#6366f1",
-                bg: "#eef2ff",
-                slots: p.totalSlots || "5",
-                claimed: p.claimedSlots || "0",
-                badge: p.badge || "Standard",
-              }))
+            ? prospectusPackages(data)
             : useMock ? DEFAULT_PACKAGES : [],
         );
         setCustomDonationSchemes(
           data.donations && data.donations.length > 0
-            ? data.donations.map(d => ({
-                id: d.id,
-                title: d.title,
-                amount: d.amount,
-                desc: d.desc,
-                badge: d.badge || "80G Tax Exempt",
-                category: d.category || "General",
-              }))
+            ? prospectusDonations(data)
             : useMock ? DEFAULT_DONATION_SCHEMES : [],
         );
         if (data.bankName || data.upiId || data.accountNumber) {
@@ -962,7 +947,7 @@ export function EventsSponsors() {
             contacts: data.contacts || prev.contacts,
           }));
         } else if (!useMock) {
-          setBankConfig(emptyBankConfig);
+          setBankConfig(EMPTY_BANK_CONFIG);
         }
       })
       .catch((e: any) => {
@@ -982,7 +967,6 @@ export function EventsSponsors() {
     eventService.getAllEvents()
       .then(evts => {
         setEvents(evts);
-        if (evts.length > 0) setSelectedEventId(evts[0].id);
       })
       .catch((e: any) => {
         setError(e?.message || "Failed to load events for sponsorship");
@@ -1395,7 +1379,7 @@ export function EventsSponsors() {
       <SponsorshipAppealEmailModal
         isOpen={emailAppealOpen}
         onClose={() => setEmailAppealOpen(false)}
-        eventId={selectedEventId}
+        events={events}
         packages={customPackages}
         donationSchemes={customDonationSchemes}
         bankConfig={bankConfig}

@@ -30,6 +30,11 @@ export function getNowInIST(): Date {
   return new Date(istString);
 }
 
+/** An instant as India wall-clock text, "2026-08-29T18:30", for date and time inputs. */
+export function toISTInputValue(date: Date): string {
+  return date.toLocaleString("sv-SE", { timeZone: "Asia/Kolkata" }).slice(0, 16).replace(" ", "T");
+}
+
 /**
  * Parses time components { hours, minutes, seconds } from any time string or ISO string.
  * Supports "09:00", "18:30:00", "09:00 AM", "6:30 pm", "2026-08-29T18:30:00.000Z".
