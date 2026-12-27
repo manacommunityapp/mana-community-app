@@ -71,6 +71,8 @@ install_site() {
   ln -sfn "$available/$1" "$enabled/$1"
   nginx -t
   systemctl reload nginx
+  # systemctl reload returns as soon as the signal is sent; give workers time to swap configs/certs.
+  sleep 2
 }
 
 for file in mana-portals-dev mana-portals-dev-http; do
@@ -106,12 +108,23 @@ install_site mana-portals-dev
 # Through nginx, as a browser would: the right portal, and an API call that reaches the backend.
 for portal in "${!hosts[@]}"; do
   host="${hosts[$portal]}"
-  check=(curl --fail --silent --show-error --max-time 20 --retry 3 --retry-delay 2 --resolve "$host:443:127.0.0.1")
-  if ! "${check[@]}" "https://$host/version.json" | grep -q "\"portal\": *\"$portal\""; then
+  check=(curl --fail --silent --show-error --max-time 20 --resolve "$host:443:127.0.0.1")
+  portal_ok=0
+  for attempt in 1 2 3 4 5 6; do
+    if "${check[@]}" "https://$host/version.json" 2>/tmp/portal-check.err | grep -q "\"portal\": *\"$portal\""; then
+      portal_ok=1
+      break
+    fi
+    sleep 2
+  done
+  if [[ $portal_ok -eq 0 ]]; then
+    cat /tmp/portal-check.err >&2 || true
+    rm -f /tmp/portal-check.err
     echo "$host does not serve the $portal portal." >&2
     exit 4
   fi
-  if ! "${check[@]}" "https://$host/api/auth/login" >/dev/null; then
+  rm -f /tmp/portal-check.err
+  if ! "${check[@]}" --retry 3 --retry-delay 2 "https://$host/api/auth/login" >/dev/null; then
     echo "$host does not reach the development backend." >&2
     exit 4
   fi
