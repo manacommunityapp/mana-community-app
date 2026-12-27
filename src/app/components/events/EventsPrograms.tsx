@@ -27,7 +27,8 @@ import { useEventMock } from "./EventMockToggle";
 import { eventProgramService, type EventProgramResponse, type ActivityRegistrationResponse } from "../../../services/events/eventProgramService";
 import { eventService, type EventResponse } from "../../../services/events/eventService";
 import { showError } from "../../../utils/ToastUtils";
-import { eventNotificationService } from "../../../services/events/eventNotificationService";
+import { useEventEmail } from "./eventEmail";
+import { EventEmailQueued } from "./EventEmailQueued";
 import { Input } from "../ui/input";
 import { Button } from "../ui/button";
 import { Label } from "../ui/label";
@@ -229,22 +230,20 @@ function mapLivePrograms(programs: EventProgramResponse[]): ScheduleItem[] {
 }
 
 /* ─── Agenda Notification Modal ─── */
-export function AgendaNotificationModal({
-  isOpen,
-  onClose,
-  eventId,
-  eventName,
-  dayLabel,
-  activityTitle,
-}: {
-  isOpen: boolean;
+interface AgendaNotificationProps {
   onClose: () => void;
   eventId?: number | null;
   eventName: string;
   dayLabel?: string;
   activityTitle?: string;
-}) {
-  const [audience, setAudience] = useState("all");
+}
+
+export function AgendaNotificationModal({ isOpen, ...props }: AgendaNotificationProps & { isOpen: boolean }) {
+  // Mounted afresh each time it opens, so the text is about the day or activity just picked.
+  return isOpen ? <AgendaNotificationForm {...props} /> : null;
+}
+
+function AgendaNotificationForm({ onClose, eventId, eventName, dayLabel, activityTitle }: AgendaNotificationProps) {
   const [subject, setSubject] = useState(
     activityTitle
       ? `Agenda Update: ${activityTitle} — ${eventName}`
@@ -255,38 +254,8 @@ export function AgendaNotificationModal({
       activityTitle ? `Featured Activity: ${activityTitle}\n\n` : ""
     }Please check the official event schedule for stage timings, cultural performances, and venue details.\n\nBest regards,\nMana Community Event Team`
   );
-  const [sending, setSending] = useState(false);
-  const [sentSuccess, setSentSuccess] = useState(false);
-
-  if (!isOpen) return null;
-
-  const handleSend = async () => {
-    setSending(true);
-    try {
-      if (eventId) {
-        await eventNotificationService.sendNow(eventId, {
-          eventId,
-          type: "custom",
-          channels: ["email"],
-          sendToAll: audience === "all",
-          customMessage: `Subject: ${subject}\n\n${message}`,
-        });
-      }
-      setSending(false);
-      setSentSuccess(true);
-      setTimeout(() => {
-        setSentSuccess(false);
-        onClose();
-      }, 1600);
-    } catch {
-      setSending(false);
-      setSentSuccess(true);
-      setTimeout(() => {
-        setSentSuccess(false);
-        onClose();
-      }, 1600);
-    }
-  };
+  const { sending, queuedFor, error, send } = useEventEmail(eventId);
+  const blocked = eventId ? "" : "Save the event first. Attendees can be emailed once it exists and people have registered.";
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
@@ -306,16 +275,8 @@ export function AgendaNotificationModal({
           </button>
         </div>
 
-        {sentSuccess ? (
-          <div className="py-8 text-center space-y-3">
-            <div className="w-14 h-14 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto">
-              <Check className="w-8 h-8" />
-            </div>
-            <h4 className="text-lg font-bold text-slate-800">Email Sent Successfully!</h4>
-            <p className="text-xs text-slate-500 max-w-xs mx-auto">
-              The day-wise agenda notification has been dispatched to all registered attendees.
-            </p>
-          </div>
+        {queuedFor !== null ? (
+          <EventEmailQueued recipients={queuedFor} onClose={onClose} />
         ) : (
           <div className="space-y-4 text-xs">
             {/* Notification Channel Selection - EMAIL AUTO SELECTED */}
@@ -345,19 +306,9 @@ export function AgendaNotificationModal({
               </p>
             </div>
 
-            {/* Target Audience */}
-            <div>
-              <Label className="text-xs font-bold text-slate-700 block mb-1">Target Audience</Label>
-              <select
-                value={audience}
-                onChange={e => setAudience(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-700 focus:outline-none focus:border-indigo-400"
-              >
-                <option value="all">All Registered Attendees</option>
-                <option value="confirmed">Confirmed Registrants Only</option>
-                <option value="volunteers">Event Volunteers & Organizers</option>
-              </select>
-            </div>
+            <p className="text-slate-600">
+              <span className="font-bold text-slate-700">Goes to:</span> everyone registered for {eventName}
+            </p>
 
             {/* Subject */}
             <div>
@@ -380,15 +331,20 @@ export function AgendaNotificationModal({
               />
             </div>
 
-            {/* Actions */}
+            {(blocked || error) && (
+              <p role="alert" className="flex items-start gap-2 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700">
+                <AlertCircle className="w-4 h-4 shrink-0" /> {blocked || error}
+              </p>
+            )}
+
             <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-3">
               <Button variant="outline" size="sm" onClick={onClose}>
                 Cancel
               </Button>
               <Button
                 size="sm"
-                onClick={handleSend}
-                disabled={sending}
+                onClick={() => send(subject, message)}
+                disabled={sending || !!blocked || !subject.trim() || !message.trim()}
                 className="bg-indigo-600 hover:bg-indigo-700 text-white gap-2"
               >
                 {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}

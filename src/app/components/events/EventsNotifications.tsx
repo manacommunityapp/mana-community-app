@@ -4,6 +4,7 @@ import {
   Trash2, CheckCircle2, Clock, AlertCircle, Mail, MessageSquare, Smartphone,
 } from "lucide-react";
 import { ErrorBanner, LoadingSpinner } from "./shared";
+import { queuedMessage } from "./eventEmail";
 import {
   eventNotificationService,
   type ScheduledNotificationResponse,
@@ -14,10 +15,12 @@ import {
   type ScheduleStatus,
   type NotificationStatsResponse,
 } from "../../../services/events/eventNotificationService";
+import { toISTInputValue } from "../../../utils/indianDateTimeUtils";
 import { eventService, type EventResponse } from "../../../services/events/eventService";
 
 const STATUS_STYLES: Record<ScheduleStatus, { label: string; bg: string; text: string; Icon: typeof CheckCircle2 }> = {
   scheduled: { label: "Scheduled", bg: "bg-blue-50",    text: "text-blue-700",   Icon: Clock        },
+  sending:    { label: "Sending",   bg: "bg-indigo-50",  text: "text-indigo-700", Icon: Send         },
   sent:       { label: "Sent",      bg: "bg-emerald-50", text: "text-emerald-700",Icon: CheckCircle2 },
   paused:     { label: "Paused",    bg: "bg-amber-50",   text: "text-amber-700",  Icon: Pause        },
   failed:     { label: "Failed",    bg: "bg-rose-50",    text: "text-rose-700",   Icon: AlertCircle  },
@@ -45,7 +48,7 @@ const emptyForm = (): ScheduleNotificationRequest => ({
   type: "reminder",
   channels: ["email"],
   sendNow: false,
-  scheduledAt: new Date(Date.now() + 60 * 60 * 1000).toISOString().slice(0, 16),
+  scheduledAt: toISTInputValue(new Date(Date.now() + 60 * 60 * 1000)),
   repeat: "none",
   sendToAll: true,
   customMessage: "",
@@ -58,6 +61,7 @@ export function EventsNotifications() {
   const [stats, setStats] = useState<NotificationStatsResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<ScheduleNotificationRequest>(emptyForm());
   const [saving, setSaving] = useState(false);
@@ -116,9 +120,11 @@ export function EventsNotifications() {
     if (!selectedEventId) return;
     setSaving(true);
     setError("");
+    setNotice("");
     try {
       const payload: ScheduleNotificationRequest = { ...form, eventId: selectedEventId };
-      await eventNotificationService.schedule(selectedEventId, payload);
+      const result = await eventNotificationService.schedule(selectedEventId, payload);
+      setNotice(queuedMessage(result, payload.sendNow));
       setShowForm(false);
       setForm(emptyForm());
       await loadNotifications();
@@ -136,6 +142,8 @@ export function EventsNotifications() {
   ) => {
     if (!selectedEventId) return;
     setActioningId(notif.id);
+    setError("");
+    setNotice("");
     try {
       if (action === "pause")  await eventNotificationService.pause(selectedEventId, notif.id);
       if (action === "resume") await eventNotificationService.resume(selectedEventId, notif.id);
@@ -171,6 +179,9 @@ export function EventsNotifications() {
   return (
     <div className="space-y-4 sm:space-y-6">
       {error && <ErrorBanner message={error} />}
+      {notice && (
+        <p role="status" className="px-4 py-3 rounded-xl bg-blue-50 border border-blue-200 text-sm text-blue-800">{notice}</p>
+      )}
 
       {/* Event selector */}
       <div className="flex flex-wrap items-center gap-3">
@@ -317,15 +328,7 @@ export function EventsNotifications() {
               />
             </label>
 
-            <label className="flex items-center gap-2 text-sm font-semibold text-slate-700 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={form.sendToAll}
-                onChange={e => setForm(f => ({ ...f, sendToAll: e.target.checked }))}
-                className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-300"
-              />
-              Send to all registrants
-            </label>
+            <p className="text-sm text-slate-600">Goes to everyone registered for this event.</p>
 
             <div className="flex justify-end gap-2 pt-1">
               <button
@@ -355,7 +358,7 @@ export function EventsNotifications() {
             <Bell className="w-4 h-4 text-indigo-500" /> Notification History
           </h2>
           <button type="button"
-            onClick={loadNotifications}
+            onClick={() => { setNotice(""); loadNotifications(); loadStats(); }}
             className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 transition-colors"
           >
             Refresh
