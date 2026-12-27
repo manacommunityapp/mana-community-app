@@ -511,6 +511,7 @@ function SearchableDropdown({
 // ── Main Registration / Signup Component ─────────────────────
 export function Signup() {
   const [step, setStep] = useState<Step>(1);
+  const [accountMode, setAccountMode] = useState<"society" | "personal">("society");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
@@ -841,6 +842,9 @@ export function Signup() {
 
     // Step 2: Community, Residence, and Terms
     if (s === 2) {
+      if (accountMode === "personal") {
+        return await trigger(["terms"]);
+      }
       const commValid = await trigger(["communityType", "terms"]);
       if (!selectedCommunityId && !communityCode?.trim()) {
         setError("communityCode", { type: "manual", message: "Please select your community" });
@@ -883,8 +887,10 @@ export function Signup() {
 
   const onSubmit = async (data: SignupFormValues) => {
     try {
+      const isPersonal = accountMode === "personal";
+
       // Validate Block / Wing & Flat Number in community table service before registering
-      if (data.communityType === "apartment" && data.block && data.flatNo) {
+      if (!isPersonal && data.communityType === "apartment" && data.block && data.flatNo) {
         const communityIdentifier = selectedCommunityId
           ? Number(selectedCommunityId)
           : data.communityCode;
@@ -915,14 +921,14 @@ export function Signup() {
         fullName: data.fullName,
         email: data.email,
         phone: data.phone,
-        communityId: selectedCommunityId ? Number(selectedCommunityId) : undefined,
-        inviteCode: data.communityCode?.trim() || undefined,
+        communityId: !isPersonal && selectedCommunityId ? Number(selectedCommunityId) : undefined,
+        inviteCode: !isPersonal ? data.communityCode?.trim() || undefined : undefined,
         password: data.password,
         gender: data.gender,
-        block: data.block,
-        flatNo: data.flatNo,
-        userType: data.userType || "Owner",
-        occupancyStatus: data.userType || "Owner",
+        block: !isPersonal ? data.block : undefined,
+        flatNo: !isPersonal ? data.flatNo : undefined,
+        userType: isPersonal ? "MEMBER" : (data.userType || "Owner"),
+        occupancyStatus: isPersonal ? "MEMBER" : (data.userType || "Owner"),
         emailOtpCode: otpCode.trim(),
         // DPDP Act 2023 s.6 — pass explicit consent flag and notice version
         consentToPrivacyNotice: data.terms === true,
@@ -931,8 +937,8 @@ export function Signup() {
         captchaToken: captchaToken || undefined,
       } as any);
 
-      analyticsService.track("signup_completed", { userType: data.userType || "Owner" });
-      toast.success("Account created! Welcome to the community.");
+      analyticsService.track("signup_completed", { userType: isPersonal ? "MEMBER" : (data.userType || "Owner") });
+      toast.success(isPersonal ? "Personal account created! Welcome to Mana." : "Account created! Welcome to the community.");
       setStep(3);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Registration failed";
@@ -1325,8 +1331,47 @@ export function Signup() {
                 {/* ── STEP 2: Community, Residence & Terms ────────── */}
                 {step === 2 && (
                   <div className="space-y-2.5 sm:space-y-3 animate-in fade-in duration-200">
-                    {/* Single unified card: Community Selection */}
+                    {/* Single unified card: Account Mode & Community Selection */}
                     <div className="bg-card/90 backdrop-blur-md p-3 sm:p-3.5 rounded-xl sm:rounded-2xl border border-border/80 space-y-2.5 shadow-md shadow-black/5">
+                      <div>
+                        <label className={labelCls}>How are you joining Mana?</label>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-1">
+                          <button
+                            type="button"
+                            onClick={() => setAccountMode("personal")}
+                            className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                              accountMode === "personal"
+                                ? "border-primary bg-primary/10 text-primary ring-2 ring-primary/15"
+                                : "border-border bg-muted/20 text-foreground hover:border-slate-300"
+                            }`}
+                          >
+                            <div className="text-xs font-bold">Personal account</div>
+                            <div className="text-[10px] text-muted-foreground mt-0.5">No society, block, or flat needed</div>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setAccountMode("society")}
+                            className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                              accountMode === "society"
+                                ? "border-primary bg-primary/10 text-primary ring-2 ring-primary/15"
+                                : "border-border bg-muted/20 text-foreground hover:border-slate-300"
+                            }`}
+                          >
+                            <div className="text-xs font-bold">Join my society</div>
+                            <div className="text-[10px] text-muted-foreground mt-0.5">Link an apartment or gated community</div>
+                          </button>
+                        </div>
+                      </div>
+
+                      {accountMode === "personal" ? (
+                        <div className="flex items-start gap-2 rounded-xl bg-primary/5 border border-primary/15 p-3">
+                          <ShieldCheck className="w-4 h-4 text-primary mt-0.5 shrink-0" />
+                          <p className="text-[11px] text-foreground/80 leading-relaxed">
+                            Use Mana Explore, Social Circles &amp; Kitty Party invitations, public sports, schools, and local services without a residential community. You can join a society later anytime.
+                          </p>
+                        </div>
+                      ) : (
+                        <>
                       {/* Community Type Selection */}
                       <div>
                         <div className="flex items-center justify-between mb-1">
@@ -1582,6 +1627,8 @@ export function Signup() {
                             Your residence unit and occupancy status will be verified by your community admin upon registration.
                           </p>
                         </div>
+                      )}
+                        </>
                       )}
 
                       {/* DPDP Act 2023 s.6 — explicit, informed, opt-in consent checkboxes */}
