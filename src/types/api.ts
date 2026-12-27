@@ -833,6 +833,8 @@ export interface UserResponse {
   enabledModules?: string[];
   menuPermissions?: MenuRolePermissionResponse[];
   roles?: string[];
+  /** Without the roles held until a date. */
+  permanentRoles?: string[];
   occupancyStatus?: string;
   residentType?: string;
   userType?: string;

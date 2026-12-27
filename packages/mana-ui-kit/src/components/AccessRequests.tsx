@@ -1,25 +1,30 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { roleLabel, type AccessRequest, type AccessRequestPage } from "../lib/accessControl";
+import { dayLabel, messageOf, roleLabel, today, type AccessRequest, type AccessRequestPage, type TemporaryRole } from "../lib/accessControl";
 import { Badge, type BadgeVariant } from "./Badge";
 import { Button } from "./Button";
+import { DateField } from "./DateField";
 import { EmptyState } from "./EmptyState";
 import { FormField, Select, Textarea } from "./Input";
 import { Modal } from "./Modal";
 import { NotificationBanner } from "./NotificationBanner";
 import { Spinner } from "./Spinner";
+import { periodLabel } from "./TemporaryRoles";
 
 export interface MyAccessClient {
   /** The roles the signed-in person could ask for now. */
   getRequestableRoles(): Promise<string[]>;
   getMyRequests(): Promise<AccessRequest[]>;
-  askForRole(role: string, reason: string): Promise<unknown>;
+  getMyTemporaryRoles(): Promise<TemporaryRole[]>;
+  /** @param until the last day it is needed, or null for good */
+  askForRole(role: string, reason: string, until: string | null): Promise<unknown>;
   withdrawRequest(id: number): Promise<unknown>;
 }
 
 export interface AccessRequestsClient {
   /** Open ones first; the first page is 0. */
   getRequests(openOnly: boolean, page: number): Promise<AccessRequestPage>;
-  approveRequest(id: number, note: string): Promise<unknown>;
+  /** @param until the last day to give it for, or null for good */
+  approveRequest(id: number, note: string, until: string | null): Promise<unknown>;
   declineRequest(id: number, note: string): Promise<unknown>;
 }
 
@@ -32,20 +37,11 @@ const STATUS: Record<AccessRequest["status"], { label: string; variant: BadgeVar
   WITHDRAWN: { label: "Withdrawn", variant: "default" },
 };
 
-function messageOf(cause: unknown): string {
-  return cause instanceof Error && cause.message ? cause.message : "Something went wrong. Please try again.";
-}
-
-function day(value: string): string {
-  const when = new Date(value);
-  return Number.isNaN(when.getTime()) ? value : when.toLocaleDateString(undefined, { dateStyle: "medium" });
-}
-
 function Decision({ request }: { request: AccessRequest }) {
   if (!request.decidedAt || request.status === "WITHDRAWN") return null;
   return (
     <p className="text-[var(--muted-foreground)]">
-      {STATUS[request.status].label}{request.decidedBy ? ` by ${request.decidedBy}` : ""}, {day(request.decidedAt)}
+      {STATUS[request.status].label}{request.status === "APPROVED" && request.until ? ` until ${dayLabel(request.until)}` : ""}{request.decidedBy ? ` by ${request.decidedBy}` : ""}, {dayLabel(request.decidedAt)}
       {request.decisionNote ? `: ${request.decisionNote}` : ""}
     </p>
   );
@@ -57,6 +53,8 @@ export function MyAccessView({ client }: { client: MyAccessClient }) {
   const [requests, setRequests] = useState<AccessRequest[] | null>(null);
   const [role, setRole] = useState("");
   const [reason, setReason] = useState("");
+  const [until, setUntil] = useState("");
+  const [held, setHeld] = useState<TemporaryRole[]>([]);
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [notice, setNotice] = useState<{ variant: "success" | "error"; text: string } | null>(null);
@@ -64,9 +62,10 @@ export function MyAccessView({ client }: { client: MyAccessClient }) {
   const load = useCallback(async () => {
     setLoadError("");
     try {
-      const [offered, mine] = await Promise.all([client.getRequestableRoles(), client.getMyRequests()]);
+      const [offered, mine, temporary] = await Promise.all([client.getRequestableRoles(), client.getMyRequests(), client.getMyTemporaryRoles()]);
       setRoles(offered);
       setRequests(mine);
+      setHeld(temporary);
     } catch (cause) {
       setLoadError(messageOf(cause));
     }
@@ -92,9 +91,10 @@ export function MyAccessView({ client }: { client: MyAccessClient }) {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (await run("Your request was sent. An administrator will decide.", () => client.askForRole(role, reason.trim()))) {
+    if (await run("Your request was sent. An administrator will decide.", () => client.askForRole(role, reason.trim(), until || null))) {
       setRole("");
       setReason("");
+      setUntil("");
     }
   }
 
@@ -112,6 +112,11 @@ export function MyAccessView({ client }: { client: MyAccessClient }) {
   return (
     <div className="space-y-4 text-left">
       {notice ? <NotificationBanner variant={notice.variant} onDismiss={() => setNotice(null)}>{notice.text}</NotificationBanner> : null}
+      {held.length ? (
+        <ul aria-label="Your temporary roles" className="space-y-1 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 text-sm">
+          {held.map((entry) => <li key={entry.id}>{entry.started ? "You have" : "You will have"} the role <span className="font-semibold">{roleLabel(entry.role)}</span> {periodLabel(entry)}.</li>)}
+        </ul>
+      ) : null}
       {open.length ? (
         <form className="space-y-3" onSubmit={(event) => void submit(event)}>
           <FormField label="Role you need" htmlFor="access-role">
@@ -123,6 +128,7 @@ export function MyAccessView({ client }: { client: MyAccessClient }) {
           <FormField label="Why you need it" htmlFor="access-reason">
             <Textarea id="access-reason" required maxLength={LONGEST_TEXT} rows={3} value={reason} onChange={(event) => setReason(event.target.value)} />
           </FormField>
+          <DateField label="Until (optional)" hint="Leave empty if you need it for good." fieldClassName="max-w-xs" min={today()} value={until} onChange={(event) => setUntil(event.target.value)} />
           <Button type="submit" disabled={busy || !role || !reason.trim()}>Ask for access</Button>
         </form>
       ) : requests.length === 0 ? (
@@ -137,7 +143,7 @@ export function MyAccessView({ client }: { client: MyAccessClient }) {
                 <Badge variant={STATUS[request.status].variant}>{STATUS[request.status].label}</Badge>
               </div>
               <p className="break-words">{request.reason}</p>
-              <p className="text-[var(--muted-foreground)]">Asked {day(request.askedAt)}</p>
+              <p className="text-[var(--muted-foreground)]">Asked {dayLabel(request.askedAt)}{request.status !== "APPROVED" && request.until ? `, needed until ${dayLabel(request.until)}` : ""}</p>
               <Decision request={request} />
               {request.status === "PENDING" ? (
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => void run("Your request was withdrawn.", () => client.withdrawRequest(request.id))}>Withdraw</Button>
@@ -202,7 +208,7 @@ export function AccessRequestsPanel({ client, onApproved }: { client: AccessRequ
               </div>
               <p className="break-words">{request.reason}</p>
               <p className="text-[var(--muted-foreground)]">
-                Asked {day(request.askedAt)}. Has now: {request.currentRoles.length ? request.currentRoles.map(roleLabel).join(", ") : "no other role"}
+                Asked {dayLabel(request.askedAt)}{request.status !== "APPROVED" && request.until ? `, needed until ${dayLabel(request.until)}` : ""}. Has now: {request.currentRoles.length ? request.currentRoles.map(roleLabel).join(", ") : "no other role"}
               </p>
               <Decision request={request} />
               {request.status === "PENDING" ? (
@@ -246,6 +252,10 @@ function DecisionDialog({ request, approve, client, onClose, onDone }: {
   request: AccessRequest; approve: boolean; client: AccessRequestsClient; onClose: () => void; onDone: () => void;
 }) {
   const [note, setNote] = useState("");
+  // A day that has passed while the request waited is no longer a choice to start from.
+  const wanted = request.until && request.until >= today() ? request.until : "";
+  const [limited, setLimited] = useState(Boolean(request.until));
+  const [until, setUntil] = useState(wanted);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const person = request.personName ?? "this person";
@@ -255,7 +265,7 @@ function DecisionDialog({ request, approve, client, onClose, onDone }: {
     setBusy(true);
     setError("");
     try {
-      await (approve ? client.approveRequest(request.id, note.trim()) : client.declineRequest(request.id, note.trim()));
+      await (approve ? client.approveRequest(request.id, note.trim(), limited ? until : null) : client.declineRequest(request.id, note.trim()));
       onDone();
     } catch (cause) {
       setError(messageOf(cause));
@@ -266,7 +276,18 @@ function DecisionDialog({ request, approve, client, onClose, onDone }: {
   return (
     <Modal open onClose={onClose} title={approve ? `Give ${person} the role ${roleLabel(request.role)}?` : `Decline ${person}'s request?`}>
       <form className="space-y-4 text-left" onSubmit={(event) => void submit(event)}>
-        {approve && request.replacesOwnPermissions ? (
+        {approve ? (
+          <>
+            <FormField label="How long" htmlFor="access-length">
+              <Select id="access-length" value={limited ? "until" : "permanent"} onChange={(event) => setLimited(event.target.value === "until")}>
+                <option value="permanent">Permanent</option>
+                <option value="until">Until a date</option>
+              </Select>
+            </FormField>
+            {limited ? <DateField label="Last day" required min={today()} value={until} onChange={(event) => setUntil(event.target.value)} /> : null}
+          </>
+        ) : null}
+        {approve && !limited && request.replacesOwnPermissions ? (
           <NotificationBanner variant="warning">
             {person} also has permissions given to them individually. Approving removes those, and they get only what their roles allow.
           </NotificationBanner>
@@ -277,7 +298,7 @@ function DecisionDialog({ request, approve, client, onClose, onDone }: {
         {error ? <NotificationBanner variant="error">{error}</NotificationBanner> : null}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant={approve ? "primary" : "danger"} disabled={busy}>{approve ? "Approve" : "Decline"}</Button>
+          <Button type="submit" variant={approve ? "primary" : "danger"} disabled={busy || (approve && limited && !until)}>{approve ? "Approve" : "Decline"}</Button>
         </div>
       </form>
     </Modal>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import {
   ACCESS_ACTIONS,
   changeTitle,
+  messageOf,
   permissionChanges,
   permissionRows,
   roleLabel,
@@ -13,6 +14,7 @@ import {
   type AccessModule,
   type AccessPerson,
   type AccessRole,
+  type TemporaryRole,
 } from "../lib/accessControl";
 import { cn } from "../lib/cn";
 import { AccessRequestsPanel, type AccessRequestsClient } from "./AccessRequests";
@@ -26,9 +28,13 @@ import { Modal } from "./Modal";
 import { NotificationBanner } from "./NotificationBanner";
 import { PageHeader } from "./PageHeader";
 import { Spinner } from "./Spinner";
+import { GiveTemporaryRoleDialog, TemporaryRoleBadge, TemporaryRolesPanel, type TemporaryRolesClient } from "./TemporaryRoles";
 
-/** The Requests tab shows only when the client can list and decide requests. */
-export interface AccessControlClient extends Partial<AccessRequestsClient> {
+/**
+ * The Requests tab shows only when the client can list and decide requests, and the People tab offers temporary roles
+ * only when the client can list and give them.
+ */
+export interface AccessControlClient extends Partial<AccessRequestsClient>, Partial<TemporaryRolesClient> {
   getCatalogue(): Promise<AccessModule[]>;
   getRoles(): Promise<AccessRole[]>;
   createRole(name: string): Promise<void>;
@@ -48,16 +54,12 @@ export interface AccessControlViewProps {
   scope: "society" | "platform";
   /** Names of the workspaces a role lets its holder into. */
   portalsOpenedBy?(role: string, permissions: string[]): string[];
-  /** Opens on the requests, for a link in a notification. */
-  startWithRequests?: boolean;
+  /** The tab a link in a notification opens: "requests" or "people". Anything else opens the roles. */
+  startTab?: string | null;
 }
 
 type Tab = "roles" | "people" | "requests" | "permissions" | "history";
 type Notice = { variant: "success" | "error"; text: string };
-
-function messageOf(cause: unknown): string {
-  return cause instanceof Error && cause.message ? cause.message : "Something went wrong. Please try again.";
-}
 
 function people(count: number): string {
   return count === 1 ? "1 person" : `${count} people`;
@@ -73,8 +75,8 @@ function sourceNote(role: AccessRole, scope: "society" | "platform"): string {
   return "Follows the shared settings. Saving a change makes it your society's own.";
 }
 
-export function AccessControlView({ client, scope, portalsOpenedBy, startWithRequests = false }: AccessControlViewProps) {
-  const [tab, setTab] = useState<Tab>(startWithRequests && client.getRequests ? "requests" : "roles");
+export function AccessControlView({ client, scope, portalsOpenedBy, startTab }: AccessControlViewProps) {
+  const [tab, setTab] = useState<Tab>(startTab === "requests" && client.getRequests ? "requests" : startTab === "people" && client.searchPeople ? "people" : "roles");
   const [catalogue, setCatalogue] = useState<AccessModule[]>([]);
   const [roles, setRoles] = useState<AccessRole[] | null>(null);
   const [loadError, setLoadError] = useState("");
@@ -495,6 +497,25 @@ function PeoplePanel({ client, roles, onChanged }: { client: AccessControlClient
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<AccessPerson | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const temporary = client.getTemporaryRoles && client.giveTemporaryRole ? client as TemporaryRolesClient : null;
+  const [held, setHeld] = useState<TemporaryRole[] | null>(null);
+  const [heldError, setHeldError] = useState("");
+  const [givingTo, setGivingTo] = useState<AccessPerson | null>(null);
+  const [done, setDone] = useState("");
+
+  const loadHeld = useCallback(async () => {
+    if (!temporary) return;
+    setHeldError("");
+    try { setHeld(await temporary.getTemporaryRoles()); } catch (cause) { setHeldError(messageOf(cause)); }
+  }, [temporary]);
+  useEffect(() => { void loadHeld(); }, [loadHeld]);
+
+  function temporaryChanged(text: string) {
+    setGivingTo(null);
+    setDone(text);
+    void loadHeld();
+    onChanged();
+  }
 
   async function show(title: string, find: () => Promise<AccessPerson[]>) {
     setBusy(true);
@@ -513,6 +534,8 @@ function PeoplePanel({ client, roles, onChanged }: { client: AccessControlClient
       await client.setPersonRoles!(editing.id, [...picked]);
       setFound((list) => list?.map((person) => (person.id === editing.id ? { ...person, roles: [...picked] } : person)) ?? null);
       setEditing(null);
+      // A role given for good no longer ends on a date.
+      void loadHeld();
       onChanged();
     } catch (cause) { setError(messageOf(cause)); } finally { setBusy(false); }
   }
@@ -536,29 +559,45 @@ function PeoplePanel({ client, roles, onChanged }: { client: AccessControlClient
           </Select>
         </label>
       </div>
+      {done ? <NotificationBanner variant="success" onDismiss={() => setDone("")}>{done}</NotificationBanner> : null}
       {error && !editing ? <NotificationBanner variant="error">{error}</NotificationBanner> : null}
       {found ? (
         <section aria-label={heading} className="space-y-2">
           <h2 className="text-sm font-semibold">{heading}</h2>
-          <DataTable
-            caption={heading}
-            loading={busy && !editing}
-            rows={found}
-            getRowId={(person) => person.id}
-            emptyState="Nobody found."
-            columns={[
-              { key: "name", header: "Person", cell: (person) => <><span className="block font-medium">{person.name}</span><span className="block text-xs text-[var(--muted-foreground)]">{person.detail}</span></> },
-              { key: "roles", header: "Roles", cell: (person) => <span className="flex flex-wrap gap-1">{person.roles.map((name) => <Badge key={name}>{roleLabel(name)}</Badge>)}</span> },
-              { key: "change", header: <span className="sr-only">Change</span>, align: "right", cell: (person) => <Button size="sm" variant="outline" aria-label={`Change roles of ${person.name}`} onClick={() => { setError(""); setEditing(person); setPicked(new Set(person.roles)); }}>Change roles</Button> },
-            ]}
-          />
+          {found.length === 0 ? <p className="text-sm text-[var(--muted-foreground)]">Nobody found.</p> : (
+            <ul className="divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-[var(--card)]">
+              {found.map((person) => (
+                <li key={person.id} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+                  <div className="min-w-0 space-y-1">
+                    <p className="font-semibold">{person.name}</p>
+                    <p className="break-words text-xs text-[var(--muted-foreground)]">{person.detail}</p>
+                    <p className="flex flex-wrap gap-1">
+                      {person.roles.map((name) => <Badge key={name}>{roleLabel(name)}</Badge>)}
+                      {held?.filter((entry) => entry.personId === person.id).map((entry) => <TemporaryRoleBadge key={entry.id} held={entry} />)}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant="outline" aria-label={`Change roles of ${person.name}`} onClick={() => { setError(""); setEditing(person); setPicked(new Set(person.roles)); }}>Change roles</Button>
+                    {temporary ? <Button size="sm" variant="outline" aria-label={`Give ${person.name} a temporary role`} onClick={() => { setDone(""); setGivingTo(person); }}>Temporary role</Button> : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       ) : <EmptyState title="Choose who to look at" description="Search for a person, or pick a role to see everyone who holds it." />}
+      {heldError ? (
+        <NotificationBanner variant="error" title="The temporary roles could not be loaded">
+          {heldError} <button type="button" className="font-medium underline" onClick={() => void loadHeld()}>Try again</button>
+        </NotificationBanner>
+      ) : null}
+      {temporary && held ? <TemporaryRolesPanel client={temporary} held={held} onChanged={temporaryChanged} /> : null}
+      {temporary && givingTo ? <GiveTemporaryRoleDialog person={givingTo} roles={roles} client={temporary} onClose={() => setGivingTo(null)} onDone={temporaryChanged} /> : null}
       <Modal
         open={editing !== null}
         onClose={() => setEditing(null)}
         title={editing ? `Roles of ${editing.name}` : ""}
-        description="They get everything their roles allow. Permissions given to them personally are removed when you save."
+        description="They get everything their roles allow. Permissions given to them personally are removed when you save. Temporary roles are not changed here."
         footer={<>
           <Button variant="outline" disabled={busy} onClick={() => setEditing(null)}>Cancel</Button>
           <Button loading={busy} onClick={() => void save()}>Save roles</Button>
