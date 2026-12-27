@@ -1,4 +1,4 @@
-import type { AccessChangePage, AccessControlClient, AccessModule, AccessPerson, AccessRequest, AccessRequestPage, AccessRole, MyAccessClient, TemporaryRole } from "@manacommunityapp/ui-kit";
+import type { AccessChangePage, AccessControlClient, AccessModule, AccessPerson, AccessRequest, AccessRequestPage, AccessReviewItem, AccessReviewOverview, AccessRole, MyAccessClient, TemporaryRole } from "@manacommunityapp/ui-kit";
 import type { UserResponse } from "../../types/api";
 import { apiClient } from "../common/apiClient";
 import { userService } from "../common/userService";
@@ -41,6 +41,13 @@ export const accessControlService = {
   changeTemporaryRole: (id: number, until: string) => apiClient.put<TemporaryRole>(`/temporary-roles/${id}`, { until }),
   endTemporaryRole: (id: number) => apiClient.post<void>(`/temporary-roles/${id}/end`, {}),
   keepTemporaryRole: (id: number) => apiClient.post<void>(`/temporary-roles/${id}/permanent`, {}),
+  getReviews: () => apiClient.get<AccessReviewOverview>("/access-reviews"),
+  startReview: (dueOn: string | null) => apiClient.post<AccessReviewOverview>("/access-reviews", { dueOn }),
+  scheduleReviews: (everyMonths: number | null) => apiClient.put<AccessReviewOverview>("/access-reviews/schedule", { everyMonths }),
+  getReviewItems: (reviewId: number) => apiClient.get<AccessReviewItem[]>(`/access-reviews/${reviewId}/items`),
+  decideReview: (reviewId: number, items: number[], keep: boolean) =>
+    apiClient.post<AccessReviewOverview>(`/access-reviews/${reviewId}/decisions`, { items, keep }),
+  finishReview: (reviewId: number) => apiClient.post<AccessReviewOverview>(`/access-reviews/${reviewId}/finish`, {}),
 } satisfies AccessControlClient;
 
 /** What anyone signed in may do: ask for a role in their own society, and follow the request. */

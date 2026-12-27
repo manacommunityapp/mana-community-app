@@ -111,5 +111,6 @@ export { AccessControlView } from "./components/AccessControlView";
 export type { AccessControlClient, AccessControlViewProps } from "./components/AccessControlView";
 export { MyAccessView } from "./components/AccessRequests";
 export type { AccessRequestsClient, MyAccessClient } from "./components/AccessRequests";
+export type { AccessReviewsClient } from "./components/AccessReviews";
 export type { TemporaryRolesClient } from "./components/TemporaryRoles";
-export type { AccessAction, AccessChange, AccessChangePage, AccessModule, AccessPermission, AccessPerson, AccessRequest, AccessRequestPage, AccessRole, TemporaryRole } from "./lib/accessControl";
+export type { AccessAction, AccessChange, AccessChangePage, AccessModule, AccessPermission, AccessPerson, AccessRequest, AccessRequestPage, AccessReview, AccessReviewItem, AccessReviewOverview, AccessRole, TemporaryRole } from "./lib/accessControl";

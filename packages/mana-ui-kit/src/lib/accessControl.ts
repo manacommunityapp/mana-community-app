@@ -101,6 +101,54 @@ export interface AccessRequestPage {
   totalPages: number;
 }
 
+/** One round of deciding who keeps which role. */
+export interface AccessReview {
+  id: number;
+  startedAt: string;
+  /** Null when it started by itself, or the account is gone. */
+  startedBy: string | null;
+  /** The last day to decide. Nothing is taken away when it passes. */
+  dueOn: string;
+  finishedAt: string | null;
+  finishedBy: string | null;
+  kept: number;
+  removed: number;
+  /** Still to decide; in a finished review, those that nobody decided. */
+  open: number;
+}
+
+export interface AccessReviewOverview {
+  current: AccessReview | null;
+  /** The last finished ones, newest first. */
+  past: AccessReview[];
+  /** How often one starts by itself; null when it does not. */
+  everyMonths: number | null;
+  nextOn: string | null;
+}
+
+export interface AccessReviewItem {
+  id: number;
+  personId: number;
+  /** Null when the account is gone. */
+  personName: string | null;
+  home: string | null;
+  /** Null for the permissions given to the person individually. */
+  role: string | null;
+  permissions: string[];
+  otherRoles: string[];
+  /** The account is switched off. */
+  accountOff: boolean;
+  /** False when it was lost in another way since the review started. */
+  held: boolean;
+  /** About the person looking, so another administrator decides it. */
+  mine: boolean;
+  /** Removing the role also removes the permissions given to this person individually. */
+  replacesOwnPermissions: boolean;
+  decision: "KEEP" | "REMOVE" | "GONE" | null;
+  decidedBy: string | null;
+  decidedAt: string | null;
+}
+
 export const ACCESS_ACTIONS: readonly { action: AccessAction; label: string }[] = [
   { action: "VIEW", label: "View" },
   { action: "CREATE", label: "Create" },
@@ -170,8 +218,9 @@ export function messageOf(cause: unknown): string {
 }
 
 /** Today where the reader is, such as 2027-01-31. */
-export function today(): string {
+export function today(daysLater = 0): string {
   const now = new Date();
+  now.setDate(now.getDate() + daysLater);
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 

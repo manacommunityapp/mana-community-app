@@ -10,6 +10,7 @@ const {
   getRoleHolders: _holders, searchPeople: _search, setPersonRoles: _assign,
   getRequests: _requests, approveRequest: _approve, declineRequest: _decline,
   getTemporaryRoles: _held, giveTemporaryRole: _give, changeTemporaryRole: _change, endTemporaryRole: _end, keepTemporaryRole: _keep,
+  getReviews: _reviews, startReview: _start, scheduleReviews: _schedule, getReviewItems: _items, decideReview: _decide, finishReview: _finish,
   ...templates
 } = accessControlService;
 const templateClient: AccessControlClient = templates;
