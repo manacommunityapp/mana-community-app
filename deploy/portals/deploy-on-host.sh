@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Publishes the eight development portals on the host's own nginx. Run as root from the unpacked
+# Publishes the ten development portals on the host's own nginx. Run as root from the unpacked
 # bundle, which holds this script, the two nginx files and sites/<portal>/ for each portal.
 #
-# The first run also requests one certificate for all eight names. If anything fails, the portals
+# The first run also requests one certificate for all ten names. If anything fails, the portals
 # and the nginx files go back to what they were.
 set -euo pipefail
 
@@ -25,6 +25,8 @@ declare -A hosts=(
   [service-provider]=partners.dev.manacommunityhub.com
   [operations]=ops.dev.manacommunityhub.com
   [super-admin]=platform.dev.manacommunityhub.com
+  [workforce]=workforce.dev.manacommunityhub.com
+  [education]=education.dev.manacommunityhub.com
 )
 
 for portal in "${!hosts[@]}"; do
@@ -119,4 +121,4 @@ finished=1
 for portal in "${!hosts[@]}"; do
   find "$web_root/$portal/releases" -mindepth 1 -maxdepth 1 -type d | sort -r | tail -n +$((keep_releases + 1)) | xargs -r rm -rf
 done
-echo "All eight development portals are live as release $release."
+echo "All ten development portals are live as release $release."

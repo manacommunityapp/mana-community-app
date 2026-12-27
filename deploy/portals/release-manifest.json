@@ -6,5 +6,7 @@
   "healthcare": "dd2daf91e9095046c13faae0d1d4966969f9e059",
   "service-provider": "a370eee561d60739a235ef39ba14478362419f88",
   "operations": "f7f72ae6ae040f0cc5a32c64d68b4a10f5dbe6cb",
-  "super-admin": "ba86512830b4fefdcf7c559ac37b910e10d6cd1d"
+  "super-admin": "ba86512830b4fefdcf7c559ac37b910e10d6cd1d",
+  "workforce": "65ddf91f9aa98c6eaa6a56eb7444e4d755d97452",
+  "education": "0ca6d40dbb304654ba1ab51501434544e42d1cbd"
 }

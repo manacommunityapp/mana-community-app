@@ -10,8 +10,8 @@ run() { set +e; bash "$bundle/deploy-on-host.sh" > /tmp/deploy.log 2>&1; code=$?
 get() { local host="$1" path="$2"; shift 2; curl -sk --max-time 20 --resolve "$host:443:127.0.0.1" --resolve "$host:80:127.0.0.1" "$@" "https://$host$path"; }
 code_of() { get "$1" "$2" -o /dev/null -w '%{http_code}' "${@:3}"; }
 
-portals=(resident community-admin vendor sports healthcare service-provider operations super-admin)
-names=(resident community-admin vendor sports health partners ops platform)
+portals=(resident community-admin vendor sports healthcare service-provider operations super-admin workforce education)
+names=(resident community-admin vendor sports health partners ops platform workforce education)
 health=health.dev.manacommunityhub.com
 
 # ── The host: a site for dev.manacommunityhub.com, a backend on 8082, certbot and systemctl ──────

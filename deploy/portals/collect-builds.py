@@ -1,4 +1,4 @@
-"""Collects the eight portal builds named in release-manifest.json out of their private images.
+"""Collects the ten portal builds named in release-manifest.json out of their images.
 
 Usage: python collect-builds.py <bundle-directory>
 
@@ -21,6 +21,8 @@ PORTALS = {  # portal: (image, hostname)
     "service-provider": ("mana-service-provider-portal", "partners"),
     "operations": ("mana-operations-app", "ops"),
     "super-admin": ("mana-super-admin", "platform"),
+    "workforce": ("mana-workforce-portal", "workforce"),
+    "education": ("mana-education-portal", "education"),
 }
 DEV_HOST = "dev.manacommunityhub.com"
 
@@ -40,7 +42,7 @@ def main(bundle):
     tags = json.loads(pathlib.Path(__file__).with_name("release-manifest.json").read_text(encoding="utf-8"))
     if set(tags) != set(PORTALS) or not all(
             isinstance(tag, str) and re.fullmatch(r"develop|[a-f0-9]{40}", tag) for tag in tags.values()):
-        raise SystemExit("release-manifest.json needs exactly the eight portals, each develop or a full commit SHA.")
+        raise SystemExit("release-manifest.json needs exactly the ten portals, each develop or a full commit SHA.")
 
     server = address(DEV_HOST)
     problems = [f"DNS: {name}.{DEV_HOST} should point to {server}, but gives {address(f'{name}.{DEV_HOST}')}."

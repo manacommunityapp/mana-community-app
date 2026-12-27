@@ -1,6 +1,6 @@
 # Development portal deployment
 
-The eight portals are static files. The development Lightsail host serves them with the nginx it
+The ten portals are static files. The development Lightsail host serves them with the nginx it
 already runs, and passes `/api` and `/ws` to the development backend on `127.0.0.1:8082`. The
 browser talks only to the portal's own hostname, so requests and session cookies stay same-origin.
 
@@ -14,12 +14,14 @@ browser talks only to the portal's own hostname, so requests and session cookies
 | Service provider | `https://partners.dev.manacommunityhub.com` |
 | Operations | `https://ops.dev.manacommunityhub.com` |
 | Super admin | `https://platform.dev.manacommunityhub.com` |
+| Workforce | `https://workforce.dev.manacommunityhub.com` |
+| Education | `https://education.dev.manacommunityhub.com` |
 
 ## Before the first deployment
 
 1. **DNS.** Add one A record, `*.dev.manacommunityhub.com`, pointing to the address of
-   `dev.manacommunityhub.com` (`65.2.128.25` on 23 December 2026). Eight separate records work too.
-2. **Package access.** For each of the eight portal container packages on GitHub: Package settings →
+   `dev.manacommunityhub.com` (`65.2.128.25` on 23 December 2026). Ten separate records work too.
+2. **Package access.** For each of the ten portal container packages on GitHub: Package settings →
    Manage Actions access → Add repository → `mana-community-app`, role Read.
 
 The certificate is requested during the first deployment, with the certbot account the host already
@@ -32,7 +34,7 @@ portal build. `deploy-portals-dev.yml` then:
 
 1. checks DNS and package access, and lists everything that is missing before it touches the host;
 2. takes the built files out of each portal's image;
-3. runs `deploy-on-host.sh` on the host, which publishes all eight together, checks each portal and
+3. runs `deploy-on-host.sh` on the host, which publishes all ten together, checks each portal and
    its API route through nginx, and puts everything back if a step fails;
 4. checks the public addresses.
 
