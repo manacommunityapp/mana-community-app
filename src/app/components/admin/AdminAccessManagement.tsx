@@ -8,7 +8,9 @@ import { RolePresetsPanel } from "./RolePresetsPanel";
 // A platform administrator edits the shared templates. People get, and ask for, their roles in their own society.
 const {
   getRoleHolders: _holders, searchPeople: _search, setPersonRoles: _assign,
-  getRequests: _requests, approveRequest: _approve, declineRequest: _decline, ...templates
+  getRequests: _requests, approveRequest: _approve, declineRequest: _decline,
+  getTemporaryRoles: _held, giveTemporaryRole: _give, changeTemporaryRole: _change, endTemporaryRole: _end, keepTemporaryRole: _keep,
+  ...templates
 } = accessControlService;
 const templateClient: AccessControlClient = templates;
 
@@ -25,7 +27,7 @@ export function AdminAccessManagement() {
         key={reloads}
         client={isSuperAdmin ? templateClient : accessControlService}
         scope={isSuperAdmin ? "platform" : "society"}
-        startWithRequests={params.get("show") === "requests"}
+        startTab={params.get("show")}
       />
     </div>
   );

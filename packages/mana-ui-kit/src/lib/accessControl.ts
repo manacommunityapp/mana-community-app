@@ -36,12 +36,15 @@ export interface AccessPerson {
 /** One change to a role, or to what a person holds. */
 export interface AccessChange {
   id: number;
-  kind: "ROLE_CREATED" | "ROLE_DELETED" | "PERMISSIONS_CHANGED" | "PERMISSIONS_RESET" | "PERSON_ROLES_CHANGED" | "PERSON_PERMISSIONS_CHANGED";
+  kind: "ROLE_CREATED" | "ROLE_DELETED" | "PERMISSIONS_CHANGED" | "PERMISSIONS_RESET" | "PERSON_ROLES_CHANGED" | "PERSON_PERMISSIONS_CHANGED"
+    | "TEMPORARY_ROLE_GIVEN" | "TEMPORARY_ROLE_CHANGED" | "TEMPORARY_ROLE_ENDED" | "TEMPORARY_ROLE_EXPIRED";
   role: string | null;
   personId: number | null;
   personName: string | null;
   added: string[];
   removed: string[];
+  /** The last day of a temporary role. */
+  until?: string | null;
   /** Null when nobody was signed in, or the account is gone. */
   changedBy: string | null;
   changedAt: string;
@@ -54,18 +57,37 @@ export interface AccessChangePage {
   totalPages: number;
 }
 
+/** A role someone holds until a date, on top of their own. */
+export interface TemporaryRole {
+  id: number;
+  personId: number;
+  /** Null in a person's own list, and when the account is gone. */
+  personName: string | null;
+  role: string;
+  /** The first and the last day it applies, such as 2027-01-31. */
+  from: string;
+  until: string;
+  /** False while the first day is still to come. */
+  started: boolean;
+  /** Making it permanent clears the permissions given to this person individually. */
+  replacesOwnPermissions: boolean;
+  givenBy: string | null;
+}
+
 /** Someone asking for a role in their society. */
 export interface AccessRequest {
   id: number;
   role: string;
   reason: string;
   status: "PENDING" | "APPROVED" | "DECLINED" | "WITHDRAWN";
+  /** The last day it is wanted, or was given, for. Null means without an end date. */
+  until?: string | null;
   askedAt: string;
   personId: number;
   /** Null in a person's own list, and when the account is gone. */
   personName: string | null;
   currentRoles: string[];
-  /** Approving clears the permissions given to this person individually, as any role change does. */
+  /** Approving without an end date clears the permissions given to this person individually. */
   replacesOwnPermissions: boolean;
   decidedBy: string | null;
   decidedAt: string | null;
@@ -143,6 +165,23 @@ export function roleLabel(name: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+export function messageOf(cause: unknown): string {
+  return cause instanceof Error && cause.message ? cause.message : "Something went wrong. Please try again.";
+}
+
+/** Today where the reader is, such as 2027-01-31. */
+export function today(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+/** A day, or the day of a moment, as the reader writes it. */
+export function dayLabel(value: string): string {
+  // A bare day would be read as midnight in London, which is the day before in some places.
+  const when = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00` : value);
+  return Number.isNaN(when.getTime()) ? value : when.toLocaleDateString(undefined, { dateStyle: "medium" });
+}
+
 /** What happened, as a heading: "Gardener: permissions changed". */
 export function changeTitle(change: AccessChange): string {
   const role = change.role ? roleLabel(change.role) : "Role";
@@ -154,6 +193,10 @@ export function changeTitle(change: AccessChange): string {
     case "PERMISSIONS_RESET": return `${role}: went back to the standard settings`;
     case "PERSON_ROLES_CHANGED": return `${person}: roles changed`;
     case "PERSON_PERMISSIONS_CHANGED": return `${person}: own permissions changed`;
+    case "TEMPORARY_ROLE_GIVEN": return `${person}: ${role} until ${dayLabel(change.until ?? "")}`;
+    case "TEMPORARY_ROLE_CHANGED": return `${person}: ${role} now until ${dayLabel(change.until ?? "")}`;
+    case "TEMPORARY_ROLE_ENDED": return `${person}: ${role} ended early`;
+    case "TEMPORARY_ROLE_EXPIRED": return `${person}: ${role} ended after its last day`;
   }
 }
 
