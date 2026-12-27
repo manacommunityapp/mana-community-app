@@ -1,16 +1,21 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 import { AccessControlView, type AccessControlClient } from "@manacommunityapp/ui-kit";
 import { useAuth } from "../../../contexts/AuthContext";
 import { accessControlService } from "../../../services/admin/accessControlService";
 import { RolePresetsPanel } from "./RolePresetsPanel";
 
-// A platform administrator edits the shared templates. People get their roles in their own society.
-const { getRoleHolders: _holders, searchPeople: _search, setPersonRoles: _assign, ...templates } = accessControlService;
+// A platform administrator edits the shared templates. People get, and ask for, their roles in their own society.
+const {
+  getRoleHolders: _holders, searchPeople: _search, setPersonRoles: _assign,
+  getRequests: _requests, approveRequest: _approve, declineRequest: _decline, ...templates
+} = accessControlService;
 const templateClient: AccessControlClient = templates;
 
 /** The same role management page that the Community Admin and Super Admin portals use. */
 export function AdminAccessManagement() {
   const { isSuperAdmin } = useAuth();
+  const [params] = useSearchParams();
   // A ready-made role is set up outside the page, so the page is started again to show it.
   const [reloads, setReloads] = useState(0);
   return (
@@ -20,6 +25,7 @@ export function AdminAccessManagement() {
         key={reloads}
         client={isSuperAdmin ? templateClient : accessControlService}
         scope={isSuperAdmin ? "platform" : "society"}
+        startWithRequests={params.get("show") === "requests"}
       />
     </div>
   );

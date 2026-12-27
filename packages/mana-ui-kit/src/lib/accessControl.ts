@@ -54,6 +54,31 @@ export interface AccessChangePage {
   totalPages: number;
 }
 
+/** Someone asking for a role in their society. */
+export interface AccessRequest {
+  id: number;
+  role: string;
+  reason: string;
+  status: "PENDING" | "APPROVED" | "DECLINED" | "WITHDRAWN";
+  askedAt: string;
+  personId: number;
+  /** Null in a person's own list, and when the account is gone. */
+  personName: string | null;
+  currentRoles: string[];
+  /** Approving clears the permissions given to this person individually, as any role change does. */
+  replacesOwnPermissions: boolean;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+}
+
+export interface AccessRequestPage {
+  content: AccessRequest[];
+  page: number;
+  totalElements: number;
+  totalPages: number;
+}
+
 export const ACCESS_ACTIONS: readonly { action: AccessAction; label: string }[] = [
   { action: "VIEW", label: "View" },
   { action: "CREATE", label: "Create" },

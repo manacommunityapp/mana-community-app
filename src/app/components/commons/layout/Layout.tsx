@@ -1,5 +1,6 @@
 import { Outlet, NavLink, Link, useNavigate, useLocation } from "react-router";
 import {
+  UserCheck,
   Trophy, CalendarDays, Menu, X, UserCircle, ShieldCheck,
   Zap, Search, LogOut, Gauge, ChevronDown, ChevronRight,
   FileText, Shield, Building2, Lock, HeartHandshake, LayoutGrid, Star, Home,
@@ -1030,6 +1031,14 @@ export function Layout() {
             {/* Sidebar Footer — Grievance & Legal Links (DPDP Act 2023 s.13) */}
             <div className={cn("mt-auto px-3 py-3 border-t border-white/10 shrink-0", effectiveCollapsed && "lg:hidden")}>
               <div className="flex flex-col gap-1">
+                <Link
+                  to="/my-access"
+                  onClick={handleNavClick}
+                  className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-[10px] text-indigo-200/70 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
+                >
+                  <UserCheck className="w-3 h-3 shrink-0" />
+                  <span className="truncate">Ask for access</span>
+                </Link>
                 <Link
                   to="/privacy-settings"
                   onClick={handleNavClick}

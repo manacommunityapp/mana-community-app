@@ -108,6 +108,7 @@ const ManaSplitHub = lazyRoute(() => import("./components/split/ManaSplitHub"), 
 const LogsDashboard = lazyRoute(() => import("./components/admin/LogsDashboard"), "LogsDashboard");
 const PlatformOperationsConsole = lazyRoute(() => import("./components/admin/PlatformOperationsConsole"), "PlatformOperationsConsole");
 const ProfileDashboard = lazyRoute(() => import("./components/profile/ProfileDashboard"), "ProfileDashboard");
+const MyAccessPage = lazyRoute(() => import("./components/profile/MyAccessPage"), "MyAccessPage");
 const PrivacyHub = lazyRoute(() => import("./components/privacy/PrivacyHub"), "PrivacyHub");
 const ArchitectureDocs = lazyRoute(() => import("./components/architecture/ArchitectureDocs"), "ArchitectureDocs");
 import { RootErrorElement } from "./components/commons/error/RootErrorElement";
@@ -669,6 +670,10 @@ export const router = createBrowserRouter([
       {
         path: "announcements",
         element: <Navigate to="/notices" replace />
+      },
+      {
+        path: "my-access",
+        Component: MyAccessPage
       },
       {
         path: "privacy-settings",
