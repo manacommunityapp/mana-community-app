@@ -18,6 +18,7 @@ import {
 } from "../lib/accessControl";
 import { cn } from "../lib/cn";
 import { AccessRequestsPanel, type AccessRequestsClient } from "./AccessRequests";
+import { AccessReviewsPanel, type AccessReviewsClient } from "./AccessReviews";
 import { Badge } from "./Badge";
 import { Button } from "./Button";
 import { Card, CardContent } from "./Card";
@@ -31,10 +32,10 @@ import { Spinner } from "./Spinner";
 import { GiveTemporaryRoleDialog, TemporaryRoleBadge, TemporaryRolesPanel, type TemporaryRolesClient } from "./TemporaryRoles";
 
 /**
- * The Requests tab shows only when the client can list and decide requests, and the People tab offers temporary roles
- * only when the client can list and give them.
+ * The Requests and Reviews tabs show only when the client can list and decide them, and the People tab offers temporary
+ * roles only when the client can list and give them.
  */
-export interface AccessControlClient extends Partial<AccessRequestsClient>, Partial<TemporaryRolesClient> {
+export interface AccessControlClient extends Partial<AccessRequestsClient>, Partial<TemporaryRolesClient>, Partial<AccessReviewsClient> {
   getCatalogue(): Promise<AccessModule[]>;
   getRoles(): Promise<AccessRole[]>;
   createRole(name: string): Promise<void>;
@@ -54,11 +55,11 @@ export interface AccessControlViewProps {
   scope: "society" | "platform";
   /** Names of the workspaces a role lets its holder into. */
   portalsOpenedBy?(role: string, permissions: string[]): string[];
-  /** The tab a link in a notification opens: "requests" or "people". Anything else opens the roles. */
+  /** The tab a link in a notification opens: "requests", "reviews" or "people". Anything else opens the roles. */
   startTab?: string | null;
 }
 
-type Tab = "roles" | "people" | "requests" | "permissions" | "history";
+type Tab = "roles" | "people" | "requests" | "reviews" | "permissions" | "history";
 type Notice = { variant: "success" | "error"; text: string };
 
 function people(count: number): string {
@@ -76,7 +77,7 @@ function sourceNote(role: AccessRole, scope: "society" | "platform"): string {
 }
 
 export function AccessControlView({ client, scope, portalsOpenedBy, startTab }: AccessControlViewProps) {
-  const [tab, setTab] = useState<Tab>(startTab === "requests" && client.getRequests ? "requests" : startTab === "people" && client.searchPeople ? "people" : "roles");
+  const [tab, setTab] = useState<Tab>(startTab === "requests" && client.getRequests ? "requests" : startTab === "reviews" && client.getReviews ? "reviews" : startTab === "people" && client.searchPeople ? "people" : "roles");
   const [catalogue, setCatalogue] = useState<AccessModule[]>([]);
   const [roles, setRoles] = useState<AccessRole[] | null>(null);
   const [loadError, setLoadError] = useState("");
@@ -90,6 +91,7 @@ export function AccessControlView({ client, scope, portalsOpenedBy, startTab }: 
   const changes = useMemo(() => permissionChanges(role?.permissions ?? [], draft), [role, draft]);
   const changed = role !== null && changes.added.length + changes.removed.length > 0;
   const requestsClient = client.getRequests && client.approveRequest && client.declineRequest ? client as AccessRequestsClient : null;
+  const reviewsClient = client.getReviews && client.getReviewItems && client.decideReview && client.startReview && client.finishReview && client.scheduleReviews ? client as AccessReviewsClient : null;
   const hasPeople = Boolean(client.getRoleHolders && client.searchPeople && client.setPersonRoles);
 
   const load = useCallback(async (open?: string) => {
@@ -145,7 +147,7 @@ export function AccessControlView({ client, scope, portalsOpenedBy, startTab }: 
   }
   if (!roles) return <div className="grid min-h-64 place-items-center"><Spinner label="Loading roles" /></div>;
 
-  const tabs: [Tab, string][] = [["roles", "Roles"], ...(hasPeople ? [["people", "People"] as [Tab, string]] : []), ...(requestsClient ? [["requests", "Requests"] as [Tab, string]] : []), ["permissions", "All permissions"], ...(client.getHistory ? [["history", "History"] as [Tab, string]] : [])];
+  const tabs: [Tab, string][] = [["roles", "Roles"], ...(hasPeople ? [["people", "People"] as [Tab, string]] : []), ...(requestsClient ? [["requests", "Requests"] as [Tab, string]] : []), ...(reviewsClient ? [["reviews", "Reviews"] as [Tab, string]] : []), ["permissions", "All permissions"], ...(client.getHistory ? [["history", "History"] as [Tab, string]] : [])];
   return (
     <div className="space-y-5 text-left">
       <PageHeader
@@ -156,7 +158,7 @@ export function AccessControlView({ client, scope, portalsOpenedBy, startTab }: 
         actions={<Button onClick={() => leave(() => setCreating(true))}>New role</Button>}
       />
       {notice ? <NotificationBanner variant={notice.variant} onDismiss={() => setNotice(null)}>{notice.text}</NotificationBanner> : null}
-      <div role="tablist" aria-label="Access control" className="flex gap-1 border-b border-[var(--border)]">
+      <div role="tablist" aria-label="Access control" className="flex flex-wrap gap-1 border-b border-[var(--border)]">
         {tabs.map(([id, label]) => (
           <button
             key={id}
@@ -200,6 +202,7 @@ export function AccessControlView({ client, scope, portalsOpenedBy, startTab }: 
       {tab === "people" ? <PeoplePanel client={client} roles={roles} onChanged={() => void load(selected ?? undefined)} /> : null}
       {tab === "permissions" ? <PermissionList catalogue={catalogue} roles={roles} /> : null}
       {tab === "requests" && requestsClient ? <AccessRequestsPanel client={requestsClient} onApproved={() => void load(selected ?? undefined)} /> : null}
+      {tab === "reviews" && reviewsClient ? <AccessReviewsPanel client={reviewsClient} onRemoved={() => void load(selected ?? undefined)} /> : null}
       {tab === "history" ? <HistoryPanel client={client} roles={roles} /> : null}
 
       <CreateRoleDialog

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AccessControlView, MyAccessView } from "./index";
+import { reviewedLabel, reviewResult } from "./components/AccessReviews";
 import { periodLabel } from "./components/TemporaryRoles";
 import { changeTitle, dayLabel, today, permissionChanges, permissionRows, roleLabel, roleNameFrom, searchModules, unlistedPermissions, type AccessChange, type AccessModule } from "./lib/accessControl";
 
@@ -57,6 +58,13 @@ describe("access control", () => {
     expect(changeTitle({ ...change, kind: "TEMPORARY_ROLE_ENDED", until: null })).toBe("Ravi Kumar: Treasurer ended early");
     expect(today()).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(periodLabel({ from: "2027-01-05", until: "2027-01-31", started: false })).toBe(`from ${dayLabel("2027-01-05")} until ${dayLabel("2027-01-31")}`);
+  });
+
+  it("names what a review decided", () => {
+    expect(reviewedLabel({ role: "SPORTS_ADMIN" })).toBe("Sports admin");
+    expect(reviewedLabel({ role: null })).toBe("Individual permissions");
+    expect(reviewResult({ kept: 3, removed: 1, open: 0 })).toBe("3 kept, 1 removed");
+    expect(reviewResult({ kept: 3, removed: 1, open: 2 })).toBe("3 kept, 1 removed, 2 not decided and left as they were");
   });
 
   it("starts by loading", () => {
