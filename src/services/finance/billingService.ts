@@ -1,3 +1,4 @@
+import type { ApprovalProgress } from "./expenseApprovalService";
 import { apiClient } from "../common/apiClient";
 
 export interface BillingExpense {
@@ -10,6 +11,10 @@ export interface BillingExpense {
   receiptUrl?: string;
   status: "PENDING" | "APPROVED" | "REJECTED";
   createdBy?: string;
+  /** Whether the signed-in person may approve or reject it now. */
+  mayDecide?: boolean;
+  /** Set when the society has approval steps. */
+  approval?: ApprovalProgress | null;
   createdAt: string;
 }
 
@@ -57,8 +62,8 @@ export const billingService = {
     return apiClient.post<BillingExpense>(`/expenses/${id}/approve`);
   },
 
-  async rejectExpense(id: number): Promise<BillingExpense> {
-    return apiClient.post<BillingExpense>(`/expenses/${id}/reject`);
+  async rejectExpense(id: number, reason?: string): Promise<BillingExpense> {
+    return apiClient.post<BillingExpense>(`/expenses/${id}/reject`, { reason });
   },
 
   async getInvoices(page = 0, size = 20, status?: string): Promise<PagedResponse<BillingInvoice>> {

@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ledgerFinanceService, type FinanceDocument } from "../../../../services/finance/ledgerFinanceService";
+import { PENDING_APPROVAL } from "../../../../services/finance/expenseApprovalService";
 
 /* New Expense — create form (Expenses group). Converted from new-expense.html:
    paid/unpaid toggle, expense line items with GST/IGST tax breakdown, notes,
@@ -104,7 +105,9 @@ export function NewExpenseView({ onCancel, onSave }: { onCancel: () => void; onS
     };
     try {
       const saved = await ledgerFinanceService.createDocument(payload);
-      toast.success(`Expense ${saved.code ?? ""} saved successfully!`);
+      toast.success(saved.status === PENDING_APPROVAL
+        ? `Expense ${saved.code ?? ""} sent for approval.`
+        : `Expense ${saved.code ?? ""} saved successfully!`);
     } catch {
       toast.error("Failed to save expense.");
       return;

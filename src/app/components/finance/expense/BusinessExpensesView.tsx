@@ -1,8 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ledgerFinanceService } from "../../../../services/finance/ledgerFinanceService";
+import { approvalNote, expenseApprovalService, isUnapproved, PENDING_APPROVAL, REJECTED, type ApprovalProgress } from "../../../../services/finance/expenseApprovalService";
+import { askReason } from "../../../../utils/AlertUtils";
 
-interface ExpenseRow { id: string; date: string; expense: string; paidFrom: string; amount: number; createdBy: string; status: string }
+interface ExpenseRow { id: string; date: string; expense: string; paidFrom: string; amount: number; createdBy: string; status: string; docId?: number; approval?: ApprovalProgress | null }
+
+const WAITING_FOR_ME = "mine";
+const SMALL = { padding: "6px 12px", fontSize: 12.5 };
 
 /* Business Expenses — list page (Expenses group). Converted from expenses.html
    into the shared .ledger-app theme; loads EXPENSE documents from the API. */
@@ -14,42 +19,71 @@ export function BusinessExpensesView({ onNewExpense, canAdd = true }: { onNewExp
 
   const [allExpenses, setAllExpenses] = useState<ExpenseRow[]>([]);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const docs = await ledgerFinanceService.getDocuments("EXPENSE");
-        setAllExpenses(docs.map((d) => ({
-          id: d.code || `#${d.id}`,
-          date: d.docDate || "",
-          expense: d.items?.[0]?.item || "—",
-          paidFrom: d.customerName || "—",
-          amount: d.grandTotal ?? 0,
-          createdBy: "—",
-          status: d.status || "Unpaid",
-        })));
-      } catch {
-        toast.error("Failed to load expenses.");
-      }
-    })();
+  const [deciding, setDeciding] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const docs = await ledgerFinanceService.getDocuments("EXPENSE");
+      setAllExpenses(docs.map((d) => ({
+        id: d.code || `#${d.id}`,
+        date: d.docDate || "",
+        expense: d.items?.[0]?.item || "—",
+        paidFrom: d.customerName || "—",
+        amount: d.grandTotal ?? 0,
+        createdBy: "—",
+        status: d.status || "Unpaid",
+        docId: d.id,
+        approval: d.approval,
+      })));
+    } catch {
+      toast.error("Failed to load expenses.");
+    }
   }, []);
 
+  useEffect(() => { void load(); }, [load]);
+
+  const decide = async (ex: ExpenseRow, approve: boolean) => {
+    if (ex.docId === undefined) return;
+    const reason = approve ? "" : await askReason(`Reject expense ${ex.id}?`, "Reject");
+    if (reason === null) return;
+    setDeciding(true);
+    try {
+      const after = await (approve ? expenseApprovalService.approve(ex.docId) : expenseApprovalService.reject(ex.docId, reason));
+      const next = approve ? approvalNote(after.approval) : "";
+      toast.success(!approve ? `Expense ${ex.id} rejected.`
+        : next ? `Expense ${ex.id} approved. ${next[0].toUpperCase()}${next.slice(1)}.`
+        : `Expense ${ex.id} approved and added to the books.`);
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? err.message : "The decision could not be saved.");
+    } finally {
+      setDeciding(false);
+      void load();
+    }
+  };
+
   const expenses = useMemo(() => allExpenses.filter((e) => {
-    if (statusFilter && e.status.toLowerCase() !== statusFilter.toLowerCase()) return false;
+    if (statusFilter === WAITING_FOR_ME) {
+      if (!e.approval?.mayDecide) return false;
+    } else if (statusFilter && e.status.toLowerCase() !== statusFilter.toLowerCase()) return false;
     if (search && !e.id.toLowerCase().includes(search.toLowerCase()) && !e.paidFrom.toLowerCase().includes(search.toLowerCase()) && !e.expense.toLowerCase().includes(search.toLowerCase())) return false;
     if (periodFilter === "month" && !e.date.startsWith("2026-07")) return false;
     return true;
   }), [allExpenses, statusFilter, search, periodFilter]);
 
+  const booked = useMemo(() => allExpenses.filter((e) => !isUnapproved(e.status)), [allExpenses]);
+  const waitingForMe = allExpenses.filter((e) => e.approval?.mayDecide).length;
+
   const metrics = useMemo(() => {
     let total = 0, unpaid = 0, paid = 0, month = 0;
-    for (const e of allExpenses) {
+    // Only what is in the books counts.
+    for (const e of booked) {
       total += e.amount;
       if (e.status.toLowerCase() === "unpaid") unpaid += e.amount;
       if (e.status.toLowerCase() === "paid") paid += e.amount;
       if (e.date.startsWith("2026-07")) month += e.amount;
     }
     return { total, unpaid, paid, month };
-  }, [allExpenses]);
+  }, [booked]);
 
   const onCardClick = (filter: "all" | "unpaid" | "paid" | "month") => {
     setStatusFilter(filter === "unpaid" || filter === "paid" ? filter : "");
@@ -77,7 +111,7 @@ export function BusinessExpensesView({ onNewExpense, canAdd = true }: { onNewExp
         <div className="stat-card c-total clickable" onClick={() => onCardClick("all")}>
           <p className="stat-label">Total Expenses</p>
           <p className="stat-amt"><span className="cur">INR</span>{metrics.total.toFixed(2)}</p>
-          <p className="stat-sub">{allExpenses.length} expenses</p>
+          <p className="stat-sub">{booked.length} expenses</p>
         </div>
         <div className="stat-card c-pending clickable" onClick={() => onCardClick("unpaid")}>
           <p className="stat-label">Unpaid</p>
@@ -92,9 +126,18 @@ export function BusinessExpensesView({ onNewExpense, canAdd = true }: { onNewExp
         <div className="stat-card c-settled clickable" onClick={() => onCardClick("month")}>
           <p className="stat-label">This Month</p>
           <p className="stat-amt"><span className="cur">INR</span>{metrics.month.toFixed(2)}</p>
-          <p className="stat-sub">{allExpenses.filter((e) => e.date.startsWith("2026-07")).length} expenses</p>
+          <p className="stat-sub">{booked.filter((e) => e.date.startsWith("2026-07")).length} expenses</p>
         </div>
       </div>
+
+      {waitingForMe > 0 && statusFilter !== WAITING_FOR_ME && (
+        <div className="card" style={{ marginBottom: 18 }}>
+          <div className="card-body" style={{ paddingTop: 16, paddingBottom: 16, display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", justifyContent: "space-between" }}>
+            <strong>{waitingForMe === 1 ? "1 expense is waiting for your approval." : `${waitingForMe} expenses are waiting for your approval.`}</strong>
+            <button type="button" className="btn btn-outline" onClick={() => setStatusFilter(WAITING_FOR_ME)}>Show {waitingForMe === 1 ? "it" : "them"}</button>
+          </div>
+        </div>
+      )}
 
       {/* EXPENSES TABLE */}
       <div className="card table-card">
@@ -109,6 +152,9 @@ export function BusinessExpensesView({ onNewExpense, canAdd = true }: { onNewExp
               <option value="">All Expenses</option>
               <option value="unpaid">Unpaid</option>
               <option value="paid">Paid</option>
+              <option value={WAITING_FOR_ME}>Waiting for my approval</option>
+              <option value={PENDING_APPROVAL.toLowerCase()}>Pending approval</option>
+              <option value={REJECTED.toLowerCase()}>Rejected</option>
             </select>
             <select className="filter-select" value={periodFilter} onChange={(e) => setPeriodFilter(e.target.value)}>
               <option value="all">All Time</option>
@@ -200,8 +246,18 @@ export function BusinessExpensesView({ onNewExpense, canAdd = true }: { onNewExp
                     <td>{ex.paidFrom}</td>
                     <td className="amount">₹{ex.amount.toFixed(2)}</td>
                     <td>{ex.createdBy}</td>
-                    <td>{ex.status}</td>
-                    <td></td>
+                    <td>
+                      {ex.status}
+                      {approvalNote(ex.approval) && <div style={{ color: "var(--muted)", fontSize: 12 }}>{approvalNote(ex.approval)}</div>}
+                    </td>
+                    <td>
+                      {ex.approval?.mayDecide && (
+                        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+                          <button type="button" className="btn btn-ghost" style={SMALL} disabled={deciding} aria-label={`Reject ${ex.id}`} onClick={() => void decide(ex, false)}>Reject</button>
+                          <button type="button" className="btn btn-primary" style={SMALL} disabled={deciding} aria-label={`Approve ${ex.id}`} onClick={() => void decide(ex, true)}>Approve</button>
+                        </div>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

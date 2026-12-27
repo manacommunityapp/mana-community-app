@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { isUnapproved } from "../../../../services/finance/expenseApprovalService";
 import { toast } from "sonner";
 import { ledgerFinanceService, type Vendor, type VendorPayment, type FinanceDocument } from "../../../../services/finance/ledgerFinanceService";
 
@@ -141,7 +142,7 @@ export function NewVendorPaymentView({ kind, onSwitchKind, onCancel, onSave }: {
         ]);
         const unpaid = [...pur, ...exp].filter((d) =>
           (d.customerName || "").toLowerCase() === vendor.name.toLowerCase() &&
-          (d.status || "").toLowerCase() !== "paid");
+          (d.status || "").toLowerCase() !== "paid" && !isUnapproved(d.status));
         setUnpaidDocs(unpaid);
         setAllocations({});
       } catch { /* non-fatal */ }
