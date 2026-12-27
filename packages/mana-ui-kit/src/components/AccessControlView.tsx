@@ -15,6 +15,7 @@ import {
   type AccessRole,
 } from "../lib/accessControl";
 import { cn } from "../lib/cn";
+import { AccessRequestsPanel, type AccessRequestsClient } from "./AccessRequests";
 import { Badge } from "./Badge";
 import { Button } from "./Button";
 import { Card, CardContent } from "./Card";
@@ -26,7 +27,8 @@ import { NotificationBanner } from "./NotificationBanner";
 import { PageHeader } from "./PageHeader";
 import { Spinner } from "./Spinner";
 
-export interface AccessControlClient {
+/** The Requests tab shows only when the client can list and decide requests. */
+export interface AccessControlClient extends Partial<AccessRequestsClient> {
   getCatalogue(): Promise<AccessModule[]>;
   getRoles(): Promise<AccessRole[]>;
   createRole(name: string): Promise<void>;
@@ -46,9 +48,11 @@ export interface AccessControlViewProps {
   scope: "society" | "platform";
   /** Names of the workspaces a role lets its holder into. */
   portalsOpenedBy?(role: string, permissions: string[]): string[];
+  /** Opens on the requests, for a link in a notification. */
+  startWithRequests?: boolean;
 }
 
-type Tab = "roles" | "people" | "permissions" | "history";
+type Tab = "roles" | "people" | "requests" | "permissions" | "history";
 type Notice = { variant: "success" | "error"; text: string };
 
 function messageOf(cause: unknown): string {
@@ -69,8 +73,8 @@ function sourceNote(role: AccessRole, scope: "society" | "platform"): string {
   return "Follows the shared settings. Saving a change makes it your society's own.";
 }
 
-export function AccessControlView({ client, scope, portalsOpenedBy }: AccessControlViewProps) {
-  const [tab, setTab] = useState<Tab>("roles");
+export function AccessControlView({ client, scope, portalsOpenedBy, startWithRequests = false }: AccessControlViewProps) {
+  const [tab, setTab] = useState<Tab>(startWithRequests && client.getRequests ? "requests" : "roles");
   const [catalogue, setCatalogue] = useState<AccessModule[]>([]);
   const [roles, setRoles] = useState<AccessRole[] | null>(null);
   const [loadError, setLoadError] = useState("");
@@ -83,6 +87,7 @@ export function AccessControlView({ client, scope, portalsOpenedBy }: AccessCont
   const role = roles?.find((entry) => entry.name === selected) ?? null;
   const changes = useMemo(() => permissionChanges(role?.permissions ?? [], draft), [role, draft]);
   const changed = role !== null && changes.added.length + changes.removed.length > 0;
+  const requestsClient = client.getRequests && client.approveRequest && client.declineRequest ? client as AccessRequestsClient : null;
   const hasPeople = Boolean(client.getRoleHolders && client.searchPeople && client.setPersonRoles);
 
   const load = useCallback(async (open?: string) => {
@@ -138,7 +143,7 @@ export function AccessControlView({ client, scope, portalsOpenedBy }: AccessCont
   }
   if (!roles) return <div className="grid min-h-64 place-items-center"><Spinner label="Loading roles" /></div>;
 
-  const tabs: [Tab, string][] = [["roles", "Roles"], ...(hasPeople ? [["people", "People"] as [Tab, string]] : []), ["permissions", "All permissions"], ...(client.getHistory ? [["history", "History"] as [Tab, string]] : [])];
+  const tabs: [Tab, string][] = [["roles", "Roles"], ...(hasPeople ? [["people", "People"] as [Tab, string]] : []), ...(requestsClient ? [["requests", "Requests"] as [Tab, string]] : []), ["permissions", "All permissions"], ...(client.getHistory ? [["history", "History"] as [Tab, string]] : [])];
   return (
     <div className="space-y-5 text-left">
       <PageHeader
@@ -192,6 +197,7 @@ export function AccessControlView({ client, scope, portalsOpenedBy }: AccessCont
       ) : null}
       {tab === "people" ? <PeoplePanel client={client} roles={roles} onChanged={() => void load(selected ?? undefined)} /> : null}
       {tab === "permissions" ? <PermissionList catalogue={catalogue} roles={roles} /> : null}
+      {tab === "requests" && requestsClient ? <AccessRequestsPanel client={requestsClient} onApproved={() => void load(selected ?? undefined)} /> : null}
       {tab === "history" ? <HistoryPanel client={client} roles={roles} /> : null}
 
       <CreateRoleDialog

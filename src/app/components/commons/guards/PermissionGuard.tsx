@@ -1,4 +1,4 @@
-import { Navigate } from "react-router";
+import { Link, Navigate } from "react-router";
 import { useAuth } from "../../../../contexts/AuthContext";
 import { ShieldAlert, PackageX, Loader2 } from "lucide-react";
 import { getModuleDisplayLabel, isModuleEnabledForUser } from "../../../../constants/modules";
@@ -188,8 +188,9 @@ function renderAccessDenied() {
       <h2 className="text-xl font-extrabold text-slate-900 mb-2">Access Denied</h2>
       <p className="text-slate-500 text-xs mt-1 max-w-sm mb-6 leading-relaxed font-semibold">
         Your active security role profile does not grant you permissions to access this view.
-        Please contact your community administrator if you believe this is an error.
+        You can ask your community administrator for a role that does.
       </p>
+      <Link to="/my-access" className="mb-3 text-sm font-bold text-indigo-700 underline">Ask for access</Link>
       <button
         onClick={() => window.history.back()}
         className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg transition-colors shadow-sm active:scale-95 cursor-pointer"

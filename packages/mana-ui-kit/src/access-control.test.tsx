@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AccessControlView } from "./index";
+import { AccessControlView, MyAccessView } from "./index";
 import { changeTitle, permissionChanges, permissionRows, roleLabel, roleNameFrom, searchModules, unlistedPermissions, type AccessChange, type AccessModule } from "./lib/accessControl";
 
 const modules: AccessModule[] = [
@@ -52,5 +52,7 @@ describe("access control", () => {
   it("starts by loading", () => {
     const client = { getCatalogue: async () => modules, getRoles: async () => [], createRole: async () => {}, saveRole: async () => {}, deleteRole: async () => {} };
     expect(renderToStaticMarkup(<AccessControlView client={client} scope="platform" />)).toContain("Loading roles");
+    const mine = { getRequestableRoles: async () => [], getMyRequests: async () => [], askForRole: async () => {}, withdrawRequest: async () => {} };
+    expect(renderToStaticMarkup(<MyAccessView client={mine} />)).toContain("Loading access requests");
   });
 });
