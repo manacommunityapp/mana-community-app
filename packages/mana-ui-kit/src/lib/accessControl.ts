@@ -33,6 +33,27 @@ export interface AccessPerson {
   roles: string[];
 }
 
+/** One change to a role, or to what a person holds. */
+export interface AccessChange {
+  id: number;
+  kind: "ROLE_CREATED" | "ROLE_DELETED" | "PERMISSIONS_CHANGED" | "PERMISSIONS_RESET" | "PERSON_ROLES_CHANGED" | "PERSON_PERMISSIONS_CHANGED";
+  role: string | null;
+  personId: number | null;
+  personName: string | null;
+  added: string[];
+  removed: string[];
+  /** Null when nobody was signed in, or the account is gone. */
+  changedBy: string | null;
+  changedAt: string;
+}
+
+export interface AccessChangePage {
+  content: AccessChange[];
+  page: number;
+  totalElements: number;
+  totalPages: number;
+}
+
 export const ACCESS_ACTIONS: readonly { action: AccessAction; label: string }[] = [
   { action: "VIEW", label: "View" },
   { action: "CREATE", label: "Create" },
@@ -95,6 +116,20 @@ export function searchModules(modules: readonly AccessModule[], query: string): 
 export function roleLabel(name: string): string {
   const words = name.replace(/[_\s]+/g, " ").trim().toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** What happened, as a heading: "Gardener: permissions changed". */
+export function changeTitle(change: AccessChange): string {
+  const role = change.role ? roleLabel(change.role) : "Role";
+  const person = change.personName ?? "Someone who has left";
+  switch (change.kind) {
+    case "ROLE_CREATED": return `${role}: created`;
+    case "ROLE_DELETED": return `${role}: deleted`;
+    case "PERMISSIONS_CHANGED": return `${role}: permissions changed`;
+    case "PERMISSIONS_RESET": return `${role}: went back to the standard settings`;
+    case "PERSON_ROLES_CHANGED": return `${person}: roles changed`;
+    case "PERSON_PERMISSIONS_CHANGED": return `${person}: own permissions changed`;
+  }
 }
 
 /** Role names are stored in capitals with underscores. Null when the name cannot be used. */

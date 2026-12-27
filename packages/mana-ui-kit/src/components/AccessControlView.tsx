@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   ACCESS_ACTIONS,
+  changeTitle,
   permissionChanges,
   permissionRows,
   roleLabel,
   roleNameFrom,
   searchModules,
   unlistedPermissions,
+  type AccessChange,
+  type AccessChangePage,
   type AccessModule,
   type AccessPerson,
   type AccessRole,
@@ -33,6 +36,8 @@ export interface AccessControlClient {
   getRoleHolders?(name: string): Promise<AccessPerson[]>;
   searchPeople?(query: string): Promise<AccessPerson[]>;
   setPersonRoles?(id: number, roles: string[]): Promise<void>;
+  /** The History tab shows only when this is given. Newest first; the first page is 0. */
+  getHistory?(role: string | null, page: number): Promise<AccessChangePage>;
 }
 
 export interface AccessControlViewProps {
@@ -43,7 +48,7 @@ export interface AccessControlViewProps {
   portalsOpenedBy?(role: string, permissions: string[]): string[];
 }
 
-type Tab = "roles" | "people" | "permissions";
+type Tab = "roles" | "people" | "permissions" | "history";
 type Notice = { variant: "success" | "error"; text: string };
 
 function messageOf(cause: unknown): string {
@@ -124,7 +129,7 @@ export function AccessControlView({ client, scope, portalsOpenedBy }: AccessCont
 
   if (loadError) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-4 text-left">
         <PageHeader title="Roles & permissions" />
         <NotificationBanner variant="error" title="Roles could not be loaded">{loadError}</NotificationBanner>
         <Button variant="outline" onClick={() => void load()}>Try again</Button>
@@ -133,9 +138,9 @@ export function AccessControlView({ client, scope, portalsOpenedBy }: AccessCont
   }
   if (!roles) return <div className="grid min-h-64 place-items-center"><Spinner label="Loading roles" /></div>;
 
-  const tabs: [Tab, string][] = [["roles", "Roles"], ...(hasPeople ? [["people", "People"] as [Tab, string]] : []), ["permissions", "All permissions"]];
+  const tabs: [Tab, string][] = [["roles", "Roles"], ...(hasPeople ? [["people", "People"] as [Tab, string]] : []), ["permissions", "All permissions"], ...(client.getHistory ? [["history", "History"] as [Tab, string]] : [])];
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 text-left">
       <PageHeader
         title={scope === "platform" ? "Role templates" : "Roles & permissions"}
         description={scope === "platform"
@@ -187,6 +192,7 @@ export function AccessControlView({ client, scope, portalsOpenedBy }: AccessCont
       ) : null}
       {tab === "people" ? <PeoplePanel client={client} roles={roles} onChanged={() => void load(selected ?? undefined)} /> : null}
       {tab === "permissions" ? <PermissionList catalogue={catalogue} roles={roles} /> : null}
+      {tab === "history" ? <HistoryPanel client={client} roles={roles} /> : null}
 
       <CreateRoleDialog
         open={creating}
@@ -562,6 +568,88 @@ function PeoplePanel({ client, roles, onChanged }: { client: AccessControlClient
         </div>
       </Modal>
     </div>
+  );
+}
+
+function HistoryPanel({ client, roles }: { client: AccessControlClient; roles: AccessRole[] }) {
+  const [role, setRole] = useState("");
+  const [page, setPage] = useState(0);
+  const [found, setFound] = useState<AccessChangePage | null>(null);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let current = true;
+    setError("");
+    setFound(null);
+    client.getHistory!(role || null, page)
+      .then((result) => { if (current) setFound(result); })
+      .catch((cause: unknown) => { if (current) setError(messageOf(cause)); });
+    return () => { current = false; };
+  }, [client, role, page, attempt]);
+
+  return (
+    <div className="space-y-4">
+      <label className="block max-w-sm space-y-1.5 text-sm font-medium">Changes to
+        <Select value={role} onChange={(event) => { setRole(event.target.value); setPage(0); }}>
+          <option value="">Every role and person</option>
+          {roles.map((entry) => <option key={entry.name} value={entry.name}>{roleLabel(entry.name)}</option>)}
+        </Select>
+      </label>
+      {error ? (
+        <NotificationBanner variant="error" title="The history could not be loaded">
+          {error} <button type="button" className="font-medium underline" onClick={() => setAttempt(attempt + 1)}>Try again</button>
+        </NotificationBanner>
+      ) : null}
+      {!found && !error ? <div className="grid min-h-40 place-items-center"><Spinner label="Loading history" /></div> : null}
+      {found?.content.length === 0 ? (
+        <EmptyState title="No changes yet" description="Every change to a role, or to who holds one, is listed here from now on." />
+      ) : null}
+      {found?.content.length ? (
+        <ul aria-label="Changes, newest first" className="divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-[var(--card)]">
+          {found.content.map((change) => <ChangeEntry key={change.id} change={change} />)}
+        </ul>
+      ) : null}
+      {found && found.totalPages > 1 ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+          <span>Page {found.page + 1} of {found.totalPages}, {found.totalElements} changes</span>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>Newer</Button>
+            <Button size="sm" variant="outline" disabled={page + 1 >= found.totalPages} onClick={() => setPage(page + 1)}>Older</Button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function ChangeEntry({ change }: { change: AccessChange }) {
+  const label = change.kind === "PERSON_ROLES_CHANGED" ? roleLabel : (name: string) => name;
+  const when = new Date(change.changedAt);
+  return (
+    <li className="space-y-1.5 p-4 text-sm">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <span className="font-semibold">{changeTitle(change)}</span>
+        <span className="text-xs text-[var(--muted-foreground)]">
+          {change.changedBy ? `${change.changedBy}, ` : ""}
+          <time dateTime={change.changedAt}>{Number.isNaN(when.getTime()) ? change.changedAt : when.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</time>
+        </span>
+      </div>
+      <ChangedNames word="Added" names={change.added.map(label)} />
+      <ChangedNames word="Removed" names={change.removed.map(label)} />
+    </li>
+  );
+}
+
+/** A role can gain or lose dozens at once, so a long list opens on request. */
+function ChangedNames({ word, names }: { word: string; names: string[] }) {
+  if (names.length === 0) return null;
+  if (names.length <= 6) return <p><span className="text-[var(--muted-foreground)]">{word}:</span> {names.join(", ")}</p>;
+  return (
+    <details>
+      <summary className="cursor-pointer"><span className="text-[var(--muted-foreground)]">{word}:</span> {names.length}, show all</summary>
+      <p className="mt-1">{names.join(", ")}</p>
+    </details>
   );
 }
 
