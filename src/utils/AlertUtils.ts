@@ -54,3 +54,21 @@ export async function confirmAction(
 
   return result.isConfirmed;
 }
+
+/** Asks for a reason. Returns null when the person changes their mind. */
+export async function askReason(title: string, confirmButtonText: string): Promise<string | null> {
+  const result = await Swal.fire({
+    title,
+    input: "textarea",
+    inputLabel: "Reason",
+    inputAttributes: { maxlength: "500" },
+    inputValidator: (value) => (value.trim() ? undefined : "Write a short reason."),
+    showCancelButton: true,
+    confirmButtonColor: "#2563EB",
+    cancelButtonColor: "#EF4444",
+    confirmButtonText,
+    cancelButtonText: "Cancel",
+    reverseButtons: true,
+  });
+  return result.isConfirmed ? String(result.value).trim() : null;
+}

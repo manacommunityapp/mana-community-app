@@ -24,6 +24,8 @@ import { toast, Toaster } from "sonner";
 import { useAuth } from "../../../contexts/AuthContext";
 import { billingService, type BillingExpense, type BillingInvoice } from "../../../services/finance/billingService";
 import { automationService } from "../../../services/automation/automationService";
+import { approvalNote } from "../../../services/finance/expenseApprovalService";
+import { askReason } from "../../../utils/AlertUtils";
 import { cn } from "../ui/utils";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -207,21 +209,25 @@ export function ExpensesDashboard() {
 
   const handleApproveExpense = async (id: number) => {
     try {
-      await billingService.approveExpense(id);
-      toast.success("Expense approved & invoices generated for residents!");
+      const after = await billingService.approveExpense(id);
+      toast.success(after?.status === "PENDING"
+        ? "Your approval is saved. The expense now waits for the next step."
+        : "Expense approved & invoices generated for residents!");
       fetchExpenses();
-    } catch {
-      toast.error("Failed to approve expense");
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? err.message : "Failed to approve expense");
     }
   };
 
-  const handleRejectExpense = async (id: number) => {
+  const handleRejectExpense = async (expense: BillingExpense) => {
+    const reason = expense.approval ? await askReason(`Reject "${expense.title}"?`, "Reject") : undefined;
+    if (reason === null) return;
     try {
-      await billingService.rejectExpense(id);
+      await billingService.rejectExpense(expense.id, reason);
       toast.success("Expense request rejected");
       fetchExpenses();
-    } catch {
-      toast.error("Failed to reject expense");
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? err.message : "Failed to reject expense");
     }
   };
 
@@ -537,12 +543,13 @@ export function ExpensesDashboard() {
                         }`}>
                           {expense.status.charAt(0) + expense.status.slice(1).toLowerCase()}
                         </span>
+                        {approvalNote(expense.approval) && <div className="text-xs text-[#6b7094] mt-1">{approvalNote(expense.approval)}</div>}
                       </td>
                       <td className="px-6 py-4 text-right">
-                        {expense.status === "PENDING" && (
+                        {expense.status === "PENDING" && expense.mayDecide !== false && (
                           <div className="flex gap-2 justify-end">
                             <button
-                              onClick={() => handleRejectExpense(expense.id)}
+                              onClick={() => handleRejectExpense(expense)}
                               className="p-1 text-[#6b7094] hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
                               title="Reject Expense"
                             >

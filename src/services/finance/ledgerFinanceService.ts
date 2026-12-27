@@ -1,4 +1,5 @@
 import { apiClient } from "../common/apiClient";
+import type { ApprovalProgress } from "./expenseApprovalService";
 
 /* ──────────────────────────────────────────────────────────────────────────
    Income & Expense (Ledger) finance API.
@@ -56,6 +57,8 @@ export interface FinanceDocument {
   tax?: number;
   otherCharges?: number;
   grandTotal?: number;
+  /** Set on an expense that is waiting for approval or was refused. */
+  approval?: ApprovalProgress | null;
   items: FinanceDocumentLine[];
 }
 
