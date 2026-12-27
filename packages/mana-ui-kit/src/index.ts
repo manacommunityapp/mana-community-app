@@ -109,4 +109,4 @@ export type {
 
 export { AccessControlView } from "./components/AccessControlView";
 export type { AccessControlClient, AccessControlViewProps } from "./components/AccessControlView";
-export type { AccessAction, AccessModule, AccessPermission, AccessPerson, AccessRole } from "./lib/accessControl";
+export type { AccessAction, AccessChange, AccessChangePage, AccessModule, AccessPermission, AccessPerson, AccessRole } from "./lib/accessControl";

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AccessControlView } from "./index";
-import { permissionChanges, permissionRows, roleLabel, roleNameFrom, searchModules, unlistedPermissions, type AccessModule } from "./lib/accessControl";
+import { changeTitle, permissionChanges, permissionRows, roleLabel, roleNameFrom, searchModules, unlistedPermissions, type AccessChange, type AccessModule } from "./lib/accessControl";
 
 const modules: AccessModule[] = [
   { key: "BOOKINGS", label: "Bookings", enabled: true, permissions: [
@@ -40,6 +40,13 @@ describe("access control", () => {
     expect(roleNameFrom(" Pool attendant ")).toBe("POOL_ATTENDANT");
     expect(roleNameFrom("ROLE_ADMIN")).toBeNull();
     expect(roleNameFrom("x")).toBeNull();
+  });
+
+  it("says what a change was about", () => {
+    const change: AccessChange = { id: 1, kind: "PERMISSIONS_CHANGED", role: "POOL_ATTENDANT", personId: null, personName: null, added: ["View Feed"], removed: [], changedBy: "Asha Rao", changedAt: "2026-12-27T10:00:00" };
+    expect(changeTitle(change)).toBe("Pool attendant: permissions changed");
+    expect(changeTitle({ ...change, kind: "PERSON_ROLES_CHANGED", role: null, personId: 4, personName: "Ravi Kumar" })).toBe("Ravi Kumar: roles changed");
+    expect(changeTitle({ ...change, kind: "PERSON_ROLES_CHANGED", role: null, personId: 4 })).toBe("Someone who has left: roles changed");
   });
 
   it("starts by loading", () => {
