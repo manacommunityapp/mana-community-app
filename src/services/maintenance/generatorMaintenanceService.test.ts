@@ -1,76 +1,115 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { apiClient } from "../common/apiClient";
 import { generatorMaintenanceService } from "./generatorMaintenanceService";
+
+vi.mock("../common/apiClient", () => ({ apiClient: { get: vi.fn(), post: vi.fn() } }));
+
+const get = vi.mocked(apiClient.get);
+const post = vi.mocked(apiClient.post);
+
+const generator = { id: 7, name: "Main generator" };
+const run = {
+  id: 31,
+  generator,
+  startTime: "2026-05-20T10:00:00",
+  endTime: "2026-05-20T12:00:00",
+  durationHours: 2,
+  startFuelLiters: 600,
+  endFuelLiters: 560,
+  dieselConsumedLiters: 40,
+  unitsGeneratedKwh: 140,
+  fuelEfficiencyKwhPerL: 3.5,
+  reason: "GRID_OUTAGE",
+};
+const newRun = {
+  generatorId: "7",
+  startTime: "2026-05-20T10:00",
+  endTime: "2026-05-20T12:00",
+  startFuelLiters: 600,
+  endFuelLiters: 560,
+  unitsGeneratedKwh: 140,
+  reason: "GRID_OUTAGE" as const,
+};
+const newRefill = { generatorId: "7", refillDate: "2026-05-21", quantityLiters: 100, pricePerLiter: 90 };
+const newService = {
+  generatorId: "7",
+  serviceType: "B_CHECK_250H" as const,
+  serviceDate: "2026-05-22",
+  runHoursAtService: 250,
+  cost: 0,
+  partsReplaced: ["Oil filter", "Fuel filter"],
+  status: "COMPLETED" as const,
+};
 
 describe("generatorMaintenanceService", () => {
   beforeEach(() => {
-    // Clear storage keys if needed or rely on default test isolation
+    get.mockReset();
+    post.mockReset();
   });
 
-  it("should return the list of community generators", async () => {
-    const gens = await generatorMaintenanceService.getGenerators();
-    expect(gens.length).toBeGreaterThanOrEqual(2);
-    expect(gens[0].capacityKva).toBe(380);
-    expect(gens[0].fuelTankCapacityLiters).toBe(800);
+  it("returns an empty list when the server holds no generators", async () => {
+    get.mockResolvedValue([]);
+    await expect(generatorMaintenanceService.getGenerators()).resolves.toEqual([]);
   });
 
-  it("should calculate run duration and fuel efficiency when logging a generator run", async () => {
-    const gens = await generatorMaintenanceService.getGenerators();
-    const targetGen = gens[0];
-    const initialHours = targetGen.totalRunHours;
-
-    const startTime = "2026-05-20T10:00:00.000Z";
-    const endTime = "2026-05-20T12:00:00.000Z"; // 2 hours
-
-    const run = await generatorMaintenanceService.logRun({
-      generatorId: targetGen.id,
-      startTime,
-      endTime,
-      startFuelLiters: 600,
-      endFuelLiters: 560, // 40 Liters consumed
-      unitsGeneratedKwh: 140, // 140 / 40 = 3.5 kWh/L
-      reason: "GRID_OUTAGE",
-      operatorName: "Test Operator",
-    });
-
-    expect(run.durationHours).toBe(2.0);
-    expect(run.dieselConsumedLiters).toBe(40.0);
-    expect(run.fuelEfficiencyKwhPerLiter).toBe(3.5);
-
-    // Verify generator totalRunHours was incremented
-    const updatedGen = await generatorMaintenanceService.getGeneratorById(targetGen.id);
-    expect(updatedGen?.totalRunHours).toBeCloseTo(initialHours + 2.0);
-    expect(updatedGen?.currentFuelLiters).toBe(560);
+  it("keeps readings that nobody has recorded as null", async () => {
+    get.mockResolvedValue([{ ...generator, batteryVoltage: null, coolantTempCelsius: null, oilPressureBar: null }]);
+    const [first] = await generatorMaintenanceService.getGenerators();
+    expect(first).toMatchObject({ id: "7", batteryVoltage: null, coolantTempCelsius: null, oilPressureBar: null });
   });
 
-  it("should calculate totalCost and update fuel tank level when logging a refill", async () => {
-    const gens = await generatorMaintenanceService.getGenerators();
-    const targetGen = gens[0];
-    const initialFuel = targetGen.currentFuelLiters;
-
-    const refill = await generatorMaintenanceService.logFuelRefill({
-      generatorId: targetGen.id,
-      refillDate: "2026-05-21",
-      quantityLiters: 100,
-      pricePerLiter: 90.0,
-      supplierName: "Test Oil",
-      billNumber: "BILL-999",
-      enteredBy: "Test Engineer",
-    });
-
-    expect(refill.totalCost).toBe(9000.0);
-
-    const updatedGen = await generatorMaintenanceService.getGeneratorById(targetGen.id);
-    expect(updatedGen?.currentFuelLiters).toBe(Math.min(targetGen.fuelTankCapacityLiters, initialFuel + 100));
+  it("reads the runs of one generator and flattens the server's record", async () => {
+    get.mockResolvedValue([run]);
+    const [log] = await generatorMaintenanceService.getRunLogs("7");
+    expect(get).toHaveBeenCalledWith("/v1/generator-maintenance/runs?generatorId=7");
+    expect(log).toMatchObject({ id: "31", generatorId: "7", fuelEfficiencyKwhPerLiter: 3.5 });
+    expect(log).not.toHaveProperty("generator");
   });
 
-  it("should correctly evaluate 250h B-check service alerts", async () => {
+  it("returns the run as the server worked it out", async () => {
+    post.mockResolvedValue(run);
+    const saved = await generatorMaintenanceService.logRun(newRun);
+    expect(post).toHaveBeenCalledWith("/v1/generator-maintenance/runs", newRun);
+    expect(saved).toMatchObject({ durationHours: 2, dieselConsumedLiters: 40 });
+  });
+
+  it("sends replaced parts as text and reads them back as a list", async () => {
+    post.mockResolvedValue({ ...newService, id: 5, generator, partsReplaced: "Oil filter, Fuel filter" });
+    const saved = await generatorMaintenanceService.recordService(newService);
+    expect(post.mock.calls[0][1]).toMatchObject({ partsReplaced: "Oil filter, Fuel filter" });
+    expect(saved.partsReplaced).toEqual(["Oil filter", "Fuel filter"]);
+
+    get.mockResolvedValue([{ id: 6, generator, partsReplaced: null }]);
+    expect((await generatorMaintenanceService.getServiceRecords())[0].partsReplaced).toEqual([]);
+  });
+
+  it("marks a service overdue from the server's severity", async () => {
+    get.mockResolvedValue([
+      { generatorId: 7, alertSeverity: "OVERDUE" },
+      { generatorId: 8, alertSeverity: "UPCOMING" },
+    ]);
     const alerts = await generatorMaintenanceService.checkServiceAlerts();
-    expect(alerts.length).toBeGreaterThanOrEqual(2);
+    expect(alerts.map((alert) => [alert.generatorId, alert.isOverdue])).toEqual([["7", true], ["8", false]]);
+  });
 
-    // Generator 2 has 642 total hours and last service at 385 hours (257 hrs elapsed > 250h limit)
-    const gen2Alert = alerts.find((a) => a.generatorId === "gen-02");
-    expect(gen2Alert).toBeDefined();
-    expect(gen2Alert?.isOverdue).toBe(true);
-    expect(gen2Alert?.alertSeverity).toBe("OVERDUE");
+  it.each([
+    ["generators", () => generatorMaintenanceService.getGenerators()],
+    ["runs", () => generatorMaintenanceService.getRunLogs("7")],
+    ["services", () => generatorMaintenanceService.getServiceRecords("7")],
+    ["refills", () => generatorMaintenanceService.getFuelRefills("7")],
+    ["contracts", () => generatorMaintenanceService.getAmcContracts("7")],
+    ["alerts", () => generatorMaintenanceService.checkServiceAlerts("7")],
+  ])("reports it when %s cannot be loaded", async (_name, load) => {
+    get.mockRejectedValue(new Error("offline"));
+    await expect(load()).rejects.toThrow("offline");
+  });
+
+  it.each([
+    ["run", () => generatorMaintenanceService.logRun(newRun)],
+    ["refill", () => generatorMaintenanceService.logFuelRefill(newRefill)],
+    ["service", () => generatorMaintenanceService.recordService(newService)],
+  ])("reports it when a %s cannot be saved", async (_name, save) => {
+    post.mockRejectedValue(new Error("refused"));
+    await expect(save()).rejects.toThrow("refused");
   });
 });

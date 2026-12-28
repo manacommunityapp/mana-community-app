@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Droplets,
   Activity,
@@ -17,7 +17,7 @@ import {
   CheckCircle2,
   Filter,
 } from "lucide-react";
-import { toast, Toaster } from "sonner";
+import { toast } from "sonner";
 import { NavLink } from "react-router";
 import {
   waterMaintenanceService,
@@ -33,23 +33,118 @@ import {
   automationService,
   type WaterLeakSentinelResponse,
 } from "../../../services/automation/automationService";
+import { LoadProblem, NothingRecorded } from "./MaintenanceStates";
+import {
+  NOT_RECORDED,
+  auditRan,
+  dateField,
+  latestQualityTest,
+  monthsAfter,
+  percentOf,
+  problemMessage,
+  reading,
+  waterAuditInput,
+  words,
+} from "./maintenanceFigures";
 
 type ActiveTab = "overview" | "tankers" | "pumps" | "treatment" | "quality" | "cleaning";
 
-const DEFAULT_DATE_STRING = "2026-11-19";
+interface WaterRecords {
+  tanks: WaterStorageTank[];
+  tankers: WaterTankerDelivery[];
+  pumps: WaterPump[];
+  treatmentLogs: WaterTreatmentLog[];
+  qualityTests: WaterQualityTest[];
+  cleaningSchedules: TankCleaningSchedule[];
+  summary: WaterOverviewSummary;
+}
+
+async function fetchRecords(): Promise<WaterRecords> {
+  const tanksLoading = waterMaintenanceService.getStorageTanks();
+  const [tanks, tankers, pumps, treatmentLogs, qualityTests, cleaningSchedules, summary] = await Promise.all([
+    tanksLoading,
+    waterMaintenanceService.getTankerDeliveries(),
+    waterMaintenanceService.getPumps(),
+    waterMaintenanceService.getTreatmentLogs(),
+    waterMaintenanceService.getQualityTests(),
+    tanksLoading.then((loaded) => waterMaintenanceService.getCleaningSchedules(loaded)),
+    waterMaintenanceService.getOverviewSummary(),
+  ]);
+  return { tanks, tankers, pumps, treatmentLogs, qualityTests, cleaningSchedules, summary };
+}
+
+const EMPTY_TANKER_FORM = {
+  vendorName: "",
+  vehicleNumber: "",
+  capacityLiters: "",
+  cost: "",
+  invoiceNumber: "",
+  driverPhone: "",
+  targetTankId: "",
+  approvedBy: "",
+  notes: "",
+};
+
+const EMPTY_QUALITY_FORM = {
+  sourceLocation: "WTP_OUTLET" as WaterQualityTest["sourceLocation"],
+  ph: "",
+  tdsPpm: "",
+  hardnessPpm: "",
+  residualChlorinePpm: "",
+  testedBy: "",
+};
+
+const EMPTY_TREATMENT_FORM = {
+  plantType: "WTP" as WaterTreatmentLog["plantType"],
+  operationType: "MGF_BACKWASH" as WaterTreatmentLog["operationType"],
+  quantityUsedKg: "",
+  operatorName: "",
+  notes: "",
+};
+
+const EMPTY_CLEANING_FORM = {
+  tankId: "",
+  lastCleanedDate: "",
+  nextDueDate: "",
+  cleaningType: "MECHANIZED_DEWATERING_UV" as TankCleaningSchedule["cleaningType"],
+  vendorName: "",
+  cost: "",
+  notes: "",
+};
 
 export function WaterMaintenanceDashboard() {
   const [activeTab, setActiveTab] = useState<ActiveTab>("overview");
   const [loading, setLoading] = useState<boolean>(true);
 
-  // Data states
-  const [tanks, setTanks] = useState<WaterStorageTank[]>([]);
-  const [tankers, setTankers] = useState<WaterTankerDelivery[]>([]);
-  const [pumps, setPumps] = useState<WaterPump[]>([]);
-  const [treatmentLogs, setTreatmentLogs] = useState<WaterTreatmentLog[]>([]);
-  const [qualityTests, setQualityTests] = useState<WaterQualityTest[]>([]);
-  const [cleaningSchedules, setCleaningSchedules] = useState<TankCleaningSchedule[]>([]);
-  const [summary, setSummary] = useState<WaterOverviewSummary | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [reloadKey, setReloadKey] = useState<number>(0);
+  const [records, setRecords] = useState<WaterRecords | null>(null);
+  const [saving, setSaving] = useState<boolean>(false);
+  const [switchingPumpId, setSwitchingPumpId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let isMounted = true;
+    fetchRecords()
+      .then((loaded) => {
+        if (!isMounted) return;
+        setRecords(loaded);
+        setLoadError(null);
+      })
+      .catch((err: unknown) => {
+        if (isMounted) setLoadError(err ?? new Error());
+      })
+      .finally(() => {
+        if (isMounted) setLoading(false);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, [reloadKey]);
+
+  const reload = () => {
+    setLoading(true);
+    setReloadKey((key) => key + 1);
+  };
 
   // Filters
   const [tankerSearch, setTankerSearch] = useState<string>("");
@@ -67,18 +162,15 @@ export function WaterMaintenanceDashboard() {
   const [showWaterAuditModal, setShowWaterAuditModal] = useState<boolean>(false);
 
   const handleAuditWaterLoss = async () => {
+    const input = records && waterAuditInput(records.tanks, records.tankers, records.qualityTests, new Date());
+    if (!input) {
+      toast.error("Record at least one tank and one water test first. The check works from those.");
+      return;
+    }
     setIsAuditingWater(true);
     try {
-      const res = await automationService.auditWaterLeaksAndTankers({
-        sumpCapacityLiters: summary?.totalCapacityLiters || 450000,
-        currentSumpLevelLiters: summary?.currentStorageLiters || 280000,
-        overheadTankLevelLiters: 95000,
-        inflowFromMetersLiters: 48000,
-        tankerReceiptsTodayLiters: (summary?.totalTankersThisMonth || 1) * 12000,
-        testedTds: qualityTests[0]?.tdsPpm || 240,
-        testedPh: qualityTests[0]?.ph || 7.2,
-        monitoredHours: 24,
-      });
+      const res = await automationService.auditWaterLeaksAndTankers(input);
+      if (!auditRan(res)) throw new Error("The water check returned no result");
       setWaterAuditResult(res);
       setShowWaterAuditModal(true);
     } catch (err) {
@@ -90,220 +182,158 @@ export function WaterMaintenanceDashboard() {
   };
 
   // Modal Forms
-  const [tankerForm, setTankerForm] = useState({
-    vendorName: "",
-    vehicleNumber: "",
-    capacityLiters: 12000,
-    cost: 1250,
-    invoiceNumber: "",
-    driverPhone: "",
-    targetTankId: "",
-    approvedBy: "Security Main Gate",
-    notes: "",
-  });
-
-  const [qualityForm, setQualityForm] = useState({
-    sourceLocation: "WTP_OUTLET" as WaterQualityTest["sourceLocation"],
-    ph: 7.2,
-    tdsPpm: 210,
-    hardnessPpm: 150,
-    residualChlorinePpm: 0.4,
-    turbidityNtu: 0.6,
-    testedBy: "In-House Facility Tech",
-  });
-
-  const [treatmentForm, setTreatmentForm] = useState({
-    plantType: "WTP" as "WTP" | "STP",
-    operationType: "MGF_BACKWASH" as WaterTreatmentLog["operationType"],
-    quantityUsedKg: 0,
-    operatorName: "WTP Operator",
-    notes: "",
-  });
-
-  const [cleaningForm, setCleaningForm] = useState({
-    tankId: "",
-    lastCleanedDate: DEFAULT_DATE_STRING,
-    nextDueDate: "2027-05-19",
-    cleaningType: "MECHANIZED_DEWATERING_UV" as TankCleaningSchedule["cleaningType"],
-    vendorName: "AquaClean Tech Solutions",
-    cost: 12000,
-    notes: "",
-  });
-
-  // Load Data
-  const loadData = useCallback(async () => {
-    try {
-      const [t, d, p, tr, q, c, s] = await Promise.all([
-        waterMaintenanceService.getStorageTanks(),
-        waterMaintenanceService.getTankerDeliveries(),
-        waterMaintenanceService.getPumps(),
-        waterMaintenanceService.getTreatmentLogs(),
-        waterMaintenanceService.getQualityTests(),
-        waterMaintenanceService.getCleaningSchedules(),
-        waterMaintenanceService.getOverviewSummary(),
-      ]);
-      setTanks(t);
-      setTankers(d);
-      setPumps(p);
-      setTreatmentLogs(tr);
-      setQualityTests(q);
-      setCleaningSchedules(c);
-      setSummary(s);
-    } catch (err) {
-      console.error("Failed to load water maintenance telemetry", err);
-      toast.error("Failed to load water telemetry");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    let isMounted = true;
-    Promise.all([
-      waterMaintenanceService.getStorageTanks(),
-      waterMaintenanceService.getTankerDeliveries(),
-      waterMaintenanceService.getPumps(),
-      waterMaintenanceService.getTreatmentLogs(),
-      waterMaintenanceService.getQualityTests(),
-      waterMaintenanceService.getCleaningSchedules(),
-      waterMaintenanceService.getOverviewSummary(),
-    ])
-      .then(([t, d, p, tr, q, c, s]) => {
-        if (!isMounted) return;
-        setTanks(t);
-        setTankers(d);
-        setPumps(p);
-        setTreatmentLogs(tr);
-        setQualityTests(q);
-        setCleaningSchedules(c);
-        setSummary(s);
-        setLoading(false);
-      })
-      .catch((err) => {
-        console.error("Failed to load water maintenance telemetry", err);
-        if (isMounted) setLoading(false);
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+  const [tankerForm, setTankerForm] = useState(EMPTY_TANKER_FORM);
+  const [qualityForm, setQualityForm] = useState(EMPTY_QUALITY_FORM);
+  const [treatmentForm, setTreatmentForm] = useState(EMPTY_TREATMENT_FORM);
+  const [cleaningForm, setCleaningForm] = useState(EMPTY_CLEANING_FORM);
 
   // Handlers
-  const handleOpenTankerModal = () => {
-    setTankerForm({
-      vendorName: "Cauvery Fresh Water Carriers",
-      vehicleNumber: "KA-01-MJ-8821",
-      capacityLiters: 12000,
-      cost: 1250,
-      invoiceNumber: "INV-" + DEFAULT_DATE_STRING.replace(/-/g, "") + "-01",
-      driverPhone: "+91 98451 12345",
-      targetTankId: tanks[0]?.id || "",
-      approvedBy: "Gate Guard Ramesh",
-      notes: "TDS tested and certified. Pressure normal.",
-    });
+  const handleOpenTankerModal = (targetTankId = "") => {
+    setTankerForm({ ...EMPTY_TANKER_FORM, targetTankId });
     setShowTankerModal(true);
   };
 
-  const handleSaveTanker = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleOpenQualityModal = () => {
+    setQualityForm(EMPTY_QUALITY_FORM);
+    setShowQualityModal(true);
+  };
+
+  const handleOpenTreatmentModal = () => {
+    setTreatmentForm(EMPTY_TREATMENT_FORM);
+    setShowTreatmentModal(true);
+  };
+
+  const handleOpenCleaningModal = () => {
+    const today = new Date();
+    setCleaningForm({
+      ...EMPTY_CLEANING_FORM,
+      tankId: records?.tanks[0]?.id ?? "",
+      lastCleanedDate: dateField(today),
+      nextDueDate: dateField(monthsAfter(today, 6)),
+    });
+    setShowCleaningModal(true);
+  };
+
+  /** Runs a save, and only closes the form and says so once the server has accepted it. */
+  const save = async (request: () => Promise<string>, close: () => void, problem: string) => {
+    setSaving(true);
     try {
-      await waterMaintenanceService.logTankerDelivery({
-        ...tankerForm,
-        capacityLiters: Number(tankerForm.capacityLiters),
-        cost: Number(tankerForm.cost),
-        status: "RECEIVED",
-      });
-      toast.success("Tanker delivery logged & tank level updated!");
-      setShowTankerModal(false);
-      loadData();
-    } catch {
-      toast.error("Failed to log tanker delivery");
+      toast.success(await request());
+      close();
+      reload();
+    } catch (err) {
+      toast.error(`${problem} ${problemMessage(err)}`);
+    } finally {
+      setSaving(false);
     }
+  };
+
+  const handleSaveTanker = (e: React.FormEvent) => {
+    e.preventDefault();
+    return save(
+      async () => {
+        await waterMaintenanceService.logTankerDelivery({
+          ...tankerForm,
+          capacityLiters: Number(tankerForm.capacityLiters),
+          cost: Number(tankerForm.cost),
+        });
+        return tankerForm.targetTankId ? "Tanker delivery logged and tank level updated." : "Tanker delivery logged.";
+      },
+      () => setShowTankerModal(false),
+      "The delivery was not saved.",
+    );
   };
 
   const handleTogglePump = async (pumpId: string) => {
+    setSwitchingPumpId(pumpId);
     try {
       const updated = await waterMaintenanceService.togglePumpDuty(pumpId);
       toast.success(`${updated.name} switched to ${updated.status}`);
-      loadData();
-    } catch {
-      toast.error("Failed to toggle pump status");
+      reload();
+    } catch (err) {
+      toast.error(`The pump was not switched. ${problemMessage(err)}`);
+    } finally {
+      setSwitchingPumpId(null);
     }
   };
 
-  const handleSaveQuality = async (e: React.FormEvent) => {
+  const handleSaveQuality = (e: React.FormEvent) => {
     e.preventDefault();
-    try {
-      const res = await waterMaintenanceService.logQualityTest({
-        ...qualityForm,
-        ph: Number(qualityForm.ph),
-        tdsPpm: Number(qualityForm.tdsPpm),
-        hardnessPpm: Number(qualityForm.hardnessPpm),
-        residualChlorinePpm: Number(qualityForm.residualChlorinePpm),
-        turbidityNtu: Number(qualityForm.turbidityNtu),
-      });
-      toast.success(`Water test logged. Status: ${res.status}`);
-      setShowQualityModal(false);
-      loadData();
-    } catch {
-      toast.error("Failed to record water test");
-    }
+    return save(
+      async () => {
+        const test = await waterMaintenanceService.logQualityTest({
+          ...qualityForm,
+          ph: Number(qualityForm.ph),
+          tdsPpm: Number(qualityForm.tdsPpm),
+          hardnessPpm: Number(qualityForm.hardnessPpm),
+          residualChlorinePpm: qualityForm.residualChlorinePpm === "" ? null : Number(qualityForm.residualChlorinePpm),
+        });
+        return `Water test logged. Status: ${test.status}`;
+      },
+      () => setShowQualityModal(false),
+      "The water test was not saved.",
+    );
   };
 
-  const handleSaveTreatment = async (e: React.FormEvent) => {
+  const handleSaveTreatment = (e: React.FormEvent) => {
     e.preventDefault();
-    try {
-      await waterMaintenanceService.logTreatment({
-        ...treatmentForm,
-        quantityUsedKg: Number(treatmentForm.quantityUsedKg),
-      });
-      toast.success("WTP/STP treatment operation logged successfully!");
-      setShowTreatmentModal(false);
-      loadData();
-    } catch {
-      toast.error("Failed to log treatment operation");
-    }
+    return save(
+      async () => {
+        await waterMaintenanceService.logTreatment({
+          ...treatmentForm,
+          quantityUsedKg: Number(treatmentForm.quantityUsedKg || 0),
+        });
+        return "Treatment operation logged.";
+      },
+      () => setShowTreatmentModal(false),
+      "The treatment operation was not saved.",
+    );
   };
 
-  const handleSaveCleaning = async (e: React.FormEvent) => {
+  const handleSaveCleaning = (e: React.FormEvent) => {
     e.preventDefault();
-    try {
-      const tank = tanks.find((t) => t.id === cleaningForm.tankId);
-      await waterMaintenanceService.recordCleaning({
-        ...cleaningForm,
-        tankName: tank?.name || "Storage Tank",
-        cost: Number(cleaningForm.cost),
-        status: "COMPLETED",
-      });
-      toast.success("Tank cleaning certificate logged!");
-      setShowCleaningModal(false);
-      loadData();
-    } catch {
-      toast.error("Failed to log tank cleaning");
-    }
+    const tankName = records?.tanks.find((t) => t.id === cleaningForm.tankId)?.name ?? "";
+    return save(
+      async () => {
+        await waterMaintenanceService.recordCleaning({ ...cleaningForm, cost: Number(cleaningForm.cost || 0) }, tankName);
+        return "Tank cleaning logged.";
+      },
+      () => setShowCleaningModal(false),
+      "The tank cleaning was not saved.",
+    );
   };
+
+  if (!records) {
+    return (
+      <div className="max-w-7xl mx-auto p-4 sm:p-6 space-y-6">
+        <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">Water Management & Telemetry Hub</h1>
+        {loading ? (
+          <div role="status" className="flex items-center gap-3 text-slate-500 font-medium">
+            <RefreshCw className="w-5 h-5 animate-spin text-cyan-600" />
+            Loading water records...
+          </div>
+        ) : (
+          <LoadProblem error={loadError} onRetry={reload} />
+        )}
+      </div>
+    );
+  }
+
+  const { tanks, tankers, pumps, treatmentLogs, qualityTests, cleaningSchedules, summary } = records;
+  const storagePercent = summary.currentStoragePercentage;
+  const latestTest = latestQualityTest(qualityTests);
+  const faultyPumps = pumps.filter((pump) => pump.status === "FAULT").length;
 
   // Filtered lists
-  const filteredTankers = useMemo(() => {
-    return tankers.filter((t) => {
-      const matchesSearch =
-        t.vendorName.toLowerCase().includes(tankerSearch.toLowerCase()) ||
-        t.vehicleNumber.toLowerCase().includes(tankerSearch.toLowerCase()) ||
-        (t.invoiceNumber && t.invoiceNumber.toLowerCase().includes(tankerSearch.toLowerCase()));
-      return matchesSearch;
-    });
-  }, [tankers, tankerSearch]);
-
-  const filteredTreatment = useMemo(() => {
-    if (treatmentFilter === "ALL") return treatmentLogs;
-    return treatmentLogs.filter((t) => t.plantType === treatmentFilter);
-  }, [treatmentLogs, treatmentFilter]);
+  const search = tankerSearch.toLowerCase();
+  const filteredTankers = tankers.filter((t) =>
+    [t.vendorName, t.vehicleNumber, t.invoiceNumber].some((text) => text?.toLowerCase().includes(search)),
+  );
+  const filteredTreatment =
+    treatmentFilter === "ALL" ? treatmentLogs : treatmentLogs.filter((t) => t.plantType === treatmentFilter);
 
   return (
-    <div className="max-w-7xl mx-auto p-4 sm:p-6 space-y-6">
-      <Toaster position="top-right" richColors />
-
+    <div className="max-w-7xl mx-auto p-4 sm:p-6 space-y-6" aria-busy={loading}>
       {/* Breadcrumb Navigation */}
       <div className="flex items-center gap-2 text-xs sm:text-sm text-slate-500">
         <NavLink to="/community/maintenance" className="hover:text-blue-600 transition-colors">
@@ -321,11 +351,11 @@ export function WaterMaintenanceDashboard() {
               <Droplets className="w-7 h-7" />
             </span>
             <div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
                 Water Management & Telemetry Hub
               </h1>
               <p className="text-xs sm:text-sm text-cyan-200/80">
-                Live Sump & OHT Levels · Water Tanker Procurement · Pump House HYPN · WTP/STP Operations · IS:10500 Potability
+                Sump & OHT Levels · Water Tanker Procurement · Pump House HYPN · WTP/STP Operations · IS:10500 Potability
               </p>
             </div>
           </div>
@@ -333,7 +363,7 @@ export function WaterMaintenanceDashboard() {
 
         <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={loadData}
+            onClick={reload}
             disabled={loading}
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold backdrop-blur border border-white/10 transition-all"
           >
@@ -342,14 +372,14 @@ export function WaterMaintenanceDashboard() {
           </button>
           <button
             onClick={handleAuditWaterLoss}
-            disabled={isAuditingWater}
+            disabled={isAuditingWater || loading}
             className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white text-xs font-bold shadow-md shadow-blue-500/20 transition-all disabled:opacity-50"
           >
             <Sparkles className="w-4 h-4 text-cyan-200" />
             {isAuditingWater ? "Auditing Loss..." : "AI Water Loss & Leak Sentinel"}
           </button>
           <button
-            onClick={handleOpenTankerModal}
+            onClick={() => handleOpenTankerModal()}
             className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-bold shadow-md shadow-cyan-500/20 transition-all"
           >
             <Truck className="w-4 h-4" />
@@ -358,8 +388,10 @@ export function WaterMaintenanceDashboard() {
         </div>
       </div>
 
+      {loadError != null && <LoadProblem error={loadError} onRetry={reload} showingOlder />}
+
       {/* Low Storage Alert Banner */}
-      {summary?.lowStorageAlert && (
+      {tanks.length > 0 && summary.lowStorageAlert && (
         <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 flex items-start gap-3 shadow-sm animate-pulse">
           <ShieldAlert className="w-5 h-5 text-rose-600 mt-0.5 shrink-0" />
           <div className="text-xs sm:text-sm">
@@ -380,23 +412,23 @@ export function WaterMaintenanceDashboard() {
           </div>
           <div className="flex items-baseline gap-2">
             <span className="text-2xl font-black text-slate-900">
-              {((summary?.currentStorageLiters || 0) / 1000).toFixed(0)}
+              {(summary.currentStorageLiters / 1000).toFixed(0)}
             </span>
-            <span className="text-xs text-slate-500">/ {((summary?.totalCapacityLiters || 0) / 1000).toFixed(0)} kL</span>
+            <span className="text-xs text-slate-500">/ {(summary.totalCapacityLiters / 1000).toFixed(0)} kL</span>
           </div>
           <div className="w-full bg-slate-100 rounded-full h-2 mt-2 overflow-hidden">
             <div
               className={`h-full rounded-full transition-all ${
-                (summary?.currentStoragePercentage || 0) > 50
+                storagePercent > 50
                   ? "bg-cyan-500"
-                  : (summary?.currentStoragePercentage || 0) > 25
+                  : storagePercent > 25
                   ? "bg-amber-500"
                   : "bg-rose-500"
               }`}
-              style={{ width: `${Math.min(100, summary?.currentStoragePercentage || 0)}%` }}
+              style={{ width: `${Math.min(100, storagePercent)}%` }}
             />
           </div>
-          <p className="text-xs text-slate-400 mt-1">{summary?.currentStoragePercentage || 0}% Total Sump Buffer</p>
+          <p className="text-xs text-slate-400 mt-1">{storagePercent}% Total Sump Buffer</p>
         </div>
 
         <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm space-y-1">
@@ -404,9 +436,9 @@ export function WaterMaintenanceDashboard() {
             <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Tankers This Month</span>
             <Truck className="w-4 h-4 text-blue-600" />
           </div>
-          <div className="text-2xl font-black text-slate-900">{summary?.totalTankersThisMonth || 0}</div>
+          <div className="text-2xl font-black text-slate-900">{summary.totalTankersThisMonth}</div>
           <p className="text-xs text-slate-500">
-            Spend: <strong className="text-slate-800">₹{(summary?.totalTankerExpenditureThisMonth || 0).toLocaleString("en-IN")}</strong>
+            Spend: <strong className="text-slate-800">₹{summary.totalTankerExpenditureThisMonth.toLocaleString("en-IN")}</strong>
           </p>
         </div>
 
@@ -416,10 +448,12 @@ export function WaterMaintenanceDashboard() {
             <Zap className="w-4 h-4 text-amber-500" />
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-black text-emerald-600">{summary?.runningPumpsCount || 0} Running</span>
-            <span className="text-xs text-slate-500">/ {summary?.totalPumpsCount || 0} Pumps</span>
+            <span className="text-2xl font-black text-emerald-600">{summary.runningPumpsCount} Running</span>
+            <span className="text-xs text-slate-500">/ {summary.totalPumpsCount} Pumps</span>
           </div>
-          <p className="text-xs text-emerald-700 font-medium">Duty & Standby Alternation OK</p>
+          <p className={`text-xs font-medium ${faultyPumps > 0 ? "text-rose-700" : "text-slate-500"}`}>
+            {pumps.length === 0 ? "No pumps registered yet" : faultyPumps > 0 ? `${faultyPumps} with a fault` : "No faults recorded"}
+          </p>
         </div>
 
         <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm space-y-1">
@@ -427,10 +461,26 @@ export function WaterMaintenanceDashboard() {
             <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Water Quality (IS:10500)</span>
             <ShieldCheck className="w-4 h-4 text-emerald-600" />
           </div>
-          <div className="text-2xl font-black text-emerald-600">CERTIFIED SAFE</div>
-          <p className="text-xs text-slate-500">
-            TDS: <strong className="text-slate-800">{qualityTests[0]?.tdsPpm || 185} ppm</strong> · pH: {qualityTests[0]?.ph || 7.2}
-          </p>
+          {latestTest ? (
+            <>
+              <div
+                className={`text-2xl font-black ${
+                  latestTest.status === "SAFE"
+                    ? "text-emerald-600"
+                    : latestTest.status === "MARGINAL"
+                    ? "text-amber-600"
+                    : "text-rose-600"
+                }`}
+              >
+                {latestTest.status}
+              </div>
+              <p className="text-xs text-slate-500">
+                Latest test: TDS <strong className="text-slate-800">{latestTest.tdsPpm} ppm</strong> · pH {latestTest.ph}
+              </p>
+            </>
+          ) : (
+            <div className="text-sm font-semibold text-slate-500">No tests yet</div>
+          )}
         </div>
       </div>
 
@@ -445,7 +495,7 @@ export function WaterMaintenanceDashboard() {
           }`}
         >
           <Gauge className="w-4 h-4" />
-          Live Storage & Sumps
+          Storage & Sumps
         </button>
 
         <button
@@ -512,9 +562,14 @@ export function WaterMaintenanceDashboard() {
       {/* ── TAB 1: OVERVIEW & STORAGE TELEMETRY ──────────────────────────── */}
       {activeTab === "overview" && (
         <div className="space-y-6">
+          {tanks.length === 0 && (
+            <NothingRecorded title="No storage tanks registered yet">
+              Once a tank is registered for your community, its level will appear here.
+            </NothingRecorded>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {tanks.map((tank) => {
-              const pct = tank.capacityLiters > 0 ? Math.round((tank.currentLevelLiters / tank.capacityLiters) * 100) : 0;
+              const pct = percentOf(tank.currentLevelLiters, tank.capacityLiters);
               const isFireReserve = tank.tankType === "UG_FIRE_RESERVE";
               const isLow = tank.currentLevelLiters < tank.lowLevelThresholdLiters;
 
@@ -537,7 +592,7 @@ export function WaterMaintenanceDashboard() {
                       <h3 className="font-bold text-slate-900 mt-1.5 text-base">{tank.name}</h3>
                       <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
                         <Building2 className="w-3.5 h-3.5" />
-                        {tank.location}
+                        {tank.location || NOT_RECORDED}
                       </p>
                     </div>
 
@@ -599,7 +654,7 @@ export function WaterMaintenanceDashboard() {
                       Low Trigger: {(tank.lowLevelThresholdLiters / 1000).toLocaleString("en-IN")} kL
                     </span>
                     <button
-                      onClick={handleOpenTankerModal}
+                      onClick={() => handleOpenTankerModal(tank.id)}
                       className="text-cyan-700 hover:text-cyan-800 font-semibold text-xs flex items-center gap-1"
                     >
                       Refill Sump <ChevronRight className="w-3.5 h-3.5" />
@@ -629,7 +684,7 @@ export function WaterMaintenanceDashboard() {
                 className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs w-48 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
               />
               <button
-                onClick={handleOpenTankerModal}
+                onClick={() => handleOpenTankerModal()}
                 className="px-3 py-1.5 bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm"
               >
                 + Log Delivery
@@ -671,12 +726,12 @@ export function WaterMaintenanceDashboard() {
                     </td>
                     <td className="p-3 font-bold text-slate-900">₹{tanker.cost.toLocaleString("en-IN")}</td>
                     <td className="p-3 text-slate-600">
-                      {tanks.find((t) => t.id === tanker.targetTankId)?.name || "Underground Sump"}
+                      {tanks.find((t) => t.id === tanker.targetTankId)?.name || NOT_RECORDED}
                     </td>
                     <td className="p-3">
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1 w-fit">
-                        <CheckCircle2 className="w-3 h-3" />
-                        {tanker.approvedBy || "Verified"}
+                        {tanker.approvedBy && <CheckCircle2 className="w-3 h-3" />}
+                        {tanker.approvedBy || NOT_RECORDED}
                       </span>
                     </td>
                     <td className="p-3 text-slate-500 font-mono text-[11px]">
@@ -687,6 +742,9 @@ export function WaterMaintenanceDashboard() {
               </tbody>
             </table>
           </div>
+          {filteredTankers.length === 0 && (
+            <NothingRecorded title={tankers.length === 0 ? "No tanker deliveries logged yet" : "No delivery matches your search"} />
+          )}
         </div>
       )}
 
@@ -700,12 +758,13 @@ export function WaterMaintenanceDashboard() {
                 Duty/Standby pump cycling, running hours, and motor insulation ratings
               </p>
             </div>
-            <div className="text-xs text-slate-500 flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
-              <span>Telemetry Auto-Polling Active</span>
-            </div>
           </div>
 
+          {pumps.length === 0 && (
+            <NothingRecorded title="No pumps registered yet">
+              Once a pump is registered for your community, its run hours will appear here.
+            </NothingRecorded>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {pumps.map((pump) => {
               const isRunning = pump.status === "RUNNING";
@@ -724,7 +783,7 @@ export function WaterMaintenanceDashboard() {
                       <h3 className="font-bold text-slate-900 mt-1.5 text-base">{pump.name}</h3>
                       <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
                         <Building2 className="w-3.5 h-3.5" />
-                        {pump.location}
+                        {pump.location || NOT_RECORDED}
                       </p>
                     </div>
 
@@ -754,7 +813,17 @@ export function WaterMaintenanceDashboard() {
                     </div>
                     <div>
                       <span className="text-slate-400 block text-[10px]">Motor Health</span>
-                      <span className="text-emerald-700 font-bold">{pump.motorHealthRating}</span>
+                      <span
+                        className={`font-bold ${
+                          pump.motorHealthRating === "EXCELLENT" || pump.motorHealthRating === "GOOD"
+                            ? "text-emerald-700"
+                            : pump.motorHealthRating
+                            ? "text-rose-700"
+                            : "text-slate-500"
+                        }`}
+                      >
+                        {pump.motorHealthRating ? words(pump.motorHealthRating) : NOT_RECORDED}
+                      </span>
                     </div>
                   </div>
 
@@ -764,6 +833,7 @@ export function WaterMaintenanceDashboard() {
                     </span>
                     <button
                       onClick={() => handleTogglePump(pump.id)}
+                      disabled={loading || switchingPumpId !== null}
                       className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
                         isRunning
                           ? "bg-slate-200 hover:bg-slate-300 text-slate-800"
@@ -801,7 +871,7 @@ export function WaterMaintenanceDashboard() {
                 <option value="STP">Sewage Treatment (STP)</option>
               </select>
               <button
-                onClick={() => setShowTreatmentModal(true)}
+                onClick={handleOpenTreatmentModal}
                 className="px-3.5 py-1.5 bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm"
               >
                 + Log Operation
@@ -809,6 +879,7 @@ export function WaterMaintenanceDashboard() {
             </div>
           </div>
 
+          {filteredTreatment.length === 0 && <NothingRecorded title="No treatment operations logged yet" />}
           <div className="space-y-3">
             {filteredTreatment.map((log) => (
               <div
@@ -840,7 +911,7 @@ export function WaterMaintenanceDashboard() {
                     </div>
                   )}
                   <div className="text-right">
-                    <div className="text-slate-800 font-semibold">{log.operatorName || "Technician"}</div>
+                    <div className="text-slate-800 font-semibold">{log.operatorName || NOT_RECORDED}</div>
                     <div className="text-slate-400 text-[11px]">
                       {new Date(log.logDate).toLocaleDateString("en-IN", {
                         day: "numeric",
@@ -867,13 +938,14 @@ export function WaterMaintenanceDashboard() {
               </p>
             </div>
             <button
-              onClick={() => setShowQualityModal(true)}
+              onClick={handleOpenQualityModal}
               className="px-3.5 py-1.5 bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm"
             >
               + Record Water Test
             </button>
           </div>
 
+          {qualityTests.length === 0 && <NothingRecorded title="No water tests recorded yet" />}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             {qualityTests.map((test) => (
               <div
@@ -920,13 +992,15 @@ export function WaterMaintenanceDashboard() {
                   </div>
                   <div>
                     <span className="text-slate-400 block text-[10px]">Residual Chlorine</span>
-                    <strong className="text-slate-800">{test.residualChlorinePpm ?? 0.2} ppm</strong>
+                    <strong className="text-slate-800">{reading(test.residualChlorinePpm, " ppm")}</strong>
                   </div>
                 </div>
 
                 <div className="pt-2 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between">
-                  <span>Tested By: <strong>{test.testedBy || "Technician"}</strong></span>
-                  <span className="text-cyan-700 font-bold">IS:10500 OK</span>
+                  <span>Tested By: <strong>{test.testedBy || NOT_RECORDED}</strong></span>
+                  <span className={`font-bold ${test.status === "SAFE" ? "text-cyan-700" : "text-rose-700"}`}>
+                    {test.status === "SAFE" ? "Within IS:10500" : "Outside IS:10500"}
+                  </span>
                 </div>
               </div>
             ))}
@@ -945,24 +1019,16 @@ export function WaterMaintenanceDashboard() {
               </p>
             </div>
             <button
-              onClick={() => {
-                setCleaningForm({
-                  tankId: tanks[0]?.id || "",
-                  lastCleanedDate: DEFAULT_DATE_STRING,
-                  nextDueDate: "2027-05-19",
-                  cleaningType: "MECHANIZED_DEWATERING_UV",
-                  vendorName: "AquaClean Tech Solutions",
-                  cost: 12000,
-                  notes: "6-stage mechanized cleaning performed successfully.",
-                });
-                setShowCleaningModal(true);
-              }}
+              onClick={handleOpenCleaningModal}
+              disabled={tanks.length === 0}
+              title={tanks.length === 0 ? "Register a tank first" : undefined}
               className="px-3.5 py-1.5 bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm"
             >
               + Record Tank Cleaning
             </button>
           </div>
 
+          {cleaningSchedules.length === 0 && <NothingRecorded title="No tank cleaning recorded yet" />}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             {cleaningSchedules.map((schedule) => (
               <div
@@ -995,7 +1061,7 @@ export function WaterMaintenanceDashboard() {
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-400">Vendor:</span>
-                    <span className="text-slate-800 font-medium">{schedule.vendorName || "AquaClean Tech"}</span>
+                    <span className="text-slate-800 font-medium">{schedule.vendorName || NOT_RECORDED}</span>
                   </div>
                 </div>
 
@@ -1003,9 +1069,13 @@ export function WaterMaintenanceDashboard() {
 
                 <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
                   <span className="font-bold text-slate-800">₹{schedule.cost.toLocaleString("en-IN")}</span>
-                  <span className="text-[11px] text-cyan-700 font-semibold flex items-center gap-1">
-                    <FileText className="w-3.5 h-3.5" /> Certificate Verified
-                  </span>
+                  {/^https?:\/\//i.test(schedule.certificateUrl ?? "") ? (
+                    <a href={schedule.certificateUrl ?? undefined} target="_blank" rel="noreferrer" className="text-[11px] text-cyan-700 font-semibold flex items-center gap-1">
+                      <FileText className="w-3.5 h-3.5" /> View certificate
+                    </a>
+                  ) : (
+                    <span className="text-slate-500">No certificate attached</span>
+                  )}
                 </div>
               </div>
             ))}
@@ -1060,9 +1130,11 @@ export function WaterMaintenanceDashboard() {
                   <label className="font-semibold text-slate-700">Water Volume (Liters)</label>
                   <input
                     type="number"
+                    min="0"
+                    step="any"
                     required
                     value={tankerForm.capacityLiters}
-                    onChange={(e) => setTankerForm({ ...tankerForm, capacityLiters: Number(e.target.value) })}
+                    onChange={(e) => setTankerForm({ ...tankerForm, capacityLiters: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
                   />
                 </div>
@@ -1071,9 +1143,11 @@ export function WaterMaintenanceDashboard() {
                   <label className="font-semibold text-slate-700">Total Cost (₹)</label>
                   <input
                     type="number"
+                    min="0"
+                    step="any"
                     required
                     value={tankerForm.cost}
-                    onChange={(e) => setTankerForm({ ...tankerForm, cost: Number(e.target.value) })}
+                    onChange={(e) => setTankerForm({ ...tankerForm, cost: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
                   />
                 </div>
@@ -1087,6 +1161,7 @@ export function WaterMaintenanceDashboard() {
                     onChange={(e) => setTankerForm({ ...tankerForm, targetTankId: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
                   >
+                    <option value="">{NOT_RECORDED}</option>
                     {tanks.map((tank) => (
                       <option key={tank.id} value={tank.id}>
                         {tank.name}
@@ -1106,15 +1181,26 @@ export function WaterMaintenanceDashboard() {
                 </div>
               </div>
 
-              <div className="space-y-1">
-                <label className="font-semibold text-slate-700">Driver Phone / Notes</label>
-                <input
-                  type="text"
-                  value={tankerForm.driverPhone}
-                  onChange={(e) => setTankerForm({ ...tankerForm, driverPhone: e.target.value })}
-                  placeholder="+91 Mobile number..."
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-700">Driver Phone</label>
+                  <input
+                    type="text"
+                    value={tankerForm.driverPhone}
+                    onChange={(e) => setTankerForm({ ...tankerForm, driverPhone: e.target.value })}
+                    placeholder="+91 Mobile number..."
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-700">Received By</label>
+                  <input
+                    type="text"
+                    value={tankerForm.approvedBy}
+                    onChange={(e) => setTankerForm({ ...tankerForm, approvedBy: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
+                  />
+                </div>
               </div>
 
               <div className="pt-3 flex items-center justify-end gap-2 border-t border-slate-100">
@@ -1127,9 +1213,10 @@ export function WaterMaintenanceDashboard() {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold shadow-md shadow-cyan-600/20"
+                  disabled={saving}
+                  className="disabled:opacity-50 px-5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold shadow-md shadow-cyan-600/20"
                 >
-                  Save Tanker Entry
+                  {saving ? "Saving..." : "Save Tanker Entry"}
                 </button>
               </div>
             </form>
@@ -1180,10 +1267,11 @@ export function WaterMaintenanceDashboard() {
                   <label className="font-semibold text-slate-700">pH Level (6.5 - 8.5 standard)</label>
                   <input
                     type="number"
-                    step="0.1"
+                    min="0"
+                    step="any"
                     required
                     value={qualityForm.ph}
-                    onChange={(e) => setQualityForm({ ...qualityForm, ph: Number(e.target.value) })}
+                    onChange={(e) => setQualityForm({ ...qualityForm, ph: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none"
                   />
                 </div>
@@ -1191,9 +1279,11 @@ export function WaterMaintenanceDashboard() {
                   <label className="font-semibold text-slate-700">TDS (&lt; 500 ppm standard)</label>
                   <input
                     type="number"
+                    min="0"
+                    step="1"
                     required
                     value={qualityForm.tdsPpm}
-                    onChange={(e) => setQualityForm({ ...qualityForm, tdsPpm: Number(e.target.value) })}
+                    onChange={(e) => setQualityForm({ ...qualityForm, tdsPpm: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none"
                   />
                 </div>
@@ -1204,9 +1294,11 @@ export function WaterMaintenanceDashboard() {
                   <label className="font-semibold text-slate-700">Hardness (&lt; 300 ppm)</label>
                   <input
                     type="number"
+                    min="0"
+                    step="1"
                     required
                     value={qualityForm.hardnessPpm}
-                    onChange={(e) => setQualityForm({ ...qualityForm, hardnessPpm: Number(e.target.value) })}
+                    onChange={(e) => setQualityForm({ ...qualityForm, hardnessPpm: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none"
                   />
                 </div>
@@ -1214,10 +1306,11 @@ export function WaterMaintenanceDashboard() {
                   <label className="font-semibold text-slate-700">Residual Chlorine (ppm)</label>
                   <input
                     type="number"
-                    step="0.1"
+                    min="0"
+                    step="any"
                     value={qualityForm.residualChlorinePpm}
                     onChange={(e) =>
-                      setQualityForm({ ...qualityForm, residualChlorinePpm: Number(e.target.value) })
+                      setQualityForm({ ...qualityForm, residualChlorinePpm: e.target.value })
                     }
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none"
                   />
@@ -1245,9 +1338,10 @@ export function WaterMaintenanceDashboard() {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold shadow-md shadow-cyan-600/20"
+                  disabled={saving}
+                  className="disabled:opacity-50 px-5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold shadow-md shadow-cyan-600/20"
                 >
-                  Log Test & Check Standards
+                  {saving ? "Saving..." : "Log Test & Check Standards"}
                 </button>
               </div>
             </form>
@@ -1315,9 +1409,11 @@ export function WaterMaintenanceDashboard() {
                   <label className="font-semibold text-slate-700">Chemical/Salt Quantity (kg)</label>
                   <input
                     type="number"
+                    min="0"
+                    step="any"
                     value={treatmentForm.quantityUsedKg}
                     onChange={(e) =>
-                      setTreatmentForm({ ...treatmentForm, quantityUsedKg: Number(e.target.value) })
+                      setTreatmentForm({ ...treatmentForm, quantityUsedKg: e.target.value })
                     }
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none"
                   />
@@ -1355,9 +1451,10 @@ export function WaterMaintenanceDashboard() {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold shadow-md shadow-cyan-600/20"
+                  disabled={saving}
+                  className="disabled:opacity-50 px-5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold shadow-md shadow-cyan-600/20"
                 >
-                  Save Treatment Log
+                  {saving ? "Saving..." : "Save Treatment Log"}
                 </button>
               </div>
             </form>
@@ -1436,8 +1533,10 @@ export function WaterMaintenanceDashboard() {
                   <label className="font-semibold text-slate-700">Service Cost (₹)</label>
                   <input
                     type="number"
+                    min="0"
+                    step="any"
                     value={cleaningForm.cost}
-                    onChange={(e) => setCleaningForm({ ...cleaningForm, cost: Number(e.target.value) })}
+                    onChange={(e) => setCleaningForm({ ...cleaningForm, cost: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:outline-none"
                   />
                 </div>
@@ -1453,9 +1552,10 @@ export function WaterMaintenanceDashboard() {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold shadow-md shadow-cyan-600/20"
+                  disabled={saving}
+                  className="disabled:opacity-50 px-5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold shadow-md shadow-cyan-600/20"
                 >
-                  Save Cleaning Record
+                  {saving ? "Saving..." : "Save Cleaning Record"}
                 </button>
               </div>
             </form>
@@ -1476,7 +1576,7 @@ export function WaterMaintenanceDashboard() {
                   <h3 className="font-bold text-slate-900 text-base">
                     AI Water Loss & Leak Sentinel
                   </h3>
-                  <p className="text-xs text-slate-500">Telemetry Inflow, Outflow & Tanker Potability Audit</p>
+                  <p className="text-xs text-slate-500">AI estimate from the recorded tank levels, tanker deliveries and latest water test. No meter readings are included.</p>
                 </div>
               </div>
               <button onClick={() => setShowWaterAuditModal(false)} className="p-1 hover:bg-slate-100 rounded-lg">
@@ -1495,7 +1595,7 @@ export function WaterMaintenanceDashboard() {
                         : "bg-rose-100 text-rose-800"
                     }`}
                   >
-                    {waterAuditResult.leakStatus.replace(/_/g, " ")}
+                    {words(waterAuditResult.leakStatus)}
                   </span>
                 </div>
                 <div className="text-right">
@@ -1507,26 +1607,26 @@ export function WaterMaintenanceDashboard() {
                         : "bg-amber-50 text-amber-700 border border-amber-200"
                     }`}
                   >
-                    {waterAuditResult.tankerQualityVerdict.replace(/_/g, " ")}
+                    {words(waterAuditResult.tankerQualityVerdict)}
                   </span>
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="p-3 bg-cyan-50/50 border border-cyan-100 rounded-xl">
-                  <div className="text-slate-500">Transmission Loss</div>
+                  <div className="text-slate-500">Estimated Transmission Loss</div>
                   <div className="text-base font-extrabold text-cyan-800 mt-0.5">
                     {waterAuditResult.transmissionLossPercentage}%
                   </div>
-                  <div className="text-[11px] text-cyan-600/80 mt-0.5">~{waterAuditResult.estimatedLossLitersPerHour} L/hr friction</div>
+                  <div className="text-[11px] text-cyan-600/80 mt-0.5">~{waterAuditResult.estimatedLossLitersPerHour} L/hr</div>
                 </div>
 
                 <div className="p-3 bg-blue-50/50 border border-blue-100 rounded-xl">
-                  <div className="text-slate-500">Water Chemistry (Potability)</div>
+                  <div className="text-slate-500">Latest Water Test</div>
                   <div className="text-base font-extrabold text-blue-800 mt-0.5">
-                    {waterAuditResult.measuredTds} ppm
+                    {latestTest ? `${latestTest.tdsPpm} ppm` : NOT_RECORDED}
                   </div>
-                  <div className="text-[11px] text-blue-600/80 mt-0.5">pH: {waterAuditResult.measuredPh} (BIS 10500 OK)</div>
+                  <div className="text-[11px] text-blue-600/80 mt-0.5">pH: {latestTest?.ph ?? NOT_RECORDED}</div>
                 </div>
               </div>
 

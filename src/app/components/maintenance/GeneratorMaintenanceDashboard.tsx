@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Flame,
   Activity,
@@ -20,7 +20,7 @@ import {
   FileCheck2,
   Sparkles,
 } from "lucide-react";
-import { toast, Toaster } from "sonner";
+import { toast } from "sonner";
 import { NavLink } from "react-router";
 import {
   generatorMaintenanceService,
@@ -35,25 +35,133 @@ import {
   automationService,
   type GeneratorFuelAnomalyResponse,
 } from "../../../services/automation/automationService";
+import { LoadProblem, NothingRecorded } from "./MaintenanceStates";
+import {
+  NOT_RECORDED,
+  auditRan,
+  averageFuelPrice,
+  backupHours,
+  currentAmc,
+  dateField,
+  fuelAuditInput,
+  percentOf,
+  phoneLink,
+  problemMessage,
+  reading,
+  words,
+} from "./maintenanceFigures";
 
 type ActiveTab = "overview" | "runlogs" | "service" | "fuel" | "amc";
 
-const DEFAULT_START_TIME = "2026-05-20T10:00";
-const DEFAULT_END_TIME = "2026-05-20T12:00";
-const DEFAULT_DATE = "2026-05-20";
+interface GeneratorRecords {
+  generators: GeneratorAsset[];
+  /** The generator the records below belong to. Undefined when none is registered. */
+  generator: GeneratorAsset | undefined;
+  runLogs: GeneratorRunLog[];
+  serviceRecords: GeneratorServiceRecord[];
+  amcContracts: GeneratorAmcContract[];
+  fuelRefills: GeneratorFuelRefill[];
+  serviceAlerts: ServiceAlertInfo[];
+}
+
+async function fetchRecords(selectedId: string): Promise<GeneratorRecords> {
+  const generators = await generatorMaintenanceService.getGenerators();
+  const generator = generators.find((g) => g.id === selectedId) ?? generators[0];
+  if (!generator) {
+    return { generators, generator, runLogs: [], serviceRecords: [], amcContracts: [], fuelRefills: [], serviceAlerts: [] };
+  }
+  const [runLogs, serviceRecords, amcContracts, fuelRefills, serviceAlerts] = await Promise.all([
+    generatorMaintenanceService.getRunLogs(generator.id),
+    generatorMaintenanceService.getServiceRecords(generator.id),
+    generatorMaintenanceService.getAmcContracts(generator.id),
+    generatorMaintenanceService.getFuelRefills(generator.id),
+    generatorMaintenanceService.checkServiceAlerts(generator.id),
+  ]);
+  return { generators, generator, runLogs, serviceRecords, amcContracts, fuelRefills, serviceAlerts };
+}
+
+const EMPTY_RUN_FORM = {
+  startTime: "",
+  endTime: "",
+  startFuelLiters: "",
+  endFuelLiters: "",
+  unitsGeneratedKwh: "",
+  reason: "GRID_OUTAGE" as GeneratorRunLog["reason"],
+  operatorName: "",
+  notes: "",
+};
+
+const EMPTY_REFILL_FORM = {
+  refillDate: "",
+  quantityLiters: "",
+  pricePerLiter: "",
+  supplierName: "",
+  billNumber: "",
+  enteredBy: "",
+};
+
+const EMPTY_SERVICE_FORM = {
+  serviceType: "B_CHECK_250H" as GeneratorServiceRecord["serviceType"],
+  serviceDate: "",
+  runHoursAtService: "",
+  vendorName: "",
+  technicianName: "",
+  cost: "",
+  partsReplacedText: "",
+  notes: "",
+};
+
+const A_CHECK_ITEMS = [
+  "Engine Lube Oil Level (Dipstick check)",
+  "Coolant Level in Radiator & Expansion Tank",
+  "Battery Terminals, Specific Gravity & Voltage (>12.4V)",
+  "V-Belt Tension & Visual Condition",
+  "Fuel Sedimenter / Water Trap Drain",
+  "Exhaust Piping & Silencer Clear of Obstructions",
+  "AMF (Auto Mains Failure) Panel in AUTO Mode",
+];
 
 export function GeneratorMaintenanceDashboard() {
   const [activeTab, setActiveTab] = useState<ActiveTab>("overview");
-  const [generators, setGenerators] = useState<GeneratorAsset[]>([]);
   const [selectedGenId, setSelectedGenId] = useState<string>("");
+  const [reloadKey, setReloadKey] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [records, setRecords] = useState<GeneratorRecords | null>(null);
+  const [saving, setSaving] = useState<boolean>(false);
 
-  // Data states
-  const [runLogs, setRunLogs] = useState<GeneratorRunLog[]>([]);
-  const [serviceRecords, setServiceRecords] = useState<GeneratorServiceRecord[]>([]);
-  const [amcContracts, setAmcContracts] = useState<GeneratorAmcContract[]>([]);
-  const [fuelRefills, setFuelRefills] = useState<GeneratorFuelRefill[]>([]);
-  const [serviceAlerts, setServiceAlerts] = useState<ServiceAlertInfo[]>([]);
+  useEffect(() => {
+    let isMounted = true;
+    fetchRecords(selectedGenId)
+      .then((loaded) => {
+        if (!isMounted) return;
+        setRecords(loaded);
+        setLoadError(null);
+      })
+      .catch((err: unknown) => {
+        if (isMounted) setLoadError(err ?? new Error());
+      })
+      .finally(() => {
+        if (isMounted) setLoading(false);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedGenId, reloadKey]);
+
+  const reload = () => {
+    setLoading(true);
+    setReloadKey((key) => key + 1);
+  };
+
+  const selectGenerator = (id: string) => {
+    if (id === selectedGenId) return;
+    setLoading(true);
+    setSelectedGenId(id);
+  };
+
+  // Always the generator whose records are on screen, also while another one is loading.
+  const currentGen = records?.generator;
 
   // Modals
   const [showRunModal, setShowRunModal] = useState<boolean>(false);
@@ -66,218 +174,80 @@ export function GeneratorMaintenanceDashboard() {
   const [showFuelAuditModal, setShowFuelAuditModal] = useState<boolean>(false);
 
   const handleAuditFuel = async () => {
+    const input = currentGen && records && fuelAuditInput(currentGen, records.runLogs, records.fuelRefills);
+    if (!input) {
+      toast.error("Log at least one run first. The check compares fuel before and after a run.");
+      return;
+    }
     setIsAuditingFuel(true);
     try {
-      const res = await automationService.auditGeneratorFuelAnomaly({
-        generatorId: currentGen?.id || 'DG-500KVA-01',
-        generatorName: currentGen?.name || 'Main DG 1 (Cummins 500kVA)',
-        fuelCapacityLiters: (currentGen as any)?.fuelCapacityLiters || currentGen?.fuelTankCapacityLiters || 1000,
-        currentFuelLevelLiters: currentGen?.currentFuelLiters || 680,
-        previousFuelLevelLiters: 740,
-        runHoursSinceLastRefill: 2.4,
-        totalRunHours: currentGen?.totalRunHours || 218,
-        lastServiceHours: currentGen?.lastServiceHours || 0,
-        loadPercentage: 72,
-      });
+      const res = await automationService.auditGeneratorFuelAnomaly(input);
+      if (!auditRan(res)) throw new Error("The fuel check returned no result");
       setFuelAuditResult(res);
       setShowFuelAuditModal(true);
     } catch (err) {
-      console.error('DG fuel audit failed:', err);
-      toast.error('Could not complete DG fuel audit.');
+      console.error("DG fuel audit failed:", err);
+      toast.error("Could not complete DG fuel audit.");
     } finally {
       setIsAuditingFuel(false);
     }
   };
 
   // Forms
-  const [runForm, setRunForm] = useState({
-    startTime: DEFAULT_START_TIME,
-    endTime: DEFAULT_END_TIME,
-    startFuelLiters: 650,
-    endFuelLiters: 610,
-    unitsGeneratedKwh: 140,
-    reason: "GRID_OUTAGE" as GeneratorRunLog["reason"],
-    operatorName: "Sunil Kumar (Estate Engineer)",
-    notes: "",
-  });
+  const [runForm, setRunForm] = useState(EMPTY_RUN_FORM);
+  const [refillForm, setRefillForm] = useState(EMPTY_REFILL_FORM);
+  const [serviceForm, setServiceForm] = useState(EMPTY_SERVICE_FORM);
 
-  const [refillForm, setRefillForm] = useState({
-    refillDate: DEFAULT_DATE,
-    quantityLiters: 300,
-    pricePerLiter: 89.5,
-    supplierName: "Indian Oil Corp - Sri Balaji Petroleum",
-    billNumber: "IOC-BLR-89210",
-    enteredBy: "Sunil Kumar (Estate Engineer)",
-  });
-
-  const [serviceForm, setServiceForm] = useState({
-    serviceType: "B_CHECK_250H" as GeneratorServiceRecord["serviceType"],
-    serviceDate: DEFAULT_DATE,
-    runHoursAtService: 0,
-    vendorName: "Cummins India Authorized - Powertech Services",
-    technicianName: "K. Mohan Rao",
-    cost: 32000,
-    partsReplacedText: "Lube Oil Valvoline 15W-40 (45L), Fuel Filter, Oil Filter",
-    notes: "250h periodic maintenance and oil filter overhaul",
-    status: "COMPLETED" as GeneratorServiceRecord["status"],
-  });
-
-  // Daily A-Check local checklist state
-  const [aCheckItems, setACheckItems] = useState([
-    { id: 1, label: "Engine Lube Oil Level (Dipstick check)", done: true },
-    { id: 2, label: "Coolant Level in Radiator & Expansion Tank", done: true },
-    { id: 3, label: "Battery Terminals, Specific Gravity & Voltage (>12.4V)", done: true },
-    { id: 4, label: "V-Belt Tension & Visual Condition", done: true },
-    { id: 5, label: "Fuel Sedimenter / Water Trap Drain", done: false },
-    { id: 6, label: "Exhaust Piping & Silencer Clear of Obstructions", done: true },
-    { id: 7, label: "AMF (Auto Mains Failure) Panel in AUTO Mode", done: true },
-  ]);
-
-  const loadData = useCallback(async () => {
-    try {
-      const gens = await generatorMaintenanceService.getGenerators();
-      setGenerators(gens);
-      const activeId = selectedGenId || (gens[0]?.id ?? "");
-      if (!selectedGenId && gens[0]?.id) {
-        setSelectedGenId(gens[0].id);
-      }
-
-      const [logs, services, amcs, refills, alerts] = await Promise.all([
-        generatorMaintenanceService.getRunLogs(activeId),
-        generatorMaintenanceService.getServiceRecords(activeId),
-        generatorMaintenanceService.getAmcContracts(activeId),
-        generatorMaintenanceService.getFuelRefills(activeId),
-        generatorMaintenanceService.checkServiceAlerts(activeId),
-      ]);
-
-      setRunLogs(logs);
-      setServiceRecords(services);
-      setAmcContracts(amcs);
-      setFuelRefills(refills);
-      setServiceAlerts(alerts);
-    } catch (err) {
-      console.error("Failed to load generator data", err);
-      toast.error("Could not load generator maintenance data.");
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedGenId]);
-
-  useEffect(() => {
-    let isMounted = true;
-    generatorMaintenanceService.getGenerators().then(async (gens) => {
-      if (!isMounted) return;
-      setGenerators(gens);
-      const activeId = selectedGenId || (gens[0]?.id ?? "");
-      if (!selectedGenId && gens[0]?.id) {
-        setSelectedGenId(gens[0].id);
-      }
-
-      const [logs, services, amcs, refills, alerts] = await Promise.all([
-        generatorMaintenanceService.getRunLogs(activeId),
-        generatorMaintenanceService.getServiceRecords(activeId),
-        generatorMaintenanceService.getAmcContracts(activeId),
-        generatorMaintenanceService.getFuelRefills(activeId),
-        generatorMaintenanceService.checkServiceAlerts(activeId),
-      ]);
-
-      if (!isMounted) return;
-      setRunLogs(logs);
-      setServiceRecords(services);
-      setAmcContracts(amcs);
-      setFuelRefills(refills);
-      setServiceAlerts(alerts);
-      setLoading(false);
-    }).catch((err) => {
-      console.error(err);
-      if (isMounted) setLoading(false);
-    });
-
-    return () => {
-      isMounted = false;
-    };
-  }, [selectedGenId]);
-
-  const currentGen = useMemo(() => {
-    return generators.find((g) => g.id === selectedGenId) || generators[0];
-  }, [generators, selectedGenId]);
-
-  const currentAlert = useMemo(() => {
-    return serviceAlerts.find((a) => a.generatorId === currentGen?.id);
-  }, [serviceAlerts, currentGen]);
+  // Items ticked for today's A-Check, kept only until it is recorded
+  const [checkedItems, setCheckedItems] = useState<string[]>([]);
 
   const handleOpenRunModal = () => {
-    if (currentGen) {
-      setRunForm({
-        startTime: DEFAULT_START_TIME,
-        endTime: DEFAULT_END_TIME,
-        startFuelLiters: currentGen.currentFuelLiters,
-        endFuelLiters: Math.max(0, currentGen.currentFuelLiters - 40),
-        unitsGeneratedKwh: 140,
-        reason: "GRID_OUTAGE",
-        operatorName: "Sunil Kumar (Estate Engineer)",
-        notes: "",
-      });
-    }
+    setRunForm({ ...EMPTY_RUN_FORM, startFuelLiters: String(currentGen?.currentFuelLiters ?? "") });
     setShowRunModal(true);
   };
 
   const handleOpenRefillModal = () => {
-    setRefillForm({
-      refillDate: DEFAULT_DATE,
-      quantityLiters: 300,
-      pricePerLiter: 89.5,
-      supplierName: "Indian Oil Corp - Sri Balaji Petroleum",
-      billNumber: "IOC-BLR-89210",
-      enteredBy: "Sunil Kumar (Estate Engineer)",
-    });
+    setRefillForm({ ...EMPTY_REFILL_FORM, refillDate: dateField(new Date()) });
     setShowRefillModal(true);
   };
 
-  const handleOpenServiceModal = () => {
-    if (currentGen) {
-      setServiceForm({
-        serviceType: "B_CHECK_250H",
-        serviceDate: DEFAULT_DATE,
-        runHoursAtService: currentGen.totalRunHours,
-        vendorName: currentGen.amcVendor,
-        technicianName: "K. Mohan Rao",
-        cost: 32000,
-        partsReplacedText: "Lube Oil Valvoline 15W-40 (45L), Fuel Filter, Oil Filter",
-        notes: "250h periodic maintenance and oil filter overhaul",
-        status: "COMPLETED",
-      });
-    }
+  const openServiceForm = (prefill: Partial<typeof EMPTY_SERVICE_FORM>) => {
+    setServiceForm({
+      ...EMPTY_SERVICE_FORM,
+      serviceDate: dateField(new Date()),
+      runHoursAtService: String(currentGen?.totalRunHours ?? ""),
+      ...prefill,
+    });
     setShowServiceModal(true);
   };
 
-  // Calculations
-  const fuelPercent = currentGen
-    ? Math.round((currentGen.currentFuelLiters / currentGen.fuelTankCapacityLiters) * 100)
-    : 0;
+  const handleOpenServiceModal = () => openServiceForm({ vendorName: currentGen?.amcVendor ?? "" });
 
-  const hoursSinceService = currentGen
-    ? Number((currentGen.totalRunHours - currentGen.lastServiceHours).toFixed(1))
-    : 0;
-
-  const hoursToNextService = currentGen
-    ? Math.max(0, Number((currentGen.serviceIntervalHours - hoursSinceService).toFixed(1)))
-    : 0;
-
-  const serviceProgressBarWidth = currentGen
-    ? Math.min(100, Math.round((hoursSinceService / currentGen.serviceIntervalHours) * 100))
-    : 0;
+  const handleRecordACheck = () => {
+    const missed = A_CHECK_ITEMS.filter((item) => !checkedItems.includes(item));
+    openServiceForm({
+      serviceType: "A_CHECK_ROUTINE",
+      notes: [`Checked: ${checkedItems.join("; ")}.`, missed.length > 0 ? `Not checked: ${missed.join("; ")}.` : ""]
+        .filter(Boolean)
+        .join(" "),
+    });
+  };
 
   // Handlers
   const handleLogRun = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentGen) return;
 
-    if (runForm.endFuelLiters > runForm.startFuelLiters) {
+    if (new Date(runForm.endTime) <= new Date(runForm.startTime)) {
+      toast.error("The stop time must be after the start time.");
+      return;
+    }
+    if (Number(runForm.endFuelLiters) > Number(runForm.startFuelLiters)) {
       toast.error("End fuel level cannot exceed start fuel level during run.");
       return;
     }
 
+    setSaving(true);
     try {
       await generatorMaintenanceService.logRun({
         generatorId: currentGen.id,
@@ -293,9 +263,11 @@ export function GeneratorMaintenanceDashboard() {
 
       toast.success("Generator run logged successfully! Run hours and fuel updated.");
       setShowRunModal(false);
-      loadData();
-    } catch {
-      toast.error("Failed to log generator run.");
+      reload();
+    } catch (err) {
+      toast.error(`The run was not saved. ${problemMessage(err)}`);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -303,6 +275,7 @@ export function GeneratorMaintenanceDashboard() {
     e.preventDefault();
     if (!currentGen) return;
 
+    setSaving(true);
     try {
       await generatorMaintenanceService.logFuelRefill({
         generatorId: currentGen.id,
@@ -316,9 +289,11 @@ export function GeneratorMaintenanceDashboard() {
 
       toast.success(`Logged ${refillForm.quantityLiters}L diesel refill! Fuel level updated.`);
       setShowRefillModal(false);
-      loadData();
-    } catch {
-      toast.error("Failed to record fuel refill.");
+      reload();
+    } catch (err) {
+      toast.error(`The refill was not saved. ${problemMessage(err)}`);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -326,6 +301,7 @@ export function GeneratorMaintenanceDashboard() {
     e.preventDefault();
     if (!currentGen) return;
 
+    setSaving(true);
     try {
       const parts = serviceForm.partsReplacedText
         .split(",")
@@ -339,45 +315,70 @@ export function GeneratorMaintenanceDashboard() {
         runHoursAtService: Number(serviceForm.runHoursAtService),
         vendorName: serviceForm.vendorName,
         technicianName: serviceForm.technicianName,
-        cost: Number(serviceForm.cost),
+        cost: Number(serviceForm.cost || 0),
         partsReplaced: parts,
         notes: serviceForm.notes,
-        status: serviceForm.status,
+        status: "COMPLETED",
       });
 
-      toast.success("Service record saved successfully! 250h countdown reset.");
+      const resetsCountdown = serviceForm.serviceType === "B_CHECK_250H" || serviceForm.serviceType === "C_CHECK_MAJOR";
+      toast.success(resetsCountdown ? "Service record saved. The service countdown starts again." : "Service record saved.");
+      if (serviceForm.serviceType === "A_CHECK_ROUTINE") setCheckedItems([]);
       setShowServiceModal(false);
-      loadData();
-    } catch {
-      toast.error("Failed to save service record.");
+      reload();
+    } catch (err) {
+      toast.error(`The service record was not saved. ${problemMessage(err)}`);
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handleToggleACheck = (id: number) => {
-    setACheckItems((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, done: !item.done } : item))
-    );
+  const handleToggleACheck = (label: string) => {
+    setCheckedItems((prev) => (prev.includes(label) ? prev.filter((item) => item !== label) : [...prev, label]));
   };
 
-  const handleCreateHelpdeskTicket = () => {
-    toast.success("Helpdesk Ticket Generated: HD-DG-SERVICE (Assigned to Electrical Department)");
-  };
-
-  if (loading) {
+  if (!records && loading) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <div className="flex flex-col items-center gap-3">
           <RefreshCw className="w-8 h-8 animate-spin text-blue-600" />
-          <p className="text-slate-500 font-medium">Loading Generator Maintenance telemetry...</p>
+          <p className="text-slate-500 font-medium">Loading generator records...</p>
         </div>
       </div>
     );
   }
 
-  return (
-    <div className="max-w-7xl mx-auto p-4 sm:p-6 space-y-6">
-      <Toaster position="top-right" richColors />
+  if (!records || !currentGen) {
+    return (
+      <div className="max-w-7xl mx-auto p-4 sm:p-6 space-y-6">
+        <h1 className="text-2xl font-bold text-slate-900">Diesel Generator Operations & Maintenance</h1>
+        {loadError ? (
+          <LoadProblem error={loadError} onRetry={reload} />
+        ) : (
+          <NothingRecorded title="No generators registered yet">
+            Once a generator is registered for your community, its runs, fuel and services will appear here.
+          </NothingRecorded>
+        )}
+      </div>
+    );
+  }
 
+  const { generators, runLogs, serviceRecords, amcContracts, fuelRefills, serviceAlerts } = records;
+  const currentAlert = serviceAlerts.find((a) => a.generatorId === currentGen.id);
+  const fuelPercent = percentOf(currentGen.currentFuelLiters, currentGen.fuelTankCapacityLiters);
+  const serviceInterval = currentGen.serviceIntervalHours;
+  const hoursSinceService = Number((currentGen.totalRunHours - currentGen.lastServiceHours).toFixed(1));
+  const hoursToNextService = Number((serviceInterval - hoursSinceService).toFixed(1));
+  const isServiceDue = hoursToNextService <= 0;
+  const serviceProgressBarWidth = percentOf(hoursSinceService, serviceInterval);
+  const estimatedBackup = backupHours(currentGen.currentFuelLiters, runLogs);
+  const fuelPrice = averageFuelPrice(fuelRefills);
+  const activeAmc = currentAmc(amcContracts);
+  const amcVendor = activeAmc?.vendorName || currentGen.amcVendor;
+  const amcPhone = phoneLink(activeAmc?.emergencyHelpline);
+
+  return (
+    <div className="max-w-7xl mx-auto p-4 sm:p-6 space-y-6" aria-busy={loading}>
       {/* Breadcrumb & Navigation Link */}
       <div className="flex items-center justify-between flex-wrap gap-2 text-xs text-slate-500">
         <div className="flex items-center gap-2">
@@ -405,6 +406,8 @@ export function GeneratorMaintenanceDashboard() {
         </div>
       </div>
 
+      {loadError != null && <LoadProblem error={loadError} onRetry={reload} showingOlder />}
+
       {/* Main Header Card */}
       <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div>
@@ -415,12 +418,9 @@ export function GeneratorMaintenanceDashboard() {
             <div>
               <div className="flex items-center gap-2.5 flex-wrap">
                 <h1 className="text-2xl font-bold text-slate-900">Diesel Generator Operations & Maintenance</h1>
-                <span className="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  AMF Panel: AUTO
-                </span>
               </div>
               <p className="text-slate-500 text-sm mt-0.5">
-                Real-time run hours, fuel stock, 250h B-check triggers, digital log sheets, and vendor AMC contracts.
+                Run hours, fuel stock, B-check countdown, digital log sheets, and vendor AMC contracts.
               </p>
             </div>
           </div>
@@ -433,9 +433,10 @@ export function GeneratorMaintenanceDashboard() {
             {generators.map((g) => (
               <button
                 key={g.id}
-                onClick={() => setSelectedGenId(g.id)}
+                onClick={() => selectGenerator(g.id)}
+                disabled={loading}
                 className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all ${
-                  selectedGenId === g.id
+                  currentGen.id === g.id
                     ? "bg-blue-600 text-white shadow-sm"
                     : "text-slate-600 hover:bg-slate-200"
                 }`}
@@ -447,19 +448,21 @@ export function GeneratorMaintenanceDashboard() {
 
           <button
             onClick={handleOpenRunModal}
+            disabled={loading}
             className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl shadow-sm transition"
           >
             <Plus className="w-4 h-4" /> Log Run
           </button>
           <button
             onClick={handleOpenRefillModal}
+            disabled={loading}
             className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-sm transition"
           >
             <Droplets className="w-4 h-4" /> Add Fuel
           </button>
           <button
             onClick={handleAuditFuel}
-            disabled={isAuditingFuel}
+            disabled={isAuditingFuel || loading}
             className="flex items-center gap-1.5 px-3.5 py-2 bg-gradient-to-r from-amber-500 to-rose-600 hover:from-amber-600 hover:to-rose-700 text-white text-xs font-semibold rounded-xl shadow-sm transition disabled:opacity-50"
           >
             <Sparkles className="w-4 h-4" />
@@ -467,6 +470,7 @@ export function GeneratorMaintenanceDashboard() {
           </button>
           <button
             onClick={handleOpenServiceModal}
+            disabled={loading}
             className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold rounded-xl shadow-sm transition"
           >
             <Wrench className="w-4 h-4" /> Record Service
@@ -474,7 +478,7 @@ export function GeneratorMaintenanceDashboard() {
         </div>
       </div>
 
-      {/* Critical Alert Banner if 250h service is overdue or upcoming */}
+      {/* Critical Alert Banner if the B-Check is overdue or upcoming */}
       {currentAlert && currentAlert.alertSeverity !== "NORMAL" && (
         <div
           className={`p-4 rounded-xl border flex items-start justify-between gap-4 ${
@@ -492,8 +496,8 @@ export function GeneratorMaintenanceDashboard() {
             <div>
               <h4 className="font-bold text-sm">
                 {currentAlert.isOverdue
-                  ? `OVERDUE: 250-Hour B-Check Service Required for ${currentAlert.generatorName}`
-                  : `UPCOMING: 250-Hour B-Check Service Due Soon for ${currentAlert.generatorName}`}
+                  ? `OVERDUE: ${currentAlert.intervalHours}-Hour B-Check Service Required for ${currentAlert.generatorName}`
+                  : `UPCOMING: ${currentAlert.intervalHours}-Hour B-Check Service Due Soon for ${currentAlert.generatorName}`}
               </h4>
               <p className="text-xs opacity-90 mt-0.5">
                 Current run hours since last service: <strong>{currentAlert.hoursSinceLastService} hrs</strong> /{" "}
@@ -501,16 +505,16 @@ export function GeneratorMaintenanceDashboard() {
                 {currentAlert.isOverdue
                   ? `${Math.abs(currentAlert.hoursRemainingOrOverdue)} hrs overdue`
                   : `${currentAlert.hoursRemainingOrOverdue} hrs remaining`}
-                ). Overdue engine lube oil and filter replacement will void warranty.
+                ).
               </p>
             </div>
           </div>
-          <button
-            onClick={handleCreateHelpdeskTicket}
+          <NavLink
+            to="/helpdesk"
             className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-lg shrink-0 transition shadow-sm"
           >
-            Create Helpdesk Ticket
-          </button>
+            Open Helpdesk
+          </NavLink>
         </div>
       )}
 
@@ -522,27 +526,26 @@ export function GeneratorMaintenanceDashboard() {
             <span className="font-medium flex items-center gap-1.5">
               <Activity className="w-4 h-4 text-emerald-500" /> Engine Status
             </span>
-            <span className="font-mono text-[10px] bg-slate-100 px-1.5 py-0.5 rounded">
-              {currentGen?.meterSerialNumber || "DG-01"}
-            </span>
+            {currentGen.meterSerialNumber && (
+              <span className="font-mono text-[10px] bg-slate-100 px-1.5 py-0.5 rounded">{currentGen.meterSerialNumber}</span>
+            )}
           </div>
           <div className="flex items-baseline justify-between">
             <span
               className={`text-xl font-bold tracking-tight ${
-                currentGen?.status === "RUNNING"
+                currentGen.status === "RUNNING"
                   ? "text-rose-600 animate-pulse"
-                  : currentGen?.status === "STANDBY"
+                  : currentGen.status === "STANDBY"
                   ? "text-emerald-600"
                   : "text-amber-600"
               }`}
             >
-              {currentGen?.status}
+              {currentGen.status}
             </span>
-            <span className="text-xs text-slate-500 font-medium">AMF Grid Standby</span>
           </div>
           <div className="text-[11px] text-slate-500 flex items-center justify-between pt-1 border-t border-slate-100">
-            <span>Make: {currentGen?.makeModel}</span>
-            <span className="font-semibold text-slate-700">{currentGen?.capacityKva} kVA</span>
+            <span>Make: {currentGen.makeModel}</span>
+            <span className="font-semibold text-slate-700">{currentGen.capacityKva} kVA</span>
           </div>
         </div>
 
@@ -562,9 +565,9 @@ export function GeneratorMaintenanceDashboard() {
           </div>
           <div className="flex items-baseline justify-between">
             <span className="text-2xl font-bold text-slate-900 tracking-tight">
-              {currentGen?.currentFuelLiters} <span className="text-sm font-normal text-slate-500">Liters</span>
+              {currentGen.currentFuelLiters} <span className="text-sm font-normal text-slate-500">Liters</span>
             </span>
-            <span className="text-xs text-slate-400">/ {currentGen?.fuelTankCapacityLiters}L</span>
+            <span className="text-xs text-slate-400">/ {currentGen.fuelTankCapacityLiters}L</span>
           </div>
           {/* Progress Bar */}
           <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
@@ -578,12 +581,12 @@ export function GeneratorMaintenanceDashboard() {
           <div className="text-[11px] text-slate-500 flex items-center justify-between">
             <span>Estimated Backup:</span>
             <strong className="text-slate-700 font-mono">
-              ~{Math.round((currentGen?.currentFuelLiters || 0) / 20)} Hours Run
+              {estimatedBackup == null ? "Needs a logged run" : `~${estimatedBackup} Hours Run`}
             </strong>
           </div>
         </div>
 
-        {/* Card 3: Total Run Hours & 250h Countdown */}
+        {/* Card 3: Total Run Hours & B-Check Countdown */}
         <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-2">
           <div className="flex items-center justify-between text-slate-500 text-xs">
             <span className="font-medium flex items-center gap-1.5">
@@ -593,20 +596,20 @@ export function GeneratorMaintenanceDashboard() {
           </div>
           <div className="flex items-baseline justify-between">
             <span className="text-2xl font-bold text-slate-900 tracking-tight font-mono">
-              {currentGen?.totalRunHours}{" "}
+              {currentGen.totalRunHours}{" "}
               <span className="text-sm font-normal font-sans text-slate-500">hrs</span>
             </span>
             <span
               className={`text-xs px-2 py-0.5 rounded-full font-semibold ${
-                hoursSinceService >= 250
+                isServiceDue
                   ? "bg-rose-50 text-rose-700 border border-rose-200"
                   : "bg-blue-50 text-blue-700"
               }`}
             >
-              {hoursSinceService >= 250 ? "B-Check Due!" : `${hoursToNextService}h to B-Check`}
+              {isServiceDue ? "B-Check Due!" : `${hoursToNextService}h to B-Check`}
             </span>
           </div>
-          {/* Progress towards 250h */}
+          {/* Progress towards the next service */}
           <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
             <div
               className={`h-2 rounded-full transition-all duration-500 ${
@@ -621,7 +624,7 @@ export function GeneratorMaintenanceDashboard() {
           </div>
           <div className="text-[11px] text-slate-500 flex items-center justify-between">
             <span>Last Service at:</span>
-            <span className="font-semibold text-slate-700 font-mono">{currentGen?.lastServiceHours} hrs</span>
+            <span className="font-semibold text-slate-700 font-mono">{currentGen.lastServiceHours} hrs</span>
           </div>
         </div>
 
@@ -631,23 +634,25 @@ export function GeneratorMaintenanceDashboard() {
             <span className="font-medium flex items-center gap-1.5">
               <Battery className="w-4 h-4 text-emerald-500" /> Cranking Battery & Health
             </span>
-            <span className="text-xs font-semibold text-emerald-600">Optimal</span>
           </div>
           <div className="flex items-baseline justify-between">
-            <span className="text-2xl font-bold text-slate-900 tracking-tight font-mono">
-              {currentGen?.batteryVoltage}{" "}
-              <span className="text-sm font-normal font-sans text-slate-500">V DC</span>
-            </span>
-            <span className="text-xs text-slate-500 font-mono">24V Dual Bank</span>
+            {currentGen.batteryVoltage == null ? (
+              <span className="text-sm font-semibold text-slate-500">{NOT_RECORDED}</span>
+            ) : (
+              <span className="text-2xl font-bold text-slate-900 tracking-tight font-mono">
+                {currentGen.batteryVoltage}{" "}
+                <span className="text-sm font-normal font-sans text-slate-500">V DC</span>
+              </span>
+            )}
           </div>
           <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-100 text-[11px]">
             <div>
               <span className="text-slate-400 block">Coolant Temp:</span>
-              <strong className="text-slate-700">{currentGen?.coolantTempCelsius}°C</strong>
+              <strong className="text-slate-700">{reading(currentGen.coolantTempCelsius, "°C")}</strong>
             </div>
             <div>
               <span className="text-slate-400 block">Oil Pressure:</span>
-              <strong className="text-slate-700">{currentGen?.oilPressureBar} bar</strong>
+              <strong className="text-slate-700">{reading(currentGen.oilPressureBar, " bar")}</strong>
             </div>
           </div>
         </div>
@@ -658,7 +663,7 @@ export function GeneratorMaintenanceDashboard() {
         {[
           { key: "overview", label: "Overview & Diagnostics", icon: Activity },
           { key: "runlogs", label: "Digital Run Sheets", icon: FileText, count: runLogs.length },
-          { key: "service", label: "Service History & 250h B-Check", icon: Wrench, count: serviceRecords.length },
+          { key: "service", label: "Service History & B-Check", icon: Wrench, count: serviceRecords.length },
           { key: "fuel", label: "Fuel Stock & Refills", icon: Droplets, count: fuelRefills.length },
           { key: "amc", label: "Vendor AMC & Warranty", icon: ShieldCheck, count: amcContracts.length },
         ].map((tab) => {
@@ -704,27 +709,27 @@ export function GeneratorMaintenanceDashboard() {
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-xs">
                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
                   <span className="text-slate-400 block mb-1">Make & Engine Model</span>
-                  <span className="font-semibold text-slate-800">{currentGen?.makeModel}</span>
+                  <span className="font-semibold text-slate-800">{currentGen.makeModel}</span>
                 </div>
                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
                   <span className="text-slate-400 block mb-1">Serial Number</span>
-                  <span className="font-mono font-semibold text-slate-800">{currentGen?.serialNumber}</span>
+                  <span className="font-mono font-semibold text-slate-800">{currentGen.serialNumber}</span>
                 </div>
                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
                   <span className="text-slate-400 block mb-1">Rated Power</span>
-                  <span className="font-semibold text-slate-800">{currentGen?.capacityKva} kVA / 415V 3-Phase</span>
+                  <span className="font-semibold text-slate-800">{currentGen.capacityKva} kVA</span>
                 </div>
                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
                   <span className="text-slate-400 block mb-1">Location & Room</span>
-                  <span className="font-semibold text-slate-800">{currentGen?.location}</span>
+                  <span className="font-semibold text-slate-800">{currentGen.location || NOT_RECORDED}</span>
                 </div>
                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
                   <span className="text-slate-400 block mb-1">B-Check Service Frequency</span>
-                  <span className="font-semibold text-slate-800">Every 250 Operating Hours</span>
+                  <span className="font-semibold text-slate-800">Every {serviceInterval} Operating Hours</span>
                 </div>
                 <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
                   <span className="text-slate-400 block mb-1">Authorized AMC Vendor</span>
-                  <span className="font-semibold text-slate-800 truncate block">{currentGen?.amcVendor}</span>
+                  <span className="font-semibold text-slate-800 truncate block">{amcVendor || NOT_RECORDED}</span>
                 </div>
               </div>
             </div>
@@ -745,6 +750,7 @@ export function GeneratorMaintenanceDashboard() {
               </div>
 
               <div className="space-y-3">
+                {runLogs.length === 0 && <NothingRecorded title="No runs logged yet" />}
                 {runLogs.slice(0, 3).map((log) => (
                   <div
                     key={log.id}
@@ -768,7 +774,7 @@ export function GeneratorMaintenanceDashboard() {
                               : "bg-slate-200 text-slate-700"
                           }`}
                         >
-                          {log.reason.replace("_", " ")}
+                          {words(log.reason)}
                         </span>
                       </div>
                       <p className="text-slate-500 text-[11px]">{log.notes || "No notes entered."}</p>
@@ -806,38 +812,43 @@ export function GeneratorMaintenanceDashboard() {
                   <p className="text-[11px] text-slate-500">Routine physical inspection SOP</p>
                 </div>
                 <span className="text-[11px] font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                  {aCheckItems.filter((i) => i.done).length} / {aCheckItems.length} Checked
+                  {checkedItems.length} / {A_CHECK_ITEMS.length} Checked
                 </span>
               </div>
 
               <div className="space-y-2">
-                {aCheckItems.map((item) => (
-                  <button
-                    key={item.id}
-                    onClick={() => handleToggleACheck(item.id)}
-                    className={`w-full text-left p-2.5 rounded-xl border flex items-start gap-2.5 text-xs transition ${
-                      item.done
-                        ? "bg-emerald-50/40 border-emerald-200 text-slate-700"
-                        : "bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100"
-                    }`}
-                  >
-                    <div
-                      className={`w-4 h-4 rounded mt-0.5 flex items-center justify-center shrink-0 ${
-                        item.done ? "bg-emerald-600 text-white" : "border border-slate-300 bg-white"
+                {A_CHECK_ITEMS.map((label) => {
+                  const done = checkedItems.includes(label);
+                  return (
+                    <button
+                      key={label}
+                      aria-pressed={done}
+                      onClick={() => handleToggleACheck(label)}
+                      className={`w-full text-left p-2.5 rounded-xl border flex items-start gap-2.5 text-xs transition ${
+                        done
+                          ? "bg-emerald-50/40 border-emerald-200 text-slate-700"
+                          : "bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100"
                       }`}
                     >
-                      {item.done && <Check className="w-3 h-3" />}
-                    </div>
-                    <span className={item.done ? "font-medium text-slate-800" : ""}>{item.label}</span>
-                  </button>
-                ))}
+                      <div
+                        className={`w-4 h-4 rounded mt-0.5 flex items-center justify-center shrink-0 ${
+                          done ? "bg-emerald-600 text-white" : "border border-slate-300 bg-white"
+                        }`}
+                      >
+                        {done && <Check className="w-3 h-3" />}
+                      </div>
+                      <span className={done ? "font-medium text-slate-800" : ""}>{label}</span>
+                    </button>
+                  );
+                })}
               </div>
 
               <button
-                onClick={() => toast.success("A-Check Inspection signed and logged by Duty Engineer.")}
-                className="w-full py-2 bg-slate-900 hover:bg-black text-white text-xs font-semibold rounded-xl transition"
+                onClick={handleRecordACheck}
+                disabled={loading || checkedItems.length === 0}
+                className="disabled:opacity-50 w-full py-2 bg-slate-900 hover:bg-black text-white text-xs font-semibold rounded-xl transition"
               >
-                Sign Off Today's A-Check
+                Record Today's A-Check
               </button>
             </div>
 
@@ -847,21 +858,27 @@ export function GeneratorMaintenanceDashboard() {
                 <span className="text-xs uppercase tracking-wider text-slate-400 font-semibold">
                   Emergency Support
                 </span>
-                <span className="px-2 py-0.5 bg-rose-500/20 text-rose-300 rounded text-[10px] font-bold">
-                  24/7 Breakdown SLA
-                </span>
+                {activeAmc?.slaHours != null && (
+                  <span className="px-2 py-0.5 bg-rose-500/20 text-rose-300 rounded text-[10px] font-bold">
+                    {activeAmc.slaHours}h Response SLA
+                  </span>
+                )}
               </div>
-              <h4 className="font-bold text-sm">{currentGen?.amcVendor}</h4>
+              <h4 className="font-bold text-sm">{amcVendor || "No AMC vendor recorded"}</h4>
               <p className="text-xs text-slate-300">
                 For major engine fault, radiator rupture, or governor failure, initiate immediate vendor dispatch.
               </p>
               <div className="pt-2 flex items-center gap-2">
-                <a
-                  href="tel:+918041239900"
-                  className="flex-1 flex items-center justify-center gap-2 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold transition"
-                >
-                  <Phone className="w-3.5 h-3.5" /> Call AMC Helpline
-                </a>
+                {amcPhone ? (
+                  <a
+                    href={amcPhone}
+                    className="flex-1 flex items-center justify-center gap-2 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold transition"
+                  >
+                    <Phone className="w-3.5 h-3.5" /> Call AMC Helpline
+                  </a>
+                ) : (
+                  <span className="text-xs text-slate-400">No helpline number recorded.</span>
+                )}
               </div>
             </div>
           </div>
@@ -883,6 +900,7 @@ export function GeneratorMaintenanceDashboard() {
             </div>
             <button
               onClick={handleOpenRunModal}
+              disabled={loading}
               className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl self-start"
             >
               <Plus className="w-4 h-4" /> New Run Entry
@@ -929,7 +947,7 @@ export function GeneratorMaintenanceDashboard() {
                             : "bg-slate-100 text-slate-700"
                         }`}
                       >
-                        {log.reason.replace("_", " ")}
+                        {words(log.reason)}
                       </span>
                     </td>
                     <td className="py-3 px-3 font-semibold font-mono text-slate-800">{log.durationHours} hrs</td>
@@ -943,19 +961,20 @@ export function GeneratorMaintenanceDashboard() {
                       {log.unitsGeneratedKwh} kWh
                     </td>
                     <td className="py-3 px-3 font-mono text-slate-700">
-                      <span className="font-semibold">{log.fuelEfficiencyKwhPerLiter}</span>{" "}
+                      <span className="font-semibold">{log.fuelEfficiencyKwhPerLiter || "–"}</span>{" "}
                       <span className="text-[10px] text-slate-400">kWh/L</span>
                     </td>
-                    <td className="py-3 px-3 text-slate-600">{log.operatorName}</td>
+                    <td className="py-3 px-3 text-slate-600">{log.operatorName || NOT_RECORDED}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          {runLogs.length === 0 && <NothingRecorded title="No runs logged yet" />}
         </div>
       )}
 
-      {/* Tab 3: Service History & 250h B-Check */}
+      {/* Tab 3: Service History & B-Check */}
       {activeTab === "service" && (
         <div className="space-y-6">
           {/* Service Interval Progress Tracker */}
@@ -964,14 +983,15 @@ export function GeneratorMaintenanceDashboard() {
               <div>
                 <h3 className="text-sm font-bold text-indigo-950 flex items-center gap-2">
                   <Wrench className="w-4 h-4 text-indigo-600" />
-                  B-Check (250 Operating Hours) Maintenance Schedule
+                  B-Check ({serviceInterval} Operating Hours) Maintenance Schedule
                 </h3>
                 <p className="text-xs text-indigo-800/80">
-                  Every 250 running hours requires complete lube oil drain, oil filter replacement, fuel filter renewal, and valve lash check.
+                  Every {serviceInterval} running hours requires complete lube oil drain, oil filter replacement, fuel filter renewal, and valve lash check.
                 </p>
               </div>
               <button
                 onClick={handleOpenServiceModal}
+                disabled={loading}
                 className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl"
               >
                 + Record Completed Service
@@ -984,24 +1004,24 @@ export function GeneratorMaintenanceDashboard() {
                   Hours since last service: <strong>{hoursSinceService} hrs</strong>
                 </span>
                 <span className="font-semibold text-indigo-600">
-                  Threshold: <strong>{currentGen?.serviceIntervalHours} hrs</strong>
+                  Threshold: <strong>{currentGen.serviceIntervalHours} hrs</strong>
                 </span>
               </div>
               <div className="w-full bg-slate-100 rounded-full h-3 overflow-hidden">
                 <div
                   className={`h-3 rounded-full transition-all duration-500 ${
-                    hoursSinceService >= 250 ? "bg-rose-600" : "bg-indigo-600"
+                    isServiceDue ? "bg-rose-600" : "bg-indigo-600"
                   }`}
                   style={{ width: `${serviceProgressBarWidth}%` }}
                 />
               </div>
               <div className="flex items-center justify-between text-xs text-slate-500">
-                <span>Last B-Check: {currentGen?.lastServiceHours} hrs</span>
+                <span>Last B-Check: {currentGen.lastServiceHours} hrs</span>
                 <span className="font-semibold text-slate-800">
-                  {hoursSinceService >= 250 ? (
-                    <span className="text-rose-600 font-bold">Overdue by {hoursSinceService - 250} hrs!</span>
+                  {isServiceDue ? (
+                    <span className="text-rose-600 font-bold">Overdue by {Math.abs(hoursToNextService)} hrs</span>
                   ) : (
-                    <span>Next Due at: {(currentGen?.lastServiceHours || 0) + 250} hrs</span>
+                    <span>Next Due at: {currentGen.lastServiceHours + serviceInterval} hrs</span>
                   )}
                 </span>
               </div>
@@ -1041,14 +1061,14 @@ export function GeneratorMaintenanceDashboard() {
                               : "bg-blue-100 text-blue-700"
                           }`}
                         >
-                          {srv.serviceType.replace("_", " ")}
+                          {words(srv.serviceType)}
                         </span>
                       </td>
                       <td className="py-3 px-3 font-mono font-semibold text-slate-800">
                         {srv.runHoursAtService} hrs
                       </td>
                       <td className="py-3 px-3">
-                        <div className="font-medium text-slate-800">{srv.vendorName}</div>
+                        <div className="font-medium text-slate-800">{srv.vendorName || NOT_RECORDED}</div>
                         <div className="text-[10px] text-slate-400">{srv.technicianName}</div>
                       </td>
                       <td className="py-3 px-3 max-w-xs">
@@ -1073,6 +1093,7 @@ export function GeneratorMaintenanceDashboard() {
                 </tbody>
               </table>
             </div>
+            {serviceRecords.length === 0 && <NothingRecorded title="No services recorded yet" />}
           </div>
         </div>
       )}
@@ -1096,7 +1117,7 @@ export function GeneratorMaintenanceDashboard() {
             <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
               <span className="text-slate-400 text-xs">Average Price / Liter</span>
               <p className="text-2xl font-bold text-slate-900 mt-1 font-mono">
-                ₹89.50 <span className="text-sm font-normal text-slate-500">/ L</span>
+                {fuelPrice == null ? "–" : `₹${fuelPrice.toFixed(2)}`} <span className="text-sm font-normal text-slate-500">/ L</span>
               </p>
             </div>
           </div>
@@ -1109,6 +1130,7 @@ export function GeneratorMaintenanceDashboard() {
               </h3>
               <button
                 onClick={handleOpenRefillModal}
+                disabled={loading}
                 className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl"
               >
                 <Plus className="w-4 h-4" /> Add Refill
@@ -1139,14 +1161,15 @@ export function GeneratorMaintenanceDashboard() {
                       <td className="py-3 px-3 font-bold text-slate-900 font-mono">
                         ₹{refill.totalCost.toLocaleString("en-IN")}
                       </td>
-                      <td className="py-3 px-3 text-slate-800">{refill.supplierName}</td>
-                      <td className="py-3 px-3 font-mono text-slate-500">{refill.billNumber}</td>
-                      <td className="py-3 px-3 text-slate-500">{refill.enteredBy}</td>
+                      <td className="py-3 px-3 text-slate-800">{refill.supplierName || NOT_RECORDED}</td>
+                      <td className="py-3 px-3 font-mono text-slate-500">{refill.billNumber || "–"}</td>
+                      <td className="py-3 px-3 text-slate-500">{refill.enteredBy || "–"}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+            {fuelRefills.length === 0 && <NothingRecorded title="No refills recorded yet" />}
           </div>
         </div>
       )}
@@ -1154,6 +1177,7 @@ export function GeneratorMaintenanceDashboard() {
       {/* Tab 5: Vendor AMC & Warranty */}
       {activeTab === "amc" && (
         <div className="space-y-6">
+          {amcContracts.length === 0 && <NothingRecorded title="No AMC contracts recorded yet" />}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {amcContracts.map((amc) => (
               <div
@@ -1172,7 +1196,7 @@ export function GeneratorMaintenanceDashboard() {
                         : "bg-amber-50 text-amber-700 border border-amber-200"
                     }`}
                   >
-                    {amc.status.replace("_", " ")}
+                    {words(amc.status)}
                   </span>
                 </div>
 
@@ -1183,14 +1207,14 @@ export function GeneratorMaintenanceDashboard() {
                   </div>
                   <div>
                     <span className="text-slate-400 block">Emergency SLA</span>
-                    <strong className="text-emerald-600 font-mono">{amc.slaHours} Hours Onsite</strong>
+                    <strong className="text-emerald-600 font-mono">{reading(amc.slaHours, " Hours Onsite")}</strong>
                   </div>
                   <div>
                     <span className="text-slate-400 block">Validity Period</span>
                     <span className="text-slate-700">{amc.startDate} to {amc.endDate}</span>
                   </div>
                   <div>
-                    <span className="text-slate-400 block">Quarterly Visits</span>
+                    <span className="text-slate-400 block">Visits</span>
                     <strong className="text-blue-600">{amc.visitsCompleted} of {amc.visitsIncluded} Completed</strong>
                   </div>
                 </div>
@@ -1200,7 +1224,7 @@ export function GeneratorMaintenanceDashboard() {
                     <Phone className="w-4 h-4 text-blue-600" />
                     <div>
                       <span className="text-slate-400 block text-[10px]">Helpline Contacts</span>
-                      <span className="font-semibold text-slate-800">{amc.emergencyHelpline}</span>
+                      <span className="font-semibold text-slate-800">{amc.emergencyHelpline || NOT_RECORDED}</span>
                     </div>
                   </div>
                 </div>
@@ -1254,8 +1278,10 @@ export function GeneratorMaintenanceDashboard() {
                   <label className="block font-medium text-slate-700 mb-1">Initial Fuel (Liters) *</label>
                   <input
                     type="number"
+                    min="0"
+                    step="any"
                     value={runForm.startFuelLiters}
-                    onChange={(e) => setRunForm({ ...runForm, startFuelLiters: Number(e.target.value) })}
+                    onChange={(e) => setRunForm({ ...runForm, startFuelLiters: e.target.value })}
                     required
                     className="w-full p-2 border border-slate-200 rounded-lg"
                   />
@@ -1264,8 +1290,10 @@ export function GeneratorMaintenanceDashboard() {
                   <label className="block font-medium text-slate-700 mb-1">Ending Fuel (Liters) *</label>
                   <input
                     type="number"
+                    min="0"
+                    step="any"
                     value={runForm.endFuelLiters}
-                    onChange={(e) => setRunForm({ ...runForm, endFuelLiters: Number(e.target.value) })}
+                    onChange={(e) => setRunForm({ ...runForm, endFuelLiters: e.target.value })}
                     required
                     className="w-full p-2 border border-slate-200 rounded-lg"
                   />
@@ -1277,8 +1305,10 @@ export function GeneratorMaintenanceDashboard() {
                   <label className="block font-medium text-slate-700 mb-1">kWh Units Generated *</label>
                   <input
                     type="number"
+                    min="0"
+                    step="any"
                     value={runForm.unitsGeneratedKwh}
-                    onChange={(e) => setRunForm({ ...runForm, unitsGeneratedKwh: Number(e.target.value) })}
+                    onChange={(e) => setRunForm({ ...runForm, unitsGeneratedKwh: e.target.value })}
                     required
                     className="w-full p-2 border border-slate-200 rounded-lg"
                   />
@@ -1290,7 +1320,7 @@ export function GeneratorMaintenanceDashboard() {
                     onChange={(e) => setRunForm({ ...runForm, reason: e.target.value as GeneratorRunLog["reason"] })}
                     className="w-full p-2 border border-slate-200 rounded-lg"
                   >
-                    <option value="GRID_OUTAGE">BESCOM Grid Outage</option>
+                    <option value="GRID_OUTAGE">Grid Outage</option>
                     <option value="SCHEDULED_TEST_RUN">Weekly Routine Test Run</option>
                     <option value="MAINTENANCE_RUN">Post-Service Test Run</option>
                     <option value="PEAK_SHAVING">Peak Shaving</option>
@@ -1329,9 +1359,10 @@ export function GeneratorMaintenanceDashboard() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl"
+                  disabled={saving}
+                  className="disabled:opacity-50 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl"
                 >
-                  Save Run Log
+                  {saving ? "Saving..." : "Save Run Log"}
                 </button>
               </div>
             </form>
@@ -1368,8 +1399,10 @@ export function GeneratorMaintenanceDashboard() {
                   <label className="block font-medium text-slate-700 mb-1">Quantity (Liters) *</label>
                   <input
                     type="number"
+                    min="0"
+                    step="any"
                     value={refillForm.quantityLiters}
-                    onChange={(e) => setRefillForm({ ...refillForm, quantityLiters: Number(e.target.value) })}
+                    onChange={(e) => setRefillForm({ ...refillForm, quantityLiters: e.target.value })}
                     required
                     className="w-full p-2 border border-slate-200 rounded-lg"
                   />
@@ -1381,9 +1414,10 @@ export function GeneratorMaintenanceDashboard() {
                   <label className="block font-medium text-slate-700 mb-1">Price per Liter (₹) *</label>
                   <input
                     type="number"
-                    step="0.01"
+                    min="0"
+                    step="any"
                     value={refillForm.pricePerLiter}
-                    onChange={(e) => setRefillForm({ ...refillForm, pricePerLiter: Number(e.target.value) })}
+                    onChange={(e) => setRefillForm({ ...refillForm, pricePerLiter: e.target.value })}
                     required
                     className="w-full p-2 border border-slate-200 rounded-lg"
                   />
@@ -1393,7 +1427,7 @@ export function GeneratorMaintenanceDashboard() {
                   <input
                     type="text"
                     readOnly
-                    value={`₹${(refillForm.quantityLiters * refillForm.pricePerLiter).toLocaleString("en-IN")}`}
+                    value={`₹${(Number(refillForm.quantityLiters) * Number(refillForm.pricePerLiter)).toLocaleString("en-IN")}`}
                     className="w-full p-2 border border-slate-200 rounded-lg bg-slate-50 font-bold font-mono"
                   />
                 </div>
@@ -1440,9 +1474,10 @@ export function GeneratorMaintenanceDashboard() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl"
+                  disabled={saving}
+                  className="disabled:opacity-50 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl"
                 >
-                  Save Refill
+                  {saving ? "Saving..." : "Save Refill"}
                 </button>
               </div>
             </form>
@@ -1496,8 +1531,10 @@ export function GeneratorMaintenanceDashboard() {
                   <label className="block font-medium text-slate-700 mb-1">Hour Meter Reading *</label>
                   <input
                     type="number"
+                    min="0"
+                    step="any"
                     value={serviceForm.runHoursAtService}
-                    onChange={(e) => setServiceForm({ ...serviceForm, runHoursAtService: Number(e.target.value) })}
+                    onChange={(e) => setServiceForm({ ...serviceForm, runHoursAtService: e.target.value })}
                     required
                     className="w-full p-2 border border-slate-200 rounded-lg"
                   />
@@ -1506,8 +1543,10 @@ export function GeneratorMaintenanceDashboard() {
                   <label className="block font-medium text-slate-700 mb-1">Total Cost (₹)</label>
                   <input
                     type="number"
+                    min="0"
+                    step="any"
                     value={serviceForm.cost}
-                    onChange={(e) => setServiceForm({ ...serviceForm, cost: Number(e.target.value) })}
+                    onChange={(e) => setServiceForm({ ...serviceForm, cost: e.target.value })}
                     className="w-full p-2 border border-slate-200 rounded-lg"
                   />
                 </div>
@@ -1566,9 +1605,10 @@ export function GeneratorMaintenanceDashboard() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl"
+                  disabled={saving}
+                  className="disabled:opacity-50 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl"
                 >
-                  Save Service Record
+                  {saving ? "Saving..." : "Save Service Record"}
                 </button>
               </div>
             </form>
@@ -1589,7 +1629,7 @@ export function GeneratorMaintenanceDashboard() {
                   <h3 className="font-bold text-slate-900 text-base">
                     AI DG Fuel & B-Check Sentinel
                   </h3>
-                  <p className="text-xs text-slate-500">{currentGen?.name || "Cummins 500kVA DG"}</p>
+                  <p className="text-xs text-slate-500">{currentGen.name}</p>
                 </div>
               </div>
               <button onClick={() => setShowFuelAuditModal(false)} className="p-1 hover:bg-slate-100 rounded-lg">
@@ -1608,7 +1648,7 @@ export function GeneratorMaintenanceDashboard() {
                         : "bg-rose-100 text-rose-800"
                     }`}
                   >
-                    {fuelAuditResult.anomalySeverity.replace("_", " ")}
+                    {words(fuelAuditResult.anomalySeverity)}
                   </span>
                 </div>
                 <div className="text-right">
@@ -1631,15 +1671,15 @@ export function GeneratorMaintenanceDashboard() {
                   <div className="text-base font-extrabold text-amber-700 mt-0.5">
                     {fuelAuditResult.fuelConsumptionLitersPerHour} L/hr
                   </div>
-                  <div className="text-[11px] text-amber-600/80 mt-0.5">Target: {fuelAuditResult.expectedBurnRateRange}</div>
+                  <div className="text-[11px] text-amber-600/80 mt-0.5">AI estimate. Expected: {fuelAuditResult.expectedBurnRateRange}</div>
                 </div>
 
                 <div className="p-3 bg-blue-50/50 border border-blue-100 rounded-xl">
-                  <div className="text-slate-500">250h B-Check Countdown</div>
+                  <div className="text-slate-500">B-Check Countdown</div>
                   <div className="text-base font-extrabold text-blue-700 mt-0.5">
-                    {fuelAuditResult.hoursRemainingToBCheck} hrs remaining
+                    {Math.max(0, hoursToNextService)} hrs remaining
                   </div>
-                  <div className="text-[11px] text-blue-600/80 mt-0.5">ETA: {fuelAuditResult.projectedBCheckDate}</div>
+                  <div className="text-[11px] text-blue-600/80 mt-0.5">AI estimate: {fuelAuditResult.projectedBCheckDate}</div>
                 </div>
               </div>
 
