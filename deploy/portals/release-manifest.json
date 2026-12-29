@@ -1,12 +1,12 @@
 {
-    "resident":  "a03cf45bd408ac4a4762917ada663860447db5a1",
-    "community-admin":  "daa60e0d41f62a799625f62105b997ec7638d66f",
-    "vendor":  "57fd8119d87bbf2e8f670e5dd47b49c11f968719",
-    "sports":  "3363090e23eea251bdf6f515f7abc52b6441b486",
-    "healthcare":  "ad36e391d9c8e89bb18d800a4e10e6abdbfefcc8",
-    "service-provider":  "ce152c96c85c7743115aca78ec9907e1bb62ce00",
-    "operations":  "d2d2ac3f3eb210ec0f376158a916472d45c3f70d",
-    "super-admin":  "6652e6e99a027c901205da64ddda63bf30cdd07a",
-    "workforce":  "0df40c9d6eddd290628e2d133ca231fb656e9537",
-    "education":  "d72649abe9d453a71d0bab05f71c0b3fdb6cbfd9"
+    "resident":  "87fc5a6cda93b1c6349c172968a05faac6385570",
+    "community-admin":  "cc6f31b84054bf678b5999789f2b773cfe8c2761",
+    "vendor":  "08589844d797ad4e53c4e1d1fe8d0ca2d4232460",
+    "sports":  "0db0ce82aee9c90846c39bc672f2792b087174dd",
+    "healthcare":  "feea9ef4268a2a0729c4473215bb80f03c08ce72",
+    "service-provider":  "015026d47fafe5eab3c81ebbb036925bd44947c9",
+    "operations":  "b948f22242d4cdf212629727d8bc4f8d5ca967cb",
+    "super-admin":  "717160d78d5349e26262e4865d3164f278e725a2",
+    "workforce":  "27f6346d99bbac9035ab72615ef6cf31c9c083bc",
+    "education":  "2b3ea2ee72a2c7cac19f12d7ec0c84c6d48cd47f"
 }
