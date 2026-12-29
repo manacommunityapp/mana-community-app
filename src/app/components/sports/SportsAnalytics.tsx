@@ -22,6 +22,7 @@ import {
   AlertCircle,
   RefreshCw,
   Calendar,
+  Clock,
   Filter,
   Download,
   Search,
@@ -50,7 +51,7 @@ import {
   fetchRegistrationPage,
   type AnalyticsRegistrationRow as PagedAnalyticsRegistrationRow,
 } from "../../../services/admin/sportsAnalyticsPaging";
-import { buildPrizeDistributionRows, buildPrizeMatrixRows, buildPrizePlanSummary, buildTournamentPrizeTotals, exportAllEventsToCsv, exportAnalyticsReport, exportAnalyticsSectionToCsv, exportPrizeProcurementPlanToExcel, type AnalyticsExportFormat } from "../../../services/sports/sportsAnalyticsExport";
+import { buildPrizeDistributionRows, buildPrizeMatrixRows, buildPrizePlanSummary, buildTournamentPrizeTotals, exportAllEventsToCsv, exportAnalyticsReport, exportAnalyticsSectionToCsv, exportPrizeProcurementPlanToExcel, exportPrizeProcurementPlanToPdf, exportPrizeProcurementPlanToImage, type AnalyticsExportFormat } from "../../../services/sports/sportsAnalyticsExport";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import {
   DropdownMenu,
@@ -297,6 +298,12 @@ export function SportsAnalytics() {
   const { isAdmin, isSuperAdmin, isSportsAdmin } = useAuth();
   const canAccess = isAdmin || isSuperAdmin || isSportsAdmin;
   const [data, setData] = useState<AnalyticsData | null>(null);
+  const [prizeSourceData, setPrizeSourceData] = useState<AnalyticsData | null>(null);
+  const [prizeTournament, setPrizeTournament] = useState("ALL");
+  const [prizeSport, setPrizeSport] = useState("ALL");
+  const [prizeGender, setPrizeGender] = useState("ALL");
+  const [prizeFormat, setPrizeFormat] = useState("ALL");
+  const [prizeEventId, setPrizeEventId] = useState("ALL");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -328,6 +335,17 @@ export function SportsAnalytics() {
   // Server-paginated Registered players page; null means "fall back to the snapshot rows".
   const [serverPlayers, setServerPlayers] = useState<{ rows: SportsAnalyticsRegistrationRow[]; total: number } | null>(null);
   const [serverPlayersLoading, setServerPlayersLoading] = useState(false);
+
+  // Prize exports have their own unfiltered source so dashboard filters cannot
+  // silently change the procurement plan.
+  useEffect(() => {
+    if (!canAccess) return;
+    let active = true;
+    analyticsService.getAnalyticsData().then((result) => { if (active) setPrizeSourceData(result); }).catch((err) => {
+      console.warn("Prize scope data could not be loaded:", err);
+    });
+    return () => { active = false; };
+  }, [canAccess]);
 
   const fetchData = useCallback(async (isManualRefresh = false) => {
     if (!canAccess) {
@@ -462,6 +480,33 @@ export function SportsAnalytics() {
       .sort((a, b) => b.paidAt.localeCompare(a.paidAt));
   }, [data, paymentSearch]);
 
+  const prizeBaseEvents = prizeSourceData?.eventInventory ?? [];
+  const prizeTournamentOptions = [...new Map(prizeBaseEvents.map((event) => [String(event.tournamentId ?? event.tournament), { id: String(event.tournamentId ?? event.tournament), name: event.tournament }])).values()];
+  const prizeTournamentEvents = prizeBaseEvents.filter((event) => prizeTournament === "ALL" || String(event.tournamentId ?? event.tournament) === prizeTournament);
+  const prizeSportOptions = [...new Set(prizeTournamentEvents.map((event) => event.sport).filter(Boolean))].sort();
+  const prizeSportEvents = prizeTournamentEvents.filter((event) => prizeSport === "ALL" || event.sport === prizeSport);
+  const prizeGenderOptions = [...new Set(prizeSportEvents.map((event) => event.gender).filter(Boolean))].sort();
+  const prizeGenderEvents = prizeSportEvents.filter((event) => prizeGender === "ALL" || event.gender === prizeGender);
+  const prizeFormatOptions = [...new Set(prizeGenderEvents.flatMap((event) => event.formats || []).filter(Boolean))].sort();
+  const prizeFormatEvents = prizeGenderEvents.filter((event) => prizeFormat === "ALL" || (event.formats || []).includes(prizeFormat));
+  const prizeEventOptions = prizeFormatEvents;
+  const prizeScopeEvents = prizeEventOptions.filter((event) => prizeEventId === "ALL" || String(event.id) === prizeEventId);
+  const prizeEventIds = new Set(prizeScopeEvents.map((event) => event.id));
+  const prizeScopeData = prizeSourceData ? {
+    ...prizeSourceData,
+    eventInventory: prizeScopeEvents,
+    eventOptions: prizeSourceData.eventOptions.filter((event) => prizeEventIds.has(event.id)),
+    matchInventory: prizeSourceData.matchInventory.filter((row) => row.eventId != null && prizeEventIds.has(Number(row.eventId))),
+    teamInventory: prizeSourceData.teamInventory.filter((row) => row.eventId != null && prizeEventIds.has(Number(row.eventId))),
+  } : null;
+  const prizeDistributionRows = prizeScopeData ? buildPrizeDistributionRows(prizeScopeData) : [];
+  const prizeMatrixRows = prizeScopeData ? buildPrizeMatrixRows(prizeScopeData) : [];
+  const prizePlanSummary = prizeScopeData ? buildPrizePlanSummary(prizeScopeData) : {
+    eventCount: 0, sportCount: 0, scheduledEventCount: 0, unscheduledEventCount: 0, scheduledCups: 0, unscheduledCups: 0,
+    winnerCups: 0, runnerUpCups: 0, singlesAndDoublesCups: 0, teamTrophies: 0, teamPlayerCups: 0, totalCups: 0, estimatedTeamEvents: 0,
+  };
+  const tournamentPrizeTotals = prizeScopeData ? buildTournamentPrizeTotals(prizeScopeData) : [];
+
   // Export all current filtered dashboard datasets in the selected report format.
   const handleExport = (format: AnalyticsExportFormat) => {
     if (!data) return;
@@ -490,19 +535,33 @@ export function SportsAnalytics() {
   };
 
   const handleExportPrizePlan = () => {
-    if (!data) return;
+    if (!prizeScopeData) { toast.error("Prize plan filters are still loading"); return; }
     try {
-      exportPrizeProcurementPlanToExcel(data);
-      toast.success("Exported filtered prize procurement plan workbook");
+      exportPrizeProcurementPlanToExcel(prizeScopeData);
+      toast.success(`Exported prize plan for ${prizeScopeEvents.length} filtered events`);
     } catch (err: any) {
       toast.error(err?.message || "Failed to export the prize procurement plan");
     }
   };
 
+  const handleExportPrizePdf = () => {
+    if (!prizeScopeData) { toast.error("Prize plan filters are still loading"); return; }
+    try { exportPrizeProcurementPlanToPdf(prizeScopeData); toast.success("Prize plan PDF opened for printing"); }
+    catch (err: any) { toast.error(err?.message || "Failed to export the prize plan PDF"); }
+  };
+
+  const handleExportPrizeImage = () => {
+    if (!prizeScopeData) { toast.error("Prize plan filters are still loading"); return; }
+    try { exportPrizeProcurementPlanToImage(prizeScopeData); toast.success("Prize plan image exported"); }
+    catch (err: any) { toast.error(err?.message || "Failed to export the prize plan image"); }
+  };
+
   const handleExportFilteredSection = (title: string) => {
     if (!data) return;
     try {
-      exportAnalyticsSectionToCsv(data, title);
+      const exportData = title === "Prize distribution" || title === "Tournament prize totals" ? prizeScopeData : data;
+      if (!exportData) { toast.error("Prize plan filters are still loading"); return; }
+      exportAnalyticsSectionToCsv(exportData, title);
       const section = data.matchInventory;
       const count = title === "Prize distribution"
         ? prizeDistributionRows.length
@@ -639,10 +698,6 @@ export function SportsAnalytics() {
   const tournamentWinners = matchInventory
     .filter((match) => match.isFinal && match.isCompleted && match.winner && match.winner.toLowerCase() !== "draw")
     .sort((a, b) => Date.parse(b.scheduledAt) - Date.parse(a.scheduledAt));
-  const prizeDistributionRows = buildPrizeDistributionRows(data);
-  const prizeMatrixRows = buildPrizeMatrixRows(data);
-  const prizePlanSummary = buildPrizePlanSummary(data);
-  const tournamentPrizeTotals = buildTournamentPrizeTotals(data);
   const visibleTeams = searchFiltered?.teams ?? [];
   const pendingRegistrationCount = registrationInventory.filter((row) => row.status.toUpperCase() === "PENDING").length;
   const playerRowCount = serverPlayers ? serverPlayers.total : registeredPlayerRows.length;
@@ -791,6 +846,8 @@ export function SportsAnalytics() {
                     <span>Tournament prize totals</span>
                     <span className="ml-auto text-[10px] font-medium text-muted-foreground">CSV</span>
                   </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={handleExportPrizePdf} className="cursor-pointer gap-2 px-2 py-2 text-xs font-semibold"><FileText className="h-3.5 w-3.5 text-rose-600" aria-hidden="true" /><span>Prize distribution plan · PDF</span></DropdownMenuItem>
+                  <DropdownMenuItem onSelect={handleExportPrizeImage} className="cursor-pointer gap-2 px-2 py-2 text-xs font-semibold"><FileImage className="h-3.5 w-3.5 text-violet-600" aria-hidden="true" /><span>Prize distribution summary · PNG</span></DropdownMenuItem>
                   <DropdownMenuItem onSelect={handleExportPrizePlan} className="cursor-pointer gap-2 px-2 py-2 text-xs font-semibold">
                     <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
                     <span>Full trophy procurement matrix</span>
@@ -1129,11 +1186,27 @@ export function SportsAnalytics() {
           </div>
         </header>
 
+        <section className="mb-4 overflow-hidden rounded-2xl border border-indigo-200/80 bg-card shadow-sm">
+          <div className="border-b border-indigo-100 bg-gradient-to-r from-indigo-50/90 to-white px-4 py-3">
+            <p className="m-0 text-[10px] font-extrabold uppercase tracking-[0.14em] text-indigo-700">Analytics scope</p>
+            <h4 className="m-0 mt-1 text-sm font-extrabold text-foreground">Filter results</h4>
+            <p className="m-0 mt-1 text-[11px] text-muted-foreground">Choose a tournament first, then narrow by sport, gender, format and event. These filters apply to prize exports only.</p>
+          </div>
+          <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5">
+            <label className="grid gap-1 text-[10px] font-bold text-muted-foreground">Tournament<select value={prizeTournament} onChange={(event) => { setPrizeTournament(event.target.value); setPrizeSport("ALL"); setPrizeGender("ALL"); setPrizeFormat("ALL"); setPrizeEventId("ALL"); }} className="h-10 rounded-xl border border-border bg-background px-3 text-xs font-semibold text-foreground" aria-label="Prize filter tournament"><option value="ALL">All tournaments</option>{prizeTournamentOptions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+            <label className="grid gap-1 text-[10px] font-bold text-muted-foreground">Sport<select value={prizeSport} onChange={(event) => { setPrizeSport(event.target.value); setPrizeGender("ALL"); setPrizeFormat("ALL"); setPrizeEventId("ALL"); }} className="h-10 rounded-xl border border-border bg-background px-3 text-xs font-semibold text-foreground" aria-label="Prize filter sport"><option value="ALL">All sports</option>{prizeSportOptions.map((item) => <option key={item}>{item}</option>)}</select></label>
+            <label className="grid gap-1 text-[10px] font-bold text-muted-foreground">Gender<select value={prizeGender} onChange={(event) => { setPrizeGender(event.target.value); setPrizeFormat("ALL"); setPrizeEventId("ALL"); }} className="h-10 rounded-xl border border-border bg-background px-3 text-xs font-semibold text-foreground" aria-label="Prize filter gender"><option value="ALL">All genders</option>{prizeGenderOptions.map((item) => <option key={item}>{item}</option>)}</select></label>
+            <label className="grid gap-1 text-[10px] font-bold text-muted-foreground">Format<select value={prizeFormat} onChange={(event) => { setPrizeFormat(event.target.value); setPrizeEventId("ALL"); }} className="h-10 rounded-xl border border-border bg-background px-3 text-xs font-semibold text-foreground" aria-label="Prize filter format"><option value="ALL">All formats</option>{prizeFormatOptions.map((item) => <option key={item}>{item}</option>)}</select></label>
+            <label className="grid gap-1 text-[10px] font-bold text-muted-foreground">Sports event<select value={prizeEventId} onChange={(event) => setPrizeEventId(event.target.value)} className="h-10 rounded-xl border border-border bg-background px-3 text-xs font-semibold text-foreground" aria-label="Prize filter event"><option value="ALL">All events</option>{prizeEventOptions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/50 bg-muted/10 px-4 py-2.5"><span className="text-[10px] font-semibold text-muted-foreground">{prizeSourceData ? `${prizeScopeEvents.length} matching events` : "Loading prize events…"} · prize exports use these filters</span><button type="button" onClick={() => { setPrizeTournament("ALL"); setPrizeSport("ALL"); setPrizeGender("ALL"); setPrizeFormat("ALL"); setPrizeEventId("ALL"); }} className="rounded-lg border border-border bg-background px-3 py-1.5 text-[10px] font-bold text-foreground hover:bg-muted">Reset filters</button></div>
+        </section>
+
         <section className="mb-4 overflow-hidden rounded-2xl border border-amber-200/80 bg-card shadow-sm">
           <div className="flex flex-col gap-3 border-b border-amber-100 bg-gradient-to-r from-amber-50/80 to-white px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
             <div>
               <h4 className="m-0 text-xs font-extrabold text-foreground">All sports events &amp; prize procurement matrix</h4>
-              <p className="m-0 mt-1 text-[10px] text-muted-foreground">Full filtered event count, schedule coverage, award split, and team roster estimates.</p>
+              <p className="m-0 mt-1 text-[10px] text-muted-foreground">Filtered event count, schedule coverage, award split, and team roster estimates.</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-[10px] font-bold text-amber-800">{prizePlanSummary.eventCount} events · {prizePlanSummary.sportCount} sports · {tournamentPrizeTotals.length} tournaments</span>
@@ -1141,6 +1214,8 @@ export function SportsAnalytics() {
               <button type="button" onClick={handleExportPrizePlan} className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-2.5 py-1.5 text-[10px] font-bold text-white transition hover:bg-amber-700">
                 <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" /> Export full matrix
               </button>
+              <button type="button" onClick={handleExportPrizePdf} className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-[10px] font-bold text-rose-700 transition hover:bg-rose-50"><FileText className="h-3.5 w-3.5" aria-hidden="true" /> PDF</button>
+              <button type="button" onClick={handleExportPrizeImage} className="inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-white px-2.5 py-1.5 text-[10px] font-bold text-violet-700 transition hover:bg-violet-50"><FileImage className="h-3.5 w-3.5" aria-hidden="true" /> PNG</button>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2 border-b border-border/50 bg-muted/10 p-3 sm:grid-cols-4 xl:grid-cols-8 sm:px-4">

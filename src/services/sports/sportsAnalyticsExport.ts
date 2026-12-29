@@ -429,7 +429,7 @@ ${worksheets}
 </Workbook>`;
 }
 
-export function buildAnalyticsPdfHtml(sections: AnalyticsExportSection[], generatedAt = new Date()): string {
+export function buildAnalyticsPdfHtml(sections: AnalyticsExportSection[], generatedAt = new Date(), reportTitle = "Sports Analytics Report"): string {
   const generatedLabel = formatReportDate(generatedAt);
   const sectionsHtml = sections.map((section) => {
     const columns = section.rows.length ? columnsForRows(section.rows) : [];
@@ -448,7 +448,7 @@ export function buildAnalyticsPdfHtml(sections: AnalyticsExportSection[], genera
 <html>
 <head>
 <meta charset="utf-8" />
-<title>Sports Analytics Report - ${escapeHtml(generatedLabel)}</title>
+<title>${escapeHtml(reportTitle)} - ${escapeHtml(generatedLabel)}</title>
 <style>
   @page { size: A4 landscape; margin: 10mm; }
   * { box-sizing: border-box; }
@@ -475,8 +475,8 @@ export function buildAnalyticsPdfHtml(sections: AnalyticsExportSection[], genera
   <div class="no-print"><button type="button" data-print>Print / Save as PDF</button></div>
   <div class="report-header">
     <div>
-      <h1>Sports Analytics Report</h1>
-      <p>Community sports activity, event operations, registrations and fixtures</p>
+      <h1>${escapeHtml(reportTitle)}</h1>
+      <p>Prize procurement totals and event-by-event award distribution</p>
     </div>
     <div class="report-meta">Generated<br /><strong>${escapeHtml(generatedLabel)}</strong></div>
   </div>
@@ -540,6 +540,79 @@ export function exportPrizeProcurementPlanToExcel(data: AnalyticsData, generated
   const sections = buildAnalyticsExportSections(data).filter((section) => includedTitles.has(section.title));
   const blob = new Blob([buildAnalyticsExcelWorkbook(sections, generatedAt)], { type: "application/vnd.ms-excel;charset=utf-8" });
   triggerBlobDownload(blob, `sports_prize_procurement_plan_${dateStamp(generatedAt)}.xls`);
+}
+
+export function exportPrizeProcurementPlanToPdf(data: AnalyticsData, generatedAt = new Date()): void {
+  const includedTitles = new Set(["Prize plan summary", "Prize matrix by sport", "Prize distribution", "Tournament prize totals"]);
+  const sections = buildAnalyticsExportSections(data).filter((section) => includedTitles.has(section.title));
+  const popup = window.open("", "_blank", "width=1200,height=820");
+  if (!popup) throw new Error("Please allow popups to export the prize plan PDF.");
+  popup.document.open();
+  popup.document.write(buildAnalyticsPdfHtml(sections, generatedAt, "Sports Prize Procurement Plan"));
+  popup.document.close();
+  wirePrintWindow(popup, { autoPrintAfterMs: 350 });
+}
+
+export function exportPrizeProcurementPlanToImage(data: AnalyticsData, generatedAt = new Date()): void {
+  const rows = buildPrizeMatrixRows(data);
+  const summary = buildPrizePlanSummary(data);
+  const width = 1600;
+  const padding = 48;
+  const rowHeight = 42;
+  const headerHeight = 168;
+  const summaryHeight = 128;
+  const tableTop = headerHeight + summaryHeight + 38;
+  const height = tableTop + 46 + Math.max(rows.length, 1) * rowHeight + 64;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Image export is not supported in this browser.");
+  ctx.fillStyle = "#f8fafc";
+  ctx.fillRect(0, 0, width, height);
+  const gradient = ctx.createLinearGradient(0, 0, width, 0);
+  gradient.addColorStop(0, "#2563eb");
+  gradient.addColorStop(1, "#7c3aed");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, width, headerHeight);
+  drawCanvasText(ctx, "SPORTS PRIZE DISTRIBUTION PLAN", padding, 48, "800 30px 'Segoe UI', Arial, sans-serif", "#ffffff");
+  drawCanvasText(ctx, `${summary.eventCount} events · ${summary.sportCount} sports · ${summary.totalCups} planned cups`, padding, 92, "600 18px 'Segoe UI', Arial, sans-serif", "#e0e7ff");
+  drawCanvasText(ctx, `Generated ${formatReportDate(generatedAt)}`, width - padding, 138, "500 13px 'Segoe UI', Arial, sans-serif", "#ffffff", "right");
+  const cards = [["EVENTS", summary.eventCount], ["WINNER CUPS", summary.winnerCups], ["RUNNER-UP CUPS", summary.runnerUpCups], ["TOTAL CUPS", summary.totalCups]] as const;
+  const cardGap = 14;
+  const cardWidth = (width - padding * 2 - cardGap * 3) / 4;
+  cards.forEach(([label, value], index) => {
+    const x = padding + index * (cardWidth + cardGap);
+    roundedRectPath(ctx, x, headerHeight + 20, cardWidth, 88, 14);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    drawCanvasText(ctx, label, x + 16, headerHeight + 44, "700 12px 'Segoe UI', Arial, sans-serif", "#64748b");
+    drawCanvasText(ctx, value, x + 16, headerHeight + 78, "800 26px 'Segoe UI', Arial, sans-serif", "#1e293b");
+  });
+  const columns = ["SPORT / EVENT", "FORMAT", "EVENTS", "SCHEDULED", "UNSCHEDULED", "WINNER", "RUNNER-UP", "TOTAL CUPS"];
+  const widths = [390, 170, 110, 140, 150, 150, 150, 150];
+  let x = padding;
+  columns.forEach((label, i) => {
+    ctx.fillStyle = "#312e81";
+    ctx.fillRect(x, tableTop, widths[i], 42);
+    drawCanvasText(ctx, label, x + 10, tableTop + 21, "700 11px 'Segoe UI', Arial, sans-serif", "#ffffff", "left", widths[i] - 18);
+    x += widths[i];
+  });
+  rows.forEach((row, index) => {
+    const y = tableTop + 42 + index * rowHeight;
+    ctx.fillStyle = index % 2 ? "#eef2ff" : "#ffffff";
+    ctx.fillRect(padding, y, width - padding * 2, rowHeight);
+    const values = [row.sport, row.format, row.events, row.scheduledEvents, row.unscheduledEvents, row.winnerCups, row.runnerUpCups, row.totalCups];
+    let cellX = padding;
+    values.forEach((value, column) => {
+      drawCanvasText(ctx, value, cellX + 10, y + rowHeight / 2, "600 13px 'Segoe UI', Arial, sans-serif", column === 7 ? "#b45309" : "#334155", "left", widths[column] - 18);
+      cellX += widths[column];
+    });
+  });
+  canvas.toBlob((blob) => {
+    if (!blob) throw new Error("Could not create the prize plan image.");
+    triggerBlobDownload(blob, `sports_prize_distribution_${dateStamp(generatedAt)}.png`);
+  }, "image/png");
 }
 
 export function exportAnalyticsToPdf(data: AnalyticsData, generatedAt = new Date()): void {
