@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
+import { MatchDetailView } from "./MatchDetailView";
 import {
   buildTournamentEventDetail,
   type AdminCheckStatus,
@@ -214,11 +215,28 @@ function StageRows({ stages }: { stages: TournamentProgressStageRow[] }) {
 }
 
 function MatchList({ matches, emptyLabel }: { matches: TournamentProgressMatchInput[]; emptyLabel: string }) {
+  const [selectedCricketMatch, setSelectedCricketMatch] = useState<TournamentProgressMatchInput | null>(null);
+  const [search, setSearch] = useState("");
   if (!matches.length) {
     return <p className="m-0 rounded-xl border border-dashed border-border p-5 text-center text-xs text-muted-foreground">{emptyLabel}</p>;
   }
+  const query = search.trim().toLowerCase();
+  const visibleMatches = matches.filter((match) => !query || [match.homeTeam, match.awayTeam, match.stage, match.groupName, match.status, match.score, match.winner, match.venue]
+    .some((value) => String(value || "").toLowerCase().includes(query)));
   return (
-    <div className="max-h-80 overflow-auto rounded-xl border border-border/70">
+    <>
+    <div className="mb-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+      <p className="m-0 text-[10px] font-semibold text-muted-foreground" aria-live="polite">
+        {query ? `${visibleMatches.length} of ${matches.length} matches` : `${matches.length} match${matches.length === 1 ? "" : "es"}`}
+      </p>
+      {matches.length > 3 && <label className="relative block w-full sm:w-64">
+        <span className="sr-only">Search these matches</span>
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+        <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find team, stage, score…" className="h-8 w-full rounded-lg border border-border bg-background pl-8 pr-8 text-[11px] font-medium text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/15" />
+        {search && <button type="button" onClick={() => setSearch("")} aria-label="Clear match search" className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"><X className="h-3 w-3" /></button>}
+      </label>}
+    </div>
+    {visibleMatches.length ? <div className="max-h-80 overflow-auto rounded-xl border border-border/70">
       <table className="w-full min-w-max text-left text-[11px]">
         <thead className="sticky top-0 z-[1] bg-muted text-[10px] uppercase tracking-wide text-muted-foreground">
           <tr>
@@ -228,10 +246,11 @@ function MatchList({ matches, emptyLabel }: { matches: TournamentProgressMatchIn
             <th className="px-3 py-2 font-bold">Venue</th>
             <th className="px-3 py-2 font-bold">Score</th>
             <th className="px-3 py-2 font-bold">Result</th>
+            <th className="px-3 py-2 font-bold">Details</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-border/40">
-          {matches.map((match) => (
+          {visibleMatches.map((match) => (
             <tr key={String(match.id)} className="hover:bg-muted/10">
               <td className="px-3 py-2 text-muted-foreground">{match.stage || "—"}</td>
               <td className="px-3 py-2 font-semibold text-foreground">
@@ -246,11 +265,25 @@ function MatchList({ matches, emptyLabel }: { matches: TournamentProgressMatchIn
                   {match.winner && match.winner !== "—" ? match.winner : match.status || "Scheduled"}
                 </span>
               </td>
+              <td className="px-3 py-2">
+                {String(match.sport || "").toLowerCase().includes("cricket") && Number.isSafeInteger(Number(match.id)) && Number(match.id) > 0 ? (
+                  <button type="button" onClick={() => setSelectedCricketMatch(match)} className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-1 text-[10px] font-bold text-indigo-700 hover:bg-indigo-100">
+                    Scorecard &amp; player stats
+                  </button>
+                ) : <span className="text-muted-foreground">—</span>}
+              </td>
             </tr>
           ))}
         </tbody>
       </table>
-    </div>
+    </div> : <p className="m-0 rounded-xl border border-dashed border-border p-5 text-center text-xs text-muted-foreground">No matches found. Try a team name, stage, score, or venue.</p>}
+    {selectedCricketMatch && <MatchDetailView
+      matchId={Number(selectedCricketMatch.id)}
+      tournamentName={selectedCricketMatch.tournament || undefined}
+      eventName={selectedCricketMatch.event || undefined}
+      onClose={() => setSelectedCricketMatch(null)}
+    />}
+    </>
   );
 }
 
@@ -263,6 +296,14 @@ function TournamentDetailModal({
 }) {
   const [tab, setTab] = useState<DetailTab>("overview");
   const { row } = detail;
+  const tabCounts: Partial<Record<DetailTab, number>> = {
+    stages: detail.stages.length,
+    fixtures: detail.matches.length,
+    results: detail.recentResults.length,
+    teams: detail.teams.length + detail.registrations.length,
+    standings: detail.standings.reduce((sum, group) => sum + group.rows.length, 0),
+    timeline: detail.timeline.length,
+  };
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -293,18 +334,18 @@ function TournamentDetailModal({
                 <Trophy className="h-4 w-4" aria-hidden="true" />
               </span>
               <div>
-                <h2 id="tournament-detail-title" className="m-0 text-sm font-extrabold text-foreground">
-                  Tournament Control Centre
+                <h2 id="tournament-detail-title" className="m-0 text-sm font-extrabold text-foreground sm:text-base">
+                  {row.eventName}
                 </h2>
-                <p className="m-0 text-xs text-muted-foreground">{row.eventName} · {row.sport} · {row.tournament}</p>
+                <p className="m-0 text-xs text-muted-foreground">{row.sport} · {row.tournament} · Event details</p>
               </div>
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               <span className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold ${STATUS_GROUP_STYLES[row.statusGroup]}`}>
                 {row.eventStatusLabel}
               </span>
-              <span className="rounded-full bg-muted px-2.5 py-1 text-[10px] font-semibold text-muted-foreground">
-                Stage: {row.currentStageLabel}
+              <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-[10px] font-semibold text-muted-foreground">
+                <Flag className="h-3 w-3" aria-hidden="true" /> {row.currentStageLabel}
               </span>
               <span className="rounded-full bg-muted px-2.5 py-1 text-[10px] font-semibold text-muted-foreground">
                 {row.registrationSummary}
@@ -334,9 +375,10 @@ function TournamentDetailModal({
               role="tab"
               aria-selected={tab === item.key}
               onClick={() => setTab(item.key)}
-              className={`shrink-0 rounded-t-lg px-3 py-2 text-xs font-bold transition-colors ${tab === item.key ? "border-b-2 border-primary text-primary" : "text-muted-foreground hover:text-foreground"}`}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-t-lg px-3 py-2 text-xs font-bold transition-colors ${tab === item.key ? "border-b-2 border-primary text-primary" : "text-muted-foreground hover:text-foreground"}`}
             >
               {item.label}
+              {tabCounts[item.key] !== undefined && <span className={`rounded-full px-1.5 py-0.5 text-[9px] leading-none tabular-nums ${tab === item.key ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"}`}>{tabCounts[item.key]}</span>}
             </button>
           ))}
         </nav>
@@ -349,6 +391,21 @@ function TournamentDetailModal({
                 <DetailStat label="Current stage" value={row.currentStageLabel} hint={row.stageProgressLabel} />
                 <DetailStat label="Matches" value={`${row.completedMatches}/${row.totalMatches}`} hint={`${row.upcomingMatches} upcoming · ${row.liveMatches} live`} />
                 <DetailStat label="First match" value={row.firstMatchAt ? formatDateTime(row.firstMatchAt) : "—"} hint={row.nextMatchAt ? `Next: ${formatDateTime(row.nextMatchAt)}` : "No upcoming fixture"} />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-muted/20 p-3">
+                <span className="mr-1 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Go to</span>
+                {([
+                  ["fixtures", "Fixtures", detail.matches.length],
+                  ["results", "Results", detail.recentResults.length],
+                  ["teams", "Teams & players", detail.teams.length + detail.registrations.length],
+                  ["standings", "Standings", detail.standings.reduce((sum, group) => sum + group.rows.length, 0)],
+                ] as const).map(([target, label, count]) => (
+                  <button key={target} type="button" onClick={() => setTab(target)} className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-[10px] font-bold text-foreground transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-primary">
+                    {label}<span className="rounded-full bg-muted px-1.5 py-0.5 text-[9px] tabular-nums text-muted-foreground">{count}</span>
+                    <ChevronRight className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
+                  </button>
+                ))}
               </div>
 
               <div>
@@ -446,6 +503,12 @@ function TournamentDetailModal({
               </div>
               <div>
                 <h3 className="m-0 mb-2 flex items-center gap-2 text-xs font-bold text-foreground">
+                  <Clock3 className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" /> Unscheduled fixtures ({detail.matches.filter((match) => !String(match.scheduledAt || "").trim() && !match.isCompleted).length})
+                </h3>
+                <MatchList matches={detail.matches.filter((match) => !String(match.scheduledAt || "").trim() && !match.isCompleted)} emptyLabel="No unscheduled fixtures." />
+              </div>
+              <div>
+                <h3 className="m-0 mb-2 flex items-center gap-2 text-xs font-bold text-foreground">
                   <ListChecks className="h-3.5 w-3.5 text-indigo-500" aria-hidden="true" /> All fixtures ({detail.matches.length})
                 </h3>
                 <MatchList matches={detail.matches} emptyLabel="No fixtures recorded for this event." />
@@ -466,6 +529,12 @@ function TournamentDetailModal({
                   <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" aria-hidden="true" /> Verified results ({detail.recentResults.length})
                 </h3>
                 <MatchList matches={detail.recentResults} emptyLabel="No verified results recorded yet." />
+              </div>
+              <div>
+                <h3 className="m-0 mb-2 flex items-center gap-2 text-xs font-bold text-foreground">
+                  <Clock3 className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" /> Pending matches ({detail.matches.filter((match) => !match.isCompleted && !["LIVE", "IN_PROGRESS", "CANCELLED", "CANCELED", "WALKOVER", "WALK_OVER", "FORFEIT", "BYE"].includes(String(match.status || "").toUpperCase())).length})
+                </h3>
+                <MatchList matches={detail.matches.filter((match) => !match.isCompleted && !["LIVE", "IN_PROGRESS", "CANCELLED", "CANCELED", "WALKOVER", "WALK_OVER", "FORFEIT", "BYE"].includes(String(match.status || "").toUpperCase()))} emptyLabel="No pending matches." />
               </div>
               {detail.latestResult && (
                 <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-[11px] text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
@@ -655,7 +724,9 @@ export function SportsTournamentProgressSection({
     return rows.filter((row) => {
       if (statusFilter !== "ALL" && row.statusGroup !== statusFilter) return false;
       if (!query) return true;
-      return `${row.eventName} ${row.sport} ${row.tournament} ${row.eventStatusLabel} ${row.currentStageLabel}`.toLowerCase().includes(query);
+      return [row.eventName, row.sport, row.tournament, row.eventStatusLabel, row.statusDetail, row.currentStageLabel, row.currentRoundLabel,
+        row.upcomingMatch?.homeTeam, row.upcomingMatch?.awayTeam, row.latestResult?.homeTeam, row.latestResult?.awayTeam, row.latestResult?.winner]
+        .some((value) => String(value || "").toLowerCase().includes(query));
     });
   }, [rows, statusFilter, search]);
 
@@ -826,17 +897,21 @@ export function SportsTournamentProgressSection({
               );
             })}
           </div>
-          <label className="relative block w-full lg:w-64">
-            <span className="sr-only">Search tournament progress</span>
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <input
-              type="search"
-              value={search}
-              onChange={(event) => { setSearch(event.target.value); setPage(1); }}
-              placeholder="Search event, sport or stage..."
-              className="h-9 w-full rounded-xl border border-border bg-background pl-8 pr-3 text-xs font-medium text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
-            />
-          </label>
+          <div className="flex w-full items-center gap-2 lg:w-auto">
+            <label className="relative block w-full lg:w-72">
+              <span className="sr-only">Search events, teams, status, or stage</span>
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => { setSearch(event.target.value); setPage(1); }}
+                placeholder="Find event, team, status, stage…"
+                className="h-9 w-full rounded-xl border border-border bg-background pl-8 pr-8 text-xs font-medium text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
+              />
+              {search && <button type="button" onClick={() => { setSearch(""); setPage(1); }} aria-label="Clear event search" className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"><X className="h-3 w-3" /></button>}
+            </label>
+            {(search || statusFilter !== "ALL") && <span className="shrink-0 text-[10px] font-semibold text-muted-foreground" aria-live="polite">{filteredRows.length} / {rows.length}</span>}
+          </div>
         </div>
 
         <div className="mt-4 overflow-auto rounded-xl border border-border/70">

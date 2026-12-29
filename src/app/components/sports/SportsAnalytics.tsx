@@ -50,7 +50,7 @@ import {
   fetchRegistrationPage,
   type AnalyticsRegistrationRow as PagedAnalyticsRegistrationRow,
 } from "../../../services/admin/sportsAnalyticsPaging";
-import { exportAnalyticsReport, type AnalyticsExportFormat } from "../../../services/sports/sportsAnalyticsExport";
+import { exportAllEventsToCsv, exportAnalyticsReport, exportAnalyticsSectionToCsv, type AnalyticsExportFormat } from "../../../services/sports/sportsAnalyticsExport";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import {
   DropdownMenu,
@@ -479,6 +479,32 @@ export function SportsAnalytics() {
     }
   };
 
+  const handleExportAllEvents = () => {
+    if (!data) return;
+    try {
+      exportAllEventsToCsv(data.eventInventory);
+      toast.success(`Exported ${data.eventInventory.length} filtered events with their statuses`);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to export all events");
+    }
+  };
+
+  const handleExportFilteredSection = (title: string) => {
+    if (!data) return;
+    try {
+      exportAnalyticsSectionToCsv(data, title);
+      const section = data.matchInventory;
+      const count = title === "Pending matches"
+        ? section.filter((match) => !match.isCompleted && !["LIVE", "IN_PROGRESS", "CANCELLED", "CANCELED", "WALKOVER", "WALK_OVER", "FORFEIT", "BYE"].includes(String(match.status || "").trim().toUpperCase())).length
+        : title === "Unscheduled matches"
+          ? section.filter((match) => !match.isCompleted && (!String(match.scheduledAt || "").trim() || /unscheduled|not scheduled/i.test(match.status || ""))).length
+          : section.filter((match) => match.isFinal && match.isCompleted && match.winner && match.winner.toLowerCase() !== "draw").length;
+      toast.success(`Exported ${count} filtered ${title.toLowerCase()}`);
+    } catch (err: any) {
+      toast.error(err?.message || `Failed to export ${title.toLowerCase()}`);
+    }
+  };
+
   // ── Access check ─────────────────────────────────────────────────────────
 
   if (!canAccess) {
@@ -709,8 +735,34 @@ export function SportsAnalytics() {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="z-[80] w-52 rounded-xl p-1.5 shadow-xl">
                   <DropdownMenuLabel className="px-2 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                    Export report
+                    Export filtered data
                   </DropdownMenuLabel>
+                  <p className="m-0 px-2 pb-1.5 text-[10px] leading-relaxed text-muted-foreground">Uses the current tournament, sport, gender, format, event, and date filters. With no filters, exports all available results.</p>
+                  <DropdownMenuItem onSelect={() => setShowFiltersModal(true)} className="cursor-pointer gap-2 px-2 py-2 text-xs font-semibold">
+                    <Filter className="h-3.5 w-3.5 text-indigo-500" aria-hidden="true" />
+                    <span>Choose export filters</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={handleExportAllEvents} className="cursor-pointer gap-2 px-2 py-2 text-xs font-semibold">
+                    <FileDown className="h-3.5 w-3.5 text-indigo-500" aria-hidden="true" />
+                    <span>Events and statuses</span>
+                    <span className="ml-auto text-[10px] font-medium text-muted-foreground">CSV</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => handleExportFilteredSection("Unscheduled matches")} className="cursor-pointer gap-2 px-2 py-2 text-xs font-semibold">
+                    <Calendar className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+                    <span>Unscheduled matches</span>
+                    <span className="ml-auto text-[10px] font-medium text-muted-foreground">CSV</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => handleExportFilteredSection("Pending matches")} className="cursor-pointer gap-2 px-2 py-2 text-xs font-semibold">
+                    <Clock className="h-3.5 w-3.5 text-sky-500" aria-hidden="true" />
+                    <span>Pending matches</span>
+                    <span className="ml-auto text-[10px] font-medium text-muted-foreground">CSV</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => handleExportFilteredSection("Winners and runners-up")} className="cursor-pointer gap-2 px-2 py-2 text-xs font-semibold">
+                    <Trophy className="h-3.5 w-3.5 text-emerald-500" aria-hidden="true" />
+                    <span>Winners &amp; runners-up</span>
+                    <span className="ml-auto text-[10px] font-medium text-muted-foreground">CSV</span>
+                  </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onSelect={() => handleExport("pdf")} className="cursor-pointer gap-2 px-2 py-2 text-xs font-semibold">
                     <FileText className="h-3.5 w-3.5 text-rose-500" aria-hidden="true" />

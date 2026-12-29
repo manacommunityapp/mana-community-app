@@ -422,6 +422,7 @@ function MatchCard({
 function BracketView({
   eventId,
   tournamentConfigs,
+  events,
   initialConfigId,
   isAdmin,
   refreshSignal = 0,
@@ -430,6 +431,7 @@ function BracketView({
 }: {
   eventId?: string;
   tournamentConfigs: ConfigInfo[];
+  events: EventInfo[];
   initialConfigId?: number | null;
   isAdmin?: boolean;
   refreshSignal?: number;
@@ -439,6 +441,11 @@ function BracketView({
   const [rounds, setRounds] = useState<BracketRound[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedConfigId, setSelectedConfigId] = useState<number | null>(initialConfigId ?? null);
+  const [bracketTournamentFilter, setBracketTournamentFilter] = useState("");
+  const [bracketSportFilter, setBracketSportFilter] = useState("");
+  const [bracketGenderFilter, setBracketGenderFilter] = useState("");
+  const [bracketFormatFilter, setBracketFormatFilter] = useState("");
+  const [bracketEventFilter, setBracketEventFilter] = useState("");
   const [bracketMatches, setBracketMatches] = useState<any[]>([]);
   const [configTeamsList, setConfigTeamsList] = useState<any[]>([]);
   const [selectedStageFilter, setSelectedStageFilter] = useState<TournamentStageKey>("ALL");
@@ -457,10 +464,72 @@ function BracketView({
   const [savingFix, setSavingFix] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
   const lastLoadedConfigIdRef = useRef<string | null>(null);
+  const bracketFiltersInitializedRef = useRef(false);
 
   const visibleConfigs = useMemo(() => {
     return isAdmin ? tournamentConfigs : tournamentConfigs.filter(c => c.status !== "DRAFT");
   }, [tournamentConfigs, isAdmin]);
+
+  const bracketEventById = useMemo(() => new Map(events.map(event => [Number(event.id), event] as const)), [events]);
+  const bracketFilteredConfigs = useMemo(() => visibleConfigs.filter(config => {
+    const event = bracketEventById.get(Number(config.eventId));
+    const tournament = (config.tournamentName || config.eventName || "").trim();
+    const sport = config.sportName || event?.sportName || "";
+    const gender = event?.gender || "";
+    const formats = [config.tournamentType, ...(Array.isArray(event?.formats) ? event.formats : event?.format ? [event.format] : [])]
+      .flatMap(value => Array.isArray(value) ? value : [value]).filter(Boolean).map(String);
+    return (!bracketTournamentFilter || tournament === bracketTournamentFilter)
+      && (!bracketSportFilter || sport.toLowerCase() === bracketSportFilter.toLowerCase())
+      && (!bracketGenderFilter || gender.toLowerCase() === bracketGenderFilter.toLowerCase())
+      && (!bracketFormatFilter || formats.some(format => format.toLowerCase() === bracketFormatFilter.toLowerCase()))
+      && (!bracketEventFilter || String(config.eventId) === bracketEventFilter);
+  }), [visibleConfigs, bracketEventById, bracketTournamentFilter, bracketSportFilter, bracketGenderFilter, bracketFormatFilter, bracketEventFilter]);
+
+  useEffect(() => {
+    if (bracketFiltersInitializedRef.current || selectedConfigId == null) return;
+    const config = visibleConfigs.find(item => item.id === selectedConfigId);
+    if (!config) return;
+    const event = bracketEventById.get(Number(config.eventId));
+    setBracketTournamentFilter((config.tournamentName || config.eventName || "").trim());
+    setBracketSportFilter(config.sportName || event?.sportName || "");
+    setBracketGenderFilter(event?.gender || "");
+    setBracketFormatFilter(config.tournamentType || "");
+    setBracketEventFilter(String(config.eventId));
+    bracketFiltersInitializedRef.current = true;
+  }, [selectedConfigId, visibleConfigs, bracketEventById]);
+
+  const bracketTournamentOptions = useMemo(() => [...new Set(visibleConfigs.map(config => (config.tournamentName || config.eventName || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)).map(name => ({ key: name, value: name, label: name, searchValue: name })), [visibleConfigs]);
+  const bracketSportOptions = useMemo(() => [...new Set(visibleConfigs.map(config => config.sportName || bracketEventById.get(Number(config.eventId))?.sportName || "").filter(Boolean))].sort((a, b) => a.localeCompare(b)).map(name => ({ key: name, value: name, label: name, searchValue: name })), [visibleConfigs, bracketEventById]);
+  const bracketGenderOptions = useMemo(() => [...new Set(visibleConfigs.map(config => bracketEventById.get(Number(config.eventId))?.gender || "").filter(Boolean))].sort((a, b) => a.localeCompare(b)).map(name => ({ key: name, value: name, label: formatScheduleFilterLabel(name), searchValue: name })), [visibleConfigs, bracketEventById]);
+  const bracketFormatOptions = useMemo(() => [...new Set(visibleConfigs.flatMap(config => {
+    const event = bracketEventById.get(Number(config.eventId));
+    return [config.tournamentType, ...(Array.isArray(event?.formats) ? event.formats : event?.format ? [event.format] : [])].flatMap(value => Array.isArray(value) ? value : [value]).filter(Boolean).map(String);
+  }))].sort((a, b) => a.localeCompare(b)).map(name => ({ key: name, value: name, label: formatScheduleFilterLabel(name), searchValue: name })), [visibleConfigs, bracketEventById]);
+  const bracketEventOptions = useMemo(() => [...new Map(visibleConfigs.map(config => [String(config.eventId), config] as const)).values()].map(config => {
+    const event = bracketEventById.get(Number(config.eventId));
+    return { key: String(config.eventId), value: String(config.eventId), label: config.eventName || event?.name || config.tournamentName, badge: config.sportName || event?.sportName || undefined, searchValue: [config.eventName, event?.name, config.tournamentName, config.sportName, config.tournamentType].filter(Boolean).join(" ") };
+  }).sort((a, b) => a.label.localeCompare(b.label)), [visibleConfigs, bracketEventById]);
+
+  useEffect(() => {
+    if (!bracketFilteredConfigs.length) {
+      setLoading(false);
+      setSelectedConfigId(null);
+      setRounds([]);
+      setBracketMatches([]);
+      setConfigTeamsList([]);
+      return;
+    }
+    if (!bracketFilteredConfigs.some(config => config.id === selectedConfigId)) setSelectedConfigId(bracketFilteredConfigs[0].id);
+  }, [bracketFilteredConfigs, selectedConfigId]);
+
+  const resetBracketFilters = () => {
+    setBracketTournamentFilter("");
+    setBracketSportFilter("");
+    setBracketGenderFilter("");
+    setBracketFormatFilter("");
+    setBracketEventFilter("");
+    if (visibleConfigs[0]) setSelectedConfigId(visibleConfigs[0].id);
+  };
 
   useEffect(() => {
     if (initialConfigId) {
@@ -468,7 +537,7 @@ function BracketView({
     } else if (visibleConfigs.length > 0 && !selectedConfigId) {
       setSelectedConfigId(visibleConfigs[0].id);
     }
-  }, [visibleConfigs, initialConfigId, selectedConfigId]);
+  }, [visibleConfigs, initialConfigId]);
 
   useEffect(() => {
     if (selectedConfigId) {
@@ -572,6 +641,12 @@ function BracketView({
       return;
     }
 
+    if (bracketTournamentFilter || bracketSportFilter || bracketGenderFilter || bracketFormatFilter || bracketEventFilter) {
+      setRounds([]);
+      setBracketMatches([]);
+      return;
+    }
+
     if (!eventId) { setRounds([]); return; }
 
     const fetchAndGenerateBracket = async () => {
@@ -612,34 +687,11 @@ function BracketView({
     };
 
     fetchAndGenerateBracket();
-  }, [eventId, selectedConfigId, reloadTick]);
-
-  const distinctTournaments = useMemo(() => {
-    const set = new Set<string>();
-    visibleConfigs.forEach(c => {
-      const name = c.tournamentName ? c.tournamentName.trim() : (c.eventName ? c.eventName.trim() : '');
-      if (name) set.add(name);
-    });
-    return Array.from(set);
-  }, [visibleConfigs]);
+  }, [eventId, selectedConfigId, reloadTick, bracketTournamentFilter, bracketSportFilter, bracketGenderFilter, bracketFormatFilter, bracketEventFilter]);
 
   const activeTournamentConfig = useMemo(() => {
     return visibleConfigs.find(c => c.id === selectedConfigId) || null;
   }, [visibleConfigs, selectedConfigId]);
-
-  const activeTournamentName = useMemo(() => {
-    if (activeTournamentConfig?.tournamentName) return activeTournamentConfig.tournamentName.trim();
-    return distinctTournaments[0] || '';
-  }, [activeTournamentConfig, distinctTournaments]);
-
-  const eventsForActiveTournament = useMemo(() => {
-    if (!activeTournamentName) return visibleConfigs;
-    const match = visibleConfigs.filter(c => {
-      const name = c.tournamentName ? c.tournamentName.trim() : (c.eventName ? c.eventName.trim() : '');
-      return name === activeTournamentName;
-    });
-    return match;
-  }, [visibleConfigs, activeTournamentName]);
 
   const tournamentResults = useMemo(() => {
     const finalMatch = bracketMatches.find(m => {
@@ -914,50 +966,32 @@ function BracketView({
               </div>
             )}
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <SearchableSchedulePicker
-              id="bracketTournamentSelect"
-              label="Tournament"
-              icon={<Trophy className="w-3.5 h-3.5 text-indigo-600 shrink-0" />}
-              placeholder="Select Tournament"
-              includeAllOption={false}
-              value={activeTournamentName}
-              options={distinctTournaments.map(tName => {
-                const count = visibleConfigs.filter(c => (c.tournamentName || c.eventName || "").trim() === tName).length;
-                return {
-                  key: tName,
-                  value: tName,
-                  label: tName,
-                  subtitle: `${count} event${count === 1 ? "" : "s"}`,
-                  searchValue: tName,
-                };
-              })}
-              onSelect={(tName) => {
-                const first = visibleConfigs.find(c => (c.tournamentName || c.eventName || '').trim() === tName);
-                if (first) setSelectedConfigId(first.id);
-              }}
-              searchPlaceholder="Search tournaments..."
-            />
-            <SearchableSchedulePicker
-              id="bracketEventSelect"
-              label="Sports Event / Category"
-              icon={<Calendar className="w-3.5 h-3.5 text-sky-600 shrink-0" />}
-              placeholder="Select Sports Event"
-              includeAllOption={false}
-              accent="sky"
-              value={selectedConfigId ? String(selectedConfigId) : ""}
-              options={eventsForActiveTournament.map(c => ({
-                key: String(c.id),
-                value: String(c.id),
-                label: c.eventName || c.tournamentName,
-                badge: c.sportName || undefined,
-                subtitle: `${c.tournamentType}${c.totalTeams ? ` · ${c.totalTeams} teams` : ""}`,
-                searchValue: [c.eventName, c.tournamentName, c.sportName, c.tournamentType].filter(Boolean).join(" "),
-              }))}
-              onSelect={(val) => setSelectedConfigId(val ? Number(val) : null)}
-              searchPlaceholder="Search sports event or format..."
-            />
-          </div>
+          <ScheduleCascadingFilterBar
+            idPrefix="brackets"
+            tournamentValue={bracketTournamentFilter}
+            tournamentOptions={bracketTournamentOptions}
+            onTournamentChange={(value) => { setBracketTournamentFilter(value); setBracketSportFilter(""); setBracketGenderFilter(""); setBracketFormatFilter(""); setBracketEventFilter(""); }}
+            sportValue={bracketSportFilter}
+            sportOptions={bracketSportOptions}
+            onSportChange={(value) => { setBracketSportFilter(value); setBracketGenderFilter(""); setBracketFormatFilter(""); setBracketEventFilter(""); }}
+            genderValue={bracketGenderFilter}
+            genderOptions={bracketGenderOptions}
+            onGenderChange={(value) => { setBracketGenderFilter(value); setBracketFormatFilter(""); setBracketEventFilter(""); }}
+            formatValue={bracketFormatFilter}
+            formatOptions={bracketFormatOptions}
+            onFormatChange={(value) => { setBracketFormatFilter(value); setBracketEventFilter(""); }}
+            eventValue={bracketEventFilter}
+            eventOptions={bracketEventOptions}
+            onEventChange={setBracketEventFilter}
+            hasActiveFilters={Boolean(bracketTournamentFilter || bracketSportFilter || bracketGenderFilter || bracketFormatFilter || bracketEventFilter)}
+            onResetAll={resetBracketFilters}
+            allTournamentsSubtitle="Show brackets from all tournaments"
+            allSportsSubtitle="Show brackets across all sports"
+            allGendersSubtitle="Show all gender categories"
+            allFormatsSubtitle="Show all match formats"
+            allEventsSubtitle="Show all sports events"
+          />
+          {!bracketFilteredConfigs.length && <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">No brackets match these filters. Clear one or more filters to see events.</div>}
         </div>
       )}
 
@@ -5461,6 +5495,7 @@ export function SportsSchedule() {
         <BracketView
           eventId={eventId}
           tournamentConfigs={tournamentConfigs}
+          events={rawDropdownEvents}
           initialConfigId={selectedTournamentId}
           isAdmin={isAdmin}
           refreshSignal={bracketRefreshSignal}

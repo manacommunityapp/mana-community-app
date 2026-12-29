@@ -1,4 +1,4 @@
-import type { AnalyticsData } from "../admin/analyticsService";
+import type { AnalyticsData, SportsAnalyticsEventRow } from "../admin/analyticsService";
 import { escapeHtml } from "../../utils/sanitize";
 import { wirePrintWindow } from "../../utils/printWindow";
 
@@ -55,13 +55,49 @@ function columnsForRows(rows: Array<Record<string, unknown>>): string[] {
  * Keeping this pure makes CSV/Excel/PDF/image exports share one source of truth.
  */
 export function buildAnalyticsExportSections(data: AnalyticsData): AnalyticsExportSection[] {
+  const pendingMatches = data.matchInventory.filter((match) => {
+    const status = String(match.status || "").trim().toUpperCase();
+    return !match.isCompleted && !["LIVE", "IN_PROGRESS", "CANCELLED", "CANCELED", "WALKOVER", "WALK_OVER", "FORFEIT", "BYE"].includes(status);
+  });
+  const unscheduledMatches = pendingMatches.filter((match) =>
+    !String(match.scheduledAt || "").trim() || /unscheduled|not scheduled/i.test(match.status || ""),
+  );
+  const eventWinners = data.matchInventory
+    .filter((match) => match.isFinal && match.isCompleted && match.winner && match.winner.toLowerCase() !== "draw")
+    .map((match) => ({
+      tournament: match.tournament,
+      event: match.event,
+      sport: match.sport,
+      stage: match.stage,
+      champion: match.winner,
+      runnerUp: match.winner.toLowerCase() === match.homeTeam.toLowerCase() ? match.awayTeam
+        : match.winner.toLowerCase() === match.awayTeam.toLowerCase() ? match.homeTeam : "",
+      score: match.score,
+      completedAt: match.completedAt || match.scheduledAt,
+      status: match.status,
+    }));
   return [
     { title: "Summary", rows: Object.entries(data.kpis).map(([metric, value]) => ({ metric, value })) },
     { title: "Tournaments", rows: data.tournamentInventory.map((row) => ({ ...row })) },
     { title: "Events", rows: data.eventInventory.map((row) => ({ ...row })) },
+    { title: "All event statuses", rows: data.eventInventory.map((row) => ({
+      tournament: row.tournament,
+      event: row.name,
+      sport: row.sport,
+      status: row.status,
+      startDate: row.date,
+      endDate: row.dateEnd,
+      venue: row.venue,
+      registered: row.registered,
+      confirmed: row.confirmed,
+      pendingRegistrations: row.pending,
+    })) },
     { title: "Registrations", rows: data.registrationInventory.map((row) => ({ ...row })) },
     { title: "Tournament payments", rows: data.paymentInventory.map((row) => ({ ...row })) },
     { title: "Matches", rows: data.matchInventory.map((row) => ({ ...row })) },
+    { title: "Pending matches", rows: pendingMatches.map((row) => ({ ...row })) },
+    { title: "Unscheduled matches", rows: unscheduledMatches.map((row) => ({ ...row })) },
+    { title: "Winners and runners-up", rows: eventWinners },
     { title: "Teams and squads", rows: data.teamInventory.map((row) => ({ ...row })) },
     { title: "Team formation", rows: data.teamFormation.rows.map((row) => ({ ...row })) },
     { title: "Partner matching", rows: [{ ...data.teamFormation.partner }] },
@@ -254,6 +290,32 @@ export function exportAnalyticsToCsv(data: AnalyticsData, generatedAt = new Date
   const sections = buildAnalyticsExportSections(data);
   const blob = new Blob([buildAnalyticsCsvContent(sections)], { type: "text/csv;charset=utf-8" });
   triggerBlobDownload(blob, `sports_analytics_${dateStamp(generatedAt)}.csv`);
+}
+
+export function exportAllEventsToCsv(events: SportsAnalyticsEventRow[], generatedAt = new Date()): void {
+  const rows = events.map((row) => ({
+    tournament: row.tournament,
+    event: row.name,
+    sport: row.sport,
+    gender: row.gender,
+    status: row.status,
+    startDate: row.date,
+    endDate: row.dateEnd,
+    venue: row.venue,
+    registered: row.registered,
+    confirmed: row.confirmed,
+    pendingRegistrations: row.pending,
+  }));
+  const blob = new Blob([buildAnalyticsCsvContent([{ title: "All events", rows }])], { type: "text/csv;charset=utf-8" });
+  triggerBlobDownload(blob, `sports_all_events_${dateStamp(generatedAt)}.csv`);
+}
+
+export function exportAnalyticsSectionToCsv(data: AnalyticsData, title: string, generatedAt = new Date()): void {
+  const section = buildAnalyticsExportSections(data).find((item) => item.title === title);
+  if (!section) throw new Error(`The ${title} export is not available.`);
+  const safeName = title.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+  const blob = new Blob([buildAnalyticsCsvContent([section])], { type: "text/csv;charset=utf-8" });
+  triggerBlobDownload(blob, `sports_${safeName}_${dateStamp(generatedAt)}.csv`);
 }
 
 export function exportAnalyticsToExcel(data: AnalyticsData, generatedAt = new Date()): void {
