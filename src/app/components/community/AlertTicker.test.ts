@@ -34,21 +34,21 @@ describe("AlertTicker - Date Filtering & Status Determination", () => {
 
   it("correctly identifies past dates mentioned in notification text", () => {
     expect(
-      isNotificationDatePast("🕉️ Upcoming Grand Festival: Vinayaka Chavithi on September 14, 2026.")
+      isNotificationDatePast("🕉️ Upcoming Grand Festival: Vinayaka Chavithi on September 14, 2026.", referenceNow)
     ).toBe(true);
 
     expect(
-      isNotificationDatePast("Community Ganesh Utsav: Mandap setup commences for September 14, 2026.")
+      isNotificationDatePast("Community Ganesh Utsav: Mandap setup commences for September 14, 2026.", referenceNow)
     ).toBe(true);
   });
 
   it("returns false for future dates or general notifications", () => {
     expect(
-      isNotificationDatePast("Christmas celebrations on December 25, 2026.")
+      isNotificationDatePast("Christmas celebrations on December 25, 2026.", referenceNow)
     ).toBe(false);
 
     expect(
-      isNotificationDatePast("Emergency water supply disruption in Block B.")
+      isNotificationDatePast("Emergency water supply disruption in Block B.", referenceNow)
     ).toBe(false);
   });
 });

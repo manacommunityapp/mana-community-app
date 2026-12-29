@@ -136,7 +136,7 @@ export function getEventDateStatus(
 /**
  * Checks if a free-form notification message mentions an explicit date that is already in the past.
  */
-export function isNotificationDatePast(text?: string | null): boolean {
+export function isNotificationDatePast(text?: string | null, now: Date = new Date()): boolean {
   if (!text) return false;
   const monthNames = "january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec";
   const regex = new RegExp(`(?:on|for|from|dated?|by)?\\s*(${monthNames})\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s*(\\d{4})`, "i");
@@ -145,7 +145,7 @@ export function isNotificationDatePast(text?: string | null): boolean {
     const parsed = new Date(`${match[1]} ${match[2]}, ${match[3]}`);
     if (!isNaN(parsed.getTime())) {
       parsed.setHours(23, 59, 59, 999);
-      if (parsed.getTime() < Date.now()) {
+      if (parsed.getTime() < now.getTime()) {
         return true;
       }
     }
