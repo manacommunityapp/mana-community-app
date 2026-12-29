@@ -5,6 +5,10 @@ import {
   buildAnalyticsExcelWorkbook,
   buildAnalyticsExportSections,
   buildAnalyticsPdfHtml,
+  buildPrizeDistributionRows,
+  buildPrizeMatrixRows,
+  buildPrizePlanSummary,
+  buildTournamentPrizeTotals,
 } from "./sportsAnalyticsExport";
 
 const fixture = {
@@ -74,6 +78,10 @@ describe("sportsAnalyticsExport", () => {
         "Scheduling analytics",
         "Tournament progress",
         "Stage distribution",
+        "Prize distribution",
+        "Prize matrix by sport",
+        "Prize plan summary",
+        "Tournament prize totals",
       ]),
     );
     const progressSection = sections.find((section) => section.title === "Tournament progress");
@@ -99,6 +107,10 @@ describe("sportsAnalyticsExport", () => {
     expect(workbook).toContain('<?mso-application progid="Excel.Sheet"?>');
     expect(workbook).toContain('ss:Name="Summary"');
     expect(workbook).toContain('ss:Name="Tournament progress"');
+    expect(workbook).toContain('ss:Name="Prize distribution"');
+    expect(workbook).toContain('ss:Name="Prize matrix by sport"');
+    expect(workbook).toContain('ss:Name="Prize plan summary"');
+    expect(workbook).toContain('ss:Name="Tournament prize totals"');
     expect(workbook).toContain("Alex &lt;One&gt;");
     expect(workbook).not.toContain("Alex <One>");
   });
@@ -109,5 +121,37 @@ describe("sportsAnalyticsExport", () => {
     expect(html).toContain("Tournament progress");
     expect(html).toContain("Print / Save as PDF");
     expect(html).toContain("Alex &lt;One&gt;");
+  });
+
+  it("plans singles, doubles, and team cups and totals them per tournament", () => {
+    const prizeData = {
+      ...fixture,
+      eventInventory: [
+        { id: 11, tournament: "LE Emperians Sports fest 2K26", name: "Badminton Singles", sport: "Badminton", formats: ["SINGLES"], status: "COMPLETED", registered: 2, requiredTeams: null },
+        { id: 12, tournament: "LE Emperians Sports fest 2K26", name: "Badminton Doubles", sport: "Badminton", formats: ["DOUBLES"], status: "COMPLETED", registered: 4, requiredTeams: null },
+        { id: 13, tournament: "LE Emperians Sports fest 2K26", name: "Cricket", sport: "Cricket", formats: ["TEAM"], status: "COMPLETED", registered: 22, requiredTeams: 2 },
+        { id: 14, tournament: "LE Emperians Sports fest 2K26", name: "Basketball Kids", sport: "Basketball", formats: ["TEAM"], status: "REGISTRATION_OPEN", registered: 29, requiredTeams: 4 },
+      ],
+      matchInventory: [{ id: 131, eventId: 13, isFinal: true, isCompleted: true, winner: "Warriors", homeTeam: "Warriors", awayTeam: "Titans", status: "COMPLETED" }],
+      teamInventory: [{ id: 131, eventId: 13, team: "Warriors", playerCount: 11, players: [] }],
+    } as unknown as AnalyticsData;
+
+    const rows = buildPrizeDistributionRows(prizeData);
+    expect(rows.map((row) => row.totalCups)).toEqual([2, 4, 24, 16]);
+    expect(rows[2]).toMatchObject({ winner: "Warriors", runnerUp: "Titans", winnerTeamTrophies: 1, runnerUpTeamTrophies: 1, winnerPlayerCups: 11, runnerUpPlayerCups: 11 });
+    expect(buildPrizeMatrixRows(prizeData).map((row) => [row.sport, row.format, row.events, row.scheduledEvents, row.unscheduledEvents, row.totalCups])).toEqual([
+      ["Badminton", "Doubles", 1, 0, 1, 4],
+      ["Badminton", "Singles", 1, 0, 1, 2],
+      ["Basketball", "TEAM", 1, 0, 1, 16],
+      ["Cricket", "TEAM", 1, 1, 0, 24],
+    ]);
+    expect(buildPrizePlanSummary(prizeData)).toMatchObject({ eventCount: 4, sportCount: 3, scheduledEventCount: 1, unscheduledEventCount: 3, scheduledCups: 24, unscheduledCups: 22, teamTrophies: 4, teamPlayerCups: 36, totalCups: 46 });
+    expect(buildTournamentPrizeTotals(prizeData)).toEqual([{
+      tournament: "LE Emperians Sports fest 2K26",
+      sportsEvents: 4,
+      plannedCups: 46,
+      eventsNeedingRoster: 0,
+      eventList: "Badminton Singles; Badminton Doubles; Cricket; Basketball Kids",
+    }]);
   });
 });

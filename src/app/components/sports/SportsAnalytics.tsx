@@ -50,7 +50,7 @@ import {
   fetchRegistrationPage,
   type AnalyticsRegistrationRow as PagedAnalyticsRegistrationRow,
 } from "../../../services/admin/sportsAnalyticsPaging";
-import { exportAllEventsToCsv, exportAnalyticsReport, exportAnalyticsSectionToCsv, type AnalyticsExportFormat } from "../../../services/sports/sportsAnalyticsExport";
+import { buildPrizeDistributionRows, buildPrizeMatrixRows, buildPrizePlanSummary, buildTournamentPrizeTotals, exportAllEventsToCsv, exportAnalyticsReport, exportAnalyticsSectionToCsv, exportPrizeProcurementPlanToExcel, type AnalyticsExportFormat } from "../../../services/sports/sportsAnalyticsExport";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import {
   DropdownMenu,
@@ -489,17 +489,31 @@ export function SportsAnalytics() {
     }
   };
 
+  const handleExportPrizePlan = () => {
+    if (!data) return;
+    try {
+      exportPrizeProcurementPlanToExcel(data);
+      toast.success("Exported filtered prize procurement plan workbook");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to export the prize procurement plan");
+    }
+  };
+
   const handleExportFilteredSection = (title: string) => {
     if (!data) return;
     try {
       exportAnalyticsSectionToCsv(data, title);
       const section = data.matchInventory;
-      const count = title === "Pending matches"
+      const count = title === "Prize distribution"
+        ? prizeDistributionRows.length
+        : title === "Tournament prize totals"
+          ? tournamentPrizeTotals.length
+        : title === "Pending matches"
         ? section.filter((match) => !match.isCompleted && !["LIVE", "IN_PROGRESS", "CANCELLED", "CANCELED", "WALKOVER", "WALK_OVER", "FORFEIT", "BYE"].includes(String(match.status || "").trim().toUpperCase())).length
         : title === "Unscheduled matches"
           ? section.filter((match) => !match.isCompleted && (!String(match.scheduledAt || "").trim() || /unscheduled|not scheduled/i.test(match.status || ""))).length
           : section.filter((match) => match.isFinal && match.isCompleted && match.winner && match.winner.toLowerCase() !== "draw").length;
-      toast.success(`Exported ${count} filtered ${title.toLowerCase()}`);
+      toast.success(title === "Prize distribution" ? `Exported prize plans for ${count} filtered events` : title === "Tournament prize totals" ? `Exported prize totals for ${count} filtered tournaments` : `Exported ${count} filtered ${title.toLowerCase()}`);
     } catch (err: any) {
       toast.error(err?.message || `Failed to export ${title.toLowerCase()}`);
     }
@@ -625,6 +639,10 @@ export function SportsAnalytics() {
   const tournamentWinners = matchInventory
     .filter((match) => match.isFinal && match.isCompleted && match.winner && match.winner.toLowerCase() !== "draw")
     .sort((a, b) => Date.parse(b.scheduledAt) - Date.parse(a.scheduledAt));
+  const prizeDistributionRows = buildPrizeDistributionRows(data);
+  const prizeMatrixRows = buildPrizeMatrixRows(data);
+  const prizePlanSummary = buildPrizePlanSummary(data);
+  const tournamentPrizeTotals = buildTournamentPrizeTotals(data);
   const visibleTeams = searchFiltered?.teams ?? [];
   const pendingRegistrationCount = registrationInventory.filter((row) => row.status.toUpperCase() === "PENDING").length;
   const playerRowCount = serverPlayers ? serverPlayers.total : registeredPlayerRows.length;
@@ -762,6 +780,21 @@ export function SportsAnalytics() {
                     <Trophy className="h-3.5 w-3.5 text-emerald-500" aria-hidden="true" />
                     <span>Winners &amp; runners-up</span>
                     <span className="ml-auto text-[10px] font-medium text-muted-foreground">CSV</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => handleExportFilteredSection("Prize distribution")} className="cursor-pointer gap-2 px-2 py-2 text-xs font-semibold">
+                    <Trophy className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+                    <span>Prize distribution by event</span>
+                    <span className="ml-auto text-[10px] font-medium text-muted-foreground">CSV</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => handleExportFilteredSection("Tournament prize totals")} className="cursor-pointer gap-2 px-2 py-2 text-xs font-semibold">
+                    <Trophy className="h-3.5 w-3.5 text-orange-500" aria-hidden="true" />
+                    <span>Tournament prize totals</span>
+                    <span className="ml-auto text-[10px] font-medium text-muted-foreground">CSV</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={handleExportPrizePlan} className="cursor-pointer gap-2 px-2 py-2 text-xs font-semibold">
+                    <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                    <span>Full trophy procurement matrix</span>
+                    <span className="ml-auto text-[10px] font-medium text-muted-foreground">Excel</span>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onSelect={() => handleExport("pdf")} className="cursor-pointer gap-2 px-2 py-2 text-xs font-semibold">
@@ -1095,6 +1128,97 @@ export function SportsAnalytics() {
             </button>
           </div>
         </header>
+
+        <section className="mb-4 overflow-hidden rounded-2xl border border-amber-200/80 bg-card shadow-sm">
+          <div className="flex flex-col gap-3 border-b border-amber-100 bg-gradient-to-r from-amber-50/80 to-white px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+            <div>
+              <h4 className="m-0 text-xs font-extrabold text-foreground">All sports events &amp; prize procurement matrix</h4>
+              <p className="m-0 mt-1 text-[10px] text-muted-foreground">Full filtered event count, schedule coverage, award split, and team roster estimates.</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-[10px] font-bold text-amber-800">{prizePlanSummary.eventCount} events · {prizePlanSummary.sportCount} sports · {tournamentPrizeTotals.length} tournaments</span>
+              <span className="rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-[10px] font-bold text-amber-800">{prizePlanSummary.totalCups} total · {prizePlanSummary.scheduledCups} confirmed + {prizePlanSummary.unscheduledCups} unscheduled</span>
+              <button type="button" onClick={handleExportPrizePlan} className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-2.5 py-1.5 text-[10px] font-bold text-white transition hover:bg-amber-700">
+                <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" /> Export full matrix
+              </button>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2 border-b border-border/50 bg-muted/10 p-3 sm:grid-cols-4 xl:grid-cols-8 sm:px-4">
+            {[
+              ["Scheduled events", prizePlanSummary.scheduledEventCount],
+              ["Unscheduled events", prizePlanSummary.unscheduledEventCount],
+              ["Confirmed cups", prizePlanSummary.scheduledCups],
+              ["Unscheduled adds", `+${prizePlanSummary.unscheduledCups}`],
+              ["Winner cups", prizePlanSummary.winnerCups],
+              ["Runner-up cups", prizePlanSummary.runnerUpCups],
+              ["Team trophies", prizePlanSummary.teamTrophies],
+              ["Team player cups", prizePlanSummary.teamPlayerCups],
+            ].map(([label, value]) => <div key={String(label)} className="rounded-lg border border-border/70 bg-card px-2.5 py-2">
+              <p className="m-0 text-[9px] font-bold uppercase tracking-wide text-muted-foreground">{label}</p>
+              <p className="m-0 mt-1 text-sm font-extrabold tabular-nums text-foreground">{value}</p>
+            </div>)}
+          </div>
+          <p className="m-0 border-b border-border/50 px-3.5 py-2 text-[10px] text-muted-foreground sm:px-4">Formula: singles 2 cups; doubles 4 cups; team sports 2 team trophies + 1 player cup per winner and runner-up player. Estimated players per team are rounded to the nearest whole player; incomplete totals are excluded from the grand total.</p>
+          {tournamentPrizeTotals.length > 0 && <div className="border-b border-border/50 px-3.5 py-2.5 sm:px-4">
+            <p className="m-0 mb-1.5 text-[9px] font-extrabold uppercase tracking-wide text-muted-foreground">Tournament totals</p>
+            <div className="flex flex-wrap gap-1.5">
+              {tournamentPrizeTotals.map((row) => <span key={row.tournament} className="rounded-lg border border-border bg-muted/20 px-2.5 py-1 text-[10px] text-foreground"><strong>{row.tournament}</strong> · {row.sportsEvents} events · {row.plannedCups} planned cups{row.eventsNeedingRoster ? ` · ${row.eventsNeedingRoster} roster needed` : ""}</span>)}
+            </div>
+          </div>}
+          {prizeMatrixRows.length > 0 && <div className="border-b border-border/50">
+            <div className="px-3.5 pb-2 pt-3 sm:px-4"><h5 className="m-0 text-[11px] font-extrabold text-foreground">Complete breakdown across all {prizePlanSummary.eventCount} events</h5><p className="m-0 mt-0.5 text-[9px] text-muted-foreground">{prizePlanSummary.scheduledEventCount} scheduled/completed · {prizePlanSummary.unscheduledEventCount} unscheduled</p></div>
+            <div className="max-h-80 overflow-auto">
+              <table className="w-full min-w-[980px] text-left text-[10px]">
+                <thead className="sticky top-0 z-[1] bg-muted/70 text-[9px] uppercase tracking-wide text-muted-foreground"><tr>
+                  <th className="px-3 py-2 font-bold">Sport</th><th className="px-3 py-2 font-bold">Format</th><th className="px-3 py-2 text-right font-bold">Events</th><th className="px-3 py-2 text-right font-bold">Scheduled</th><th className="px-3 py-2 text-right font-bold">Unscheduled</th><th className="px-3 py-2 font-bold">Categories / included events</th><th className="px-3 py-2 text-right font-bold">Winner cups</th><th className="px-3 py-2 text-right font-bold">Runner-up cups</th><th className="px-3 py-2 text-right font-bold">Total cups</th>
+                </tr></thead>
+                <tbody className="divide-y divide-border/40">{prizeMatrixRows.map((row) => <tr key={`${row.sport}-${row.format}`} className="hover:bg-muted/20">
+                  <td className="px-3 py-2 font-bold text-foreground">{row.sport}</td><td className="px-3 py-2 text-foreground">{row.format}</td><td className="px-3 py-2 text-right tabular-nums">{row.events}</td><td className="px-3 py-2 text-right tabular-nums">{row.scheduledEvents}</td><td className="px-3 py-2 text-right tabular-nums">{row.unscheduledEvents}</td><td className="max-w-[32rem] whitespace-normal px-3 py-2 text-muted-foreground">{row.categoriesAndEvents}</td><td className="px-3 py-2 text-right tabular-nums">{row.winnerCups}</td><td className="px-3 py-2 text-right tabular-nums">{row.runnerUpCups}</td><td className="px-3 py-2 text-right font-extrabold tabular-nums text-amber-700">{row.totalCups}</td>
+                </tr>)}</tbody>
+                <tfoot className="border-t-2 border-amber-300 bg-amber-50 font-extrabold text-foreground"><tr>
+                  <td className="px-3 py-2">Grand total</td><td className="px-3 py-2">All</td><td className="px-3 py-2 text-right">{prizePlanSummary.eventCount}</td><td className="px-3 py-2 text-right">{prizePlanSummary.scheduledEventCount}</td><td className="px-3 py-2 text-right">{prizePlanSummary.unscheduledEventCount}</td><td className="px-3 py-2">{prizePlanSummary.sportCount} sports</td><td className="px-3 py-2 text-right">{prizePlanSummary.winnerCups}</td><td className="px-3 py-2 text-right">{prizePlanSummary.runnerUpCups}</td><td className="px-3 py-2 text-right text-amber-800">{prizePlanSummary.totalCups}</td>
+                </tr></tfoot>
+              </table>
+            </div>
+          </div>}
+          {prizeDistributionRows.length > 0 && <div className="px-3.5 pb-2 pt-3 sm:px-4"><h5 className="m-0 text-[11px] font-extrabold text-foreground">Event-by-event award detail</h5></div>}
+          {prizeDistributionRows.length ? <div className="max-h-72 overflow-auto">
+            <table className="w-full min-w-[1050px] text-left text-[10px]">
+              <thead className="sticky top-0 z-[1] bg-muted/70 text-[9px] uppercase tracking-wide text-muted-foreground">
+                <tr>
+                  <th className="px-3 py-2 font-bold">Tournament / event</th>
+                  <th className="px-3 py-2 font-bold">Sport / format</th>
+                  <th className="px-3 py-2 font-bold">Schedule</th>
+                  <th className="px-3 py-2 font-bold">Event status</th>
+                  <th className="px-3 py-2 font-bold">Winner</th>
+                  <th className="px-3 py-2 font-bold">Runner-up</th>
+                  <th className="px-3 py-2 text-right font-bold">Winner team cups</th>
+                  <th className="px-3 py-2 text-right font-bold">Runner-up team cups</th>
+                  <th className="px-3 py-2 text-right font-bold">Winner player cups</th>
+                  <th className="px-3 py-2 text-right font-bold">Runner-up player cups</th>
+                  <th className="px-3 py-2 text-right font-bold">Total</th>
+                  <th className="px-3 py-2 font-bold">Planning status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/40">
+                {prizeDistributionRows.map((row) => <tr key={`${row.tournament}-${row.event}`} className="hover:bg-muted/20">
+                  <td className="px-3 py-2"><p className="m-0 font-bold text-foreground">{row.event}</p><p className="m-0 mt-0.5 text-[9px] text-muted-foreground">{row.tournament}</p></td>
+                  <td className="px-3 py-2 text-foreground">{row.sport} · {row.format}</td>
+                  <td className="px-3 py-2 text-muted-foreground">{row.scheduleStatus}</td>
+                  <td className="px-3 py-2 text-muted-foreground">{row.eventStatus}</td>
+                  <td className="px-3 py-2 text-foreground">{row.winner}</td>
+                  <td className="px-3 py-2 text-foreground">{row.runnerUp}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{row.winnerTeamTrophies}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{row.runnerUpTeamTrophies}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{row.winnerPlayerCups}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{row.runnerUpPlayerCups}</td>
+                  <td className="px-3 py-2 text-right font-extrabold tabular-nums text-foreground">{row.totalCups}</td>
+                  <td className="px-3 py-2 text-muted-foreground">{row.estimateStatus}</td>
+                </tr>)}
+              </tbody>
+            </table>
+          </div> : <p className="m-0 px-4 py-8 text-center text-xs text-muted-foreground">No events match the current filters.</p>}
+        </section>
 
         <div className="grid grid-cols-1 gap-3 xl:grid-cols-[1.15fr_0.85fr]">
           <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-card shadow-sm">

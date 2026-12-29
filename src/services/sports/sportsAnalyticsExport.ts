@@ -9,6 +9,213 @@ export interface AnalyticsExportSection {
 
 export type AnalyticsExportFormat = "csv" | "xls" | "pdf" | "image";
 
+export interface PrizeDistributionRow {
+  tournament: string;
+  event: string;
+  sport: string;
+  format: string;
+  eventStatus: string;
+  scheduleStatus: "Scheduled / completed" | "Unscheduled";
+  winner: string;
+  runnerUp: string;
+  winnerTeamTrophies: number;
+  runnerUpTeamTrophies: number;
+  winnerPlayerCups: number | "TBD";
+  runnerUpPlayerCups: number | "TBD";
+  totalCups: number | "TBD";
+  estimateStatus: string;
+  rule: string;
+}
+
+export interface PrizeMatrixRow {
+  sport: string;
+  format: string;
+  events: number;
+  scheduledEvents: number;
+  unscheduledEvents: number;
+  categoriesAndEvents: string;
+  winnerCups: number;
+  runnerUpCups: number;
+  teamTrophies: number;
+  playerCups: number;
+  totalCups: number;
+  estimatedTeamEvents: number;
+}
+
+export interface PrizePlanSummary {
+  eventCount: number;
+  sportCount: number;
+  scheduledEventCount: number;
+  unscheduledEventCount: number;
+  scheduledCups: number;
+  unscheduledCups: number;
+  winnerCups: number;
+  runnerUpCups: number;
+  singlesAndDoublesCups: number;
+  teamTrophies: number;
+  teamPlayerCups: number;
+  totalCups: number;
+  estimatedTeamEvents: number;
+}
+
+export interface TournamentPrizeTotalsRow {
+  tournament: string;
+  sportsEvents: number;
+  plannedCups: number;
+  eventsNeedingRoster: number;
+  eventList: string;
+}
+
+function normalizedName(value?: string | null): string {
+  return String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+export function buildPrizeDistributionRows(data: AnalyticsData): PrizeDistributionRow[] {
+  return data.eventInventory.map((event) => {
+    const formatText = [...(event.formats || []), event.name].join(" ").toLowerCase();
+    const individualSport = /\b(chess|carrom|athletics|running|marathon|race|swimming|archery|shooting|boxing|wrestling|table tennis|badminton|tennis|squash|pickleball)\b/i.test(event.sport);
+    const isDoubles = /\bdoubles?\b/.test(formatText);
+    const isSingles = !isDoubles && (/\bsingles?\b/.test(formatText) || individualSport);
+    const finals = data.matchInventory.filter((match) => Number(match.eventId) === Number(event.id) && match.isFinal && match.isCompleted);
+    const final = finals.find((match) => match.winner && match.winner.toLowerCase() !== "draw") || finals[0];
+    const winner = final?.winner || "";
+    const runnerUp = final && winner
+      ? normalizedName(winner) === normalizedName(final.homeTeam) ? final.awayTeam
+        : normalizedName(winner) === normalizedName(final.awayTeam) ? final.homeTeam : ""
+      : "";
+    const finalRecorded = Boolean(final && winner);
+    const hasScheduledFixtures = data.matchInventory.some((match) => Number(match.eventId) === Number(event.id)
+      && (Boolean(String(match.scheduledAt || "").trim()) || match.isCompleted || ["SCHEDULED", "LIVE", "IN_PROGRESS"].includes(String(match.status || "").toUpperCase())));
+
+    if (isDoubles) {
+      return {
+        tournament: event.tournament, event: event.name, sport: event.sport, format: "Doubles",
+        eventStatus: event.status, scheduleStatus: hasScheduledFixtures ? "Scheduled / completed" : "Unscheduled", winner: winner || "Pending", runnerUp: runnerUp || "Pending",
+        winnerTeamTrophies: 0, runnerUpTeamTrophies: 0, winnerPlayerCups: 2, runnerUpPlayerCups: 2, totalCups: 4,
+        estimateStatus: finalRecorded ? "Final recorded" : "Planned from event format",
+        rule: "2 winner cups + 2 runner-up cups",
+      };
+    }
+    if (isSingles) {
+      return {
+        tournament: event.tournament, event: event.name, sport: event.sport, format: "Singles",
+        eventStatus: event.status, scheduleStatus: hasScheduledFixtures ? "Scheduled / completed" : "Unscheduled", winner: winner || "Pending", runnerUp: runnerUp || "Pending",
+        winnerTeamTrophies: 0, runnerUpTeamTrophies: 0, winnerPlayerCups: 1, runnerUpPlayerCups: 1, totalCups: 2,
+        estimateStatus: finalRecorded ? "Final recorded" : "Planned from event format",
+        rule: "1 winner cup + 1 runner-up cup",
+      };
+    }
+
+    const eventTeams = data.teamInventory.filter((team) => Number(team.eventId) === Number(event.id));
+    const winnerTeam = eventTeams.find((team) => normalizedName(team.team) === normalizedName(winner));
+    const runnerUpTeam = eventTeams.find((team) => normalizedName(team.team) === normalizedName(runnerUp));
+    const rosterCount = (team: typeof winnerTeam) => team ? Math.max(0, Number(team.playerCount ?? team.players?.length ?? 0)) : 0;
+    const largestRosters = eventTeams.map(rosterCount).filter((count) => count > 0).sort((left, right) => right - left);
+    const registrationEstimate = event.requiredTeams && event.registered
+      ? Math.max(1, Math.round(event.registered / Math.max(1, Number(event.requiredTeams))))
+      : 0;
+    const exactWinnerRoster = rosterCount(winnerTeam);
+    const exactRunnerUpRoster = rosterCount(runnerUpTeam);
+    const winnerPlayers = exactWinnerRoster || (!finalRecorded ? largestRosters[0] || registrationEstimate : registrationEstimate);
+    const runnerUpPlayers = exactRunnerUpRoster || (!finalRecorded ? largestRosters[1] || registrationEstimate : registrationEstimate);
+    const hasBothRosters = winnerPlayers > 0 && runnerUpPlayers > 0;
+    const totalCups: number | "TBD" = hasBothRosters ? 2 + winnerPlayers + runnerUpPlayers : "TBD";
+    const estimateStatus = finalRecorded
+      ? exactWinnerRoster && exactRunnerUpRoster ? "Both finalist rosters available"
+        : hasBothRosters ? "One or both finalist rosters estimated" : "Finalist rosters needed"
+      : hasBothRosters ? eventTeams.length >= 2 ? "Estimated from team rosters" : "Estimated from registrations / teams"
+        : "Team rosters needed";
+    return {
+      tournament: event.tournament, event: event.name, sport: event.sport,
+      format: event.formats?.join(", ") || "Team event",
+      eventStatus: event.status, scheduleStatus: hasScheduledFixtures ? "Scheduled / completed" : "Unscheduled", winner: winner || "Pending", runnerUp: runnerUp || "Pending",
+      winnerTeamTrophies: 1, runnerUpTeamTrophies: 1,
+      winnerPlayerCups: winnerPlayers || "TBD", runnerUpPlayerCups: runnerUpPlayers || "TBD",
+      totalCups, estimateStatus,
+      rule: "1 winner team cup + 1 runner-up team cup + 1 player cup per player on each team",
+    };
+  });
+}
+
+export function buildPrizeMatrixRows(data: AnalyticsData): PrizeMatrixRow[] {
+  const grouped = new Map<string, PrizeDistributionRow[]>();
+  for (const row of buildPrizeDistributionRows(data)) {
+    const key = `${row.sport}::${row.format}`;
+    const rows = grouped.get(key) || [];
+    rows.push(row);
+    grouped.set(key, rows);
+  }
+  return [...grouped.values()].map((rows) => {
+    const first = rows[0];
+    const teamRows = rows.filter((row) => row.format !== "Singles" && row.format !== "Doubles");
+    const teamTrophies = teamRows.reduce((sum, row) => sum + row.winnerTeamTrophies + row.runnerUpTeamTrophies, 0);
+    const playerCups = teamRows.reduce((sum, row) => sum
+      + (typeof row.winnerPlayerCups === "number" ? row.winnerPlayerCups : 0)
+      + (typeof row.runnerUpPlayerCups === "number" ? row.runnerUpPlayerCups : 0), 0);
+    return {
+      sport: first.sport,
+      format: first.format,
+      events: rows.length,
+      scheduledEvents: rows.filter((row) => row.scheduleStatus === "Scheduled / completed").length,
+      unscheduledEvents: rows.filter((row) => row.scheduleStatus === "Unscheduled").length,
+      categoriesAndEvents: rows.map((row) => `${row.tournament}: ${row.event}${row.scheduleStatus === "Unscheduled" ? " (unscheduled)" : ""}`).join("; "),
+      winnerCups: rows.reduce((sum, row) => sum + row.winnerTeamTrophies + (typeof row.winnerPlayerCups === "number" ? row.winnerPlayerCups : 0), 0),
+      runnerUpCups: rows.reduce((sum, row) => sum + row.runnerUpTeamTrophies + (typeof row.runnerUpPlayerCups === "number" ? row.runnerUpPlayerCups : 0), 0),
+      teamTrophies,
+      playerCups,
+      totalCups: rows.reduce((sum, row) => sum + (typeof row.totalCups === "number" ? row.totalCups : 0), 0),
+      estimatedTeamEvents: teamRows.filter((row) => row.estimateStatus.includes("estimated") || row.estimateStatus.includes("Estimated")).length,
+    };
+  }).sort((left, right) => left.sport.localeCompare(right.sport) || left.format.localeCompare(right.format));
+}
+
+export function buildPrizePlanSummary(data: AnalyticsData): PrizePlanSummary {
+  const rows = buildPrizeDistributionRows(data);
+  const matrix = buildPrizeMatrixRows(data);
+  const teamRows = rows.filter((row) => row.format !== "Singles" && row.format !== "Doubles");
+  const teamTrophies = teamRows.reduce((sum, row) => sum + row.winnerTeamTrophies + row.runnerUpTeamTrophies, 0);
+  const teamPlayerCups = teamRows.reduce((sum, row) => sum
+    + (typeof row.winnerPlayerCups === "number" ? row.winnerPlayerCups : 0)
+    + (typeof row.runnerUpPlayerCups === "number" ? row.runnerUpPlayerCups : 0), 0);
+  const singlesAndDoublesCups = rows.filter((row) => row.format === "Singles" || row.format === "Doubles")
+    .reduce((sum, row) => sum + (typeof row.totalCups === "number" ? row.totalCups : 0), 0);
+  const scheduledCups = rows.filter((row) => row.scheduleStatus === "Scheduled / completed")
+    .reduce((sum, row) => sum + (typeof row.totalCups === "number" ? row.totalCups : 0), 0);
+  const unscheduledCups = rows.filter((row) => row.scheduleStatus === "Unscheduled")
+    .reduce((sum, row) => sum + (typeof row.totalCups === "number" ? row.totalCups : 0), 0);
+  return {
+    eventCount: rows.length,
+    sportCount: new Set(rows.map((row) => row.sport)).size,
+    scheduledEventCount: rows.filter((row) => row.scheduleStatus === "Scheduled / completed").length,
+    unscheduledEventCount: rows.filter((row) => row.scheduleStatus === "Unscheduled").length,
+    scheduledCups,
+    unscheduledCups,
+    winnerCups: rows.reduce((sum, row) => sum + row.winnerTeamTrophies + (typeof row.winnerPlayerCups === "number" ? row.winnerPlayerCups : 0), 0),
+    runnerUpCups: rows.reduce((sum, row) => sum + row.runnerUpTeamTrophies + (typeof row.runnerUpPlayerCups === "number" ? row.runnerUpPlayerCups : 0), 0),
+    singlesAndDoublesCups,
+    teamTrophies,
+    teamPlayerCups,
+    totalCups: singlesAndDoublesCups + teamRows.reduce((sum, row) => sum + (typeof row.totalCups === "number" ? row.totalCups : 0), 0),
+    estimatedTeamEvents: teamRows.filter((row) => row.estimateStatus.includes("estimated") || row.estimateStatus.includes("Estimated")).length,
+  };
+}
+
+export function buildTournamentPrizeTotals(data: AnalyticsData): TournamentPrizeTotalsRow[] {
+  const grouped = new Map<string, PrizeDistributionRow[]>();
+  for (const row of buildPrizeDistributionRows(data)) {
+    const rows = grouped.get(row.tournament) || [];
+    rows.push(row);
+    grouped.set(row.tournament, rows);
+  }
+  return [...grouped.entries()].map(([tournament, rows]) => ({
+    tournament,
+    sportsEvents: rows.length,
+    plannedCups: rows.reduce((sum, row) => sum + (typeof row.totalCups === "number" ? row.totalCups : 0), 0),
+    eventsNeedingRoster: rows.filter((row) => row.totalCups === "TBD").length,
+    eventList: rows.map((row) => row.event).join("; "),
+  })).sort((left, right) => left.tournament.localeCompare(right.tournament));
+}
+
 const formatCellText = (value: unknown): string => {
   if (value === null || value === undefined) return "";
   if (Array.isArray(value)) return value.map(formatCellText).filter(Boolean).join("; ");
@@ -98,6 +305,10 @@ export function buildAnalyticsExportSections(data: AnalyticsData): AnalyticsExpo
     { title: "Pending matches", rows: pendingMatches.map((row) => ({ ...row })) },
     { title: "Unscheduled matches", rows: unscheduledMatches.map((row) => ({ ...row })) },
     { title: "Winners and runners-up", rows: eventWinners },
+    { title: "Prize distribution", rows: buildPrizeDistributionRows(data).map((row) => ({ ...row })) },
+    { title: "Prize matrix by sport", rows: buildPrizeMatrixRows(data).map((row) => ({ ...row })) },
+    { title: "Prize plan summary", rows: [{ ...buildPrizePlanSummary(data) }] },
+    { title: "Tournament prize totals", rows: buildTournamentPrizeTotals(data).map((row) => ({ ...row })) },
     { title: "Teams and squads", rows: data.teamInventory.map((row) => ({ ...row })) },
     { title: "Team formation", rows: data.teamFormation.rows.map((row) => ({ ...row })) },
     { title: "Partner matching", rows: [{ ...data.teamFormation.partner }] },
@@ -322,6 +533,13 @@ export function exportAnalyticsToExcel(data: AnalyticsData, generatedAt = new Da
   const sections = buildAnalyticsExportSections(data);
   const blob = new Blob([buildAnalyticsExcelWorkbook(sections, generatedAt)], { type: "application/vnd.ms-excel;charset=utf-8" });
   triggerBlobDownload(blob, `sports_analytics_${dateStamp(generatedAt)}.xls`);
+}
+
+export function exportPrizeProcurementPlanToExcel(data: AnalyticsData, generatedAt = new Date()): void {
+  const includedTitles = new Set(["Prize plan summary", "Prize matrix by sport", "Prize distribution", "Tournament prize totals"]);
+  const sections = buildAnalyticsExportSections(data).filter((section) => includedTitles.has(section.title));
+  const blob = new Blob([buildAnalyticsExcelWorkbook(sections, generatedAt)], { type: "application/vnd.ms-excel;charset=utf-8" });
+  triggerBlobDownload(blob, `sports_prize_procurement_plan_${dateStamp(generatedAt)}.xls`);
 }
 
 export function exportAnalyticsToPdf(data: AnalyticsData, generatedAt = new Date()): void {
