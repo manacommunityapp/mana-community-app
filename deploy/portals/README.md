@@ -34,9 +34,13 @@ portal build. `deploy-portals-dev.yml` then:
 
 1. checks DNS and package access, and lists everything that is missing before it touches the host;
 2. takes the built files out of each portal's image;
-3. runs `deploy-on-host.sh` on the host, which publishes all ten together, checks each portal and
-   its API route through nginx, and puts everything back if a step fails;
+3. runs `deploy-on-host.sh` on the host, which waits for the backend, publishes all ten together,
+   checks each portal and its API route through nginx, and puts everything back if a step fails;
 4. checks the public addresses.
+
+A backend deployment restarts the backend, which then does not answer for several minutes. The
+portal deployment waits up to 25 minutes for it before it changes anything. If the backend still
+does not answer, nothing is changed: re-run the failed job once the backend is up.
 
 It can also be started by hand from the Actions tab once the workflow is on the default branch.
 
