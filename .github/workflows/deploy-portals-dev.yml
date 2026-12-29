@@ -55,7 +55,8 @@ jobs:
           host: ${{ secrets.DEV_LIGHTSAIL_HOST }}
           username: ubuntu
           key: ${{ secrets.DEV_LIGHTSAIL_SSH_KEY }}
-          command_timeout: 10m
+          # Longer than the script may wait for a restarting backend.
+          command_timeout: 35m
           script: |
             set -e
             rm -rf /tmp/mana-portals-dev && mkdir /tmp/mana-portals-dev
@@ -67,5 +68,5 @@ jobs:
         run: |
           for host in resident community-admin vendor sports health partners ops platform workforce education; do
             curl --fail --silent --show-error --max-time 20 --retry 8 --retry-delay 5 "https://${host}.dev.manacommunityhub.com/version.json"
-            curl --fail --silent --show-error --max-time 20 --retry 3 "https://${host}.dev.manacommunityhub.com/api/auth/login" > /dev/null
+            curl --fail --silent --show-error --max-time 20 --retry 40 --retry-delay 15 --retry-max-time 900 "https://${host}.dev.manacommunityhub.com/api/auth/login" > /dev/null
           done

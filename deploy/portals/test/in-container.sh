@@ -38,7 +38,18 @@ server {
 N
 cat > /stub/systemctl <<'N'
 #!/bin/sh
-[ "$1 $2" = "reload nginx" ] && nginx -s reload && sleep 1
+[ "$1 $2" = "reload nginx" ] || exit 1
+# A test can ask for a backend restart at the moment the named version goes live.
+if [ -e /tmp/restart-at ] && grep -q "$(cat /tmp/restart-at)" /var/www/mana-portals-dev/vendor/current/index.html; then
+  rm /tmp/restart-at; /stub/restart-backend 15 &
+fi
+nginx -s reload && sleep 1
+N
+cat > /stub/restart-backend <<'N'
+#!/bin/sh
+# Takes the backend away for this many seconds.
+mv /etc/nginx/conf.d/backend.conf /tmp/; nginx -s reload; sleep "$1"
+mv /tmp/backend.conf /etc/nginx/conf.d/; nginx -s reload
 N
 cat > /stub/certbot <<'N'
 #!/usr/bin/env bash
@@ -101,16 +112,43 @@ sleep 1; make_bundle two; run; check 'succeeds' "$code" 0
 check 'new version is live' "$(get $health /)" '*healthcare two*'
 check 'open pages still find old files' "$(get $health /assets/app-one.js)" one
 
-echo '── Backend unreachable: back to the previous version'
-sleep 1; make_bundle three; mv /etc/nginx/conf.d/backend.conf /tmp/; nginx -s reload; sleep 1; run
-check 'fails' "$code" 4
+releases() { find /var/www/mana-portals-dev/vendor/releases -mindepth 1 -maxdepth 1 | wc -l; }
+
+echo '── Backend stays down: nothing is changed'
+sleep 1; make_bundle three; mv /etc/nginx/conf.d/backend.conf /tmp/; nginx -s reload; sleep 1
+before="$(releases)"; BACKEND_WAIT_SECONDS=6 run
+check 'fails' "$code" 3
+check 'says so' "$(cat /tmp/deploy.log)" '*Nothing was changed*'
 check 'previous version is live' "$(get $health /)" '*healthcare two*'
+check 'no release was added' "$(releases)" "$before"
 mv /tmp/backend.conf /etc/nginx/conf.d/; nginx -s reload; sleep 1
+
+echo '── API route is wrong: back to the previous version, without waiting'
+sleep 1; make_bundle three; sed -i 's/127.0.0.1:8082/127.0.0.1:8083/' "$bundle/mana-portals-dev.conf"
+started=$SECONDS; run
+check 'fails' "$code" 4
+check 'does not wait' "$((SECONDS - started < 60))" 1
+check 'previous version is live' "$(get $health /)" '*healthcare two*'
+check 'the API works again' "$(code_of $health /api/auth/login)" 200
+check 'no release was added' "$(releases)" "$before"
+
+echo '── Backend is restarting: waits, then deploys'
+sleep 1; make_bundle three; /stub/restart-backend 8 & sleep 1; run; wait $!
+check 'succeeds' "$code" 0; [[ $code -eq 0 ]] || cat /tmp/deploy.log
+check 'waited' "$(cat /tmp/deploy.log)" '*Waiting for the development backend*'
+check 'new version is live' "$(get $health /)" '*healthcare three*'
+
+echo '── Backend restarts while the portals are published: waits, then finishes'
+sleep 1; make_bundle threeb; echo 'vendor threeb' > /tmp/restart-at; run
+check 'succeeds' "$code" 0; [[ $code -eq 0 ]] || cat /tmp/deploy.log
+check 'the restart happened' "$(ls /tmp/restart-at 2>/dev/null || true)" ''
+check 'waited' "$(cat /tmp/deploy.log)" '*Waiting for the development backend*'
+check 'new version is live' "$(get $health /)" '*healthcare threeb*'
 
 echo '── Incomplete bundle: nothing is changed'
 make_bundle four; rm "$bundle/sites/vendor/index.html"; run
 check 'fails' "$code" 2
-check 'previous version is live' "$(get $health /)" '*healthcare two*'
+check 'previous version is live' "$(get $health /)" '*healthcare threeb*'
 
 echo '── Old releases are removed'
 for v in five six seven; do sleep 1; make_bundle $v; run; check "deploys $v" "$code" 0; done

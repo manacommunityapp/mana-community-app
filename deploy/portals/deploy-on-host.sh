@@ -15,6 +15,10 @@ available=/etc/nginx/sites-available
 enabled=/etc/nginx/sites-enabled
 release="$(date -u +%Y%m%d%H%M%S)"
 keep_releases=3
+# A backend deployment restarts the backend, and deploy-backend.sh gives it 25 minutes to start.
+# This is the most a portal deployment waits for it, in total.
+backend=http://127.0.0.1:8082
+backend_wait="${BACKEND_WAIT_SECONDS:-1500}"
 
 declare -A hosts=(
   [resident]=resident.dev.manacommunityhub.com
@@ -35,6 +39,27 @@ for portal in "${!hosts[@]}"; do
     exit 2
   fi
 done
+
+# Asks the backend itself, not through nginx, so that a wrong nginx route is not waited for.
+wait_for_backend() {
+  local next_message=0
+  until curl --fail --silent --max-time 10 --output /dev/null "$backend/api/auth/login"; do
+    if ((SECONDS >= backend_wait)); then
+      echo "The development backend did not answer within $backend_wait seconds." >&2
+      return 1
+    fi
+    if ((SECONDS >= next_message)); then
+      echo "Waiting for the development backend to answer (${SECONDS}s)."
+      next_message=$((SECONDS + 60))
+    fi
+    sleep 5
+  done
+}
+
+if ! wait_for_backend; then
+  echo "Nothing was changed. Run this deployment again once the backend is up." >&2
+  exit 3
+fi
 
 backup="$(mktemp -d)"
 declare -A previous=()
@@ -124,7 +149,9 @@ for portal in "${!hosts[@]}"; do
     exit 4
   fi
   rm -f /tmp/portal-check.err
-  if ! "${check[@]}" --retry 3 --retry-delay 2 "https://$host/api/auth/login" >/dev/null; then
+  api=("${check[@]}" --retry 3 --retry-delay 2 --output /dev/null "https://$host/api/auth/login")
+  # The backend may have restarted since the start of this script. If so, wait and ask once more.
+  if ! "${api[@]}" && ! { wait_for_backend && "${api[@]}"; }; then
     echo "$host does not reach the development backend." >&2
     exit 4
   fi
