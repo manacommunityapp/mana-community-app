@@ -4,7 +4,6 @@ import {
   pilotKpiService,
   PILOT_THRESHOLDS,
   DEFAULT_COST_CALIBRATION,
-  recalculateModuleCost,
   activationRate,
   paymentSuccessRate,
   bookingToPaymentCompletion,
@@ -15,7 +14,6 @@ import {
   moduleRecommendation,
   type PilotKpis,
   type Recommendation,
-  type CostCalibration,
 } from "../../../../services/analytics/pilotKpiService";
 import { usePilot } from "../../../../contexts/PilotContext";
 
@@ -23,9 +21,9 @@ interface Props {
   communityId?: number;
 }
 
-const pct = (v: number | null) => (v === null ? "—" : `${(v * 100).toFixed(1)}%`);
-const num = (v: number | null, d = 1) => (v === null ? "—" : v.toFixed(d));
-const money = (v: number) => `₹${Math.round(v).toLocaleString("en-IN")}`;
+const pct = (v: number | null) => (v == null ? "—" : `${(v * 100).toFixed(1)}%`);
+const num = (v: number | null, d = 1) => (v == null ? "—" : v.toFixed(d));
+const money = (v: number | null) => (v == null ? "—" : `₹${Math.round(v).toLocaleString("en-IN")}`);
 
 const REC_STYLE: Record<Recommendation, string> = {
   EXPAND: "bg-emerald-100 text-emerald-700",
@@ -95,28 +93,16 @@ export function PilotKpiDashboard({ communityId }: Props) {
     void load();
   }, [load]);
 
-  const scorecard = useMemo(() => {
-    const calibration: CostCalibration = {
-      gatewayMdrRate: gatewayMdrPct / 100,
-      perTxnFixedCost: perTxnCost,
-      moduleHostingAllocation: hostingAllocation,
-    };
-    return (data?.modules ?? []).map((m) => {
-      const orders = m.orderCount ?? (m.activeUsers > 0 ? Math.max(1, m.activeUsers * 2) : 0);
-      const calibratedCost = recalculateModuleCost(m.revenue, orders, calibration);
-      const moduleItem = {
+  const scorecard = useMemo(
+    () =>
+      (data?.modules ?? []).map((m) => ({
         ...m,
-        orderCount: orders,
-        cost: calibratedCost,
-      };
-      return {
-        ...moduleItem,
         adoption: data && data.activeResidents > 0 ? m.activeUsers / data.activeResidents : null,
-        margin: contributionMargin(moduleItem),
-        recommendation: moduleRecommendation(moduleItem, data?.activeResidents ?? 0),
-      };
-    });
-  }, [data, gatewayMdrPct, perTxnCost, hostingAllocation]);
+        margin: contributionMargin(m),
+        recommendation: moduleRecommendation(m, data?.activeResidents ?? 0),
+      })),
+    [data],
+  );
 
   const resetCostModel = () => {
     setGatewayMdrPct(DEFAULT_COST_CALIBRATION.gatewayMdrRate * 100);
@@ -126,9 +112,9 @@ export function PilotKpiDashboard({ communityId }: Props) {
 
   const exportCsv = () => {
     const rows = [
-      ["module", "orders", "activeUsers", "adoption", "revenue", "cost", "contributionMargin", "recommendation"],
+      ["module", "orders", "activeUsers", "adoption", "orderValue", "platformIncome", "cost", "contributionMargin", "recommendation"],
       ...scorecard.map((m) => [
-        m.module, m.orderCount, m.activeUsers, m.adoption ?? "", m.revenue, m.cost, m.margin ?? "", m.recommendation,
+        m.module, m.orderCount, m.activeUsers, m.adoption ?? "", m.orderValue, m.revenue ?? "", m.cost, m.margin ?? "", m.recommendation,
       ]),
     ];
     const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
@@ -176,14 +162,14 @@ export function PilotKpiDashboard({ communityId }: Props) {
         <>
           <Section title="Onboarding and activation">
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              <Stat label="Signups" value={String(data.signups)} />
-              <Stat label="Activated residents" value={String(data.activatedResidents)} />
+              <Stat label="New residents" value={String(data.signups)} />
+              <Stat label="Booked, ordered or paid" value={String(data.activatedResidents)} />
               <Stat
                 label={`Activation rate (target ${pct(PILOT_THRESHOLDS.activationRate)})`}
                 value={pct(activationRate(data))}
                 warn={(activationRate(data) ?? 1) < PILOT_THRESHOLDS.activationRate}
               />
-              <Stat label="Active residents" value={String(data.activeResidents)} />
+              <Stat label="Residents" value={String(data.activeResidents)} />
             </div>
             <div className="flex flex-wrap gap-2 text-xs text-gray-600">
               {data.funnel.map((f) => (
@@ -196,13 +182,13 @@ export function PilotKpiDashboard({ communityId }: Props) {
 
           <Section title="Booking, payment and transaction completion">
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              <Stat label="Bookings created" value={String(data.transactions.bookingsCreated)} />
+              <Stat label="Bookings and orders" value={String(data.transactions.bookingsCreated)} />
               <Stat
                 label={`Payment success (target ${pct(PILOT_THRESHOLDS.paymentSuccessRate)})`}
                 value={pct(paymentSuccessRate(data.transactions))}
                 warn={(paymentSuccessRate(data.transactions) ?? 1) < PILOT_THRESHOLDS.paymentSuccessRate}
               />
-              <Stat label="Booking → payment" value={pct(bookingToPaymentCompletion(data.transactions))} />
+              <Stat label="Started payments completed" value={pct(bookingToPaymentCompletion(data.transactions))} />
               <Stat label="Failed payments" value={String(data.transactions.paymentsFailed)} />
             </div>
           </Section>
@@ -233,15 +219,22 @@ export function PilotKpiDashboard({ communityId }: Props) {
                       <td>{pct(v.disputeRate)}</td>
                     </tr>
                   ))}
+                  {data.vendors.length === 0 && (
+                    <tr className="border-t">
+                      <td colSpan={6} className="p-2 text-gray-500">No vendor orders in this period.</td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
+            <p className="text-xs text-gray-500">— means there is nothing to measure yet.</p>
           </Section>
 
           <Section title="Subscription and commission">
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
               <Stat label="GMV" value={money(data.revenue.gmv)} />
-              <Stat label="Commission" value={money(data.revenue.commission)} />
+              <Stat label="Settled commission" value={money(data.revenue.commission)} />
+              <Stat label="Convenience fees" value={money(data.revenue.convenienceFees)} />
               <Stat label="Take rate" value={pct(takeRate(data.revenue))} />
               <Stat label="Subscription MRR" value={money(data.revenue.subscriptionMrr)} />
               <Stat label="Subscriber churn" value={pct(churnRate(data.revenue))} />
@@ -345,7 +338,7 @@ export function PilotKpiDashboard({ communityId }: Props) {
                 </div>
                 <div className="flex items-center justify-between text-xs text-blue-800">
                   <span>
-                    Formula: <b>Direct Cost = (GMV × {gatewayMdrPct.toFixed(1)}%) + (Orders × ₹{perTxnCost.toFixed(2)}) + ₹{hostingAllocation}</b>
+                    Formula: <b>Direct Cost = (Online payments × {gatewayMdrPct.toFixed(1)}%) + (Orders × ₹{perTxnCost.toFixed(2)}) + ₹{hostingAllocation} per 30 days</b>
                   </span>
                   <button
                     type="button"
@@ -362,7 +355,7 @@ export function PilotKpiDashboard({ communityId }: Props) {
               <table className="w-full text-sm">
                 <thead className="text-left text-xs text-gray-500">
                   <tr>
-                    <th className="p-2">Module</th><th>Orders</th><th>Adoption</th><th>Revenue</th><th>Direct Cost</th>
+                    <th className="p-2">Module</th><th>Orders</th><th>Adoption</th><th>Order value</th><th>Platform income</th><th>Direct Cost</th>
                     <th>Margin</th><th>Recommendation</th>
                   </tr>
                 </thead>
@@ -372,6 +365,7 @@ export function PilotKpiDashboard({ communityId }: Props) {
                       <td className="p-2 font-medium">{m.module}</td>
                       <td>{m.orderCount}</td>
                       <td>{pct(m.adoption)}</td>
+                      <td>{money(m.orderValue)}</td>
                       <td>{money(m.revenue)}</td>
                       <td>{money(m.cost)}</td>
                       <td>{pct(m.margin)}</td>
@@ -388,7 +382,7 @@ export function PilotKpiDashboard({ communityId }: Props) {
             <p className="text-xs text-gray-500">
               Thresholds: expand at ≥{pct(PILOT_THRESHOLDS.expandAdoption)} adoption and ≥
               {pct(PILOT_THRESHOLDS.expandMargin)} margin; sunset below {pct(PILOT_THRESHOLDS.sunsetAdoption)} adoption
-              with negative margin. Operational costs dynamically recalibrate based on actual Finance/Ops PG MDR and infrastructure inputs.
+              with negative margin. Margin is measured on what the platform earns (fees and settled commission), not on what residents pay. Operational costs dynamically recalibrate based on actual Finance/Ops PG MDR and infrastructure inputs.
             </p>
           </Section>
         </>
