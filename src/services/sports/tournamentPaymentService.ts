@@ -292,64 +292,54 @@ export const tournamentPaymentService = {
     return (await this.getPaymentsWithSource(tournamentId)).payments;
   },
 
-  /** Fetch tournament payment records and identify when offline browser data is included. */
+  /** Fetch canonical tournament payment records strictly from the server. */
   async getPaymentsWithSource(tournamentId: number): Promise<{
     payments: Record<string, TournamentPlayerPayment>;
     source: TournamentPaymentsSource;
     serverPlayerKeys: string[];
   }> {
-    const local = getLocalPayments(tournamentId);
-    try {
-      const firstResponse = await apiClient.get<PaginatedPaymentResponse>(
-        `/sports/tournaments/${tournamentId}/payments?page=0&size=100`
-      );
-      const firstPage = extractPaymentPage(firstResponse);
-      if (firstPage) {
-        const allServerPayments = [...firstPage.items];
-        if (firstPage.totalPages > 1) {
-          const remainingResponses = await Promise.all(
-            Array.from({ length: firstPage.totalPages - 1 }, (_, index) =>
-              apiClient.get<PaginatedPaymentResponse>(
-                `/sports/tournaments/${tournamentId}/payments?page=${index + 1}&size=100`
-              )
-            )
-          );
-          remainingResponses.forEach((resp) => {
-            const page = extractPaymentPage(resp);
-            if (page) {
-              allServerPayments.push(...page.items);
-            }
-          });
-        }
-
-        const map: Record<string, TournamentPlayerPayment> = { ...local };
-        const serverKeys = new Set(
-          allServerPayments.map((payment) => payment.playerKey).filter(Boolean)
-        );
-        allServerPayments.forEach((p) => {
-          if (!p.playerKey) return;
-          const resolved = resolveActivePayment(p);
-          if (resolved.payment) {
-            map[p.playerKey] = resolved.payment;
-          } else {
-            // Clear VOIDED/UNPAID server records so stale local paid state is not kept
-            delete map[p.playerKey];
-          }
-        });
-        saveLocalPayments(tournamentId, map);
-        const hasLocalOnlyPayments = Object.keys(local).some(
-          (playerKey) => !serverKeys.has(playerKey)
-        );
-        return {
-          payments: map,
-          source: hasLocalOnlyPayments ? "SERVER_AND_LOCAL" : "SERVER",
-          serverPlayerKeys: [...serverKeys],
-        };
-      }
-    } catch {
-      // Backend endpoint might not be deployed yet or offline; fallback to safe local storage
+    const firstResponse = await apiClient.get<PaginatedPaymentResponse>(
+      `/sports/tournaments/${tournamentId}/payments?page=0&size=100`
+    );
+    const firstPage = extractPaymentPage(firstResponse);
+    if (!firstPage) {
+      throw new Error(`Invalid tournament payments response for tournament ${tournamentId}`);
     }
-    return { payments: local, source: "LOCAL", serverPlayerKeys: [] };
+
+    const allServerPayments = [...firstPage.items];
+    if (firstPage.totalPages > 1) {
+      const remainingResponses = await Promise.all(
+        Array.from({ length: firstPage.totalPages - 1 }, (_, index) =>
+          apiClient.get<PaginatedPaymentResponse>(
+            `/sports/tournaments/${tournamentId}/payments?page=${index + 1}&size=100`
+          )
+        )
+      );
+      remainingResponses.forEach((resp) => {
+        const page = extractPaymentPage(resp);
+        if (page) {
+          allServerPayments.push(...page.items);
+        }
+      });
+    }
+
+    const map: Record<string, TournamentPlayerPayment> = {};
+    const serverKeys = new Set(
+      allServerPayments.map((payment) => payment.playerKey).filter(Boolean)
+    );
+    allServerPayments.forEach((p) => {
+      if (!p.playerKey) return;
+      const resolved = resolveActivePayment(p);
+      if (resolved.payment) {
+        map[p.playerKey] = resolved.payment;
+      }
+    });
+    saveLocalPayments(tournamentId, map);
+    return {
+      payments: map,
+      source: "SERVER",
+      serverPlayerKeys: [...serverKeys],
+    };
   },
 
   /**

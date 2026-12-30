@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { apiClient } from "../common/apiClient";
+import { safeStorage } from "../../utils/storage";
 import {
   tournamentPaymentService,
   type UniqueTournamentPlayer,
@@ -495,6 +496,46 @@ describe("tournamentPaymentService.loadTournamentPlayers & SWR Caching", () => {
     await tournamentPaymentService.markUnpaid(100, "user_50");
     expect(tournamentPaymentService.getCachedPlayers(100)).toBeNull();
     expect(postSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses canonical server totals without falling back to stale local storage", async () => {
+    safeStorage.setItem(
+      "mana_tournament_payments_310",
+      JSON.stringify({
+        user_ghost: {
+          tournamentId: 310,
+          playerKey: "user_ghost",
+          playerName: "Stale Local Player",
+          paymentStatus: "PAID",
+          amount: 999,
+          paymentMode: "CASH",
+        },
+      }),
+    );
+
+    const getSpy = vi.spyOn(apiClient, "get").mockResolvedValueOnce({
+      content: [
+        {
+          id: 21,
+          tournamentId: 310,
+          playerKey: "user_real",
+          playerName: "Canonical Server Player",
+          paymentStatus: "PAID",
+          amount: 450,
+          paymentMode: "UPI",
+        },
+      ],
+      totalPages: 1,
+    } as any);
+
+    const res = await tournamentPaymentService.getPaymentsWithSource(310);
+    expect(res.source).toBe("SERVER");
+    expect(res.serverPlayerKeys).toEqual(["user_real"]);
+    expect(res.payments.user_ghost).toBeUndefined();
+    expect(res.payments.user_real?.amount).toBe(450);
+
+    getSpy.mockRejectedValueOnce(new Error("Server unavailable"));
+    await expect(tournamentPaymentService.getPaymentsWithSource(310)).rejects.toThrow("Server unavailable");
   });
 });
 
