@@ -3,20 +3,25 @@ import { apiClient } from "../common/apiClient";
 /** Frontend contract for GET /admin/analytics/pilot-kpis; community pilot KPIs. */
 export interface FunnelStage { stage: string; count: number }
 export interface VendorKpi {
-  vendorId: number;
+  vendorId: string;
   name: string;
+  kind?: "MARKETPLACE" | "HOME_SERVICE";
   orders: number;
-  acceptanceRate: number;
-  onTimeRate: number;
-  cancellationRate: number;
-  disputeRate: number;
+  /** Rates are null when the server has nothing to measure them on. */
+  acceptanceRate: number | null;
+  onTimeRate: number | null;
+  cancellationRate: number | null;
+  disputeRate: number | null;
 }
 export interface ModuleKpi {
   module: string;
   activeUsers: number;
-  orderCount?: number;
-  revenue: number;
-  /** Estimated direct cost (gateway fees, messaging, support time, hosting). */
+  orderCount: number;
+  /** What residents paid, less refunds. */
+  orderValue: number;
+  /** What the platform earned from it; null while no seller has been settled. */
+  revenue: number | null;
+  /** Direct cost from the server's cost model (gateway fee on online payments, messaging, hosting). */
   cost: number;
 }
 export interface CostCalibration {
@@ -25,7 +30,9 @@ export interface CostCalibration {
   moduleHostingAllocation: number;
 }
 export interface PilotKpis {
+  /** Residents with a usable account. */
   activeResidents: number;
+  /** Accounts created in the period, and how many of them booked, ordered or paid. */
   signups: number;
   activatedResidents: number;
   funnel: FunnelStage[];
@@ -35,6 +42,8 @@ export interface PilotKpis {
     paymentsStarted: number;
     paymentsSucceeded: number;
     paymentsFailed: number;
+    bookingsWithPaymentStarted: number;
+    bookingsPaid: number;
   };
   vendors: VendorKpi[];
   support: {
@@ -44,7 +53,8 @@ export interface PilotKpis {
   };
   revenue: {
     gmv: number;
-    commission: number;
+    commission: number | null;
+    convenienceFees: number;
     subscriptionMrr: number;
     subscribers: number;
     churnedSubscribers: number;
@@ -72,15 +82,16 @@ export const activationRate = (k: Pick<PilotKpis, "signups" | "activatedResident
 export const paymentSuccessRate = (t: PilotKpis["transactions"]) =>
   ratio(t.paymentsSucceeded, t.paymentsSucceeded + t.paymentsFailed);
 
-/** Share of created bookings that ended in a successful payment (paid flows). */
+/** Of the bookings somebody started to pay for, the share that got paid. Free bookings do not count. */
 export const bookingToPaymentCompletion = (t: PilotKpis["transactions"]) =>
-  ratio(t.paymentsSucceeded, t.bookingsCreated);
+  ratio(t.bookingsPaid, t.bookingsWithPaymentStarted);
 
-export const takeRate = (r: Pick<PilotKpis["revenue"], "gmv" | "commission">) =>
-  ratio(r.commission, r.gmv);
+/** What the platform keeps of each rupee residents pay. */
+export const takeRate = (r: Pick<PilotKpis["revenue"], "gmv" | "commission" | "convenienceFees">) =>
+  r.commission == null && !r.convenienceFees ? null : ratio((r.commission ?? 0) + (r.convenienceFees ?? 0), r.gmv);
 
 export const churnRate = (r: Pick<PilotKpis["revenue"], "subscribers" | "churnedSubscribers">) =>
-  ratio(r.churnedSubscribers, r.subscribers);
+  ratio(r.churnedSubscribers, r.subscribers + r.churnedSubscribers);
 
 export const ticketsPer100Residents = (k: Pick<PilotKpis, "support" | "activeResidents">) => {
   const v = ratio(k.support.tickets, k.activeResidents);
@@ -93,19 +104,8 @@ export const DEFAULT_COST_CALIBRATION: CostCalibration = {
   moduleHostingAllocation: 0,
 };
 
-export function recalculateModuleCost(
-  revenue: number,
-  orders: number,
-  calibration: CostCalibration = DEFAULT_COST_CALIBRATION,
-): number {
-  const mdr = revenue * calibration.gatewayMdrRate;
-  const txn = orders * calibration.perTxnFixedCost;
-  const host = orders > 0 || revenue > 0 ? calibration.moduleHostingAllocation : 0;
-  return Math.round((mdr + txn + host) * 100) / 100;
-}
-
 export const contributionMargin = (m: Pick<ModuleKpi, "revenue" | "cost">) =>
-  ratio(m.revenue - m.cost, m.revenue);
+  m.revenue == null ? null : ratio(m.revenue - m.cost, m.revenue);
 
 export type Recommendation = "EXPAND" | "HOLD" | "SUNSET" | "INSUFFICIENT_DATA";
 
