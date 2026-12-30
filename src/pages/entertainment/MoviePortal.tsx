@@ -20,23 +20,31 @@ export function MoviePortal() {
   const [selectedSeats, setSelectedSeats] = useState<{ row: string; number: number; type: string }[]>([]);
   const [loading, setLoading] = useState(false);
   const [booking, setBooking] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => { loadMovies(); }, []);
 
   async function loadMovies() {
     setLoading(true);
-    try { setMovies(await movieService.getMovies()); } finally { setLoading(false); }
+    setLoadError(null);
+    try { setMovies(await movieService.getMovies()); }
+    catch (err: any) { setLoadError(err?.message || "Movie ticketing is currently unavailable."); }
+    finally { setLoading(false); }
   }
 
   async function selectMovie(movie: Movie) {
     setSelectedMovie(movie);
     setStep("showtimes");
     setLoading(true);
+    setLoadError(null);
     try {
       const sts = await movieService.getShowtimes(movie.id);
       setShowtimes(sts);
       const dates = [...new Set(sts.map(s => s.date))].sort();
       setSelectedDate(dates[0] ?? "");
+    } catch (err: any) {
+      setShowtimes([]);
+      setLoadError(err?.message || "Could not load showtimes.");
     } finally { setLoading(false); }
   }
 
@@ -45,7 +53,12 @@ export function MoviePortal() {
     setStep("seats");
     setSelectedSeats([]);
     setLoading(true);
-    try { setSeatRows(await movieService.getSeatLayout(st.id)); } finally { setLoading(false); }
+    setLoadError(null);
+    try { setSeatRows(await movieService.getSeatLayout(st.id)); }
+    catch (err: any) {
+      setSeatRows([]);
+      setLoadError(err?.message || "Could not load seat layout.");
+    } finally { setLoading(false); }
   }
 
   function toggleSeat(row: string, number: number, type: string) {
@@ -68,10 +81,13 @@ export function MoviePortal() {
     setBooking(true);
     try {
       const result = await movieService.bookTickets({ showtime_id: selectedShowtime.id, movie_id: selectedMovie!.id, seats: selectedSeats.map(s => `${s.row}${s.number}`), seat_type: selectedSeats.some(s => s.type === "PREMIUM") ? "PREMIUM" : "CLASSIC", amount: total });
-      window.open(result.phone_pe_url, "_blank");
-      alert(`Booking Confirmed!\nBooking ID: ${result.booking_id}\nSeats: ${result.seats.join(", ")}\nPay ₹${total.toLocaleString()} using UPI.`);
+      const payUrl = result.phone_pe_url || result.upi_intent_url;
+      if (payUrl) window.open(payUrl, "_blank");
+      alert(payUrl
+        ? `Booking Confirmed!\nBooking ID: ${result.booking_id}\nSeats: ${result.seats.join(", ")}\nPay ₹${total.toLocaleString()} using UPI.`
+        : `Sandbox Booking Recorded!\nBooking ID: ${result.booking_id}\nSeats: ${result.seats.join(", ")}\n(Dev sandbox mode — no external payment initiated.)`);
       setStep("list"); setSelectedMovie(null); setSelectedShowtime(null); setSelectedSeats([]);
-    } catch { alert("Booking failed. Please try again."); } finally { setBooking(false); }
+    } catch (err: any) { alert(err?.message || "Booking failed. Please try again."); } finally { setBooking(false); }
   }
 
   const filteredNow = movies.now_showing.filter(m => (langFilter === "All" || m.language === langFilter) && m.title.toLowerCase().includes(search.toLowerCase()));
@@ -109,6 +125,8 @@ export function MoviePortal() {
         )}
         {step === "list" && <button onClick={loadMovies} className="p-2 rounded-lg border border-[#E8E9F0] hover:bg-[#F5F5F7]"><RefreshCw size={14} className={loading ? "animate-spin text-[#7C7E8C]" : "text-[#7C7E8C]"} /></button>}
       </div>
+
+      {loadError && <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium">{loadError}</div>}
 
       {/* Step: Movie List */}
       {step === "list" && (

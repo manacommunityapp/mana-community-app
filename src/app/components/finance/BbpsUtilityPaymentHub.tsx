@@ -56,8 +56,10 @@ export function BbpsUtilityPaymentHub() {
       setFetchedBill(null);
       setPaymentSuccess(false);
       setFetchError("");
-    } catch (e) {
-      console.error("Failed to load billers", e);
+    } catch (e: any) {
+      setBillers([]);
+      setSelectedBiller(null);
+      setFetchError(e?.message || "Utility bill payment service is currently unavailable.");
     } finally {
       setLoadingBillers(false);
     }

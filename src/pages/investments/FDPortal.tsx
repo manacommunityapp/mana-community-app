@@ -46,20 +46,25 @@ function BookModal({ product, onClose }: { product: FDProduct; onClose: () => vo
   const [amount, setAmount] = useState("");
   const [booking, setBooking] = useState(false);
   const [message, setMessage] = useState("");
+  const [isError, setIsError] = useState(false);
   const tenure = product.tenures[tenureIdx];
   const principal = parseInt(amount || "0", 10);
   const maturity = principal > 0 ? fdService.calcMaturity(principal, tenure.rate, tenure.months) : 0;
   const interest = maturity - principal;
 
   async function handleBook() {
-    if (!principal || principal < product.min_amount) { setMessage(`Minimum ₹${product.min_amount.toLocaleString()} required.`); return; }
-    setBooking(true); setMessage("");
+    if (!principal || principal < product.min_amount) { setIsError(true); setMessage(`Minimum ₹${product.min_amount.toLocaleString()} required.`); return; }
+    setBooking(true); setMessage(""); setIsError(false);
     try {
       const result = await fdService.book({ product_id: product.id, principal, tenure_months: tenure.months, rate: tenure.rate });
-      window.open(result.phone_pe_url, "_blank");
-      setMessage(`✅ FD Booked! FD No: ${result.fd_number} | Maturity: ₹${result.maturity_amount.toLocaleString()} on ${result.maturity_date}`);
+      const payUrl = result.phone_pe_url || result.upi_intent_url;
+      if (payUrl) window.open(payUrl, "_blank");
+      setIsError(false);
+      setMessage(payUrl
+        ? `✅ FD Booked! FD No: ${result.fd_number} | Maturity: ₹${result.maturity_amount.toLocaleString()} on ${result.maturity_date}`
+        : `✅ FD Sandbox Order Recorded! FD No: ${result.fd_number} | Maturity: ₹${result.maturity_amount.toLocaleString()} on ${result.maturity_date}`);
       setTimeout(onClose, 3000);
-    } catch { setMessage("Booking failed. Please try again."); }
+    } catch (e: any) { setIsError(true); setMessage(e?.message || "Booking failed. Please try again."); }
     finally { setBooking(false); }
   }
 
@@ -98,7 +103,7 @@ function BookModal({ product, onClose }: { product: FDProduct; onClose: () => vo
             <div className="flex justify-between border-t border-green-200 pt-1 mt-1"><span className="font-bold text-gray-900">Maturity Amount</span><span className="font-extrabold text-blue-700 text-base">₹{maturity.toLocaleString()}</span></div>
           </div>
         )}
-        {message && <p className="text-sm text-center text-green-700 font-semibold mb-3">{message}</p>}
+        {message && <p className={`text-sm text-center font-semibold mb-3 ${isError ? "text-red-600" : "text-green-700"}`}>{message}</p>}
         <button onClick={handleBook} disabled={!principal || principal < product.min_amount || booking} className="w-full bg-blue-700 text-white rounded-xl py-3 font-bold text-sm disabled:opacity-40 hover:bg-blue-800 transition-colors">
           {booking ? "Processing…" : `Book FD · ₹${principal > 0 ? principal.toLocaleString() : "0"}`}
         </button>
@@ -134,6 +139,7 @@ export default function FDPortal() {
   const [products, setProducts] = useState<FDProduct[]>([]);
   const [myFDs, setMyFDs] = useState<ActiveFD[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -146,8 +152,9 @@ export default function FDPortal() {
         setMyFDs(fdsData);
         setIsLoading(false);
       }
-    }).catch(() => {
+    }).catch((err: any) => {
       if (isMounted) {
+        setLoadError(err?.message || "Fixed deposits are currently unavailable.");
         setIsLoading(false);
       }
     });
@@ -172,6 +179,7 @@ export default function FDPortal() {
         ))}
       </div>
       <div className="p-4 space-y-4 max-w-2xl mx-auto">
+        {loadError && <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">{loadError}</div>}
         {tab === "explore" && (isLoading ? <div className="flex justify-center pt-12"><div className="w-8 h-8 border-4 border-blue-700 border-t-transparent rounded-full animate-spin" /></div> : products.map(p => <ProductCard key={p.id} product={p} onBook={() => setBookProduct(p)} />))}
         {tab === "my-fds" && (
           <>

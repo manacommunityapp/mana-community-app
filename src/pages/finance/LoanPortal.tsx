@@ -38,20 +38,22 @@ function ApplyModal({ offer, onClose }: { offer: LoanOffer; onClose: () => void 
   const [tenure, setTenure] = useState(12);
   const [applying, setApplying] = useState(false);
   const [message, setMessage] = useState("");
+  const [isError, setIsError] = useState(false);
   const principal = parseInt(amount || "0", 10);
   const rate = offer.interest_rate_min;
   const emi = principal > 0 ? loanService.calcEMI(principal, rate, tenure) : 0;
   const validTenures = TENURES.filter(t => t <= offer.max_tenure_months);
 
   async function handleApply() {
-    if (!principal || principal < offer.min_amount) { setMessage(`Min ₹${offer.min_amount.toLocaleString()} required.`); return; }
-    if (principal > offer.max_amount) { setMessage(`Max ₹${offer.max_amount.toLocaleString()} for this offer.`); return; }
-    setApplying(true); setMessage("");
+    if (!principal || principal < offer.min_amount) { setIsError(true); setMessage(`Min ₹${offer.min_amount.toLocaleString()} required.`); return; }
+    if (principal > offer.max_amount) { setIsError(true); setMessage(`Max ₹${offer.max_amount.toLocaleString()} for this offer.`); return; }
+    setApplying(true); setMessage(""); setIsError(false);
     try {
       const result = await loanService.apply({ offer_id: offer.id, amount: principal, tenure_months: tenure, rate });
+      setIsError(false);
       setMessage(`✅ ${result.message} EMI: ₹${result.emi.toLocaleString()}/month`);
       setTimeout(onClose, 3000);
-    } catch { setMessage("Application failed. Please try again."); }
+    } catch (e: any) { setIsError(true); setMessage(e?.message || "Application failed. Please try again."); }
     finally { setApplying(false); }
   }
 
@@ -85,7 +87,7 @@ function ApplyModal({ offer, onClose }: { offer: LoanOffer; onClose: () => void 
             <div className="flex justify-between border-t border-red-200 pt-1 mt-1"><span className="font-bold text-gray-900">Total Payable</span><span className="font-bold text-gray-900">₹{(emi * tenure).toLocaleString()}</span></div>
           </div>
         )}
-        {message && <p className="text-sm text-center text-green-700 font-semibold mb-3">{message}</p>}
+        {message && <p className={`text-sm text-center font-semibold mb-3 ${isError ? "text-red-600" : "text-green-700"}`}>{message}</p>}
         <button onClick={handleApply} disabled={!principal || principal < offer.min_amount || applying} className="w-full bg-red-600 text-white rounded-xl py-3 font-bold text-sm disabled:opacity-40 hover:bg-red-700 transition-colors">
           {applying ? "Submitting…" : principal >= offer.min_amount ? `Apply for ₹${principal.toLocaleString()} @ ₹${emi.toLocaleString()}/mo` : "Apply Now"}
         </button>
@@ -123,6 +125,7 @@ export default function LoanPortal() {
   const [offers, setOffers] = useState<LoanOffer[]>([]);
   const [myLoans, setMyLoans] = useState<ActiveLoan[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -135,8 +138,9 @@ export default function LoanPortal() {
         setMyLoans(myLoansData);
         setIsLoading(false);
       }
-    }).catch(() => {
+    }).catch((err: any) => {
       if (isMounted) {
+        setLoadError(err?.message || "Personal loans service is currently unavailable.");
         setIsLoading(false);
       }
     });
@@ -159,6 +163,7 @@ export default function LoanPortal() {
         ))}
       </div>
       <div className="p-4 space-y-4 max-w-2xl mx-auto">
+        {loadError && <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">{loadError}</div>}
         {tab === "offers" && (isLoading ? <div className="flex justify-center pt-12"><div className="w-8 h-8 border-4 border-red-600 border-t-transparent rounded-full animate-spin" /></div> : offers.map(o => <OfferCard key={o.id} offer={o} onApply={() => setApplyOffer(o)} />))}
         {tab === "my-loans" && (
           myLoans.length === 0 ? (

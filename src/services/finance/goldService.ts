@@ -14,7 +14,7 @@ export interface GoldPrice {
 }
 export interface GoldHolding { id: string; grams: number; purity: "22K" | "24K"; avg_buy_price: number; current_value: number; unrealised_pnl: number; unrealised_pnl_pct: number; }
 export interface GoldTransaction { id: string; type: "BUY" | "SELL"; grams: number; price_per_gram: number; amount: number; purity: "22K" | "24K"; status: "COMPLETED" | "PENDING" | "FAILED"; created_at: string; }
-export interface GoldBuyResult { upi_intent_url: string; phone_pe_url: string; transaction_ref: string; grams: number; amount: number; }
+export interface GoldBuyResult { upi_intent_url: string | null; phone_pe_url: string | null; transaction_ref: string; grams: number; amount: number; }
 
 /**
  * Last-resort INDICATIVE rate, used only so the portal can render a rate band
@@ -70,10 +70,14 @@ export const goldService = {
    */
   async buy(amount_inr: number, purity: "22K" | "24K"): Promise<GoldBuyResult> {
     const d = await apiClient.post<GoldBuyResult>("/v1/gold/buy", { amount_inr, purity });
-    if (!d?.upi_intent_url || !d?.transaction_ref) {
+    if (!d?.transaction_ref) {
       throw new Error("Gold purchase could not be started. No payment was initiated — please try again.");
     }
-    return d;
+    return {
+      ...d,
+      upi_intent_url: d.upi_intent_url ?? null,
+      phone_pe_url: d.phone_pe_url ?? null,
+    };
   },
 
   /** Places a sell order server-side. Throws if the server did not accept it. */

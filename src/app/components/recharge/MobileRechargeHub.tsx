@@ -70,6 +70,10 @@ export function MobileRechargeHub() {
       .then((data) => {
         setPlans(data);
       })
+      .catch(() => {
+        setPlans([]);
+        toast.error("Mobile recharge plans are currently unavailable.");
+      })
       .finally(() => setLoadingPlans(false));
   }, [selectedOperator, selectedCircle]);
 

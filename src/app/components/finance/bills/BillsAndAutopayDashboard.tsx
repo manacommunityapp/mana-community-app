@@ -198,11 +198,17 @@ export function BillsAndAutopayDashboard() {
   const handleLoadPlans = async () => {
     if (!rechargeSelectedOp) return;
     setIsLoadingPlans(true);
-    const plans = await rechargeService.getPlans(rechargeSelectedOp.id);
-    setRechargePlans(plans);
-    setRechargeSelectedPlan(null);
-    setRechargeStep("PLANS");
-    setIsLoadingPlans(false);
+    try {
+      const plans = await rechargeService.getPlans(rechargeSelectedOp.id);
+      setRechargePlans(plans);
+      setRechargeSelectedPlan(null);
+      setRechargeStep("PLANS");
+    } catch {
+      setRechargePlans([]);
+      showError("Mobile recharge plans are currently unavailable.");
+    } finally {
+      setIsLoadingPlans(false);
+    }
   };
 
   const handleConfirmRecharge = async () => {

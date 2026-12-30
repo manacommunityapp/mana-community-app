@@ -57,9 +57,12 @@ export function MutualFundsPortal() {
       // Only a server-created order yields a payment link.
       const result = await mutualFundService.invest(investModal.fund.id, amt, investModal.type, sipDate);
       const payUrl = result.phone_pe_url || result.upi_intent_url;
-      if (!payUrl) throw new Error("The investment could not be started. No payment was initiated.");
-      window.open(payUrl, "_blank");
-      showSuccess(`${investModal.type === "SIP" ? "SIP mandate" : "Order"} ${result.transaction_ref} created — payment pending, complete it in your UPI app.`);
+      if (payUrl) {
+        window.open(payUrl, "_blank");
+        showSuccess(`${investModal.type === "SIP" ? "SIP mandate" : "Order"} ${result.transaction_ref} created — payment pending, complete it in your UPI app.`);
+      } else {
+        showSuccess(`Dev sandbox ${investModal.type === "SIP" ? "SIP mandate" : "order"} ${result.transaction_ref} recorded — no external UPI payment initiated.`);
+      }
       setInvestModal(null); setAmount(""); loadHoldings(); loadSips();
     } catch (e) {
       showError(e instanceof Error ? e.message : "Investment initiation failed. No payment was started.");

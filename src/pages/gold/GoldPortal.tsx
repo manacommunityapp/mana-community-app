@@ -64,9 +64,12 @@ export function GoldPortal() {
       // Only a server-created order yields a payment link; nothing is opened otherwise.
       const result = await goldService.buy(amt, purity);
       const payUrl = result.phone_pe_url || result.upi_intent_url;
-      if (!payUrl) throw new Error("Gold purchase could not be started. No payment was initiated.");
-      window.open(payUrl, "_blank");
-      showSuccess(`Order ${result.transaction_ref} created for ${result.grams}g ${purity} — payment pending, complete it in your UPI app.`);
+      if (payUrl) {
+        window.open(payUrl, "_blank");
+        showSuccess(`Order ${result.transaction_ref} created for ${result.grams}g ${purity} — payment pending, complete it in your UPI app.`);
+      } else {
+        showSuccess(`Dev sandbox order ${result.transaction_ref} recorded for ${result.grams}g ${purity} — no external UPI payment initiated.`);
+      }
       setBuyAmount(""); setTab("overview"); loadData();
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Could not initiate gold purchase. No payment was started.";

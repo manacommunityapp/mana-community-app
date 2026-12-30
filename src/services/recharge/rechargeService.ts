@@ -205,23 +205,19 @@ const PLANS_CATALOGUE: Record<string, RechargePlan[]> = {
 
 export const rechargeService = {
   async getOperators(): Promise<MobileOperator[]> {
-    try {
-      const data = await apiClient.get<MobileOperator[]>('/recharge/operators');
-      if (Array.isArray(data) && data.length > 0) return data;
-    } catch {
-      // fallback
+    const data = await apiClient.get<MobileOperator[]>('/recharge/operators');
+    if (!Array.isArray(data)) {
+      throw new Error('Could not load telecom operators.');
     }
-    return OPERATORS;
+    return data;
   },
 
   async getPlans(operatorId: string, _circle?: string): Promise<RechargePlan[]> {
-    try {
-      const data = await apiClient.get<RechargePlan[]>(`/recharge/plans?operator=${operatorId}`);
-      if (Array.isArray(data) && data.length > 0) return data;
-    } catch {
-      // fallback
+    const data = await apiClient.get<RechargePlan[]>(`/recharge/plans?operator=${encodeURIComponent(operatorId)}`);
+    if (!Array.isArray(data)) {
+      throw new Error('Could not load recharge plans.');
     }
-    return PLANS_CATALOGUE[operatorId.toUpperCase()] || JIO_PLANS;
+    return data;
   },
 
   async detectOperator(mobileNumber: string): Promise<{ operatorId: string; circle: string }> {
@@ -246,23 +242,14 @@ export const rechargeService = {
   },
 
   async initiateRecharge(request: RechargeRequest): Promise<RechargeResponse> {
-    try {
-      const data = await apiClient.post<RechargeResponse>('/recharge/initiate', request);
-      if (data && data.transactionId) return data;
-    } catch {
-      // fallback mock
+    const data = await apiClient.post<RechargeResponse>('/recharge/initiate', request);
+    if (!data?.transactionId) {
+      throw new Error('Mobile recharge could not be initiated. No payment was made.');
     }
-    const txnId = `TXN_REC_${Date.now()}`;
-    const upiUrl = `upi://pay?pa=manacommunity@icici&pn=ManaCommunityRecharge&am=${request.amount}&tr=${txnId}&cu=INR`;
     return {
-      transactionId: txnId,
-      status: 'PENDING',
-      upiIntentUrl: upiUrl,
-      phonePeUrl: upiUrl,
-      amount: request.amount,
-      mobileNumber: request.mobileNumber,
-      operatorId: request.operatorId,
-      planDescription: `₹${request.amount} recharge for ${request.mobileNumber}`,
+      ...data,
+      upiIntentUrl: data.upiIntentUrl ?? '',
+      phonePeUrl: data.phonePeUrl ?? '',
     };
   },
 };
