@@ -2179,6 +2179,75 @@ export function useSportsAdminState() {
     }
   };
 
+  const loadCaptainNominations = async (eventId: number) => {
+    const [auctionResult, registrationsResult] = await Promise.allSettled([
+      auctionService.getNominatedCaptains(eventId),
+      sportsService.getTournamentRegistrations(eventId),
+    ]);
+    const auctionTeams = auctionResult.status === "fulfilled" && Array.isArray(auctionResult.value) ? auctionResult.value : [];
+    const eventRegistrations = registrationsResult.status === "fulfilled" && Array.isArray(registrationsResult.value) ? registrationsResult.value : [];
+    if (auctionResult.status === "rejected" && registrationsResult.status === "rejected") {
+      throw auctionResult.reason || registrationsResult.reason || new Error("Could not load captain nominations");
+    }
+    if (auctionResult.status === "rejected" || registrationsResult.status === "rejected") {
+      console.warn("Captain list loaded from one source only; one nominations endpoint failed.", auctionResult.status === "rejected" ? auctionResult.reason : registrationsResult.status === "rejected" ? registrationsResult.reason : undefined);
+      toast.warning("Some captain data could not be loaded. Refresh to try again.");
+    }
+    setRegistrations(eventRegistrations);
+
+    const captainRegistrations = eventRegistrations.filter((registration) =>
+      registration.status !== "WITHDRAWN" && registration.status !== "REJECTED"
+      && (registration.captainNomination || registration.captainConfirmation),
+    );
+    const normalizedName = (value?: string | null) => String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
+    const mergedTeams = auctionTeams.map((team) => {
+      const matchingRegistration = captainRegistrations.find((registration) => {
+        const registrationUserId = registration.user?.id;
+        const captainUserId = team.captainUser?.id || team.ownerUser?.id;
+        return (registrationUserId != null && captainUserId != null && Number(registrationUserId) === Number(captainUserId))
+          || (normalizedName(registration.playerName || registration.user?.fullName) !== ""
+            && normalizedName(registration.playerName || registration.user?.fullName) === normalizedName(team.ownerName || team.captainUser?.fullName || team.ownerUser?.fullName));
+      });
+      return matchingRegistration ? {
+        ...team,
+        ownerName: team.ownerName || matchingRegistration.playerName || matchingRegistration.user?.fullName,
+        ownerUser: team.ownerUser || matchingRegistration.user as any,
+        captainNomination: Boolean(team.captainNomination || matchingRegistration.captainNomination),
+        captainConfirmation: Boolean(team.captainConfirmation || matchingRegistration.captainConfirmation),
+        sourceRegistrationId: matchingRegistration.id,
+      } : team;
+    });
+
+    for (const registration of captainRegistrations) {
+      const userId = registration.user?.id;
+      const name = registration.playerName || registration.user?.fullName || "Registered captain";
+      const alreadyIncluded = mergedTeams.some((team) => team.sourceRegistrationId === registration.id
+        || (userId != null && Number(team.captainUser?.id || team.ownerUser?.id) === Number(userId))
+        || normalizedName(team.ownerName || team.captainUser?.fullName || team.ownerUser?.fullName) === normalizedName(name));
+      if (alreadyIncluded) continue;
+      mergedTeams.push({
+        id: -Math.abs(registration.id),
+        teamName: registration.proposedTeamName || `${name}'s Team`,
+        ownerName: name,
+        ownerUser: (registration.user || {
+          fullName: name,
+          flatNumber: registration.flatNumber,
+          phone: registration.phone,
+          email: registration.email,
+        }) as any,
+        totalBudget: 0,
+        budget: 0,
+        remainingBudget: 0,
+        spent: 0,
+        captainNomination: Boolean(registration.captainNomination),
+        captainConfirmation: Boolean(registration.captainConfirmation),
+        eventId,
+        sourceRegistrationId: registration.id,
+      });
+    }
+    setNominatedCaptains(mergedTeams);
+  };
+
   const handleViewCaptains = async (eventId: number, forceReload: boolean = false) => {
     if (!forceReload && viewingEventId === eventId && viewMode === "captains") {
       setViewingEventId(null);
@@ -2187,13 +2256,12 @@ export function useSportsAdminState() {
     }
     setViewingEventId(eventId);
     setViewMode("captains");
-    setRegistrations([]);
     setLoadingRegs(true);
     try {
-      const caps = await auctionService.getNominatedCaptains(eventId);
-      setNominatedCaptains(caps);
-    } catch {
-      toast.error("Failed to load captains");
+      await loadCaptainNominations(eventId);
+    } catch (err: any) {
+      console.error("Failed to load nominated captains:", err);
+      toast.error(err?.message || "Failed to load captains");
     } finally {
       setLoadingRegs(false);
     }
@@ -2283,14 +2351,58 @@ export function useSportsAdminState() {
 
   const handleConfirmCaptain = async (id: number, confirm: boolean) => {
     try {
-      await auctionService.confirmCaptainByTeamId(id, confirm);
+      const captain = nominatedCaptains.find((team) => team.id === id);
+      if (captain && captain.id < 0 && captain.sourceRegistrationId) {
+        await sportsService.confirmCaptain(captain.sourceRegistrationId, confirm);
+      } else {
+        await auctionService.confirmCaptainByTeamId(id, confirm);
+      }
       toast.success(confirm ? "Captain confirmed!" : "Captain nomination rejected!");
       if (viewingEventId && viewMode === "captains") {
-        const caps = await auctionService.getNominatedCaptains(viewingEventId);
-        setNominatedCaptains(caps);
+        await loadCaptainNominations(viewingEventId);
       }
-    } catch {
-      toast.error("Failed to update captain status");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to update captain status");
+    }
+  };
+
+  const handleWithdrawCaptain = async (teamId: number) => {
+    const captain = nominatedCaptains.find((team) => team.id === teamId);
+    if (!captain) return;
+    try {
+      if (captain.sourceRegistrationId) {
+        await sportsService.nominateCaptain(captain.sourceRegistrationId, false);
+        if (captain.id > 0) await auctionService.withdrawCaptain(captain.id);
+      } else if (captain.id > 0) {
+        await auctionService.withdrawCaptain(captain.id);
+      }
+      toast.success(`${captain.ownerName || "Captain"} withdrawn`);
+      if (viewingEventId) await loadCaptainNominations(viewingEventId);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to withdraw captain");
+    }
+  };
+
+  const handleChangeCaptain = async (teamId: number, nextRegistrationId: number) => {
+    const captain = nominatedCaptains.find((team) => team.id === teamId);
+    const replacement = registrations.find((registration) => registration.id === nextRegistrationId);
+    if (!captain || !replacement) return;
+    try {
+      if (captain.id > 0 && replacement.user?.id) {
+        await auctionService.assignCaptain(captain.id, replacement.user.id);
+        if (captain.sourceRegistrationId && captain.sourceRegistrationId !== replacement.id) {
+          await sportsService.nominateCaptain(captain.sourceRegistrationId, false);
+        }
+      } else if (captain.sourceRegistrationId) {
+        await sportsService.nominateCaptain(replacement.id, true, captain.teamName);
+        await sportsService.nominateCaptain(captain.sourceRegistrationId, false);
+      } else {
+        throw new Error("This captain cannot be changed because the event registration is unavailable.");
+      }
+      toast.success(`Captain changed to ${replacement.playerName || replacement.user?.fullName || "the selected player"}`);
+      if (viewingEventId) await loadCaptainNominations(viewingEventId);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to change captain");
     }
   };
 
@@ -3543,7 +3655,7 @@ export function useSportsAdminState() {
     viewingEventId, viewMode,
     registrations, nominatedCaptains, loadingRegs,
     handleViewPlayers, handleViewCaptains, handleToggleCaptainNomination,
-    handleConfirmRegistration, handleRejectRegistration, handleConfirmCaptain,
+    handleConfirmRegistration, handleRejectRegistration, handleConfirmCaptain, handleWithdrawCaptain, handleChangeCaptain,
 
     // Manual add player
     showAddPlayerModal, setShowAddPlayerModal,

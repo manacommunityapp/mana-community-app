@@ -30,6 +30,8 @@ interface TournamentsListTabProps {
   handleConfirmRegistration: (regId: number) => void;
   handleRejectRegistration: (regId: number) => void;
   handleConfirmCaptain: (teamId: number, confirm: boolean) => void;
+  handleWithdrawCaptain: (teamId: number) => void;
+  handleChangeCaptain: (teamId: number, registrationId: number) => void;
   setSelectedEventIdForAdd: (id: number) => void;
   setShowAddPlayerModal: (show: boolean) => void;
   setSelectedEventIdForImport: (id: number) => void;
@@ -98,6 +100,8 @@ export function TournamentsListTab({
   handleConfirmRegistration,
   handleRejectRegistration,
   handleConfirmCaptain,
+  handleWithdrawCaptain,
+  handleChangeCaptain,
   setSelectedEventIdForAdd,
   setShowAddPlayerModal,
   setSelectedEventIdForImport,
@@ -541,6 +545,8 @@ export function TournamentsListTab({
             onConfirmRegistration={handleConfirmRegistration}
             onRejectRegistration={handleRejectRegistration}
             onConfirmCaptain={handleConfirmCaptain}
+            onWithdrawCaptain={handleWithdrawCaptain}
+            onChangeCaptain={handleChangeCaptain}
             onAddParticipant={(eventId) => {
               setSelectedEventIdForAdd(eventId);
               setShowAddPlayerModal(true);
@@ -585,6 +591,8 @@ export function TournamentsListTab({
             onConfirmRegistration={handleConfirmRegistration}
             onRejectRegistration={handleRejectRegistration}
             onConfirmCaptain={handleConfirmCaptain}
+            onWithdrawCaptain={handleWithdrawCaptain}
+            onChangeCaptain={handleChangeCaptain}
             onAddParticipant={(eventId) => {
               setSelectedEventIdForAdd(eventId);
               setShowAddPlayerModal(true);
@@ -633,6 +641,8 @@ export function TournamentsListTab({
             onConfirmRegistration={handleConfirmRegistration}
             onRejectRegistration={handleRejectRegistration}
             onConfirmCaptain={handleConfirmCaptain}
+            onWithdrawCaptain={handleWithdrawCaptain}
+            onChangeCaptain={handleChangeCaptain}
             onAddParticipant={(eventId) => {
               setSelectedEventIdForAdd(eventId);
               setShowAddPlayerModal(true);

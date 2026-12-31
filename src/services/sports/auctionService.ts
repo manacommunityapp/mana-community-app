@@ -174,7 +174,7 @@ export const auctionService = {
 
   /** GET /api/auction/teams/nominated/{eventId} — get nominated captains */
   async getNominatedCaptains(eventId: number): Promise<AuctionTeam[]> {
-    return apiClient.get<AuctionTeam[]>(`/auction/teams/nominated/${eventId}`);
+    return apiClient.get<AuctionTeam[]>(`/auction/teams/nominated/${eventId}`, { bypassCache: true });
   },
 
   /** PUT /api/auction/teams/{teamId}/confirm-captain — confirm captain by team ID */

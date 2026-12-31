@@ -104,6 +104,8 @@ export function SportsAdmin() {
                 handleConfirmRegistration={s.handleConfirmRegistration}
                 handleRejectRegistration={s.handleRejectRegistration}
                 handleConfirmCaptain={s.handleConfirmCaptain}
+                handleWithdrawCaptain={s.handleWithdrawCaptain}
+                handleChangeCaptain={s.handleChangeCaptain}
                 setSelectedEventIdForAdd={s.setSelectedEventIdForAdd}
                 setShowAddPlayerModal={s.setShowAddPlayerModal}
                 setSelectedEventIdForImport={s.setSelectedEventIdForImport}

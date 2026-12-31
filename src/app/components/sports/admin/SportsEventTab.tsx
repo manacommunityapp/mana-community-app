@@ -28,6 +28,8 @@ interface SportsEventTabProps {
   handleConfirmRegistration: (regId: number) => void;
   handleRejectRegistration: (regId: number) => void;
   handleConfirmCaptain: (teamId: number, confirm: boolean) => void;
+  handleWithdrawCaptain: (teamId: number) => void;
+  handleChangeCaptain: (teamId: number, registrationId: number) => void;
   setSelectedEventIdForAdd: (id: number) => void;
   setShowAddPlayerModal: (show: boolean) => void;
   setSelectedEventIdForImport: (id: number) => void;
@@ -130,6 +132,8 @@ export function SportsEventTab({
   handleConfirmRegistration,
   handleRejectRegistration,
   handleConfirmCaptain,
+  handleWithdrawCaptain,
+  handleChangeCaptain,
   setSelectedEventIdForAdd,
   setShowAddPlayerModal,
   setSelectedEventIdForImport,
@@ -277,6 +281,8 @@ export function SportsEventTab({
           handleConfirmRegistration={handleConfirmRegistration}
           handleRejectRegistration={handleRejectRegistration}
           handleConfirmCaptain={handleConfirmCaptain}
+          handleWithdrawCaptain={handleWithdrawCaptain}
+          handleChangeCaptain={handleChangeCaptain}
           setSelectedEventIdForAdd={setSelectedEventIdForAdd}
           setShowAddPlayerModal={setShowAddPlayerModal}
           setSelectedEventIdForImport={setSelectedEventIdForImport}

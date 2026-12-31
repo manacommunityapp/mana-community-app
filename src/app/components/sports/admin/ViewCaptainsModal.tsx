@@ -12,10 +12,17 @@ import {
   Mail,
   Coins,
   Loader2,
+  Download,
+  UserPlus,
+  UserMinus,
+  FileText,
+  FileImage,
 } from "lucide-react";
 import { toast } from "sonner";
+import { escapeHtml } from "../../../../utils/sanitize";
+import { wirePrintWindow } from "../../../../utils/printWindow";
 import { sportsService } from "../../../../services/sports/sportsService";
-import type { AuctionTeam } from "../../../../types/api";
+import type { AuctionTeam, TournamentRegistration } from "../../../../types/api";
 import { getSportEmoji } from "./ViewPlayersModal";
 import { formatFlatLabel } from "../../../../utils/sportsValidationUtils";
 import {
@@ -33,6 +40,9 @@ export interface ViewCaptainsModalProps {
   nominatedCaptains?: AuctionTeam[];
   loadingCaptains?: boolean;
   onConfirmCaptain?: (teamId: number) => void;
+  onWithdrawCaptain?: (teamId: number) => void;
+  onChangeCaptain?: (teamId: number, registrationId: number) => void;
+  registrations?: TournamentRegistration[];
   onRefresh?: () => void;
   onToggleNomination?: (eventId: number, open: boolean) => void;
 }
@@ -44,12 +54,17 @@ export function ViewCaptainsModal({
   nominatedCaptains = [],
   loadingCaptains = false,
   onConfirmCaptain,
+  onWithdrawCaptain,
+  onChangeCaptain,
+  registrations = [],
   onRefresh,
   onToggleNomination,
 }: ViewCaptainsModalProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "CONFIRMED" | "PENDING">("ALL");
   const [confirmingTeamId, setConfirmingTeamId] = useState<number | null>(null);
+  const [editingCaptainId, setEditingCaptainId] = useState<number | null>(null);
+  const [replacementRegistrationId, setReplacementRegistrationId] = useState<number | "">("");
   const [isNomOpen, setIsNomOpen] = useState(Boolean(event?.captainNominationOpen));
   const [isTogglingNom, setIsTogglingNom] = useState(false);
 
@@ -156,6 +171,119 @@ export function ViewCaptainsModal({
       setConfirmingTeamId(null);
     }
   };
+
+  const handleExportCsv = () => {
+    const headers = ["Event", "Sport", "Team", "Captain", "Flat", "Phone", "Email", "Status"];
+    const csvCell = (value: unknown) => `"${String(value ?? "").replace(/"/g, '""')}"`;
+    const rows = filteredCaptains.map((team) => [
+      eventName,
+      sportName,
+      team.teamName,
+      team.ownerName || team.ownerUser?.fullName || team.captainUser?.fullName,
+      team.ownerUser?.flatNumber,
+      team.ownerUser?.phone,
+      team.ownerUser?.email,
+      team.captainConfirmation ? "Confirmed" : "Pending",
+    ]);
+    const csv = [headers, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
+    const blob = new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${eventName.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "")}_nominated_captains.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast.success(`Exported ${rows.length} captain${rows.length === 1 ? "" : "s"}`);
+  };
+
+  const handleExportPdf = () => {
+    const popup = window.open("", "_blank", "width=1100,height=800");
+    if (!popup) { toast.error("Please allow popups to export the captain PDF"); return; }
+    const rows = filteredCaptains.map((team) => {
+      const captain = team.ownerName || team.ownerUser?.fullName || team.captainUser?.fullName || "—";
+      const flat = formatFlatLabel(team.ownerUser?.flatNumber || (team.ownerUser as any)?.flatNo, (team.ownerUser as any)?.block);
+      return `<tr><td>${escapeHtml(team.teamName || `${captain}'s Team`)}</td><td>${escapeHtml(captain)}</td><td>${escapeHtml(flat || "—")}</td><td>${escapeHtml(team.ownerUser?.phone || "—")}</td><td>${escapeHtml(team.ownerUser?.email || "—")}</td><td>${team.captainConfirmation ? "Confirmed" : "Pending"}</td></tr>`;
+    }).join("");
+    popup.document.open();
+    popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(eventName)} - Nominated Captains</title><style>@page{size:landscape;margin:12mm}body{font:14px Arial,sans-serif;color:#172033;margin:24px}h1{margin:0;color:#312e81;font-size:24px}p{color:#64748b;margin:6px 0 18px}table{width:100%;border-collapse:collapse;font-size:11px}th{background:#312e81;color:white;text-align:left;padding:9px}td{padding:8px;border-bottom:1px solid #dbe2ee}tr:nth-child(even){background:#f8fafc}.actions{display:flex;justify-content:flex-end;margin-bottom:14px}.actions button{background:#4f46e5;color:white;border:0;padding:9px 14px;border-radius:8px;font-weight:bold;cursor:pointer}@media print{body{margin:0}.actions{display:none}}</style></head><body><div class="actions"><button data-print>Print / Save as PDF</button></div><h1>${escapeHtml(eventName)} · Nominated Captains</h1><p>${escapeHtml(sportName)} · ${filteredCaptains.length} captain${filteredCaptains.length === 1 ? "" : "s"} · filtered view</p><table><thead><tr><th>Team</th><th>Captain</th><th>Flat</th><th>Phone</th><th>Email</th><th>Status</th></tr></thead><tbody>${rows || `<tr><td colspan="6">No matching captains</td></tr>`}</tbody></table></body></html>`);
+    popup.document.close();
+    wirePrintWindow(popup, { autoPrintAfterMs: 300 });
+  };
+
+  const handleExportImage = () => {
+    const width = 1400;
+    const padding = 40;
+    const rowHeight = 56;
+    const headerHeight = 150;
+    const height = headerHeight + 52 + Math.max(filteredCaptains.length, 1) * rowHeight + 42;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (!context) { toast.error("Image export is not supported in this browser"); return; }
+    context.fillStyle = "#f8fafc";
+    context.fillRect(0, 0, width, height);
+    const gradient = context.createLinearGradient(0, 0, width, headerHeight);
+    gradient.addColorStop(0, "#ea580c");
+    gradient.addColorStop(1, "#7c3aed");
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, width, headerHeight);
+    context.fillStyle = "#ffffff";
+    context.font = "700 30px Arial";
+    context.fillText(`${eventName} · Nominated Captains`, padding, 58, width - padding * 2);
+    context.font = "500 17px Arial";
+    context.fillText(`${sportName} · ${filteredCaptains.length} captain${filteredCaptains.length === 1 ? "" : "s"} · filtered view`, padding, 102, width - padding * 2);
+    const columns = ["TEAM", "CAPTAIN", "FLAT", "PHONE", "EMAIL", "STATUS"];
+    const widths = [290, 250, 155, 190, 315, 120];
+    let x = padding;
+    columns.forEach((label, index) => {
+      context.fillStyle = "#312e81";
+      context.fillRect(x, headerHeight, widths[index], 48);
+      context.fillStyle = "#ffffff";
+      context.font = "700 12px Arial";
+      context.fillText(label, x + 12, headerHeight + 30, widths[index] - 24);
+      x += widths[index];
+    });
+    filteredCaptains.forEach((team, index) => {
+      const y = headerHeight + 48 + index * rowHeight;
+      context.fillStyle = index % 2 ? "#eef2ff" : "#ffffff";
+      context.fillRect(padding, y, width - padding * 2, rowHeight);
+      const captain = team.ownerName || team.ownerUser?.fullName || team.captainUser?.fullName || "—";
+      const flat = formatFlatLabel(team.ownerUser?.flatNumber || (team.ownerUser as any)?.flatNo, (team.ownerUser as any)?.block);
+      const values = [team.teamName || `${captain}'s Team`, captain, flat || "—", team.ownerUser?.phone || "—", team.ownerUser?.email || "—", team.captainConfirmation ? "Confirmed" : "Pending"];
+      let cellX = padding;
+      values.forEach((value, column) => {
+        context.fillStyle = "#273449";
+        context.font = column === 1 ? "700 13px Arial" : "500 12px Arial";
+        context.fillText(String(value), cellX + 12, y + 32, widths[column] - 24);
+        cellX += widths[column];
+      });
+    });
+    canvas.toBlob((blob) => {
+      if (!blob) { toast.error("Could not create the captain image"); return; }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${eventName.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "")}_nominated_captains.png`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast.success(`Exported ${filteredCaptains.length} captains as PNG`);
+    }, "image/png");
+  };
+
+  const handleChange = (teamId: number) => {
+    if (replacementRegistrationId === "" || !onChangeCaptain) return;
+    onChangeCaptain(teamId, replacementRegistrationId);
+    setEditingCaptainId(null);
+    setReplacementRegistrationId("");
+  };
+  const assignedRegistrationIds = new Set(
+    nominatedCaptains.filter((team) => team.id !== editingCaptainId).map((team) => team.sourceRegistrationId).filter((id): id is number => id != null),
+  );
 
   return (
     <div
@@ -279,6 +407,11 @@ export function ViewCaptainsModal({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={handleExportCsv} disabled={!filteredCaptains.length} className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-[10px] font-bold text-indigo-700 hover:bg-indigo-50 disabled:cursor-not-allowed disabled:opacity-50">
+              <Download className="h-3.5 w-3.5" aria-hidden="true" /> Export CSV
+            </button>
+            <button type="button" onClick={handleExportPdf} className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-[10px] font-bold text-rose-700 hover:bg-rose-50"><FileText className="h-3.5 w-3.5" aria-hidden="true" /> PDF</button>
+            <button type="button" onClick={handleExportImage} disabled={!filteredCaptains.length} className="inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-white px-2.5 py-1.5 text-[10px] font-bold text-violet-700 hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-50"><FileImage className="h-3.5 w-3.5" aria-hidden="true" /> PNG</button>
             {/* Search Bar */}
             <div className="relative min-w-[200px] sm:min-w-[260px]">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -440,7 +573,7 @@ export function ViewCaptainsModal({
                     </div>
 
                     {/* Actions on right */}
-                    <div className="flex items-center gap-2 sm:self-center shrink-0 border-t sm:border-t-0 pt-2.5 sm:pt-0 border-slate-100 justify-end">
+                    <div className="flex flex-wrap items-center gap-2 sm:self-center shrink-0 border-t sm:border-t-0 pt-2.5 sm:pt-0 border-slate-100 justify-end">
                       {isConfirmed ? (
                         <div className="px-3.5 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold flex items-center gap-1.5">
                           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
@@ -461,7 +594,29 @@ export function ViewCaptainsModal({
                           <span>Confirm Captain</span>
                         </button>
                       ) : null}
+                      {onChangeCaptain && editingCaptainId !== team.id && (
+                        <button type="button" onClick={() => { setEditingCaptainId(team.id); setReplacementRegistrationId(""); }} className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-100">
+                          <UserPlus className="h-3.5 w-3.5" aria-hidden="true" /> Change captain
+                        </button>
+                      )}
+                      {onWithdrawCaptain && (
+                        <button type="button" onClick={() => { if (window.confirm(`Withdraw ${captainName} as captain?`)) onWithdrawCaptain(team.id); }} className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-50">
+                          <UserMinus className="h-3.5 w-3.5" aria-hidden="true" /> Withdraw
+                        </button>
+                      )}
                     </div>
+                    {editingCaptainId === team.id && (
+                      <div className="flex w-full flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+                        <select value={replacementRegistrationId} onChange={(e) => setReplacementRegistrationId(e.target.value ? Number(e.target.value) : "")} className="min-w-[220px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs" aria-label={`Replacement captain for ${team.teamName}`}>
+                          <option value="">Select a registered player</option>
+                          {registrations.filter((registration) => registration.status !== "WITHDRAWN" && registration.status !== "REJECTED" && registration.id !== team.sourceRegistrationId && !assignedRegistrationIds.has(registration.id) && (registration.user?.id == null || Number(registration.user.id) !== Number(team.captainUser?.id || team.ownerUser?.id)) && (team.id < 0 || registration.user?.id != null)).map((registration) => (
+                            <option key={registration.id} value={registration.id}>{registration.playerName || registration.user?.fullName || `Registration ${registration.id}`}{registration.flatNumber ? ` · ${registration.flatNumber}` : ""}</option>
+                          ))}
+                        </select>
+                        <button type="button" disabled={replacementRegistrationId === ""} onClick={() => handleChange(team.id)} className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50">Save captain</button>
+                        <button type="button" onClick={() => { setEditingCaptainId(null); setReplacementRegistrationId(""); }} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600">Cancel</button>
+                      </div>
+                    )}
                   </div>
                 );
               })}

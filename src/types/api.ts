@@ -605,6 +605,8 @@ export interface AuctionTeam {
   captainNomination: boolean;
   captainConfirmation: boolean;
   eventId: number;
+  /** Event-registration record backing an event-level captain nomination, when available. */
+  sourceRegistrationId?: number;
   configId?: number;
   players?: Array<{
     id?: number | string;

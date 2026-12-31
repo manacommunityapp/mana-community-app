@@ -51,6 +51,8 @@ interface TournamentSectionProps {
   onConfirmRegistration?: (regId: number) => void;
   onRejectRegistration?: (regId: number) => void;
   onConfirmCaptain?: (regId: number, confirm: boolean) => void;
+  onWithdrawCaptain?: (teamId: number) => void;
+  onChangeCaptain?: (teamId: number, registrationId: number) => void;
   onAddParticipant?: (eventId: number) => void;
   onImportParticipants?: (eventId: number) => void;
   onEditEvent?: (ev: any) => void;
@@ -367,7 +369,7 @@ export function TournamentSection({
   onStartEvent, onStartAllPendingEvents,
   onViewPlayers, onViewCaptains, onToggleCaptainNomination, viewMode = "players",
   viewingEventId, registrations, nominatedCaptains,
-  loadingRegs, onConfirmRegistration, onRejectRegistration, onConfirmCaptain,
+  loadingRegs, onConfirmRegistration, onRejectRegistration, onConfirmCaptain, onWithdrawCaptain, onChangeCaptain,
   onAddParticipant, onImportParticipants, onEditEvent, onDeleteEvent, onAddEventToTournament,
   onStartEventExecution, onCompleteEvent, onPublishSchedule, phaseFilter,
   selectedEventIds, onToggleSelectEvent, onSelectAllEvents,
@@ -1559,6 +1561,9 @@ export function TournamentSection({
           nominatedCaptains={nominatedCaptains}
           loadingCaptains={loadingRegs}
           onConfirmCaptain={(teamId) => onConfirmCaptain?.(teamId, true)}
+          onWithdrawCaptain={onWithdrawCaptain}
+          onChangeCaptain={onChangeCaptain}
+          registrations={registrations}
           onRefresh={() => onViewCaptains?.(viewingEventId, true)}
           onToggleNomination={(evId, open) => {
             onToggleCaptainNomination?.(evId, open);
