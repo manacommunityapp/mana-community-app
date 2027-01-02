@@ -213,6 +213,15 @@ export function roleLabel(name: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+/** The role that is given to whoever is to run a society. */
+export const ADMINISTRATOR_ROLE = "COMMUNITY_ADMIN";
+const RUNS_THE_SOCIETY: ReadonlySet<string> = new Set(["ADMIN", "SOCIETY_ADMIN", ADMINISTRATOR_ROLE, "SUPER_ADMIN"]);
+
+/** Whether the role opens everything in the society. */
+export function runsTheSociety(role: string | null): boolean {
+  return role !== null && RUNS_THE_SOCIETY.has(role);
+}
+
 export function messageOf(cause: unknown): string {
   return cause instanceof Error && cause.message ? cause.message : "Something went wrong. Please try again.";
 }

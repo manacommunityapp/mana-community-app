@@ -37,6 +37,11 @@ const STATUS: Record<AccessRequest["status"], { label: string; variant: BadgeVar
   WITHDRAWN: { label: "Withdrawn", variant: "default" },
 };
 
+/** Tells the buttons of one request from those of the next. */
+function asked(request: AccessRequest): string {
+  return `${roleLabel(request.role)} for ${request.personName ?? "someone who has left"}`;
+}
+
 function Decision({ request }: { request: AccessRequest }) {
   if (!request.decidedAt || request.status === "WITHDRAWN") return null;
   return (
@@ -213,8 +218,8 @@ export function AccessRequestsPanel({ client, onApproved }: { client: AccessRequ
               <Decision request={request} />
               {request.status === "PENDING" ? (
                 <div className="flex gap-2 pt-1">
-                  <Button size="sm" onClick={() => setDeciding({ request, approve: true })}>Approve</Button>
-                  <Button size="sm" variant="outline" onClick={() => setDeciding({ request, approve: false })}>Decline</Button>
+                  <Button size="sm" aria-label={`Approve ${asked(request)}`} onClick={() => setDeciding({ request, approve: true })}>Approve</Button>
+                  <Button size="sm" variant="outline" aria-label={`Decline ${asked(request)}`} onClick={() => setDeciding({ request, approve: false })}>Decline</Button>
                 </div>
               ) : null}
             </li>
@@ -235,10 +240,10 @@ export function AccessRequestsPanel({ client, onApproved }: { client: AccessRequ
           {...deciding}
           client={client}
           onClose={() => setDeciding(null)}
-          onDone={() => {
+          onDone={(until) => {
             const { request, approve } = deciding;
             setDeciding(null);
-            setDone(`${request.personName ?? "The person"} ${approve ? "now has" : "was not given"} the role ${roleLabel(request.role)}.`);
+            setDone(`${request.personName ?? "The person"} ${approve ? "now has" : "was not given"} the role ${roleLabel(request.role)}${until ? ` until ${dayLabel(until)}` : ""}.`);
             setAttempt((count) => count + 1);
             if (approve) onApproved?.();
           }}
@@ -249,7 +254,7 @@ export function AccessRequestsPanel({ client, onApproved }: { client: AccessRequ
 }
 
 function DecisionDialog({ request, approve, client, onClose, onDone }: {
-  request: AccessRequest; approve: boolean; client: AccessRequestsClient; onClose: () => void; onDone: () => void;
+  request: AccessRequest; approve: boolean; client: AccessRequestsClient; onClose: () => void; onDone: (until: string | null) => void;
 }) {
   const [note, setNote] = useState("");
   // A day that has passed while the request waited is no longer a choice to start from.
@@ -266,7 +271,7 @@ function DecisionDialog({ request, approve, client, onClose, onDone }: {
     setError("");
     try {
       await (approve ? client.approveRequest(request.id, note.trim(), limited ? until : null) : client.declineRequest(request.id, note.trim()));
-      onDone();
+      onDone(approve && limited ? until : null);
     } catch (cause) {
       setError(messageOf(cause));
       setBusy(false);

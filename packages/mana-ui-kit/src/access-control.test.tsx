@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { AccessControlView, MyAccessView } from "./index";
 import { reviewedLabel, reviewResult } from "./components/AccessReviews";
 import { periodLabel } from "./components/TemporaryRoles";
-import { changeTitle, dayLabel, today, permissionChanges, permissionRows, roleLabel, roleNameFrom, searchModules, unlistedPermissions, type AccessChange, type AccessModule } from "./lib/accessControl";
+import { changeTitle, dayLabel, today, permissionChanges, permissionRows, roleLabel, roleNameFrom, runsTheSociety, searchModules, unlistedPermissions, type AccessChange, type AccessModule } from "./lib/accessControl";
 
 const modules: AccessModule[] = [
   { key: "BOOKINGS", label: "Bookings", enabled: true, permissions: [
@@ -65,6 +65,10 @@ describe("access control", () => {
     expect(reviewedLabel({ role: null })).toBe("Individual permissions");
     expect(reviewResult({ kept: 3, removed: 1, open: 0 })).toBe("3 kept, 1 removed");
     expect(reviewResult({ kept: 3, removed: 1, open: 2 })).toBe("3 kept, 1 removed, 2 not decided and left as they were");
+  });
+
+  it("knows who runs the society", () => {
+    expect(["COMMUNITY_ADMIN", "ADMIN", "SPORTS_ADMIN", "USER", null].map(runsTheSociety)).toEqual([true, true, false, false, false]);
   });
 
   it("starts by loading", () => {
