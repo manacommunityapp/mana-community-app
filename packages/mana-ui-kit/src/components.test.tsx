@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Badge, Button, Card, CardTitle, DataTable, DateField, EmptyState, NotificationBanner, ProfileSummary, cn } from "./index";
+import { Badge, Button, Card, CardTitle, DataTable, DateField, EmptyState, Modal, NotificationBanner, ProfileSummary, cn } from "./index";
 
 describe("@manacommunityapp/ui-kit", () => {
   it("joins class names and skips falsy values", () => {
@@ -11,6 +11,12 @@ describe("@manacommunityapp/ui-kit", () => {
     const html = renderToStaticMarkup(<Button loading>Save</Button>);
     expect(html).toContain("disabled");
     expect(html).toContain('aria-busy="true"');
+  });
+
+  it("renders a dialog that can take the focus, between two stops that keep it inside", () => {
+    const html = renderToStaticMarkup(<Modal open onClose={() => {}} title="New role">Name</Modal>);
+    expect(html).toMatch(/<div tabindex="0"><\/div><div tabindex="-1" role="dialog" aria-modal="true".*<div tabindex="0"><\/div><\/div>$/s);
+    expect(renderToStaticMarkup(<Modal open={false} onClose={() => {}} title="New role">Name</Modal>)).toBe("");
   });
 
   it("renders card, badge and table markup", () => {
