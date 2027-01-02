@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   ACCESS_ACTIONS,
+  ADMINISTRATOR_ROLE,
   changeTitle,
   messageOf,
   permissionChanges,
   permissionRows,
   roleLabel,
   roleNameFrom,
+  runsTheSociety,
   searchModules,
   unlistedPermissions,
   type AccessChange,
@@ -23,6 +25,7 @@ import { Badge } from "./Badge";
 import { Button } from "./Button";
 import { Card, CardContent } from "./Card";
 import { DataTable } from "./DataTable";
+import { DialogForm } from "./DialogForm";
 import { EmptyState } from "./EmptyState";
 import { Input, Select } from "./Input";
 import { Modal } from "./Modal";
@@ -260,7 +263,7 @@ function RoleList({ roles, selected, onSelect }: { roles: AccessRole[]; selected
             >
               <span className="block">{roleLabel(role.name)}</span>
               <span className="block text-xs font-normal text-[var(--muted-foreground)]">
-                {people(role.userCount)} · {role.permissions.length} permissions
+                {people(role.userCount)} · {role.permissions.length === 1 ? "1 permission" : `${role.permissions.length} permissions`}
               </span>
             </button>
           </li>
@@ -504,6 +507,7 @@ function PeoplePanel({ client, roles, onChanged }: { client: AccessControlClient
   const [held, setHeld] = useState<TemporaryRole[] | null>(null);
   const [heldError, setHeldError] = useState("");
   const [givingTo, setGivingTo] = useState<AccessPerson | null>(null);
+  const [appointing, setAppointing] = useState<AccessPerson | null>(null);
   const [done, setDone] = useState("");
 
   const loadHeld = useCallback(async () => {
@@ -529,17 +533,21 @@ function PeoplePanel({ client, roles, onChanged }: { client: AccessControlClient
     } catch (cause) { setError(messageOf(cause)); } finally { setBusy(false); }
   }
 
+  async function giveRoles(to: AccessPerson, names: string[]) {
+    await client.setPersonRoles!(to.id, names);
+    setFound((list) => list?.map((person) => (person.id === to.id ? { ...person, roles: names } : person)) ?? null);
+    // A role given for good no longer ends on a date.
+    void loadHeld();
+    onChanged();
+  }
+
   async function save() {
     if (!editing) return;
     setBusy(true);
     setError("");
     try {
-      await client.setPersonRoles!(editing.id, [...picked]);
-      setFound((list) => list?.map((person) => (person.id === editing.id ? { ...person, roles: [...picked] } : person)) ?? null);
+      await giveRoles(editing, [...picked]);
       setEditing(null);
-      // A role given for good no longer ends on a date.
-      void loadHeld();
-      onChanged();
     } catch (cause) { setError(messageOf(cause)); } finally { setBusy(false); }
   }
 
@@ -580,7 +588,7 @@ function PeoplePanel({ client, roles, onChanged }: { client: AccessControlClient
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <Button size="sm" variant="outline" aria-label={`Change roles of ${person.name}`} onClick={() => { setError(""); setEditing(person); setPicked(new Set(person.roles)); }}>Change roles</Button>
+                    <Button size="sm" variant="outline" aria-label={`Change roles of ${person.name}`} onClick={() => { setError(""); setDone(""); setEditing(person); setPicked(new Set(person.roles)); }}>Change roles</Button>
                     {temporary ? <Button size="sm" variant="outline" aria-label={`Give ${person.name} a temporary role`} onClick={() => { setDone(""); setGivingTo(person); }}>Temporary role</Button> : null}
                   </div>
                 </li>
@@ -614,7 +622,28 @@ function PeoplePanel({ client, roles, onChanged }: { client: AccessControlClient
               onChange={(held) => { const next = new Set(picked); if (held) next.add(role.name); else next.delete(role.name); setPicked(next); }} />
           ))}
         </div>
+        {editing && !editing.roles.some(runsTheSociety) ? (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-4 text-sm">
+            <p className="min-w-0 flex-1 basis-56 text-[var(--muted-foreground)]">Should they help run the society? An administrator can do everything in it.</p>
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => { setAppointing(editing); setEditing(null); }}>Make administrator</Button>
+          </div>
+        ) : null}
       </Modal>
+      {appointing ? (
+        <DialogForm
+          title={`Make ${appointing.name} an administrator?`}
+          action="Make administrator"
+          onClose={() => setAppointing(null)}
+          onSubmit={async () => {
+            await giveRoles(appointing, [...appointing.roles, ADMINISTRATOR_ROLE]);
+            setAppointing(null);
+            setDone(`${appointing.name} is now an administrator.`);
+          }}
+        >
+          <p className="text-sm">They can see and change everything in the society at once, including who has which role, and can remove other administrators, you too.</p>
+          <p className="text-sm text-[var(--muted-foreground)]">They keep their other roles. Permissions given to them personally are removed, as they are no longer needed.</p>
+        </DialogForm>
+      ) : null}
     </div>
   );
 }

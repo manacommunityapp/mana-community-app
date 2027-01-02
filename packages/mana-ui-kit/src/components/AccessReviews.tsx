@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { dayLabel, messageOf, roleLabel, today, type AccessReview, type AccessReviewItem, type AccessReviewOverview } from "../lib/accessControl";
+import { dayLabel, messageOf, roleLabel, runsTheSociety, today, type AccessReview, type AccessReviewItem, type AccessReviewOverview } from "../lib/accessControl";
 import { Badge } from "./Badge";
 import { Button } from "./Button";
 import { DateField } from "./DateField";
@@ -26,8 +26,6 @@ const DECISIONS = {
   REMOVE: { label: "Removed", variant: "danger" },
   GONE: { label: "Already gone", variant: "default" },
 } as const;
-
-const RUNS_THE_SOCIETY = new Set(["ADMIN", "SOCIETY_ADMIN", "COMMUNITY_ADMIN"]);
 
 /** What the item is about: "Treasurer" or "Individual permissions". */
 export function reviewedLabel(item: Pick<AccessReviewItem, "role">): string {
@@ -217,7 +215,7 @@ function ReviewRow({ item, busy, onKeep, onRemove }: { item: AccessReviewItem; b
       <div className="min-w-0 space-y-1">
         <p className="flex flex-wrap items-center gap-2">
           <span className="font-semibold">{item.personName ?? "Someone who has left"}: {reviewedLabel(item)}</span>
-          {item.role && RUNS_THE_SOCIETY.has(item.role) ? <Badge variant="warning">Full access</Badge> : null}
+          {runsTheSociety(item.role) ? <Badge variant="warning">Full access</Badge> : null}
           {item.accountOff ? <Badge variant="warning">Account switched off</Badge> : null}
           {item.decision ? <Badge variant={DECISIONS[item.decision].variant}>{DECISIONS[item.decision].label}</Badge>
             : finished ? <Badge>Not decided</Badge> : !item.held ? <Badge>{DECISIONS.GONE.label}</Badge> : null}
@@ -271,6 +269,9 @@ function StepDialog({ step, client, onClose, onDone }: {
       onSubmit={async () => onDone(await client.decideReview(review.id, [item.id], false), item.role === null ? `${person} no longer has individual permissions.` : `${person} no longer has the role ${reviewedLabel(item)}.`)}
     >
       <p className="text-sm">{item.role === null ? "This happens at once. They keep what their roles allow." : "This happens at once. Their other roles stay."} They are told.</p>
+      {runsTheSociety(item.role) ? (
+        <NotificationBanner variant="warning">{person} will no longer be able to run the society. To undo this, make them an administrator again under People.</NotificationBanner>
+      ) : null}
       {item.replacesOwnPermissions ? (
         <NotificationBanner variant="warning">{person} also has permissions given to them individually. Removing the role removes those too.</NotificationBanner>
       ) : null}
